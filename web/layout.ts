@@ -69,7 +69,7 @@ export interface Layout {
   folded?: Partial<Record<RailSectionKey, boolean>>;
   /** Column widths the user dragged to, in px; a column without one uses its default. */
   widths?: Partial<Record<ColumnKey, number>>;
-  /** Right-panel tabs the user hid: one list for every panel (ACH-D92, ACH-D102). */
+  /** Right-panel tabs the user hid: one list for every panel (ACH-D92, ACH-D102); unset, the ACH-D103 defaults. */
   hiddenPanelTabs?: string[];
   /** Before ACH-D102: the shown tabs per panel type. Migrated at load, never written. */
   panelTabs?: PanelTabPreferences;
@@ -175,9 +175,10 @@ function initial(): Layout {
     restored.superView = migrateSuperView(restored.superView);
     // Tabs shown per panel type become one hidden list; nothing either panel hid comes back (ACH-D102).
     if (restored.panelTabs !== undefined) {
+      // A user who never chose keeps no list, and gets the ACH-D103 defaults.
       if (restored.hiddenPanelTabs === undefined) {
         const hidden = migratePanelTabs(restored.panelTabs);
-        if (hidden.length) restored.hiddenPanelTabs = hidden;
+        if (hidden) restored.hiddenPanelTabs = hidden;
       }
       delete restored.panelTabs;
     }
@@ -578,11 +579,8 @@ export function setSectionFolded(key: RailSectionKey, folded: boolean): void {
   set({ ...layout, folded: next });
 }
 export function setProject(projectId: string): void { if (layout.projectId !== projectId) set({ ...layout, projectId }); }
-/** The right-panel tabs hidden on every panel that has them (ACH-D102); none hides nothing. */
-export function setHiddenPanelTabs(hidden: readonly string[]): void {
-  const { hiddenPanelTabs: _old, ...rest } = layout;
-  set(hidden.length ? { ...rest, hiddenPanelTabs: [...hidden] } : rest);
-}
+/** The right-panel tabs hidden on every panel that has them (ACH-D102): the user's choice, even an empty one. */
+export function setHiddenPanelTabs(hidden: readonly string[]): void { set({ ...layout, hiddenPanelTabs: [...hidden] }); }
 export function setRightPanel(rightPanel: boolean): void { set({ ...layout, rightPanel }); }
 export function setSuperView(superView: SuperView): void { set({ ...layout, rightPanel: true, superView, superPanelShown: true, panelReveal: { owner: panelOwner(layout), view: superView } }); }
 /** The first time the SuperAgent opens, show the right panel (where its Decisions, Issues and Routines are); never again after. */

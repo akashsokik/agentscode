@@ -23,7 +23,23 @@ test('a default or left-over view falls back to the first enabled tab, never a h
   assert.equal(shownPanelView('agent', ['overview'], 'overview', true), 'overview', 'opened on purpose: shows while hidden');
   assert.equal(shownPanelView('agent', ['overview'], 'decisions', true), 'comms', 'a view the panel type lacks never shows');
   assert.equal(shownPanelView('super', ['overview', 'decisions'], 'decisions', false), 'issues', "the SuperAgent's Decisions default too");
-  assert.equal(shownPanelView('agent', undefined, 'overview', false), 'overview', 'nothing hidden: unchanged');
+  assert.equal(shownPanelView('agent', [], 'overview', false), 'overview', 'nothing hidden: unchanged');
+});
+
+test('with the ACH-D103 defaults the fallback lands on Issues for the SuperAgent and Comms for agents', () => {
+  assert.equal(shownPanelView('super', undefined, 'decisions', false), 'issues');
+  assert.equal(shownPanelView('super', undefined, 'overview', false), 'issues');
+  assert.equal(shownPanelView('agent', undefined, 'overview', false), 'comms');
+  assert.equal(shownPanelView('agent', undefined, 'changes', false), 'comms');
+  assert.equal(shownPanelView('agent', undefined, 'work', false), 'work', 'a default tab that is open stays');
+});
+
+test('a fresh install: switching agents and the SuperAgent shows the defaults', () => {
+  assert.equal(getLayout().hiddenPanelTabs, undefined, 'nothing saved yet');
+  open({ kind: 'agent', agentId: 'a' });
+  assert.equal(shown('agent'), 'comms', 'the initial Overview view falls back to Comms');
+  open({ kind: 'agent', agentId: 'super' });
+  assert.equal(shown('super'), 'issues', 'the initial Decisions view falls back to Issues');
 });
 
 test('hide Overview, then switch agent A to B: Overview stays hidden and the first visible tab shows', () => {

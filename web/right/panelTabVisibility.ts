@@ -2,7 +2,8 @@
  * Which right-panel tabs show (ACH-D92, ACH-D102): one shared list of hidden tabs. A tab both panels
  * have (Overview, Comms, Notes, Work) is hidden on every agent and on the SuperAgent at once; a tab only
  * one panel has (Decisions, Issues, Routines; Changes) only ever affects that panel. An opened hidden
- * view is transient, never a preference edit.
+ * view is transient, never a preference edit. With nothing saved, the defaults apply (ACH-D103): Issues,
+ * Comms and Work show, everything else starts hidden.
  */
 export const PANEL_VIEWS = {
   agent: ['overview', 'comms', 'changes', 'notes', 'work'],
@@ -19,9 +20,20 @@ const TYPES = Object.keys(PANEL_VIEWS) as PanelType[];
 const ALL_VIEWS: PanelView[] = [...new Set<PanelView>([...PANEL_VIEWS.super, ...PANEL_VIEWS.agent])];
 const hasView = (type: PanelType, view: string): view is PanelView => (PANEL_VIEWS[type] as readonly string[]).includes(view);
 
-/** The saved hidden list, cleaned: known views only, each once, in a fixed order. */
+/**
+ * The tabs shown until the user chooses (ACH-D103): Issues, Comms and Work, in that order; an agent's
+ * panel, which has no Issues, shows Comms and Work. "Reset to default" restores exactly these.
+ */
+export const DEFAULT_SHOWN_TABS: readonly PanelView[] = ['issues', 'comms', 'work'];
+/** The hidden list until the user chooses: every other tab. */
+export const DEFAULT_HIDDEN_TABS: readonly PanelView[] = ALL_VIEWS.filter(view => !DEFAULT_SHOWN_TABS.includes(view));
+
+/**
+ * The saved hidden list, cleaned: known views only, each once, in a fixed order. Nothing saved (not a
+ * list) is the defaults; a saved list, even an empty one, is the user's own choice.
+ */
 export function hiddenPanelTabs(saved: unknown): PanelView[] {
-  return Array.isArray(saved) ? ALL_VIEWS.filter(view => saved.includes(view)) : [];
+  return Array.isArray(saved) ? ALL_VIEWS.filter(view => saved.includes(view)) : [...DEFAULT_HIDDEN_TABS];
 }
 
 /** A panel's tabs that are not hidden, in canonical order; never none (all of them, then). */
@@ -67,22 +79,26 @@ export function togglePanelTab(type: PanelType, hidden: unknown, active: string,
   return ALL_VIEWS.filter(view => view === target || off.includes(view));
 }
 
-/** "Reset to default" on a panel: every tab it has shows again (a shared one on the other panel too). */
+/**
+ * "Reset to default" on a panel: its tabs go back to the defaults (ACH-D103), a shared one on the other
+ * panel too; the other panel's own tabs keep the user's choice.
+ */
 export function resetPanelTabs(type: PanelType, hidden: unknown): PanelView[] {
-  return hiddenPanelTabs(hidden).filter(view => !hasView(type, view));
+  const off = hiddenPanelTabs(hidden);
+  return ALL_VIEWS.filter(view => (hasView(type, view) ? DEFAULT_HIDDEN_TABS.includes(view) : off.includes(view)));
 }
 
 /**
  * The ACH-D102 migration: from the shown tabs saved per panel type to one hidden list. Whatever either
  * panel hid stays hidden, so nothing is lost; a shared tab hidden on one panel is hidden on both now.
- * A panel's saved list that was empty or unreadable showed every tab, and hides nothing.
+ * A panel's saved list that was empty or unreadable showed every tab, and hides nothing. With no
+ * readable list for either panel the user never chose: undefined, and the ACH-D103 defaults apply.
  */
-export function migratePanelTabs(saved: unknown): PanelView[] {
-  if (!saved || typeof saved !== 'object') return [];
+export function migratePanelTabs(saved: unknown): PanelView[] | undefined {
+  if (!saved || typeof saved !== 'object') return undefined;
   const prefs = saved as Record<string, unknown>;
-  const off = TYPES.flatMap(type => {
-    const shown = Array.isArray(prefs[type]) ? (prefs[type] as unknown[]).filter(view => hasView(type, String(view))) : [];
-    return shown.length ? PANEL_VIEWS[type].filter(view => !shown.includes(view)) : [];
-  });
-  return hiddenPanelTabs(off);
+  const chosen = TYPES.map(type => ({ type, shown: Array.isArray(prefs[type]) ? (prefs[type] as unknown[]).filter(view => hasView(type, String(view))) : [] }))
+    .filter(({ shown }) => shown.length);
+  if (!chosen.length) return undefined;
+  return hiddenPanelTabs(chosen.flatMap(({ type, shown }) => PANEL_VIEWS[type].filter(view => !shown.includes(view))));
 }
