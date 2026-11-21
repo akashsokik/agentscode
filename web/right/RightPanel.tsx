@@ -6,14 +6,14 @@ import type { Root } from '../api.ts';
 import { rolePreset } from '../../shared/roles.ts';
 import { cost, relativeTime } from '../format.ts';
 import { refreshGit, useGitStatus } from '../git.ts';
-import { focusedAgentId, focusedChannelId, focusedKind, keepsSuperPanel, open, openToSide, setPanelTabs, setRightPanel, setRightView, setSuperView, SUPER_VIEWS, useLayout, type Layout, type SuperView } from '../layout.ts';
+import { focusedAgentId, focusedChannelId, focusedKind, keepsSuperPanel, open, openToSide, panelOwner, setPanelTabs, setRightPanel, setRightView, setSuperView, SUPER_VIEWS, useLayout, type Layout, type SuperView } from '../layout.ts';
 import { ALL_PROJECTS } from '../projects.ts';
 import { useApp } from '../store.ts';
 import { AgentStatus } from '../ui/AgentStatus.tsx';
 import { ResizeHandle, useColumnWidth } from '../ui/ResizeHandle.tsx';
 import { Empty, HeaderButton, IconTab, Loading, MenuRow, TextButton } from '../ui/common.tsx';
 import { ContextMenu, openContextMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
-import { enabledPanelTabs, visiblePanelTabs, togglePanelTab } from './panelTabVisibility.ts';
+import { enabledPanelTabs, shownPanelView, visiblePanelTabs, togglePanelTab } from './panelTabVisibility.ts';
 import { fitPanelTabs, stripKeyTarget } from './panelTabsFit.ts';
 import { useElementWidth } from '../ui/useElementWidth.ts';
 import { Bot, CheckCircle, CircleDot, Clock, DashboardSquare, FileDiff, Folder, GitBranch, ListBullet, MessageMultiple, MoreHorizontal, PanelRight, RefreshCw, StickyNote, type IconComponent } from '../mono/icons.tsx';
@@ -293,10 +293,13 @@ export function RightPanel() {
   const { status: git } = useGitStatus(root, agent ? `${agent.status}:${agent.turns}` : undefined);
   const isSuper = agent?.role === 'super';
   const allTabs: { view: PanelView; label: string; icon: IconComponent }[] = isSuper ? SUPER_PANEL_TABS : PANEL_TABS;
-  const view: PanelView = isSuper
+  const requested: PanelView = isSuper
     ? superPanelView(layout.superView, SUPER_VIEWS)
     : PANEL_TABS.some(t => t.view === layout.rightView) ? layout.rightView : 'overview';
   const panelType = isSuper ? 'super' : 'agent';
+  // A default, or a view left over from another agent, never shows a hidden tab (ACH-76).
+  const revealed = layout.panelReveal?.view === requested && layout.panelReveal.owner === panelOwner(layout);
+  const view: PanelView = shownPanelView(panelType, layout.panelTabs?.[panelType], requested, revealed);
   const enabled = enabledPanelTabs(panelType, layout.panelTabs?.[panelType]);
   const visible = visiblePanelTabs(panelType, layout.panelTabs?.[panelType], view);
   const tabs = allTabs.filter(t => visible.includes(t.view));

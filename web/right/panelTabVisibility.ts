@@ -14,6 +14,17 @@ export function enabledPanelTabs(type: PanelType, saved: unknown): PanelView[] {
   const enabled = canonical.filter(view => saved.includes(view));
   return enabled.length ? enabled : [...canonical];
 }
+/**
+ * The view the panel shows (ACH-76): the requested one while it is enabled, or while the user opened it
+ * on purpose for this panel (`revealed`: the palette, "Open in the panel"); otherwise the first enabled
+ * tab in canonical order. A default or a view left over from another agent never shows a hidden tab.
+ */
+export function shownPanelView(type: PanelType, saved: unknown, requested: string, revealed: boolean): PanelView {
+  const enabled = enabledPanelTabs(type, saved);
+  if ((enabled as readonly string[]).includes(requested)) return requested as PanelView;
+  if (revealed && (PANEL_VIEWS[type] as readonly string[]).includes(requested)) return requested as PanelView;
+  return enabled[0];
+}
 export function visiblePanelTabs(type: PanelType, saved: unknown, active: string): PanelView[] {
   const enabled = enabledPanelTabs(type, saved);
   return PANEL_VIEWS[type].filter(view => enabled.includes(view) || view === active);
