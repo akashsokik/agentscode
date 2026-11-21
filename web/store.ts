@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { refsHeard } from './notes/refsState.ts';
 import type { Agent, AgentDreams, Approval, Channel, ChannelPost, Conversation, DreamStatsReport, Entry, MemoryEntry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import { api } from './api.ts';
+import { setSuperAgentId } from './layout.ts';
 
 export interface Toast {
   id: number;
@@ -34,6 +35,8 @@ const listeners = new Set<() => void>();
 
 function setState(update: (current: AppState) => AppState): void {
   state = update(state);
+  // The layout's right-panel owner needs to know which agent is the SuperAgent (ACH-76).
+  setSuperAgentId(state.snapshot?.super.agentId ?? null);
   for (const listener of listeners) listener();
 }
 

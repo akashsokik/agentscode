@@ -150,7 +150,7 @@ function useCommands(actions: PaletteActions): Command[] {
     action({ id: 'panel', title: layout.rightPanel ? 'Hide panel' : 'Show panel', keywords: 'toggle right overview', icon: PanelRight, shortcut: SHORTCUT_KEYS.panel, priority: 1, run: () => setRightPanel(!layout.rightPanel) });
     const panelAgent = keepsSuperPanel(focusedKind(layout)) ? snapshot.agents.find(a => a.role === 'super') : snapshot.agents.find(a => a.id === focusedAgentId(layout));
     const panelType = panelAgent?.role === 'super' ? 'super' : 'agent';
-    const enabledTabs = enabledPanelTabs(panelType, layout.panelTabs?.[panelType]);
+    const enabledTabs = enabledPanelTabs(panelType, layout.hiddenPanelTabs);
     for (const view of PANEL_VIEWS[panelType]) {
       action({ id: `panel-view:${view}`, title: `Open ${PANEL_VIEW_LABELS[view]} panel tab`, keywords: 'right panel hidden view',
         hint: enabledTabs.includes(view) ? undefined : 'Hidden tab', icon: PanelRight, priority: 1,
