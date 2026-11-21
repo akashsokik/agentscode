@@ -6,14 +6,14 @@ import type { Root } from '../api.ts';
 import { rolePreset } from '../../shared/roles.ts';
 import { cost, relativeTime } from '../format.ts';
 import { refreshGit, useGitStatus } from '../git.ts';
-import { focusedAgentId, focusedChannelId, focusedKind, keepsSuperPanel, open, openToSide, panelOwner, setPanelTabs, setRightPanel, setRightView, setSuperView, SUPER_VIEWS, useLayout, type Layout, type SuperView } from '../layout.ts';
+import { focusedAgentId, focusedChannelId, focusedKind, keepsSuperPanel, open, openToSide, panelOwner, setHiddenPanelTabs, setRightPanel, setRightView, setSuperView, SUPER_VIEWS, useLayout, type Layout, type SuperView } from '../layout.ts';
 import { ALL_PROJECTS } from '../projects.ts';
 import { useApp } from '../store.ts';
 import { AgentStatus } from '../ui/AgentStatus.tsx';
 import { ResizeHandle, useColumnWidth } from '../ui/ResizeHandle.tsx';
 import { Empty, HeaderButton, IconTab, Loading, MenuRow, TextButton } from '../ui/common.tsx';
 import { ContextMenu, openContextMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
-import { enabledPanelTabs, shownPanelView, visiblePanelTabs, togglePanelTab } from './panelTabVisibility.ts';
+import { canHidePanelTab, enabledPanelTabs, resetPanelTabs, shownPanelView, visiblePanelTabs, togglePanelTab } from './panelTabVisibility.ts';
 import { fitPanelTabs, stripKeyTarget } from './panelTabsFit.ts';
 import { useElementWidth } from '../ui/useElementWidth.ts';
 import { Bot, CheckCircle, CircleDot, Clock, DashboardSquare, FileDiff, Folder, GitBranch, ListBullet, MessageMultiple, MoreHorizontal, PanelRight, RefreshCw, StickyNote, type IconComponent } from '../mono/icons.tsx';
@@ -299,9 +299,11 @@ export function RightPanel() {
   const panelType = isSuper ? 'super' : 'agent';
   // A default, or a view left over from another agent, never shows a hidden tab (ACH-76).
   const revealed = layout.panelReveal?.view === requested && layout.panelReveal.owner === panelOwner(layout);
-  const view: PanelView = shownPanelView(panelType, layout.panelTabs?.[panelType], requested, revealed);
-  const enabled = enabledPanelTabs(panelType, layout.panelTabs?.[panelType]);
-  const visible = visiblePanelTabs(panelType, layout.panelTabs?.[panelType], view);
+  // One hidden list for both panels: a shared tab hidden here is hidden there too (ACH-D102).
+  const hiddenTabs = layout.hiddenPanelTabs;
+  const view: PanelView = shownPanelView(panelType, hiddenTabs, requested, revealed);
+  const enabled = enabledPanelTabs(panelType, hiddenTabs);
+  const visible = visiblePanelTabs(panelType, hiddenTabs, view);
   const tabs = allTabs.filter(t => visible.includes(t.view));
   const [customAnchor, setCustomAnchor] = useState<MenuAnchor | null>(null);
   const pick = (next: PanelView) => (isSuper ? setSuperView(next as SuperView) : setRightView(next as Layout['rightView']));
@@ -401,9 +403,9 @@ export function RightPanel() {
             <p className="px-2 pb-1 pt-1 text-[11px] text-content/45">Show tabs · {isSuper ? 'SuperAgent' : 'Agent'}</p>
             {allTabs.map(tab => <MenuRow key={tab.view} role="menuitemcheckbox" density="compact" icon={tab.icon} title={tab.label}
               checked={enabled.includes(tab.view) || view === tab.view} hint={view === tab.view ? 'Open' : undefined}
-              disabled={view === tab.view || (enabled.length === 1 && enabled.includes(tab.view))}
-              onSelect={() => setPanelTabs(panelType, togglePanelTab(panelType, layout.panelTabs?.[panelType], view, tab.view))} />)}
-            <MenuRow title="Reset to default" density="compact" onSelect={() => { setPanelTabs(panelType); setCustomAnchor(null); }} />
+              disabled={enabled.includes(tab.view) && !canHidePanelTab(panelType, hiddenTabs, view, tab.view)}
+              onSelect={() => setHiddenPanelTabs(togglePanelTab(panelType, hiddenTabs, view, tab.view))} />)}
+            <MenuRow title="Reset to default" density="compact" onSelect={() => { setHiddenPanelTabs(resetPanelTabs(panelType, hiddenTabs)); setCustomAnchor(null); }} />
             <p className="px-2 py-1 text-[11px] text-content/40">Hidden tabs are in the command palette.</p>
           </ContextMenu>
         ) : null}
