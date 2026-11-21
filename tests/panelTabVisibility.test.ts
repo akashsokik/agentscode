@@ -74,6 +74,10 @@ test("migration: the user's saved SuperAgent tabs [issues, comms, work] hide Ove
   assert.deepEqual(enabledPanelTabs('agent', hidden), ['comms', 'changes', 'work'], 'Overview and Notes are gone from agents too');
   // Anything either panel hid stays hidden; a panel saved empty, unreadable or absent hid nothing.
   assert.deepEqual(migratePanelTabs({ agent: ['comms', 'notes'], super: ['overview', 'issues', 'comms', 'notes', 'work'] }), ['overview', 'decisions', 'routines', 'work', 'changes']);
+  // A union that would hide every tab of a panel keeps that panel's own saved tabs instead (Ivy L1).
+  const both = migratePanelTabs({ agent: ['changes'], super: ['notes'] })!;
+  assert.deepEqual(enabledPanelTabs('super', both), ['notes']);
+  assert.deepEqual(enabledPanelTabs('agent', both), ['changes', 'notes']);
   // A user who saved all tabs shown keeps them all; one who never chose gets the defaults (undefined).
   assert.deepEqual(migratePanelTabs({ agent: [...PANEL_VIEWS.agent] }), []);
   for (const old of [undefined, null, {}, { agent: [] }, { agent: 'x' }, { super: ['nope'] }]) assert.equal(migratePanelTabs(old), undefined);
@@ -104,4 +108,11 @@ test('overflow and arrow navigation only contain configured views plus the activ
   }
   assert.equal(stripKeyTarget(views, 'overview', 'ArrowRight'), 'issues');
   assert.equal(stripKeyTarget(views, 'work', 'ArrowRight'), 'overview');
+});
+
+test('the Customise menu ticks only tabs that are shown, never an open hidden one (Ivy L2)', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../web/right/RightPanel.tsx', import.meta.url), 'utf8');
+  assert.match(src, /checked=\{enabled\.includes\(tab\.view\)\}/);
+  assert.doesNotMatch(src, /checked=\{enabled\.includes\(tab\.view\) \|\| view === tab\.view\}/);
 });

@@ -100,5 +100,11 @@ export function migratePanelTabs(saved: unknown): PanelView[] | undefined {
   const chosen = TYPES.map(type => ({ type, shown: Array.isArray(prefs[type]) ? (prefs[type] as unknown[]).filter(view => hasView(type, String(view))) : [] }))
     .filter(({ shown }) => shown.length);
   if (!chosen.length) return undefined;
-  return hiddenPanelTabs(chosen.flatMap(({ type, shown }) => PANEL_VIEWS[type].filter(view => !shown.includes(view))));
+  let off = hiddenPanelTabs(chosen.flatMap(({ type, shown }) => PANEL_VIEWS[type].filter(view => !shown.includes(view))));
+  // The union can hide every tab of a panel ({agent: [changes], super: [notes]}), which would show all of
+  // them again: that panel keeps the tabs it had shown instead.
+  for (const { type, shown } of chosen) {
+    if (PANEL_VIEWS[type].every(view => off.includes(view))) off = off.filter(view => !shown.includes(view));
+  }
+  return off;
 }

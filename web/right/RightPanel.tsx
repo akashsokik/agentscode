@@ -402,7 +402,7 @@ export function RightPanel() {
           <ContextMenu anchor={customAnchor} onClose={() => setCustomAnchor(null)} label={`Show ${isSuper ? 'SuperAgent' : 'agent'} panel tabs`}>
             <p className="px-2 pb-1 pt-1 text-[11px] text-content/45">Show tabs · {isSuper ? 'SuperAgent' : 'Agent'}</p>
             {allTabs.map(tab => <MenuRow key={tab.view} role="menuitemcheckbox" density="compact" icon={tab.icon} title={tab.label}
-              checked={enabled.includes(tab.view) || view === tab.view} hint={view === tab.view ? 'Open' : undefined}
+              checked={enabled.includes(tab.view)} hint={view === tab.view ? 'Open' : undefined}
               disabled={enabled.includes(tab.view) && !canHidePanelTab(panelType, hiddenTabs, view, tab.view)}
               onSelect={() => setHiddenPanelTabs(togglePanelTab(panelType, hiddenTabs, view, tab.view))} />)}
             <MenuRow title="Reset to default" density="compact" onSelect={() => { setHiddenPanelTabs(resetPanelTabs(panelType, hiddenTabs)); setCustomAnchor(null); }} />

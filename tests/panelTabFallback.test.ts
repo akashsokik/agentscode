@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shownPanelView, visiblePanelTabs, type PanelType } from '../web/right/panelTabVisibility.ts';
-import { getLayout, open, panelOwner, setHiddenPanelTabs, setRightView, setSuperView, SUPER_VIEWS } from '../web/layout.ts';
+import { getLayout, open, panelOwner, setHiddenPanelTabs, setRightView, setSuperAgentId, setSuperView, SUPER_VIEWS } from '../web/layout.ts';
 import { superPanelView } from '../web/superText.ts';
 
 // ACH-76, ACH-D102: a hidden right-panel tab must not come back when focus moves between agents, or between an
 // agent and the SuperAgent. Only a tab opened on purpose (a tab, the palette, "Open in the panel")
 // shows while hidden, and only on the panel it was opened for.
+
+// The snapshot says which agent is the SuperAgent (web/store.ts); here it is 'super'.
+setSuperAgentId('super');
 
 /** What RightPanel shows for a panel type, from the layout as it is now. */
 function shown(type: PanelType): string {
@@ -106,4 +109,44 @@ test('with only one tab left visible, every fallback lands on it', () => {
   }
   open({ kind: 'agent', agentId: 'super' });
   assert.equal(shown('super'), 'work');
+});
+
+test("the SuperAgent's panel has one owner: its own pane and the Issues, issue and PR pages (ACH-D55)", () => {
+  const userHidden = ['overview', 'decisions', 'routines', 'notes'];
+  // Ivy's probe: Decisions revealed on the SuperAgent's pane, then an issue opens from the panel.
+  setHiddenPanelTabs(userHidden);
+  open({ kind: 'agent', agentId: 'super' });
+  assert.equal(panelOwner(getLayout()), '@super-panel');
+  setSuperView('decisions');
+  assert.equal(shown('super'), 'decisions');
+  open({ kind: 'issues', issueId: 'i1' });
+  assert.equal(panelOwner(getLayout()), '@super-panel');
+  assert.equal(shown('super'), 'decisions', 'the panel stays as it was while the issue opens');
+  // Issues hidden and revealed, then an issue clicked in that list: the list stays.
+  setHiddenPanelTabs([...userHidden, 'issues']);
+  open({ kind: 'agent', agentId: 'super' });
+  setSuperView('issues');
+  open({ kind: 'issues', issueId: 'i2' });
+  assert.equal(shown('super'), 'issues');
+  open({ kind: 'issue', issueId: 'i2' });
+  assert.equal(shown('super'), 'issues', 'the issue in its own tab keeps the list too');
+  // The reverse: Routines revealed on the Issues page, then the SuperAgent's own pane.
+  setHiddenPanelTabs(userHidden);
+  open({ kind: 'pullRequests' });
+  setSuperView('routines');
+  open({ kind: 'agent', agentId: 'super' });
+  assert.equal(shown('super'), 'routines');
+  // Moving to another agent still drops it.
+  open({ kind: 'agent', agentId: 'a' });
+  open({ kind: 'agent', agentId: 'super' });
+  assert.equal(shown('super'), 'issues');
+});
+
+test('an opened hidden tab is never written to the saved layout', () => {
+  const storage = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) } });
+  open({ kind: 'agent', agentId: 'a' });
+  setRightView('overview');
+  assert.ok(getLayout().panelReveal);
+  assert.equal(JSON.parse(storage.get('podcode:layout')!).panelReveal, undefined);
 });

@@ -236,7 +236,8 @@ function set(next: Layout): void {
   layout = next;
   followVisits(layout);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...layout, settingsOpen: undefined }));
+    // An opened hidden tab is never a saved preference (ACH-76).
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...layout, settingsOpen: undefined, panelReveal: undefined }));
   } catch {
     // private mode or full storage: the layout just is not remembered
   }
@@ -619,12 +620,20 @@ export function focusedChannelId(l: Layout): string | null {
   return c?.kind === 'channel' ? c.channelId : null;
 }
 
+/** The SuperAgent's agent id, from the snapshot (web/store.ts): the layout itself has no roles. */
+let superAgentId: string | null = null;
+export function setSuperAgentId(id: string | null): void { superAgentId = id; }
+
 /**
- * Whose right panel is showing: the SuperAgent's while a page keeps it (ACH-D55), else the focused
- * agent's (or none). A hidden tab opened on purpose belongs to one owner (ACH-76).
+ * Whose right panel is showing: the SuperAgent's, one owner whether its own pane or a page that keeps its
+ * panel (ACH-D55) is in front; else the focused agent's (or none). A hidden tab opened on purpose belongs
+ * to one owner (ACH-76).
  */
 export function panelOwner(l: Layout): string {
-  return keepsSuperPanel(focusedKind(l)) ? '@super-panel' : focusedAgentId(l) ?? '@none';
+  if (keepsSuperPanel(focusedKind(l))) return '@super-panel';
+  const agent = focusedAgentId(l);
+  if (agent !== null && agent === superAgentId) return '@super-panel';
+  return agent ?? '@none';
 }
 
 /** The agent behind the focused pane, if any: drives the Changes panel and the Files tab. */
