@@ -8,8 +8,8 @@ import { ChevronLeft, ChevronsUpDown, Copy, ExternalLink, Search } from '../mono
 import { Popover } from '../mono/Popover.tsx';
 import { useApp } from '../store.ts';
 import { Loading, MenuLabel, MenuRow } from '../ui/common.tsx';
-import { DetailButton, PanelEmpty, PanelList, PanelRow, PanelSection, PanelToolbar } from '../ui/PanelList.tsx';
-import { authorLabel, notesSections } from '../panelList.ts';
+import { DetailButton, PanelEmpty, PanelList, PanelRow, PanelSection, PanelToolbar, RowIcon } from '../ui/PanelList.tsx';
+import { authorLabel, citedLabel, notesSections, noteSort } from '../panelList.ts';
 import { Markdown } from '../ui/Markdown.tsx';
 import { IssueKeyChip } from '../ui/IssueKeyChip.tsx';
 import { citeTime, Highlight, kindWord, NoteGlyph, shortDate, StaticChip, StatusPill, WhoAvatar } from './parts.tsx';
@@ -18,8 +18,9 @@ import { loadRefs, openNote, setNotesCode, setNotesEverywhere, setNotesFilter, s
 
 /*
  * The Notes tab: a project's decisions and notes, read only. One list per kind under quiet labels
- * (Decisions, Notes, Replaced); search over titles and text; an entry opens in place with its
- * decision, why, details and where it is cited. An agent on a project sees that project's; an agent
+ * (Decisions in force, Notes, Replaced); search over titles and text; an entry opens in place with
+ * its decision, why, details and where it is cited. Rows are two lines (ACH-77, ACH-D107): the
+ * title first and whole, then its chip, who, when and how often it is cited. An agent on a project sees that project's; an agent
  * across all projects, the SuperAgent, or no agent at all get a project switcher.
  */
 
@@ -102,24 +103,42 @@ function ProjectSwitcher({ project, projects, label }: { project: RefProject; pr
   );
 }
 
+/** A reference chip for an entry named by id (what replaced this one), or the bare id when it is unknown. */
+function ChipFor({ id }: { id: string }) {
+  const other = useNotes(s => s.byId.get(id));
+  return other ? <StaticChip summary={other} /> : <span className="shrink-0 font-mono text-[10.5px]">{id}</span>;
+}
+
 /**
- * One entry in the list, one line (ACH-D37): chip (no glyph here), title, then quiet meta: who,
- * only when it is not you, and the date; a replaced entry shows what replaced it instead. ⏎ or a
- * click opens it; right-click or ⇧F10 shows its menu.
+ * One entry in the list, two lines (ACH-77, ACH-D107, replacing ACH-D37's one line here): the title
+ * first and whole, without its "Lesson:" start; under it the id chip at full width with its coloured
+ * mark (ACH-D97, ACH-D99), the note's sort, who (only when it is not you), the date and how often it
+ * is cited. A replaced entry says what replaced it instead. ⏎ or a click opens it; right-click or
+ * ⇧F10 shows its menu.
  */
 function Row({ entry, words = [] }: { entry: RefSummary; words?: readonly string[] }) {
   const old = entry.state === 'replaced';
   const author = authorLabel(entry.by);
   const status = old ? (entry.kind === 'N' ? ', outdated' : ', replaced') : '';
+  const { sort, title } = entry.kind === 'N' ? noteSort(entry.title) : { sort: null, title: entry.title };
+  const cited = citedLabel(entry.mentions);
   return (
     <PanelRow
       id={entry.id}
-      title={<span className="flex min-w-0 items-center gap-2"><StaticChip summary={entry} /><span className="min-w-0 flex-1 truncate"><Highlight text={entry.title} words={words} /></span></span>}
-      label={`${kindWord(entry.kind)} ${entry.id}: ${entry.title}${status}${entry.by ? `, by ${entry.by}` : ''}, ${shortDate(entry.date)}${entry.replacedBy ? `, ${entry.kind === 'N' ? 'outdated' : 'replaced'} by ${entry.replacedBy}` : entry.replaces ? `, replaces ${entry.replaces}` : ''}`}
+      title={<Highlight text={title} words={words} />}
+      label={`${kindWord(entry.kind)} ${entry.id}: ${entry.title}${status}${entry.by ? `, by ${entry.by}` : ''}, ${shortDate(entry.date)}${entry.replacedBy ? `, ${entry.kind === 'N' ? 'outdated' : 'replaced'} by ${entry.replacedBy}` : entry.replaces ? `, replaces ${entry.replaces}` : ''}${cited ? `, ${cited}` : ''}`}
       dim={old}
-      meta={old && entry.replacedBy
-        ? <span className="font-mono text-[10.5px]">→ {entry.replacedBy}</span>
-        : <span>{author ? `${author} · ` : ''}{shortDate(entry.date)}</span>}
+      sub={old && entry.replacedBy ? (
+        <><StaticChip summary={entry} /><span className="shrink-0">{entry.kind === 'N' ? 'outdated by' : 'replaced by'}</span><ChipFor id={entry.replacedBy} /></>
+      ) : (
+        <>
+          <StaticChip summary={entry} />
+          {sort ? <span className="shrink-0">{sort}</span> : null}
+          {author ? <span className="inline-flex shrink-0 items-center gap-1"><WhoAvatar name={author} className="size-3.5" />{author}</span> : null}
+          <span className="shrink-0">{shortDate(entry.date)}</span>
+          {cited ? <span className="min-w-0 truncate">{cited}</span> : null}
+        </>
+      )}
       onOpen={() => openNote(entry.id)}
       menuLabel={`${kindWord(entry.kind)} ${entry.id}`}
       menu={close => (
@@ -149,9 +168,12 @@ function NotesList({ project, switchable, projects, switcherLabel, entries }: { 
   const mine = useMemo(() => entries.filter(e => e.code === project.code), [entries, project.code]);
   const { decisions, notes, replaced, counts } = notesSections(mine, filter);
   const showReplaced = useNotes(s => s.showReplaced);
+  const inForce = mine.filter(e => e.state === 'active').length;
+  const live = mine.filter(e => e.state === 'note').length;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <Header trailing={<span className="ml-auto shrink-0 font-mono text-[12px] text-content/40">{project.code}</span>}>
+      {/* What is here, counted, where the project's code used to be: every id chip already carries the code. */}
+      <Header trailing={<span data-notes-counts className="ml-auto shrink-0 text-[11px] tabular-nums text-content/40">{inForce} in force · {live} {live === 1 ? 'note' : 'notes'}</span>}>
         {switchable ? <ProjectSwitcher project={project} projects={projects} label={switcherLabel} /> : <h3 className="min-w-0 truncate pl-1.5 text-[13px] font-medium text-content">{project.name}</h3>}
       </Header>
       {mine.length || query ? (
@@ -159,6 +181,7 @@ function NotesList({ project, switchable, projects, switcherLabel, entries }: { 
           query={query}
           onQuery={setNotesQuery}
           searchLabel="Search notes and decisions"
+          wrap
           filter={{ label: 'Show', value: filter, onChange: setNotesFilter, options: [{ value: 'all', label: 'All', count: counts.all }, { value: 'D', label: 'Decisions', count: counts.D }, { value: 'N', label: 'Notes', count: counts.N }] }}
         />
       ) : null}
@@ -171,7 +194,7 @@ function NotesList({ project, switchable, projects, switcherLabel, entries }: { 
           <PanelEmpty icon={<NoteGlyph />} title={`No ${filter === 'D' ? 'decisions' : 'notes'} for ${project.name} yet`} />
         ) : (
           <>
-            {decisions.length ? <><PanelSection label="Decisions" count={decisions.length} />{decisions.map(e => <Row key={e.id} entry={e} />)}</> : null}
+            {decisions.length ? <><PanelSection label="Decisions in force" count={decisions.length} />{decisions.map(e => <Row key={e.id} entry={e} />)}</> : null}
             {notes.length ? <><PanelSection label="Notes" count={notes.length} />{notes.map(e => <Row key={e.id} entry={e} />)}</> : null}
             {replaced.length ? <><PanelSection label="Replaced" count={replaced.length} folded={!showReplaced} onToggle={() => setNotesShowReplaced(!showReplaced)} />{showReplaced ? replaced.map(e => <Row key={e.id} entry={e} />) : null}</> : null}
           </>
@@ -215,7 +238,7 @@ function SearchResults({ query, project, everywhere, filter }: { query: string; 
         <div key={hit.entry.id}>
           <Row entry={hit.entry} words={words} />
           {hit.line ? (
-            <p className="-mt-0.5 truncate pb-1 pl-[30px] pr-1.5 font-sans text-[11.5px] leading-snug text-content/40">
+            <p className="-mt-0.5 line-clamp-2 px-1.5 pb-1.5 font-sans text-[11.5px] leading-snug text-content/40">
               {hit.field === 'why' ? 'Why: ' : ''}"<Highlight text={hit.line} words={words} />"
             </p>
           ) : null}
@@ -253,6 +276,7 @@ function NoteDetail({ id }: { id: string }) {
           <ChevronLeft className="size-3.5" strokeWidth={1.75} />
         </button>
         <h3 className="text-[13px] font-medium text-content">Notes</h3>
+        <span className="ml-auto"><RowIcon icon={Copy} label={`Copy ${id}`} onClick={() => void navigator.clipboard?.writeText(id)} /></span>
       </Header>
       <div className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-6 font-sans">
         {error ? <p className="pt-4 text-[12px] text-content/55">{error}</p>
@@ -268,7 +292,7 @@ function RefWithTitle({ id }: { id: string }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       {other ? <RefChip id={id} /> : <span className="font-mono">{id}</span>}
-      {other ? <span className="min-w-0 flex-1 truncate">{other.title}</span> : null}
+      {other ? <span className="min-w-0 flex-1 truncate">{other.kind === 'N' ? noteSort(other.title).title : other.title}</span> : null}
     </span>
   );
 }
@@ -291,7 +315,7 @@ function DetailBody({ detail }: { detail: RefDetail }) {
   const rows: [string, ReactNode][] = [
     [isDecision ? 'Decided by' : 'Written by', <><WhoAvatar name={detail.by} /><span className="truncate">{detail.by || 'Unknown'}{detail.date ? `, ${shortDate(detail.date)}` : ''}</span></>],
   ];
-  if (detail.addedBy) rows.push(['Recorded by', <><WhoAvatar name={detail.addedBy} /><span className="truncate">{detail.addedBy}</span></>]);
+  if (detail.addedBy && detail.addedBy.trim().toLowerCase() !== detail.by.trim().toLowerCase()) rows.push(['Added by', <><WhoAvatar name={detail.addedBy} /><span className="truncate">{detail.addedBy}</span></>]);
   if (detail.commits.length) rows.push([detail.commits.length === 1 ? 'Commit' : 'Commits', <span className="flex flex-wrap gap-x-2 font-mono text-[var(--link-color)]">{detail.commits.map(c => <CommitChip key={c} sha={c} />)}</span>]);
   if (issues.length) rows.push([issues.length === 1 ? 'Issue' : 'Issues', <span className="flex min-w-0 flex-col gap-1 py-1">{issues.map(i => <span key={i.issueId} className="flex min-w-0 items-center gap-1.5"><IssueKeyChip issueKey={i.key} /><span className="min-w-0 flex-1 truncate">{i.title}</span></span>)}</span>]);
   if (detail.related.length) rows.push(['Related', <span className="flex min-w-0 flex-col gap-1 py-1">{detail.related.map(r => <RefWithTitle key={r} id={r} />)}</span>]);
@@ -302,18 +326,19 @@ function DetailBody({ detail }: { detail: RefDetail }) {
         : <span key={link} className="truncate">{link}</span>
     ))}</span>]);
   }
-  if (isDecision) rows.push(['Replaces', detail.replaces ? <RefWithTitle id={detail.replaces} /> : <span className="text-content/35">Nothing</span>]);
-  if (!isDecision && detail.replaces) rows.push(['Replaces', <RefWithTitle id={detail.replaces} />]);
-  if (detail.replacedBy) rows.push([isDecision ? 'Replaced by' : 'Outdated by', <RefWithTitle id={detail.replacedBy} />]);
+  const { sort, title } = isDecision ? { sort: null, title: detail.title } : noteSort(detail.title);
   return (
     <>
       <div className="px-0 pb-1 pt-3.5">
         <div className="flex items-center gap-1.5 text-[12px] text-content/45">
           <StaticChip summary={detail} small={false} />
-          <span>{kindWord(detail.kind)}</span>
+          <span>{sort ?? kindWord(detail.kind)}</span>
           <StatusPill summary={detail} />
         </div>
-        <h2 className="mt-1.5 text-[16px] font-semibold leading-[1.35] text-content">{detail.title}</h2>
+        <h2 className="mt-1.5 text-[16px] font-semibold leading-[1.35] text-content">{title}</h2>
+        {/* What it replaced, and what replaced it, right under the title, each with the other's title (ACH-77). */}
+        {detail.replacedBy ? <p data-note-replaced-by className="mt-2 flex min-w-0 items-center gap-1.5 text-[12px] text-content/55"><span className="shrink-0">{isDecision ? 'Replaced by' : 'Outdated by'}</span><RefWithTitle id={detail.replacedBy} /></p> : null}
+        {detail.replaces ? <p data-note-replaces className="mt-2 flex min-w-0 items-center gap-1.5 text-[12px] text-content/55"><span className="shrink-0">Replaces</span><RefWithTitle id={detail.replaces} /></p> : null}
       </div>
       <Markdown inert text={detail.body} className="text-[13px] leading-[1.55] text-content/85" />
       {detail.why ? (

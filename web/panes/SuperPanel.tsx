@@ -10,16 +10,17 @@ import { api } from '../api.ts';
 import { openAsks } from '../super.ts';
 import { ISSUE_STATUS_LABEL, heldText, migrateSeen, scheduleLabel, SUPER_TABS, superTabCounts, superTabDots, superTabLatest, type SuperTab } from '../superText.ts';
 import { ISSUE_PRIORITY_LABEL, ISSUE_TITLE_MAX, isOpenIssue } from '../../shared/issues.ts';
-import { cleanSummary, decisionGroups, keepArmed, decisionKind, focusAfterRemoval, issueGroups, issueMoves, routineGroups, shortSchedule, shortWhen, type DecisionKind, type DecisionsFilter, type IssuesFilter } from '../panelList.ts';
+import { cleanSummary, compactAgo, decisionKind, decisionOrigin, decisionTimeline, focusAfterRemoval, issueGroups, issueMoves, keepArmed, routineGroups, routineWhen, shortWhen, type DecisionKind, type IssuesFilter, type TimelineFilter } from '../panelList.ts';
 import { attempt, toast, useApp } from '../store.ts';
 import { useLayout } from '../layout.ts';
-import { INPUT, MenuDivider, MenuRow, PRIMARY, TEXTAREA, TextButton } from '../ui/common.tsx';
+import { ChipButton, INPUT, MenuDivider, MenuRow, PRIMARY, TextButton } from '../ui/common.tsx';
 import { Kbd } from '../ui/Kbd.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { DetailButton, focusAdd, focusRow, PanelEmpty, PanelList, PanelRow, PanelSection, PanelToolbar, RowAction, RowIcon } from '../ui/PanelList.tsx';
-import { Zap, Maximize2, Bot, Chatting, Check, CheckCircle, ChevronDown, ChevronUp, CircleDot, Clock, Copy, CornerDownRight, ListBullet, ListFilter, MessageMultiple, MessageSquare, Pause, Pencil, Play, Search as SearchIcon, Trash2, Undo2, X } from '../mono/icons.tsx';
+import { Zap, Maximize2, Bot, Chatting, CheckCircle, ChevronDown, ChevronUp, CircleDot, Clock, Copy, CornerDownRight, ListBullet, ListFilter, MessageMultiple, MessageSquare, Pause, Pencil, Play, Search as SearchIcon, Trash2, Undo2 } from '../mono/icons.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
+import { Toggle } from '../mono/settings.tsx';
 import { DueDate, PriorityMark, restoreFocus, StatusIcon, StatusPriorityRows } from '../issues/issueParts.tsx';
 import { showIssueInList, shownIssueId } from '../issues/openIssue.ts';
 import { isPageKey } from '../issues/pageKeys.ts';
@@ -107,68 +108,109 @@ const fullTime = (ts: number) => new Date(ts).toLocaleString('en-GB', { day: 'nu
 const KIND_ICON: Record<DecisionKind, typeof ListBullet> = { action: Zap, delegate: CornerDownRight, message: MessageSquare, issue: CircleDot, agent: Bot, channel: MessageMultiple, other: ListBullet };
 
 /**
- * The Decisions tab (ACH-D37): what the SuperAgent did on its own, one line each, grouped by day,
- * with Undo on hover, in the row's menu and when it is open; Answers shows what you answered it.
- * Search covers summaries and why. Kept live by `super` events.
+ * The Decisions tab (ACH-77, ACH-D107, on ACH-D37's list): one timeline of what the SuperAgent did
+ * and what it asked you, grouped by day, on two-line rows. A question still waiting for you is at
+ * the top with its buttons; Undo is on the row of every step that can still be undone; the reason
+ * is under each step. All, On its own and Asked you filter it; search covers summaries, reasons,
+ * questions and answers. Kept live by `super` events.
  */
 export function DecisionsView() {
   const log = useApp(s => s.snapshot?.super.log);
   const asks = useApp(s => s.snapshot?.super.asks);
   const now = useNow();
-  const [filter, setFilter] = useState<DecisionsFilter>('actions');
+  const [filter, setFilter] = useState<TimelineFilter>('all');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  const { counts, actions, answers } = decisionGroups(log, asks, filter, query, now);
+  const { waiting, groups } = decisionTimeline(log, asks, filter, query, now);
   const toggle = (id: string) => setOpen(o => (o === id ? null : id));
-  const groups = filter === 'actions' ? actions : answers;
   return (
     <div className="flex min-h-0 flex-1 flex-col font-sans">
-      <AutonomyBanner />
+      <AutonomyLine undoable={superTabCounts({ log }, now).decisions} />
       <PanelToolbar
+        wrap
         query={query}
         onQuery={setQuery}
-        searchLabel={filter === 'actions' ? 'Search what the SuperAgent did' : 'Search your answers'}
-        filter={{ label: 'Show', value: filter, onChange: setFilter, options: [{ value: 'actions', label: 'Actions', count: counts.actions }, { value: 'answers', label: 'Answers', count: counts.answers }] }}
+        searchLabel="Search what the SuperAgent did and asked"
+        filter={{ label: 'Show', value: filter, onChange: setFilter, options: [{ value: 'all', label: 'All' }, { value: 'own', label: 'On its own' }, { value: 'asked', label: 'Asked you' }] }}
       />
-      <PanelList label={filter === 'actions' ? 'What the SuperAgent did' : 'Your answers'}>
-        {!groups.length ? (
-          query.trim() ? <PanelEmpty icon={<SearchIcon strokeWidth={1.5} />} title={`Nothing about "${query.trim()}"`} />
-            : filter === 'actions' ? <PanelEmpty icon={<ListBullet strokeWidth={1.5} />} title="No decisions yet">When the SuperAgent creates agents or channels, delegates or nudges on its own, it shows here with why, and you can undo it.</PanelEmpty>
-              : <PanelEmpty icon={<Chatting strokeWidth={1.5} />} title="No answers yet">Questions the SuperAgent asks you show here once you answer them.</PanelEmpty>
-        ) : filter === 'actions' ? actions.map(g => (
-          <section key={g.key} aria-label={g.label}>
-            <PanelSection label={g.label} count={g.items.length} />
-            {g.items.map(a => <DecisionItem key={a.id} action={a} now={now} expanded={open === a.id} onToggle={() => toggle(a.id)} />)}
+      <PanelList label="What the SuperAgent did and asked">
+        {waiting.length ? (
+          <section aria-label="Waiting for your answer" data-decisions-waiting>
+            <PanelSection label="Waiting for your answer" count={waiting.length} />
+            {waiting.map(ask => <WaitingAsk key={ask.id} ask={ask} />)}
           </section>
-        )) : answers.map(g => (
+        ) : null}
+        {groups.map(g => (
           <section key={g.key} aria-label={g.label}>
             <PanelSection label={g.label} count={g.items.length} />
-            {g.items.map(a => <AnswerItem key={a.id} ask={a} now={now} expanded={open === a.id} onToggle={() => toggle(a.id)} />)}
+            {g.items.map(item => item.kind === 'action'
+              ? <DecisionItem key={item.id} action={item.action} now={now} expanded={open === item.id} onToggle={() => toggle(item.id)} />
+              : <AnswerItem key={item.id} ask={item.ask} now={now} expanded={open === item.id} onToggle={() => toggle(item.id)} />)}
           </section>
         ))}
+        {!groups.length && !waiting.length ? (
+          query.trim() ? <PanelEmpty icon={<SearchIcon strokeWidth={1.5} />} title={`Nothing about "${query.trim()}"`} />
+            : filter === 'asked' ? <PanelEmpty icon={<Chatting strokeWidth={1.5} />} title="No questions yet">Questions the SuperAgent asks you show here, waiting ones first.</PanelEmpty>
+              : <PanelEmpty icon={<ListBullet strokeWidth={1.5} />} title="No decisions yet">When the SuperAgent creates agents or channels, delegates or nudges on its own, it shows here with why, and you can undo it.</PanelEmpty>
+        ) : null}
       </PanelList>
     </div>
   );
 }
 
-const BANNER: Record<SuperAutonomy, string> = {
-  full: 'Full autonomy: it merges, restarts and pushes on its own',
-  standard: 'Standard: it merges and restarts on its own, and asks before pushing',
-  ask: 'Ask: it asks you before every merge, restart and push',
+const AUTONOMY_NAME: Record<SuperAutonomy, string> = { full: 'Full autonomy', standard: 'Standard', ask: 'Ask first' };
+const AUTONOMY_DOES: Record<SuperAutonomy, string> = {
+  full: 'It merges, restarts and pushes on its own.',
+  standard: 'It merges and restarts on its own, and asks before pushing.',
+  ask: 'It asks you before every merge, restart and push.',
 };
 
-/** Where the SuperAgent stands (ALL-D9), with Pause and Resume always at hand. */
-function AutonomyBanner() {
+/**
+ * Where the SuperAgent stands (ALL-D9), with Pause and Resume always at hand: two plain lines, no
+ * box, never cut (ACH-77). The second line also says how many of today's steps can still be undone,
+ * the number on the tab.
+ */
+function AutonomyLine({ undoable }: { undoable: number }) {
   const settings = useApp(s => s.snapshot?.settings);
   const [busy, setBusy] = useState(false);
   if (!settings) return null;
   const paused = settings.superPaused;
   const toggle = async () => { if (busy) return; setBusy(true); await attempt(() => api.updateSettings({ superPaused: !paused })); setBusy(false); };
   return (
-    <div data-autonomy-banner className="mx-2.5 mt-2 flex items-center gap-2 rounded-lg border border-content/10 px-2.5 py-1.5 text-[12px] text-content/75">
-      <span aria-hidden className={`size-[7px] shrink-0 rounded-full ${paused ? 'bg-warning' : 'bg-success'}`} />
-      <span className="min-w-0 flex-1 truncate" title={paused ? 'Paused: it starts nothing on its own until you resume' : BANNER[settings.superAutonomy]}>{paused ? 'Paused: it starts nothing on its own' : BANNER[settings.superAutonomy]}</span>
-      <DetailButton busy={busy} onClick={() => void toggle()} label={paused ? 'Resume the SuperAgent' : 'Pause the SuperAgent'}>{paused ? 'Resume' : 'Pause'}</DetailButton>
+    <div data-autonomy-banner className="px-3 pb-1 pt-2.5 text-[12px]">
+      <div className="flex items-center gap-2">
+        <span aria-hidden className={`size-[7px] shrink-0 rounded-full ${paused ? 'bg-warning' : 'bg-success'}`} />
+        <span className="min-w-0 flex-1 font-medium text-content">{paused ? 'Paused' : AUTONOMY_NAME[settings.superAutonomy]}</span>
+        <DetailButton busy={busy} onClick={() => void toggle()} label={paused ? 'Resume the SuperAgent' : 'Pause the SuperAgent'}>{paused ? 'Resume' : 'Pause'}</DetailButton>
+      </div>
+      <p className="ml-[15px] mt-0.5 text-[11.5px] leading-relaxed text-content/50">
+        {paused ? 'It starts nothing on its own until you resume.' : AUTONOMY_DOES[settings.superAutonomy]}
+        {undoable ? ` ${undoable} of today’s steps can still be undone.` : ''}
+      </p>
+    </div>
+  );
+}
+
+/** A question the SuperAgent waits on you for, with its choices to click and "Not now" (as its card above the composer). */
+function WaitingAsk({ ask }: { ask: SuperAsk }) {
+  const [busy, setBusy] = useState(false);
+  const send = async (body: { answer: string } | { dismiss: true }) => {
+    if (busy) return;
+    setBusy(true);
+    await attempt(() => api.answerSuper(ask.id, body));
+    setBusy(false);
+  };
+  return (
+    <div data-waiting-ask={ask.id} className="flex items-start gap-2 px-1.5 pb-2 pt-1.5">
+      <span aria-hidden className="mt-0.5 grid w-4 shrink-0 place-items-center text-warning"><Chatting className="size-3.5" strokeWidth={1.6} /></span>
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-[12.5px] leading-normal text-content/90">{ask.question}</p>
+        {ask.detail ? <p className="mt-[3px] whitespace-pre-wrap break-words text-[12px] leading-normal text-content/55">{ask.detail}</p> : null}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {ask.options.map(option => <ChipButton key={option} disabled={busy} onClick={() => void send({ answer: option })}>{option}</ChipButton>)}
+          <TextButton disabled={busy} onClick={() => void send({ dismiss: true })}>Not now</TextButton>
+        </div>
+      </div>
     </div>
   );
 }
@@ -181,14 +223,20 @@ function DecisionItem({ action, now, expanded, onToggle }: { action: SuperAction
   // Undo takes its own button away (an undone action has none): focus goes back to the row.
   const undo = async () => { if (busy) return; setBusy(true); await attempt(() => api.undoSuper(action.id)); setBusy(false); focusRow(document, action.id); };
   const KindIcon = KIND_ICON[decisionKind(action.tool)];
+  // Under the step: when, how it came about when that is worth saying, then why. The why truncates; the rest never does.
+  const origin = [...decisionOrigin(action), ...(undone ? [`undone ${shortWhen(action.undoneAt!, now)}`] : [])];
   return (
     <PanelRow
       id={action.id}
       lead={<KindIcon className="size-3.5" strokeWidth={1.6} />}
-      title={summary}
+      title={<span className="line-clamp-2">{summary}</span>}
       label={`${summary}${undone ? ', undone' : ''}, ${fullTime(action.at)}`}
       dim={undone}
-      meta={<>{action.gated?.length ? <span title={`A delegated task that mentions ${action.gated.join(', ')}: not checked by take_action`} className="inline-flex h-4 items-center rounded-[4px] border border-content/12 px-1 text-[9.5px] font-semibold tracking-wide text-content/50">VIA DELEGATE</span> : null}{action.autonomy === 'full' ? <span title="Done on its own under Full autonomy" className="inline-flex h-4 items-center rounded-[4px] border border-content/12 px-1 text-[9.5px] font-semibold tracking-wide text-content/50">FULL</span> : null}<time dateTime={new Date(action.at).toISOString()}>{undone ? 'Undone · ' : ''}{shortWhen(action.at, now)}</time></>}
+      sub={<>
+        <time className="shrink-0" dateTime={new Date(action.at).toISOString()}>{shortWhen(action.at, now)}</time>
+        {origin.map(word => <span key={word} className="shrink-0">· {word}</span>)}
+        {action.why ? <span className="min-w-0 truncate">· {action.why}</span> : null}
+      </>}
       actions={undoable ? <RowAction label={`Undo: ${summary}`} busy={busy} onClick={() => void undo()}>{busy ? 'Undoing…' : 'Undo'}</RowAction> : undefined}
       expanded={expanded}
       onOpen={onToggle}
@@ -206,7 +254,7 @@ function DecisionItem({ action, now, expanded, onToggle }: { action: SuperAction
       {action.why ? <p className="mt-1 text-content/50">Why: {action.why}</p> : null}
       {action.undo?.kind === 'reverse' ? <p className="mt-1 text-content/50">Undo hands this back to an agent: {action.undo.how}</p> : null}
       {action.noUndo ? <p className="mt-1 text-content/50">No undo: {action.noUndo}</p> : null}
-      {action.gated?.length ? <p className="mt-1 text-content/50">It mentions {action.gated.join(', ')}, sent as a delegation: take_action's checks did not run, only the shared-history rule.</p> : null}
+      {action.gated?.length ? <p className="mt-1 text-content/50">It mentions {action.gated.join(', ')}, handed on as a task: the usual checks before such a step did not run, only the shared-history rule.</p> : null}
       <p className="mt-1 text-[11px] text-content/40">{fullTime(action.at)}{undone ? ` · undone ${fullTime(action.undoneAt!)}` : ''}</p>
       {undoable ? <div className="mt-2 flex gap-1.5"><DetailButton busy={busy} onClick={() => void undo()}>{busy ? 'Undoing…' : 'Undo'}</DetailButton></div> : null}
     </PanelRow>
@@ -219,9 +267,9 @@ function AnswerItem({ ask, now, expanded, onToggle }: { ask: SuperAsk; now: numb
     <PanelRow
       id={ask.id}
       lead={<Chatting className="size-3.5" strokeWidth={1.6} />}
-      title={ask.question}
-      label={`${ask.question}: ${answer}, ${fullTime(ask.answeredAt!)}`}
-      meta={<><span className="max-w-24 truncate">{answer}</span><span>· {shortWhen(ask.answeredAt!, now)}</span></>}
+      title={<span className="line-clamp-2">{ask.question}</span>}
+      label={`It asked: ${ask.question}. You answered: ${answer}, ${fullTime(ask.answeredAt!)}`}
+      sub={<><time className="shrink-0" dateTime={new Date(ask.answeredAt!).toISOString()}>{shortWhen(ask.answeredAt!, now)}</time><span className="min-w-0 truncate">· you answered: {answer}</span></>}
       expanded={expanded}
       onOpen={onToggle}
       menuLabel={`Answer: ${ask.question}`}
@@ -485,62 +533,78 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
 }
 
 /**
- * Scheduled routines (ACH-D37): what the SuperAgent does on its own at set times. Proposals wait
- * for you first; + opens the form. Each becomes an update at its time, within the wake limits and
- * the daily budget.
+ * Scheduled routines (ACH-77, ACH-D107, on ACH-D37's list): what the SuperAgent does on its own at
+ * set times. A proposal waits for you first, shown open with what it would do and why; each routine
+ * says its schedule in words and when it last ran, and has a switch. + opens the form, which Edit
+ * uses too. Each run becomes an update at its time, within the wake limits and the daily budget.
  */
 export function RoutinesView() {
   const routines = useApp(s => s.snapshot?.super.routines);
+  const now = useNow();
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
+  // The form under the toolbar: adding ('new'), or editing the routine with this id.
+  const [form, setForm] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const groups = routineGroups(routines, query);
+  const proposals = groups.find(g => g.key === 'proposed')?.items ?? [];
+  const own = groups.find(g => g.key === 'own')?.items ?? [];
   const root = useRef<HTMLDivElement>(null);
-  const shownIds = groups.flatMap(g => g.items.map(r => r.id));
-  const closeAdd = () => { setAdding(false); focusAdd(root.current); };
+  const shownIds = own.map(r => r.id);
+  const editing = form && form !== 'new' ? routines?.find(r => r.id === form) : undefined;
+  const closeForm = () => { const id = form; setForm(null); if (id && id !== 'new') focusRow(root.current, id); else focusAdd(root.current); };
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col font-sans">
-      <PanelToolbar query={query} onQuery={setQuery} searchLabel="Search routines" onAdd={() => setAdding(a => !a)} addLabel="Add a routine" />
-      {adding ? <RoutineForm onClose={closeAdd} /> : null}
+      <PanelToolbar query={query} onQuery={setQuery} searchLabel="Search routines" onAdd={() => setForm(f => (f === 'new' ? null : 'new'))} addLabel="Add a routine" />
+      {form === 'new' || editing ? <RoutineForm key={form} routine={editing} onClose={closeForm} /> : null}
       <PanelList label="Routines">
-        {groups.map(g => (
-          <section key={g.key} aria-label={g.label}>
-            <PanelSection label={g.label} count={g.items.length} />
-            {g.items.map(r => <RoutineItem key={r.id} routine={r} expanded={open === r.id} onToggle={() => setOpen(o => (o === r.id ? null : r.id))} onRemoved={() => focusRow(root.current, focusAfterRemoval(shownIds, r.id))} onSettled={() => focusRow(root.current, r.id)} />)}
+        {proposals.length ? (
+          <section aria-label="Waiting for you" data-routine-proposals>
+            <PanelSection label="Waiting for you" count={proposals.length} />
+            {proposals.map(r => <RoutineProposal key={r.id} routine={r} now={now} onConfirmed={() => focusRow(root.current, r.id)} onRejected={() => focusRow(root.current, shownIds[0] ?? null)} />)}
           </section>
-        ))}
+        ) : null}
+        {own.length ? (
+          <section aria-label="Routines">
+            <PanelSection label="Routines" count={own.length} />
+            {own.map(r => <RoutineItem key={r.id} routine={r} now={now} expanded={open === r.id} onToggle={() => setOpen(o => (o === r.id ? null : r.id))} onEdit={() => setForm(r.id)} onRemoved={() => focusRow(root.current, focusAfterRemoval(shownIds, r.id))} onSettled={() => focusRow(root.current, r.id)} />)}
+          </section>
+        ) : null}
         {!groups.length ? (
           query.trim() ? <PanelEmpty icon={<SearchIcon strokeWidth={1.5} />} title={`No routines about "${query.trim()}"`} />
-            : !adding ? <PanelEmpty icon={<Clock strokeWidth={1.5} />} title="No routines yet" action={<DetailButton onClick={() => setAdding(true)}>Add routine</DetailButton>}>Things the SuperAgent does on a schedule, such as a morning CI check. They run within your wake limits and daily budget.</PanelEmpty> : null
+            : form !== 'new' ? <PanelEmpty icon={<Clock strokeWidth={1.5} />} title="No routines yet" action={<DetailButton onClick={() => setForm('new')}>Add routine</DetailButton>}>Things the SuperAgent does on a schedule, such as a morning CI check.</PanelEmpty> : null
         ) : null}
+        <p data-routines-note className="px-1.5 pt-3 text-[11.5px] leading-relaxed text-content/40">Routines run within your wake limits and daily budget.</p>
       </PanelList>
     </div>
   );
 }
 
-function RoutineForm({ onClose }: { onClose: () => void }) {
+/** Add a routine, or change one (ACH-77: Edit uses the same form). Flat fields, no box. */
+function RoutineForm({ routine, onClose }: { routine?: SuperRoutine; onClose: () => void }) {
   const projects = useApp(s => s.snapshot?.projects) ?? [];
-  const [name, setName] = useState('');
-  const [instruction, setInstruction] = useState('');
-  const [projectId, setProjectId] = useState('');
-  const [kind, setKind] = useState<RoutineSchedule['kind']>('daily');
-  const [at, setAt] = useState('09:00');
-  const [hours, setHours] = useState('6');
+  const [name, setName] = useState(routine?.name ?? '');
+  const [instruction, setInstruction] = useState(routine?.instruction ?? '');
+  const [projectId, setProjectId] = useState(routine?.projectId ?? '');
+  const [kind, setKind] = useState<RoutineSchedule['kind']>(routine?.schedule.kind ?? 'daily');
+  const [at, setAt] = useState(routine?.schedule.kind === 'daily' ? routine.schedule.at : '09:00');
+  const [hours, setHours] = useState(routine?.schedule.kind === 'every' ? String(routine.schedule.hours) : '6');
   const [busy, setBusy] = useState(false);
   const ready = Boolean(name.trim() && instruction.trim()) && (kind === 'daily' ? /^\d{1,2}:\d{2}$/.test(at) : Number(hours) >= 1 && Number(hours) <= 168);
-  const add = async () => {
+  const save = async () => {
     if (!ready || busy) return;
     setBusy(true);
     const schedule: RoutineSchedule = kind === 'daily' ? { kind, at } : { kind, hours: Math.trunc(Number(hours)) };
-    const ok = await attempt(() => api.addRoutine({ name: name.trim(), instruction: instruction.trim(), projectId: projectId || null, schedule }));
+    const body = { name: name.trim(), instruction: instruction.trim(), projectId: projectId || null, schedule };
+    const ok = await attempt(() => (routine ? api.updateRoutine(routine.id, body) : api.addRoutine(body)));
     setBusy(false);
-    if (ok) { setName(''); setInstruction(''); onClose(); }
+    if (ok) { if (!routine) { setName(''); setInstruction(''); } onClose(); }
   };
   const field = 'h-6 rounded-md border border-content/12 bg-transparent px-1.5 text-[12px] text-content/75 outline-none';
+  const text = 'w-full rounded-[7px] bg-content/5 px-2 text-[12.5px] text-content outline-none placeholder:text-content/40';
   return (
-    <div className="mx-2.5 mb-1.5 flex flex-col gap-1.5 rounded-lg border border-content/12 p-2 font-sans" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-      <input autoFocus aria-label="Routine name" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Name, for example Morning CI check" className="h-6 bg-transparent text-[12.5px] text-content outline-none placeholder:text-content/40" />
-      <textarea aria-label="What the SuperAgent should do" value={instruction} rows={2} maxLength={1000} onChange={e => setInstruction(e.target.value)} placeholder="What the SuperAgent should do each time" className={`${TEXTAREA} text-[12.5px]`} />
+    <div data-routine-form={routine?.id ?? 'new'} className="flex flex-col gap-1.5 px-3 pb-2.5 pt-1 font-sans" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+      <input autoFocus aria-label="Routine name" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Name, for example Morning CI check" className={`${text} h-7`} />
+      <textarea aria-label="What the SuperAgent should do" value={instruction} rows={routine ? 3 : 2} maxLength={1000} onChange={e => setInstruction(e.target.value)} placeholder="What the SuperAgent should do each time" className={`${text} resize-y py-1.5 leading-5`} />
       <div className="flex flex-wrap items-center gap-1.5">
         <select aria-label="How often" value={kind} onChange={e => setKind(e.target.value as RoutineSchedule['kind'])} className={field}>
           <option value="daily">Daily at</option>
@@ -556,68 +620,77 @@ function RoutineForm({ onClose }: { onClose: () => void }) {
       </div>
       <div className="flex items-center justify-end gap-1.5">
         <TextButton onClick={onClose}>Cancel</TextButton>
-        <button type="button" className={PRIMARY} disabled={!ready || busy} onClick={() => void add()}>{busy ? 'Adding…' : 'Add'}</button>
+        <button type="button" className={PRIMARY} disabled={!ready || busy} onClick={() => void save()}>{routine ? (busy ? 'Saving…' : 'Save') : busy ? 'Adding…' : 'Add'}</button>
       </div>
     </div>
   );
 }
 
-function RoutineItem({ routine, expanded, onToggle, onRemoved, onSettled }: { routine: SuperRoutine; expanded: boolean; onToggle: () => void; onRemoved: () => void; onSettled: () => void }) {
+/** A routine the SuperAgent proposed, shown open: what it would do, why, when, and Confirm and Reject always there (ACH-77). */
+function RoutineProposal({ routine, now, onConfirmed, onRejected }: { routine: SuperRoutine; now: number; onConfirmed: () => void; onRejected: () => void }) {
+  const project = useApp(s => s.snapshot?.projects.find(p => p.id === routine.projectId));
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<unknown>) => { if (busy) return false; setBusy(true); const ok = await attempt(action); setBusy(false); return ok; };
+  const named = `"${routine.name}"`;
+  const ago = compactAgo(routine.createdAt, now);
+  return (
+    <div data-routine-proposal={routine.id} className="px-1.5 pb-2.5 pt-1.5">
+      <div className="flex items-start gap-2">
+        <span aria-hidden className="mt-0.5 grid w-4 shrink-0 place-items-center text-warning"><Clock className="size-3.5" strokeWidth={1.6} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block break-words text-[12.5px] font-medium text-content">{routine.name}</span>
+          <span className="mt-px block text-[11px] leading-normal text-content/45">The SuperAgent proposed this {ago === 'now' ? 'just now' : `${ago} ago`}. It does not run until you confirm.</span>
+        </span>
+      </div>
+      <div className="pl-6 text-[12px] leading-relaxed">
+        <p className="mt-1.5 whitespace-pre-wrap break-words text-content/75">{routine.instruction}</p>
+        {routine.why ? <p className="mt-1.5 break-words text-content/50">Why: {routine.why}</p> : null}
+        <p className="mt-1.5 text-content/50">{scheduleLabel(routine.schedule)} · {project ? project.name : 'Any project'}</p>
+        <div className="mt-2.5 flex gap-1.5">
+          <DetailButton busy={busy} label={`Confirm ${named}`} onClick={() => void run(() => api.updateRoutine(routine.id, { confirm: true })).then(ok => { if (ok) onConfirmed(); })}>Confirm</DetailButton>
+          <DetailButton danger busy={busy} label={`Reject ${named}`} onClick={() => void run(() => api.removeRoutine(routine.id)).then(ok => { if (ok) onRejected(); })}>Reject</DetailButton>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RoutineItem({ routine, now, expanded, onToggle, onEdit, onRemoved, onSettled }: { routine: SuperRoutine; now: number; expanded: boolean; onToggle: () => void; onEdit: () => void; onRemoved: () => void; onSettled: () => void }) {
   const project = useApp(s => s.snapshot?.projects.find(p => p.id === routine.projectId));
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<unknown>) => { setBusy(true); const ok = await attempt(action); setBusy(false); return ok; };
   const named = `"${routine.name}"`;
-  const paused = !routine.enabled && !routine.proposed;
-  const confirm = () => { if (!busy) void run(() => api.updateRoutine(routine.id, { confirm: true })).then(onSettled); };
-  const reject = () => busy ? undefined : void run(() => api.removeRoutine(routine.id)).then(ok => { if (ok) onRemoved(); });
-  const pause = () => { if (!busy) void run(() => api.updateRoutine(routine.id, { enabled: !routine.enabled })).then(onSettled); };
+  const on = routine.enabled;
+  const when = routineWhen(routine, now);
+  const remove = () => busy ? undefined : void run(() => api.removeRoutine(routine.id)).then(ok => { if (ok) onRemoved(); });
+  const flip = () => { if (!busy) void run(() => api.updateRoutine(routine.id, { enabled: !on })).then(onSettled); };
   return (
     <PanelRow
       id={routine.id}
-      lead={paused ? <Pause className="size-3.5 text-content/35" strokeWidth={1.6} /> : <Clock className="size-3.5" strokeWidth={1.6} />}
+      lead={on ? <Clock className="size-3.5" strokeWidth={1.6} /> : <Pause className="size-3.5 text-content/35" strokeWidth={1.6} />}
       title={routine.name}
-      label={`${routine.name}, ${scheduleLabel(routine.schedule)}${project ? `, ${project.name}` : ''}${routine.proposed ? ', proposed by the SuperAgent' : paused ? ', paused' : ''}`}
-      dim={paused}
-      meta={<span>{paused ? 'Paused · ' : ''}{shortSchedule(routine.schedule)}{project ? ` · ${project.code ?? project.name}` : ''}</span>}
-      actions={routine.proposed
-        ? <RowAction label={`Confirm ${named}`} busy={busy} onClick={confirm}>Confirm</RowAction>
-        : <RowAction label={`${routine.enabled ? 'Pause' : 'Resume'} ${named}`} busy={busy} onClick={pause}>{routine.enabled ? 'Pause' : 'Resume'}</RowAction>}
+      label={`${routine.name}, ${scheduleLabel(routine.schedule)}${project ? `, ${project.name}` : ''}, ${on ? when.last : `off, ${when.last}`}`}
+      dim={!on}
+      sub={<><span className="shrink-0">{when.schedule}</span><span className="min-w-0 truncate">· {[when.last, when.next].filter(Boolean).join(' · ')}</span></>}
+      actions={<Toggle label={`${on ? 'Turn off' : 'Turn on'} ${named}`} on={on} disabled={busy} onChange={flip} />}
       expanded={expanded}
       onOpen={onToggle}
       menuLabel={`Routine ${named}`}
       menu={close => (
         <>
           <MenuRow icon={expanded ? ChevronUp : ChevronDown} title={expanded ? 'Close' : 'Open'} shortcut="Enter" onSelect={() => { close(); onToggle(); }} />
-          {routine.proposed ? (
-            <>
-              <MenuRow icon={Check} title="Confirm" disabled={busy} onSelect={() => { close(); confirm(); }} />
-              <MenuRow icon={X} title="Reject" danger disabled={busy} onSelect={() => { close(); reject(); }} />
-            </>
-          ) : (
-            <>
-              <MenuRow icon={routine.enabled ? Pause : Play} title={routine.enabled ? 'Pause' : 'Resume'} disabled={busy} onSelect={() => { close(); pause(); }} />
-              <MenuDivider />
-              <MenuRow icon={Trash2} title="Remove" danger disabled={busy} onSelect={() => { close(); reject(); }} />
-            </>
-          )}
+          <MenuRow icon={on ? Pause : Play} title={on ? 'Turn off' : 'Turn on'} disabled={busy} onSelect={() => { close(); flip(); }} />
+          <MenuRow icon={Pencil} title="Edit" disabled={busy} onSelect={() => { close(); onEdit(); }} />
+          <MenuDivider />
+          <MenuRow icon={Trash2} title="Remove" danger disabled={busy} onSelect={() => { close(); remove(); }} />
         </>
       )}
     >
       <p className="whitespace-pre-wrap break-words">{routine.instruction}</p>
-      {routine.proposed && routine.why ? <p className="mt-1 text-content/50">Why: {routine.why}</p> : null}
-      <p className="mt-1 text-[11px] text-content/40">{scheduleLabel(routine.schedule)}{project ? ` · ${project.name}` : ''}</p>
+      <p className="mt-1 text-[11px] text-content/40">{scheduleLabel(routine.schedule)} · {project ? project.name : 'Any project'} · {on ? [when.last, when.next].filter(Boolean).join(' · ') : 'off'}</p>
       <div className="mt-2 flex gap-1.5">
-        {routine.proposed ? (
-          <>
-            <DetailButton busy={busy} onClick={confirm}>Confirm</DetailButton>
-            <DetailButton danger busy={busy} onClick={reject}>Reject</DetailButton>
-          </>
-        ) : (
-          <>
-            <DetailButton busy={busy} onClick={pause}>{routine.enabled ? 'Pause' : 'Resume'}</DetailButton>
-            <DetailButton danger busy={busy} onClick={reject}>Remove</DetailButton>
-          </>
-        )}
+        <DetailButton busy={busy} onClick={onEdit}>Edit</DetailButton>
+        <DetailButton danger busy={busy} onClick={remove}>Remove</DetailButton>
       </div>
     </PanelRow>
   );

@@ -102,7 +102,7 @@ test('all reference labels have the same class and content colour, with only a s
   assert.match(source('web/ui/MentionText.tsx'), /<AgentAvatar agent=\{agent\}/, 'avatar setting stays authoritative');
 });
 
-test('reference IDs keep their natural width and the neighbouring Notes title ellipsizes', () => {
+test('reference IDs keep their natural width and the text beside them in a Notes row ellipsizes', () => {
   const ref = source('web/notes/RefChip.tsx');
   assert.match(ref, /const className = `ref-chip shrink-0/);
   const css = source('web/styles.css');
@@ -110,5 +110,8 @@ test('reference IDs keep their natural width and the neighbouring Notes title el
     const rules = css.split(selector)[1].split('}')[0];
     assert.doesNotMatch(rules, /max-width|overflow\s*:|text-overflow/);
   }
-  assert.match(source('web/notes/NotesView.tsx'), /<StaticChip[^>]+\/>\s*<span className="min-w-0 flex-1 truncate">/);
+  // ACH-77: the chip sits on the row's second line, whole; what follows it (the citation count) is what truncates.
+  const notes = source('web/notes/NotesView.tsx');
+  assert.match(notes, /<StaticChip summary=\{entry\} \/>[\s\S]{0,600}<span className="min-w-0 truncate">\{cited\}<\/span>/);
+  assert.doesNotMatch(notes, /<StaticChip[^>]*className="[^"]*(truncate|min-w-0|shrink(?!-0))/, 'a chip is never the thing that shrinks');
 });

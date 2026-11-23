@@ -3,6 +3,7 @@
 // pure, so they are tested without a DOM; web/ui/PanelList.tsx draws them.
 import type { IssueStatus, SuperAction, SuperAsk, SuperIssue, SuperRoutine } from '../shared/types.ts';
 import { CLOSED_STATUSES, ISSUE_STATUS_LABEL, ISSUE_STATUSES, isOpenIssue } from '../shared/issues.ts';
+import { byYou, openAsks, scheduleLabel } from './superText.ts';
 
 export interface Group<T> { key: string; label: string; items: T[] }
 
@@ -99,6 +100,47 @@ export function decisionGroups(log: readonly SuperAction[] | undefined, asks: re
   };
 }
 
+/** The Decisions tab as one timeline (ACH-77, ACH-D107): everything, what it did on its own, or what it asked you. */
+export type TimelineFilter = 'all' | 'own' | 'asked';
+export type TimelineItem =
+  | { kind: 'action'; id: string; at: number; action: SuperAction }
+  | { kind: 'answer'; id: string; at: number; ask: SuperAsk };
+
+/** A step it took without being asked: not for a request of yours, and not something you did yourself. */
+export function onItsOwn(action: Pick<SuperAction, 'tool' | 'forUser'>): boolean {
+  return !action.forUser && !byYou(action);
+}
+
+/**
+ * What it did and what it asked you, in the order it happened, grouped by day. Questions still
+ * waiting for an answer come apart, first, and only while they belong in the view: not under
+ * "On its own", and not in a search, which is over what happened.
+ */
+export function decisionTimeline(log: readonly SuperAction[] | undefined, asks: readonly SuperAsk[] | undefined, filter: TimelineFilter, query: string, now: number): { counts: Record<TimelineFilter, number>; waiting: SuperAsk[]; groups: Group<TimelineItem>[] } {
+  const actions = log ?? [];
+  const answered = (asks ?? []).filter(a => a.answeredAt !== undefined);
+  const steps: TimelineItem[] = actions
+    .filter(a => filter === 'all' || (filter === 'own' && onItsOwn(a)))
+    .filter(a => matches(query, a.summary, a.why))
+    .map(action => ({ kind: 'action', id: action.id, at: action.at, action }));
+  const answers: TimelineItem[] = filter === 'own' ? [] : answered
+    .filter(a => matches(query, a.question, a.detail, a.answer))
+    .map(ask => ({ kind: 'answer', id: ask.id, at: ask.answeredAt!, ask }));
+  return {
+    counts: { all: actions.length + answered.length, own: actions.filter(onItsOwn).length, asked: answered.length },
+    waiting: filter === 'own' || query.trim() ? [] : openAsks(asks),
+    groups: groupByDay([...steps, ...answers], item => item.at, now),
+  };
+}
+
+/** How a step came about, when that is worth saying, in the words of the second line: nothing for an ordinary step of its own. */
+export function decisionOrigin(action: Pick<SuperAction, 'tool' | 'forUser' | 'autonomy'>): string[] {
+  return [
+    byYou(action) ? 'you did this' : action.forUser ? 'for your request' : '',
+    action.autonomy === 'full' ? 'Full autonomy' : '',
+  ].filter(Boolean);
+}
+
 // ---- Issues -------------------------------------------------------------------------------------
 
 export type IssuesFilter = 'open' | 'done';
@@ -135,7 +177,54 @@ export function shortSchedule(schedule: SuperRoutine['schedule']): string {
   return schedule.kind === 'daily' ? `Daily ${schedule.at}` : `Every ${schedule.hours} h`;
 }
 
+/** "30m", "2h", "3d": a span of time in one unit, for "ran 2h ago" and "next in 10h". */
+function span(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
+/**
+ * A routine's second line (ACH-77): its schedule in words, when it last ran, and, for one that runs
+ * every few hours, when it runs next (a daily one's schedule already says). An off routine says
+ * "Off" and when it last ran. Next is worked out as the server does (routineDue): the last run,
+ * or its creation, plus the interval.
+ */
+export function routineWhen(routine: Pick<SuperRoutine, 'schedule' | 'enabled' | 'proposed' | 'lastRunAt' | 'createdAt'>, now: number): { schedule: string; last: string; next: string } {
+  const on = routine.enabled && !routine.proposed;
+  const ago = routine.lastRunAt === undefined ? '' : now - routine.lastRunAt < 24 * 3_600_000
+    ? (now - routine.lastRunAt < 60_000 ? 'just now' : `${span(now - routine.lastRunAt)} ago`)
+    : shortWhen(routine.lastRunAt, now);
+  const last = routine.lastRunAt === undefined ? 'not run yet' : `${on ? 'ran' : 'last ran'} ${ago}`;
+  let next = '';
+  if (on && routine.schedule.kind === 'every') {
+    const due = (routine.lastRunAt ?? routine.createdAt) + routine.schedule.hours * 3_600_000;
+    next = due <= now ? 'due now' : `next in ${span(due - now)}`;
+  }
+  return { schedule: on ? scheduleLabel(routine.schedule) : 'Off', last, next };
+}
+
 // ---- Notes -------------------------------------------------------------------------------------
+
+/** The sorts of note agents mark at the start of a title ("Lesson: …"). Not a stored field: read from the title. */
+const NOTE_SORTS: [string, RegExp][] = [['Lesson', /^lesson:\s*/i], ['Known problem', /^known problem:\s*/i]];
+
+/** A note's title without its sort, and the sort in words, to show under it (ACH-77). */
+export function noteSort(title: string): { sort: string | null; title: string } {
+  for (const [sort, start] of NOTE_SORTS) {
+    const rest = title.replace(start, '');
+    if (rest !== title && rest) return { sort, title: rest[0].toUpperCase() + rest.slice(1) };
+  }
+  return { sort: null, title };
+}
+
+/** "cited 3×": how often an entry is mentioned, or nothing when it never was. */
+export function citedLabel(mentions: number | undefined): string {
+  return mentions ? `cited ${mentions}×` : '';
+}
+
 
 /** A project's notes list: in-force decisions, then notes, then replaced ones (folded), newest first. */
 export function notesSections<T extends { kind: 'D' | 'N'; state: string; num?: number }>(entries: readonly T[], filter: 'all' | 'D' | 'N') {
