@@ -1,22 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kindWords, messagePreview, outcomeWords, reportKind, taskTitle } from '../peerText.ts';
-import type { Agent, ChangedFile, GitStatus } from '../../shared/types.ts';
+import type { Agent, GitStatus } from '../../shared/types.ts';
 import { AgentOverview } from './AgentOverview.tsx';
-import type { Root } from '../api.ts';
+import { ChangesView, changesRoot } from './ChangesView.tsx';
 import { rolePreset } from '../../shared/roles.ts';
 import { cost, relativeTime } from '../format.ts';
-import { refreshGit, useGitStatus } from '../git.ts';
+import { useGitStatus } from '../git.ts';
 import { focusedAgentId, focusedChannelId, focusedKind, keepsSuperPanel, open, openToSide, panelOwner, setHiddenPanelTabs, setRightPanel, setRightView, setSuperView, SUPER_VIEWS, useLayout, type Layout, type SuperView } from '../layout.ts';
-import { ALL_PROJECTS } from '../projects.ts';
 import { useApp } from '../store.ts';
 import { AgentStatus } from '../ui/AgentStatus.tsx';
 import { ResizeHandle, useColumnWidth } from '../ui/ResizeHandle.tsx';
-import { Empty, HeaderButton, IconTab, Loading, MenuRow, TextButton } from '../ui/common.tsx';
+import { Empty, HeaderButton, IconTab, MenuRow, TextButton } from '../ui/common.tsx';
 import { ContextMenu, openContextMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
 import { canHidePanelTab, enabledPanelTabs, resetPanelTabs, shownPanelView, visiblePanelTabs, togglePanelTab } from './panelTabVisibility.ts';
 import { fitPanelTabs, stripKeyTarget } from './panelTabsFit.ts';
 import { useElementWidth } from '../ui/useElementWidth.ts';
-import { Bot, CheckCircle, CircleDot, Clock, DashboardSquare, FileDiff, Folder, GitBranch, ListBullet, MessageMultiple, MoreHorizontal, PanelRight, RefreshCw, StickyNote, type IconComponent } from '../mono/icons.tsx';
+import { Bot, CircleDot, Clock, DashboardSquare, FileDiff, GitBranch, ListBullet, MessageMultiple, MoreHorizontal, PanelRight, StickyNote, type IconComponent } from '../mono/icons.tsx';
 import { NotesView } from '../notes/NotesView.tsx';
 import { WorkPanel } from '../work/WorkView.tsx';
 import { Segmented } from '../mono/settings.tsx';
@@ -26,74 +25,8 @@ import { superPanelView } from '../superText.ts';
 import { useNow } from '../ui/useNow.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 
-/** Porcelain codes as MonoCode's Changes list shows them: M, A, D, R, U. */
-const STATUS_TONE: Record<string, string> = {
-  M: 'text-warning', A: 'text-success', U: 'text-success', D: 'text-danger', R: 'text-info',
-};
-
-function statusLetter(status: string): string {
-  if (status === '??') return 'U';
-  return status.replace(/\s/g, '').charAt(0) || '?';
-}
-
-function ChangeRow({ file, root }: { file: ChangedFile; root: Root }) {
-  const name = file.path.split('/').pop() ?? file.path;
-  const dir = file.path.slice(0, file.path.length - name.length).replace(/\/$/, '');
-  const letter = statusLetter(file.status);
-  return (
-    <button type="button" onClick={() => open({ kind: 'diff', root, path: file.path })} title={file.path} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left font-sans transition-colors duration-100 hover:bg-content/5">
-      <FileDiff className="size-3.5 shrink-0 text-content/45" strokeWidth={1.75} />
-      <span className="shrink-0 text-[13px] text-content">{name}</span>
-      <span className="min-w-0 truncate text-[11px] text-content/40">{dir}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] tabular-nums">
-        {file.added > 0 ? <span className="text-diff-add-fg">+{file.added}</span> : null}
-        {file.removed > 0 ? <span className="text-diff-del-fg">-{file.removed}</span> : null}
-        <span className={`w-3 text-center font-semibold ${STATUS_TONE[letter] ?? 'text-content/50'}`}>{letter}</span>
-      </span>
-    </button>
-  );
-}
-
-/** The git root for an agent's changes; an agent with no project has no one folder to diff. */
-function changesRoot(agent: Agent | undefined): Root | null {
-  return agent && agent.projectIds !== null ? { agent: agent.id } : null;
-}
-
-export function ChangesView({ agent }: { agent: Agent | undefined }) {
-  const root = useMemo(() => changesRoot(agent), [agent?.id, agent?.projectIds?.[0]]);
-  const { status, error } = useGitStatus(root, agent ? `${agent.status}:${agent.turns}` : undefined);
-  if (agent?.projectIds === null) {
-    return (
-      <Empty icon={Folder} title={ALL_PROJECTS}>
-        {agent.name} has no project of its own, so there is no single working tree to show changes for. Open a project agent, or a project's Changes, to see what changed there.
-      </Empty>
-    );
-  }
-  if (!agent || !root) return <Empty icon={Bot} title="No agent selected">Open an agent to see the changes in its workspace.</Empty>;
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 px-3 font-sans text-[12px]">
-        <span className="font-medium text-content/85">Changes</span>
-        {status?.isRepo ? <span className="font-mono text-[11px]"><span className="text-diff-add-fg">+{status.added}</span> <span className="text-diff-del-fg">-{status.removed}</span></span> : null}
-        {status?.branch ? <span className="ml-auto flex min-w-0 items-center gap-1 text-content/45"><GitBranch className="size-3.5 shrink-0" strokeWidth={1.75} /><span className="truncate">{status.branch}</span></span> : <span className="ml-auto" />}
-        <HeaderButton icon={RefreshCw} label="Refresh" onClick={() => refreshGit(root)} />
-      </div>
-      {error ? <p className="px-3 font-sans text-[12px] text-danger">{error}</p>
-        : !status ? <Loading className="px-3 py-4" />
-        : !status.isRepo ? <Empty icon={GitBranch} title="Not a git repository">Changes are tracked for folders inside a git repository.</Empty>
-        : !status.files.length ? <Empty icon={CheckCircle} title="No changes">{agent.name}'s working tree matches HEAD{status.commits ? `, with ${status.commits} commits on its branch` : ''}.</Empty>
-        : (
-          <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
-            <p className="flex items-center gap-2 px-2 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wide text-content/40">
-              Changes <span className="rounded-full bg-content/10 px-1.5 text-content/70">{status.files.length}</span>
-              {status.commits ? <span className="ml-auto normal-case tracking-normal">{status.commits} commits on branch</span> : null}
-            </p>
-            {status.files.map(file => <ChangeRow key={file.path} file={file} root={root} />)}
-          </div>
-        )}
-    </div>
-  );
-}
+// The Changes tab lives in its own file (ACH-78); the project column imports it from here.
+export { ChangesView };
 
 function CommsFeed({ agent }: { agent: Agent | undefined }) {
   const messages = useApp(s => s.snapshot?.messages);

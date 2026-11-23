@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { ChangedFile, FileContent, FileDiff, GitStatus, TreeListing } from '../shared/types.ts';
 import { HttpError } from './errors.ts';
 import { gitRun, parsePorcelainZ } from './projects.ts';
+import { readGit, type GitRunner } from './work.ts';
 
 const HIDDEN = new Set(['.git', 'node_modules', '.DS_Store', 'dist', 'build', '.next', 'target', '.turbo', '.cache', '__pycache__', '.venv']);
 const MAX_ENTRIES = 2000;
@@ -75,14 +76,19 @@ export function readFile(root: string, rel: string): FileContent {
   }
 }
 
-function parseNumstat(stdout: string): Map<string, { added: number; removed: number }> {
+/**
+ * `git diff --numstat -z` lines, keyed by the (new) path. A rename is "added\tremoved\t", then the old
+ * and the new path as entries of their own, so no path is ever quoted or arrow-joined.
+ */
+export function parseNumstatZ(stdout: string): Map<string, { added: number; removed: number }> {
   const stats = new Map<string, { added: number; removed: number }>();
-  for (const line of stdout.split('\n')) {
-    const [added, removed, ...rest] = line.split('\t');
-    if (!rest.length) continue;
-    // Renames print as "old => new" or "dir/{old => new}"; key by the new path.
-    const file = rest.join('\t').replace(/\{[^{}]* => ([^{}]*)\}/, '$1').replace(/^.* => /, '');
-    stats.set(file, { added: Number(added) || 0, removed: Number(removed) || 0 });
+  const parts = stdout.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const [added, removed, ...rest] = parts[i].split('\t');
+    if (removed === undefined) continue;
+    let file = rest.join('\t');
+    if (!file) { i += 2; file = parts[i] ?? ''; }
+    if (file) stats.set(file, { added: Number(added) || 0, removed: Number(removed) || 0 });
   }
   return stats;
 }
@@ -99,34 +105,40 @@ function countLines(full: string): number {
   }
 }
 
-/** Working-tree changes against HEAD, with line counts, for the Changes panel. */
-export async function gitStatus(root: string, baseCommit?: string): Promise<GitStatus> {
-  const inside = await gitRun(root, ['rev-parse', '--show-toplevel'], 10_000);
+/**
+ * Working-tree changes against HEAD, with line counts, for the Changes panel. Read through Work's
+ * hardened git (ALL-N15): an agent's folder shares config with the user's repository, so no fsmonitor,
+ * hook or filter program may run. A rename keeps its old name (`from`, ACH-78).
+ */
+export async function gitStatus(root: string, baseCommit?: string, git: GitRunner = readGit): Promise<GitStatus> {
+  const inside = await git(['rev-parse', '--show-toplevel'], root);
   if (!inside.ok) return { root, isRepo: false, branch: null, files: [], added: 0, removed: 0, commits: null };
-  const top = inside.stdout.trim();
+  const top = inside.out.trim();
   const [branch, status, numstat, commits] = await Promise.all([
-    gitRun(root, ['branch', '--show-current'], 10_000),
-    gitRun(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.'], 20_000),
-    gitRun(root, ['-c', 'core.quotePath=false', 'diff', 'HEAD', '--numstat', '--', '.'], 20_000),
-    baseCommit ? gitRun(root, ['rev-list', '--count', `${baseCommit}..HEAD`], 10_000) : Promise.resolve(null),
+    git(['rev-parse', '--abbrev-ref', 'HEAD'], root),
+    git(['status', '--porcelain', '-z', '--untracked-files=all', '--', '.'], root),
+    git(['diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', 'HEAD', '--', '.'], root),
+    baseCommit ? git(['rev-list', '--count', `${baseCommit}..HEAD`], root) : Promise.resolve(null),
   ]);
-  const stats = parseNumstat(numstat.stdout);
+  const stats = parseNumstatZ(numstat.out);
   const prefix = path.relative(fs.realpathSync(top), fs.realpathSync(root)).split(path.sep).join('/');
-  const files: ChangedFile[] = parsePorcelainZ(status.stdout).slice(0, 500).map(f => {
-    // Porcelain paths are relative to the repo top; show them relative to the agent's folder.
-    const rel = prefix && f.path.startsWith(`${prefix}/`) ? f.path.slice(prefix.length + 1) : f.path;
+  // Porcelain paths are relative to the repo top; show them relative to the agent's folder.
+  const relative = (p: string) => (prefix && p.startsWith(`${prefix}/`) ? p.slice(prefix.length + 1) : p);
+  const files: ChangedFile[] = parsePorcelainZ(status.out).slice(0, 500).map(f => {
     const counted = stats.get(f.path);
     const added = counted?.added ?? (f.status === '??' ? countLines(path.join(top, f.path)) : 0);
-    return { path: rel, status: f.status, added, removed: counted?.removed ?? 0 };
+    return { path: relative(f.path), status: f.status, added, removed: counted?.removed ?? 0, ...(f.from ? { from: relative(f.from) } : {}) };
   });
+  const head = branch.ok ? branch.out.trim() : '';
   return {
     root,
     isRepo: true,
-    branch: branch.stdout.trim() || null,
+    // Detached (or before the first commit) there is no branch to name.
+    branch: head && head !== 'HEAD' ? head : null,
     files,
     added: files.reduce((sum, f) => sum + f.added, 0),
     removed: files.reduce((sum, f) => sum + f.removed, 0),
-    commits: commits ? Number(commits.stdout.trim()) || 0 : null,
+    commits: commits ? Number(commits.out.trim()) || 0 : null,
   };
 }
 
