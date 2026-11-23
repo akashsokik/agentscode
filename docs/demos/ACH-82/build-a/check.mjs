@@ -1,7 +1,7 @@
-// The demo's check (docs/demos/ACH-82/capture/check.mjs on the demo branch), ported to the built app:
-// every rule the one-row footer states, in a real browser on the fixture's data, at every pane width
-// from 300 to 900px. It first proves each rule can fail (ALL-N16).
-// node docs/demos/ACH-82/build/check.mjs <fixture.json>
+// The demo's check (docs/demos/ACH-82/capture/check.mjs on the demo branch), ported to the built app
+// for option A, the quiet row (ACH-D119): every rule the footer states, in a real browser on the
+// fixture's data, at every pane width from 300 to 900px. It first proves each rule can fail (ALL-N16).
+// node docs/demos/ACH-82/build-a/check.mjs <fixture.json>
 import fs from 'node:fs';
 import { connect } from './cdp.mjs';
 
@@ -13,7 +13,7 @@ await page.dark(true);
 await page.goto(info.login, 1200);
 await page.send('Network.enable');
 const calls = [];
-page.on('Network.responseReceived', p => { if (/\/api\/agents\/[^/]+\/(stop|tasks|messages|message)/.test(p.response.url)) calls.push(`${p.response.status} ${p.response.url.replace(/.*\/api\/agents\/[^/]+\//, '')}`); });
+page.on('Network.responseReceived', p => { if (/\/api\/agents\/[^/]+\/stop/.test(p.response.url)) calls.push(`${p.response.status} stop`); });
 
 const tabs = Object.entries(ids).map(([name, agentId]) => ({ id: `t-${name}`, content: { kind: 'agent', agentId } }));
 async function show(who, { width = 734, theme = 'dark' } = {}) {
@@ -34,43 +34,53 @@ const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok 
 
 // Returns the rules the composer breaks, each as "rule: what". `want` says what this moment should show.
 const SCAN = `window.scan = (c, want) => { const bad = []; const say = (rule, what) => bad.push(rule + ': ' + String(what).slice(0, 44));
-  const box = c.querySelector('[data-composer-box]'), row = c.querySelector('[data-composer-toolbar]'), slot = c.querySelector('[data-composer-extras]');
-  const pr = box.getBoundingClientRect(), sr = slot.getBoundingClientRect();
+  const box = c.querySelector('[data-composer-box]'), row = c.querySelector('[data-composer-toolbar]'), hintSlot = c.querySelector('[data-composer-extras]');
+  const bars = c.querySelectorAll('[data-composer-workspace-bar]'), bar = bars[0], whereSlot = c.querySelector('[data-composer-where]');
+  const cr = c.getBoundingClientRect(), pr = box.getBoundingClientRect();
   const cut = el => el.scrollWidth > el.clientWidth + 1;
-  // What is in the slot but wrapped below it is not there: the slot is one line high and hides the rest.
-  const wrapped = el => slot.contains(el) && el !== slot && el.closest('[data-composer-extras] > *').getBoundingClientRect().top >= sr.bottom - 0.5;
+  // Each slot is one line high and hides the rest: what wrapped below it is not there.
+  const wrapped = el => [hintSlot, whereSlot].some(slot => slot && slot.contains(el) && el !== slot && [...slot.children].find(k => k.contains(el)).getBoundingClientRect().top >= slot.getBoundingClientRect().bottom - 0.5);
   const shown = el => Boolean(el.offsetParent) && !wrapped(el);
-  const name = el => el.getAttribute('aria-label') || [...el.attributes].find(a => a.name.startsWith('data-composer') || a.name.startsWith('data-model') || a.name.startsWith('data-access'))?.name || el.className || el.tagName;
+  const name = el => el.getAttribute('aria-label') || [...el.attributes].find(a => /^data-(composer|model|access)/.test(a.name))?.name || el.className || el.tagName;
   const texts = [...c.querySelectorAll('*')].filter(shown).flatMap(el => [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).map(n => ({ el, text: n.textContent.trim() })));
-  // 1. one row: no line under the box
-  if (c.querySelector('[data-composer-workspace-bar]')) say('one row', 'a line under the box');
-  if (c.getBoundingClientRect().bottom - pr.bottom > 8) say('one row', 'something under the box');
+  // 1. two rows: the toolbar in the box, and exactly one line under it
+  if (bars.length !== 1) { say('two rows', bars.length + ' lines under the box'); return bad; }
+  const br = bar.getBoundingClientRect();
+  if (br.top < pr.bottom - 0.5 || br.height > 30 || cr.bottom - br.bottom > 8) say('two rows', 'the line under the box is ' + Math.round(br.height) + 'px');
   // 2. flat: no shadow, no one-sided border
   for (const el of c.querySelectorAll('*')) { const s = getComputedStyle(el); if (s.boxShadow !== 'none' || s.textShadow !== 'none') say('shadow', name(el)); const b = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat); if (new Set(b).size > 1) say('one-sided border', name(el)); }
-  // 3. nothing outside the box, and nothing in the row overlaps its neighbour
-  const parts = [...row.querySelectorAll('button, [data-composer-queued], [data-composer-branch], [data-composer-context], [data-composer-extras] > [aria-hidden]:not(:first-child)')].filter(el => shown(el) && !el.closest('[role=dialog], [role=menu], [role=listbox]') && !el.parentElement.closest('[data-composer-context]'));
-  for (const el of parts) { const r = el.getBoundingClientRect(); if (r.right > pr.right - 0.5 || r.left < pr.left + 0.5) say('outside', name(el)); }
-  const inOrder = [...parts].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
-  for (let i = 1; i < inOrder.length; i++) if (inOrder[i].getBoundingClientRect().left < inOrder[i - 1].getBoundingClientRect().right - 0.5) say('overlap', name(inOrder[i]) + ' on ' + name(inOrder[i - 1]));
-  // 4. the row is even: every control is 26px high, and everything is on one centre line
+  // 3. nothing outside its row, and nothing overlaps its neighbour
+  const rowParts = [...row.querySelectorAll('button, [data-composer-extras] > [aria-hidden]:not(:first-child)')].filter(el => shown(el) && !el.closest('[role=dialog], [role=menu], [role=listbox]'));
+  const barParts = [...bar.querySelectorAll('[data-composer-folder], [data-composer-branch], [data-composer-queued], [data-composer-context]')].filter(shown);
+  for (const [parts, edge] of [[rowParts, pr], [barParts, br]]) {
+    for (const el of parts) { const r = el.getBoundingClientRect(); if (r.right > edge.right - 0.5 || r.left < edge.left + 0.5) say('outside', name(el)); }
+    const inOrder = [...parts].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    for (let i = 1; i < inOrder.length; i++) if (inOrder[i].getBoundingClientRect().left < inOrder[i - 1].getBoundingClientRect().right - 0.5) say('overlap', name(inOrder[i]) + ' on ' + name(inOrder[i - 1]));
+  }
+  // 4. each row is even: every control in the toolbar is 26px high, and each row has one centre line
   const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-  const controls = parts.filter(el => el.tagName === 'BUTTON');
+  const controls = rowParts.filter(el => el.tagName === 'BUTTON');
   for (const el of controls) if (Math.abs(el.getBoundingClientRect().height - 26) > 0.5) say('row height', name(el));
-  for (const el of parts) if (Math.abs(mid(el) - mid(controls[0])) > 1) say('row centre', name(el));
+  for (const el of rowParts) if (Math.abs(mid(el) - mid(controls[0])) > 1) say('row centre', name(el));
+  for (const el of barParts) if (Math.abs(mid(el) - mid(barParts[0])) > 1) say('row centre', name(el));
   // 5. a label is whole or not there; only the branch may end in an ellipsis, and then it keeps 7rem
-  for (const el of row.querySelectorAll('[data-model-picker] > button span, [data-access-picker-trigger] span, [data-composer-queued], [data-composer-context] > span, [data-composer-send], [data-composer-stop]')) if (shown(el) && cut(el)) say('cut', el.textContent.trim() || name(el));
-  for (const el of slot.children) { const r = el.getBoundingClientRect(); if (r.top < sr.bottom - 0.5 && (r.right > sr.right + 0.5 || r.left < sr.left - 0.5 || r.bottom > sr.bottom + 0.5)) say('cut', 'half in the row: ' + name(el)); }
-  const branch = row.querySelector('[data-composer-branch]');
+  for (const el of c.querySelectorAll('[data-model-picker] > button span, [data-access-picker-trigger] span, [data-composer-queued], [data-composer-context] > span, [data-composer-send], [data-composer-stop], [data-composer-folder] > span')) if (shown(el) && cut(el)) say('cut', el.textContent.trim() || name(el));
+  for (const slot of [hintSlot, whereSlot]) { const sr = slot.getBoundingClientRect(); for (const el of slot.children) { const r = el.getBoundingClientRect(); if (r.top < sr.bottom - 0.5 && (r.right > sr.right + 0.5 || r.left < sr.left - 0.5 || r.bottom > sr.bottom + 0.5)) say('cut', 'half in the row: ' + name(el)); } }
+  const branch = bar.querySelector('[data-composer-branch]');
   if (branch && shown(branch) && cut(branch.querySelector('span')) && branch.getBoundingClientRect().width < 111.5) say('cut', 'the branch is shortened to under 7rem');
   // 6. the model and its effort are named in the picker and nowhere else (ACH-D70)
   if (c.querySelectorAll('[data-model-picker]').length !== 1) say('model picker', 'not exactly one');
   for (const { el, text } of texts) if (/Opus|GPT|Codex|Sonnet|Haiku|\\bMedium\\b|\\bHigh\\b|effort/i.test(text) && !el.closest('[data-model-picker]')) say('model outside the picker', text);
-  // 7. no raw path and no agent id
+  // 7. where it works is a word: no raw path and no agent id is drawn; the path is the word's tooltip
   for (const { text } of texts) if (/\\.podcode|\\/Users\\/|\\/var\\/folders|~\\/|[0-9a-f]{8}-[0-9a-f]{4}-/.test(text)) say('raw path', text);
-  // 8. the context is said once: one number with its ring beside Send or Stop, and no word beside it
+  const folder = bar.querySelector('[data-composer-folder]');
+  if (!folder || !shown(folder)) say('folder', 'not named');
+  else { if (folder.textContent.trim() !== want.place) say('folder', 'says ' + folder.textContent.trim()); if (!folder.title.startsWith('/')) say('folder', 'no path in its tooltip'); }
+  // 8. the context is said once: one number with its ring, at the end of the line under the box, and no word beside it
   const ctx = c.querySelectorAll('[data-composer-context]');
   if (ctx.length !== (want.context ? 1 : 0)) say('context', 'wanted ' + (want.context ? 'one gauge' : 'none'));
-  if (ctx.length === 1) { if (!/^\\d+%$/.test(ctx[0].textContent.trim()) || ctx[0].querySelectorAll('svg').length !== 1) say('context', 'not one number with its ring'); const action = row.querySelector('[data-composer-send], [data-composer-stop]'); const gap = action.getBoundingClientRect().left - ctx[0].getBoundingClientRect().right; if (gap < 0 || gap > 12) say('context', 'not beside Send or Stop'); }
+  if (ctx.length === 1) { if (!/^\\d+%$/.test(ctx[0].textContent.trim()) || ctx[0].querySelectorAll('svg').length !== 1) say('context', 'not one number with its ring'); if (!bar.contains(ctx[0])) say('context', 'not on the line under the box'); else if (Math.abs(br.right - 15 - ctx[0].getBoundingClientRect().right) > 1) say('context', 'not at the end of the line'); }
+  if (row.querySelector('[data-composer-context]')) say('context', 'in the toolbar');
   for (const { text } of texts) if (/context/i.test(text)) say('context', 'the word beside the ring');
   // 9. the model picker has no fill until it is open or pointed at
   const fill = getComputedStyle(c.querySelector('[data-model-picker] > button')).backgroundColor;
@@ -81,29 +91,29 @@ const SCAN = `window.scan = (c, want) => { const bad = []; const say = (rule, wh
   if (want.action === 'stop') { if (!stop || send) say('stop', 'wanted Stop alone'); else if (getComputedStyle(stop).backgroundColor === bright) say('stop', 'has the look of Send'); }
   else { if (!send || stop) say('send', 'wanted Send alone'); else if (send.disabled !== (want.action === 'send-off')) say('send', send.disabled ? 'is off' : 'is on'); else if (!send.disabled && getComputedStyle(send).backgroundColor !== bright) say('send', 'lost its fill'); }
   // 11. no shortcut is added: today's two hints, only while there is something to send, and only whole
-  const hints = [...slot.querySelectorAll(':scope > [aria-hidden]:not(:first-child) > span')].filter(shown).map(h => h.textContent.trim().replace(/^.*?(send|queue|new line)$/, '$1'));
+  const hints = [...hintSlot.querySelectorAll(':scope > [aria-hidden]:not(:first-child) > span')].filter(shown).map(h => h.textContent.trim().replace(/^.*?(send|queue|new line)$/, '$1'));
   if (hints.length && (!want.typing || hints.join(',') !== (want.busy ? 'queue,new line' : 'send,new line'))) say('shortcuts', hints.join(',') || 'none');
-  if (want.typing && branch && shown(branch)) say('shortcuts', 'the branch beside the hints');
   return [...new Set(bad)]; }`;
 const scan = want => ev(`window.scan(document.querySelector('[data-composer]'), ${JSON.stringify(want)})`);
 
 // ---- each rule can fail: break a copy of the composer on purpose and expect the scan to say so ----
 await state('running');
 await show('Jun');
-const want = { context: true, action: 'stop', typing: false, busy: true };
+const want = { context: true, action: 'stop', typing: false, busy: true, place: 'agent-comms-harness' };
 const self = await ev(`(() => { const out = {}; const src = document.querySelector('[data-composer]'); const want = ${JSON.stringify(want)};
   const tryIt = (name, breakIt, w = want) => { const c = src.cloneNode(true); src.parentElement.insertBefore(c, src); breakIt(c); out[name] = window.scan(c, w); c.remove(); };
-  const row = c => c.querySelector('[data-composer-toolbar]');
-  tryIt('one row', c => { c.insertAdjacentHTML('beforeend', '<div data-composer-workspace-bar style="height:20px">agent-comms-harness</div>'); });
+  const bar = c => c.querySelector('[data-composer-workspace-bar]');
+  tryIt('two rows', c => { c.insertAdjacentHTML('beforeend', '<div data-composer-workspace-bar style="height:20px">a second line</div>'); });
   tryIt('shadow', c => { c.querySelector('[data-composer-box]').style.boxShadow = '0 1px 3px #000'; });
-  tryIt('one-sided border', c => { row(c).style.borderTop = '1px solid red'; });
+  tryIt('one-sided border', c => { bar(c).style.borderTop = '1px solid red'; });
   tryIt('outside', c => { c.querySelector('[data-composer-stop]').style.marginRight = '-30px'; });
-  tryIt('overlap', c => { c.querySelector('[data-composer-context]').style.marginRight = '-30px'; });
+  tryIt('overlap', c => { c.querySelector('[data-composer-context]').style.marginLeft = '-40px'; });
   tryIt('row height', c => { c.querySelector('[data-model-picker] > button').style.height = '32px'; });
-  tryIt('row centre', c => { c.querySelector('[data-composer-stop]').style.alignSelf = 'flex-start'; c.querySelector('[data-composer-stop]').parentElement.style.alignItems = 'flex-start'; c.querySelector('[data-composer-stop]').parentElement.style.height = '40px'; });
+  tryIt('row centre', c => { c.querySelector('[data-composer-queued]').style.marginTop = '8px'; bar(c).style.alignItems = 'flex-start'; });
   tryIt('cut', c => { const q = c.querySelector('[data-composer-queued]'); q.style.width = '20px'; q.style.overflow = 'hidden'; });
   tryIt('model outside the picker', c => { c.querySelector('[data-composer-queued]').textContent = 'Opus 5.5'; });
-  tryIt('raw path', c => { c.querySelector('[data-composer-queued]').textContent = '~/.podcode/agents/906646e1-8ab5/workspace'; });
+  tryIt('raw path', c => { c.querySelector('[data-composer-folder] > span').textContent = '~/.podcode/agents/906646e1-8ab5/workspace'; });
+  tryIt('folder', c => { c.querySelector('[data-composer-folder]').removeAttribute('title'); });
   tryIt('context', c => { c.querySelector('[data-composer-context]').insertAdjacentHTML('afterbegin', '<span>context</span>'); });
   tryIt('picker fill', c => { c.querySelector('[data-model-picker] > button').classList.add('bg-selection'); });
   tryIt('stop', c => { c.querySelector('[data-composer-stop]').className = 'primary-action grid size-6.5 place-items-center rounded-lg'; });
@@ -121,20 +131,20 @@ const TYPED = 'Keep the ring beside the number, and say where it works in a word
 const broken = [];
 let scans = 0;
 const seen = { branch: new Set(), queued: new Set(), hints: new Set(), names: new Set(), access: new Set() };
-for (const [who, context] of [['Jun', true], ['Cody', false], ['SuperAgent', true], ['Solo', true]]) {
+for (const [who, context, place] of [['Jun', true, 'agent-comms-harness'], ['Cody', false, 'agent-comms-harness'], ['SuperAgent', true, 'Own workspace'], ['Solo', true, 'agent-comms-harness']]) {
   await state('idle');
   await show(who);
   for (const st of ['idle', 'running']) {
     await state(st);
     for (const typing of [false, true]) {
       await type(typing ? TYPED : '');
-      const w = { context, action: typing ? 'send' : st === 'running' ? 'stop' : 'send-off', typing, busy: st === 'running' };
+      const w = { context, place, action: typing ? 'send' : st === 'running' ? 'stop' : 'send-off', typing, busy: st === 'running' };
       for (const px of WIDTHS) {
         await width(px);
         const bad = await scan(w);
         scans++;
         if (bad.length) broken.push(`${who} ${st}${typing ? ' typing' : ''} ${px}px: ${bad.slice(0, 3).join('; ')}`);
-        if (who === 'Jun') { const vis = await ev(`(() => { const c = document.querySelector('[data-composer]'), slot = c.querySelector('[data-composer-extras]').getBoundingClientRect(); const on = sel => { const el = c.querySelector(sel); return Boolean(el && el.offsetParent && (!el.closest('[data-composer-extras]') || el.closest('[data-composer-extras] > *').getBoundingClientRect().top < slot.bottom - 0.5)); }; return { branch: on('[data-composer-branch]'), queued: on('[data-composer-queued]'), hints: on('[data-composer-extras] > [aria-hidden]:not(:first-child)'), names: on('[data-model-picker] > button span'), access: on('[data-access-picker-trigger] span') }; })()`); for (const k of Object.keys(seen)) if (vis[k]) seen[k].add(px); }
+        if (who === 'Jun') { const vis = await ev(`(() => { const c = document.querySelector('[data-composer]'); const on = sel => { const el = c.querySelector(sel); if (!el || !el.offsetParent) return false; const slot = el.closest('[data-composer-extras], [data-composer-where]'); return !slot || [...slot.children].find(k => k.contains(el)).getBoundingClientRect().top < slot.getBoundingClientRect().bottom - 0.5; }; return { branch: on('[data-composer-branch]'), queued: on('[data-composer-queued]'), hints: on('[data-composer-extras] > [aria-hidden]:not(:first-child)'), names: on('[data-model-picker] > button span'), access: on('[data-access-picker-trigger] span') }; })()`); for (const k of Object.keys(seen)) if (vis[k]) seen[k].add(px); }
       }
     }
   }
@@ -143,31 +153,32 @@ for (const [who, context] of [['Jun', true], ['Cody', false], ['SuperAgent', tru
 }
 const range = set => (set.size ? `${Math.min(...set)}px and up` : 'never');
 check(`the rules hold in ${scans} scans (4 agents x idle and running x empty and typing x ${WIDTHS.length} pane widths from 300 to 900px)`, broken.length === 0, broken.slice(0, 5).join(' | '));
-console.log(`\nWhat shows from which pane width (Jun): model name ${range(seen.names)}; access level ${range(seen.access)}; queued ${range(seen.queued)}; branch ${range(seen.branch)}; key hints ${range(seen.hints)}\n`);
-check('wide: the model, its effort, the access level, what is queued, the branch and the key hints all get shown; narrow: the row is icons, the context and Send or Stop', seen.names.has(900) && seen.access.has(900) && seen.queued.has(900) && seen.branch.has(900) && seen.hints.has(900) && !seen.names.has(340) && !seen.access.has(340) && !seen.branch.has(340));
+console.log(`\nWhat shows from which pane width (Jun): the folder's word always; model name ${range(seen.names)}; access level ${range(seen.access)}; queued ${range(seen.queued)}; branch ${range(seen.branch)}; key hints ${range(seen.hints)}\n`);
+check('wide: the model, its effort, the access level, the branch and the key hints all get shown; narrow: the toolbar is icons and Send or Stop, and the line under it keeps the folder, what is queued and the context', seen.names.has(900) && seen.access.has(900) && seen.queued.has(900) && seen.branch.has(900) && seen.hints.has(900) && !seen.names.has(340) && !seen.access.has(340) && !seen.branch.has(340) && seen.queued.has(340));
 
 // ---- both themes at the demo's two widths -------------------------------------------------------
 const themed = [];
 for (const theme of ['dark', 'light']) for (const px of [734, 340]) {
   await state('running');
   await show('Jun', { width: px, theme });
-  const bad = await scan({ context: true, action: 'stop', typing: false, busy: true });
+  const bad = await scan({ ...want });
   const look = await ev(`(() => { const c = document.querySelector('[data-composer]'); const probe = document.createElement('button'); probe.className = 'primary-action'; c.appendChild(probe); const bright = getComputedStyle(probe).backgroundColor; probe.remove(); return { stop: getComputedStyle(c.querySelector('[data-composer-stop]')).backgroundColor, bright, h: Math.round(c.getBoundingClientRect().height) }; })()`);
   if (bad.length || look.stop === look.bright) themed.push(`${theme} ${px}: ${bad.join('; ')} ${JSON.stringify(look)}`);
-  if (theme === 'dark' && px === 734) console.log(`Composer height, running, wide: ${look.h}px (the demo's option B: 122px with its own 12px top padding; today: 147px)\n`);
+  if (theme === 'dark' && px === 734) console.log(`Composer height, running, wide: ${look.h}px (the one-row build was 114px)\n`);
 }
 check('dark and light, wide (734px pane) and narrow (340px): the rules hold and Stop is not Send\'s colour', themed.length === 0, themed.join(' | '));
 
 // ---- the states, and the real calls -------------------------------------------------------------
 await state('idle');
 await show('Jun');
-const idle = await ev(`(() => { const c = document.querySelector('[data-composer]'); return { send: c.querySelector('[data-composer-send]')?.disabled, stop: Boolean(c.querySelector('[data-composer-stop]')), ctx: c.querySelector('[data-composer-context]').textContent.trim(), branch: c.querySelector('[data-composer-branch]').textContent.trim(), tip: c.querySelector('[data-composer-branch]').title, picker: c.querySelector('[data-model-picker] > button').innerText.replace(/\\s*\\n\\s*/g, ' ') }; })()`);
-check('idle: Send is off, no Stop; the context is "31%" with its ring; the branch is named and its tooltip has the folder', idle.send === true && !idle.stop && idle.ctx === '31%' && idle.branch === 'feat/ACH-82-composer-footer-demo' && /^Branch feat\/ACH-82-composer-footer-demo, from main\. Folder: /.test(idle.tip) && idle.picker === 'Opus 5.5 Medium', JSON.stringify(idle));
+const idle = await ev(`(() => { const c = document.querySelector('[data-composer]'); return { send: c.querySelector('[data-composer-send]')?.disabled, stop: Boolean(c.querySelector('[data-composer-stop]')), line: c.querySelector('[data-composer-workspace-bar]').innerText.replace(/\\s*\\n\\s*/g, ' | '), tip: c.querySelector('[data-composer-branch]').title, picker: c.querySelector('[data-model-picker] > button').innerText.replace(/\\s*\\n\\s*/g, ' ') }; })()`);
+check('idle: Send is off, no Stop; the line under the box is the folder\'s word, the branch and "31%" with its ring', idle.send === true && !idle.stop && idle.line === 'agent-comms-harness | feat/ACH-82-composer-footer-demo | 31%' && idle.tip === 'Branch feat/ACH-82-composer-footer-demo, from main' && idle.picker === 'Opus 5.5 Medium', JSON.stringify(idle));
 await type(TYPED);
 check('typing: Send is on and bright', await ev(`(() => { const s = document.querySelector('[data-composer-send]'); return s && !s.disabled && s.getAttribute('aria-label') === 'Send'; })()`));
 await state('running');
 check('typing while it works: Send queues the message, and there is no Stop', await ev(`(() => { const c = document.querySelector('[data-composer]'); return c.querySelector('[data-composer-send]')?.getAttribute('aria-label') === 'Queue message' && !c.querySelector('[data-composer-stop]'); })()`));
 await type('');
+check('running: what is queued is on the line under the box, before the context', (await ev(`document.querySelector('[data-composer-workspace-bar]').innerText.replace(/\\s*\\n\\s*/g, ' | ')`)) === 'agent-comms-harness | feat/ACH-82-composer-footer-demo | 1 queued | 31%');
 const before = calls.length;
 await ev(`document.querySelector('[data-composer-stop]').click()`);
 await page.sleep(700);
@@ -178,11 +189,13 @@ const paths = {};
 for (const who of ['Jun', 'Solo', 'SuperAgent']) {
   await state('idle');
   await show(who);
-  await ev(`document.querySelector('[data-composer] button[aria-label="Session actions"]').click()`);
-  await page.sleep(350);
-  paths[who] = await ev(`(document.querySelector('[data-composer-folder]')?.innerText ?? '').replace(/\\s*\\n\\s*/g, ' | ')`);
+  paths[who] = await ev(`(() => { const f = document.querySelector('[data-composer-folder]'); return f.textContent.trim() + ' -> ' + f.title.replace(${JSON.stringify(info.home)}, '<home>'); })()`);
 }
-check('the folder\'s path is in the session menu for a branch agent, a one-project agent and the SuperAgent', /^Copy folder path \| ~\/worktrees\//.test(paths.Jun) && paths.Solo === 'Copy folder path | ~/agent-comms-harness' && /^Copy folder path \| ~\/\.podcode\/agents\/[0-9a-f-]+\/workspace$/.test(paths.SuperAgent), JSON.stringify(paths));
+await ev(`document.querySelector('[data-composer] button[aria-label="Session actions"]').click()`);
+await page.sleep(350);
+const menu = await ev(`[...document.querySelectorAll('[role=menu] button, [role=dialog] button, [data-popover] button')].map(b => b.innerText.split('\\n')[0]).join(' | ') || document.body.innerText.match(/New session[\\s\\S]{0,120}/)?.[0].replace(/\\s*\\n\\s*/g, ' | ')`);
+check('the folder\'s path is the tooltip of its word, for a branch agent, a one-project agent and the SuperAgent', /^agent-comms-harness -> <home>\/worktrees\//.test(paths.Jun) && paths.Solo === 'agent-comms-harness -> <home>/agent-comms-harness' && /^Own workspace -> <home>\/\.podcode\/agents\/[0-9a-f-]+\/workspace$/.test(paths.SuperAgent), JSON.stringify(paths));
+check('the session menu is as it was: no path row', /New session/.test(menu) && /Agent settings/.test(menu) && !/folder|path/i.test(menu), menu);
 
 check('no page errors', page.errors.length === 0, page.errors.join('; '));
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');

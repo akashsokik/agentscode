@@ -1,6 +1,6 @@
 // Screenshots of the built composer (the real component, on the fixture's data): idle, typing and
 // running, at a wide and a narrow pane, dark and light.
-// node docs/demos/ACH-82/build/shots.mjs <fixture.json> <outDir>
+// node docs/demos/ACH-82/build-a/shots.mjs <fixture.json> <outDir>
 import fs from 'node:fs';
 import path from 'node:path';
 import { connect } from './cdp.mjs';
@@ -42,7 +42,7 @@ for (const theme of ['dark', 'light']) for (const [w, width] of [['wide', 734], 
   await type(TYPED); await shot(`jun-typing-${tag}`); await type('');
   await state('running'); await page.sleep(400);
   await shot(`jun-running-${tag}`);
-  if (w === 'wide') { await show('SuperAgent', { width, theme }); await shot(`super-running-${tag}`); await show('Cody', { width, theme }); await shot(`cody-running-${tag}`); await show('Solo', { width, theme }); await page.eval(`document.querySelector('[data-composer] button[aria-label="Session actions"]').click()`); await page.sleep(400); const clip = await page.eval(`(() => { const c = document.querySelector('[data-composer]').getBoundingClientRect(); const m = document.querySelector('[data-composer-folder]')?.closest('[role=dialog], [data-popover], div[class*="absolute"], div[style*="position"]')?.getBoundingClientRect(); const top = Math.min(c.top, m ? m.top : c.top) - 8; return { x: c.left, y: top, width: c.width, height: c.bottom - top }; })()`); await page.shot(path.join(out, `solo-menu-${tag}.png`), clip); console.log('shot', `solo-menu-${tag}`); }
+  if (w === 'wide') for (const who of ['SuperAgent', 'Cody', 'Solo']) { await show(who, { width, theme }); await shot(`${who.toLowerCase().replace('superagent', 'super')}-running-${tag}`); }
 }
 console.log('errors', JSON.stringify(page.errors));
 await page.close();

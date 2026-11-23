@@ -1,11 +1,11 @@
 /**
  * The message box, following MonoCode's Composer (inset layout): QuestionForm above
- * the box, the textarea, and one toolbar row with ToolButton, the ModelPicker trigger,
- * AccessPicker, the context gauge and ComposerAction. As in MonoCode, `/` opens
+ * the box, the textarea, a toolbar with ToolButton, the ModelPicker trigger,
+ * AccessPicker and ComposerAction, and the workspace bar under the box. As in MonoCode, `/` opens
  * the commands and skills picker and `@` the project files picker, right above the box.
  *
- * The footer is one row (ACH-82, ACH-D118): there is no line under the box. The branch and what is
- * queued sit in the row while there is room; the folder's path is in the session menu.
+ * The footer is the quiet row (ACH-82, ACH-D119): no control in the toolbar is filled but Send, and
+ * the line under the box names the folder in a word and says the context once.
  */
 import { Kbd } from '../ui/Kbd.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
@@ -30,7 +30,6 @@ import {
   type Token,
 } from '../composer/tokens.ts';
 import { api } from '../api.ts';
-import { shortPath } from '../format.ts';
 import { attempt, useApp } from '../store.ts';
 import { ChipButton, TextButton, MenuLabel, MenuRow } from '../ui/common.tsx';
 import { AccessPicker } from '../mono/AccessPicker.tsx';
@@ -78,7 +77,7 @@ export function ToolButton({ active, disabled, label, onClick, children }: { act
 function ComposerAction({ busy, hasValue, onSend, onStop }: { busy: boolean; hasValue: boolean; onSend: () => void; onStop: () => void }) {
   if (busy && !hasValue) {
     return (
-      // Neutral grey, never Send's bright fill: the two cannot be mistaken for each other (ACH-D118).
+      // Neutral grey, never Send's bright fill: the two cannot be mistaken for each other (ACH-D119).
       <button type="button" data-composer-stop title="Stop" aria-label="Stop" onClick={onStop} className="grid size-6.5 shrink-0 place-items-center rounded-lg bg-content/14 text-content transition-[background-color,transform] duration-150 hover:bg-content/22 active:scale-[0.94]">
         <Square className="size-2.5 fill-current" strokeWidth={0} />
       </button>
@@ -121,7 +120,6 @@ export function QuestionPrompt({ approval, compact = false, asker }: { approval:
 
 export function Composer({ agent, project, question, onSettings }: { agent: Agent; project: Project | undefined; question?: Approval; onSettings: () => void }) {
   const models = useApp(s => s.snapshot?.models[agent.engine]);
-  const home = useApp(s => s.snapshot?.home);
   const [text, setText] = useState(() => drafts.get(agent.id) ?? '');
   const [sending, setSending] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -321,6 +319,8 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
   const where = agent.worktree?.cwd ?? project?.path ?? (agent.projectIds === null ? noProjectFolder(agent.home) : '');
   // An agent on several projects starts here and also works on these, in place.
   const also = (agent.projectIds ?? []).slice(1).flatMap(id => (allProjects ?? []).filter(p => p.id === id).map(p => p.name));
+  // Where it works, in a word: its project's name, or its own workspace when it has no project.
+  const place = where ? project?.name ?? (agent.projectIds === null ? 'Own workspace' : '') : '';
   return (
     <div data-composer className="@container/composer relative mx-auto w-full max-w-3xl shrink-0 p-1.5 pt-0">
       {question ? <div className="px-1.5 pb-1.5"><QuestionPrompt approval={question} /></div> : null}
@@ -435,8 +435,6 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
                 <MenuLabel>Session</MenuLabel>
                 <MenuRow icon={RotateCcw} title="New session" hint="Clear the conversation context. Or type /clear." disabled={busy} onSelect={() => { setMoreOpen(false); void attempt(() => api.newSession(agent.id)); }} />
                 <MenuRow icon={Settings} title="Agent settings" hint="Name, role and instructions." onSelect={() => { setMoreOpen(false); onSettings(); }} />
-                {/* The folder is no longer named in the footer (ACH-D118): its path stays reachable here. */}
-                {where ? <MenuRow icon={Folder} data-composer-folder title="Copy folder path" hint={`${shortPath(where, home)}${also.length ? ` · also ${also.join(', ')}` : ''}`} onSelect={() => { setMoreOpen(false); void navigator.clipboard?.writeText(where); }} /> : null}
               </Popover>
             ) : null}
           </div>
@@ -447,38 +445,51 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
             {agent.role === 'super' ? null : <AccessPicker value={agent.autonomy} busy={busy} onChange={(autonomy) => void patch(agent, { autonomy })} onClose={() => field.current?.focus()} />}
           </div>
           {/*
-            What only shows while there is room: what is queued, then the branch, or the key hints
-            while there is something to send. Each is whole or not there. The slot is one line high
-            and wraps: an item that does not fit goes to a second line, which is never drawn. The
-            first, empty item is what lets the next one wrap.
+            The key hints, while there is something to send and room to say it. They are whole or not
+            there: the slot is one line high and wraps, so hints that do not fit go to a second line,
+            which is never drawn. The first, empty item is what lets them wrap.
           */}
-          <div data-composer-extras className="flex h-6.5 min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 overflow-hidden font-sans text-[11.5px] text-content/40">
+          <div data-composer-extras className="flex h-6.5 min-w-0 flex-1 flex-wrap items-center justify-end overflow-hidden font-sans">
             <span aria-hidden className="h-6.5 w-px shrink-0" />
-            {agent.queued > 0 ? <span data-composer-queued className="flex h-6.5 shrink-0 items-center whitespace-nowrap tabular-nums">{agent.queued} queued</span> : null}
             {text.trim() ? (
-              <span aria-hidden className="flex h-6.5 shrink-0 items-center gap-2.5 text-[11px] text-content/35">
+              <span aria-hidden className="flex h-6.5 shrink-0 items-center gap-2.5 pr-1.5 text-[11px] text-content/35">
                 <span className="flex items-center gap-1"><Kbd spec="Enter" />{busy ? 'queue' : 'send'}</span>
                 <span className="flex items-center gap-1"><Kbd spec="Shift+Enter" />new line</span>
               </span>
-            ) : agent.worktree ? (
-              // It needs 7rem to be worth showing: with that much it stays and shortens to fit; with less it wraps away.
-              <span data-composer-branch className="flex h-6.5 min-w-0 max-w-max flex-[1_1_7rem] items-center gap-1.5" title={`Branch ${agent.worktree.branch}, from ${agent.worktree.base}. Folder: ${shortPath(where, home)}`}>
-                <GitBranch className="size-3.5 shrink-0" strokeWidth={1.75} />
-                <span className="min-w-0 truncate">{agent.worktree.branch}</span>
-              </span>
             ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-2.5 pl-1.5">
-            {/* The context is said once: the number with its ring. Only Claude reports it; a fresh Claude session shows a bare ring. */}
-            {contextShare !== null || fresh ? (
-              <span data-composer-context className="flex shrink-0 items-center gap-1.5 font-sans text-[11.5px] tabular-nums text-content/45">
-                {contextShare !== null ? <span>{contextShare}%</span> : null}
-                <ContextMeter usage={agent.context} empty={fresh} />
-              </span>
-            ) : null}
-            <ComposerAction busy={busy} hasValue={canSend} onSend={() => void send()} onStop={() => void attempt(() => api.stop(agent.id))} />
-          </div>
+          <ComposerAction busy={busy} hasValue={canSend} onSend={() => void send()} onStop={() => void attempt(() => api.stop(agent.id))} />
         </div>
+      </div>
+      {/* The line under the box: where it works, in a word, and how full its context is, said once. */}
+      <div data-composer-workspace-bar className="flex min-w-0 items-center gap-2.5 pl-[15px] pr-[15px] pt-2 font-sans text-[11.5px] text-content/40">
+        {/* The folder's word stays; the branch needs 7rem to be worth showing, and wraps out of sight with less. */}
+        <span data-composer-where className="flex h-[18px] min-w-0 flex-1 flex-wrap items-center gap-x-2.5 overflow-hidden">
+          {place ? (
+            // A word, not a path (ACH-D119): the project's name, or "Own workspace". The path is the tooltip.
+            <span data-composer-folder className="flex h-[18px] min-w-0 max-w-full items-center gap-1.5" title={where}>
+              <Folder className="size-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="min-w-0 truncate">{place}{also.length ? <span className="text-content/35"> · also {also.join(', ')}</span> : null}</span>
+            </span>
+          ) : null}
+          {agent.worktree ? (
+            <span data-composer-branch className="flex h-[18px] min-w-0 max-w-max flex-[1_1_7rem] items-center gap-1.5" title={`Branch ${agent.worktree.branch}, from ${agent.worktree.base}`}>
+              <GitBranch className="size-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="min-w-0 truncate">{agent.worktree.branch}</span>
+            </span>
+          ) : null}
+        </span>
+        <span className="flex shrink-0 items-center gap-2.5">
+          {/* At the very narrowest, what is queued gives way so the folder's word stays whole. */}
+          {agent.queued > 0 ? <span data-composer-queued className="shrink-0 whitespace-nowrap tabular-nums @max-xs/composer:hidden">{agent.queued} queued</span> : null}
+          {/* The context is said once: the number with its ring. Only Claude reports it; a fresh Claude session shows a bare ring. */}
+          {contextShare !== null || fresh ? (
+            <span data-composer-context className="flex shrink-0 items-center gap-1.5 tabular-nums text-content/45">
+              {contextShare !== null ? <span>{contextShare}%</span> : null}
+              <ContextMeter usage={agent.context} empty={fresh} />
+            </span>
+          ) : null}
+        </span>
       </div>
     </div>
   );

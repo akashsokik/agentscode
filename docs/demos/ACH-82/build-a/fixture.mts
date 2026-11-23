@@ -2,7 +2,7 @@
  * ACH-82 build: the built composer on a throwaway data dir (OSI-N5, ACH-N68, ACH-N71). Temp HOME and
  * PODCODE_HOME, FakeRunner (no provider calls), loopback only, real user-key login.
  *
- * Run from the repo root: node docs/demos/ACH-82/build/fixture.mts <distDir>
+ * Run from the repo root: node docs/demos/ACH-82/build-a/fixture.mts <distDir>
  * A second loopback port (PORT + 1) switches every agent's state: GET /state/idle or /state/running.
  */
 import fs from 'node:fs';

@@ -2,28 +2,39 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 
-// ACH-82 (ACH-D118): the composer's footer is one row. These pin the markup rules that cannot be seen
-// without a DOM; the built composer is checked in a browser by docs/demos/ACH-82/build/check.mjs.
+// ACH-82 (ACH-D119): the composer's footer is the quiet row. These pin the markup rules that cannot be
+// seen without a DOM; the built composer is checked in a browser by docs/demos/ACH-82/build-a/check.mjs.
 
 const source = (file: string) => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const composer = source('web/panes/Composer.tsx');
-const row = composer.slice(composer.indexOf('<div data-composer-toolbar'), composer.indexOf('\n    </div>\n  );\n}', composer.indexOf('<div data-composer-toolbar')));
+const row = composer.slice(composer.indexOf('<div data-composer-toolbar'), composer.indexOf('<div data-composer-workspace-bar'));
+const line = composer.slice(composer.indexOf('<div data-composer-workspace-bar'), composer.indexOf('\n    </div>\n  );\n}', composer.indexOf('<div data-composer-workspace-bar')));
 
-test('composer footer: one row, and no line under the box', () => {
-  assert.ok(row.length > 1500);
-  assert.doesNotMatch(composer, /data-composer-workspace-bar/, 'the line under the box is gone');
-  // The box is the last thing in the composer: after the toolbar row only the box and the root close.
-  assert.match(composer, /<ComposerAction busy=\{busy\}[\s\S]{0,200}?\/>\n          <\/div>\n        <\/div>\n      <\/div>\n    <\/div>\n  \);\n\}/);
-  const order = ['<ToolButton label="Attach images', '<ToolButton label="Session actions"', '<ModelPicker ', '<AccessPicker ', 'data-composer-extras', 'data-composer-context', '<ComposerAction '].map(mark => row.indexOf(mark));
+test('composer footer: the toolbar row, then one line under the box', () => {
+  assert.ok(row.length > 1500 && line.length > 800);
+  const order = ['<ToolButton label="Attach images', '<ToolButton label="Session actions"', '<ModelPicker ', '<AccessPicker ', 'data-composer-extras', '<ComposerAction '].map(mark => row.indexOf(mark));
   assert.ok(order.every(i => i >= 0), `every part is in the row: ${order}`);
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'attach, the session menu, the pickers, what shows while there is room, the context, then Send or Stop');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'attach, the session menu, the pickers, the key hints, then Send or Stop');
+  const under = ['data-composer-folder', 'data-composer-branch', 'data-composer-queued', 'data-composer-context'].map(mark => line.indexOf(mark));
+  assert.ok(under.every(i => i >= 0));
+  assert.deepEqual([...under].sort((a, b) => a - b), under, 'the folder, the branch, what is queued, then the context');
+  assert.equal((composer.match(/data-composer-workspace-bar/g) ?? []).length, 1);
+});
+
+test('composer footer: where it works is a word, and the path is its tooltip', () => {
+  assert.match(composer, /const place = where \? project\?\.name \?\? \(agent\.projectIds === null \? 'Own workspace' : ''\) : '';/);
+  assert.match(line, /<span data-composer-folder className="flex h-\[18px\] min-w-0 max-w-full items-center gap-1\.5" title=\{where\}>/);
+  assert.match(line, /<span className="min-w-0 truncate">\{place\}\{also\.length \? <span className="text-content\/35"> · also \{also\.join\(', '\)\}<\/span> : null\}<\/span>/);
+  assert.doesNotMatch(line, /shortPath|\{where\}<|noProjectFolder/, 'the path itself is never drawn on the line');
+  assert.doesNotMatch(composer, /Copy folder path/, 'the session menu needs no path row: the tooltip has it again');
 });
 
 test('composer footer: the context is said once, as the number with its ring', () => {
-  assert.match(row, /\{contextShare !== null \? <span>\{contextShare\}%<\/span> : null\}\n\s+<ContextMeter usage=\{agent\.context\} empty=\{fresh\} \/>/);
+  assert.match(line, /\{contextShare !== null \? <span>\{contextShare\}%<\/span> : null\}\n\s+<ContextMeter usage=\{agent\.context\} empty=\{fresh\} \/>/);
   assert.equal((composer.match(/<ContextMeter /g) ?? []).length, 1);
   assert.doesNotMatch(composer, /% context/, 'no word beside the ring');
-  assert.match(row, /\{contextShare !== null \|\| fresh \? \(/, 'an engine that reports no context has no gauge at all');
+  assert.match(line, /\{contextShare !== null \|\| fresh \? \(/, 'an engine that reports no context has no gauge at all');
+  assert.doesNotMatch(row, /ContextMeter|contextShare/, 'it is on the line under the box, not in the toolbar');
 });
 
 test('composer footer: Stop is neutral; only Send has the bright fill', () => {
@@ -45,34 +56,29 @@ test('composer footer: the model picker has no fill until it is open, and the mo
   assert.ok(!trigger[2].split(' ').some(c => c.startsWith('bg-')), 'closed: no fill, like the icon buttons beside it');
   assert.match(trigger[2], /hover:bg-selection-hover/);
   assert.equal((composer.match(/<ModelPicker /g) ?? []).length, 1);
-  assert.doesNotMatch(row.replace(/<ModelPicker [^>]+\/>/, ''), /agent\.model|agent\.effort|modelLabel|effortLabel/, 'ACH-D70: the model and its effort stay in the picker');
+  assert.doesNotMatch((row + line).replace(/<ModelPicker [^>]+\/>/, ''), /agent\.model|agent\.effort|modelLabel|effortLabel/, 'ACH-D70: the model and its effort stay in the picker');
 });
 
 test('composer footer: a label is whole or not there, and the pickers never shrink', () => {
   const picker = source('web/composer/ModelPicker.tsx');
-  assert.equal((picker.match(/@max-md\/composer:hidden/g) ?? []).length, 3, 'the model\'s name, effort and tier go together');
-  assert.doesNotMatch(picker, /@max-xs\/composer:hidden/);
+  assert.equal((picker.match(/@max-sm\/composer:hidden/g) ?? []).length, 3, 'the model\'s name, effort and tier go together');
+  assert.doesNotMatch(picker, /@max-(xs|md)\/composer:hidden/);
   const access = source('web/mono/AccessPicker.tsx');
-  assert.match(access, /"text-\[11px\] @max-xl\/composer:hidden"/);
+  assert.match(access, /"text-\[11px\] @max-lg\/composer:hidden"/);
   assert.match(access, /`flex h-6\.5 shrink-0 items-center gap-1 rounded-md px-1\.5 \$\{/);
   assert.match(row, /<div className="composer-toolbar ml-1\.5 flex shrink-0 items-center gap-1">/);
+  // The key hints: one line high and wrapping, so hints that do not fit go to a second line, which is never drawn.
+  assert.match(row, /<div data-composer-extras className="flex h-6\.5 min-w-0 flex-1 flex-wrap items-center justify-end overflow-hidden font-sans">\n\s+<span aria-hidden className="h-6\.5 w-px shrink-0" \/>\n\s+\{text\.trim\(\) \? \(/);
 });
 
-test('composer footer: what shows while there is room is whole or not there', () => {
-  // One line high and wrapping: an item that does not fit goes to a second line, which is never drawn.
-  assert.match(row, /<div data-composer-extras className="flex h-6\.5 min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2\.5 overflow-hidden /);
-  assert.match(row, /<span aria-hidden className="h-6\.5 w-px shrink-0" \/>\n\s+\{agent\.queued > 0 \? <span data-composer-queued className="flex h-6\.5 shrink-0 /, 'an empty first item lets the next one wrap; what is queued comes first');
-  assert.match(row, /\{text\.trim\(\) \? \([\s\S]+?\) : agent\.worktree \? \([\s\S]+?data-composer-branch className="flex h-6\.5 min-w-0 max-w-max flex-\[1_1_7rem\] /, 'the key hints while there is something to send; else the branch, which may shorten but not below 7rem');
-  assert.match(row, /<span className="min-w-0 truncate">\{agent\.worktree\.branch\}<\/span>/);
+test('composer footer: under the box the folder\'s word stays, and the branch may shorten but not below 7rem', () => {
+  assert.match(line, /<span data-composer-where className="flex h-\[18px\] min-w-0 flex-1 flex-wrap items-center gap-x-2\.5 overflow-hidden">/);
+  assert.match(line, /<span data-composer-branch className="flex h-\[18px\] min-w-0 max-w-max flex-\[1_1_7rem\] items-center gap-1\.5" /);
+  assert.ok(line.indexOf('data-composer-folder') < line.indexOf('data-composer-branch'), 'the folder is first, so it is the branch that wraps out of sight');
+  assert.match(line, /<span data-composer-queued className="shrink-0 whitespace-nowrap tabular-nums @max-xs\/composer:hidden">\{agent\.queued\} queued<\/span>/, 'at the very narrowest, what is queued gives way to the folder\'s word');
 });
 
-test('composer footer: no shortcut is added, and the folder\'s path stays reachable', () => {
+test('composer footer: no shortcut is added, and it is flat', () => {
   assert.deepEqual([...composer.matchAll(/<Kbd spec="([^"]+)"/g)].map(m => m[1]), ['Enter', 'Shift+Enter'], 'today\'s two hints only');
-  assert.match(composer, /\{where \? <MenuRow icon=\{Folder\} data-composer-folder title="Copy folder path" hint=\{`\$\{shortPath\(where, home\)\}/);
-  assert.match(composer, /void navigator\.clipboard\?\.writeText\(where\);/);
-  assert.match(row, /title=\{`Branch \$\{agent\.worktree\.branch\}, from \$\{agent\.worktree\.base\}\. Folder: \$\{shortPath\(where, home\)\}`\}/, 'and in the branch\'s tooltip');
-});
-
-test('composer footer: flat', () => {
-  assert.doesNotMatch(row, /shadow|border-l\b|border-r\b|border-t\b|border-b\b/);
+  assert.doesNotMatch(row + line, /shadow|border-l\b|border-r\b|border-t\b|border-b\b/);
 });
