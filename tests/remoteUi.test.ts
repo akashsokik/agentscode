@@ -116,6 +116,8 @@ test('machines: every state reads differently, and a Local Network block is neve
   assert.deepEqual([blocked.tone, blocked.action], ['danger', 'open-settings']);
   assert.equal(blocked.text, `Local network blocked · ${LOCAL_NETWORK_BLOCKED}`);
   assert.doesNotMatch(blocked.text, /unreachable/i);
+  assert.match(machineLine({ ...m('unreachable'), retryAt: 1_000_000 + 12_000 }, '0.3.3', 1_000_000).text, / Trying again in 12 s\.$/, 'retryAt as seconds');
+  assert.doesNotMatch(machineLine({ ...m('unreachable'), retryAt: null }, '0.3.3', 1_000_000).text, /Trying again/);
   assert.match(get('update-needed').text, /^Update needed · it runs PodCode 0\.3\.2, this laptop 0\.3\.3\./);
   assert.deepEqual(addError('local-network-blocked', 'connect EHOSTUNREACH'), { text: LOCAL_NETWORK_BLOCKED, blocked: true });
   assert.match(addError('pairing-refused', '').text, /used, expired or replaced/);

@@ -22,7 +22,7 @@ import { INPUT } from '../ui/common.tsx';
 import { BUILD } from '../buildInfo.ts';
 import { addError, machineLine, readLink } from './machines.ts';
 import { useMachines } from './machinesStore.ts';
-import { EmptyLine, FormFoot, InlineConfirm, OpenSystemSettings } from './parts.tsx';
+import { EmptyLine, FormFoot, InlineConfirm, OpenSystemSettings, useTick } from './parts.tsx';
 import { LAN_NOTE, permissionLine, WAITS_FOR_PERMISSION } from './remoteText.ts';
 
 /** The laptop's Local Network row (ACH-D124). */
@@ -60,6 +60,8 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
   // Tailscale-only laptop has no LAN gateway to probe, yet connects.
   const allowed = permission !== 'blocked';
   const machines = useMachines();
+  // Ticks each second only while a machine waits to retry, for its "Trying again in N s".
+  const now = useTick(machines.some(m => m.retryAt) ? 1000 : 60_000);
   const [problem, setProblem] = useState('');
   const [adding, setAdding] = useState<Adding | null>(openedLink ? { step: 1, link: openedLink, name: '', error: '', blocked: false, busy: false } : null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -149,7 +151,7 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
       >
         {problem ? <Row label="Machines" description={problem} tone="danger" /> : null}
         {machines.length ? machines.map(m => {
-          const line = machineLine(m, BUILD.version || null);
+          const line = machineLine(m, BUILD.version || null, now);
           return (
             <Fragment key={m.id}>
               <Row

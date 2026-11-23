@@ -28,13 +28,15 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '
  * "unreachable" is amber with Reconnect, "Local network blocked" red with Open System Settings, and
  * "Update needed" names the other Mac's build with Check again (POST reconnect).
  */
-export function machineLine(m: MachineView, localVersion: string | null): MachineLine {
+export function machineLine(m: MachineView, localVersion: string | null, now = Date.now()): MachineLine {
+  // Unreachable and blocked machines retry by themselves (retryAt); say when, in seconds.
+  const retry = m.retryAt && m.retryAt > now ? ` Trying again in ${Math.ceil((m.retryAt - now) / 1000)} s.` : '';
   switch (m.state) {
     case 'connected': return { text: `Connected · ${m.agents} agent${m.agents === 1 ? '' : 's'} · ${at(m)}`, tone: 'quiet', action: null };
     case 'connecting': return { text: `Connecting to ${at(m)}…`, tone: 'quiet', action: null };
-    case 'unreachable': return { text: `Unreachable${m.lastSeenAt ? ` since ${clock(m.lastSeenAt)}` : ''}. Its agents keep running there.`, tone: 'warn', action: 'reconnect' };
+    case 'unreachable': return { text: `Unreachable${m.lastSeenAt ? ` since ${clock(m.lastSeenAt)}` : ''}. Its agents keep running there.${retry}`, tone: 'warn', action: 'reconnect' };
     case 'revoked': return { text: 'Revoked on that machine. Pair it again to use its agents.', tone: 'danger', action: null };
-    case 'local-network-blocked': return { text: `Local network blocked · ${LOCAL_NETWORK_BLOCKED}`, tone: 'danger', action: 'open-settings' };
+    case 'local-network-blocked': return { text: `Local network blocked · ${LOCAL_NETWORK_BLOCKED}${retry}`, tone: 'danger', action: 'open-settings' };
     case 'update-needed': return { text: `Update needed · it runs PodCode ${m.server?.version ?? 'another build'}, this laptop ${localVersion ?? 'another'}. Update the older one, then check again.`, tone: 'warn', action: 'check-again' };
   }
 }
