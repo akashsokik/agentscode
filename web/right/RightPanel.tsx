@@ -231,7 +231,8 @@ export function RightPanel() {
   // The focused agent only narrows Comms and Overview when you ask; the panel itself never follows it (ACH-D114).
   const focused = useApp(s => s.snapshot?.agents.find(a => a.id === agentId));
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
-  const { choice: changes } = useChangesAgent();
+  // Only for the Changes dot: one Work load, no polling, while another tab is open (ACH-81).
+  const { choice: changes } = useChangesAgent('once');
   const { status: git } = useGitStatus(changes?.root ?? null, changes ? `${changes.agent.status}:${changes.agent.turns}` : undefined);
   const allTabs = PANEL_TABS;
   const requested: PanelView = PANEL_TABS.some(t => t.view === layout.rightView) ? layout.rightView : 'issues';

@@ -85,7 +85,8 @@ export function changesChoices(agents: readonly Agent[], projects: readonly { id
     }
     for (const b of work.find(w => w.projectId === project.id)?.inProgress ?? []) {
       const a = b.agentId ? agents.find(x => x.id === b.agentId) : undefined;
-      if (!a || a.projectIds !== null) continue;
+      // Never the SuperAgent, on this path too: it is not a worker with a checkout.
+      if (!a || a.projectIds !== null || a.role === 'super') continue;
       out.push({ key: `f:${b.folder}`, projectId: project.id, agent: a, root: { project: project.id, folder: b.folder }, label: `${a.name} · ${b.branch}` });
     }
   }

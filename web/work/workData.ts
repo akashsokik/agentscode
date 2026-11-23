@@ -40,26 +40,40 @@ export function loadWork(fresh = false): Promise<void> {
 
 let watchers = 0;
 let timer: ReturnType<typeof setInterval> | null = null;
+/** How often a mounted Work view (or the right panel's Changes) reloads while the window is in view. */
+export const WORK_POLL_MS = 20_000;
 const onVisible = () => { if (document.visibilityState === 'visible') void loadWork(); };
 
-/** Keep the data fresh while a Work view is mounted. */
-export function useWorkData(): void {
-  useEffect(() => {
-    watchers++;
-    void loadWork();
-    if (watchers === 1) {
-      timer = setInterval(() => { if (document.visibilityState === 'visible') void loadWork(); }, 20_000);
-      document.addEventListener('visibilitychange', onVisible);
+/** A Work view (or Changes) came on screen: load now, and every WORK_POLL_MS while one is mounted. */
+export function watchWork(): () => void {
+  watchers++;
+  void loadWork();
+  if (watchers === 1) {
+    timer = setInterval(() => { if (document.visibilityState === 'visible') void loadWork(); }, WORK_POLL_MS);
+    document.addEventListener('visibilitychange', onVisible);
+  }
+  return () => {
+    watchers--;
+    if (watchers === 0) {
+      if (timer) clearInterval(timer);
+      timer = null;
+      document.removeEventListener('visibilitychange', onVisible);
     }
-    return () => {
-      watchers--;
-      if (watchers === 0) {
-        if (timer) clearInterval(timer);
-        timer = null;
-        document.removeEventListener('visibilitychange', onVisible);
-      }
-    };
-  }, []);
+  };
+}
+
+/** Data for something that is not a Work view (the right panel's Changes dot): one load if none yet, no polling (ACH-81). */
+export function loadWorkOnce(): void {
+  if (!state.view && !inFlight) void loadWork();
+}
+
+/**
+ * Keep the data fresh while a Work view, or the right panel's Changes tab, is mounted. 'once' is for
+ * callers that are always on screen (the panel itself): one load, and never a timer, so no tab but
+ * Work and Changes keeps Work's git reading going (ACH-81).
+ */
+export function useWorkData(mode: 'poll' | 'once' = 'poll'): void {
+  useEffect(() => (mode === 'poll' ? watchWork() : loadWorkOnce()), [mode]);
 }
 
 export function setWorkUi(projectId: string, update: Partial<WorkUi>): void {

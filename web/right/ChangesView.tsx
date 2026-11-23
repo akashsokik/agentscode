@@ -38,10 +38,11 @@ function setPick(projectId: string, agentId: string): void {
  * first), which is then kept, so focusing another agent in the same project never swaps the content.
  * Picking a checkout in another project switches the project, as Work's picker does.
  */
-export function useChangesAgent(): { choice: ChangesChoice | undefined; choices: ChangesChoice[]; project: { id: string; name: string } | undefined; choose: (key: string) => void } {
+export function useChangesAgent(mode: 'poll' | 'once' = 'poll'): { choice: ChangesChoice | undefined; choices: ChangesChoice[]; project: { id: string; name: string } | undefined; choose: (key: string) => void } {
   const [, bump] = useState(0);
   useEffect(() => { const l = () => bump(n => n + 1); pickListeners.add(l); return () => { pickListeners.delete(l); }; }, []);
-  useWorkData();
+  // Work's data keeps polling only while Changes is open; the panel's Changes dot loads it once (ACH-81).
+  useWorkData(mode);
   const work = useWork(s => s.view?.projects);
   const agents = useApp(s => s.snapshot?.agents);
   const projects = useApp(s => s.snapshot?.projects);
