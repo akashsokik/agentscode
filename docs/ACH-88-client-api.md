@@ -1,0 +1,175 @@
+# ACH-88 client API: other Macs' agents, here
+
+The laptop's PodCode pairs with another Mac's PodCode (the Mac mini, through its ACH-85 remote
+listener). The mini's agents then appear in the laptop's app next to the local ones and work like
+them (ACH-D122). This is the contract for the screens (web/, ACH-86 and ACH-88). Types are in
+shared/machines.ts. The host side is docs/ACH-85-remote-api.md.
+
+## Who talks to whom
+
+- **The page never talks to another Mac.** It calls its own server (127.0.0.1:4320) as always.
+- **The laptop's server holds everything else:**
+  - the pairing;
+  - the device token;
+  - one HTTP client and one event-feed socket per machine.
+- **The token never reaches the page.** It is not in any response, feed event or log.
+
+This follows the ACH-85 Origin rule: remote calls come from a server or main process, never from a
+renderer.
+
+## Ids
+
+Every object that comes from a machine reaches the page with its id namespaced:
+
+```
+<machineId>--<its own id>        e.g. mach_1a2b3c4d--6f0e…-agent-uuid
+```
+
+- `machineId` is `mach_` plus 8 hex digits.
+- `splitRemoteId(id)` and `isRemoteId(id)` in shared/machines.ts read it.
+- **Namespaced:**
+  - agent `id`, `projectIds`, `workingIn.projectId`, `currentTask.fromAgentId`, and the report
+    fields `toAgentId` and `conversationId`;
+  - project `id`;
+  - approval `id` and `agentId`;
+  - terminal `id` and `projectId`;
+  - entry `agentId`;
+  - message `conversationId`, `fromAgentId` and `toAgentId`;
+  - conversation `id` and `startedBy`;
+  - in Work views, `projectId`, `agentId`, `agentIds`, `conversationId` and the `laneOwners` values.
+- **Not namespaced:** entry, message, image and walkthrough ids. They are only used inside an
+  agent's own routes.
+- **Tagged:** agents, projects and terminals from a machine also carry
+  `machine: { id, name }`.
+
+Use the usual routes with these ids, for example `POST /api/agents/<namespaced id>/messages`. The
+server strips the prefix and forwards the request to that machine.
+
+## State and feed
+
+The snapshot (`GET /api/state`, and the first event on `/ws`) merges in each machine's:
+
+- `agents`, `projects` and `approvals`;
+- `messages` and `conversations`.
+
+It also includes `machines: MachineView[]`.
+
+- `GET /api/terminals` and the `terminals` event list local and machine terminals together.
+- **When a machine disconnects,** its agents and projects stay listed, with the last state seen.
+  Read `machines[].state` to show them as away. Its approvals are dropped, because they can't be
+  answered. Its agents keep running on that Mac.
+- **When a machine is removed here,** the page gets `agentRemoved` and `projectRemoved` for each of
+  its objects, and the terminals list shrinks.
+- **The machine's live events** (`agent`, `agentRemoved`, `project`, `projectRemoved`, `entry`,
+  `message`, `conversation`, `approval`, `approvalResolved`, `terminals`) arrive namespaced on the
+  same `/ws`. They are never passed on to devices paired with this Mac (no chaining).
+- **`{ type: 'machines', machines }`** arrives whenever a machine is added, renamed, removed or
+  changes state. `machines[].models` holds the machine's model lists, for the composer's picker on
+  its agents.
+
+Channels, notes, issues and the SuperAgent stay per Mac. A machine's channels, profile and
+SuperAgent state are not merged.
+
+## Machines (local only)
+
+These routes sit on the local listener, behind the loopback check and the user key.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/machines` | `MachineView[]` |
+| `POST /api/machines` `{ link, name? }` | 201 `MachineView`, or `{ error, code }` (below) |
+| `PATCH /api/machines/:id` `{ name }` | `MachineView` (a local display name; the other Mac is not told) |
+| `DELETE /api/machines/:id` | 204. Closes the connection and forgets the token here. It does **not** revoke the device on the other Mac; do that in that Mac's Settings > Remote access (its device id is `deviceId`). |
+| `POST /api/machines/:id/reconnect` | `MachineView`. Tries now and resets the backoff. Also the way out of `update-needed`. |
+
+### Adding a machine
+
+`POST /api/machines` takes the pairing link, parses it with `parsePairingLink`, and trades the code
+for a token. It sends this Mac's host name as the device name. Errors:
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| 400 | `bad-link` | Not a PodCode pairing link. |
+| 502 | `unreachable` | No answer at that address and port. |
+| 502 | `local-network-blocked` | macOS blocked the connection: Local Network permission, or a VPN. |
+| 403 | `pairing-refused` | The link was used, expired or replaced. Make a new one on the other Mac. |
+| 429 | `rate-limited` | Too many tries; `error` says when to try again. |
+| 409 | `machine-full` | The other Mac has too many paired devices. |
+| 502 | `pairing-failed` | Any other answer. |
+
+Pairing again with a machine already in the list (same host and port) replaces its token and keeps
+its id. That is how a `revoked` machine is brought back.
+
+### States (`MachineView.state`)
+
+| State | Meaning | Retried |
+| --- | --- | --- |
+| `connecting` | Saying hello or opening the feed. | n/a |
+| `connected` | Live. | n/a |
+| `unreachable` | No answer: asleep, off, Tailscale down, wrong address. | Yes, with backoff (2 s doubling to 60 s; `retryAt`). |
+| `local-network-blocked` | `EHOSTUNREACH`/`ENETUNREACH`: Local Network permission or a VPN (ACH-D124). | Yes, with backoff. |
+| `update-needed` | The other Mac's `apiVersion` differs from this one's (`REMOTE_API_VERSION`). | No. Update one Mac, then reconnect. |
+| `revoked` | The other Mac answered 401 to the token: this device was removed there. | No. Pair again. |
+
+`message` holds one sentence to show for every state but `connected`.
+
+Timeouts are sized for a LAN or tailnet:
+
+- 5 s to connect;
+- 20 s for a forwarded request;
+- 90 s of silence on the feed before it counts as dropped (the other Mac pings every 30 s).
+
+## What works on a machine's agents
+
+Each route below works with a namespaced id. Its other ids (`projectId` in a body, `agent` or
+`project` in a query) may be namespaced too.
+
+| Area | Routes |
+| --- | --- |
+| Transcript and composer | `GET /api/agents/:id/entries`, `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/commands`, `GET /api/agents/:id/produced`, walkthrough reads |
+| Control | `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id`, `POST /api/conversations/:id/stop` |
+| Model picker | `PATCH /api/agents/:id` with only `model`, `effort` and `serviceTier`; anything else is 403 from the other Mac |
+| Terminals | `POST /api/terminals` `{ projectId: <namespaced> }` opens a shell there. `DELETE /api/terminals/:id` and `GET /api/terminals/busy` take mixed ids. The socket `/ws/terminal/<namespaced id>` is relayed byte for byte. |
+| Changes | `GET /api/git/status`, `GET /api/git/diff`, `GET /api/files/tree`, `GET /api/files/read`, `GET /api/files/list`, with `?agent=` or `?project=` namespaced |
+| Work | `GET /api/work?project=<namespaced>`, `GET /api/work/changes`, `GET /api/work/diff`. `GET /api/work` with no project lists this Mac's projects only. |
+
+**Every other route** with a machine's id is refused here, without calling the other Mac, as 403
+`{ error, code: 'remote-not-allowed' }`. The error reads "That can't be done from here on an agent
+on <machine name>. Use PodCode on that Mac."
+
+The refused routes include:
+
+- deleting or reconfiguring an agent (other than its model);
+- memory, dreams and the soul;
+- work cleanup;
+- removing a project.
+
+The routes are the ACH-85 classification: `REMOTE_ROUTES` and `LOCAL_ONLY_ROUTES` in
+server/remoteRoutes.ts.
+
+## Local Network permission (laptop only)
+
+- **The check:** the Machines page calls `GET /api/remote/local-network` (ACH-85, `?fresh=1` to
+  re-check) and gates "Add a machine" on it (ACH-D124). The host's Remote access page never
+  probes.
+- **The packaged app** declares `NSLocalNetworkUsageDescription` (package.json, `build.mac.extendInfo`).
+  PodCode does not use Bonjour, so it has no `NSBonjourServices`.
+- **Opening the setting:** in the desktop app, `window.podcodeDesktop.system.openLocalNetworkSettings()`
+  opens System Settings > Privacy & Security > Local Network. It resolves `false` outside macOS.
+
+## Where the token is kept
+
+`<data folder>/machines.json`, mode 0600, holds each machine's id, name, host, port, device id and
+token. The token is sealed when it can be:
+
+- **In the desktop app,** the server asks the app's main process to seal it with Electron
+  `safeStorage`. On macOS that key is held in the Keychain under the app's signature, so the file
+  alone (or an agent reading it) gets only an encrypted blob. The entry is marked
+  `"seal": "safeStorage"`.
+- **Without the desktop app** (`npm run dev`, or a server the app did not start), `safeStorage` is
+  out of reach. The token is kept in the 0600 file as it is (`"seal": "none"`), the same protection
+  as remote.json on the host.
+- **A sealed token** can only be opened while the desktop app runs the server. Otherwise that
+  machine shows `unreachable` with a message saying so.
+
+Removing a machine deletes its entry. Revoking the device stays a host-side action.

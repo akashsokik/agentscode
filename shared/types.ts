@@ -1,6 +1,7 @@
 import { ALL_ASK_FIRST, type AskFirst, type SuperAutonomy } from './autonomy.ts';
 import type { AvatarLook } from './avatar.ts';
 import type { MentionHint, MentionRef } from './mentions.ts';
+import type { MachineRef, MachineView } from './machines.ts';
 // Types shared by the server (Node, type-stripped) and the web client (Vite).
 // Keep this file to erasable syntax only (no enums, namespaces or parameter
 // properties) so Node can run it with plain type stripping.
@@ -59,6 +60,8 @@ export interface AgentTask {
 export interface Agent {
   id: string;
   name: string;
+  /** On another Mac (ACH-88): which machine. Its id, project ids and the rest are namespaced (shared/machines.ts). */
+  machine?: MachineRef;
   /** 'super': the SuperAgent made it on its own, not for work you asked for. Absent: yours (or made for your work). */
   createdBy?: 'super';
   /** 'super': the SuperAgent set its current role on its own; that role does not count for the merge gate. */
@@ -568,6 +571,8 @@ export interface TurnMeta {
 export interface Project {
   id: string;
   name: string;
+  /** On another Mac (ACH-88); its path is that Mac's. */
+  machine?: MachineRef;
   path: string;
   createdAt: number;
   exists: boolean;
@@ -938,6 +943,8 @@ export interface Snapshot {
   profile: UserProfile;
   /** The SuperAgent: which agent it is, what it asks the user, and what it did. */
   super: SuperState;
+  /** Paired machines (ACH-88), whose agents, projects, approvals, messages and terminals are merged in above. */
+  machines?: MachineView[];
 }
 
 /**
@@ -948,6 +955,8 @@ export interface Snapshot {
 export interface TerminalInfo {
   id: string;
   projectId: string;
+  /** A shell on another Mac (ACH-88), relayed through this server. */
+  machine?: MachineRef;
   /** The folder the shell started in: the project's path. */
   cwd: string;
   /** The shell's name, such as "zsh". */
@@ -993,7 +1002,9 @@ export type ServerEvent =
   | { type: 'settings'; settings: Settings }
   | { type: 'models'; models: Record<EngineKind, EngineModels> }
   /** Every open terminal, sent on connect and whenever one opens or ends. */
-  | { type: 'terminals'; terminals: TerminalInfo[] };
+  | { type: 'terminals'; terminals: TerminalInfo[] }
+  /** Paired machines changed: one added, renamed, removed, or its state changed (ACH-88). */
+  | { type: 'machines'; machines: MachineView[] };
 
 // ---- requests ---------------------------------------------------------------
 
