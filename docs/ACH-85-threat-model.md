@@ -29,7 +29,8 @@ ACH-85 adds a second, separate listener:
 | A shell on the Mac mini | The remote API includes terminals (PTYs). A device token is therefore a login shell as the user. Everything else is secondary to this. |
 | The agents and what they can do | Agents run with the user's engine logins, git credentials and files. Sending a message, approving a tool call or stopping an agent acts as the user. |
 | Source code, worktrees, diffs, transcripts | Read through Changes, Work, files and transcripts. |
-| `user.md`, settings, issues, notes | Part of the snapshot. Personal, not secret. |
+| `user.md`, the SuperAgent's state and settings, issues | Local only: the remote snapshot and feed leave out the profile, the `super` state (asks, issues, routines, log) and every `super*` setting, and the issue-link routes are local only. |
+| Notes and decisions | Readable remotely. Personal, not secret. |
 | Device tokens | Each one is the shell above, until revoked. |
 | Pairing codes | Each one becomes a device token once redeemed. |
 | The local user key (`x-podcode-user`) and the browser-bridge token | They guard the local listener. They must never be accepted on, or reachable from, the remote listener. |

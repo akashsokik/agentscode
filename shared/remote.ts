@@ -1,6 +1,18 @@
 // Remote access (ACH-85, docs/ACH-85-remote-api.md): what the Settings page reads, and the
 // pairing link and socket protocols a paired PodCode uses to reach this one.
 
+import type { Settings, Snapshot } from './types.ts';
+
+/** App settings without the SuperAgent's (its wake-ups, budget, autonomy, ask-first, pause). */
+export type RemoteSettings = Omit<Settings, Extract<keyof Settings, `super${string}`>>;
+
+/**
+ * The snapshot a paired device gets (GET /api/state, the first /ws event): without the profile
+ * (user.md), the SuperAgent's state (asks, issues, routines, its log) or its settings. `home` stays,
+ * for showing paths on that Mac as ~/...
+ */
+export type RemoteSnapshot = Omit<Snapshot, 'profile' | 'super' | 'settings'> & { settings: RemoteSettings };
+
 /**
  * The remote API's version. A client compares it with its own and says plainly when the two Macs run
  * builds that cannot talk; it goes up when a remote route or event changes incompatibly.

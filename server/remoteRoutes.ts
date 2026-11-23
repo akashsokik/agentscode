@@ -1,4 +1,5 @@
-import type { ServerEvent } from '../shared/types.ts';
+import type { RemoteSettings, RemoteSnapshot } from '../shared/remote.ts';
+import type { ServerEvent, Settings, Snapshot } from '../shared/types.ts';
 
 /**
  * What a paired device may reach (ACH-85, docs/ACH-85-remote-api.md). Every route of the local app
@@ -53,13 +54,10 @@ export const REMOTE_ROUTES: readonly string[] = [
   'GET /api/work',
   'GET /api/work/changes',
   'GET /api/work/diff',
-  // Notes, decisions and their issue links, read only.
+  // Notes and decisions, read only.
   'GET /api/refs',
   'GET /api/refs/search',
   'GET /api/refs/:id',
-  'GET /api/refs/:id/issues',
-  'GET /api/notes/:id/issues',
-  'GET /api/issues/:issueId/decisions',
 ];
 
 /** Routes only the remote listener has: the pairing exchange (no token; a pairing code) and a token check. */
@@ -137,6 +135,9 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'PATCH /api/super/routines/:routineId': 'scheduled routines',
   'DELETE /api/super/routines/:routineId': 'scheduled routines',
   'POST /api/super/log/:actionId/undo': 'undoes SuperAgent actions',
+  'GET /api/refs/:id/issues': 'issue keys and titles (the SuperAgent\'s issues)',
+  'GET /api/notes/:id/issues': 'issue keys and titles (the SuperAgent\'s issues)',
+  'GET /api/issues/:issueId/decisions': 'the SuperAgent\'s issues',
 };
 
 /** WebSocket paths: the event feed and terminals; the desktop app's browser bridge never. */
@@ -144,15 +145,33 @@ export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id'];
 export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
 
 /**
- * Feed events a remote socket receives after its first snapshot. A new event type stays off remote
- * sockets until it is listed. Memory, dreams and profile updates are left out, as their routes are
- * local only. The snapshot itself (GET /api/state, and the first /ws event) is the whole snapshot,
- * the profile, the SuperAgent's state and the home folder included: a paired device is the user.
+ * Feed events a remote socket receives after its first snapshot (which is sent on its own, as
+ * remoteSnapshot). A new event type stays off remote sockets until it is listed. Left out: the
+ * SuperAgent's state ('super'), the profile, memory, dreams, build events, and any later full
+ * 'snapshot'; settings go without the SuperAgent's.
  */
 export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEvent['type']>([
-  'snapshot', 'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
-  'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs', 'super', 'settings',
+  'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
+  'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs', 'settings',
 ]);
+
+/** Settings without the SuperAgent's (every key that starts with `super`). */
+export function remoteSettings(settings: Settings): RemoteSettings {
+  return Object.fromEntries(Object.entries(settings).filter(([key]) => !key.startsWith('super'))) as RemoteSettings;
+}
+
+/** The snapshot for a paired device: no profile, no SuperAgent state or settings; home stays. */
+export function remoteSnapshot(snapshot: Snapshot): RemoteSnapshot {
+  const { profile: _profile, super: _super, settings, ...rest } = snapshot;
+  return { ...rest, settings: remoteSettings(settings) };
+}
+
+/** What a remote socket gets of a feed event: null for an unlisted one; settings without the SuperAgent's. */
+export function remoteEvent(event: ServerEvent): object | null {
+  if (!REMOTE_EVENTS.has(event.type)) return null;
+  if (event.type === 'settings') return { type: 'settings', settings: remoteSettings(event.settings) };
+  return event;
+}
 
 /**
  * What a paired device may change on an agent with PATCH /api/agents/:id: what the composer's model

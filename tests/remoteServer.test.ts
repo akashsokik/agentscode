@@ -169,6 +169,12 @@ test('every HTTP request needs the device token in the Authorization header: nev
     const ok = await call(h.port, 'GET', '/api/state', { headers: auth(token) });
     assert.equal(ok.status, 200);
     assert.ok(Array.isArray((ok.body as { agents: unknown[] }).agents));
+    // The remote snapshot: no profile, no SuperAgent state or settings.
+    const state = ok.body as Record<string, unknown>;
+    assert.equal('profile' in state, false);
+    assert.equal('super' in state, false);
+    assert.deepEqual(Object.keys(state.settings as object).filter(k => k.startsWith('super')), []);
+    assert.equal(typeof state.home, 'string');
     const hello = await call(h.port, 'GET', '/api/remote/hello', { headers: auth(token) });
     assert.equal(hello.status, 200);
     assert.equal((hello.body as { device: { id: string } }).device.id, id);
@@ -194,16 +200,28 @@ test('every WebSocket needs the device token in a header or its subprotocol, nev
 
     const viaHeader = await connect(h.port, '/ws', { headers: auth(token) });
     assert.ok(viaHeader.ws);
-    assert.equal((await viaHeader.next()).type, 'snapshot');
+    const first = await viaHeader.next() as unknown as { type: string; data: Record<string, unknown> };
+    assert.equal(first.type, 'snapshot');
+    assert.equal('profile' in first.data, false);
+    assert.equal('super' in first.data, false);
+    assert.deepEqual(Object.keys(first.data.settings as object).filter(k => k.startsWith('super')), []);
     const viaProtocol = await connect(h.port, '/ws', { protocols: [REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX + token], origin: 'http://100.64.0.7:4330' });
     assert.ok(viaProtocol.ws);
     assert.equal(viaProtocol.ws.protocol, REMOTE_PROTOCOL);
     assert.equal((await viaProtocol.next()).type, 'snapshot');
     assert.deepEqual(await viaProtocol.next(), { type: 'terminals', terminals: [] });
 
-    // The feed carries only REMOTE_EVENTS: the profile (user.md) stays on this Mac.
+    // The feed carries only REMOTE_EVENTS: the profile (user.md), the SuperAgent's state and any
+    // later full snapshot stay on this Mac; settings arrive without the SuperAgent's.
+    const full = h.manager.snapshot();
     h.hub.broadcast({ type: 'profile', profile: { entries: [], proposals: [], file: '/x' } });
+    h.hub.broadcast({ type: 'super', super: full.super });
+    h.hub.broadcast({ type: 'snapshot', data: full });
+    h.hub.broadcast({ type: 'settings', settings: full.settings });
     h.hub.broadcast({ type: 'refs' });
+    const settings = await viaProtocol.next() as unknown as { type: string; settings: Record<string, unknown> };
+    assert.equal(settings.type, 'settings');
+    assert.deepEqual(Object.keys(settings.settings).filter(k => k.startsWith('super')), []);
     assert.deepEqual(await viaProtocol.next(), { type: 'refs' });
     viaHeader.ws.close();
     viaProtocol.ws.close();

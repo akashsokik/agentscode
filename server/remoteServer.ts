@@ -15,7 +15,7 @@ import type { Hub } from './hub.ts';
 import type { AgentManager } from './manager.ts';
 import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
 import { hostFor } from './remoteAddress.ts';
-import { isRemoteRoute, REMOTE_AGENT_FIELDS, REMOTE_EVENTS } from './remoteRoutes.ts';
+import { isRemoteRoute, remoteEvent, remoteSnapshot, REMOTE_AGENT_FIELDS, routeKey } from './remoteRoutes.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -229,9 +229,14 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     }) as Response['json'];
     next();
   });
+  // The snapshot without the profile and the SuperAgent's state; it stands in for the shared route.
+  app.get('/api/state', (_req: Request, res: Response) => {
+    res.json(remoteSnapshot(manager.snapshot()));
+  });
+  const replaced = new Set(['GET /api/state']);
   const usage = deps.usage ?? new UsageTracker(() => manager.engineInfo());
   for (const route of apiRoutes(manager, terminals, usage)) {
-    if (isRemoteRoute(route.method, route.path)) mountRoute(app, route);
+    if (isRemoteRoute(route.method, route.path) && !replaced.has(routeKey(route.method, route.path))) mountRoute(app, route);
   }
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'Not found.' });
@@ -268,8 +273,8 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
         terminals.attach(terminalId, ws);
         return;
       }
-      hub.add(ws, event => REMOTE_EVENTS.has(event.type));
-      hub.send(ws, { type: 'snapshot', data: manager.snapshot() });
+      hub.add(ws, remoteEvent);
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot()) }));
       hub.send(ws, { type: 'terminals', terminals: terminals.list() });
     });
   });

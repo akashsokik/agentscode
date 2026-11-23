@@ -7,7 +7,8 @@ import { Hub } from '../server/hub.ts';
 import { AgentManager } from '../server/manager.ts';
 import { RemoteAccess } from '../server/remoteAccess.ts';
 import { RemoteControl } from '../server/remoteControl.ts';
-import { LOCAL_ONLY_ROUTES, REMOTE_EVENTS, REMOTE_OWN_ROUTES, REMOTE_ROUTES, routeKey } from '../server/remoteRoutes.ts';
+import { LOCAL_ONLY_ROUTES, REMOTE_EVENTS, REMOTE_OWN_ROUTES, REMOTE_ROUTES, remoteEvent, remoteSnapshot, routeKey } from '../server/remoteRoutes.ts';
+import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { createRemoteServer } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
@@ -80,7 +81,25 @@ test('the remote app registers exactly the remote routes and its own two', () =>
   void remote.close();
 });
 
-test('the remote feed leaves out memory, dreams, the profile and build events', () => {
-  for (const type of ['memory', 'dream', 'soulProposal', 'profile', 'build'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);
-  for (const type of ['snapshot', 'agent', 'entry', 'message', 'conversation', 'approval', 'terminals'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);
+test('the remote feed leaves out the SuperAgent, the profile, memory, dreams, builds and later full snapshots', () => {
+  for (const type of ['super', 'profile', 'memory', 'dream', 'soulProposal', 'build', 'snapshot'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);
+  for (const type of ['agent', 'entry', 'message', 'conversation', 'approval', 'terminals', 'settings'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);
+  assert.equal(remoteEvent({ type: 'refs' }) !== null, true);
+  assert.equal(remoteEvent({ type: 'snapshot', data: {} as never }), null);
+  const settings = remoteEvent({ type: 'settings', settings: DEFAULT_SETTINGS }) as { settings: Record<string, unknown> };
+  assert.deepEqual(Object.keys(settings.settings).filter(k => k.startsWith('super')), []);
+  assert.equal(settings.settings.messageLimit, DEFAULT_SETTINGS.messageLimit);
+});
+
+test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {
+  const { manager } = boot();
+  const full = manager.snapshot();
+  assert.ok(full.profile && full.super && 'superAutonomy' in full.settings, 'the local snapshot is whole');
+  const remote = remoteSnapshot(full) as unknown as Record<string, unknown>;
+  assert.equal('profile' in remote, false);
+  assert.equal('super' in remote, false);
+  assert.deepEqual(Object.keys(remote.settings as object).filter(k => k.startsWith('super')), []);
+  assert.equal(remote.home, full.home, 'home stays, for showing paths as ~/...');
+  for (const key of ['agents', 'projects', 'approvals', 'messages', 'conversations', 'channels', 'engines', 'models', 'platform']) assert.ok(key in remote, key);
+  assert.ok(!JSON.stringify(remote).includes(full.profile.file), 'no trace of user.md');
 });

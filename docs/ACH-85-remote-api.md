@@ -158,13 +158,26 @@ Refusals are plain HTTP answers to the upgrade request:
 | 403 | Wrong Host or Origin. |
 | 404 | Any other path, including `/browser-bridge`. |
 
-The first event is the whole snapshot, as on the local listener: it includes the profile (user.md),
-the SuperAgent's state and the home folder. A paired device is the user. After it, the feed sends
-only these event types (`REMOTE_EVENTS`): `snapshot`, `agent`, `agentRemoved`, `project`,
-`projectRemoved`, `entry`, `message`, `conversation`, `channel`, `channelRemoved`, `post`,
-`approval`, `approvalResolved`, `terminals`, `models`, `refs`, `super` and `settings`. Updates to
-memory, dreams and the profile, and build events, are not sent. A new event type stays off remote
-sockets until someone adds it to the list.
+The first event is the remote snapshot (`RemoteSnapshot`, shared/remote.ts), the same as
+`GET /api/state` returns here. It differs from the local snapshot in three ways:
+
+- no `profile` (user.md);
+- no `super` (the SuperAgent's asks, issues, routines and log);
+- `settings` without the SuperAgent's (every `super*` key).
+
+`home` stays, so a client can show paths on the Mac mini as `~/...`.
+
+After it, the feed sends only these event types (`REMOTE_EVENTS`):
+
+- `agent`, `agentRemoved`, `project`, `projectRemoved`;
+- `entry`, `message`, `conversation`;
+- `channel`, `channelRemoved`, `post`;
+- `approval`, `approvalResolved`;
+- `terminals`, `models`, `refs`;
+- `settings`, again without the `super*` keys.
+
+`super`, `profile`, `memory`, `dream`, `soulProposal`, `build` and any later full `snapshot` are
+not sent. A new event type stays off remote sockets until someone adds it to the list.
 
 ## Remote routes
 
@@ -173,7 +186,7 @@ bodies and answers.
 
 | Area | Routes |
 | --- | --- |
-| Agents, status, transcripts | `GET /api/state` (the whole snapshot: agents, projects, messages, conversations, channels, approvals, settings, models, the profile, the SuperAgent's state, the home folder), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
+| Agents, status, transcripts | `GET /api/state` (the remote snapshot: agents, projects, approvals, messages, conversations, channels, settings without the SuperAgent's, engines, models, home, platform; never the profile or the SuperAgent's state), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
 | Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id`, `PATCH /api/agents/:id` (model and effort only; any other field is 403) |
 | Transcript images and walkthroughs | `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/walkthroughs`, `.../walkthroughs/:wid`, `.../walkthroughs/:wid/markdown`, `.../walkthroughs/:wid/images/:file` |
 | Messages and delegations | Carried in the snapshot and on the feed (`message`, `conversation`); `POST /api/conversations/:id/stop` |
@@ -181,7 +194,7 @@ bodies and answers.
 | Terminals | `GET /api/terminals`, `POST /api/terminals` (the device owns it), `GET /api/terminals/busy`, `DELETE /api/terminals/:id`, socket `/ws/terminal/:id`. A device sees, attaches to and types into every terminal, the user's own shells on the Mac mini included; revoke ends only the ones it opened. |
 | Changes | `GET /api/git/status`, `GET /api/git/diff`, `GET /api/files/tree`, `GET /api/files/read`, `GET /api/files/list` |
 | Work | `GET /api/work`, `GET /api/work/changes`, `GET /api/work/diff` |
-| Notes and decisions | `GET /api/refs`, `GET /api/refs/search`, `GET /api/refs/:id`, `GET /api/refs/:id/issues`, `GET /api/notes/:id/issues`, `GET /api/issues/:issueId/decisions` |
+| Notes and decisions | `GET /api/refs`, `GET /api/refs/search`, `GET /api/refs/:id` |
 
 All git these routes run goes through `readGit` (server/work.ts, ALL-N15). The remote API adds no
 git of its own.
@@ -197,7 +210,7 @@ the reason. The groups are:
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
 | Creating, reshaping and deleting | Agent create and delete, every agent change but model and effort (autonomy, role, instructions, projects, name, service tier, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
-| The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo) |
+| The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.
 
@@ -212,6 +225,14 @@ network. It does not need it to listen and accept them. Apple's TN3179 table say
 and accepting incoming TCP connections" is not gated and "Making an outgoing TCP connection" is.
 
 - **The host (this listener) needs nothing.** The Mac mini only listens and accepts.
+  - It may still see an OS prompt the first time it binds 100.x. When the macOS Application
+    Firewall is on, a program that starts accepting connections on a network address can get
+    "Do you want the application PodCode to accept incoming network connections?". If the user
+    denies it, or nobody answers on a headless Mac mini, paired devices time out instead of
+    connecting. The listener itself still reports `listening`.
+  - A signed app may be allowed without a prompt ("Automatically allow downloaded signed
+    software"). Check System Settings > Network > Firewall on the mini, and answer the prompt with
+    someone at the screen, before testing from the laptop.
 - **The client (ACH-88) needs the privilege.** The laptop's PodCode connects out to the Mac mini.
   - The packaged app must declare `NSLocalNetworkUsageDescription`. Add `NSBonjourServices` too if
     it ever browses for or advertises Bonjour services.
