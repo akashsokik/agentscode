@@ -70,6 +70,21 @@ test('produced: its own worktree\'s commits and changes, its walkthroughs and re
   assert.deepEqual(Object.keys(out.reports[1]).sort(), ['at', 'conversationId', 'messageId', 'outcome', 'summary', 'toAgentId', 'toName']);
 });
 
+test('produced: a report carries the issue of the handoff it answers, and only that (ACH-79)', async () => {
+  const handoff = (id: string, issue?: { id: string; key: string; title: string }) => message({ id, fromAgentId: 's', toAgentId: 'a1', ts: 1, delegation: { kind: 'implementation', task: 'Build ACH-99 instead', acceptanceCriteria: '', ...(issue ? { issue } : {}) } });
+  const messages = [
+    handoff('d-issue', { id: 'i77', key: 'ACH-77', title: 'Tab content' }),
+    handoff('d-plain'),
+    message({ id: 'r-issue', ts: 5, replyTo: 'd-issue', report: { outcome: 'passed', summary: 'Built.', evidence: '' } }),
+    message({ id: 'r-plain', ts: 4, replyTo: 'd-plain', report: { outcome: 'done', summary: 'Mentions ACH-12 in its text.', evidence: '' } }),
+    message({ id: 'r-gone', ts: 3, replyTo: 'not-kept', report: { outcome: 'passed', summary: 'Its handoff is no longer kept.', evidence: '' } }),
+    message({ id: 'r-none', ts: 2, report: { outcome: 'passed', summary: 'Answers nothing.', evidence: '' } }),
+  ];
+  const out = await agentProduced({ agent: baseAgent, home: null, messages, walkthroughs: [] });
+  assert.deepEqual(out.reports.map(r => [r.messageId, r.issueKey]), [['r-issue', 'ACH-77'], ['r-plain', undefined], ['r-gone', undefined], ['r-none', undefined]], 'never guessed from the words of the task or the report');
+  assert.ok(!('issueKey' in out.reports[1]), 'left out, not null');
+});
+
 test('produced: a PodCode worktree is its own and is measured from its base', async () => {
   const { home, wt, main } = repo();
   const agent: Agent = { ...baseAgent, home, worktree: { path: wt, cwd: wt, branch: 'feat/x', base: 'main', baseCommit: '', repoRoot: main, gitDir: path.join(main, '.git') } };

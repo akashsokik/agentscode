@@ -218,14 +218,22 @@ export async function agentProduced(input: ProducedInput): Promise<AgentProduced
   const { agent } = input;
   const now = input.now ?? Date.now();
   // Reports and walkthroughs are PodCode's own records: always current, no git.
+  // A report answers a handoff, and the handoff names its issue (Delegation.issue, ACH-D41): that is
+  // the report's issue (ACH-79). No guessing from the text; a report without such a handoff has none.
+  const handoffIssue = new Map<string, string>();
+  for (const m of input.messages) if (m.delegation?.issue?.key) handoffIssue.set(m.id, m.delegation.issue.key);
   const reports = input.messages
     .filter(m => m.fromAgentId === agent.id && m.report)
     .sort((a, b) => b.ts - a.ts)
     .slice(0, PRODUCED_MAX)
-    .map(m => ({
-      messageId: m.id, conversationId: m.conversationId, toAgentId: m.toAgentId, toName: m.toName,
-      outcome: m.report!.outcome, summary: m.report!.summary.slice(0, SUMMARY_MAX), at: m.ts,
-    }));
+    .map(m => {
+      const issueKey = m.replyTo ? handoffIssue.get(m.replyTo) : undefined;
+      return {
+        messageId: m.id, conversationId: m.conversationId, toAgentId: m.toAgentId, toName: m.toName,
+        outcome: m.report!.outcome, summary: m.report!.summary.slice(0, SUMMARY_MAX), at: m.ts,
+        ...(issueKey ? { issueKey } : {}),
+      };
+    });
   const walkthroughs = [...input.walkthroughs]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, PRODUCED_MAX)

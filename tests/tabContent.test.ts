@@ -3,10 +3,9 @@ import fs from 'node:fs';
 import test from 'node:test';
 import type { Agent, SuperAction, SuperAsk, SuperRoutine } from '../shared/types.ts';
 import { citedLabel, decisionOrigin, decisionTimeline, noteSort, onItsOwn, routineWhen } from '../web/panelList.ts';
-import { outputRecords, producedSummary, type ProducedSnapshot } from '../web/right/overviewModel.ts';
-import { elapsedWords, memberStatus, overviewStatus, teamCounts } from '../web/right/overviewPresentation.ts';
+import { elapsedWords, outcomeWord, overviewStatus, plural, shortAgo } from '../web/right/overviewPresentation.ts';
 
-// ACH-77 (ACH-D107): what is inside the Overview, Notes, Decisions and Routines tabs. The rules each
+// ACH-77 (ACH-D107), with the Overview as reworked in ACH-79: what is inside the Overview, Notes, Decisions and Routines tabs. The rules each
 // tab draws from are pure and tested here; the markup rules that cannot be seen without a DOM are
 // pinned on the source, as elsewhere in this suite. The built UI is checked in a browser by
 // docs/demos/ACH-77/build/check.mjs.
@@ -178,57 +177,63 @@ test('Overview: elapsed time has no ticking seconds past the first minute', () =
   assert.equal(elapsedWords(2 * HOUR + 5 * MIN), '2h 5m');
 });
 
-test('Overview team rows: each member\'s state in words, and the counts above them', () => {
-  const states = [
-    memberStatus(agent({ status: 'waiting', turnStartedAt: NOW - 6 * MIN }), false, NOW),
-    memberStatus(agent({}), false, NOW),
-    memberStatus(agent({ status: 'done', turnStartedAt: null }), false, NOW),
-    memberStatus(agent({ status: 'idle', turnStartedAt: null, lastActiveAt: NOW - 3 * HOUR }), false, NOW),
-  ];
-  assert.deepEqual(states.map(s => s.text), ['Needs you · 6m', 'Working · 14m', 'Idle · 26m', 'Idle · 3h']);
-  assert.equal(teamCounts(states), '1 working · 1 needs you · 2 idle');
-  assert.equal(teamCounts(states.slice(1)), '1 working · 2 idle', 'what is zero is left out');
-  assert.equal(teamCounts([memberStatus(agent({ status: 'error', turnStartedAt: null }), false, NOW)]), '1 failed');
-  assert.equal(teamCounts([]), '');
+test('Overview rows: the short time at the right, and a report\'s outcome as one word', () => {
+  assert.deepEqual([5_000, 9 * MIN, 3 * HOUR, 4 * 24 * HOUR].map(shortAgo), ['now', '9m', '3h', '4d']);
+  assert.deepEqual((['passed', 'failed', 'blocked', 'done'] as const).map(outcomeWord), ['Passed', 'Failed', 'Blocked', 'Done']);
+  assert.deepEqual([plural(1, 'file', 'files'), plural(9, 'file', 'files'), plural(0, 'agent', 'agents')], ['1 file', '9 files', '0 agents']);
 });
 
-test('Overview Produced: counted for the label, in plain words on the rows', () => {
-  const a = { id: 'a', name: 'Ellis', projectIds: ['p'] } as Agent;
-  const snapshot: ProducedSnapshot = { at: NOW, where: { folder: '/w', branch: 'feat/search-ellis', own: true }, uncommitted: { files: 9, added: 147, removed: 20 },
-    commits: [{ hash: 'dc69958aaaa', subject: 'Keep the result in view', at: NOW - 49 * MIN }, { hash: 'a41c2e0bbbb', subject: 'Wrap selection', at: NOW - 95 * MIN }],
-    walkthroughs: [{ id: 'w', title: 'Keyboard search', createdAt: NOW - 41 * MIN }],
-    reports: [{ messageId: 'r', conversationId: 'c', toAgentId: 's', toName: 'SuperAgent', outcome: 'passed', summary: '58 of 58 tests pass', at: NOW - 34 * MIN }] };
-  const rows = outputRecords(a, snapshot);
-  assert.equal(producedSummary(rows), '2 commits · 9 files · 1 walkthrough · 1 report');
-  assert.deepEqual(rows.map(r => [r.title, r.detail]), [
-    ['9 files not committed yet', 'on feat/search-ellis'],
-    ['Keep the result in view', 'Commit dc69958'],
-    ['Wrap selection', 'Commit a41c2e0'],
-    ['Keyboard search', 'Walkthrough'],
-    ['58 of 58 tests pass', 'Ellis’s report to SuperAgent · passed'],
-  ]);
-  assert.equal(producedSummary(outputRecords(a, { ...snapshot, uncommitted: { files: 1, added: 1, removed: 0 }, commits: [snapshot.commits[0]], walkthroughs: [], reports: [] })), '1 commit · 1 file');
-  assert.equal(producedSummary([]), '');
-});
-
-test('Overview markup: what needs you first and only when something does, a 16px task, the actions before Produced, none greyed out, no step bars', () => {
+// The terse Overview (ACH-79, ACH-D110, ACH-D111). Its counts, fold and ordering are tested on the
+// model in overviewOutputRows.test.ts, and the built UI in a browser by docs/demos/ACH-79/build/check.mjs.
+test('Overview markup: "Needs you" first and only when something waits, then the team or the state, then Produced; one line per item', () => {
   const src = source('web/right/AgentOverview.tsx');
   const body = src.slice(src.indexOf('export function AgentOverview'));
-  assert.match(src, /if \(!approvals\.length && !waiting\.length\) return null;/, 'no "Nothing waiting on you" section');
-  assert.doesNotMatch(src, /Nothing waiting on you/);
-  const order = ['<NeedsYou ', 'data-overview-now', '{actions}', '<Produced '].map(mark => body.indexOf(mark, body.indexOf('return <div className="min-h-0')));
-  assert.deepEqual([...order].sort((x, y) => x - y), order, 'Needs you, then now, then the actions, then Produced');
+  assert.match(src, /const count = approvals\.length \+ waiting\.length;\n  if \(!count\) return null;/, 'no "Nothing waiting on you" section');
+  const order = ['<NeedsYou ', 'data-overview-team', 'data-overview-now', '<Produced '].map(mark => body.indexOf(mark, body.indexOf('return <div className="@container/overview')));
+  assert.deepEqual([...order].sort((x, y) => x - y), order, 'Needs you, then the team (or the agent\'s state), then Produced');
   assert.ok(order.every(i => i > 0));
-  assert.match(body, /text-\[16px\] font-semibold/);
-  assert.doesNotMatch(src, /text-\[21px\]/);
-  assert.doesNotMatch(body, /<TextButton disabled=/, 'a button that can do nothing is left out, not greyed');
-  assert.match(body, /Open diff · \{changed\} \{changed === 1 \? 'file' : 'files'\}/);
-  assert.match(src, /<QuestionPrompt approval=\{a\} compact[\s\S]{0,120}<ApprovalRow approval=\{a\} compact/, 'the real question and approval actions');
+  // Every item is a PanelRow: one line. Nothing in the Overview takes PanelRow's second line.
+  assert.ok((src.match(/<PanelRow /g) ?? []).length >= 10);
+  assert.doesNotMatch(src, /\bsub=/);
+  assert.doesNotMatch(src, /text-\[16px\]|text-\[21px\]/, 'no headline: the task is one line');
+  assert.doesNotMatch(src, /<TextButton disabled=/, 'a button that can do nothing is left out, not greyed');
   assert.doesNotMatch(src, /<progress|role="progressbar"|StepBar|\.plan\b/, 'ACH-D100: no plan steps or bars');
   assert.doesNotMatch(src, /\.model\b|engine/i, 'ACH-D70: no model details');
+  assert.doesNotMatch(src, /shadow|border-l|border-r|border-t|border-b|rounded-xl border/, 'flat: no shadow, one-sided border or boxed card');
 });
 
-// ---- The two opt-ins (web/ui/PanelList.tsx) ----------------------------------------------------
+test('Overview markup: the team lists who is at work and folds the idle into one line with their count', () => {
+  const src = source('web/right/AgentOverview.tsx');
+  assert.match(src, /const split = teamSplit\(members, pending\);/);
+  assert.match(src, /<PanelSection label="Team" count=\{members\.length\} \/>\n\s+\{split\.shown\.map\(a => <Member /);
+  assert.match(src, /<PanelRow id="idle" dim lead=\{<ChevronRight [^>]+\/>\} title="Idle" label=\{`Idle: \$\{plural\(split\.idle\.length, 'agent', 'agents'\)\}`\} meta=\{String\(split\.idle\.length\)\} expanded=\{opened\.has\('idle'\)\} onOpen=\{\(\) => opened\.toggle\('idle'\)\} \/>/);
+  assert.match(src, /\{opened\.has\('idle'\) \? <div className=\{FOLD\} data-overview-fold="idle">\{split\.idle\.map\(/, 'the idle rows exist only while the fold is open');
+  assert.match(src, /\{split\.idle\.length \? <>/, 'no fold when nobody is idle');
+  // A member's row: the name and the chip whole; the task goes first when the panel is narrow.
+  assert.match(src, /\{working && issue \? <IssueKeyChip issueKey=\{issue\.key\} inert \/> : null\}/);
+  assert.match(src, /data-overview-task className="hidden min-w-0 truncate text-content\/50 @min-\[20rem\]\/overview:block"/);
+});
+
+test('Overview markup: Produced is one line per kind with its count; a failure is red in the count; a report row is its issue and its outcome', () => {
+  const src = source('web/right/AgentOverview.tsx');
+  assert.match(src, /const KIND: Record<ProducedKind, string> = \{ report: 'Reports', commit: 'Commits', walkthrough: 'Walkthroughs', diff: 'Not committed' \};/);
+  assert.match(src, /groups\.map\(g => <Kind key=\{g\.kind\} group=\{g\}/);
+  assert.match(src, /c\.tone === 'fail' \? 'text-danger' : c\.tone === 'warn' \? 'text-warning' : ''/);
+  assert.match(src, /\{opened\.has\(id\) \? <div className=\{FOLD\} data-overview-fold=\{group\.kind\}>/, 'a kind\'s items exist only while it is unfolded');
+  assert.match(src, /\{item\.issueKey \? <IssueKeyChip issueKey=\{item\.issueKey\} inert \/> : null\}\n\s+<span className="min-w-0 truncate">\{outcomeWord\(outcome\)\}<span className="text-content\/50"> · report\{item\.issueKey \? '' : ` to \$\{item\.toName\}`\}<\/span><\/span>/);
+  assert.match(src, /<p className="line-clamp-5 break-words">\{item\.summary\}<\/p>/, 'the report\'s text only under an opened row');
+  assert.doesNotMatch(src.slice(src.indexOf('function Item('), src.indexOf('function Kind(')).replace(/<p className="line-clamp-5 break-words">\{item\.summary\}<\/p>/, ''), /item\.summary/, 'and nowhere else');
+  assert.match(src, /const label = team \? 'Produced today' : 'Produced';/);
+});
+
+test('Overview markup: a question keeps the real answer call, and anything else the real question form or approval row', () => {
+  const src = source('web/right/AgentOverview.tsx');
+  const need = src.slice(src.indexOf('function Need('), src.indexOf('/** What waits for you, first'));
+  assert.match(need, /api\.resolveApproval\(approval\.id, \{ allow: true, answers: \{ \[one\.prompt\]: selectedAnswerLabels\(one, /, 'the reply the question form sends');
+  assert.match(need, /<QuestionPrompt approval=\{approval\} compact asker=\{own \? undefined : agent\} \/> : <ApprovalRow approval=\{approval\} compact \/>/);
+  assert.match(need, /\$\{opened\.has\(id\) \? '' : 'line-clamp-2'\}/, 'a question may take a second line, and opens whole');
+  assert.match(need, /isOtherOption\(o\) \? setFull\(true\) : answer\(o\.id\)/);
+});
 
 test('PanelRow and PanelToolbar: the second line and the wrap are opt-in, so a row or toolbar without them is as before', () => {
   const src = source('web/ui/PanelList.tsx');

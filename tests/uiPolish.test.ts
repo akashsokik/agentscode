@@ -4,7 +4,6 @@ import type { Agent, PeerMessage } from '../shared/types.ts';
 import { APPROVAL_KEY_GUARD_MS, approvalKeyAction, approvalText, inputSummary, tildePath, type ApprovalKey } from '../web/approvalText.ts';
 import { messagePhrase, trailPhrase } from '../web/peerText.ts';
 import { homeRecent, homeTarget } from '../web/quick/route.ts';
-import { emptySections } from '../web/right/overviewText.ts';
 import { agentGroup, groupAgents } from '../web/sidebar/agentRail.ts';
 
 const message = (fields: Partial<PeerMessage>): PeerMessage => ({ id: 'm1', fromAgentId: 'super', fromName: 'SuperAgent', toAgentId: 'ada', toName: 'Ada', text: 'hello', ts: 1, ...fields }) as PeerMessage;
@@ -139,13 +138,4 @@ test('Home sends to the picked chip, unless the message opens with @Name', () =>
 test('Home lists the agents that need you first, then the most recently active', () => {
   const agents = [agent('old', 'idle', 1), agent('new', 'idle', 9), agent('wait', 'waiting', 2), agent('pend', 'working', 3)];
   assert.deepEqual(homeRecent(agents, new Set(['pend']), 3).map(a => a.id), ['pend', 'wait', 'new']);
-});
-
-test('empty Overview sections are named once, in one line', () => {
-  assert.equal(emptySections({ handoffs: 1, peers: 1, walkthroughs: 0, memories: 0 }), 'memories or walkthroughs');
-  assert.equal(emptySections({ handoffs: 0, peers: 0, walkthroughs: 0, memories: 0 }), 'handoffs, teammates, memories or walkthroughs');
-  assert.equal(emptySections({ handoffs: 0, peers: 2, walkthroughs: 1, memories: 3 }), 'handoffs');
-  assert.equal(emptySections({ handoffs: 2, peers: 2, walkthroughs: 1, memories: 3 }), '');
-  // Still loading: say nothing rather than claim it is empty.
-  assert.equal(emptySections({ handoffs: 0, peers: 0, walkthroughs: undefined, memories: 0 }), '');
 });

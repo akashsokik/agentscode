@@ -5,16 +5,16 @@ import { open, openToSide, setProject } from '../layout.ts';
 import { attempt, useApp } from '../store.ts';
 import { setWorkUi } from '../work/workData.ts';
 
-import { overviewOutputRecords, type OverviewTarget, type ProducedSnapshot, type OverviewOutputRecord } from './overviewModel.ts';
-export type OverviewOutputView = OverviewOutputRecord & {open:()=>void};
-function navigate(target:OverviewTarget){
+import { producedGroups, startOfDay, type OverviewTarget, type ProducedGroup, type ProducedSnapshot } from './overviewModel.ts';
+/** Opens what an output row stands for: the diff, the commit in Work, the walkthrough, or the report's conversation. */
+export function openOutput(target:OverviewTarget){
   if(target.kind==='diff')return void attempt(async()=>{const git=await api.gitStatus({agent:target.agentId});if(git.files[0])openToSide({kind:'diff',root:{agent:target.agentId},path:git.files[0].path});});
   if(target.kind==='commit'){if(target.projectId){setProject(target.projectId);setWorkUi(target.projectId,{tab:'graph',selected:{kind:'commit',id:target.hash}});}open({kind:'work'});}
   else if(target.kind==='walkthrough')open({kind:'walkthrough',agentId:target.agentId,id:target.id,title:target.title});
   else openToSide({kind:'comms',conversationId:target.conversationId});
 }
 /** Only while Overview is mounted; old/missing endpoints yield no invented output. */
-export function useOverviewData(agent:Agent,team:boolean):{produced:OverviewOutputView[]} {
+export function useOverviewData(agent:Agent,team:boolean,now:number):{groups:ProducedGroup[]} {
   const agents=useApp(s=>s.snapshot?.agents);
   const list=team?(agents??[]):[agent];
   const signature=list.map(a=>`${a.id}:${a.status}:${a.turns}`).join('|');
@@ -44,8 +44,8 @@ export function useOverviewData(agent:Agent,team:boolean):{produced:OverviewOutp
     // IDs/status/turns invalidate output; activity updates alone never trigger a git scan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[agent.id,team,signature]);
-  const produced=useMemo(()=>{
-    return overviewOutputRecords(list,snapshots,team).map(item=>({...item,open:()=>navigate(item.target)}));
-  },[snapshots,signature,team]);
-  return {produced};
+  // The team's Overview counts today's work; an agent's own counts all it has to show.
+  const since=team?startOfDay(now):0;
+  const groups=useMemo(()=>producedGroups(list,snapshots,team,since),[snapshots,signature,team,since]);
+  return {groups};
 }

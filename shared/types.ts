@@ -140,8 +140,8 @@ export interface AgentProduced {
   uncommitted: { files: number; added: number; removed: number } | null;
   /** Walkthroughs it published, newest first. */
   walkthroughs: { id: string; title: string; createdAt: number; branch?: string; commit?: string }[];
-  /** Results it sent with report_result, newest first. */
-  reports: { messageId: string; conversationId: string; toAgentId: string; toName: string; outcome: Report['outcome']; summary: string; at: number }[];
+  /** Results it sent with report_result, newest first. `issueKey` is the issue of the handoff the report answers, when that handoff named one. */
+  reports: { messageId: string; conversationId: string; toAgentId: string; toName: string; outcome: Report['outcome']; summary: string; at: number; issueKey?: string }[];
 }
 
 export interface WorkingIn {
