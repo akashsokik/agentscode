@@ -34,10 +34,13 @@ export function hostPart(address: string): string {
   return address.includes(':') ? `[${address}]` : address;
 }
 
-/** One address as the picker lists it: its kind and family, its interface, and whether it is encrypted. */
-export function addressTitle(a: Pick<RemoteAddressInfo, 'kind' | 'family' | 'interface' | 'encrypted'>): string {
-  const kind = a.kind === 'tailscale' ? `Tailscale${a.family === 6 ? ' IPv6' : ''}` : `LAN${a.family === 6 ? ' IPv6' : ''}`;
-  return `${kind} · ${a.interface}, ${a.encrypted ? 'encrypted' : 'not encrypted'}`;
+/** One address as the picker lists it: its kind (and IPv6) and the address; the hint says where and whether encrypted. */
+export function addressTitle(a: Pick<RemoteAddressInfo, 'kind' | 'family' | 'address'>): string {
+  const kind = a.kind === 'tailscale' ? 'Tailscale' : 'LAN';
+  return `${kind}${a.family === 6 ? ' IPv6' : ''} \u00b7 ${a.address}`;
+}
+export function addressHint(a: Pick<RemoteAddressInfo, 'interface' | 'encrypted'>): string {
+  return `${a.interface}, ${a.encrypted ? 'encrypted' : 'not encrypted'}`;
 }
 
 /** The address select's own label. */

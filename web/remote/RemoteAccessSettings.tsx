@@ -20,7 +20,7 @@ import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Group, Row, Select, Toggle } from '../mono/settings.tsx';
 import { INPUT } from '../ui/common.tsx';
 import { EmptyLine, InlineConfirm, QrCode, usePoll, useTick } from './parts.tsx';
-import { accessLine, addressLine, addressTitle, addressValue, countdown, deviceLine, HOST_PERMISSION_INFO, portLine } from './remoteText.ts';
+import { accessLine, addressHint, addressLine, addressTitle, addressValue, countdown, deviceLine, HOST_PERMISSION_INFO, portLine } from './remoteText.ts';
 
 const TryAgain = ({ onClick }: { onClick: () => void }) => (
   <SecondaryButton onClick={onClick}><RefreshCw className="size-3.5" strokeWidth={1.75} /> Try again</SecondaryButton>
@@ -91,7 +91,7 @@ export function RemoteAccessSettings() {
               disabled={!status.addresses.length}
               menuWidth={400}
               options={status.addresses.length
-                ? status.addresses.map(a => ({ value: a.address, label: addressTitle(a), hint: a.address }))
+                ? status.addresses.map(a => ({ value: a.address, label: addressTitle(a), hint: addressHint(a) }))
                 : [{ value: '', label: addressValue(undefined, null), disabled: true }]}
               onChange={next => void patch({ address: next })}
             />

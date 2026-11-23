@@ -4,7 +4,7 @@ import test from 'node:test';
 import { pairingLink, parsePairingLink, type RemoteStatus } from '../shared/remote.ts';
 import { encodeQr, qrPath } from '../web/remote/qr.ts';
 import {
-  accessLine, addressLine, addressTitle, countdown, deviceLine, HOST_PERMISSION_INFO, LAN_NOTE, LOCAL_NETWORK_BLOCKED,
+  accessLine, addressHint, addressLine, addressTitle, countdown, deviceLine, HOST_PERMISSION_INFO, LAN_NOTE, LOCAL_NETWORK_BLOCKED,
   permissionLine, portLine, retriesItself, VPN_HINT,
 } from '../web/remote/remoteText.ts';
 import { agentsByMachine, machineLine, readLink, type MachineView } from '../web/remote/machines.ts';
@@ -74,8 +74,9 @@ test('Address: Tailscale help, the quiet LAN note, and a refused address that ch
   assert.equal(refused.tone, 'danger');
   assert.match(refused.text, /^203\.0\.113\.8 was refused: .*Nothing changed\.$/);
   assert.match(addressLine(status(), '::').text, /every address on this Mac/);
-  assert.equal(addressTitle({ kind: 'tailscale', family: 6, interface: 'utun4', encrypted: true }), 'Tailscale IPv6 · utun4, encrypted');
-  assert.equal(addressTitle({ kind: 'lan', family: 4, interface: 'en0', encrypted: false }), 'LAN · en0, not encrypted');
+  assert.equal(addressTitle({ kind: 'tailscale', family: 6, address: 'fd7a:115c:a1e0::4f2b' }), 'Tailscale IPv6 · fd7a:115c:a1e0::4f2b');
+  assert.equal(addressTitle({ kind: 'lan', family: 4, address: '192.168.1.23' }), 'LAN · 192.168.1.23');
+  assert.equal(addressHint({ interface: 'en0', encrypted: false }), 'en0, not encrypted', 'the list says which are not encrypted');
   assert.match(portLine(status({ state: 'error', error: { code: 'port-in-use', message: '' } })).text, /such as 4331\./);
 });
 
