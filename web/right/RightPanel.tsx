@@ -218,10 +218,11 @@ const COUNT_WORDS: Partial<Record<PanelView, (n: number) => string>> = {
 };
 
 /**
- * The right panel, the user's view rather than the focused agent's (ACH-D114): the same tabs on every
- * panel (Issues, Comms, Work, Overview, Notes, Decisions, Routines, Changes), and the same open tab
- * whoever is focused. Content is the team's; Comms and Overview switch to the focused agent and Changes
- * picks an agent inside the tab. The tabs follow the ARIA tabs
+ * The right panel, the user's view rather than the focused agent's (ACH-D114, ACH-D115): the same tabs
+ * on every panel (Issues, Comms, Work, Overview, Notes, Decisions, Routines, Changes), and the same open
+ * tab whoever is focused. Each tab has its own scope: Issues, Decisions and Routines show everything;
+ * Comms and Overview the whole team, with a switch to the focused agent; Work, Changes and Notes the
+ * project of the focused pane, with their pickers to switch. The tabs follow the ARIA tabs
  * pattern: one tab stop, the arrow keys (and Home and End) move between them and open the one reached.
  */
 export function RightPanel() {

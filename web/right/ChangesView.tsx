@@ -3,7 +3,7 @@ import type { Agent, ChangedFile, GitStatus } from '../../shared/types.ts';
 import type { Root } from '../api.ts';
 import { relativeTime } from '../format.ts';
 import { refreshGit, useGitStatus } from '../git.ts';
-import { focusedAgentId, open, useLayout } from '../layout.ts';
+import { currentProjectId, focusedAgentId, open, setProject, useLayout } from '../layout.ts';
 import { Select } from '../mono/settings.tsx';
 import { useApp } from '../store.ts';
 import { ALL_PROJECTS } from '../projects.ts';
@@ -18,34 +18,50 @@ export function changesRoot(agent: Agent | undefined): Root | null {
   return agent && agent.projectIds !== null ? { agent: agent.id } : null;
 }
 
-const PICK_KEY = 'podcode:changes-agent';
-const readPick = (): string | null => { try { return localStorage.getItem(PICK_KEY); } catch { return null; } };
-let pick: string | null = typeof localStorage === 'undefined' ? null : readPick();
+const PICK_KEY = 'podcode:changes-agents';
+function readPicks(): Record<string, string> {
+  try { const v = JSON.parse(localStorage.getItem(PICK_KEY) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+let picks: Record<string, string> = typeof localStorage === 'undefined' ? {} : readPicks();
 const pickListeners = new Set<() => void>();
-function setPick(id: string): void {
-  pick = id;
-  try { localStorage.setItem(PICK_KEY, id); } catch { /* private mode */ }
+function setPick(projectId: string, agentId: string): void {
+  picks = { ...picks, [projectId]: agentId };
+  try { localStorage.setItem(PICK_KEY, JSON.stringify(picks)); } catch { /* private mode */ }
   for (const l of pickListeners) l();
 }
 
 /**
- * Whose changes the right panel's Changes tab shows (ACH-D114): the user's pick, kept across agent
- * switches and restarts. Until there is one, the focused agent's at the time (or the first agent with a
- * project) is taken and kept, so focusing another agent never swaps the tab's content.
+ * Whose changes the right panel's Changes tab shows (ACH-D115): project-scoped, like Work. It follows
+ * the project of the focused pane (layout.projectId); within it, the agent the user picked there,
+ * remembered per project, or until then the focused agent if it works there (else the project's first),
+ * which is then kept, so focusing another agent in the same project never swaps the content. Picking an
+ * agent of another project switches the project, as Work's picker does.
  */
 export function useChangesAgent(): { agent: Agent | undefined; choices: Agent[]; choose: (id: string) => void } {
   const [, bump] = useState(0);
   useEffect(() => { const l = () => bump(n => n + 1); pickListeners.add(l); return () => { pickListeners.delete(l); }; }, []);
   const agents = useApp(s => s.snapshot?.agents);
-  const focused = focusedAgentId(useLayout());
+  const projects = useApp(s => s.snapshot?.projects);
+  const layout = useLayout();
+  const focused = focusedAgentId(layout);
+  const projectId = currentProjectId(layout, (projects ?? []).map(p => p.id));
   const choices = useMemo(() => (agents ?? []).filter(a => a.role !== 'super' && a.projectIds !== null), [agents]);
-  const kept = choices.find(a => a.id === pick);
-  const fallback = kept ?? choices.find(a => a.id === focused) ?? choices[0];
-  useEffect(() => { if (!kept && fallback) setPick(fallback.id); }, [kept, fallback?.id]);
-  return { agent: fallback, choices, choose: setPick };
+  const here = choices.filter(a => projectId !== undefined && a.projectIds!.includes(projectId));
+  const kept = here.find(a => projectId !== undefined && a.id === picks[projectId]);
+  const agent = kept ?? here.find(a => a.id === focused) ?? here[0];
+  useEffect(() => { if (projectId && !kept && agent) setPick(projectId, agent.id); }, [projectId, kept, agent?.id]);
+  const choose = (id: string) => {
+    const picked = choices.find(a => a.id === id);
+    if (!picked) return;
+    const target = projectId && picked.projectIds!.includes(projectId) ? projectId : picked.projectIds![0];
+    if (!target) return;
+    setPick(target, id);
+    if (target !== projectId) setProject(target);
+  };
+  return { agent, choices, choose };
 }
 
-/** The agent picker at the top of the right panel's Changes: Changes are per worktree, so one agent's at a time. */
+/** The agent picker at the top of the right panel's Changes: Changes are per worktree, so one agent's at a time, grouped by project. */
 export function ChangesAgentPicker() {
   const { agent, choices, choose } = useChangesAgent();
   const projects = useApp(s => s.snapshot?.projects);

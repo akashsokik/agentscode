@@ -76,3 +76,21 @@ test('with only one tab left visible, every fallback lands on it', () => {
   assert.equal(shownPanelView('agent', getLayout().hiddenPanelTabs, 'issues', false), 'work');
   assert.equal(shownPanelView('agent', getLayout().hiddenPanelTabs, 'changes', false), 'work');
 });
+
+test("each tab's scope (ACH-D115): Changes follows the project, Comms and Overview the team, the rest everything", async () => {
+  const fs = await import('node:fs');
+  const panel = fs.readFileSync(new URL('../web/right/RightPanel.tsx', import.meta.url), 'utf8');
+  const changes = fs.readFileSync(new URL('../web/right/ChangesView.tsx', import.meta.url), 'utf8');
+  // Changes: the focused pane's project (layout.projectId, as Work), an agent picked per project.
+  assert.match(changes, /const projectId = currentProjectId\(layout, /);
+  assert.match(changes, /const here = choices\.filter\(a => projectId !== undefined && a\.projectIds!\.includes\(projectId\)\)/);
+  assert.match(changes, /if \(target !== projectId\) setProject\(target\);/, 'picking another project\'s agent switches the project');
+  // Work keeps its own project scope; Issues, Decisions and Routines take nothing from the focus.
+  assert.match(panel, /view === 'work' \? <WorkPanel \/>/);
+  assert.match(panel, /view === 'issues' \? <IssuesView \/>/);
+  assert.match(panel, /view === 'decisions' \? <DecisionsView \/>/);
+  assert.match(panel, /view === 'routines' \? <RoutinesView \/>/);
+  // Comms and Overview: the team, with a switch to the focused agent.
+  assert.match(panel, /<OverviewView focused=\{focused\} \/>/);
+  assert.match(panel, /options=\{\[\{ value: 'team', label: 'Team' \}, \{ value: 'agent', label: one\.name \}\]\}/);
+});
