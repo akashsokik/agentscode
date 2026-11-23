@@ -190,6 +190,31 @@ tests/remoteRoutes.test.ts fails when a route of the local app is not in exactly
 lists. The remote listener registers only the remote list, so a route that is not on it answers
 404 even with a valid token.
 
+## macOS Local Network privacy
+
+Since macOS 15, an app needs the Local Network privilege to *make* connections to the local
+network. It does not need it to listen and accept them. Apple's TN3179 table says "Listening for
+and accepting incoming TCP connections" is not gated and "Making an outgoing TCP connection" is.
+
+- **The host (this listener) needs nothing.** The Mac mini only listens and accepts.
+- **The client (ACH-88) needs the privilege.** The laptop's PodCode connects out to the Mac mini.
+  - The packaged app must declare `NSLocalNetworkUsageDescription`. Add `NSBonjourServices` too if
+    it ever browses for or advertises Bonjour services.
+  - Settings lists the permission as a prerequisite (ACH-D124).
+  - While it is denied, connections to LAN addresses fail with `EHOSTUNREACH`/`ENETUNREACH` ("No
+    route to host") even though the internet works (ALL-N18). We saw this on the M3 on 2026-11-23:
+    shells started by PodCode could not reach even 192.168.0.1.
+  - TN3179 defines the local network as broadcast-capable interfaces (Wi-Fi, Ethernet), not VPN.
+    So a Tailscale address on a `utun` interface is probably not gated, but the technote does not
+    say so outright. Check it on the Mac mini rather than assume.
+  - A VPN that blocks LAN traffic (such as NordVPN) gives the same symptom.
+- **Exempt processes:** launchd daemons, programs running as root, and command-line tools run from
+  Terminal or over SSH are exempt. Their results say nothing about the packaged app, so test
+  reachability from the app itself.
+- **Tests:** keep any LAN end-to-end test optional. CI and `npm test` use loopback only: the remote
+  listener is bound to 127.0.0.1 with the Host header set to a 100.x address
+  (tests/remoteServer.test.ts).
+
 ## Storage
 
 `<data folder>/remote.json`, mode 0600, holds:
