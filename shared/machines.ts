@@ -77,6 +77,9 @@ export type AddMachineError =
   | 'machine-full'
   | 'pairing-failed';
 
+/** Why renaming a machine failed: 400 `{ error, code }`. */
+export type MachineEditError = 'bad-name';
+
 /** A route refused because its target is on another Mac and the route is not remote (403 `{ error, code }`). */
 export const REMOTE_NOT_ALLOWED = 'remote-not-allowed';
 

@@ -2,7 +2,7 @@ import express, { type Express, type NextFunction, type Request, type Response, 
 import http from 'node:http';
 import os from 'node:os';
 import WebSocket from 'ws';
-import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
+import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
 import { parsePairingLink, REMOTE_API_VERSION, REMOTE_PROTOCOL, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
 import type { Agent, Approval, Conversation, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
@@ -65,9 +65,9 @@ export interface MachinesDeps {
 
 export class MachineError extends Error {
   readonly status: number;
-  readonly code: AddMachineError | MachineRequestError;
+  readonly code: AddMachineError | MachineEditError | MachineRequestError;
 
-  constructor(status: number, code: AddMachineError | MachineRequestError, message: string) {
+  constructor(status: number, code: AddMachineError | MachineEditError | MachineRequestError, message: string) {
     super(message);
     this.status = status;
     this.code = code;
@@ -202,7 +202,8 @@ class Connection {
     const token = await this.owner.store.token(this.id);
     if (this.closed) return;
     if (!token) {
-      this.setState('unreachable', 'Its key is sealed by the PodCode desktop app. Open PodCode from the app to use this machine.');
+      // Sealed by the desktop app, which did not answer (busy at start, or not running this server): try again later.
+      this.retryLater('unreachable', 'Its key is sealed by the PodCode desktop app and could not be opened yet. Open PodCode from the app to use this machine.');
       return;
     }
     let hello: CallResult;
@@ -313,6 +314,10 @@ class Connection {
   private async fail(err: NodeJS.ErrnoException): Promise<void> {
     const { state, message } = await this.owner.classify(err, this);
     if (this.closed) return;
+    this.retryLater(state, message);
+  }
+
+  private retryLater(state: 'unreachable' | 'local-network-blocked', message: string): void {
     this.closeFeed();
     this.dropLive();
     this.attempt += 1;
@@ -586,7 +591,7 @@ export class Machines {
   rename(id: string, name: unknown): MachineView {
     const conn = this.conn(id);
     const clean = cleanMachineName(name);
-    if (!clean) throw new MachineError(400, 'bad-link', 'Give the machine a name.');
+    if (!clean) throw new MachineError(400, 'bad-name', 'Give the machine a name.');
     conn.name = clean;
     this.store.rename(id, clean);
     this.broadcastSnapshot();

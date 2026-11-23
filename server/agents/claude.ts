@@ -21,6 +21,8 @@ import { toolPaths } from '../whereabouts.ts';
 import { systemInstructions, type Runner, type RunnerCommand, type RunnerContext, type RunnerImage, type RunnerInput, type SideOptions, type SideResult } from './runner.ts';
 import { commsMcpConfig, COMMS_TOOLS, EYES_TOOLS, hasEyes, SUPER_BROWSER_TOOLS, SUPER_TOOLS, BROWSER_TOOLS } from '../comms/tools.ts';
 import { COMMS_SERVER, DATA_DIR } from '../config.ts';
+import { MACHINES_FILE } from '../machineStore.ts';
+import { REMOTE_FILE } from '../remoteAccess.ts';
 import { parseCommand } from '../../shared/commands.ts';
 
 const MODE: Record<Autonomy, PermissionMode> = {
@@ -108,15 +110,24 @@ function readTarget(tool: string, input: Record<string, unknown>, cwd: string): 
   return expanded.startsWith('~') ? null : realpath(path.resolve(cwd, expanded));
 }
 
-/** The browser bridge token authenticates as the desktop app. Never pre-approve it through reads,
- * including a search whose root contains it, or an alias to the token. */
+/**
+ * Credentials in the data folder (ALL-N14): the browser bridge token authenticates as the desktop
+ * app; machines.json holds the device tokens of paired machines, unsealed outside the desktop app
+ * (ACH-88); remote.json the devices paired with this Mac (ACH-85).
+ */
+const CREDENTIAL_FILES = ['browser-bridge.token', MACHINES_FILE, REMOTE_FILE];
+
+/** Never pre-approve reading a credential file, a search whose root contains one, or an alias to one. */
 function bridgeCredentialRead(tool: string, input: Record<string, unknown>, cwd: string): boolean {
   const key = tool === 'Read' ? 'file_path' : 'path';
   const target = input[key];
   // Sensitive reads must ask even when the CLI trims the supplied path.
   const file = readTarget(tool, typeof target === 'string' ? { ...input, [key]: target.trim() } : input, cwd);
-  const token = realpath(path.join(DATA_DIR, 'browser-bridge.token'));
-  return file !== null && (file === token || (tool !== 'Read' && inside(file, token)));
+  if (file === null) return false;
+  return CREDENTIAL_FILES.some(name => {
+    const secret = realpath(path.join(DATA_DIR, name));
+    return file === secret || (tool !== 'Read' && inside(file, secret));
+  });
 }
 
 /** Main-session read approval only. Never put these roots in additionalDirectories or allow rules:

@@ -471,6 +471,13 @@ test('read scope checks canonical paths, traversal, symlink escapes and malforme
     fs.symlinkSync(token, path.join(root, 'token-alias'));
     assert.equal(superReadAllowed('Read', { file_path: path.join(root, 'token-alias') }, root, [root]), false);
     assert.equal(superReadAllowed('Read', { file_path: token }, root, [DATA_DIR]), false);
+    // Paired machines' device tokens and this Mac's paired devices (ACH-88, ACH-85) are credentials too.
+    for (const name of ['machines.json', 'remote.json']) {
+      assert.equal(superReadAllowed('Read', { file_path: path.join(DATA_DIR, name) }, root, [DATA_DIR]), false, name);
+      fs.symlinkSync(path.join(DATA_DIR, name), path.join(root, `${name}-alias`));
+      assert.equal(superReadAllowed('Read', { file_path: path.join(root, `${name}-alias`) }, root, [root]), false, `${name} alias`);
+    }
+    assert.equal(superReadAllowed('Read', { file_path: path.join(DATA_DIR, 'state.json') }, root, [DATA_DIR]), true, 'other data files still read freely');
     for (const tool of ['Grep', 'Glob']) assert.equal(superReadAllowed(tool, { path: DATA_DIR, pattern: '*' }, root, [DATA_DIR]), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

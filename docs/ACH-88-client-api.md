@@ -78,7 +78,7 @@ These routes sit on the local listener, behind the loopback check and the user k
 | --- | --- |
 | `GET /api/machines` | `MachineView[]` |
 | `POST /api/machines` `{ link, name? }` | 201 `MachineView`, or `{ error, code }` (below) |
-| `PATCH /api/machines/:id` `{ name }` | `MachineView` (a local display name; the other Mac is not told) |
+| `PATCH /api/machines/:id` `{ name }` | `MachineView` (a local display name; the other Mac is not told). An empty name is 400 `bad-name`. |
 | `DELETE /api/machines/:id` | 204. Closes the connection and forgets the token here. It does **not** revoke the device on the other Mac; do that in that Mac's Settings > Remote access (its device id is `deviceId`). |
 | `POST /api/machines/:id/reconnect` | `MachineView`. Tries now and resets the backoff. Also the way out of `update-needed`. |
 
@@ -186,6 +186,7 @@ token. The token is sealed when it can be:
   out of reach. The token is kept in the 0600 file as it is (`"seal": "none"`), the same protection
   as remote.json on the host.
 - **A sealed token** can only be opened while the desktop app runs the server. Otherwise that
-  machine shows `unreachable` with a message saying so.
+  machine shows `unreachable` with a message saying so, and is retried with backoff. A slow
+  answer from the app at start does not leave it stuck.
 
 Removing a machine deletes its entry. Revoking the device stays a host-side action.

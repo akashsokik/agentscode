@@ -461,6 +461,40 @@ test('no chaining: a device paired with the laptop never sees or reaches the lap
   }
 });
 
+test('a sealed token the desktop app does not open at first is tried again, not left stuck', async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
+  let restarted: Machines | null = null;
+  try {
+    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
+    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
+    const token = (await laptop.machineStore.token(view.id))!;
+    laptop.machines.close();
+    // After a restart, with sealing: the app answers the first open with nothing (busy), then opens it.
+    let opens = 0;
+    const flaky = { kind: 'safeStorage' as const, seal: async (t: string) => Buffer.from(t).toString('base64'), open: async (s: string) => (++opens === 1 ? null : Buffer.from(s, 'base64').toString()) };
+    const sealedDir = tempDir('laptop-sealed');
+    const sealedStore = new MachineStore(sealedDir, flaky);
+    await sealedStore.put(laptop.machineStore.get(view.id)!, token);
+    const reopened = new MachineStore(sealedDir, flaky);
+    reopened.load();
+    restarted = new Machines({
+      store: reopened,
+      hub: new Hub(),
+      local: { snapshot: () => laptop.manager.snapshot(), terminals: () => [], busy: () => ({}) },
+      dial: () => ({ host: '127.0.0.1', port: mini.port }),
+      timings: FAST,
+    });
+    restarted.start();
+    await waitFor('connected after a retry', () => restarted!.list()[0]?.state === 'connected');
+    assert.equal(opens, 2, 'the first open failed, the retry opened it');
+  } finally {
+    restarted?.close();
+    await laptop.close();
+    await mini.close();
+  }
+});
+
 test('the mini\'s agents keep running when the laptop goes away; removing forgets the machine here only', async () => {
   const mini = await startMini();
   const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
