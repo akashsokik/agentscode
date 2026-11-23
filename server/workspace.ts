@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChangedFile, FileContent, FileDiff, GitStatus, TreeListing } from '../shared/types.ts';
 import { HttpError } from './errors.ts';
-import { gitRun, parsePorcelainZ } from './projects.ts';
+import { parsePorcelainZ } from './projects.ts';
 import { readGit, type GitRunner } from './work.ts';
 
 const HIDDEN = new Set(['.git', 'node_modules', '.DS_Store', 'dist', 'build', '.next', 'target', '.turbo', '.cache', '__pycache__', '.venv']);
@@ -115,7 +115,8 @@ export async function gitStatus(root: string, baseCommit?: string, git: GitRunne
   if (!inside.ok) return { root, isRepo: false, branch: null, files: [], added: 0, removed: 0, commits: null };
   const top = inside.out.trim();
   const [branch, status, numstat, commits] = await Promise.all([
-    git(['rev-parse', '--abbrev-ref', 'HEAD'], root),
+    // The branch name even before the first commit; fails when detached.
+    git(['symbolic-ref', '--quiet', '--short', 'HEAD'], root),
     git(['status', '--porcelain', '-z', '--untracked-files=all', '--', '.'], root),
     git(['diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', 'HEAD', '--', '.'], root),
     baseCommit ? git(['rev-list', '--count', `${baseCommit}..HEAD`], root) : Promise.resolve(null),
@@ -129,12 +130,11 @@ export async function gitStatus(root: string, baseCommit?: string, git: GitRunne
     const added = counted?.added ?? (f.status === '??' ? countLines(path.join(top, f.path)) : 0);
     return { path: relative(f.path), status: f.status, added, removed: counted?.removed ?? 0, ...(f.from ? { from: relative(f.from) } : {}) };
   });
-  const head = branch.ok ? branch.out.trim() : '';
   return {
     root,
     isRepo: true,
-    // Detached (or before the first commit) there is no branch to name.
-    branch: head && head !== 'HEAD' ? head : null,
+    // Detached, there is no branch to name.
+    branch: (branch.ok && branch.out.trim()) || null,
     files,
     added: files.reduce((sum, f) => sum + f.added, 0),
     removed: files.reduce((sum, f) => sum + f.removed, 0),
@@ -142,22 +142,25 @@ export async function gitStatus(root: string, baseCommit?: string, git: GitRunne
   };
 }
 
-/** Unified diff of one file against HEAD. Untracked files show as fully added. */
-export async function gitDiff(root: string, rel: string): Promise<FileDiff> {
+/**
+ * Unified diff of one file against HEAD. Untracked files show as fully added. Through Work's hardened
+ * git (ALL-N15, ACH-78): no external diff, textconv, filter, fsmonitor or hook the repository sets runs.
+ */
+export async function gitDiff(root: string, rel: string, git: GitRunner = readGit): Promise<FileDiff> {
   if (!rel || rel.includes('\0')) throw new HttpError(400, 'Choose a file.');
   const full = path.resolve(fs.realpathSync(root), rel);
   const realRoot = fs.realpathSync(root);
   if (full !== realRoot && !full.startsWith(realRoot + path.sep)) throw new HttpError(403, 'That path is outside the workspace.');
-  const status = await gitRun(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', rel], 10_000);
-  const code = parsePorcelainZ(status.stdout)[0]?.status ?? '';
+  const status = await git(['status', '--porcelain', '-z', '--untracked-files=all', '--', rel], root);
+  const code = parsePorcelainZ(status.out)[0]?.status ?? '';
   let diff: string;
   if (code === '??') {
-    const result = await gitRun(root, ['diff', '--no-index', '--', '/dev/null', rel], 20_000);
-    diff = result.stdout; // exits 1 when the files differ, which they always do here
+    const result = await git(['diff', '--no-ext-diff', '--no-textconv', '--patch', '--no-index', '--', '/dev/null', rel], root);
+    diff = result.out; // exits 1 when the files differ, which they always do here
   } else {
-    const result = await gitRun(root, ['diff', 'HEAD', '--', rel], 20_000);
-    if (!result.ok) throw new HttpError(400, result.stderr.trim() || 'Could not diff that file.');
-    diff = result.stdout;
+    const result = await git(['diff', '--no-ext-diff', '--no-textconv', '--patch', 'HEAD', '--', rel], root);
+    if (!result.ok) throw new HttpError(400, 'Could not diff that file.');
+    diff = result.out;
   }
   if (diff.length > MAX_DIFF_CHARS) diff = `${diff.slice(0, MAX_DIFF_CHARS)}\n... (diff truncated)`;
   return { path: rel, status: code, diff };

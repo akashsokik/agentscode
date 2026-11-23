@@ -47,8 +47,9 @@ function FileRow({ file, root }: { file: ChangedFile; root: Root }) {
         className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left font-sans outline-none focus-visible:bg-content/5"
       >
         <span aria-label={LETTER_WORDS[letter] ?? 'Changed'} className={cx('w-3 shrink-0 text-center font-mono text-[11px] font-semibold', LETTER_TONE[letter] ?? 'text-content/50')}>{letter}</span>
-        <span className={cx('min-w-0 shrink truncate text-[13px]', letter === 'D' ? 'text-content/55 line-through decoration-content/40' : 'text-content/90')}>{fileName(file.path)}</span>
-        {was ? <span className="min-w-0 shrink-[2] truncate text-[11px] text-content/40">was {was}</span> : null}
+        <span className={cx('min-w-0 shrink-[100] truncate text-[13px]', letter === 'D' ? 'text-content/55 line-through decoration-content/40' : 'text-content/90')}>{fileName(file.path)}</span>
+        {/* The old name stays whole; the new one is cut first (it is in the tooltip). */}
+        {was ? <span className="min-w-0 max-w-[60%] shrink-0 truncate whitespace-nowrap text-[11px] text-content/40">was {was}</span> : null}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap pl-1 font-mono text-[11px] tabular-nums">
           {file.added > 0 ? <span className="text-diff-add-fg">+{file.added}</span> : null}
           {file.removed > 0 ? <span className="text-diff-del-fg">−{file.removed}</span> : null}

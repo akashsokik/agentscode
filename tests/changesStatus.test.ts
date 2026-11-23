@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { gitEnv } from '../server/envHygiene.ts';
 import { parsePorcelainZ } from '../server/projects.ts';
-import { gitStatus, parseNumstatZ } from '../server/workspace.ts';
+import { gitDiff, gitStatus, parseNumstatZ } from '../server/workspace.ts';
 
 // ACH-78: the Changes endpoint reads through Work's hardened git (ALL-N15) and keeps a rename's old name.
 
@@ -84,5 +84,57 @@ test('outside git: not a repository, nothing listed', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach78-plain-'));
   const status = await gitStatus(dir);
   assert.deepEqual({ isRepo: status.isRepo, files: status.files }, { isRepo: false, files: [] });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+/** Rhea's hostile-config probe (ACH-78 review): every program a repository can name for git to run. */
+function hostile(dir: string): { marker: string; ran: () => number; cleanup: () => void } {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ach78-hostile-'));
+  const marker = path.join(base, 'ran.txt');
+  const prog = path.join(base, 'prog.sh');
+  fs.writeFileSync(prog, `#!/bin/sh\nprintf "%s " "$0" >> '${marker}'\ncat\n`, { mode: 0o755 });
+  for (const [k, v] of [['core.fsmonitor', prog], ['filter.evil.clean', prog], ['filter.evil.process', prog], ['diff.external', prog], ['diff.evil.textconv', prog], ['diff.evil.command', prog], ['core.pager', prog], ['core.hooksPath', base]]) {
+    execFileSync('git', ['config', k, v], { cwd: dir, env: gitEnv() });
+  }
+  return { marker, ran: () => (fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim().split(' ').length : 0), cleanup: () => fs.rmSync(base, { recursive: true, force: true }) };
+}
+
+test('neither the changes list nor a file diff runs a program the repository configures (ALL-N15)', async () => {
+  const dir = repo();
+  fs.writeFileSync(path.join(dir, '.gitattributes'), '*.txt filter=evil diff=evil\n*.json filter=evil diff=evil\n');
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'one\ntwo\n');
+  const probe = hostile(dir);
+  try {
+    const status = await gitStatus(dir);
+    assert.ok(status.files.some(f => f.path === 'package.json'));
+    // A tracked file with a filter and a diff driver, then an untracked one.
+    const tracked = await gitDiff(dir, 'package.json');
+    assert.equal(tracked.status, 'M');
+    assert.match(tracked.diff, /^-\{\}$/m);
+    assert.match(tracked.diff, /^\+\{"a":1\}$/m);
+    const untracked = await gitDiff(dir, 'notes.txt');
+    assert.equal(untracked.status, '??');
+    assert.match(untracked.diff, /^\+one$/m);
+    const renamed = await gitDiff(dir, 'src/index/search-index.worker.ts');
+    assert.match(renamed.diff, /^\+i$/m);
+    assert.equal(probe.ran(), 0, `a repository-configured program ran ${probe.ran()} times`);
+  } finally {
+    probe.cleanup();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the branch shows before the first commit, and none when detached', async () => {
+  const unborn = fs.mkdtempSync(path.join(os.tmpdir(), 'ach78-unborn-'));
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: unborn, env: gitEnv() });
+  fs.writeFileSync(path.join(unborn, 'x.ts'), 'x\n');
+  const fresh = await gitStatus(unborn);
+  assert.equal(fresh.branch, 'main');
+  assert.deepEqual(fresh.files.map(f => f.status), ['??']);
+  fs.rmSync(unborn, { recursive: true, force: true });
+  const dir = repo();
+  execFileSync('git', ['stash', '-q', '--include-untracked'], { cwd: dir, env: gitEnv() });
+  execFileSync('git', ['checkout', '-q', '--detach'], { cwd: dir, env: gitEnv() });
+  assert.equal((await gitStatus(dir)).branch, null);
   fs.rmSync(dir, { recursive: true, force: true });
 });

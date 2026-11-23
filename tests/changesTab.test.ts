@@ -64,6 +64,9 @@ test('both sections: "Not committed yet" by folder, then "Committed on this bran
   assert.ok(uncommitted > 0 && committed > uncommitted);
   assert.match(SRC, /\{was \? <span[^>]*>was \{was\}<\/span> : null\}/, 'the old name follows the new one');
   assert.match(SRC, /letter === 'D' \? '[^']*line-through/, 'a deleted file is struck through');
+  // At 280px the old name stays whole and the new name is cut first (the approved demo).
+  assert.match(SRC, /'min-w-0 shrink-\[100\] truncate text-\[13px\]'/);
+  assert.match(SRC, /max-w-\[60%\] shrink-0 truncate whitespace-nowrap text-\[11px\] text-content\/40">was \{was\}/);
   assert.match(SRC, /commit\.hash\.slice\(0, 7\)/);
   assert.doesNotMatch(SRC, /shadow-|rounded-xl border|bg-content\/3 /, 'flat: no shadows, no boxed cards');
 });
