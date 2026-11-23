@@ -90,6 +90,7 @@ test('devices, the countdown and the laptop permission row', () => {
   assert.equal(permissionLine('blocked').words, 'Not allowed yet', 'the probe cannot tell an unanswered prompt from a denial');
   assert.equal(permissionLine('unknown').words, 'Can’t check right now');
   assert.match(permissionLine('blocked').text, /Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network\./);
+  assert.equal(permissionLine('unknown').tone, 'quiet', 'unknown explains, quietly; it does not gate');
   assert.match(permissionLine('unknown').text, /PodCode couldn’t find your local network\. Check that this Mac is on the same network as the other Mac\./);
   assert.ok(permissionLine('blocked').text.includes(VPN_HINT), 'the VPN line when blocked');
   for (const state of ['granted', 'unknown'] as const) assert.ok(!permissionLine(state).text.includes(VPN_HINT), state);
@@ -134,9 +135,10 @@ test('wiring: the host never gates pairing on the permission; the laptop gates A
   assert.ok(host.includes('HOST_PERMISSION_INFO') && HOST_PERMISSION_INFO.startsWith('This Mac only receives connections'));
   assert.doesNotMatch(host, /localNetwork\(|waits for Local Network/, 'no probe and no permission gate on the host');
   assert.match(host, /<SecondaryButton disabled=\{!listening\} onClick=\{\(\) => void createLink\(\)\}>/, 'Create pairing link waits only for listening (409)');
-  assert.match(laptop, /data-add-machine disabled=\{!granted\}/);
-  assert.match(laptop, /data-add-continue disabled=\{!granted \|\| !read\?\.ok\}/);
-  assert.match(laptop, /data-add-connect disabled=\{!granted \|\| adding\.busy\}/);
+  assert.match(laptop, /const allowed = permission !== 'blocked';/, 'only Not allowed yet gates; Can’t check right now does not');
+  assert.match(laptop, /data-add-machine disabled=\{!allowed\}/);
+  assert.match(laptop, /data-add-continue disabled=\{!allowed \|\| !read\?\.ok\}/);
+  assert.match(laptop, /data-add-connect disabled=\{!allowed \|\| adding\.busy\}/);
   for (const file of ['RemoteAccessSettings.tsx', 'MachinesSettings.tsx', 'parts.tsx']) {
     const src = read(`web/remote/${file}`);
     assert.doesNotMatch(src, /\bshadow-|<Kbd\b|⌘/, `${file}: no shadows or shortcut hints`);

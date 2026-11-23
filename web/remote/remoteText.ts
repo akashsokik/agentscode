@@ -107,10 +107,11 @@ export function countdown(msLeft: number): string {
 /**
  * The laptop's Local Network row: its state in quiet words, and its line. The probe cannot tell an
  * unanswered macOS prompt from a denial (macOS prompts on the first connection, which is the probe), so
- * blocked is "Not allowed yet"; unknown means it found no local network to test.
+ * blocked is "Not allowed yet" and gates adding a machine; unknown means it found no local network to
+ * test (a Tailscale-only laptop, say), so its line is quiet and nothing waits for it.
  */
 export function permissionLine(state: LocalNetworkState): Line & { words: string } {
   if (state === 'granted') return { words: 'Allowed', text: PERMISSION_WHY, tone: 'quiet' };
   if (state === 'blocked') return { words: 'Not allowed yet', text: `${PERMISSION_WHY} Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network. ${VPN_HINT}`, tone: 'danger' };
-  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Check that this Mac is on the same network as the other Mac.`, tone: 'warn' };
+  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Check that this Mac is on the same network as the other Mac.`, tone: 'quiet' };
 }

@@ -5,9 +5,9 @@
  * /api/remote/local-network.
  * - Before you start: Local Network permission with its state in quiet words (ACH-D99), Open System
  *   Settings, the why line and, when blocked, the VPN line (ACH-D124). Add a machine, Continue and
- *   Connect wait for "granted". It checks again (fresh) when the window gets focus back.
+ *   Connect wait while it is "Not allowed yet"; "Can't check right now" does not gate. It checks again (fresh) when the window gets focus back.
  * - Add a machine, in place: paste or scan the link, then name the machine and connect. A link opened
- *   from podcode:// can start it while the permission is not granted; the row above says why it waits.
+ *   from podcode:// can start it while the permission is not allowed; the row above says why it waits.
  * - Your machines: each state in words under the name, with its own fix. "Local network blocked"
  *   is red with Open System Settings; "unreachable" is amber with Reconnect.
  */
@@ -56,7 +56,9 @@ type Adding = { step: 1 | 2; link: string; name: string; error: string; blocked:
 
 export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
   const permission = useLocalNetwork();
-  const granted = permission === 'granted';
+  // Only "Not allowed yet" (blocked) gates (Dee). "Can't check right now" (unknown) does not: a
+  // Tailscale-only laptop has no LAN gateway to probe, yet connects.
+  const allowed = permission !== 'blocked';
   const machines = useMachines();
   const [problem, setProblem] = useState('');
   const [adding, setAdding] = useState<Adding | null>(openedLink ? { step: 1, link: openedLink, name: '', error: '', blocked: false, busy: false } : null);
@@ -66,7 +68,7 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
   const waits = (what: string) => `${what} ${WAITS_FOR_PERMISSION}`;
   const read = adding ? readLink(adding.link) : null;
   const connect = async () => {
-    if (!adding || !granted) return;
+    if (!adding || !allowed) return;
     setAdding({ ...adding, busy: true, error: '', blocked: false });
     try {
       // Left empty, the machine keeps the other Mac's own name.
@@ -99,9 +101,9 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
               </Row>
               <FormFoot actions={<>
                 <SecondaryButton onClick={() => setAdding(null)}>Cancel</SecondaryButton>
-                <SecondaryButton data-add-continue disabled={!granted || !read?.ok} onClick={() => setAdding({ ...adding, step: 2 })}>Continue</SecondaryButton>
+                <SecondaryButton data-add-continue disabled={!allowed || !read?.ok} onClick={() => setAdding({ ...adding, step: 2 })}>Continue</SecondaryButton>
               </>}>
-                {!granted ? `Continue ${WAITS_FOR_PERMISSION}`
+                {!allowed ? `Continue ${WAITS_FOR_PERMISSION}`
                   : !adding.link ? 'The link works once, for 10 minutes.'
                     : read?.ok ? `A link to ${read.host}:${read.port}, ${read.kind === 'tailscale' ? 'Tailscale' : 'LAN'}. It works once.`
                       : read?.error}
@@ -124,9 +126,9 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
               ) : null}
               <FormFoot actions={<>
                 <SecondaryButton onClick={() => setAdding({ ...adding, step: 1, error: '', blocked: false })}>Back</SecondaryButton>
-                <SecondaryButton data-add-connect disabled={!granted || adding.busy} onClick={() => void connect()}>{adding.busy ? 'Connecting…' : 'Connect'}</SecondaryButton>
+                <SecondaryButton data-add-connect disabled={!allowed || adding.busy} onClick={() => void connect()}>{adding.busy ? 'Connecting…' : 'Connect'}</SecondaryButton>
               </>}>
-                {!granted ? `${adding.blocked ? 'Nothing is wrong with the other Mac. ' : ''}Connect ${WAITS_FOR_PERMISSION}` : 'Connecting uses the link up. This laptop keeps its own key, which the other Mac can revoke.'}
+                {!allowed ? `${adding.blocked ? 'Nothing is wrong with the other Mac. ' : ''}Connect ${WAITS_FOR_PERMISSION}` : 'Connecting uses the link up. This laptop keeps its own key, which the other Mac can revoke.'}
               </FormFoot>
             </>
           )}
@@ -136,9 +138,9 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
       <Group
         id="machines-list"
         title="Your machines"
-        description={granted ? undefined : waits('Adding a machine')}
+        description={allowed ? undefined : waits('Adding a machine')}
         action={adding ? undefined : (
-          <SecondaryButton data-add-machine disabled={!granted} onClick={() => setAdding({ step: 1, link: '', name: '', error: '', blocked: false, busy: false })}>
+          <SecondaryButton data-add-machine disabled={!allowed} onClick={() => setAdding({ step: 1, link: '', name: '', error: '', blocked: false, busy: false })}>
             <Plus className="size-3.5" strokeWidth={1.75} /> Add a machine
           </SecondaryButton>
         )}
