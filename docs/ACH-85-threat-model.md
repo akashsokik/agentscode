@@ -64,6 +64,9 @@ Mitigations:
 - Terminals are shared: a device sees and can type into the user's own shells on the Mac mini, not
   only the ones it opened. This adds nothing to what a token already grants (a shell), but the user
   should know it.
+- Accepted: `POST /api/remote/prove` answers 200 for a device id this PodCode has and 404 for one it
+  doesn't, so a paired device can test whether a device id exists. That is negligible: device ids
+  are 64-bit random, and the asking device is already the user's.
 - **Plain LAN has no transport encryption.** PodCode does not add TLS. On Tailscale the traffic is
   inside WireGuard. On a LAN address a peer who can sniff the network (anyone with the Wi-Fi
   password on WPA2-Personal, a hostile switch) can read the bearer token and the whole session. The
