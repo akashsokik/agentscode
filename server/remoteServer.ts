@@ -207,13 +207,13 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.json(hello);
   });
-  // An agent's model and effort only: nothing that changes what it may do (REMOTE_AGENT_FIELDS).
+  // An agent's model, effort and service tier only: nothing that changes what it may do (REMOTE_AGENT_FIELDS).
   app.patch('/api/agents/:id', (req: Request, res: Response, next: NextFunction) => {
     const body: unknown = req.body;
     const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
     const refused = fields?.filter(field => !REMOTE_AGENT_FIELDS.includes(field)) ?? [];
     if (!fields || refused.length) {
-      res.status(403).json({ error: `Only an agent's model and effort can be changed from another Mac.${refused.length ? ` Not allowed: ${refused.slice(0, 5).join(', ')}.` : ''}` });
+      res.status(403).json({ error: `Only an agent's model, effort and service tier can be changed from another Mac.${refused.length ? ` Not allowed: ${refused.slice(0, 5).join(', ')}.` : ''}` });
       return;
     }
     next();

@@ -23,7 +23,7 @@ export const REMOTE_ROUTES: readonly string[] = [
   'POST /api/agents/:id/stop',
   'POST /api/agents/:id/seen',
   'POST /api/agents/:id/new-session',
-  // Model and effort only (REMOTE_AGENT_FIELDS), as the composer's picker changes them.
+  // Model, effort and service tier only (REMOTE_AGENT_FIELDS), as the composer's picker changes them.
   'PATCH /api/agents/:id',
   'GET /api/agents/:id/commands',
   'GET /api/agents/:id/produced',
@@ -176,7 +176,7 @@ export function remoteEvent(event: ServerEvent): ServerEvent | null {
  * picker changes. Autonomy, role, instructions, projects, name and the rest stay on this Mac, so a
  * device can never raise an agent's permissions.
  */
-export const REMOTE_AGENT_FIELDS: readonly string[] = ['model', 'effort'];
+export const REMOTE_AGENT_FIELDS: readonly string[] = ['model', 'effort', 'serviceTier'];
 
 export function routeKey(method: string, path: string): string {
   return `${method.toUpperCase()} ${path}`;

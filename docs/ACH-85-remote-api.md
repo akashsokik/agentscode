@@ -187,7 +187,7 @@ bodies and answers.
 | Area | Routes |
 | --- | --- |
 | Agents, status, transcripts | `GET /api/state` (the remote snapshot: agents, projects, approvals, messages, conversations, channels, settings without the SuperAgent's, engines, models, home, platform; never the profile or the SuperAgent's state), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
-| Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id`, `PATCH /api/agents/:id` (model and effort only; any other field is 403) |
+| Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id`, `PATCH /api/agents/:id` (model, effort and service tier only, as the composer's picker; any other field is 403) |
 | Transcript images and walkthroughs | `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/walkthroughs`, `.../walkthroughs/:wid`, `.../walkthroughs/:wid/markdown`, `.../walkthroughs/:wid/images/:file` |
 | Messages and delegations | Carried in the snapshot and on the feed (`message`, `conversation`); `POST /api/conversations/:id/stop` |
 | Channels | `GET`/`POST /api/channels/:id/posts`, `POST /api/channels/:id/attachments`, `GET /api/channels/:id/attachments/:file`, `POST /api/channels/:id/seen` |
@@ -209,7 +209,7 @@ the reason. The groups are:
 | Required by ACH-85 | Remote settings, pairing codes, devices and revoke (`/api/remote*`); the login code (`GET /login`); storage and storage cleanup (`/api/storage*`, including the Finder reveal) |
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
-| Creating, reshaping and deleting | Agent create and delete, every agent change but model and effort (autonomy, role, instructions, projects, name, service tier, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
+| Creating, reshaping and deleting | Agent create and delete, every agent change but model, effort and service tier (autonomy, role, instructions, projects, name, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
 | The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.

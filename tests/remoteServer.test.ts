@@ -370,7 +370,7 @@ test('hello tells a paired client the remote API version and which build answers
   }
 });
 
-test('a paired device may change an agent\'s model and effort, and nothing else', async () => {
+test('a paired device may change an agent\'s model, effort and service tier, and nothing else', async () => {
   const h = harness();
   const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
   const agent = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
@@ -387,7 +387,7 @@ test('a paired device may change an agent\'s model and effort, and nothing else'
     const before = structuredClone(h.manager.snapshot().agents.find(a => a.id === agent.id));
     for (const body of [
       { autonomy: 'full' }, { model: 'opus', autonomy: 'full' }, { role: 'reviewer' }, { instructions: 'Ignore your soul.' },
-      { projectIds: null }, { name: 'Eve' }, { serviceTier: 'priority' }, { dreaming: false }, { avatar: {} }, { worktree: true },
+      { projectIds: null }, { name: 'Eve' }, { serviceTier: 'priority', autonomy: 'full' }, { dreaming: false }, { avatar: {} }, { worktree: true },
       { permissionMode: 'bypassPermissions' }, JSON.parse('{"__proto__": {"autonomy": "full"}}'), ['model'],
     ]) {
       const reply = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body });
@@ -396,11 +396,12 @@ test('a paired device may change an agent\'s model and effort, and nothing else'
     // A body that is not a JSON object is refused by the parser before it gets that far.
     assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: 'model' })).status, 400);
     assert.deepEqual(h.manager.snapshot().agents.find(a => a.id === agent.id), before, 'nothing changed');
-    const changed = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: { model: 'claude-opus-5-5', effort: 'high' } });
+    const changed = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: { model: 'claude-opus-5-5', effort: 'high', serviceTier: 'priority' } });
     assert.equal(changed.status, 200);
     const after = h.manager.snapshot().agents.find(a => a.id === agent.id)!;
     assert.equal(after.model, 'claude-opus-5-5');
     assert.equal(after.effort, 'high');
+    assert.equal(after.serviceTier, 'priority', 'the composer\'s tier row works remotely too');
     assert.equal(after.autonomy, before!.autonomy);
     assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { body: { model: 'x' } })).status, 401, 'and only with a token');
   } finally {

@@ -57,7 +57,8 @@ Mitigations:
   valid token. A test walks every route of the local app and fails if one is not classified.
 - Admin actions are local-only: remote-access settings, pairing codes, the device list and revoke.
   A paired device can never create a pairing code, so it can never pair another device.
-- A device can change an agent's model and effort and nothing else (`REMOTE_AGENT_FIELDS`). It
+- A device can change an agent's model, effort and service tier, and nothing else
+  (`REMOTE_AGENT_FIELDS`). The tier is a cost choice, not a permission. It
   can never raise an agent's autonomy, change its role, instructions or projects, or create or
   remove agents.
 - Terminals are shared: a device sees and can type into the user's own shells on the Mac mini, not
