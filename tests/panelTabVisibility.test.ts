@@ -3,18 +3,31 @@ import test from 'node:test';
 import { canHidePanelTab, DEFAULT_HIDDEN_TABS, enabledPanelTabs, hiddenPanelTabs, migratePanelTabs, resetPanelTabs, visiblePanelTabs, togglePanelTab, PANEL_VIEWS } from '../web/right/panelTabVisibility.ts';
 import { fitPanelTabs, stripKeyTarget } from '../web/right/panelTabsFit.ts';
 
-// ACH-D92 and ACH-D102: one hidden list for both panels. A shared tab (Overview, Comms, Notes, Work)
-// hides on every panel; Decisions, Issues, Routines and Changes only ever affect their own panel.
-// ACH-D103: with nothing saved, only Issues, Comms and Work show.
+// ACH-D92 and ACH-D102: one hidden list for both panels. A shared tab (Issues, Overview, Comms, Notes,
+// Work) hides on every panel; Decisions, Routines and Changes only ever affect their own panel.
+// ACH-D113 (replacing ACH-D103): with nothing saved, Issues, Comms and Work show on every panel.
 
-test('fresh defaults (ACH-D103): Issues, Comms and Work on the SuperAgent, Comms and Work on agents', () => {
+test('fresh defaults (ACH-D113): Issues, Comms and Work, in that order, on every panel', () => {
   for (const nothing of [undefined, null, {}, 'notes']) {
     assert.deepEqual(enabledPanelTabs('super', nothing), ['issues', 'comms', 'work']);
-    assert.deepEqual(enabledPanelTabs('agent', nothing), ['comms', 'work']);
+    assert.deepEqual(enabledPanelTabs('agent', nothing), ['issues', 'comms', 'work']);
   }
+  assert.equal(PANEL_VIEWS.agent[0], 'issues', "Issues leads an agent's strip");
   assert.deepEqual(DEFAULT_HIDDEN_TABS, ['overview', 'decisions', 'routines', 'notes', 'changes']);
   // Everything else is hidden, not gone: still in the right-click menu (PANEL_VIEWS) and openable.
-  assert.deepEqual(visiblePanelTabs('agent', undefined, 'overview'), ['overview', 'comms', 'work']);
+  assert.deepEqual(visiblePanelTabs('agent', undefined, 'overview'), ['issues', 'overview', 'comms', 'work']);
+});
+
+test('Issues is a shared tab (ACH-D113): hiding it on one panel hides it on every panel', () => {
+  const fromAgent = togglePanelTab('agent', [], 'comms', 'issues');
+  assert.deepEqual(fromAgent, ['issues']);
+  assert.ok(!enabledPanelTabs('super', fromAgent).includes('issues'));
+  const fromSuper = togglePanelTab('super', [], 'comms', 'issues');
+  assert.ok(!enabledPanelTabs('agent', fromSuper).includes('issues'));
+  assert.deepEqual(togglePanelTab('agent', fromSuper, 'comms', 'issues'), [], 'ticking it again shows it on both');
+  // Decisions and Routines stay the SuperAgent's own, and Changes the agents'.
+  assert.equal(enabledPanelTabs('agent', []).some(v => v === 'decisions' || v === 'routines'), false);
+  assert.equal(enabledPanelTabs('super', []).includes('changes' as never), false);
 });
 
 test('the hidden list is canonical, robust to stale or invalid values, and a panel never shows no tab', () => {
@@ -30,7 +43,7 @@ test('a shared tab hidden on one panel is hidden on the other; panel-only tabs s
   assert.ok(!enabledPanelTabs('agent', hidden).includes('overview'));
   assert.ok(!enabledPanelTabs('super', hidden).includes('overview'), 'Overview is gone from the SuperAgent too');
   const decisions = togglePanelTab('super', hidden, 'issues', 'decisions');
-  assert.deepEqual(enabledPanelTabs('agent', decisions), ['comms', 'changes', 'notes', 'work'], 'agents have no Decisions to lose');
+  assert.deepEqual(enabledPanelTabs('agent', decisions), ['issues', 'comms', 'changes', 'notes', 'work'], 'agents have no Decisions to lose');
   const changes = togglePanelTab('agent', decisions, 'comms', 'changes');
   assert.ok(enabledPanelTabs('super', changes).includes('issues'), 'hiding Changes leaves the SuperAgent alone');
   assert.deepEqual(togglePanelTab('agent', changes, 'comms', 'overview'), ['decisions', 'changes'], 'ticking it again shows it on both');
@@ -39,9 +52,9 @@ test('a shared tab hidden on one panel is hidden on the other; panel-only tabs s
 test('the open tab, and the last tab of any panel that has it, cannot be hidden', () => {
   assert.deepEqual(togglePanelTab('agent', [], 'overview', 'overview'), []);
   assert.equal(canHidePanelTab('agent', [], 'overview', 'overview'), false);
-  assert.deepEqual(togglePanelTab('agent', [], 'overview', 'issues'), [], 'a view this panel lacks is ignored');
-  // Agents down to Work: it cannot go, though the SuperAgent still has Issues.
-  const agentsOnlyWork = ['overview', 'comms', 'changes', 'notes'];
+  assert.deepEqual(togglePanelTab('agent', [], 'overview', 'decisions'), [], 'a view this panel lacks is ignored');
+  // Agents down to Work: it cannot go, though the SuperAgent still has Decisions.
+  const agentsOnlyWork = ['issues', 'overview', 'comms', 'changes', 'notes'];
   assert.equal(canHidePanelTab('agent', agentsOnlyWork, 'overview', 'work'), false);
   // The SuperAgent down to Comms: hiding Comms from an agent panel would empty the SuperAgent's.
   const superOnlyComms = ['overview', 'decisions', 'issues', 'routines', 'notes', 'work'];
@@ -50,20 +63,20 @@ test('the open tab, and the last tab of any panel that has it, cannot be hidden'
 });
 
 test('opening a hidden view reveals it transiently and leaving restores the saved configuration', () => {
-  const hidden = ['comms', 'changes', 'notes', 'work'];
+  const hidden = ['issues', 'comms', 'changes', 'notes', 'work'];
   assert.deepEqual(visiblePanelTabs('agent', hidden, 'notes'), ['overview', 'notes']);
   assert.deepEqual(visiblePanelTabs('agent', hidden, 'overview'), ['overview']);
-  assert.deepEqual(hidden, ['comms', 'changes', 'notes', 'work']);
+  assert.deepEqual(hidden, ['issues', 'comms', 'changes', 'notes', 'work']);
 });
 
-test("Reset to default restores exactly the ACH-D103 defaults on that panel and keeps the other panel's own tabs", () => {
+test("Reset to default restores exactly the ACH-D113 defaults on that panel and keeps the other panel's own tabs", () => {
   const user: string[] = []; // the user showed everything
   const superReset = resetPanelTabs('super', user);
   assert.deepEqual(enabledPanelTabs('super', superReset), ['issues', 'comms', 'work']);
   assert.ok(enabledPanelTabs('agent', superReset).includes('changes'), "agents' own Changes keeps the user's choice");
-  const agentReset = resetPanelTabs('agent', ['issues']); // the SuperAgent's Issues hidden by the user
-  assert.deepEqual(enabledPanelTabs('agent', agentReset), ['comms', 'work']);
-  assert.ok(agentReset.includes('issues'), "the SuperAgent's own Issues stays hidden");
+  const agentReset = resetPanelTabs('agent', ['issues', 'routines']); // Issues and the SuperAgent's Routines hidden
+  assert.deepEqual(enabledPanelTabs('agent', agentReset), ['issues', 'comms', 'work'], 'Issues comes back: it is a default');
+  assert.ok(agentReset.includes('routines'), "the SuperAgent's own Routines stays hidden");
   assert.deepEqual(resetPanelTabs('super', resetPanelTabs('agent', user)), [...DEFAULT_HIDDEN_TABS], 'both panels reset: the defaults');
 });
 
@@ -71,7 +84,10 @@ test("migration: the user's saved SuperAgent tabs [issues, comms, work] hide Ove
   const hidden = migratePanelTabs({ super: ['issues', 'comms', 'work'] });
   assert.deepEqual(hidden, ['overview', 'decisions', 'routines', 'notes']);
   assert.deepEqual(enabledPanelTabs('super', hidden), ['issues', 'comms', 'work']);
-  assert.deepEqual(enabledPanelTabs('agent', hidden), ['comms', 'changes', 'work'], 'Overview and Notes are gone from agents too');
+  assert.deepEqual(enabledPanelTabs('agent', hidden), ['issues', 'comms', 'changes', 'work'], 'Overview and Notes are gone from agents too; Issues arrives');
+  // ACH-80: an old agent list, which never had Issues, does not hide it; only the SuperAgent's own choice does.
+  assert.equal(migratePanelTabs({ agent: ['comms', 'work'] })!.includes('issues'), false);
+  assert.ok(migratePanelTabs({ super: ['comms', 'work'] })!.includes('issues'), 'hidden on the SuperAgent: hidden on agents too');
   // Anything either panel hid stays hidden; a panel saved empty, unreadable or absent hid nothing.
   assert.deepEqual(migratePanelTabs({ agent: ['comms', 'notes'], super: ['overview', 'issues', 'comms', 'notes', 'work'] }), ['overview', 'decisions', 'routines', 'work', 'changes']);
   // A union that would hide every tab of a panel keeps that panel's own saved tabs instead (Ivy L1).
@@ -79,7 +95,7 @@ test("migration: the user's saved SuperAgent tabs [issues, comms, work] hide Ove
   assert.deepEqual(enabledPanelTabs('super', both), ['notes']);
   assert.deepEqual(enabledPanelTabs('agent', both), ['changes', 'notes']);
   // A user who saved all tabs shown keeps them all; one who never chose gets the defaults (undefined).
-  assert.deepEqual(migratePanelTabs({ agent: [...PANEL_VIEWS.agent] }), []);
+  assert.deepEqual(migratePanelTabs({ agent: ['overview', 'comms', 'changes', 'notes', 'work'] }), []);
   for (const old of [undefined, null, {}, { agent: [] }, { agent: 'x' }, { super: ['nope'] }]) assert.equal(migratePanelTabs(old), undefined);
 });
 
@@ -115,4 +131,13 @@ test('the Customise menu ticks only tabs that are shown, never an open hidden on
   const src = fs.readFileSync(new URL('../web/right/RightPanel.tsx', import.meta.url), 'utf8');
   assert.match(src, /checked=\{enabled\.includes\(tab\.view\)\}/);
   assert.doesNotMatch(src, /checked=\{enabled\.includes\(tab\.view\) \|\| view === tab\.view\}/);
+});
+
+test("an ACH-D102 saved hidden list keeps every choice; Issues shows on agents unless hidden on the SuperAgent", () => {
+  // The hidden list saved before ACH-80 is read as it is: nothing it hid comes back, nothing flips.
+  const user = ['overview', 'decisions', 'routines', 'notes'];
+  assert.deepEqual(enabledPanelTabs('super', user), ['issues', 'comms', 'work']);
+  assert.deepEqual(enabledPanelTabs('agent', user), ['issues', 'comms', 'changes', 'work']);
+  const hidIssues = ['issues', 'overview'];
+  assert.equal(enabledPanelTabs('agent', hidIssues).includes('issues'), false, 'hidden on the SuperAgent before: hidden on agents now');
 });

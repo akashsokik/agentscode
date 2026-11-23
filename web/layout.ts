@@ -74,7 +74,7 @@ export interface Layout {
   /** Before ACH-D102: the shown tabs per panel type. Migrated at load, never written. */
   panelTabs?: PanelTabPreferences;
   rightPanel: boolean;
-  rightView: 'overview' | 'comms' | 'changes' | 'notes' | 'work';
+  rightView: 'issues' | 'overview' | 'comms' | 'changes' | 'notes' | 'work';
   /** The right panel's tab while the SuperAgent has focus, the last one picked; Decisions until then. */
   superView?: SuperView;
   /**

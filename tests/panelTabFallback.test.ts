@@ -20,27 +20,27 @@ function shown(type: PanelType): string {
 }
 
 test('a default or left-over view falls back to the first enabled tab, never a hidden one', () => {
-  assert.equal(shownPanelView('agent', ['overview'], 'overview', false), 'comms');
-  assert.equal(shownPanelView('agent', ['work', 'overview', 'comms', 'changes'], 'overview', false), 'notes', 'canonical order');
+  assert.equal(shownPanelView('agent', ['overview'], 'overview', false), 'issues');
+  assert.equal(shownPanelView('agent', ['work', 'issues', 'overview', 'comms', 'changes'], 'overview', false), 'notes', 'canonical order');
   assert.equal(shownPanelView('agent', ['overview'], 'notes', false), 'notes', 'an enabled view stays');
   assert.equal(shownPanelView('agent', ['overview'], 'overview', true), 'overview', 'opened on purpose: shows while hidden');
-  assert.equal(shownPanelView('agent', ['overview'], 'decisions', true), 'comms', 'a view the panel type lacks never shows');
+  assert.equal(shownPanelView('agent', ['overview'], 'decisions', true), 'issues', 'a view the panel type lacks never shows');
   assert.equal(shownPanelView('super', ['overview', 'decisions'], 'decisions', false), 'issues', "the SuperAgent's Decisions default too");
   assert.equal(shownPanelView('agent', [], 'overview', false), 'overview', 'nothing hidden: unchanged');
 });
 
-test('with the ACH-D103 defaults the fallback lands on Issues for the SuperAgent and Comms for agents', () => {
+test('with the ACH-D113 defaults the fallback lands on Issues on every panel', () => {
   assert.equal(shownPanelView('super', undefined, 'decisions', false), 'issues');
   assert.equal(shownPanelView('super', undefined, 'overview', false), 'issues');
-  assert.equal(shownPanelView('agent', undefined, 'overview', false), 'comms');
-  assert.equal(shownPanelView('agent', undefined, 'changes', false), 'comms');
+  assert.equal(shownPanelView('agent', undefined, 'overview', false), 'issues');
+  assert.equal(shownPanelView('agent', undefined, 'changes', false), 'issues');
   assert.equal(shownPanelView('agent', undefined, 'work', false), 'work', 'a default tab that is open stays');
 });
 
 test('a fresh install: switching agents and the SuperAgent shows the defaults', () => {
   assert.equal(getLayout().hiddenPanelTabs, undefined, 'nothing saved yet');
   open({ kind: 'agent', agentId: 'a' });
-  assert.equal(shown('agent'), 'comms', 'the initial Overview view falls back to Comms');
+  assert.equal(shown('agent'), 'issues', 'the initial Overview view falls back to Issues');
   open({ kind: 'agent', agentId: 'super' });
   assert.equal(shown('super'), 'issues', 'the initial Decisions view falls back to Issues');
 });
@@ -52,10 +52,10 @@ test('hide Overview, then switch agent A to B: Overview stays hidden and the fir
   // The view left over from an earlier session (or a fresh install) is Overview.
   setRightView('overview');
   open({ kind: 'agent', agentId: 'b' });
-  assert.equal(shown('agent'), 'comms');
+  assert.equal(shown('agent'), 'issues');
   assert.ok(!visiblePanelTabs('agent', getLayout().hiddenPanelTabs, shown('agent')).includes('overview'));
   open({ kind: 'agent', agentId: 'a' });
-  assert.equal(shown('agent'), 'comms', 'and coming back to A does not bring it back either');
+  assert.equal(shown('agent'), 'issues', 'and coming back to A does not bring it back either');
 });
 
 test('Overview hidden on an agent is hidden on the SuperAgent too (ACH-D102)', () => {
@@ -70,11 +70,11 @@ test('the palette still reveals a hidden tab transiently, on that agent only', (
   open({ kind: 'agent', agentId: 'a' });
   setRightView('overview'); // "Open Overview panel tab" from the palette
   assert.equal(shown('agent'), 'overview');
-  assert.deepEqual(visiblePanelTabs('agent', getLayout().hiddenPanelTabs, 'overview'), ['overview', 'comms', 'notes']);
+  assert.deepEqual(visiblePanelTabs('agent', getLayout().hiddenPanelTabs, 'overview'), ['issues', 'overview', 'comms', 'notes']);
   assert.deepEqual(getLayout().hiddenPanelTabs, ['overview', 'changes', 'work'], 'never a preference edit');
   open({ kind: 'agent', agentId: 'b' });
   assert.equal(getLayout().panelReveal, undefined, 'focus moved: the reveal is dropped');
-  assert.equal(shown('agent'), 'comms');
+  assert.equal(shown('agent'), 'issues');
 });
 
 test('SuperAgent to an agent and back never reveals a hidden tab on either panel', () => {
@@ -87,7 +87,7 @@ test('SuperAgent to an agent and back never reveals a hidden tab on either panel
   open({ kind: 'agent', agentId: 'a' });
   setRightView('notes'); // a stale view on the agent panel, then focus moves
   open({ kind: 'agent', agentId: 'b' });
-  assert.equal(shown('agent'), 'comms');
+  assert.equal(shown('agent'), 'issues');
   open({ kind: 'agent', agentId: 'super' });
   assert.equal(shown('super'), 'issues', 'back on the SuperAgent: Overview stays hidden');
   // "Open in the panel" for Work sets the SuperAgent's view too; where Work is hidden it falls back.
@@ -98,7 +98,7 @@ test('SuperAgent to an agent and back never reveals a hidden tab on either panel
   open({ kind: 'agent', agentId: 'super' });
   assert.equal(shown('super'), 'issues');
   open({ kind: 'agent', agentId: 'b' });
-  assert.equal(shown('agent'), 'comms');
+  assert.equal(shown('agent'), 'issues');
 });
 
 test('with only one tab left visible, every fallback lands on it', () => {

@@ -1,12 +1,13 @@
 /**
  * Which right-panel tabs show (ACH-D92, ACH-D102): one shared list of hidden tabs. A tab both panels
- * have (Overview, Comms, Notes, Work) is hidden on every agent and on the SuperAgent at once; a tab only
- * one panel has (Decisions, Issues, Routines; Changes) only ever affects that panel. An opened hidden
- * view is transient, never a preference edit. With nothing saved, the defaults apply (ACH-D103): Issues,
- * Comms and Work show, everything else starts hidden.
+ * have (Issues, Overview, Comms, Notes, Work) is hidden on every agent and on the SuperAgent at once; a
+ * tab only one panel has (Decisions, Routines; Changes) only ever affects that panel. An opened hidden
+ * view is transient, never a preference edit. With nothing saved, the defaults apply (ACH-D113): Issues,
+ * Comms and Work show on every panel, everything else starts hidden.
  */
 export const PANEL_VIEWS = {
-  agent: ['overview', 'comms', 'changes', 'notes', 'work'],
+  // Every agent's panel has the SuperAgent's Issues tab, first: the whole backlog (ACH-D113, ACH-80).
+  agent: ['issues', 'overview', 'comms', 'changes', 'notes', 'work'],
   super: ['overview', 'decisions', 'issues', 'routines', 'comms', 'notes', 'work'],
 } as const;
 export type PanelType = keyof typeof PANEL_VIEWS;
@@ -21,8 +22,8 @@ const ALL_VIEWS: PanelView[] = [...new Set<PanelView>([...PANEL_VIEWS.super, ...
 const hasView = (type: PanelType, view: string): view is PanelView => (PANEL_VIEWS[type] as readonly string[]).includes(view);
 
 /**
- * The tabs shown until the user chooses (ACH-D103): Issues, Comms and Work, in that order; an agent's
- * panel, which has no Issues, shows Comms and Work. "Reset to default" restores exactly these.
+ * The tabs shown until the user chooses (ACH-D113, replacing ACH-D103): Issues, Comms and Work, in that
+ * order, on every panel. "Reset to default" restores exactly these.
  */
 export const DEFAULT_SHOWN_TABS: readonly PanelView[] = ['issues', 'comms', 'work'];
 /** The hidden list until the user chooses: every other tab. */
@@ -97,14 +98,24 @@ export function resetPanelTabs(type: PanelType, hidden: unknown): PanelView[] {
 export function migratePanelTabs(saved: unknown): PanelView[] | undefined {
   if (!saved || typeof saved !== 'object') return undefined;
   const prefs = saved as Record<string, unknown>;
-  const chosen = TYPES.map(type => ({ type, shown: Array.isArray(prefs[type]) ? (prefs[type] as unknown[]).filter(view => hasView(type, String(view))) : [] }))
+  const views = (type: PanelType): readonly PanelView[] => LEGACY_VIEWS[type];
+  const chosen = TYPES.map(type => ({ type, shown: Array.isArray(prefs[type]) ? (prefs[type] as unknown[]).filter(view => views(type).includes(String(view) as PanelView)) : [] }))
     .filter(({ shown }) => shown.length);
   if (!chosen.length) return undefined;
-  let off = hiddenPanelTabs(chosen.flatMap(({ type, shown }) => PANEL_VIEWS[type].filter(view => !shown.includes(view))));
+  let off = hiddenPanelTabs(chosen.flatMap(({ type, shown }) => views(type).filter(view => !shown.includes(view))));
   // The union can hide every tab of a panel ({agent: [changes], super: [notes]}), which would show all of
   // them again: that panel keeps the tabs it had shown instead.
   for (const { type, shown } of chosen) {
-    if (PANEL_VIEWS[type].every(view => off.includes(view))) off = off.filter(view => !shown.includes(view));
+    if (views(type).every(view => off.includes(view))) off = off.filter(view => !shown.includes(view));
   }
   return off;
 }
+
+/**
+ * The tabs each panel had when the per-type lists were saved (before ACH-80): an agent's had no Issues,
+ * so an old agent list never hides Issues. Only the SuperAgent's own choice about Issues carries over.
+ */
+const LEGACY_VIEWS: Record<PanelType, readonly PanelView[]> = {
+  agent: ['overview', 'comms', 'changes', 'notes', 'work'],
+  super: PANEL_VIEWS.super,
+};

@@ -179,7 +179,9 @@ function OverviewView({ agent, git }: { agent: Agent | undefined; git: GitStatus
 
 type PanelView = Layout['rightView'] | SuperView;
 
+/** An agent's tabs: the SuperAgent's Issues first, the whole backlog (ACH-D113), then its own. */
 const PANEL_TABS: { view: Layout['rightView']; label: string; icon: IconComponent }[] = [
+  { view: 'issues', label: 'Issues', icon: CircleDot },
   { view: 'overview', label: 'Overview', icon: DashboardSquare },
   { view: 'comms', label: 'Comms', icon: MessageMultiple },
   { view: 'changes', label: 'Changes', icon: FileDiff },
@@ -211,8 +213,9 @@ const COUNT_WORDS: Partial<Record<PanelView, (n: number) => string>> = {
 };
 
 /**
- * The right panel, with MonoCode's icon tabs: Overview, Comms, Changes and Notes for the focused
- * agent; for the SuperAgent, Overview, Decisions, Issues, Routines, Comms and Notes. The tabs follow the ARIA tabs
+ * The right panel, with MonoCode's icon tabs: Issues (the whole backlog, the same view as the
+ * SuperAgent's, ACH-D113), Overview, Comms, Changes, Notes and Work for the focused agent; for the
+ * SuperAgent, Overview, Decisions, Issues, Routines, Comms, Notes and Work. The tabs follow the ARIA tabs
  * pattern: one tab stop, the arrow keys (and Home and End) move between them and open the one reached.
  */
 export function RightPanel() {
@@ -240,7 +243,8 @@ export function RightPanel() {
   const tabs = allTabs.filter(t => visible.includes(t.view));
   const [customAnchor, setCustomAnchor] = useState<MenuAnchor | null>(null);
   const pick = (next: PanelView) => (isSuper ? setSuperView(next as SuperView) : setRightView(next as Layout['rightView']));
-  const superTabs = useSuperTabs(isSuper ? view : '');
+  // Issues is the same tab on every panel (ACH-D113): its count and new-item dot too.
+  const superTabs = useSuperTabs(isSuper || view === 'issues' ? view : '');
   const column = useColumnWidth('panel', 320, 260, 0.4);
   const list = useRef<HTMLDivElement>(null);
   // How tabs fit (panelTabsFit.ts): other names fold first, then other tabs go into "…",
@@ -253,12 +257,12 @@ export function RightPanel() {
   const [moreAnchor, setMoreAnchor] = useState<MenuAnchor | null>(null);
   const count = (tab: PanelView): number | undefined => {
     if (tab === 'comms') return inFlight || undefined;
-    if (isSuper && (tab === 'decisions' || tab === 'issues' || tab === 'routines')) return superTabs.counts[tab] || undefined;
+    if (tab === 'issues' || (isSuper && (tab === 'decisions' || tab === 'routines'))) return superTabs.counts[tab] || undefined;
     return undefined;
   };
   const dot = (tab: PanelView): boolean => {
     if (tab === 'changes') return view !== 'changes' && Boolean(git?.files.length);
-    return isSuper && (tab === 'decisions' || tab === 'issues' || tab === 'routines') && superTabs.dots[tab];
+    return (tab === 'issues' || (isSuper && (tab === 'decisions' || tab === 'routines'))) && superTabs.dots[tab];
   };
   // Before the first measure, icons only: no names that open and then fold away.
   const fit = stripWidth === null
