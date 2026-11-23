@@ -25,16 +25,24 @@ export class Hub implements Broadcaster {
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(event));
   }
 
-  broadcast(event: ServerEvent): void {
+  /** `forLocal`: what this Mac's own windows get instead (the terminals with the machines', ACH-88). */
+  broadcast(event: ServerEvent, forLocal?: ServerEvent): void {
     const payload = JSON.stringify(event);
+    const localPayload = forLocal ? JSON.stringify(forLocal) : payload;
     for (const [ws, view] of this.clients) {
       if (ws.readyState !== ws.OPEN) continue;
       if (!view) {
-        ws.send(payload);
+        ws.send(localPayload);
         continue;
       }
       const seen = view(event);
       if (seen) ws.send(seen === event ? payload : JSON.stringify(seen));
     }
+  }
+
+  /** To this Mac's own windows only, never to a paired device: what a paired machine sent (ACH-88). */
+  broadcastLocal(event: ServerEvent): void {
+    const payload = JSON.stringify(event);
+    for (const [ws, view] of this.clients) if (!view && ws.readyState === ws.OPEN) ws.send(payload);
   }
 }

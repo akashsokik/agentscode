@@ -7,6 +7,9 @@ import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
 import { Hub } from './hub.ts';
 import { RemoteAccess } from './remoteAccess.ts';
+import { MachineStore, plainSealer } from './machineStore.ts';
+import { parentPortSealer } from './machineSecrets.ts';
+import { Machines } from './machines.ts';
 import { RemoteControl } from './remoteControl.ts';
 import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
@@ -44,7 +47,17 @@ const terminals = new Terminals(id => manager.project(id));
 const remoteAccess = new RemoteAccess(store.dataDir);
 remoteAccess.load();
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR }, binding));
-const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey, remote });
+// Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
+// desktop app's safeStorage when the app started this server, else kept in a 0600 file.
+const machineStore = new MachineStore(store.dataDir, parentPort ? parentPortSealer(parentPort) : plainSealer);
+machineStore.load();
+const machines = new Machines({
+  store: machineStore,
+  hub,
+  local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
+  localNetwork: async () => (await remote.localNetwork.check()).state,
+});
+const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey, remote, machines });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {
@@ -62,6 +75,7 @@ server.listen(PORT, HOST, () => {
   ].join(', ');
   console.log(`PodCode is open at http://localhost:${PORT}  (${engines})`);
   void remote.start();
+  machines.start();
   if (!parentPort) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next, for another browser. The cookie is sent to every 127.0.0.1
@@ -75,6 +89,7 @@ server.listen(PORT, HOST, () => {
 });
 
 async function shutdown(): Promise<void> {
+  machines.close();
   await remote.stop();
   remoteAccess.flush();
   terminals.closeAll();

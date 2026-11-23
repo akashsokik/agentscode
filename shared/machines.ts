@@ -80,6 +80,13 @@ export type AddMachineError =
 /** A route refused because its target is on another Mac and the route is not remote (403 `{ error, code }`). */
 export const REMOTE_NOT_ALLOWED = 'remote-not-allowed';
 
+/**
+ * Why a request for a machine's object could not be passed on: 502 `{ error, code }` (404 for
+ * `machine-gone`, 403 for `remote-not-allowed`). The other Mac's own 401 is never passed to the
+ * page, which would read it as its own key failing: it becomes `machine-revoked`.
+ */
+export type MachineRequestError = 'machine-unreachable' | 'local-network-blocked' | 'machine-revoked' | 'update-needed' | 'machine-gone' | typeof REMOTE_NOT_ALLOWED;
+
 export const MACHINE_ID = /^mach_[0-9a-f]{8}$/;
 const NAMESPACED = /^(mach_[0-9a-f]{8})--(.+)$/s;
 

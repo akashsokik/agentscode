@@ -1,0 +1,838 @@
+import express, { type Express, type NextFunction, type Request, type Response, type Router } from 'express';
+import http from 'node:http';
+import os from 'node:os';
+import WebSocket from 'ws';
+import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
+import { parsePairingLink, REMOTE_API_VERSION, REMOTE_PROTOCOL, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
+import type { Agent, Approval, Conversation, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import type { Hub } from './hub.ts';
+import { cleanMachineName, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
+import { namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
+import { checkBindAddress, hostFor } from './remoteAddress.ts';
+import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
+import { HELLO_PATH, PAIR_PATH } from './remoteServer.ts';
+
+/**
+ * The laptop side of remote access (ACH-88, docs/ACH-88-client-api.md): the machines this PodCode
+ * is paired with, one connection to each, their agents merged into this Mac's state, and every
+ * request for one of their objects passed on to the right machine.
+ *
+ * Only this server talks to another Mac, never the page (ACH-85's Origin rule). Each machine gets
+ * fresh headers: its Host, the device token as a Bearer, and the body's type; never the page's
+ * own headers, which carry this Mac's user key. A machine's events go to this Mac's own windows
+ * only (Hub.broadcastLocal), never on to devices paired with this Mac.
+ */
+
+export interface MachineTimings {
+  /** Hello, pairing and opening sockets. */
+  connectTimeoutMs: number;
+  /** A request passed on for the page. */
+  requestTimeoutMs: number;
+  /** No ping or event for this long and the feed counts as dropped (the other Mac pings every 30 s). */
+  feedSilenceMs: number;
+  /** Delay before retry number `attempt` (1, 2, ...). */
+  backoff(attempt: number): number;
+}
+
+export const DEFAULT_TIMINGS: MachineTimings = {
+  connectTimeoutMs: 5000,
+  requestTimeoutMs: 20_000,
+  feedSilenceMs: 90_000,
+  backoff: attempt => Math.min(60_000, 2000 * 2 ** Math.max(0, attempt - 1)),
+};
+
+/** Where to open a connection for a machine's address (tests send it to 127.0.0.1). */
+export type Dial = (host: string, port: number) => { host: string; port: number };
+
+/** This Mac's own snapshot and terminals, without any machine. */
+export interface LocalView {
+  snapshot(): Snapshot;
+  terminals(): TerminalInfo[];
+}
+
+export interface MachinesDeps {
+  store: MachineStore;
+  hub: Pick<Hub, 'broadcastLocal'>;
+  local: LocalView & { busy(ids: string[]): Record<string, string> };
+  /** The Local Network check (server/localNetwork.ts), to tell a blocked LAN from a dead host. */
+  localNetwork?: () => Promise<'granted' | 'blocked' | 'unknown'>;
+  dial?: Dial;
+  timings?: Partial<MachineTimings>;
+  /** How this Mac is listed on the other one. */
+  deviceName?: () => string;
+  now?: () => number;
+}
+
+export class MachineError extends Error {
+  readonly status: number;
+  readonly code: AddMachineError | MachineRequestError;
+
+  constructor(status: number, code: AddMachineError | MachineRequestError, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+interface CallResult {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+
+interface CallOptions {
+  method: string;
+  path: string;
+  token?: string;
+  body?: Buffer;
+  contentType?: string;
+  fileName?: string;
+  timeoutMs: number;
+  agent?: http.Agent;
+}
+
+const MAX_RESPONSE = 32 * 1024 * 1024;
+const MESSAGES_KEPT = 300;
+/** A feed that drops sooner than this after opening is retried with backoff, not at once. */
+const STABLE_MS = 10_000;
+const RAW_UPLOADS = new Set(['POST /api/agents/:id/attachments', 'POST /api/channels/:id/attachments']);
+
+function parseJson(body: Buffer): unknown {
+  try {
+    return JSON.parse(body.toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function wsHost(host: string): string {
+  return host.includes(':') ? `[${host}]` : host;
+}
+
+function defaultDeviceName(): string {
+  return cleanMachineName(os.hostname().replace(/\.local$/i, '')) || 'PodCode';
+}
+
+class Connection {
+  readonly id: string;
+  name: string;
+  readonly host: string;
+  readonly port: number;
+  readonly deviceId: string;
+  readonly addedAt: number;
+  state: MachineState = 'connecting';
+  message: string | null = null;
+  hostName: string | null = null;
+  apiVersion: number | null = null;
+  server: RemoteServerBuild | null = null;
+  connectedAt: number | null = null;
+  lastSeenAt: number | null = null;
+  retryAt: number | null = null;
+  models: Record<EngineKind, EngineModels> | null = null;
+  agents = new Map<string, Agent>();
+  projects = new Map<string, Project>();
+  approvals = new Map<string, Approval>();
+  conversations = new Map<string, Conversation>();
+  messages: PeerMessage[] = [];
+  terminals: TerminalInfo[] = [];
+  readonly relays = new Set<WebSocket>();
+  readonly agent = new http.Agent({ keepAlive: true, maxSockets: 8 });
+  private ws: WebSocket | null = null;
+  private retry: NodeJS.Timeout | null = null;
+  private silence: NodeJS.Timeout | null = null;
+  private attempt = 0;
+  private closed = false;
+  private readonly owner: Machines;
+
+  constructor(owner: Machines, record: MachineRecord) {
+    this.owner = owner;
+    this.id = record.id;
+    this.name = record.name;
+    this.host = record.host;
+    this.port = record.port;
+    this.deviceId = record.deviceId;
+    this.addedAt = record.addedAt;
+  }
+
+  ref(): MachineRef {
+    return { id: this.id, name: this.name };
+  }
+
+  view(): MachineView {
+    return {
+      id: this.id,
+      name: this.name,
+      host: this.host,
+      port: this.port,
+      state: this.state,
+      message: this.message,
+      machine: this.hostName,
+      deviceId: this.deviceId,
+      apiVersion: this.apiVersion,
+      server: this.server,
+      addedAt: this.addedAt,
+      connectedAt: this.state === 'connected' ? this.connectedAt : null,
+      lastSeenAt: this.lastSeenAt,
+      retryAt: this.retryAt,
+      agents: this.agents.size,
+      models: this.models,
+    };
+  }
+
+  private clearTimers(): void {
+    if (this.retry) clearTimeout(this.retry);
+    if (this.silence) clearTimeout(this.silence);
+    this.retry = null;
+    this.silence = null;
+    this.retryAt = null;
+  }
+
+  private setState(state: MachineState, message: string | null): void {
+    this.state = state;
+    this.message = message;
+    this.owner.changed();
+  }
+
+  /** Say hello, then open the event feed. */
+  async connect(): Promise<void> {
+    if (this.closed) return;
+    this.clearTimers();
+    this.closeFeed();
+    this.setState('connecting', null);
+    const token = await this.owner.store.token(this.id);
+    if (this.closed) return;
+    if (!token) {
+      this.setState('unreachable', 'Its key is sealed by the PodCode desktop app. Open PodCode from the app to use this machine.');
+      return;
+    }
+    let hello: CallResult;
+    try {
+      hello = await this.owner.call(this, { method: 'GET', path: HELLO_PATH, token, timeoutMs: this.owner.timings.connectTimeoutMs, agent: this.agent });
+    } catch (err) {
+      if (!this.closed) await this.fail(err as NodeJS.ErrnoException);
+      return;
+    }
+    if (this.closed) return;
+    if (hello.status === 401) return this.revoked();
+    const body = parseJson(hello.body) as Partial<RemoteHello> | null;
+    if (hello.status !== 200 || !body || typeof body.apiVersion !== 'number') {
+      await this.fail(Object.assign(new Error(`It answered ${hello.status}.`), { code: 'EBADANSWER' }));
+      return;
+    }
+    this.lastSeenAt = this.owner.now();
+    this.hostName = typeof body.machine === 'string' ? body.machine : this.hostName;
+    this.apiVersion = body.apiVersion;
+    this.server = body.server ?? null;
+    if (body.apiVersion !== REMOTE_API_VERSION) {
+      this.dropLive();
+      this.setState('update-needed', `${this.name} runs a PodCode with remote API ${body.apiVersion}; this one has ${REMOTE_API_VERSION}. Update the older one, then reconnect.`);
+      return;
+    }
+    this.openFeed(token);
+  }
+
+  private openFeed(token: string): void {
+    const target = this.owner.dial(this.host, this.port);
+    const ws = new WebSocket(`ws://${wsHost(target.host)}:${target.port}/ws`, [REMOTE_PROTOCOL], {
+      headers: { Host: hostFor(this.host, this.port), Authorization: `Bearer ${token}` },
+      handshakeTimeout: this.owner.timings.connectTimeoutMs,
+      maxPayload: 64 * 1024 * 1024,
+    });
+    this.ws = ws;
+    let lost = false;
+    const lose = (err: NodeJS.ErrnoException | null) => {
+      if (lost || ws !== this.ws) return;
+      lost = true;
+      void this.feedLost(err);
+    };
+    ws.on('unexpected-response', (req, res) => {
+      const status = res.statusCode ?? 0;
+      res.resume();
+      req.destroy();
+      if (ws !== this.ws) return;
+      lost = true;
+      this.ws = null;
+      if (status === 401) this.revoked();
+      else void this.fail(Object.assign(new Error(`It answered ${status}.`), { code: 'EBADANSWER' }));
+    });
+    ws.on('open', () => this.heard());
+    ws.on('ping', () => this.heard());
+    ws.on('message', data => {
+      this.heard();
+      const event = parseJson(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer)) as ServerEvent | null;
+      if (event && typeof event === 'object') this.onEvent(event);
+    });
+    ws.on('error', err => lose(err as NodeJS.ErrnoException));
+    ws.on('close', () => lose(null));
+  }
+
+  private heard(): void {
+    this.lastSeenAt = this.owner.now();
+    if (this.silence) clearTimeout(this.silence);
+    this.silence = setTimeout(() => this.ws?.terminate(), this.owner.timings.feedSilenceMs);
+    this.silence.unref();
+  }
+
+  private closeFeed(): void {
+    const ws = this.ws;
+    this.ws = null;
+    if (ws) {
+      ws.removeAllListeners('close');
+      ws.on('error', () => undefined);
+      ws.terminate();
+    }
+  }
+
+  /** Approvals and terminals only make sense while connected. */
+  private dropLive(): void {
+    const approvals = [...this.approvals.values()];
+    this.approvals.clear();
+    for (const a of approvals) this.owner.broadcast({ type: 'approvalResolved', id: `${this.id}--${a.id}`, agentId: `${this.id}--${a.agentId}` });
+    const hadTerminals = this.terminals.length > 0;
+    this.terminals = [];
+    if (hadTerminals) this.owner.broadcastTerminals();
+    for (const relay of this.relays) relay.close(4404, 'The machine went away.');
+  }
+
+  private async feedLost(err: NodeJS.ErrnoException | null): Promise<void> {
+    if (this.closed) return;
+    const wasConnected = this.state === 'connected';
+    const lasted = this.connectedAt ? this.owner.now() - this.connectedAt : 0;
+    this.ws = null;
+    if (this.silence) clearTimeout(this.silence);
+    this.dropLive();
+    // A feed that was up a while is retried at once: one hello tells a revoke (401) from a blip.
+    if (wasConnected && lasted >= STABLE_MS) {
+      this.attempt = 0;
+      await this.connect();
+      return;
+    }
+    await this.fail(err ?? Object.assign(new Error('The connection closed.'), { code: 'ECONNRESET' }));
+  }
+
+  private async fail(err: NodeJS.ErrnoException): Promise<void> {
+    const { state, message } = await this.owner.classify(err, this);
+    if (this.closed) return;
+    this.closeFeed();
+    this.dropLive();
+    this.attempt += 1;
+    const delay = this.owner.timings.backoff(this.attempt);
+    this.retryAt = this.owner.now() + delay;
+    this.retry = setTimeout(() => { void this.connect(); }, delay);
+    this.retry.unref();
+    this.setState(state, message);
+  }
+
+  revoked(): void {
+    this.clearTimers();
+    this.closeFeed();
+    this.dropLive();
+    this.setState('revoked', `${this.name} no longer accepts this Mac (it was removed there). Pair again with a new link.`);
+  }
+
+  private onEvent(event: ServerEvent): void {
+    const m = this.id;
+    const ns = (id: string) => `${m}--${id}`;
+    switch (event.type) {
+      case 'snapshot': return this.applySnapshot(event.data as unknown as RemoteSnapshot);
+      case 'agent':
+        this.agents.set(event.agent.id, event.agent);
+        return this.owner.broadcast({ type: 'agent', agent: remoteAgent(event.agent, this.ref()) });
+      case 'agentRemoved':
+        this.agents.delete(event.id);
+        return this.owner.broadcast({ type: 'agentRemoved', id: ns(event.id) });
+      case 'project':
+        this.projects.set(event.project.id, event.project);
+        return this.owner.broadcast({ type: 'project', project: remoteProject(event.project, this.ref()) });
+      case 'projectRemoved':
+        this.projects.delete(event.id);
+        return this.owner.broadcast({ type: 'projectRemoved', id: ns(event.id) });
+      case 'entry':
+        return this.owner.broadcast({ type: 'entry', entry: remoteEntry(event.entry, m) });
+      case 'message':
+        this.messages = [...this.messages.filter(x => x.id !== event.message.id), event.message].slice(-MESSAGES_KEPT);
+        return this.owner.broadcast({ type: 'message', message: remoteMessage(event.message, m) });
+      case 'conversation':
+        this.conversations.set(event.conversation.id, event.conversation);
+        return this.owner.broadcast({ type: 'conversation', conversation: remoteConversation(event.conversation, m) });
+      case 'approval':
+        this.approvals.set(event.approval.id, event.approval);
+        return this.owner.broadcast({ type: 'approval', approval: remoteApproval(event.approval, m) });
+      case 'approvalResolved':
+        this.approvals.delete(event.id);
+        return this.owner.broadcast({ type: 'approvalResolved', id: ns(event.id), agentId: ns(event.agentId) });
+      case 'terminals':
+        this.terminals = event.terminals;
+        return this.owner.broadcastTerminals();
+      case 'models':
+        this.models = event.models;
+        return this.owner.changed();
+      default:
+        return undefined; // channels, notes: not merged (docs/ACH-88-client-api.md)
+    }
+  }
+
+  private applySnapshot(data: RemoteSnapshot): void {
+    this.agents = new Map((data.agents ?? []).map(a => [a.id, a]));
+    this.projects = new Map((data.projects ?? []).map(p => [p.id, p]));
+    this.approvals = new Map((data.approvals ?? []).map(a => [a.id, a]));
+    this.conversations = new Map((data.conversations ?? []).map(c => [c.id, c]));
+    this.messages = (data.messages ?? []).slice(-MESSAGES_KEPT);
+    this.models = data.models ?? this.models;
+    this.attempt = 0;
+    this.connectedAt = this.owner.now();
+    this.retryAt = null;
+    this.state = 'connected';
+    this.message = null;
+    // One merged snapshot to this Mac's windows: it adds, updates and drops this machine's objects at once.
+    this.owner.broadcastSnapshot();
+    this.owner.changed();
+  }
+
+  /** Remove for good: close everything; the store is the caller's. */
+  stop(): void {
+    this.closed = true;
+    this.clearTimers();
+    this.closeFeed();
+    for (const relay of this.relays) relay.close(4404, 'The machine was removed.');
+    this.relays.clear();
+    this.agent.destroy();
+  }
+
+  /** Try now, from the start (reconnect, or after pairing again). */
+  restart(): Promise<void> {
+    this.attempt = 0;
+    return this.connect();
+  }
+}
+
+export class Machines {
+  readonly store: MachineStore;
+  readonly timings: MachineTimings;
+  readonly dial: Dial;
+  readonly now: () => number;
+  private readonly deps: MachinesDeps;
+  private readonly conns = new Map<string, Connection>();
+
+  constructor(deps: MachinesDeps) {
+    this.deps = deps;
+    this.store = deps.store;
+    this.timings = { ...DEFAULT_TIMINGS, ...deps.timings };
+    this.dial = deps.dial ?? ((host, port) => ({ host, port }));
+    this.now = deps.now ?? Date.now;
+    for (const record of this.store.list()) this.conns.set(record.id, new Connection(this, record));
+  }
+
+  /** Connect to every paired machine (at start). */
+  start(): void {
+    for (const conn of this.conns.values()) void conn.connect();
+  }
+
+  close(): void {
+    for (const conn of this.conns.values()) conn.stop();
+  }
+
+  list(): MachineView[] {
+    return [...this.conns.values()].map(c => c.view()).sort((a, b) => a.addedAt - b.addedAt);
+  }
+
+  // ---- what this Mac's windows see ------------------------------------------
+
+  changed(): void {
+    this.deps.hub.broadcastLocal({ type: 'machines', machines: this.list() });
+  }
+
+  broadcast(event: ServerEvent): void {
+    this.deps.hub.broadcastLocal(event);
+  }
+
+  broadcastSnapshot(): void {
+    this.deps.hub.broadcastLocal({ type: 'snapshot', data: this.snapshot(this.deps.local.snapshot()) });
+  }
+
+  broadcastTerminals(): void {
+    this.deps.hub.broadcastLocal({ type: 'terminals', terminals: this.terminals(this.deps.local.terminals()) });
+  }
+
+  /** This Mac's snapshot with every machine's agents, projects, messages and (while connected) approvals. */
+  snapshot(local: Snapshot): Snapshot {
+    const conns = [...this.conns.values()];
+    return {
+      ...local,
+      agents: [...local.agents, ...conns.flatMap(c => [...c.agents.values()].map(a => remoteAgent(a, c.ref())))],
+      projects: [...local.projects, ...conns.flatMap(c => [...c.projects.values()].map(p => remoteProject(p, c.ref())))],
+      approvals: [...local.approvals, ...conns.filter(c => c.state === 'connected').flatMap(c => [...c.approvals.values()].map(a => remoteApproval(a, c.id)))],
+      messages: [...local.messages, ...conns.flatMap(c => c.messages.map(m => remoteMessage(m, c.id)))],
+      conversations: [...local.conversations, ...conns.flatMap(c => [...c.conversations.values()].map(x => remoteConversation(x, c.id)))],
+      machines: this.list(),
+    };
+  }
+
+  terminals(local: TerminalInfo[]): TerminalInfo[] {
+    return [...local, ...[...this.conns.values()].filter(c => c.state === 'connected').flatMap(c => c.terminals.map(t => remoteTerminal(t, c.ref())))];
+  }
+
+  /** The view createApp and createServer use for this Mac's own windows. */
+  merged(): LocalView {
+    return { snapshot: () => this.snapshot(this.deps.local.snapshot()), terminals: () => this.terminals(this.deps.local.terminals()) };
+  }
+
+  // ---- talking to a machine --------------------------------------------------
+
+  call(machine: { host: string; port: number }, options: CallOptions): Promise<CallResult> {
+    const target = this.dial(machine.host, machine.port);
+    return new Promise((resolve, reject) => {
+      const headers: Record<string, string | number> = { Host: hostFor(machine.host, machine.port) };
+      if (options.token) headers.Authorization = `Bearer ${options.token}`;
+      if (options.body) {
+        headers['Content-Type'] = options.contentType ?? 'application/octet-stream';
+        headers['Content-Length'] = options.body.length;
+      }
+      if (options.fileName) headers['x-file-name'] = options.fileName;
+      const req = http.request({ host: target.host, port: target.port, method: options.method, path: options.path, headers, agent: options.agent ?? false }, res => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        res.on('data', (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > MAX_RESPONSE) req.destroy(Object.assign(new Error('The answer was too large.'), { code: 'ETOOBIG' }));
+          else chunks.push(chunk);
+        });
+        res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }); });
+        res.on('error', err => { clearTimeout(timer); reject(err); });
+      });
+      const timer = setTimeout(() => req.destroy(Object.assign(new Error('No answer in time.'), { code: 'ETIMEDOUT' })), options.timeoutMs);
+      timer.unref();
+      req.on('error', err => { clearTimeout(timer); reject(err); });
+      req.end(options.body);
+    });
+  }
+
+  /** A failed connection as a state: a blocked LAN only when the host is on the LAN and the check does not say granted. */
+  async classify(err: NodeJS.ErrnoException, machine: { host: string; port: number; name?: string }): Promise<{ state: 'unreachable' | 'local-network-blocked'; message: string }> {
+    const who = machine.name ?? hostFor(machine.host, machine.port);
+    const code = err?.code ?? '';
+    if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
+      const check = checkBindAddress(machine.host);
+      const lan = check.ok && check.kind === 'lan';
+      const probe = lan ? await this.deps.localNetwork?.().catch(() => 'unknown' as const) ?? 'unknown' : 'granted';
+      if (lan && probe !== 'granted') {
+        return { state: 'local-network-blocked', message: `macOS is blocking PodCode from the local network, so ${who} cannot be reached. Allow PodCode in System Settings > Privacy & Security > Local Network (or check for a VPN that blocks LAN traffic).` };
+      }
+      return { state: 'unreachable', message: `${who} cannot be reached (no route to it). Is it awake and on the same network or tailnet?` };
+    }
+    if (code === 'ECONNREFUSED') return { state: 'unreachable', message: `Nothing answers at ${hostFor(machine.host, machine.port)}. Is PodCode running there with remote access on?` };
+    if (code === 'ETIMEDOUT') return { state: 'unreachable', message: `${who} did not answer in time. It may be asleep or off.` };
+    if (code === 'EBADANSWER') return { state: 'unreachable', message: `${who} gave an answer PodCode does not understand. ${err.message}` };
+    return { state: 'unreachable', message: `${who} cannot be reached right now.` };
+  }
+
+  // ---- the machine routes (local only) ----------------------------------------
+
+  private conn(id: string): Connection {
+    const conn = this.conns.get(id);
+    if (!conn) throw new MachineError(404, 'machine-gone', 'No paired machine with that id.');
+    return conn;
+  }
+
+  /** Pair with the machine a pairing link names, and connect. */
+  async add(body: unknown): Promise<MachineView> {
+    const input = (body && typeof body === 'object' ? body : {}) as { link?: unknown; name?: unknown };
+    const link = typeof input.link === 'string' ? parsePairingLink(input.link) : null;
+    if (!link) throw new MachineError(400, 'bad-link', 'That is not a PodCode pairing link. Copy it again from the other Mac\'s Settings > Remote access.');
+    const check = checkBindAddress(link.host);
+    if (!check.ok) throw new MachineError(400, 'bad-link', 'That link points at an address PodCode does not pair with: only Tailscale and private LAN addresses.');
+    const machine = { host: check.address, port: link.port };
+    let res: CallResult;
+    try {
+      res = await this.call(machine, {
+        method: 'POST',
+        path: PAIR_PATH,
+        body: Buffer.from(JSON.stringify({ code: link.code, name: (this.deps.deviceName ?? defaultDeviceName)() })),
+        contentType: 'application/json',
+        timeoutMs: this.timings.requestTimeoutMs,
+      });
+    } catch (err) {
+      const { state, message } = await this.classify(err as NodeJS.ErrnoException, machine);
+      throw new MachineError(502, state === 'local-network-blocked' ? 'local-network-blocked' : 'unreachable', message);
+    }
+    const answer = parseJson(res.body) as Partial<RemotePairResponse> & { error?: unknown } | null;
+    if (res.status === 403) throw new MachineError(403, 'pairing-refused', 'That pairing link was used, expired or replaced. Make a new one on the other Mac.');
+    if (res.status === 429) throw new MachineError(429, 'rate-limited', typeof answer?.error === 'string' ? answer.error.slice(0, 200) : 'Too many pairing attempts. Try again in a minute.');
+    if (res.status === 409) throw new MachineError(409, 'machine-full', 'The other Mac has too many paired devices. Remove one there first.');
+    if (res.status !== 201 || !answer || !validToken(answer.token) || typeof answer.device?.id !== 'string') {
+      throw new MachineError(502, 'pairing-failed', `The other Mac answered ${res.status}. Is it running PodCode with remote access on?`);
+    }
+    const existing = this.store.findByAddress(machine.host, machine.port);
+    const record: MachineRecord = {
+      id: existing?.id ?? newMachineId(),
+      name: cleanMachineName(input.name) || existing?.name || cleanMachineName(answer.machine) || machine.host,
+      host: machine.host,
+      port: machine.port,
+      deviceId: answer.device.id,
+      addedAt: existing?.addedAt ?? this.now(),
+    };
+    await this.store.put(record, answer.token);
+    this.conns.get(record.id)?.stop();
+    const conn = new Connection(this, record);
+    conn.hostName = typeof answer.machine === 'string' ? answer.machine : null;
+    conn.apiVersion = typeof answer.apiVersion === 'number' ? answer.apiVersion : null;
+    conn.server = answer.server ?? null;
+    this.conns.set(record.id, conn);
+    this.changed();
+    void conn.connect();
+    return conn.view();
+  }
+
+  rename(id: string, name: unknown): MachineView {
+    const conn = this.conn(id);
+    const clean = cleanMachineName(name);
+    if (!clean) throw new MachineError(400, 'bad-link', 'Give the machine a name.');
+    conn.name = clean;
+    this.store.rename(id, clean);
+    this.broadcastSnapshot();
+    this.broadcastTerminals();
+    this.changed();
+    return conn.view();
+  }
+
+  /** Forget a machine here: its connection, its objects and its token. It stays paired on the other Mac until revoked there. */
+  remove(id: string): void {
+    const conn = this.conn(id);
+    conn.stop();
+    this.conns.delete(id);
+    this.store.remove(id);
+    this.broadcastSnapshot();
+    this.broadcastTerminals();
+    this.changed();
+  }
+
+  async reconnect(id: string): Promise<MachineView> {
+    const conn = this.conn(id);
+    await conn.restart();
+    return conn.view();
+  }
+
+  registerRoutes(app: Express): void {
+    const answer = (res: Response, err: unknown) => {
+      if (!(err instanceof MachineError)) throw err;
+      res.status(err.status).json({ error: err.message, code: err.code });
+    };
+    app.get('/api/machines', (_req, res) => { res.json(this.list()); });
+    app.post('/api/machines', async (req, res) => {
+      try { res.status(201).json(await this.add(req.body)); } catch (err) { answer(res, err); }
+    });
+    app.patch('/api/machines/:id', (req, res) => {
+      try { res.json(this.rename(String(req.params.id), req.body?.name)); } catch (err) { answer(res, err); }
+    });
+    app.delete('/api/machines/:id', (req, res) => {
+      try { this.remove(String(req.params.id)); res.status(204).end(); } catch (err) { answer(res, err); }
+    });
+    app.post('/api/machines/:id/reconnect', async (req, res) => {
+      try { res.json(await this.reconnect(String(req.params.id))); } catch (err) { answer(res, err); }
+    });
+  }
+
+  // ---- passing the page's requests on -----------------------------------------
+
+  /**
+   * Sits in front of the API's routes (createApp). For a request whose target (a route parameter,
+   * `agent`, `project` or `ids` in the query, `projectId` in the body) is a machine's object: a
+   * remote route (REMOTE_ROUTES) is passed on; any other is refused here. Everything else goes on
+   * to this Mac's own routes.
+   */
+  router(): Router {
+    const router = express.Router({ caseSensitive: true });
+    const routes: [string, boolean][] = [...REMOTE_ROUTES.map(key => [key, true] as [string, boolean]), ...Object.keys(LOCAL_ONLY_ROUTES).map(key => [key, false] as [string, boolean])];
+    for (const [key, remote] of routes) {
+      const [method, route] = key.split(' ');
+      if (!route.startsWith('/api/') || route.startsWith('/api/machines') || route.startsWith('/api/remote')) continue;
+      const handler = (req: Request, res: Response, next: NextFunction) => { this.handle(req, res, next, key, remote).catch(next); };
+      if (method === 'GET') router.get(route, handler);
+      else if (method === 'POST') router.post(route, handler);
+      else if (method === 'PATCH') router.patch(route, handler);
+      else if (method === 'DELETE') router.delete(route, handler);
+    }
+    return router;
+  }
+
+  private targets(req: Request): string[] {
+    const ids = Object.values(req.params ?? {}).map(String);
+    const url = new URL(req.originalUrl, 'http://local.invalid');
+    for (const [key, value] of url.searchParams) {
+      if (key === 'ids') ids.push(...value.split(','));
+      else if (key === 'agent' || key === 'project') ids.push(value);
+    }
+    const body = req.body as { projectId?: unknown } | undefined;
+    if (body && typeof body === 'object' && !Buffer.isBuffer(body) && typeof body.projectId === 'string') ids.push(body.projectId);
+    return ids;
+  }
+
+  private refuse(res: Response, error: MachineError): void {
+    res.status(error.status).json({ error: error.message, code: error.code });
+  }
+
+  private async handle(req: Request, res: Response, next: NextFunction, key: string, remote: boolean): Promise<void> {
+    if (key === 'GET /api/terminals/busy') return this.busy(req, res, next);
+    const machineIds = new Set(this.targets(req).map(id => splitRemoteId(id)?.machineId).filter((id): id is string => Boolean(id)));
+    if (!machineIds.size) return next();
+    if (machineIds.size > 1) return this.refuse(res, new MachineError(400, REMOTE_NOT_ALLOWED, 'Those ids belong to different machines.'));
+    const machineId = [...machineIds][0];
+    const conn = this.conns.get(machineId);
+    if (!conn) return this.refuse(res, new MachineError(404, 'machine-gone', 'That machine is no longer paired here.'));
+    if (!remote) return this.refuse(res, new MachineError(403, REMOTE_NOT_ALLOWED, `That can't be done from here on ${conn.name}'s agents and projects. Use PodCode on ${conn.name}.`));
+    const blocked = this.unavailable(conn);
+    if (blocked) return this.refuse(res, blocked);
+    await this.forward(conn, req, res, key);
+  }
+
+  private unavailable(conn: Connection): MachineError | null {
+    if (conn.state === 'revoked') return new MachineError(502, 'machine-revoked', conn.message ?? `${conn.name} no longer accepts this Mac.`);
+    if (conn.state === 'update-needed') return new MachineError(502, 'update-needed', conn.message ?? `${conn.name} needs an update.`);
+    if (conn.state === 'local-network-blocked') return new MachineError(502, 'local-network-blocked', conn.message ?? 'macOS is blocking the local network.');
+    if (conn.state === 'unreachable') return new MachineError(502, 'machine-unreachable', conn.message ?? `${conn.name} cannot be reached.`);
+    return null;
+  }
+
+  private async forward(conn: Connection, req: Request, res: Response, key: string): Promise<void> {
+    const token = await this.store.token(conn.id);
+    if (!token) return this.refuse(res, new MachineError(502, 'machine-unreachable', 'This machine\'s key cannot be opened here.'));
+    const prefix = `${conn.id}--`;
+    const strip = (s: string) => (s.startsWith(prefix) ? s.slice(prefix.length) : s);
+    const url = new URL(req.originalUrl, 'http://local.invalid');
+    const pathname = url.pathname.split('/').map(segment => encodeURIComponent(strip(decodeURIComponent(segment)))).join('/');
+    const query = new URLSearchParams();
+    for (const [k, v] of url.searchParams) query.append(k, k === 'ids' ? v.split(',').map(strip).join(',') : strip(v));
+    const path = query.size ? `${pathname}?${query}` : pathname;
+
+    let body: Buffer | undefined;
+    let contentType: string | undefined;
+    let fileName: string | undefined;
+    if (RAW_UPLOADS.has(key)) {
+      await new Promise<void>((resolve, reject) => express.raw({ type: () => true, limit: '4mb' })(req, res, err => (err ? reject(err) : resolve())));
+      body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      contentType = typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : 'application/octet-stream';
+      fileName = typeof req.headers['x-file-name'] === 'string' ? req.headers['x-file-name'].slice(0, 200) : undefined;
+    } else if (req.method !== 'GET' && req.method !== 'HEAD' && req.body !== undefined) {
+      body = Buffer.from(JSON.stringify(stripPrefix(req.body, conn.id)));
+      contentType = 'application/json';
+    }
+
+    let answer: CallResult;
+    try {
+      answer = await this.call(conn, { method: req.method, path, token, body, contentType, fileName, timeoutMs: this.timings.requestTimeoutMs, agent: conn.agent });
+    } catch (err) {
+      const { state, message } = await this.classify(err as NodeJS.ErrnoException, conn);
+      return this.refuse(res, new MachineError(502, state === 'local-network-blocked' ? 'local-network-blocked' : 'machine-unreachable', message));
+    }
+    if (answer.status === 401) {
+      conn.revoked();
+      return this.refuse(res, new MachineError(502, 'machine-revoked', conn.message ?? 'The other Mac refused this device.'));
+    }
+    const type = String(answer.headers['content-type'] ?? '');
+    if (type.includes('application/json')) {
+      const data = parseJson(answer.body);
+      res.status(answer.status).json(this.translate(key, data, conn));
+      return;
+    }
+    res.status(answer.status);
+    if (type) res.setHeader('Content-Type', type);
+    for (const name of ['cache-control', 'x-content-type-options'] as const) {
+      const value = answer.headers[name];
+      if (typeof value === 'string') res.setHeader(name, value);
+    }
+    res.end(answer.body);
+  }
+
+  /** A machine's answer with its ids namespaced as the page knows them. */
+  private translate(key: string, data: unknown, conn: Connection): unknown {
+    if (!data || typeof data !== 'object') return data;
+    const withId = (data as { id?: unknown }).id;
+    if (typeof withId === 'string') {
+      if (key === 'PATCH /api/agents/:id') return remoteAgent(data as Agent, conn.ref());
+      if (key === 'POST /api/terminals') return remoteTerminal(data as TerminalInfo, conn.ref());
+      if (key === 'POST /api/conversations/:id/stop') return remoteConversation(data as Conversation, conn.id);
+    }
+    return namespaceIds(data, conn.id);
+  }
+
+  /** GET /api/terminals/busy with ids of this Mac and of machines: each asked, the answers merged. */
+  private async busy(req: Request, res: Response, next: NextFunction): Promise<void> {
+    const ids = (new URL(req.originalUrl, 'http://local.invalid').searchParams.get('ids') ?? '').split(',').filter(Boolean).slice(0, 64);
+    const groups = new Map<string, string[]>();
+    const local: string[] = [];
+    for (const id of ids) {
+      const split = splitRemoteId(id);
+      if (!split) local.push(id);
+      else groups.set(split.machineId, [...(groups.get(split.machineId) ?? []), split.id]);
+    }
+    if (!groups.size) return next();
+    const result: Record<string, string> = { ...this.deps.local.busy(local) };
+    for (const [machineId, list] of groups) {
+      const conn = this.conns.get(machineId);
+      if (!conn || conn.state !== 'connected') continue;
+      const token = await this.store.token(conn.id);
+      if (!token) continue;
+      try {
+        const answer = await this.call(conn, { method: 'GET', path: `/api/terminals/busy?ids=${encodeURIComponent(list.join(','))}`, token, timeoutMs: this.timings.requestTimeoutMs, agent: conn.agent });
+        const data = answer.status === 200 ? parseJson(answer.body) : null;
+        if (data && typeof data === 'object') for (const [id, program] of Object.entries(data as Record<string, unknown>)) if (typeof program === 'string') result[`${machineId}--${id}`] = program;
+      } catch { /* unknown: not listed as busy */ }
+    }
+    res.json(result);
+  }
+
+  // ---- terminals ----------------------------------------------------------------
+
+  /** Relay a page's terminal socket to the machine's terminal, byte for byte. */
+  async attachTerminal(id: string, client: WebSocket): Promise<void> {
+    const split = splitRemoteId(id);
+    const conn = split && this.conns.get(split.machineId);
+    if (!split || !conn || conn.state !== 'connected') {
+      client.close(4404, 'That terminal is not reachable.');
+      return;
+    }
+    const token = await this.store.token(conn.id);
+    if (!token) {
+      client.close(4404, 'That terminal is not reachable.');
+      return;
+    }
+    const target = this.dial(conn.host, conn.port);
+    const upstream = new WebSocket(`ws://${wsHost(target.host)}:${target.port}/ws/terminal/${encodeURIComponent(split.id)}`, [REMOTE_PROTOCOL], {
+      headers: { Host: hostFor(conn.host, conn.port), Authorization: `Bearer ${token}` },
+      handshakeTimeout: this.timings.connectTimeoutMs,
+      maxPayload: 4 * 1024 * 1024,
+    });
+    conn.relays.add(client);
+    const pending: [WebSocket.RawData, boolean][] = [];
+    const closeCode = (code: number) => (code === 1000 || (code >= 3000 && code <= 4999) ? code : 1011);
+    client.on('message', (data, isBinary) => {
+      if (upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary: isBinary });
+      else if (upstream.readyState === WebSocket.CONNECTING) pending.push([data, isBinary]);
+    });
+    upstream.on('open', () => {
+      for (const [data, isBinary] of pending.splice(0)) upstream.send(data, { binary: isBinary });
+    });
+    upstream.on('message', (data, isBinary) => {
+      if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
+    });
+    upstream.on('unexpected-response', (request, response) => {
+      const status = response.statusCode ?? 0;
+      response.resume();
+      request.destroy();
+      if (status === 401) conn.revoked();
+      if (client.readyState === WebSocket.OPEN) client.close(4404, 'That terminal is not reachable.');
+    });
+    upstream.on('close', (code, reason) => {
+      if (client.readyState === WebSocket.OPEN) client.close(closeCode(code), reason.toString('utf8').slice(0, 100));
+    });
+    upstream.on('error', () => {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, 'The machine closed the terminal.');
+    });
+    client.on('close', () => {
+      conn.relays.delete(client);
+      if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
+    });
+    client.on('error', () => client.terminate());
+  }
+}
+

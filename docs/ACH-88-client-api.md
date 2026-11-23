@@ -84,8 +84,9 @@ These routes sit on the local listener, behind the loopback check and the user k
 
 ### Adding a machine
 
-`POST /api/machines` takes the pairing link, parses it with `parsePairingLink`, and trades the code
-for a token. It sends this Mac's host name as the device name. Errors:
+`POST /api/machines` takes the pairing link and parses it with `parsePairingLink`. The link's host
+must pass the same address check the host uses (`checkBindAddress`: Tailscale or private LAN). A
+link pointing at a public or loopback address is `bad-link`. It then trades the code for a token. It sends this Mac's host name as the device name. Errors:
 
 | Status | `code` | Meaning |
 | --- | --- | --- |
@@ -132,6 +133,21 @@ Each route below works with a namespaced id. Its other ids (`projectId` in a bod
 | Terminals | `POST /api/terminals` `{ projectId: <namespaced> }` opens a shell there. `DELETE /api/terminals/:id` and `GET /api/terminals/busy` take mixed ids. The socket `/ws/terminal/<namespaced id>` is relayed byte for byte. |
 | Changes | `GET /api/git/status`, `GET /api/git/diff`, `GET /api/files/tree`, `GET /api/files/read`, `GET /api/files/list`, with `?agent=` or `?project=` namespaced |
 | Work | `GET /api/work?project=<namespaced>`, `GET /api/work/changes`, `GET /api/work/diff`. `GET /api/work` with no project lists this Mac's projects only. |
+
+### When a forwarded request fails
+
+The answer is `{ error, code }` (`MachineRequestError`):
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| 502 | `machine-unreachable` | No answer, or no answer in time. |
+| 502 | `local-network-blocked` | macOS blocked the connection. |
+| 502 | `machine-revoked` | The other Mac refused the token. The machine turns `revoked`. Its 401 is never passed on, because the page would read it as its own key failing. |
+| 502 | `update-needed` | The machine is in `update-needed`. |
+| 404 | `machine-gone` | The id names a machine that is no longer paired here. |
+
+The other Mac's own answers (404 for an unknown agent, 403 for a field it refuses, and so on) are
+passed through as they are.
 
 **Every other route** with a machine's id is refused here, without calling the other Mac, as 403
 `{ error, code: 'remote-not-allowed' }`. The error reads "That can't be done from here on an agent

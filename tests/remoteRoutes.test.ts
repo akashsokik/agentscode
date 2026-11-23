@@ -13,6 +13,8 @@ import { createRemoteServer } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { UserKey } from '../server/userAuth.ts';
+import { MachineStore } from '../server/machineStore.ts';
+import { Machines } from '../server/machines.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-85: the remote listener's route list denies by default, and every route is classified, so a
@@ -29,7 +31,9 @@ function boot() {
   const terminals = new Terminals(id => manager.project(id));
   const access = new RemoteAccess(path.join(dir, 'data'));
   const control = new RemoteControl(access, () => { throw new Error('not started in this test'); }, () => ({}));
-  return { manager, hub, terminals, access, control };
+  // Paired machines (ACH-88): their routes are part of the local app too.
+  const machines = new Machines({ store: new MachineStore(path.join(dir, 'data')), hub, local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) } });
+  return { manager, hub, terminals, access, control, machines };
 }
 
 /** Every `METHOD /path` an Express app registered, in order (a path list counts once per path). */
@@ -44,8 +48,8 @@ function routesOf(app: Express): string[] {
 }
 
 test('every route of the local app is classified exactly once, as remote or local only', () => {
-  const { manager, terminals, control } = boot();
-  const app = createApp(manager, terminals, undefined, new UserKey(), control);
+  const { manager, terminals, control, machines } = boot();
+  const app = createApp(manager, terminals, undefined, new UserKey(), control, machines);
   const routes = [...new Set(routesOf(app))];
   assert.ok(routes.length > 90, `found ${routes.length} routes`);
   const remote = new Set(REMOTE_ROUTES);

@@ -21,6 +21,8 @@ import { UsageTracker } from './usage.ts';
 import { gitDiff, gitStatus, listTree, readFile } from './workspace.ts';
 import { readBuildId } from './buildStamp.ts';
 import { registerRemoteAdminRoutes, type RemoteControl } from './remoteControl.ts';
+import { isRemoteId } from '../shared/machines.ts';
+import type { LocalView, Machines } from './machines.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -104,6 +106,8 @@ export function createApp(
   auth: UserAuth = new UserKey(),
   // Remote access settings, pairing and devices (ACH-85): local-only routes, behind the guards below.
   remote?: RemoteControl,
+  // Paired machines (ACH-88): their agents merged into this Mac's view, requests for them passed on.
+  machines?: Machines,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -130,7 +134,10 @@ export function createApp(
     res.redirect(303, safeNext(req.query.to));
   });
 
-  for (const route of apiRoutes(manager, terminals, usage)) mountRoute(app, route);
+  // A machine's objects (namespaced ids) go to that machine, or are refused, before this Mac's own routes.
+  if (machines) app.use(machines.router());
+  const view = machines?.merged() ?? ownView(manager, terminals);
+  for (const route of apiRoutes(manager, terminals, usage, view)) mountRoute(app, route);
 
   const storage = registerStorageRoutes(app, () => manager.storageSource());
   registerStorageCleanupRoutes(app, {
@@ -141,6 +148,7 @@ export function createApp(
     onChange: () => storage.invalidate(),
   });
   if (remote) registerRemoteAdminRoutes(app, remote);
+  if (machines) machines.registerRoutes(app);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not found.' });
@@ -177,7 +185,12 @@ export function mountRoute(app: Express, route: ApiRoute): void {
  * mounts only those in REMOTE_ROUTES behind its own Host, Origin and device-token guard (ACH-85).
  * A route given several paths becomes one route per path.
  */
-export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: UsageTracker): ApiRoute[] {
+/** This Mac's own snapshot and terminals: what the remote listener always serves (never a machine's, so no chaining). */
+export function ownView(manager: AgentManager, terminals: Terminals): LocalView {
+  return { snapshot: () => manager.snapshot(), terminals: () => terminals.list() };
+}
+
+export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: UsageTracker, view: LocalView = ownView(manager, terminals)): ApiRoute[] {
   const routes: ApiRoute[] = [];
   const add = (method: ApiRoute['method']) => (path: string | string[], ...handlers: RequestHandler[]): void => {
     for (const p of [path].flat()) routes.push({ method, path: p, handlers });
@@ -188,7 +201,7 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   const query = (req: Request, name: string): string => (typeof req.query[name] === 'string' ? String(req.query[name]) : '');
 
   app.get('/api/state', (_req, res) => {
-    res.json(manager.snapshot());
+    res.json(view.snapshot());
   });
 
   // The pre-push asks whether a force-push token is good (one the user approved, once), and the
@@ -465,7 +478,7 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
 
   // Shells for the terminal panel, one project folder each. Their bytes go over /ws/terminal/<id>.
   app.get('/api/terminals', (_req, res) => {
-    res.json(terminals.list());
+    res.json(view.terminals());
   });
   app.post('/api/terminals', (req, res) => {
     const from = typeof req.body?.from === 'string' ? req.body.from : undefined;
@@ -560,11 +573,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
-  terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }));
+  const view = options.machines?.merged() ?? ownView(manager, terminals);
+  // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
+  terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, undefined, auth, options.remote);
+  const app = createApp(manager, terminals, undefined, auth, options.remote, options.machines);
   const dist = options.distDir;
   if (dist && fs.existsSync(path.join(dist, 'index.html'))) {
     app.use(express.static(dist, { index: false }));
@@ -611,13 +626,17 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
       return;
     }
     if (terminalId) {
-      terminalWss.handleUpgrade(req, socket, head, ws => terminals.attach(terminalId, ws));
+      // A machine's terminal (ACH-88) is relayed to that machine; this Mac's are attached here.
+      terminalWss.handleUpgrade(req, socket, head, ws => {
+        if (options.machines && isRemoteId(terminalId)) void options.machines.attachTerminal(terminalId, ws);
+        else terminals.attach(terminalId, ws);
+      });
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       hub.add(ws);
-      hub.send(ws, { type: 'snapshot', data: manager.snapshot() });
-      hub.send(ws, { type: 'terminals', terminals: terminals.list() });
+      hub.send(ws, { type: 'snapshot', data: view.snapshot() });
+      hub.send(ws, { type: 'terminals', terminals: view.terminals() });
       hub.send(ws, { type: 'build', id: readBuildId(dist) });
     });
   });
