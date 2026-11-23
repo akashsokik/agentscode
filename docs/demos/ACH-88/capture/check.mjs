@@ -103,7 +103,8 @@ const BREAK = {
   'sidebar agent rows are one 30px line': ['sidebar', `document.querySelector('[data-agent-row]').style.height = '44px'`],
   'machine words are quiet': ['unreachable', `document.querySelector('[data-machine-words]').style.color = 'rgb(220,38,38)'`],
   'the LAN note is quiet': ['host-on-lan', `document.querySelector('#remote-address p').classList.add('text-warning')`],
-  'gating: the laptop waits for the permission, the host never does': ['machines-blocked', `document.querySelector('[data-add-machine]').disabled = false`],
+  // Both directions: blocked must gate, and unknown ("Can't check right now") must not.
+  'gating: the laptop waits for the permission, the host never does': [['machines-blocked', `document.querySelector('[data-add-machine]').disabled = false`], ['machines-unknown', `document.querySelector('[data-add-machine]').disabled = true`]],
   'no text is cut off': ['machines', `(el => { el.classList.add('truncate'); el.style.width = '20px'; })(document.querySelector('[role="region"][aria-label="Settings"] h1'))`],
   'the code decodes to the link, shown whole, one Copy': ['host-pair', `document.querySelector('svg[data-qr] path').setAttribute('d', 'M4 4h1v1h-1z')`],
   'a remote pane is a local pane': ['pane-split', `document.querySelectorAll('[data-composer]')[1].querySelector('[data-composer-folder] span').textContent = 'agent-comms-harness'`],
@@ -115,14 +116,16 @@ const run = name => page.eval(`(async () => await window.RULES[${JSON.stringify(
 let failed = 0;
 console.log('Self-test: each rule must catch its own break');
 for (const name of names) {
-  const [scenario, breakIt] = BREAK[name];
-  await show(page, byId[scenario], 'dark');
-  await page.eval(RULES);
-  await page.eval(breakIt);
-  await page.sleep(400); // let transitions (transition-colors) finish before reading computed styles
-  const found = await run(name);
-  if (!found.length) failed++;
-  console.log(`  ${found.length ? 'caught' : 'MISSED'}  ${name}${found.length ? `  (${scenario}: ${found[0]})` : ''}`);
+  const breaks = Array.isArray(BREAK[name][0]) ? BREAK[name] : [BREAK[name]];
+  for (const [scenario, breakIt] of breaks) {
+    await show(page, byId[scenario], 'dark');
+    await page.eval(RULES);
+    await page.eval(breakIt);
+    await page.sleep(400); // let transitions (transition-colors) finish before reading computed styles
+    const found = await run(name);
+    if (!found.length) failed++;
+    console.log(`  ${found.length ? 'caught' : 'MISSED'}  ${name}${found.length ? `  (${scenario}: ${found[0]})` : `  (${scenario})`}`);
+  }
 }
 for (const theme of ['dark', 'light']) {
   const fails = {};

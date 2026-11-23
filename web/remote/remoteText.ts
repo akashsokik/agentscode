@@ -113,5 +113,5 @@ export function countdown(msLeft: number): string {
 export function permissionLine(state: LocalNetworkState): Line & { words: string } {
   if (state === 'granted') return { words: 'Allowed', text: PERMISSION_WHY, tone: 'quiet' };
   if (state === 'blocked') return { words: 'Not allowed yet', text: `${PERMISSION_WHY} Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network. ${VPN_HINT}`, tone: 'danger' };
-  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Check that this Mac is on the same network as the other Mac.`, tone: 'quiet' };
+  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Over Tailscale you can go ahead; on a local network, check that this Mac is on the same network as the other Mac.`, tone: 'quiet' };
 }

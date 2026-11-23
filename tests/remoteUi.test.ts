@@ -97,7 +97,7 @@ test('devices, the countdown and the laptop permission row', () => {
   assert.equal(permissionLine('unknown').words, 'Can’t check right now');
   assert.match(permissionLine('blocked').text, /Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network\./);
   assert.equal(permissionLine('unknown').tone, 'quiet', 'unknown explains, quietly; it does not gate');
-  assert.match(permissionLine('unknown').text, /PodCode couldn’t find your local network\. Check that this Mac is on the same network as the other Mac\./);
+  assert.match(permissionLine('unknown').text, /PodCode couldn’t find your local network\. Over Tailscale you can go ahead; on a local network, check that this Mac is on the same network as the other Mac\./);
   assert.ok(permissionLine('blocked').text.includes(VPN_HINT), 'the VPN line when blocked');
   for (const state of ['granted', 'unknown'] as const) assert.ok(!permissionLine(state).text.includes(VPN_HINT), state);
 });

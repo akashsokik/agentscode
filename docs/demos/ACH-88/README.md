@@ -37,7 +37,8 @@ follows his contract: docs/ACH-88-client-api.md and shared/machines.ts.
     - `blocked`: "Not allowed yet", with "Answer the macOS prompt if it’s showing, or turn PodCode on
       in System Settings > Privacy & Security > Local Network." and the VPN line;
     - `unknown`: "Can’t check right now", with a quiet "PodCode couldn’t find your local network.
-      Check that this Mac is on the same network as the other Mac." It does not gate.
+      Over Tailscale you can go ahead; on a local network, check that this Mac is on the same
+      network as the other Mac." It does not gate.
 
     Open System Settings uses the desktop app's `podcodeDesktop.system.openLocalNetworkSettings()`,
     and falls back to the System Settings URL.
