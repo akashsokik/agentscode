@@ -1,11 +1,11 @@
 # ACH-88: the remote-access screens in the app
 
-Part of ACH-84. These screens are built from the ACH-86 demo, which Kai passed at 7b6fcc7 (with
-its follow-ups). The user is away (ACH-D123), so no separate look approval was asked for. This
+Part of ACH-84. These screens are built from the ACH-86 demo, which Kai passed at 2dd3f3a (his two
+last notes are in 3b0828f). The user is away (ACH-D123), so no separate look approval was asked for. This
 work changes web/ only. Hal builds the client connection (server/, shared/, electron/) on
 feat/ACH-88-client-connection.
 
-Branch `feat/ACH-88-remote-ui`, rebased onto Hal's feat/ACH-88-client-connection at af9fe6e. It
+Branch `feat/ACH-88-remote-ui`, rebased onto Hal's feat/ACH-88-client-connection at 968b16e. It
 follows his contract: docs/ACH-88-client-api.md and shared/machines.ts.
 
 ## What is built
