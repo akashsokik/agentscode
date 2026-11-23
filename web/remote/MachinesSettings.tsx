@@ -63,6 +63,8 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
   const [problem, setProblem] = useState('');
   const [adding, setAdding] = useState<Adding | null>(openedLink ? { step: 1, link: openedLink, name: '', error: '', blocked: false, busy: false } : null);
   const [removing, setRemoving] = useState<string | null>(null);
+  // Renaming one machine in place: its id and the name being typed (PATCH /api/machines/:id, local only).
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const waits = (what: string) => `${what} ${WAITS_FOR_PERMISSION}`;
@@ -150,13 +152,24 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
           const line = machineLine(m, BUILD.version || null);
           return (
             <Fragment key={m.id}>
-              <Row label={m.name} description={line.text} tone={line.tone}>
+              <Row
+                label={renaming?.id === m.id ? (
+                  <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); const name = renaming.name.trim(); setRenaming(null); if (name && name !== m.name) void api.renameMachine(m.id, name).catch(err => setProblem((err as Error).message)); }}>
+                    <div className="w-48"><input aria-label={`Rename ${m.name}`} autoFocus value={renaming.name} onChange={e => setRenaming({ id: m.id, name: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }} className={INPUT} /></div>
+                    <SecondaryButton type="submit">Save</SecondaryButton>
+                    <SecondaryButton onClick={() => setRenaming(null)}>Cancel</SecondaryButton>
+                  </form>
+                ) : m.name}
+                description={line.text}
+                tone={line.tone}
+              >
                 {line.action === 'reconnect' || line.action === 'check-again' ? (
                   <SecondaryButton onClick={() => void api.reconnectMachine(m.id).then(() => setProblem('')).catch(e => setProblem((e as Error).message))}>
                     <RefreshCw className="size-3.5" strokeWidth={1.75} /> {line.action === 'reconnect' ? 'Reconnect' : 'Check again'}
                   </SecondaryButton>
                 ) : null}
                 {line.action === 'open-settings' ? <OpenSystemSettings /> : null}
+                {renaming?.id === m.id ? null : <SecondaryButton onClick={() => setRenaming({ id: m.id, name: m.name })}>Rename</SecondaryButton>}
                 <SecondaryButton disabled={m.state === 'connecting'} onClick={() => setRemoving(removing === m.id ? null : m.id)} aria-expanded={removing === m.id}>Remove</SecondaryButton>
               </Row>
               {removing === m.id ? (

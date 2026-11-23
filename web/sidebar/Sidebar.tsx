@@ -32,7 +32,7 @@ import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
 import { machineOf, type MachineState } from '../remote/machines.ts';
-import { useMachines } from '../remote/machinesStore.ts';
+import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
 
@@ -68,10 +68,13 @@ function AgentMenu({ agent, anchor, actions, onClose }: { agent: Agent; anchor: 
       <MenuDivider />
       {busy ? <MenuRow icon={Square} title="Stop" hint="Interrupt the current turn." onSelect={run(() => void attempt(() => api.stop(agent.id)))} /> : null}
       <MenuRow icon={RotateCcw} title="New session" hint="Clear the conversation context." disabled={busy} onSelect={run(() => void attempt(() => api.newSession(agent.id)))} />
-      <DreamNowMenuRow agent={agent} run={run} />
-      <MenuRow icon={Settings} title="Agent settings" onSelect={run(() => actions.agentSettings(agent.id))} />
-      <MenuDivider />
-      <MenuRow icon={Trash2} danger title="Remove agent…" hint="Stops it and deletes its transcript." onSelect={run(() => actions.removeAgent(agent.id))} />
+      {/* A machine's agent (ACH-88): dreams, its settings and removing it are done on that Mac, which refuses them from here. */}
+      {agent.machine ? null : <>
+        <DreamNowMenuRow agent={agent} run={run} />
+        <MenuRow icon={Settings} title="Agent settings" onSelect={run(() => actions.agentSettings(agent.id))} />
+        <MenuDivider />
+        <MenuRow icon={Trash2} danger title="Remove agent…" hint="Stops it and deletes its transcript." onSelect={run(() => actions.removeAgent(agent.id))} />
+      </>}
     </SidebarMenu>
   );
 }
@@ -159,7 +162,7 @@ function AgentStateMark({ agent, pending, now }: { agent: Agent; pending: boolea
  * with the model and the branch.
  */
 function AgentCard({ agent, selected, now, actions }: { agent: Agent; selected: boolean; now: number; actions: SidebarActions }) {
-  const models = useApp(s => s.snapshot?.models[agent.engine]);
+  const models = useAgentModels(agent);
   const pending = useApp(s => Boolean(s.snapshot?.approvals.some(a => a.agentId === agent.id)));
   const from = useApp(s => (agent.currentTask?.source === 'agent' ? s.snapshot?.agents.find(a => a.id === agent.currentTask?.fromAgentId)?.name : undefined));
   const projects = useLocalProjects();

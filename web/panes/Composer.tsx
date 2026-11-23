@@ -7,6 +7,7 @@
  * The footer is the quiet row (ACH-82, ACH-D119): no control in the toolbar is filled but Send, and
  * the line under the box names the folder in a word and says the context once.
  */
+import { useAgentModels } from '../remote/machinesStore.ts';
 import { Kbd } from '../ui/Kbd.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { ComposerCommand } from '../../shared/composer.ts';
@@ -119,7 +120,8 @@ export function QuestionPrompt({ approval, compact = false, asker }: { approval:
 }
 
 export function Composer({ agent, project, question, onSettings }: { agent: Agent; project: Project | undefined; question?: Approval; onSettings: () => void }) {
-  const models = useApp(s => s.snapshot?.models[agent.engine]);
+  // A machine's agent picks from that machine's models (ACH-88).
+  const models = useAgentModels(agent);
   // An agent on a paired machine (ACH-88): the same composer; its folder word says which Mac.
   const machine = agent.machine;
   const [text, setText] = useState(() => drafts.get(agent.id) ?? '');

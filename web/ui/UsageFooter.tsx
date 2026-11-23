@@ -8,6 +8,7 @@ import { StatusMark } from './StatusMark.tsx';
  * from the CLIs' own logins and keeps it a while (server/usage.ts); this polls that cached read,
  * and only Refresh reads again.
  */
+import { useAgentModels } from '../remote/machinesStore.ts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EngineKind, EngineUsage, UsageWindow } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
@@ -142,7 +143,7 @@ function useSubject(available: EngineKind[]): Subject | undefined {
     if (focused) lastAgentId = focused;
   }, [focused]);
   const agent = useApp(s => s.snapshot?.agents.find(a => a.id === (focused ?? lastAgentId)));
-  const models = useApp(s => (agent ? s.snapshot?.models[agent.engine] : undefined));
+  const models = useAgentModels(agent);
   if (agent) {
     // An agent on an engine with no usage to read shows none, rather than another engine's.
     if (!available.includes(agent.engine)) return undefined;
