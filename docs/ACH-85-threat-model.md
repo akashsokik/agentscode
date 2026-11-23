@@ -1,0 +1,161 @@
+# ACH-85 threat model: remote access to PodCode's server
+
+Part of ACH-84. Decisions: ACH-D121 (groundwork: opt-in private-network listen, pairing, per-device
+tokens, off by default) and ACH-D122 (the laptop uses the Mac mini's agents like local ones). The
+model follows Orca's Remote Server: the pairing link works like a password, each client gets its own
+revocable token, and the port is never public.
+
+## What changes
+
+PodCode's server listens on `127.0.0.1:4320`. That listener, its loopback Host check
+(`isLocalHost`, server/app.ts) and its user key (server/userAuth.ts) stay exactly as they are.
+
+ACH-85 adds a second, separate listener:
+
+- It is off by default. The user turns it on in Settings > Remote access, on the Mac mini itself.
+- It binds one chosen address: a Tailscale address (100.64.0.0/10 or fd7a:115c:a1e0::/48) or a
+  private LAN address (RFC 1918). It never binds a wildcard, loopback or public address.
+- It has its own Express app and its own WebSocket handling. It never mounts the local app, so the
+  local app's Host-based trust ("Host is localhost, so the caller is on this Mac") can never be
+  reached from the network. A tailnet peer can send `Host: localhost`; on the remote listener that
+  is simply a wrong Host.
+- Every request on it needs a device token, except the one pairing route, which needs a pairing
+  code instead.
+
+## Assets
+
+| Asset | Why it matters |
+| --- | --- |
+| A shell on the Mac mini | The remote API includes terminals (PTYs). A device token is therefore a login shell as the user. Everything else is secondary to this. |
+| The agents and what they can do | Agents run with the user's engine logins, git credentials and files. Sending a message, approving a tool call or stopping an agent acts as the user. |
+| Source code, worktrees, diffs, transcripts | Read through Changes, Work, files and transcripts. |
+| `user.md`, settings, issues, notes | Part of the snapshot. Personal, not secret. |
+| Device tokens | Each one is the shell above, until revoked. |
+| Pairing codes | Each one becomes a device token once redeemed. |
+| The local user key (`x-podcode-user`) and the browser-bridge token | They guard the local listener. They must never be accepted on, or reachable from, the remote listener. |
+
+## Attackers
+
+### 1. A peer on the tailnet or the LAN
+
+Another device on the same tailnet (a shared node, a compromised phone) or the same LAN (a cafe,
+an office, a guest Wi-Fi). It can reach the port and send anything.
+
+Mitigations:
+
+- No token, no access. Every HTTP request and every WebSocket upgrade is checked, and the check runs
+  on every request, not once per connection, so a revoke also stops a kept-alive connection.
+- Tokens are 256-bit random secrets. Brute force is not a practical attack, so there is no lockout
+  that a peer could use to lock the user out.
+- Pairing codes are 256-bit random, single use, expire after 10 minutes, and only one is active at
+  a time. A new code replaces the previous unused one.
+- The pairing route is rate-limited per peer address (from the socket, never from
+  `X-Forwarded-For`) and globally.
+- A route list decides what the remote listener serves, and it denies by default. A route that is
+  not on the remote list is not registered on the remote app at all, so it answers 404 even with a
+  valid token. A test walks every route of the local app and fails if one is not classified.
+- Admin actions are local-only: remote-access settings, pairing codes, the device list and revoke.
+  A paired device can never create a pairing code, so it can never pair another device.
+- **Plain LAN has no transport encryption.** PodCode does not add TLS. On Tailscale the traffic is
+  inside WireGuard. On a LAN address a peer who can sniff the network (anyone with the Wi-Fi
+  password on WPA2-Personal, a hostile switch) can read the bearer token and the whole session. The
+  address list marks LAN addresses as unencrypted so the Settings UI can warn, and Tailscale is the
+  recommended choice. TLS for LAN is out of scope for ACH-85.
+
+### 2. A web page: DNS rebinding, CSRF, cross-site WebSocket
+
+A page the user opens in any browser on a tailnet or LAN device tries to drive the API.
+
+Mitigations:
+
+- The token travels in the `Authorization` header (HTTP) or the WebSocket subprotocol, never in a
+  cookie and never in the query string. A browser never attaches it on its own, so there is no
+  ambient credential for CSRF to ride on.
+- Host check: the remote listener answers only when `Host` is exactly its own `address:port`. A
+  rebinding page at `evil.example` sends `Host: evil.example` and is refused before auth.
+- Origin check: no Origin (Node, Electron main, curl) is allowed; a browser Origin must be exactly
+  the listener's own `http://address:port`. Any other page is refused, on HTTP and on the WebSocket
+  upgrade, where browsers apply no CORS of their own.
+- No CORS headers are ever sent, so a browser blocks any cross-origin request that needs a custom
+  header.
+- The pairing code is posted in a JSON body. The pairing link carries it after a `#`, so pasting
+  the link into a browser never sends it to a server or into a log.
+
+### 3. A stolen token
+
+The token leaks from the laptop's disk, a backup, a shell history, a log or a screenshot.
+
+Mitigations:
+
+- PodCode never prints, logs or returns a token after the pairing response. Pairing codes are never
+  logged either (unlike the local sign-in link print in server/index.ts, which this work does not
+  copy). Starting remote access logs the address and port only.
+- The Mac mini stores only a SHA-256 hash of each token's secret, in `remote.json` (mode 0600). A
+  copy of the data folder does not contain usable tokens. Tokens are compared in constant time.
+- Each device has its own token, so revoking one does not touch the others. The device list shows
+  last-seen time and address, so an unknown use stands out.
+- Revoke takes effect at once: the device's event feed and terminal sockets are closed, its HTTP
+  connections are destroyed, and the terminals it opened are ended.
+- On the laptop (ACH-88), the token is a secret of the same class as the browser-bridge token. Keep
+  it out of any auto-approved read root for agents (ALL-N14), and keep it out of the renderer: the
+  desktop app's main process can add the header to requests itself (ALL-N12 shows
+  `onBeforeSendHeaders` reaches fetch, images and the WebSocket upgrade), or the laptop's server
+  can call the Mac mini on the page's behalf.
+
+### 4. A lost laptop
+
+Mitigations:
+
+- Revoke the laptop's device on the Mac mini (Settings > Remote access). Its sockets close and its
+  terminals end immediately.
+- Turning remote access off closes the listener and every remote connection.
+- Pairing a replacement laptop needs a new code, which only the Mac mini's own window can create.
+
+### 5. Local processes on the Mac mini, including PodCode's own agents
+
+Agents run as the same OS user as PodCode.
+
+- The pairing code exists only in memory and in the local Settings response. It is never written to
+  disk, so an agent cannot read a pending code.
+- The local admin routes sit behind the existing user key, which agents do not hold.
+- **Known limit:** an agent that can write files as the user can edit `remote.json`: turn remote
+  access on and add a device hash it knows. The file is read only at startup, so this takes effect
+  after the next restart, and the device would show in the device list. This is the same class of
+  limit as the browser-bridge token file (ALL-N14): PodCode's protection against its own agents
+  rests on agents not touching `~/.podcode`. Do not put the data folder inside any auto-approved
+  write root. A stronger fix (keeping the device list under a key in the macOS Keychain held by the
+  desktop app) is out of scope for ACH-85.
+
+## Git on the remote API's behalf
+
+A remote client triggers git in agent worktrees (Changes status and diff, Work). Linked worktrees
+share `.git/config` with the user's repository, and an agent can set `core.fsmonitor`,
+`core.hooksPath` or a filter driver there. Plain git would then run that program with the server's
+privileges (ALL-N15). Every git command the remote API runs goes through `readGit`
+(server/work.ts): read-only commands only, fsmonitor, hooks and untracked cache off,
+`GIT_OPTIONAL_LOCKS=0`, and filter drivers overridden before status and diff. The remote API adds
+no git command of its own.
+
+## Bind address rules
+
+| Address | Decision |
+| --- | --- |
+| 100.64.0.0/10 (Tailscale IPv4, CGNAT) | Allowed. |
+| 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 (RFC 1918) | Allowed, marked unencrypted. |
+| fd7a:115c:a1e0::/48 (Tailscale IPv6) | Allowed: Tailscale gives every node an address here, reachable only inside the tailnet, the same trust as its 100.x address. |
+| 0.0.0.0, :: | Refused: wildcards listen on every interface, including public ones. |
+| 127.0.0.0/8, ::1 | Refused: loopback is the local listener's. |
+| IPv4-mapped and IPv4-compatible IPv6 (`::ffff:10.0.0.1`, `::ffff:a00:1`, `::10.0.0.1`), NAT64 | Refused: one address in two spellings would dodge the rules. |
+| Link-local (169.254.0.0/16, fe80::/10), other ULAs (fc00::/7), multicast, broadcast, public | Refused. |
+| Zone ids (`%en0`), host names, octal or shortened IPv4 (`010.0.0.1`, `10.1`) | Refused: only plain IP literals. |
+
+The address must also belong to one of the Mac mini's own interfaces. If none of its addresses
+qualifies, Settings shows "no private address" and remote access cannot be turned on.
+
+## Out of scope for ACH-85
+
+- TLS on LAN addresses.
+- Public exposure, relays, outside accounts, and installing or configuring Tailscale.
+- Cross-machine agent-to-agent delegation (an agent on the laptop delegating to one on the Mac
+  mini). A device acts only as the user, never as a local agent or the SuperAgent.
+- The laptop side (ACH-88) and the phone page, web push and background service (ACH-87).
