@@ -196,3 +196,14 @@ test('the Settings routes need the user\'s key', async () => {
     assert.equal(h.access.settings().enabled, false);
   } finally { await h.close(); }
 });
+
+test('two quick changes both land, in order, on one listener', async () => {
+  const h = await boot();
+  try {
+    const [first, second] = await Promise.all([h.control.update({ port: 4331 }), h.control.update({ enabled: true })]);
+    assert.equal(first.state, 'off');
+    assert.equal(second.url, 'http://100.101.102.103:4331');
+    assert.deepEqual(h.access.settings(), { enabled: true, address: '100.101.102.103', port: 4331 });
+    assert.equal(h.made.length, 1);
+  } finally { await h.close(); }
+});

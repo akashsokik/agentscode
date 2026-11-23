@@ -143,11 +143,13 @@ Refusals are plain HTTP answers to the upgrade request:
 | 403 | Wrong Host or Origin. |
 | 404 | Any other path, including `/browser-bridge`. |
 
-The feed sends only these event types (`REMOTE_EVENTS`): `snapshot`, `agent`, `agentRemoved`,
-`project`, `projectRemoved`, `entry`, `message`, `conversation`, `channel`, `channelRemoved`,
-`post`, `approval`, `approvalResolved`, `terminals`, `models`, `refs`, `super` and `settings`.
-Memory, dreams, the profile and build events stay local. A new event type stays off remote sockets
-until someone adds it to the list.
+The first event is the whole snapshot, as on the local listener: it includes the profile (user.md),
+the SuperAgent's state and the home folder. A paired device is the user. After it, the feed sends
+only these event types (`REMOTE_EVENTS`): `snapshot`, `agent`, `agentRemoved`, `project`,
+`projectRemoved`, `entry`, `message`, `conversation`, `channel`, `channelRemoved`, `post`,
+`approval`, `approvalResolved`, `terminals`, `models`, `refs`, `super` and `settings`. Updates to
+memory, dreams and the profile, and build events, are not sent. A new event type stays off remote
+sockets until someone adds it to the list.
 
 ## Remote routes
 
@@ -156,7 +158,7 @@ bodies and answers.
 
 | Area | Routes |
 | --- | --- |
-| Agents, status, transcripts | `GET /api/state` (agents, projects, messages, conversations, channels, approvals, settings), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
+| Agents, status, transcripts | `GET /api/state` (the whole snapshot: agents, projects, messages, conversations, channels, approvals, settings, models, the profile, the SuperAgent's state, the home folder), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
 | Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id` |
 | Transcript images and walkthroughs | `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/walkthroughs`, `.../walkthroughs/:wid`, `.../walkthroughs/:wid/markdown`, `.../walkthroughs/:wid/images/:file` |
 | Messages and delegations | Carried in the snapshot and on the feed (`message`, `conversation`); `POST /api/conversations/:id/stop` |

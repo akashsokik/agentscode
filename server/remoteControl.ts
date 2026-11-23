@@ -2,7 +2,7 @@ import type { Express } from 'express';
 import os from 'node:os';
 import { pairingLink, type RemoteErrorCode, type RemotePairing, type RemoteStatus } from '../shared/remote.ts';
 import { HttpError } from './errors.ts';
-import { validPort, type RemoteAccess } from './remoteAccess.ts';
+import { validPort, type RemoteAccess, type RemoteConfig } from './remoteAccess.ts';
 import { candidateAddresses, checkBindAddress, hostFor } from './remoteAddress.ts';
 import type { RemoteBinding, RemoteServer } from './remoteServer.ts';
 
@@ -88,25 +88,27 @@ export class RemoteControl {
   /** PATCH /api/remote: `{ enabled?, address?, port? }`; anything missing keeps its value. */
   update(body: unknown): Promise<RemoteStatus> {
     const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-    const next = this.access.settings();
+    // Checked now, applied in turn: each change lands on the settings as the one before left them.
+    const changes: Partial<RemoteConfig> = {};
     if ('enabled' in input) {
       if (typeof input.enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false.');
-      next.enabled = input.enabled;
+      changes.enabled = input.enabled;
     }
     if ('address' in input) {
-      if (input.address === null) next.address = null;
+      if (input.address === null) changes.address = null;
       else {
         const check = checkBindAddress(input.address);
         if (!check.ok) throw new RemoteRefusal('address-refused', check.reason);
-        next.address = check.address;
+        changes.address = check.address;
       }
     }
     if ('port' in input) {
       if (!validPort(input.port)) throw new HttpError(400, 'Choose a port from 1024 to 65535.');
-      next.port = input.port;
+      changes.port = input.port;
     }
     return this.serial(async () => {
       const now = this.access.settings();
+      const next = { ...now, ...changes };
       if (now.enabled !== next.enabled || now.address !== next.address || now.port !== next.port) this.access.configure(next);
       return this.apply();
     });

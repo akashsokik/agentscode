@@ -142,8 +142,10 @@ export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id'];
 export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
 
 /**
- * Feed events a remote socket receives. A new event type stays off remote sockets until it is
- * listed. Memory, dreams and the profile are left out, as their routes are local only.
+ * Feed events a remote socket receives after its first snapshot. A new event type stays off remote
+ * sockets until it is listed. Memory, dreams and profile updates are left out, as their routes are
+ * local only. The snapshot itself (GET /api/state, and the first /ws event) is the whole snapshot,
+ * the profile, the SuperAgent's state and the home folder included: a paired device is the user.
  */
 export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEvent['type']>([
   'snapshot', 'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
