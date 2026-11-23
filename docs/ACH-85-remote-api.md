@@ -98,7 +98,7 @@ recommend Tailscale. There is no live feed event for this state, so poll while t
 
 | Status | Body |
 | --- | --- |
-| 201 | `{ token, device, machine, apiVersion, server }`. Store the token as a secret. It is never shown again. |
+| 201 | `{ token, device, machine, instanceId, apiVersion, server }`. Store the token as a secret. It is never shown again. |
 | 403 | The code is wrong, used, expired or replaced. |
 | 409 | The device limit (50) is reached. |
 | 429 | Too many attempts, with `Retry-After`. The limit is 5 per minute per peer address and 20 per minute in total. |
@@ -125,10 +125,14 @@ Every request:
 `GET /api/remote/hello` returns `RemoteHello`:
 
 ```ts
-{ device, machine, platform, apiVersion, server: { version, commit, build } }
+{ device, machine, instanceId, platform, apiVersion, server: { version, commit, build } }
 ```
 
 Use it to check a token, to name the machine, and to compare builds.
+
+- `instanceId` (`inst_` and 16 hex digits) names this PodCode whatever address reached it. It is
+  random, made once and kept in remote.json, never derived from a host name. A client that pairs
+  by both the LAN and the Tailscale address uses it to keep one machine (ACH-88).
 
 - `apiVersion` is `REMOTE_API_VERSION` (shared/remote.ts, now 1). It goes up when a remote route
   or event changes incompatibly. When it differs from the client's, say so plainly: "The Mac mini

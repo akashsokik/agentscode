@@ -31,6 +31,8 @@ export interface MachineRecord {
   /** This device's id on that machine. */
   deviceId: string;
   addedAt: number;
+  /** That PodCode's stable instance id, from its hello: the same machine at any address. */
+  instanceId?: string;
 }
 
 interface StoredMachine extends MachineRecord {
@@ -40,6 +42,7 @@ interface StoredMachine extends MachineRecord {
 }
 
 const TOKEN = /^dev_[0-9a-f]{16}\.[A-Za-z0-9_-]{43}$/;
+export const INSTANCE_ID = /^inst_[0-9a-f]{16}$/;
 
 export function validToken(token: unknown): token is string {
   return typeof token === 'string' && TOKEN.test(token);
@@ -85,6 +88,7 @@ export class MachineStore {
           port,
           deviceId: typeof m.deviceId === 'string' ? m.deviceId : '',
           addedAt: Number(m.addedAt) || 0,
+          ...(typeof m.instanceId === 'string' && INSTANCE_ID.test(m.instanceId) ? { instanceId: m.instanceId } : {}),
           seal: m.seal === 'safeStorage' ? 'safeStorage' : 'none',
           token: m.token,
         });
@@ -110,6 +114,18 @@ export class MachineStore {
 
   get(id: string): MachineRecord | null {
     return this.list().find(m => m.id === id) ?? null;
+  }
+
+  findByInstance(instanceId: string): MachineRecord | null {
+    return this.list().find(m => m.instanceId === instanceId) ?? null;
+  }
+
+  /** Record a machine's instance id (one paired before hello carried it). */
+  setInstance(id: string, instanceId: string): void {
+    const m = this.machines.get(id);
+    if (!m || m.instanceId === instanceId || !INSTANCE_ID.test(instanceId)) return;
+    m.instanceId = instanceId;
+    this.save();
   }
 
   findByAddress(host: string, port: number): MachineRecord | null {

@@ -95,6 +95,8 @@ export interface RemotePairResponse {
   device: RemoteDeviceInfo;
   /** The host name of the Mac that was paired with. */
   machine: string;
+  /** That PodCode's stable instance id (random, never a host name): one machine, whatever address reached it. */
+  instanceId: string;
   apiVersion: number;
   server: RemoteServerBuild;
 }
@@ -103,6 +105,8 @@ export interface RemotePairResponse {
 export interface RemoteHello {
   device: RemoteDeviceInfo;
   machine: string;
+  /** As in RemotePairResponse. */
+  instanceId: string;
   platform: string;
   apiVersion: number;
   server: RemoteServerBuild;

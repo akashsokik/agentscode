@@ -515,3 +515,33 @@ test('the mini\'s agents keep running when the laptop goes away; removing forget
     await mini.close();
   }
 });
+
+test('one PodCode reached by two addresses (LAN, then Tailscale) stays one machine', async () => {
+  const mini = await startMini();
+  // The same mini also answers on its LAN address: a second listener with the same devices and instance id.
+  const lan = createRemoteServer({ manager: mini.manager, hub: mini.hub, terminals: mini.terminals, access: mini.access }, { address: '192.168.0.200', port: 4330 });
+  lan.http.listen(0, '127.0.0.1');
+  await new Promise(resolve => lan.http.once('listening', resolve));
+  const lanPort = (lan.http.address() as AddressInfo).port;
+  const laptop = await startLaptop(host => ({ host: '127.0.0.1', port: host === '192.168.0.200' ? lanPort : mini.port }));
+  try {
+    const first = (await laptop.call('POST', '/api/machines', { link: pairingLink('192.168.0.200', 4330, mini.access.createPairing().code) })).data as MachineView;
+    await waitFor('connected over the LAN', async () => (await laptop.machine()).state === 'connected');
+    const second = await laptop.call('POST', '/api/machines', { link: mini.link() });
+    assert.equal(second.status, 201, second.text);
+    assert.equal((second.data as MachineView).id, first.id, 'the same machine, by its instance id');
+    const machines = (await laptop.call('GET', '/api/machines')).data as MachineView[];
+    assert.equal(machines.length, 1);
+    assert.equal(machines[0].host, '100.64.0.7', 'its address is the newer one');
+    await waitFor('connected over Tailscale', async () => (await laptop.machine()).state === 'connected');
+    const state = (await laptop.call('GET', '/api/state')).data as Snapshot;
+    assert.equal(state.agents.filter(a => a.machine).length, 1, 'its agents once, not twice');
+    assert.equal(laptop.machineStore.list()[0].instanceId, mini.access.instanceId());
+    // A machine paired before hello carried the id learns it on its next hello.
+    assert.match(mini.access.instanceId(), /^inst_[0-9a-f]{16}$/);
+  } finally {
+    await laptop.close();
+    await lan.close();
+    await mini.close();
+  }
+});

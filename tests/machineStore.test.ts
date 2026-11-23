@@ -90,3 +90,38 @@ test('a machine\'s ids are namespaced, its agents tagged; a request\'s ids are s
   assert.deepEqual(stripPrefix({ projectId: 'mach_0a1b2c3d--p1', text: 'see mach_0a1b2c3d--p1', hints: [{ id: 'mach_0a1b2c3d--a1' }], other: 'mach_99999999--x' }, 'mach_0a1b2c3d'),
     { projectId: 'p1', text: 'see mach_0a1b2c3d--p1', hints: [{ id: 'a1' }], other: 'mach_99999999--x' });
 });
+
+test('a terminal relay stops reading one side while the other has more than the cap waiting, and reads again once it drains', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { relayFrames } = await import('../server/machines.ts');
+  class Side extends EventEmitter {
+    readyState = 1;
+    bufferedAmount = 0;
+    sent: Buffer[] = [];
+    paused = 0;
+    resumed = 0;
+    send(data: Buffer) { this.sent.push(data); }
+    pause() { this.paused++; }
+    resume() { this.resumed++; }
+  }
+  const from = new Side();
+  const to = new Side();
+  relayFrames(from as never, to as never, 1000, 100, 5);
+  from.emit('message', Buffer.from('a'), true);
+  assert.equal(to.sent.length, 1);
+  assert.equal(from.paused, 0, 'below the cap: keeps reading');
+  to.bufferedAmount = 5000; // a slow reader
+  from.emit('message', Buffer.from('b'), true);
+  assert.equal(from.paused, 1, 'over the cap: stops reading');
+  from.emit('message', Buffer.from('c'), true);
+  assert.equal(from.paused, 1, 'paused once');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(from.resumed, 0, 'still over the low mark');
+  to.bufferedAmount = 50;
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(from.resumed, 1, 'drained: reads again');
+  // A closed side is never written to.
+  to.readyState = 3;
+  from.emit('message', Buffer.from('d'), true);
+  assert.equal(to.sent.length, 3);
+});

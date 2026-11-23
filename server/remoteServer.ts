@@ -197,14 +197,14 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       res.status(status).json({ error });
       return;
     }
-    const body: RemotePairResponse = { token: result.token, device: result.device, machine: os.hostname(), apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
+    const body: RemotePairResponse = { token: result.token, device: result.device, machine: os.hostname(), instanceId: access.instanceId(), apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.status(201).json(body);
   });
 
   app.use(express.json({ limit: '2mb' }));
   // A paired client checks its token and learns which Mac it reached.
   app.get(HELLO_PATH, (_req: Request, res: Response) => {
-    const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
+    const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), instanceId: access.instanceId(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.json(hello);
   });
   // An agent's model, effort and service tier only: nothing that changes what it may do (REMOTE_AGENT_FIELDS).

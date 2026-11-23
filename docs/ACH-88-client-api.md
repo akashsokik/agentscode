@@ -98,8 +98,15 @@ link pointing at a public or loopback address is `bad-link`. It then trades the 
 | 409 | `machine-full` | The other Mac has too many paired devices. |
 | 502 | `pairing-failed` | Any other answer. |
 
-Pairing again with a machine already in the list (same host and port) replaces its token and keeps
-its id. That is how a `revoked` machine is brought back.
+Pairing again with a machine already in the list replaces its token and keeps its id. That is how
+a `revoked` machine is brought back. "Already in the list" means:
+
+- the same PodCode, by the `instanceId` its pairing answer and hello carry (ACH-85); or
+- failing that, the same host and port.
+
+So pairing the Mac mini by its LAN address and later by its Tailscale address keeps one machine,
+with the newer address, not two with every agent twice. Each pairing still adds a device on the
+other Mac. Revoke the one no longer used in that Mac's Settings > Remote access.
 
 ### States (`MachineView.state`)
 
@@ -130,7 +137,7 @@ Each route below works with a namespaced id. Its other ids (`projectId` in a bod
 | Transcript and composer | `GET /api/agents/:id/entries`, `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/commands`, `GET /api/agents/:id/produced`, walkthrough reads |
 | Control | `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id`, `POST /api/conversations/:id/stop` |
 | Model picker | `PATCH /api/agents/:id` with only `model`, `effort` and `serviceTier`; anything else is 403 from the other Mac |
-| Terminals | `POST /api/terminals` `{ projectId: <namespaced> }` opens a shell there. `DELETE /api/terminals/:id` and `GET /api/terminals/busy` take mixed ids. The socket `/ws/terminal/<namespaced id>` is relayed byte for byte. |
+| Terminals | `POST /api/terminals` `{ projectId: <namespaced> }` opens a shell there. `DELETE /api/terminals/:id` and `GET /api/terminals/busy` take mixed ids. The socket `/ws/terminal/<namespaced id>` is relayed byte for byte, with flow control: while either side has more than 1 MB waiting to go out, the relay stops reading the other side until it drains below 256 KB. So a slow page or a slow LAN never grows memory, and on the machine the terminal pauses its shell. Keystrokes sent before the machine's terminal opens wait, up to 1 MB. |
 | Changes | `GET /api/git/status`, `GET /api/git/diff`, `GET /api/files/tree`, `GET /api/files/read`, `GET /api/files/list`, with `?agent=` or `?project=` namespaced |
 | Work | `GET /api/work?project=<namespaced>`, `GET /api/work/changes`, `GET /api/work/diff`. `GET /api/work` with no project lists this Mac's projects only. |
 

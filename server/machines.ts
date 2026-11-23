@@ -6,7 +6,7 @@ import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineEd
 import { parsePairingLink, REMOTE_API_VERSION, REMOTE_PROTOCOL, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
 import type { Agent, Approval, Conversation, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
-import { cleanMachineName, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
+import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
 import { namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
@@ -61,6 +61,55 @@ export interface MachinesDeps {
   /** How this Mac is listed on the other one. */
   deviceName?: () => string;
   now?: () => number;
+}
+
+/** Above this many bytes waiting to go out on one side of a terminal relay, reading the other side pauses. */
+export const RELAY_HIGH_WATER = 1024 * 1024;
+/** Reading resumes once the waiting bytes drop below this. */
+export const RELAY_LOW_WATER = 256 * 1024;
+
+function frameSize(data: WebSocket.RawData): number {
+  if (Array.isArray(data)) return data.reduce((total, part) => total + part.length, 0);
+  return data instanceof ArrayBuffer ? data.byteLength : data.length;
+}
+
+/** The parts of a WebSocket a relay uses; a fake in tests. */
+export interface RelaySide {
+  readonly readyState: number;
+  readonly bufferedAmount: number;
+  send(data: WebSocket.RawData, options: { binary: boolean }): void;
+  pause(): void;
+  resume(): void;
+  on(event: 'message', listener: (data: WebSocket.RawData, isBinary: boolean) => void): unknown;
+  on(event: 'close', listener: () => void): unknown;
+}
+
+/**
+ * Pass frames from one socket to the other, open sockets only. When `to` has more than `high`
+ * bytes waiting (a slow page, a slow LAN), stop reading `from`, so TCP pushes back to the sender
+ * (and on the machine, its terminal pauses its shell); read again once `to` drains below `low`.
+ */
+export function relayFrames(from: RelaySide, to: RelaySide, high = RELAY_HIGH_WATER, low = RELAY_LOW_WATER, pollMs = 25): void {
+  let timer: NodeJS.Timeout | null = null;
+  const stop = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+  from.on('message', (data, isBinary) => {
+    if (to.readyState !== WebSocket.OPEN) return;
+    to.send(data, { binary: isBinary });
+    if (timer || to.bufferedAmount <= high) return;
+    from.pause();
+    timer = setInterval(() => {
+      if (to.readyState !== WebSocket.OPEN) return stop();
+      if (to.bufferedAmount > low) return;
+      stop();
+      from.resume();
+    }, pollMs);
+    timer.unref();
+  });
+  from.on('close', stop);
+  to.on('close', stop);
 }
 
 export class MachineError extends Error {
@@ -221,6 +270,7 @@ class Connection {
       return;
     }
     this.lastSeenAt = this.owner.now();
+    if (typeof body.instanceId === 'string') this.owner.store.setInstance(this.id, body.instanceId);
     this.hostName = typeof body.machine === 'string' ? body.machine : this.hostName;
     this.apiVersion = body.apiVersion;
     this.server = body.server ?? null;
@@ -567,7 +617,10 @@ export class Machines {
     if (res.status !== 201 || !answer || !validToken(answer.token) || typeof answer.device?.id !== 'string') {
       throw new MachineError(502, 'pairing-failed', `The other Mac answered ${res.status}. Is it running PodCode with remote access on?`);
     }
-    const existing = this.store.findByAddress(machine.host, machine.port);
+    // The same PodCode reached at another address (LAN and Tailscale) is the same machine: its
+    // address and token are updated, not a second machine added. Else the same address is.
+    const instanceId = typeof answer.instanceId === 'string' && INSTANCE_ID.test(answer.instanceId) ? answer.instanceId : undefined;
+    const existing = (instanceId ? this.store.findByInstance(instanceId) : null) ?? this.store.findByAddress(machine.host, machine.port);
     const record: MachineRecord = {
       id: existing?.id ?? newMachineId(),
       name: cleanMachineName(input.name) || existing?.name || cleanMachineName(answer.machine) || machine.host,
@@ -575,6 +628,7 @@ export class Machines {
       port: machine.port,
       deviceId: answer.device.id,
       addedAt: existing?.addedAt ?? this.now(),
+      ...(instanceId ? { instanceId } : {}),
     };
     await this.store.put(record, answer.token);
     this.conns.get(record.id)?.stop();
@@ -808,18 +862,22 @@ export class Machines {
       maxPayload: 4 * 1024 * 1024,
     });
     conn.relays.add(client);
-    const pending: [WebSocket.RawData, boolean][] = [];
     const closeCode = (code: number) => (code === 1000 || (code >= 3000 && code <= 4999) ? code : 1011);
+    // Keystrokes typed before the machine's terminal opens wait, up to a cap.
+    const pending: [WebSocket.RawData, boolean][] = [];
+    let pendingBytes = 0;
     client.on('message', (data, isBinary) => {
-      if (upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary: isBinary });
-      else if (upstream.readyState === WebSocket.CONNECTING) pending.push([data, isBinary]);
+      if (upstream.readyState !== WebSocket.CONNECTING) return;
+      pendingBytes += frameSize(data);
+      if (pendingBytes > RELAY_HIGH_WATER) client.close(1009, 'Too much input before the terminal opened.');
+      else pending.push([data, isBinary]);
     });
     upstream.on('open', () => {
       for (const [data, isBinary] of pending.splice(0)) upstream.send(data, { binary: isBinary });
     });
-    upstream.on('message', (data, isBinary) => {
-      if (client.readyState === WebSocket.OPEN) client.send(data, { binary: isBinary });
-    });
+    // Both ways with flow control: a slow page or a slow LAN never grows memory without bound.
+    relayFrames(client, upstream);
+    relayFrames(upstream, client);
     upstream.on('unexpected-response', (request, response) => {
       const status = response.statusCode ?? 0;
       response.resume();

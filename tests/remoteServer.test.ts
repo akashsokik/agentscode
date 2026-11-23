@@ -151,7 +151,8 @@ test('every HTTP request needs the device token in the Authorization header: nev
     const refused: Record<string, string>[] = [
       { Authorization: token },
       { Authorization: `Basic ${token}` },
-      { Authorization: `Bearer ${id}.${secret.slice(0, -1)}A` },
+      // The last character changed (never to itself: a secret may already end in A).
+      { Authorization: `Bearer ${id}.${secret.slice(0, -1)}${secret.endsWith('A') ? 'B' : 'A'}` },
       { Authorization: `Bearer ${token}x` },
       { Authorization: 'Bearer ' },
       { Authorization: `bearer ${token}` },
@@ -346,6 +347,7 @@ test('hello tells a paired client the remote API version and which build answers
     const hello = (await call(h.port, 'GET', '/api/remote/hello', { headers: auth(token) })).body as RemoteHello;
     assert.equal(hello.apiVersion, REMOTE_API_VERSION);
     assert.equal(REMOTE_API_VERSION, 1);
+    assert.equal(hello.instanceId, h.access.instanceId(), 'which PodCode this is, whatever address reached it');
     // No build.json here (no dist): the package version, and no commit or build id.
     assert.deepEqual(hello.server, { version: pkg.version, commit: null, build: null });
     assert.equal(hello.device.name, 'M3 laptop');

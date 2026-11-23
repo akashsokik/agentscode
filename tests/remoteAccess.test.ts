@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { cleanDeviceName, MAX_DEVICES, PAIR_LIMIT_PER_PEER, PAIR_LIMIT_TOTAL, PAIR_WINDOW_MS, PAIRING_TTL_MS, REMOTE_FILE, RemoteAccess } from '../server/remoteAccess.ts';
@@ -190,4 +191,17 @@ test('pairing and verifying never print a code or token', () => {
   } finally {
     Object.assign(console, saved);
   }
+});
+
+test('the instance id is random, made once, kept in remote.json, and never a host name', () => {
+  const { dir, access, file } = setup();
+  const id = access.instanceId();
+  assert.match(id, /^inst_[0-9a-f]{16}$/);
+  assert.equal(access.instanceId(), id, 'stable');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).instanceId, id, 'saved');
+  const again = new RemoteAccess(dir);
+  again.load();
+  assert.equal(again.instanceId(), id, 'the same after a restart');
+  assert.ok(!id.includes(os.hostname()));
+  assert.notEqual(setup().access.instanceId(), id, 'another PodCode, another id');
 });

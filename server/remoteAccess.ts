@@ -46,6 +46,8 @@ interface StoredDevice extends RemoteDevice {
 }
 
 interface RemoteFile extends RemoteConfig {
+  /** This PodCode's instance id: random, made once, never a host name (see instanceId()). */
+  instanceId?: string;
   version: 1;
   devices: StoredDevice[];
 }
@@ -55,6 +57,7 @@ export type PairResult =
   | { ok: false; reason: 'invalid' | 'expired' | 'full' };
 
 const DEVICE_ID = /^dev_[0-9a-f]{16}$/;
+const INSTANCE_ID = /^inst_[0-9a-f]{16}$/;
 const SECRET = /^[A-Za-z0-9_-]{43}$/;
 const PAIR_CODE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -111,6 +114,7 @@ class RateLimit {
 export class RemoteAccess {
   readonly file: string;
   private config: RemoteConfig = { enabled: false, address: null, port: DEFAULT_REMOTE_PORT };
+  private instance: string | null = null;
   private stored = new Map<string, StoredDevice>();
   private pairing: { hash: Buffer; expiresAt: number } | null = null;
   private limit = new RateLimit(PAIR_LIMIT_PER_PEER, PAIR_LIMIT_TOTAL, PAIR_WINDOW_MS);
@@ -133,6 +137,7 @@ export class RemoteAccess {
     }
     try {
       const data = JSON.parse(raw) as Partial<RemoteFile>;
+      if (typeof data.instanceId === 'string' && INSTANCE_ID.test(data.instanceId)) this.instance = data.instanceId;
       const address = data.address == null ? null : checkBindAddress(data.address);
       this.config = {
         enabled: data.enabled === true,
@@ -160,12 +165,25 @@ export class RemoteAccess {
   }
 
   private save(): void {
-    const data: RemoteFile = { version: 1, ...this.config, devices: [...this.stored.values()] };
+    const data: RemoteFile = { version: 1, ...(this.instance ? { instanceId: this.instance } : {}), ...this.config, devices: [...this.stored.values()] };
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
     fs.chmodSync(tmp, 0o600); // the mode above applies only when the file is created
     fs.renameSync(tmp, this.file);
+  }
+
+  /**
+   * Which PodCode this is, for a client that reaches it by more than one address (LAN and
+   * Tailscale) to know it is one machine (ACH-88). Random, made on first use and kept in
+   * remote.json; never a host name.
+   */
+  instanceId(): string {
+    if (!this.instance) {
+      this.instance = `inst_${randomBytes(8).toString('hex')}`;
+      this.save();
+    }
+    return this.instance;
   }
 
   settings(): RemoteConfig {
