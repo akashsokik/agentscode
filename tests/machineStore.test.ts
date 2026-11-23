@@ -86,9 +86,17 @@ test('a machine\'s ids are namespaced, its agents tagged; a request\'s ids are s
   // Work views: project, agent and lane-owner ids anywhere inside.
   const work = namespaceIds({ projects: [{ projectId: 'p1', inProgress: [{ agentId: 'a1' }], merged: [{ agentIds: ['a1'] }], laneOwners: { Mo: 'a1' } }] }, 'mach_0a1b2c3d');
   assert.deepEqual(work, { projects: [{ projectId: 'mach_0a1b2c3d--p1', inProgress: [{ agentId: 'mach_0a1b2c3d--a1' }], merged: [{ agentIds: ['mach_0a1b2c3d--a1'] }], laneOwners: { Mo: 'mach_0a1b2c3d--a1' } }] });
-  // A request body: only strings that start with this machine's prefix change.
-  assert.deepEqual(stripPrefix({ projectId: 'mach_0a1b2c3d--p1', text: 'see mach_0a1b2c3d--p1', hints: [{ id: 'mach_0a1b2c3d--a1' }], other: 'mach_99999999--x' }, 'mach_0a1b2c3d'),
-    { projectId: 'p1', text: 'see mach_0a1b2c3d--p1', hints: [{ id: 'a1' }], other: 'mach_99999999--x' });
+  // A request body: only id fields lose this machine's prefix, at any depth; free text never does,
+  // even when it starts with the prefix, and another machine's ids stay as they are.
+  assert.deepEqual(stripPrefix({
+    projectId: 'mach_0a1b2c3d--p1', agentIds: ['mach_0a1b2c3d--a1', 'local'], from: 'mach_0a1b2c3d--term_1',
+    text: 'mach_0a1b2c3d--a1 is the agent I mean', name: 'mach_0a1b2c3d--x',
+    mentionHints: [{ kind: 'agent', id: 'mach_0a1b2c3d--a1', name: 'Mo', start: 0 }], conversationId: 'mach_99999999--c',
+  }, 'mach_0a1b2c3d'), {
+    projectId: 'p1', agentIds: ['a1', 'local'], from: 'term_1',
+    text: 'mach_0a1b2c3d--a1 is the agent I mean', name: 'mach_0a1b2c3d--x',
+    mentionHints: [{ kind: 'agent', id: 'a1', name: 'Mo', start: 0 }], conversationId: 'mach_99999999--c',
+  });
 });
 
 test('a terminal relay stops reading one side while the other has more than the cap waiting, and reads again once it drains', async () => {
@@ -124,4 +132,31 @@ test('a terminal relay stops reading one side while the other has more than the 
   to.readyState = 3;
   from.emit('message', Buffer.from('d'), true);
   assert.equal(to.sent.length, 3);
+});
+
+test('keystrokes before the machine\'s terminal opens wait in order, up to a cap; more closes with 1009', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { holdUntilOpen } = await import('../server/machines.ts');
+  class Client extends EventEmitter { closed: [number, string] | null = null; close(code: number, reason: string) { this.closed = [code, reason]; } }
+  class Upstream extends EventEmitter { readyState = 0; sent: string[] = []; send(data: Buffer) { this.sent.push(String(data)); } }
+  const client = new Client();
+  const upstream = new Upstream();
+  holdUntilOpen(client as never, upstream as never, 10);
+  client.emit('message', Buffer.from('ls'), true);
+  client.emit('message', Buffer.from('\n'), true);
+  assert.deepEqual(upstream.sent, [], 'nothing sent while connecting');
+  upstream.readyState = 1;
+  upstream.emit('open');
+  assert.deepEqual(upstream.sent, ['ls', '\n'], 'in order on open');
+  assert.equal(client.closed, null);
+
+  const flood = new Client();
+  const slow = new Upstream();
+  holdUntilOpen(flood as never, slow as never, 10);
+  flood.emit('message', Buffer.alloc(8), true);
+  flood.emit('message', Buffer.alloc(8), true);
+  assert.deepEqual(flood.closed?.[0], 1009, 'over the cap: closed');
+  slow.readyState = 1;
+  slow.emit('open');
+  assert.deepEqual(slow.sent, [], 'and nothing held is sent');
 });

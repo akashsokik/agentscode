@@ -45,6 +45,20 @@ Every object that comes from a machine reaches the page with its id namespaced:
 Use the usual routes with these ids, for example `POST /api/agents/<namespaced id>/messages`. The
 server strips the prefix and forwards the request to that machine.
 
+Which ids choose the machine, and lose the prefix on the way:
+
+- **Choose the machine:** route parameters; the query keys `agent`, `project` and `ids`; and the
+  body's top-level id fields, `BODY_ID_FIELDS` in server/machineView.ts (`id`, `ids`, `agentId`,
+  `agentIds`, `projectId`, `projectIds`, `from`, `fromAgentId`, `toAgentId`, `conversationId`).
+  Ids nested deeper, such as an @mention's hint in a message, never choose the machine. A message
+  to one of this Mac's agents that mentions a machine's agent stays on this Mac.
+- **Lose the prefix:** only those query keys and body id fields, at any depth (so a mention hint's
+  `id` does when the message goes to that machine). Free text never changes, even when it starts
+  with `mach_…--`; nor do paths, branch names or search text.
+- **Fail closed:** a route that named its target in any other field would reach this Mac's own
+  route with an id it does not know, so nothing would run there or on the machine. Add such a
+  field to `BODY_ID_FIELDS`.
+
 ## State and feed
 
 The snapshot (`GET /api/state`, and the first event on `/ws`) merges in each machine's:

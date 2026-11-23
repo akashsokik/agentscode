@@ -7,7 +7,7 @@ import { parsePairingLink, REMOTE_API_VERSION, REMOTE_PROTOCOL, type RemoteHello
 import type { Agent, Approval, Conversation, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
 import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
-import { namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
+import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
 import { HELLO_PATH, PAIR_PATH } from './remoteServer.ts';
@@ -112,6 +112,32 @@ export function relayFrames(from: RelaySide, to: RelaySide, high = RELAY_HIGH_WA
   to.on('close', stop);
 }
 
+/**
+ * Keystrokes a page sends before the machine's terminal has opened wait, up to `cap` bytes; more
+ * closes the page's socket with 1009 rather than growing memory. They go out in order on open.
+ */
+export function holdUntilOpen(
+  client: Pick<RelaySide, 'on'> & { close(code: number, reason: string): void },
+  upstream: Pick<RelaySide, 'readyState' | 'send'> & { on(event: 'open', listener: () => void): unknown },
+  cap = RELAY_HIGH_WATER,
+): void {
+  const pending: [WebSocket.RawData, boolean][] = [];
+  let bytes = 0;
+  let over = false;
+  client.on('message', (data, isBinary) => {
+    if (upstream.readyState !== WebSocket.CONNECTING || over) return;
+    bytes += frameSize(data);
+    if (bytes > cap) {
+      over = true;
+      pending.length = 0;
+      client.close(1009, 'Too much input before the terminal opened.');
+    } else pending.push([data, isBinary]);
+  });
+  upstream.on('open', () => {
+    for (const [data, isBinary] of pending.splice(0)) upstream.send(data, { binary: isBinary });
+  });
+}
+
 export class MachineError extends Error {
   readonly status: number;
   readonly code: AddMachineError | MachineEditError | MachineRequestError;
@@ -145,6 +171,8 @@ const MESSAGES_KEPT = 300;
 /** A feed that drops sooner than this after opening is retried with backoff, not at once. */
 const STABLE_MS = 10_000;
 const RAW_UPLOADS = new Set(['POST /api/agents/:id/attachments', 'POST /api/channels/:id/attachments']);
+/** Query keys that hold the id of the request's target (`?agent=`, `?project=`, `?ids=a,b`). */
+const QUERY_ID_KEYS: ReadonlySet<string> = new Set(['agent', 'project', 'ids']);
 
 function parseJson(body: Buffer): unknown {
   try {
@@ -714,15 +742,26 @@ export class Machines {
     return router;
   }
 
+/**
+   * Every id a request names its target with: route parameters, the query's id keys
+   * (QUERY_ID_KEYS), and the body's top-level id fields (BODY_ID_FIELDS, strings or lists).
+   * Nested ids (an @mention's hint in a message) never choose the machine. A route that names its
+   * target anywhere else fails closed: it goes to this Mac's route, which knows no namespaced id.
+   */
   private targets(req: Request): string[] {
     const ids = Object.values(req.params ?? {}).map(String);
     const url = new URL(req.originalUrl, 'http://local.invalid');
     for (const [key, value] of url.searchParams) {
-      if (key === 'ids') ids.push(...value.split(','));
-      else if (key === 'agent' || key === 'project') ids.push(value);
+      if (QUERY_ID_KEYS.has(key)) ids.push(...(key === 'ids' ? value.split(',') : [value]));
     }
-    const body = req.body as { projectId?: unknown } | undefined;
-    if (body && typeof body === 'object' && !Buffer.isBuffer(body) && typeof body.projectId === 'string') ids.push(body.projectId);
+    const body = req.body as Record<string, unknown> | undefined;
+    if (body && typeof body === 'object' && !Buffer.isBuffer(body) && !Array.isArray(body)) {
+      for (const field of BODY_ID_FIELDS) {
+        const value = body[field];
+        if (typeof value === 'string') ids.push(value);
+        else if (Array.isArray(value)) ids.push(...value.filter((v): v is string => typeof v === 'string'));
+      }
+    }
     return ids;
   }
 
@@ -760,7 +799,8 @@ export class Machines {
     const url = new URL(req.originalUrl, 'http://local.invalid');
     const pathname = url.pathname.split('/').map(segment => encodeURIComponent(strip(decodeURIComponent(segment)))).join('/');
     const query = new URLSearchParams();
-    for (const [k, v] of url.searchParams) query.append(k, k === 'ids' ? v.split(',').map(strip).join(',') : strip(v));
+    // Only the query's id keys lose the prefix; a path, a branch name or search text never does.
+    for (const [k, v] of url.searchParams) query.append(k, !QUERY_ID_KEYS.has(k) ? v : k === 'ids' ? v.split(',').map(strip).join(',') : strip(v));
     const path = query.size ? `${pathname}?${query}` : pathname;
 
     let body: Buffer | undefined;
@@ -863,18 +903,7 @@ export class Machines {
     });
     conn.relays.add(client);
     const closeCode = (code: number) => (code === 1000 || (code >= 3000 && code <= 4999) ? code : 1011);
-    // Keystrokes typed before the machine's terminal opens wait, up to a cap.
-    const pending: [WebSocket.RawData, boolean][] = [];
-    let pendingBytes = 0;
-    client.on('message', (data, isBinary) => {
-      if (upstream.readyState !== WebSocket.CONNECTING) return;
-      pendingBytes += frameSize(data);
-      if (pendingBytes > RELAY_HIGH_WATER) client.close(1009, 'Too much input before the terminal opened.');
-      else pending.push([data, isBinary]);
-    });
-    upstream.on('open', () => {
-      for (const [data, isBinary] of pending.splice(0)) upstream.send(data, { binary: isBinary });
-    });
+    holdUntilOpen(client, upstream);
     // Both ways with flow control: a slow page or a slow LAN never grows memory without bound.
     relayFrames(client, upstream);
     relayFrames(upstream, client);

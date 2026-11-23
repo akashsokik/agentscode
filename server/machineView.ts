@@ -38,14 +38,26 @@ export const remoteConversation = (conversation: Conversation, machineId: string
 export const remoteEntry = (entry: Entry, machineId: string): Entry => namespaceIds(entry, machineId);
 export const remoteMessage = (message: PeerMessage, machineId: string): PeerMessage => namespaceIds(message, machineId);
 
-/** Remove this machine's prefix from every string that starts with it, at any depth (a request body). */
+/**
+ * Request body fields that name an object by id: the only ones whose values lose the machine's
+ * prefix (stripPrefix) or pick the machine a request goes to (Machines.targets, top level only).
+ * Free text, such as a message that happens to start with "mach_…--", is never touched. A route
+ * that names its target in a field missing here is not passed to a machine: it reaches this Mac's
+ * own route with a namespaced id, which matches nothing there (fail closed). Add such fields here.
+ */
+export const BODY_ID_FIELDS: ReadonlySet<string> = new Set(['id', 'ids', 'agentId', 'agentIds', 'projectId', 'projectIds', 'from', 'fromAgentId', 'toAgentId', 'conversationId']);
+
+/** Remove this machine's prefix from id fields (BODY_ID_FIELDS) at any depth of a request body; nothing else. */
 export function stripPrefix<T>(value: T, machineId: string): T {
   const prefix = `${machineId}--`;
+  const strip = (v: unknown) => (typeof v === 'string' && v.startsWith(prefix) ? v.slice(prefix.length) : v);
   const walk = (v: unknown): unknown => {
-    if (typeof v === 'string') return v.startsWith(prefix) ? v.slice(prefix.length) : v;
     if (Array.isArray(v)) return v.map(walk);
     if (!v || typeof v !== 'object') return v;
-    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, inner]) => [k, walk(inner)]));
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([key, inner]) => {
+      if (BODY_ID_FIELDS.has(key)) return [key, Array.isArray(inner) ? inner.map(strip) : strip(inner)];
+      return [key, walk(inner)];
+    }));
   };
   return walk(value) as T;
 }

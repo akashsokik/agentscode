@@ -545,3 +545,33 @@ test('one PodCode reached by two addresses (LAN, then Tailscale) stays one machi
     await mini.close();
   }
 });
+
+test('only id fields choose the machine and lose its prefix; free text and @mention hints never do', async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
+  try {
+    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
+    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
+    const agentId = `${view.id}--${mini.agent.id}`;
+    // A message to the machine's agent that starts with a namespaced id arrives as written.
+    const text = `${agentId} is what this agent is called on the laptop`;
+    assert.equal((await laptop.call('POST', `/api/agents/${agentId}/messages`, { text })).status, 202);
+    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
+    assert.ok(runner.sent[0].text.includes(text), 'the text kept its prefix');
+    // A message to one of this Mac's agents that mentions the machine's agent stays on this Mac:
+    // the nested @mention hint never picks the machine (this Mac has no agent "nope": 404 here).
+    const seen = mini.seen.length;
+    const local = await laptop.call('POST', '/api/agents/nope/messages', { text: `${agentId} hello`, mentionHints: [{ kind: 'agent', id: agentId, name: 'Mo', start: 0 }] });
+    assert.equal(local.status, 404);
+    assert.equal(mini.seen.length, seen, 'the mini was not asked');
+    // A route that names a machine's agent in a body list (agentIds) is routed by it: here a
+    // local-only one, so it is refused rather than run on this Mac with an id it does not know.
+    const channel = await laptop.call('POST', '/api/channels', { name: 'mixed', agentIds: [agentId] });
+    assert.equal(channel.status, 403);
+    assert.equal(channel.data.code, 'remote-not-allowed');
+    assert.equal(((await laptop.call('GET', '/api/state')).data as Snapshot).channels.length, 0);
+  } finally {
+    await laptop.close();
+    await mini.close();
+  }
+});
