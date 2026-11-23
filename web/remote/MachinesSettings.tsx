@@ -1,6 +1,8 @@
 /**
- * Settings > Machines: this laptop as the client (ACH-86 look, Kai PASS; ACH-88). Wired to Hal's
- * /api/machines and ACH-85's /api/remote/local-network.
+ * Settings > Machines: this laptop as the client (ACH-86 look, Kai PASS; ACH-88). Wired to Hal's client
+ * API (docs/ACH-88-client-api.md): the list is the snapshot's `machines`, live through the `machines`
+ * event; adding, removing and reconnecting are its routes. The permission is ACH-85's
+ * /api/remote/local-network.
  * - Before you start: Local Network permission with its state in quiet words (ACH-D99), Open System
  *   Settings, the why line and, when blocked, the VPN line (ACH-D124). Add a machine, Continue and
  *   Connect wait for "granted". It checks again (fresh) when the window gets focus back.
@@ -17,9 +19,11 @@ import { Modal } from '../mono/Modal.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Group, Row } from '../mono/settings.tsx';
 import { INPUT } from '../ui/common.tsx';
-import { machineLine, readLink, type MachineView } from './machines.ts';
-import { EmptyLine, FormFoot, InlineConfirm, OpenSystemSettings, usePoll, useTick } from './parts.tsx';
-import { LAN_NOTE, LOCAL_NETWORK_BLOCKED, permissionLine, WAITS_FOR_PERMISSION } from './remoteText.ts';
+import { BUILD } from '../buildInfo.ts';
+import { addError, machineLine, readLink } from './machines.ts';
+import { useMachines } from './machinesStore.ts';
+import { EmptyLine, FormFoot, InlineConfirm, OpenSystemSettings } from './parts.tsx';
+import { LAN_NOTE, permissionLine, WAITS_FOR_PERMISSION } from './remoteText.ts';
 
 /** The laptop's Local Network row (ACH-D124). */
 export function LocalNetworkRow({ state }: { state: LocalNetworkState }) {
@@ -53,17 +57,11 @@ type Adding = { step: 1 | 2; link: string; name: string; error: string; blocked:
 export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
   const permission = useLocalNetwork();
   const granted = permission === 'granted';
-  const [machines, setMachines] = useState<MachineView[] | null>(null);
+  const machines = useMachines();
   const [problem, setProblem] = useState('');
   const [adding, setAdding] = useState<Adding | null>(openedLink ? { step: 1, link: openedLink, name: '', error: '', blocked: false, busy: false } : null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
-  const now = useTick(30_000);
-
-  const load = async () => {
-    try { setMachines(await api.machines()); setProblem(''); } catch (e) { setProblem((e as Error).message); }
-  };
-  usePoll(load, 3000);
 
   const waits = (what: string) => `${what} ${WAITS_FOR_PERMISSION}`;
   const read = adding ? readLink(adding.link) : null;
@@ -71,12 +69,12 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
     if (!adding || !granted) return;
     setAdding({ ...adding, busy: true, error: '', blocked: false });
     try {
-      await api.addMachine({ link: adding.link.trim(), name: adding.name.trim() || 'Mac' });
+      // Left empty, the machine keeps the other Mac's own name.
+      await api.addMachine({ link: adding.link.trim(), ...(adding.name.trim() ? { name: adding.name.trim() } : {}) });
       setAdding(null);
-      await load();
     } catch (e) {
-      const blocked = e instanceof ApiError && (e.code === 'local-network-blocked' || /EHOSTUNREACH|no route to host/i.test(e.message));
-      setAdding(a => a && { ...a, busy: false, blocked, error: blocked ? LOCAL_NETWORK_BLOCKED : (e as Error).message });
+      const { text, blocked } = addError(e instanceof ApiError ? e.code : undefined, (e as Error).message);
+      setAdding(a => a && { ...a, busy: false, blocked, error: text });
     }
   };
 
@@ -111,8 +109,8 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
             </>
           ) : (
             <>
-              <Row id="machines-add-name" label="Name" description="How it shows in your sidebar, beside its agents.">
-                <div className="w-48"><input aria-label="Name" value={adding.name} placeholder="Mac mini" onChange={e => setAdding({ ...adding, name: e.target.value })} className={INPUT} /></div>
+              <Row id="machines-add-name" label="Name" description="How it shows in your sidebar. Left empty, it keeps the other Mac\u2019s name.">
+                <div className="w-48"><input aria-label="Name" value={adding.name} placeholder="Its own name" onChange={e => setAdding({ ...adding, name: e.target.value })} className={INPUT} /></div>
               </Row>
               {read?.ok ? (
                 <Row label="Address" description={read.kind === 'tailscale' ? 'From the link. Tailscale: encrypted, and it works wherever both Macs are signed in.' : `From the link. LAN, so it works on the same network only. ${LAN_NOTE}`}>
@@ -145,14 +143,14 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
           </SecondaryButton>
         )}
       >
-        {problem && !machines ? <Row label="Machines" description={problem} tone="danger" /> : null}
-        {machines?.length ? machines.map(m => {
-          const line = machineLine(m, now);
+        {problem ? <Row label="Machines" description={problem} tone="danger" /> : null}
+        {machines.length ? machines.map(m => {
+          const line = machineLine(m, BUILD.version || null);
           return (
             <Fragment key={m.id}>
               <Row label={m.name} description={line.text} tone={line.tone}>
                 {line.action === 'reconnect' || line.action === 'check-again' ? (
-                  <SecondaryButton onClick={async () => { await api.reconnectMachine(m.id).catch(e => setProblem((e as Error).message)); await load(); }}>
+                  <SecondaryButton onClick={() => void api.reconnectMachine(m.id).then(() => setProblem('')).catch(e => setProblem((e as Error).message))}>
                     <RefreshCw className="size-3.5" strokeWidth={1.75} /> {line.action === 'reconnect' ? 'Reconnect' : 'Check again'}
                   </SecondaryButton>
                 ) : null}
@@ -163,16 +161,16 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
                 <InlineConfirm
                   title={`Remove ${m.name}?`}
                   actions={<>
-                    <SecondaryButton danger onClick={async () => { setRemoving(null); await api.removeMachine(m.id).catch(e => setProblem((e as Error).message)); await load(); }}>Remove</SecondaryButton>
+                    <SecondaryButton danger onClick={() => { setRemoving(null); void api.removeMachine(m.id).catch(e => setProblem((e as Error).message)); }}>Remove</SecondaryButton>
                     <SecondaryButton onClick={() => setRemoving(null)}>Cancel</SecondaryButton>
                   </>}
                 >
-                  This laptop forgets it and its key. Its agents keep running there; pair again to use them here.
+                  This laptop forgets it and its key. Its agents keep running there. To revoke this laptop there too, use that Mac&rsquo;s Remote access.
                 </InlineConfirm>
               ) : null}
             </Fragment>
           );
-        }) : machines ? <EmptyLine>No machines yet. Add your always-on Mac to use its agents here.</EmptyLine> : null}
+        }) : <EmptyLine>No machines yet. Add your always-on Mac to use its agents here.</EmptyLine>}
       </Group>
 
       {scanning ? <ScanDialog onClose={() => setScanning(false)} onLink={text => { setScanning(false); setAdding(a => a && { ...a, link: text }); }} /> : null}

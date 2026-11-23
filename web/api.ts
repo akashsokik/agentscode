@@ -41,7 +41,7 @@ import type {
 import type { ComposerCommand, ProjectFileList } from '../shared/composer.ts';
 import type { MentionHint } from '../shared/mentions.ts';
 import type { LocalNetworkStatus, RemotePairing, RemoteStatus } from '../shared/remote.ts';
-import type { AddMachineRequest, MachineView } from './remote/machines.ts';
+import type { AddMachineRequest, MachineView } from '../shared/machines.ts';
 import type { RefDetail, RefSearchHit, RefsIndex } from '../shared/refs.ts';
 import type { PrDetail, PrPageData } from '../shared/prs.ts';
 import type { CleanupRequest, CleanupResult, WorkChanges, WorkDiff, WorkTarget, WorkView } from '../shared/work.ts';
@@ -241,8 +241,10 @@ export const api = {
   revokeDevice: (id: string) => request<void>('DELETE', `/api/remote/devices/${encodeURIComponent(id)}`),
   localNetwork: (fresh = false) => request<LocalNetworkStatus>('GET', `/api/remote/local-network${fresh ? '?fresh=1' : ''}`),
 
-  // Settings > Machines, this laptop as the client (ACH-88, Hal's client API).
+  // Settings > Machines, this laptop as the client (ACH-88, docs/ACH-88-client-api.md). The list itself
+  // comes with the snapshot and the machines event.
   machines: () => request<MachineView[]>('GET', '/api/machines'),
+  renameMachine: (id: string, name: string) => request<MachineView>('PATCH', `/api/machines/${encodeURIComponent(id)}`, { name }),
   addMachine: (body: AddMachineRequest) => request<MachineView>('POST', '/api/machines', body),
   removeMachine: (id: string) => request<void>('DELETE', `/api/machines/${encodeURIComponent(id)}`),
   reconnectMachine: (id: string) => request<MachineView>('POST', `/api/machines/${encodeURIComponent(id)}/reconnect`),

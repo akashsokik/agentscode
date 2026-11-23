@@ -228,6 +228,9 @@ function apply(snapshot: Snapshot, event: ServerEvent): Snapshot {
       return { ...snapshot, settings: event.settings };
     case 'models':
       return { ...snapshot, models: event.models };
+    // Paired machines changed (ACH-88): added, renamed, removed, or a state change.
+    case 'machines':
+      return { ...snapshot, machines: event.machines };
     case 'profile':
       return { ...snapshot, profile: event.profile };
     case 'super':

@@ -104,9 +104,13 @@ export function countdown(msLeft: number): string {
   return `Expires in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The laptop's Local Network row: its state in quiet words, and its line. */
+/**
+ * The laptop's Local Network row: its state in quiet words, and its line. The probe cannot tell an
+ * unanswered macOS prompt from a denial (macOS prompts on the first connection, which is the probe), so
+ * blocked is "Not allowed yet"; unknown means it found no local network to test.
+ */
 export function permissionLine(state: LocalNetworkState): Line & { words: string } {
-  if (state === 'granted') return { words: 'Granted', text: PERMISSION_WHY, tone: 'quiet' };
-  if (state === 'blocked') return { words: 'Blocked', text: `${PERMISSION_WHY} macOS blocks it: turn PodCode on, then restart PodCode. ${VPN_HINT}`, tone: 'danger' };
-  return { words: 'Not asked yet', text: `${PERMISSION_WHY} macOS asks the first time PodCode reaches your network; allow it then, or turn it on now.`, tone: 'warn' };
+  if (state === 'granted') return { words: 'Allowed', text: PERMISSION_WHY, tone: 'quiet' };
+  if (state === 'blocked') return { words: 'Not allowed yet', text: `${PERMISSION_WHY} Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network. ${VPN_HINT}`, tone: 'danger' };
+  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Check that this Mac is on the same network as the other Mac.`, tone: 'warn' };
 }

@@ -7,7 +7,7 @@ import {
   accessLine, addressHint, addressLine, addressTitle, countdown, deviceLine, HOST_PERMISSION_INFO, LAN_NOTE, LOCAL_NETWORK_BLOCKED,
   permissionLine, portLine, retriesItself, VPN_HINT,
 } from '../web/remote/remoteText.ts';
-import { agentsByMachine, machineLine, readLink, type MachineView } from '../web/remote/machines.ts';
+import { addError, agentsByMachine, machineLine, machineOf, readLink, type MachineView } from '../web/remote/machines.ts';
 import { machineRailAgents } from '../web/sidebar/agentRail.ts';
 
 // ACH-88: the remote-access screens in the app, built from the ACH-86 demo (Kai PASS). The words and
@@ -86,15 +86,21 @@ test('devices, the countdown and the laptop permission row', () => {
   assert.equal(deviceLine({ createdAt: Date.UTC(2026, 9, 20), lastSeenAt: now - 2 * 3_600_000, lastAddress: '192.168.1.40' }, now), 'Last seen 2 hours ago from 192.168.1.40 · paired 20 Oct');
   assert.equal(countdown(9 * 60_000 + 42_000), 'Expires in 9:42');
   assert.equal(countdown(0), 'Link expired');
-  assert.equal(permissionLine('granted').words, 'Granted');
-  assert.equal(permissionLine('unknown').words, 'Not asked yet');
+  assert.equal(permissionLine('granted').words, 'Allowed');
+  assert.equal(permissionLine('blocked').words, 'Not allowed yet', 'the probe cannot tell an unanswered prompt from a denial');
+  assert.equal(permissionLine('unknown').words, 'Can’t check right now');
+  assert.match(permissionLine('blocked').text, /Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network\./);
+  assert.match(permissionLine('unknown').text, /PodCode couldn’t find your local network\. Check that this Mac is on the same network as the other Mac\./);
   assert.ok(permissionLine('blocked').text.includes(VPN_HINT), 'the VPN line when blocked');
   for (const state of ['granted', 'unknown'] as const) assert.ok(!permissionLine(state).text.includes(VPN_HINT), state);
 });
 
 test('machines: every state reads differently, and a Local Network block is never "unreachable"', () => {
-  const m = (state: MachineView['state']): MachineView => ({ id: 'mini', name: 'Mac mini', address: '100.101.7.42', port: 4330, kind: 'tailscale', encrypted: true, state, since: Date.UTC(2026, 10, 23, 14, 2), agentCount: 6, serverVersion: '0.3.2', localVersion: '0.3.3' });
-  const lines = (['connected', 'connecting', 'unreachable', 'revoked', 'local-network-blocked', 'update-needed'] as const).map(s => [s, machineLine(m(s), 0)] as const);
+  const m = (state: MachineView['state']): MachineView => ({
+    id: 'mach_1a2b3c4d', name: 'Mac mini', host: '100.101.7.42', port: 4330, state, message: null, machine: 'mac-mini', deviceId: 'dev_1',
+    apiVersion: 1, server: { version: '0.3.2', commit: null, build: null }, addedAt: 0, connectedAt: null, lastSeenAt: Date.UTC(2026, 10, 23, 14, 2), retryAt: null, agents: 6, models: null,
+  });
+  const lines = (['connected', 'connecting', 'unreachable', 'revoked', 'local-network-blocked', 'update-needed'] as const).map(s => [s, machineLine(m(s), '0.3.3')] as const);
   assert.equal(new Set(lines.map(([, l]) => l.text)).size, lines.length, 'six different lines');
   const get = (s: MachineView['state']) => lines.find(([k]) => k === s)![1];
   assert.equal(get('connected').text, 'Connected · 6 agents · 100.101.7.42:4330');
@@ -104,17 +110,21 @@ test('machines: every state reads differently, and a Local Network block is neve
   assert.equal(blocked.text, `Local network blocked · ${LOCAL_NETWORK_BLOCKED}`);
   assert.doesNotMatch(blocked.text, /unreachable/i);
   assert.match(get('update-needed').text, /^Update needed · it runs PodCode 0\.3\.2, this laptop 0\.3\.3\./);
+  assert.deepEqual(addError('local-network-blocked', 'connect EHOSTUNREACH'), { text: LOCAL_NETWORK_BLOCKED, blocked: true });
+  assert.match(addError('pairing-refused', '').text, /used, expired or replaced/);
+  assert.equal(addError('machine-full', 'Too many devices.').text, 'Too many devices.', 'otherwise the server says why');
 });
 
 test('the sidebar: a machine section lists all its agents by name, without its SuperAgent', () => {
   const agents = [
-    { id: 'a', name: 'Kai', createdAt: 1, machineId: 'mini' },
-    { id: 'b', name: 'Dee', createdAt: 2, machineId: 'mini', projectIds: ['p'] },
+    { id: 'mach_1a2b3c4d--kai', name: 'Kai', createdAt: 1, machine: { id: 'mach_1a2b3c4d', name: 'Mac mini' } },
+    { id: 'mach_1a2b3c4d--dee', name: 'Dee', createdAt: 2, machine: { id: 'mach_1a2b3c4d', name: 'Mac mini' }, projectIds: ['mach_1a2b3c4d--p'] },
     { id: 'c', name: 'Ada', createdAt: 3 },
-    { id: 'd', name: 'SuperAgent', createdAt: 4, machineId: 'mini', role: 'super' as const },
+    { id: 'mach_1a2b3c4d--super', name: 'SuperAgent', createdAt: 4, machine: { id: 'mach_1a2b3c4d', name: 'Mac mini' }, role: 'super' as const },
   ];
-  const groups = agentsByMachine(agents, [{ id: 'mini' }, { id: 'studio' }]);
-  assert.deepEqual(groups.map(g => g.machineId), ['mini'], 'a machine with no agents has no section');
+  const groups = agentsByMachine(agents, [{ id: 'mach_1a2b3c4d' }, { id: 'mach_00000000' }]);
+  assert.deepEqual(groups.map(g => g.machineId), ['mach_1a2b3c4d'], 'a machine with no agents has no section');
+  assert.equal(machineOf(agents[2]), null);
   assert.deepEqual(machineRailAgents(groups[0].agents).map(a => a.name), ['Dee', 'Kai']);
 });
 

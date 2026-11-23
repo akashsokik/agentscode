@@ -162,7 +162,7 @@ function AgentCard({ agent, selected, now, actions }: { agent: Agent; selected: 
   const models = useApp(s => s.snapshot?.models[agent.engine]);
   const pending = useApp(s => Boolean(s.snapshot?.approvals.some(a => a.agentId === agent.id)));
   const from = useApp(s => (agent.currentTask?.source === 'agent' ? s.snapshot?.agents.find(a => a.id === agent.currentTask?.fromAgentId)?.name : undefined));
-  const projects = useApp(s => s.snapshot?.projects);
+  const projects = useLocalProjects();
   const where = whereabouts(agent, projects);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const task = agent.status === 'error' && agent.error ? agent.error : agent.currentTask?.summary || agent.lastSummary || 'No task yet';
@@ -272,7 +272,7 @@ function TreeNode({ root, entry, depth }: { root: Root; entry: TreeEntry; depth:
 function FileTree({ projectId }: { projectId?: string }) {
   const layout = useLayout();
   const agents = useLocalAgents();
-  const projects = useApp(s => s.snapshot?.projects);
+  const projects = useLocalProjects();
   const home = useApp(s => s.snapshot?.home);
   const focused = focusedAgentId(layout);
   const [choice, setChoice] = useState<string | null>(null);
@@ -365,6 +365,12 @@ function RailAction({ icon: Icon, mark, label, hint, active = false, settings = 
  * something inside needs you or is working (`mark`). An empty section is its header alone: the +
  * is the one way to add.
  */
+/** Projects on this Mac. A paired machine's projects are that Mac's (ACH-88); its agents show in its section. */
+function useLocalProjects(): Project[] | undefined {
+  const projects = useApp(s => s.snapshot?.projects);
+  return useMemo(() => projects?.filter(p => !machineOf(p)), [projects]);
+}
+
 /** Agents on this Mac. A paired machine's agents have their own sections in the navigation column (ACH-88). */
 function useLocalAgents(): Agent[] | undefined {
   const agents = useApp(s => s.snapshot?.agents);
@@ -632,7 +638,7 @@ function ProjectRailRow({ project, agents, pendingIds, selected, actions }: { pr
 function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: string | undefined }) {
   const layout = useLayout();
   const channels = useApp(s => s.snapshot?.channels);
-  const projects = useApp(s => s.snapshot?.projects);
+  const projects = useLocalProjects();
   const agents = useLocalAgents();
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
   const waiting = useApp(s => s.snapshot?.profile.proposals.length ?? 0);
@@ -829,7 +835,7 @@ const WORKSPACE_VIEWS: { value: Layout['sidebarView']; label: string }[] = [
  */
 function WorkspaceColumn({ actions, project, titleBarAbove }: { actions: SidebarActions; project: Project | undefined; titleBarAbove: boolean }) {
   const layout = useLayout();
-  const projects = useApp(s => s.snapshot?.projects);
+  const projects = useLocalProjects();
   const agents = useLocalAgents();
   const now = useNow();
   const [query, setQuery] = useState('');
@@ -1048,7 +1054,7 @@ function ProjectRailIcon({ project, agents, selected, actions }: { project: Proj
 function CompactRail({ actions, projectId, titleBarAbove }: { actions: SidebarActions; projectId: string | undefined; titleBarAbove: boolean }) {
   const layout = useLayout();
   const channels = useApp(s => s.snapshot?.channels);
-  const projects = useApp(s => s.snapshot?.projects);
+  const projects = useLocalProjects();
   const agents = useLocalAgents();
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
   const superWaiting = useApp(s => openAsks(s.snapshot?.super.asks).length);
@@ -1128,7 +1134,7 @@ export function useNavFull(): boolean {
  */
 export function Sidebars({ actions, titleBarAbove, part }: { actions: SidebarActions; titleBarAbove: boolean; part?: 'nav' | 'workspace' }) {
   const layout = useLayout();
-  const projects = useApp(s => s.snapshot?.projects);
+  const projects = useLocalProjects();
   const agents = useLocalAgents();
   // App brings the focused agent's project in (setProject), for this column and the terminal.
   const project = projects?.find(p => p.id === layout.projectId) ?? projects?.[0];

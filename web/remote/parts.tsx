@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ExternalLink } from '../mono/icons.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
+import { LOCAL_NETWORK_SETTINGS_URL, type DesktopSystem } from '../../shared/machines.ts';
 import { encodeQr, qrPath } from './qr.ts';
 
 /** The pairing link as a QR code: dark on white with a quiet zone, whatever the theme. */
@@ -44,14 +45,10 @@ export function EmptyLine({ children }: { children: ReactNode }) {
   return <div className="px-4 py-6 text-center text-[13px] text-content/45">{children}</div>;
 }
 
-/** System Settings > Privacy & Security > Local Network (docs/ACH-85-remote-api.md). */
-export const LOCAL_NETWORK_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork';
-type DesktopSystem = { openLocalNetworkSettings?: () => Promise<unknown> | void };
-
-/** Opens Local Network settings: through the desktop app when it is there, else by its URL. */
+/** Opens Local Network settings: the desktop app's action (Hal, electron/preload.cts), else its URL. */
 export function openLocalNetworkSettings(): void {
   const system = (window as unknown as { podcodeDesktop?: { system?: DesktopSystem } }).podcodeDesktop?.system;
-  if (system?.openLocalNetworkSettings) void system.openLocalNetworkSettings();
+  if (system) void system.openLocalNetworkSettings();
   else window.location.href = LOCAL_NETWORK_SETTINGS_URL;
 }
 
