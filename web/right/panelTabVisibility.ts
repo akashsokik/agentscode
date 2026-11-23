@@ -1,15 +1,12 @@
 /**
- * Which right-panel tabs show (ACH-D92, ACH-D102): one shared list of hidden tabs. A tab both panels
- * have (Issues, Overview, Comms, Notes, Work) is hidden on every agent and on the SuperAgent at once; a
- * tab only one panel has (Decisions, Routines; Changes) only ever affects that panel. An opened hidden
- * view is transient, never a preference edit. With nothing saved, the defaults apply (ACH-D113): Issues,
- * Comms and Work show on every panel, everything else starts hidden.
+ * Which right-panel tabs show (ACH-D92, ACH-D102, ACH-D114): every panel, the SuperAgent's and every
+ * agent's, has the same tabs in the same order, and one shared list of hidden tabs covers them all. The
+ * panel is the user's view, not the agent's. An opened hidden view is transient, never a preference edit.
+ * With nothing saved, the defaults apply (ACH-D113): Issues, Comms and Work.
  */
-export const PANEL_VIEWS = {
-  // Every agent's panel has the SuperAgent's Issues tab, first: the whole backlog (ACH-D113, ACH-80).
-  agent: ['issues', 'overview', 'comms', 'changes', 'notes', 'work'],
-  super: ['overview', 'decisions', 'issues', 'routines', 'comms', 'notes', 'work'],
-} as const;
+const TABS = ['issues', 'comms', 'work', 'overview', 'notes', 'decisions', 'routines', 'changes'] as const;
+/** One tab set (ACH-D114); the two names stay for saved data and callers that still say which panel. */
+export const PANEL_VIEWS = { agent: TABS, super: TABS } as const;
 export type PanelType = keyof typeof PANEL_VIEWS;
 export type PanelView = (typeof PANEL_VIEWS)[PanelType][number];
 export const PANEL_VIEW_LABELS: Record<PanelView, string> = { overview: 'Overview', comms: 'Comms', changes: 'Changes', notes: 'Notes', work: 'Work', decisions: 'Decisions', issues: 'Issues', routines: 'Routines' };
@@ -22,8 +19,8 @@ const ALL_VIEWS: PanelView[] = [...new Set<PanelView>([...PANEL_VIEWS.super, ...
 const hasView = (type: PanelType, view: string): view is PanelView => (PANEL_VIEWS[type] as readonly string[]).includes(view);
 
 /**
- * The tabs shown until the user chooses (ACH-D113, replacing ACH-D103): Issues, Comms and Work, in that
- * order, on every panel. "Reset to default" restores exactly these.
+ * The tabs shown until the user chooses (ACH-D113, ACH-D114): Issues, Comms and Work, in that order, on
+ * every panel. "Reset to default" restores exactly these.
  */
 export const DEFAULT_SHOWN_TABS: readonly PanelView[] = ['issues', 'comms', 'work'];
 /** The hidden list until the user chooses: every other tab. */
@@ -112,10 +109,11 @@ export function migratePanelTabs(saved: unknown): PanelView[] | undefined {
 }
 
 /**
- * The tabs each panel had when the per-type lists were saved (before ACH-80): an agent's had no Issues,
- * so an old agent list never hides Issues. Only the SuperAgent's own choice about Issues carries over.
+ * The tabs each panel had when the per-type lists were saved (before ACH-D102): an agent's had no Issues,
+ * Decisions or Routines and the SuperAgent's no Changes, so an old list never hides a tab its panel lacked.
+ * What either panel hid is hidden on every panel now (the union).
  */
 const LEGACY_VIEWS: Record<PanelType, readonly PanelView[]> = {
   agent: ['overview', 'comms', 'changes', 'notes', 'work'],
-  super: PANEL_VIEWS.super,
+  super: ['overview', 'decisions', 'issues', 'routines', 'comms', 'notes', 'work'],
 };

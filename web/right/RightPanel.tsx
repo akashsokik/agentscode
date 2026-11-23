@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kindWords, messagePreview, outcomeWords, reportKind, taskTitle } from '../peerText.ts';
 import type { Agent, GitStatus } from '../../shared/types.ts';
 import { AgentOverview } from './AgentOverview.tsx';
-import { ChangesView, changesRoot } from './ChangesView.tsx';
+import { ChangesAgentPicker, ChangesView, changesRoot, useChangesAgent } from './ChangesView.tsx';
 import { rolePreset } from '../../shared/roles.ts';
 import { cost, relativeTime } from '../format.ts';
 import { useGitStatus } from '../git.ts';
-import { focusedAgentId, focusedChannelId, focusedKind, keepsSuperPanel, open, openToSide, panelOwner, setHiddenPanelTabs, setRightPanel, setRightView, setSuperView, SUPER_VIEWS, useLayout, type Layout, type SuperView } from '../layout.ts';
+import { focusedAgentId, focusedChannelId, open, openToSide, setHiddenPanelTabs, setRightPanel, setRightView, useLayout, type Layout } from '../layout.ts';
 import { useApp } from '../store.ts';
 import { AgentStatus } from '../ui/AgentStatus.tsx';
 import { ResizeHandle, useColumnWidth } from '../ui/ResizeHandle.tsx';
@@ -21,7 +21,6 @@ import { WorkPanel } from '../work/WorkView.tsx';
 import { Segmented } from '../mono/settings.tsx';
 import { MessageStatus } from '../panes/CommsPane.tsx';
 import { DecisionsView, IssuesView, RoutinesView, useSuperTabs } from '../panes/SuperPanel.tsx';
-import { superPanelView } from '../superText.ts';
 import { useNow } from '../ui/useNow.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 
@@ -172,36 +171,42 @@ function TeamOverview() {
   );
 }
 
-/** The Overview tab: the focused agent, or the team when no agent has focus. */
-function OverviewView({ agent, git }: { agent: Agent | undefined; git: GitStatus | null }) {
-  return agent ? <AgentOverview key={agent.id} agent={agent} git={git} team={agent.role === 'super'} /> : <TeamOverview />;
+/**
+ * The Overview tab: the whole team by default, with a switch to the focused agent, as Comms has
+ * (ACH-D114). Focusing another agent never swaps it while Team is chosen.
+ */
+function OverviewView({ focused }: { focused: Agent | undefined }) {
+  const lead = useApp(s => s.snapshot?.agents.find(a => a.role === 'super'));
+  const [scope, setScope] = useState<'team' | 'agent'>('team');
+  const one = focused && focused.role !== 'super' ? focused : undefined;
+  const root = useMemo(() => changesRoot(one), [one?.id, one?.projectIds?.[0]]);
+  const { status: git } = useGitStatus(scope === 'agent' ? root : null, one ? `${one.status}:${one.turns}` : undefined);
+  const effective = scope === 'agent' && one ? 'agent' : 'team';
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {one ? (
+        <div className="flex shrink-0 items-center gap-2 px-2 py-2">
+          <Segmented label="Overview" value={effective} onChange={setScope} options={[{ value: 'team', label: 'Team' }, { value: 'agent', label: one.name }]} />
+        </div>
+      ) : null}
+      {effective === 'agent' && one ? <AgentOverview key={one.id} agent={one} git={git} />
+        : lead ? <AgentOverview key={lead.id} agent={lead} git={null} team /> : <TeamOverview />}
+    </div>
+  );
 }
 
-type PanelView = Layout['rightView'] | SuperView;
+type PanelView = Layout['rightView'];
 
-/** An agent's tabs: the SuperAgent's Issues first, the whole backlog (ACH-D113), then its own. */
-const PANEL_TABS: { view: Layout['rightView']; label: string; icon: IconComponent }[] = [
+/** Every panel's tabs, the SuperAgent's and every agent's, in one order (ACH-D114). */
+const PANEL_TABS: { view: PanelView; label: string; icon: IconComponent }[] = [
   { view: 'issues', label: 'Issues', icon: CircleDot },
-  { view: 'overview', label: 'Overview', icon: DashboardSquare },
   { view: 'comms', label: 'Comms', icon: MessageMultiple },
-  { view: 'changes', label: 'Changes', icon: FileDiff },
-  { view: 'notes', label: 'Notes', icon: StickyNote },
   { view: 'work', label: 'Work', icon: GitBranch },
-];
-
-/**
- * The SuperAgent's tabs: its Overview, then its own Decisions, Issues and Routines, then Comms and the
- * projects' Notes. No
- * Changes: it works across all projects and never edits, so it has no working tree of its own.
- */
-const SUPER_PANEL_TABS: { view: SuperView; label: string; icon: IconComponent }[] = [
   { view: 'overview', label: 'Overview', icon: DashboardSquare },
+  { view: 'notes', label: 'Notes', icon: StickyNote },
   { view: 'decisions', label: 'Decisions', icon: ListBullet },
-  { view: 'issues', label: 'Issues', icon: CircleDot },
   { view: 'routines', label: 'Routines', icon: Clock },
-  { view: 'comms', label: 'Comms', icon: MessageMultiple },
-  { view: 'notes', label: 'Notes', icon: StickyNote },
-  { view: 'work', label: 'Work', icon: GitBranch },
+  { view: 'changes', label: 'Changes', icon: FileDiff },
 ];
 
 /** What a tab's count means, for its tooltip and a screen reader. */
@@ -213,28 +218,26 @@ const COUNT_WORDS: Partial<Record<PanelView, (n: number) => string>> = {
 };
 
 /**
- * The right panel, with MonoCode's icon tabs: Issues (the whole backlog, the same view as the
- * SuperAgent's, ACH-D113), Overview, Comms, Changes, Notes and Work for the focused agent; for the
- * SuperAgent, Overview, Decisions, Issues, Routines, Comms, Notes and Work. The tabs follow the ARIA tabs
+ * The right panel, the user's view rather than the focused agent's (ACH-D114): the same tabs on every
+ * panel (Issues, Comms, Work, Overview, Notes, Decisions, Routines, Changes), and the same open tab
+ * whoever is focused. Content is the team's; Comms and Overview switch to the focused agent and Changes
+ * picks an agent inside the tab. The tabs follow the ARIA tabs
  * pattern: one tab stop, the arrow keys (and Home and End) move between them and open the one reached.
  */
 export function RightPanel() {
   const layout = useLayout();
   const agentId = focusedAgentId(layout);
-  // With the Issues page, an issue or the Pull requests page in front, the panel stays the SuperAgent's (ACH-D55).
-  const followsSuper = keepsSuperPanel(focusedKind(layout));
-  const agent = useApp(s => (followsSuper ? s.snapshot?.agents.find(a => a.role === 'super') : s.snapshot?.agents.find(a => a.id === agentId)));
+  // The focused agent only narrows Comms and Overview when you ask; the panel itself never follows it (ACH-D114).
+  const focused = useApp(s => s.snapshot?.agents.find(a => a.id === agentId));
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
-  const root = useMemo(() => changesRoot(agent), [agent?.id, agent?.projectIds?.[0]]);
-  const { status: git } = useGitStatus(root, agent ? `${agent.status}:${agent.turns}` : undefined);
-  const isSuper = agent?.role === 'super';
-  const allTabs: { view: PanelView; label: string; icon: IconComponent }[] = isSuper ? SUPER_PANEL_TABS : PANEL_TABS;
-  const requested: PanelView = isSuper
-    ? superPanelView(layout.superView, SUPER_VIEWS)
-    : PANEL_TABS.some(t => t.view === layout.rightView) ? layout.rightView : 'overview';
-  const panelType = isSuper ? 'super' : 'agent';
-  // A default, or a view left over from another agent, never shows a hidden tab (ACH-76).
-  const revealed = layout.panelReveal?.view === requested && layout.panelReveal.owner === panelOwner(layout);
+  const { agent: changesAgent } = useChangesAgent();
+  const root = useMemo(() => changesRoot(changesAgent), [changesAgent?.id, changesAgent?.projectIds?.[0]]);
+  const { status: git } = useGitStatus(root, changesAgent ? `${changesAgent.status}:${changesAgent.turns}` : undefined);
+  const allTabs = PANEL_TABS;
+  const requested: PanelView = PANEL_TABS.some(t => t.view === layout.rightView) ? layout.rightView : 'issues';
+  const panelType = 'agent';
+  // A hidden tab shows only while opened on purpose; a saved or default view that is hidden falls back (ACH-76).
+  const revealed = layout.panelReveal?.view === requested;
   // One hidden list for both panels: a shared tab hidden here is hidden there too (ACH-D102).
   const hiddenTabs = layout.hiddenPanelTabs;
   const view: PanelView = shownPanelView(panelType, hiddenTabs, requested, revealed);
@@ -242,9 +245,8 @@ export function RightPanel() {
   const visible = visiblePanelTabs(panelType, hiddenTabs, view);
   const tabs = allTabs.filter(t => visible.includes(t.view));
   const [customAnchor, setCustomAnchor] = useState<MenuAnchor | null>(null);
-  const pick = (next: PanelView) => (isSuper ? setSuperView(next as SuperView) : setRightView(next as Layout['rightView']));
-  // Issues is the same tab on every panel (ACH-D113): its count and new-item dot too.
-  const superTabs = useSuperTabs(isSuper || view === 'issues' ? view : '');
+  const pick = (next: PanelView) => setRightView(next);
+  const superTabs = useSuperTabs(view);
   const column = useColumnWidth('panel', 320, 260, 0.4);
   const list = useRef<HTMLDivElement>(null);
   // How tabs fit (panelTabsFit.ts): other names fold first, then other tabs go into "…",
@@ -257,12 +259,12 @@ export function RightPanel() {
   const [moreAnchor, setMoreAnchor] = useState<MenuAnchor | null>(null);
   const count = (tab: PanelView): number | undefined => {
     if (tab === 'comms') return inFlight || undefined;
-    if (tab === 'issues' || (isSuper && (tab === 'decisions' || tab === 'routines'))) return superTabs.counts[tab] || undefined;
+    if (tab === 'issues' || tab === 'decisions' || tab === 'routines') return superTabs.counts[tab] || undefined;
     return undefined;
   };
   const dot = (tab: PanelView): boolean => {
     if (tab === 'changes') return view !== 'changes' && Boolean(git?.files.length);
-    return (tab === 'issues' || (isSuper && (tab === 'decisions' || tab === 'routines'))) && superTabs.dots[tab];
+    return (tab === 'issues' || tab === 'decisions' || tab === 'routines') && superTabs.dots[tab];
   };
   // Before the first measure, icons only: no names that open and then fold away.
   const fit = stripWidth === null
@@ -336,8 +338,8 @@ export function RightPanel() {
         </div>
         <HeaderButton icon={PanelRight} label="Hide panel" onClick={() => setRightPanel(false)} />
         {customAnchor ? (
-          <ContextMenu anchor={customAnchor} onClose={() => setCustomAnchor(null)} label={`Show ${isSuper ? 'SuperAgent' : 'agent'} panel tabs`}>
-            <p className="px-2 pb-1 pt-1 text-[11px] text-content/45">Show tabs · {isSuper ? 'SuperAgent' : 'Agent'}</p>
+          <ContextMenu anchor={customAnchor} onClose={() => setCustomAnchor(null)} label="Show panel tabs">
+            <p className="px-2 pb-1 pt-1 text-[11px] text-content/45">Show tabs</p>
             {allTabs.map(tab => <MenuRow key={tab.view} role="menuitemcheckbox" density="compact" icon={tab.icon} title={tab.label}
               checked={enabled.includes(tab.view)} hint={view === tab.view ? 'Open' : undefined}
               disabled={enabled.includes(tab.view) && !canHidePanelTab(panelType, hiddenTabs, view, tab.view)}
@@ -357,14 +359,14 @@ export function RightPanel() {
         ) : null}
       </div>
       <div id="panel-view" role="tabpanel" aria-labelledby={`panel-tab-${view}`} className="flex min-h-0 flex-1 flex-col">
-        {view === 'overview' ? <OverviewView agent={agent} git={git} />
-          : view === 'changes' ? <ChangesView agent={agent} />
+        {view === 'overview' ? <OverviewView focused={focused} />
+          : view === 'changes' ? <><ChangesAgentPicker /><ChangesView agent={changesAgent} /></>
           : view === 'decisions' ? <DecisionsView />
           : view === 'issues' ? <IssuesView />
           : view === 'routines' ? <RoutinesView />
-          : view === 'notes' ? <NotesView agent={agent} />
+          : view === 'notes' ? <NotesView agent={undefined} />
           : view === 'work' ? <WorkPanel />
-          : <CommsFeed agent={agent} />}
+          : <CommsFeed agent={focused?.role === 'super' ? undefined : focused} />}
       </div>
       <ResizeHandle column={column} edge="left" label="Resize panel" />
     </aside>

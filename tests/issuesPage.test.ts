@@ -278,15 +278,16 @@ test('an issue opened from elsewhere is revealed: All when the view leaves it ou
   assert.deepEqual(revealIssue(issue('i5', { status: 'canceled' }), { ...base, view: 'all' }, TODAY), null, 'All shows closed issues too');
 });
 
-test('the right panel keeps the SuperAgent\'s tabs while the Issues page, an issue or the Pull requests page is in front (ACH-D55)', async () => {
+test('the right panel is the same on the Issues page, an issue or the Pull requests page as anywhere (ACH-D55, ACH-D114)', async () => {
   const { keepsSuperPanel } = await import('../web/layout.ts');
   for (const kind of ['issues', 'issue', 'pullRequests'] as const) assert.equal(keepsSuperPanel(kind), true, kind);
   for (const kind of ['agent', 'comms', 'file', 'channel', 'work', 'browser'] as const) assert.equal(keepsSuperPanel(kind), false, kind);
   assert.equal(keepsSuperPanel(null), false, 'no tab');
+  // One tab set and one open tab for every panel: nothing in the panel follows the focused page or agent.
   const { readFileSync } = await import('node:fs');
   const panel = readFileSync(new URL('../web/right/RightPanel.tsx', import.meta.url), 'utf8');
-  assert.match(panel, /const followsSuper = keepsSuperPanel\(focusedKind\(layout\)\);/);
-  assert.match(panel, /followsSuper \? s\.snapshot\?\.agents\.find\(a => a\.role === 'super'\)/, 'the panel takes the SuperAgent as its agent then');
+  assert.match(panel, /const allTabs = PANEL_TABS;/);
+  assert.doesNotMatch(panel, /SUPER_PANEL_TABS|isSuper \?/);
 });
 
 test('the detail keeps its issue: the asked one while it exists, else the last shown while listed, else the first (ACH-23)', () => {

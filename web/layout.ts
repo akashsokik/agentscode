@@ -1,4 +1,4 @@
-import { migratePanelTabs, type PanelTabPreferences } from './right/panelTabVisibility.ts';
+import { migratePanelTabs, PANEL_VIEWS, type PanelTabPreferences, type PanelView } from './right/panelTabVisibility.ts';
 import { useSyncExternalStore } from 'react';
 import type { Root } from './api.ts';
 import { closedWeights, prunedWeights, weightOf } from './paneSizes.ts';
@@ -74,14 +74,15 @@ export interface Layout {
   /** Before ACH-D102: the shown tabs per panel type. Migrated at load, never written. */
   panelTabs?: PanelTabPreferences;
   rightPanel: boolean;
-  rightView: 'issues' | 'overview' | 'comms' | 'changes' | 'notes' | 'work';
-  /** The right panel's tab while the SuperAgent has focus, the last one picked; Decisions until then. */
-  superView?: SuperView;
   /**
-   * A panel view opened on purpose (a tab, the palette, "Open in the panel") and whose panel it was
-   * opened for (panelOwner). Only there may a hidden tab show; focusing another agent drops it (ACH-76).
+   * The right panel's open tab: one for every panel, the user's view whoever is focused (ACH-D114).
+   * Switching agents never changes it.
    */
-  panelReveal?: { owner: string; view: string };
+  rightView: PanelView;
+  /** Before ACH-D114: the SuperAgent panel's own tab. Read once at load (into rightView when that is unset), never written. */
+  superView?: SuperView;
+  /** A panel view opened on purpose (a tab, the palette, "Open in the panel"): it may show while hidden (ACH-76). */
+  panelReveal?: { view: string };
   /** The right panel was shown for the SuperAgent once; after that, opening it leaves the panel as you left it. */
   superPanelShown?: boolean;
   /** How side-by-side panes share the width, by pane id (web/paneSizes.ts); a pane without one weighs 1. */
@@ -171,8 +172,11 @@ function initial(): Layout {
     const { superLog: _log, ...kept } = saved as Layout & { superLog?: unknown };
     const { superLog: _width, ...widths } = (kept.widths ?? {}) as Record<string, number>;
     const restored: Layout = { ...fallback, ...kept, ...(kept.widths ? { widths } : {}) };
-    // The Goals tab is the Issues tab now (ACH-D38).
-    restored.superView = migrateSuperView(restored.superView);
+    // One open tab for every panel (ACH-D114): the agents' saved tab, or else the SuperAgent's. The
+    // Goals tab is the Issues tab now (ACH-D38).
+    const superView = migrateSuperView(restored.superView);
+    if (!(PANEL_VIEWS.agent as readonly string[]).includes(String(saved.rightView))) restored.rightView = superView ?? 'issues';
+    delete restored.superView;
     // Tabs shown per panel type become one hidden list; nothing either panel hid comes back (ACH-D102).
     if (restored.panelTabs !== undefined) {
       // A user who never chose keeps no list, and gets the ACH-D103 defaults.
@@ -182,7 +186,7 @@ function initial(): Layout {
       }
       delete restored.panelTabs;
     }
-    // A hidden tab opened on purpose shows only until focus moves, never after a restart (ACH-76).
+    // A hidden tab opened on purpose shows until another is picked, never after a restart (ACH-76).
     delete restored.panelReveal;
     // Settings are never open at start, and a section this build lacks falls back to Appearance.
     delete restored.settingsOpen;
@@ -228,11 +232,6 @@ function followVisits(l: Layout): void {
 }
 
 function set(next: Layout): void {
-  // A hidden tab opened for one agent's panel never follows focus to another's (ACH-76).
-  if (next.panelReveal && next.panelReveal.owner !== panelOwner(next)) {
-    const { panelReveal: _gone, ...rest } = next;
-    next = rest;
-  }
   layout = next;
   followVisits(layout);
   try {
@@ -583,15 +582,16 @@ export function setProject(projectId: string): void { if (layout.projectId !== p
 /** The right-panel tabs hidden on every panel that has them (ACH-D102): the user's choice, even an empty one. */
 export function setHiddenPanelTabs(hidden: readonly string[]): void { set({ ...layout, hiddenPanelTabs: [...hidden] }); }
 export function setRightPanel(rightPanel: boolean): void { set({ ...layout, rightPanel }); }
-export function setSuperView(superView: SuperView): void { set({ ...layout, rightPanel: true, superView, superPanelShown: true, panelReveal: { owner: panelOwner(layout), view: superView } }); }
+/** The SuperAgent's tab by its older name: the panel is one now (ACH-D114), so this opens it for everyone. */
+export function setSuperView(superView: SuperView): void { setRightView(superView); }
 /** The first time the SuperAgent opens, show the right panel (where its Decisions, Issues and Routines are); never again after. */
 export function showPanelForSuperOnce(): void { if (!layout.superPanelShown) set({ ...layout, rightPanel: true, superPanelShown: true }); }
+/** Open a right-panel tab: the same tab on every panel, whoever is focused (ACH-D114). */
 export function setRightView(rightView: Layout['rightView']): void {
-  // Work is a tab for the SuperAgent too, so asking for it shows it there as well.
-  set({ ...layout, rightPanel: true, rightView, ...(rightView === 'work' ? { superView: 'work' as const, superPanelShown: true } : {}), panelReveal: { owner: panelOwner(layout), view: rightView } });
+  set({ ...layout, rightPanel: true, rightView, panelReveal: { view: rightView } });
 }
-/** Show the Notes tab, for the SuperAgent and for every other agent. */
-export function showNotesPanel(): void { set({ ...layout, rightPanel: true, rightView: 'notes', superView: 'notes', superPanelShown: true, panelReveal: { owner: panelOwner(layout), view: 'notes' } }); }
+/** Show the Notes tab. */
+export function showNotesPanel(): void { setRightView('notes'); }
 export function setTerminal(terminal: boolean): void { if (Boolean(layout.terminal) !== terminal) set({ ...layout, terminal }); }
 export function setTerminalHeight(terminalHeight: number | undefined): void { set({ ...layout, terminalHeight }); }
 export function setTerminalSplits(projectId: string, trees: SplitTree[]): void {
@@ -618,22 +618,6 @@ export function focusedChannelId(l: Layout): string | null {
   const pane = l.panes.find(p => p.id === l.focused);
   const c = l.tabs.find(t => t.id === pane?.tabId)?.content;
   return c?.kind === 'channel' ? c.channelId : null;
-}
-
-/** The SuperAgent's agent id, from the snapshot (web/store.ts): the layout itself has no roles. */
-let superAgentId: string | null = null;
-export function setSuperAgentId(id: string | null): void { superAgentId = id; }
-
-/**
- * Whose right panel is showing: the SuperAgent's, one owner whether its own pane or a page that keeps its
- * panel (ACH-D55) is in front; else the focused agent's (or none). A hidden tab opened on purpose belongs
- * to one owner (ACH-76).
- */
-export function panelOwner(l: Layout): string {
-  if (keepsSuperPanel(focusedKind(l))) return '@super-panel';
-  const agent = focusedAgentId(l);
-  if (agent !== null && agent === superAgentId) return '@super-panel';
-  return agent ?? '@none';
 }
 
 /** The agent behind the focused pane, if any: drives the Changes panel and the Files tab. */

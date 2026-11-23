@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Agent, ChangedFile, GitStatus } from '../../shared/types.ts';
 import type { Root } from '../api.ts';
 import { relativeTime } from '../format.ts';
 import { refreshGit, useGitStatus } from '../git.ts';
-import { open } from '../layout.ts';
+import { focusedAgentId, open, useLayout } from '../layout.ts';
+import { Select } from '../mono/settings.tsx';
+import { useApp } from '../store.ts';
 import { ALL_PROJECTS } from '../projects.ts';
 import { Bot, CheckCircle, ChevronDown, Copy, Folder, GitBranch, RefreshCw } from '../mono/icons.tsx';
 import { cx, Empty, HeaderButton, Loading } from '../ui/common.tsx';
@@ -14,6 +16,55 @@ import { changeLetter, changesHeading, changesSections, commitsWords, fileName, 
 /** The git root for an agent's changes; an agent with no project has no one folder to diff. */
 export function changesRoot(agent: Agent | undefined): Root | null {
   return agent && agent.projectIds !== null ? { agent: agent.id } : null;
+}
+
+const PICK_KEY = 'podcode:changes-agent';
+const readPick = (): string | null => { try { return localStorage.getItem(PICK_KEY); } catch { return null; } };
+let pick: string | null = typeof localStorage === 'undefined' ? null : readPick();
+const pickListeners = new Set<() => void>();
+function setPick(id: string): void {
+  pick = id;
+  try { localStorage.setItem(PICK_KEY, id); } catch { /* private mode */ }
+  for (const l of pickListeners) l();
+}
+
+/**
+ * Whose changes the right panel's Changes tab shows (ACH-D114): the user's pick, kept across agent
+ * switches and restarts. Until there is one, the focused agent's at the time (or the first agent with a
+ * project) is taken and kept, so focusing another agent never swaps the tab's content.
+ */
+export function useChangesAgent(): { agent: Agent | undefined; choices: Agent[]; choose: (id: string) => void } {
+  const [, bump] = useState(0);
+  useEffect(() => { const l = () => bump(n => n + 1); pickListeners.add(l); return () => { pickListeners.delete(l); }; }, []);
+  const agents = useApp(s => s.snapshot?.agents);
+  const focused = focusedAgentId(useLayout());
+  const choices = useMemo(() => (agents ?? []).filter(a => a.role !== 'super' && a.projectIds !== null), [agents]);
+  const kept = choices.find(a => a.id === pick);
+  const fallback = kept ?? choices.find(a => a.id === focused) ?? choices[0];
+  useEffect(() => { if (!kept && fallback) setPick(fallback.id); }, [kept, fallback?.id]);
+  return { agent: fallback, choices, choose: setPick };
+}
+
+/** The agent picker at the top of the right panel's Changes: Changes are per worktree, so one agent's at a time. */
+export function ChangesAgentPicker() {
+  const { agent, choices, choose } = useChangesAgent();
+  const projects = useApp(s => s.snapshot?.projects);
+  if (!choices.length) return null;
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 font-sans text-[12px] text-content/50">
+      <span className="shrink-0">Agent</span>
+      {/* At the row's end, as in Settings: the list opens under it, inside the panel. */}
+      <Select
+        label="Agent"
+        value={agent?.id ?? ''}
+        onChange={choose}
+        searchable={choices.length > 8}
+        options={choices
+          .map(a => ({ value: a.id, label: a.name, group: projects?.find(p => p.id === a.projectIds?.[0])?.name }))
+          .sort((x, y) => (x.group ?? '').localeCompare(y.group ?? '') || x.label.localeCompare(y.label))}
+      />
+    </div>
+  );
 }
 
 /** A section's quiet label with its count at the right, optionally folding. */
