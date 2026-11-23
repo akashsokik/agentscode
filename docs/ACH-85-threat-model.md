@@ -103,6 +103,9 @@ Mitigations:
   last-seen time and address, so an unknown use stands out.
 - Revoke takes effect at once: the device's event feed and terminal sockets are closed, its HTTP
   connections are destroyed, and the terminals it opened are ended.
+- Accepted: revoke does not undo a request that already passed `access.verify`. Its handler can
+  still finish its work (a message sent, say), while its socket is destroyed, so the reply may never
+  arrive. Every later request from that device fails.
 - On the laptop (ACH-88), the token is a secret of the same class as the browser-bridge token. Keep
   it out of any auto-approved read root for agents (ALL-N14), and keep it out of the renderer: the
   desktop app's main process can add the header to requests itself (ALL-N12 shows

@@ -211,18 +211,19 @@ test('every WebSocket needs the device token in a header or its subprotocol, nev
     assert.equal((await viaProtocol.next()).type, 'snapshot');
     assert.deepEqual(await viaProtocol.next(), { type: 'terminals', terminals: [] });
 
-    // The feed carries only REMOTE_EVENTS: the profile (user.md), the SuperAgent's state and any
-    // later full snapshot stay on this Mac; settings arrive without the SuperAgent's.
+    // The feed carries only REMOTE_EVENTS: the profile (user.md), the SuperAgent's state, app
+    // settings and any later full snapshot stay on this Mac. Events arrive in order, so refs
+    // coming next means none of the four before it was sent.
     const full = h.manager.snapshot();
     h.hub.broadcast({ type: 'profile', profile: { entries: [], proposals: [], file: '/x' } });
     h.hub.broadcast({ type: 'super', super: full.super });
     h.hub.broadcast({ type: 'snapshot', data: full });
     h.hub.broadcast({ type: 'settings', settings: full.settings });
     h.hub.broadcast({ type: 'refs' });
-    const settings = await viaProtocol.next() as unknown as { type: string; settings: Record<string, unknown> };
-    assert.equal(settings.type, 'settings');
-    assert.deepEqual(Object.keys(settings.settings).filter(k => k.startsWith('super')), []);
     assert.deepEqual(await viaProtocol.next(), { type: 'refs' });
+    assert.equal(await viaHeader.next().then(e => e.type), 'terminals');
+    assert.deepEqual(await viaHeader.next(), { type: 'refs' }, 'the other device\'s socket the same');
+    assert.deepEqual([...viaProtocol.events, ...viaHeader.events], [], 'nothing else queued');
     viaHeader.ws.close();
     viaProtocol.ws.close();
   } finally { await h.close(); }

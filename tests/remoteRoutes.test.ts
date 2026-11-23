@@ -81,14 +81,13 @@ test('the remote app registers exactly the remote routes and its own two', () =>
   void remote.close();
 });
 
-test('the remote feed leaves out the SuperAgent, the profile, memory, dreams, builds and later full snapshots', () => {
-  for (const type of ['super', 'profile', 'memory', 'dream', 'soulProposal', 'build', 'snapshot'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);
-  for (const type of ['agent', 'entry', 'message', 'conversation', 'approval', 'terminals', 'settings'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);
-  assert.equal(remoteEvent({ type: 'refs' }) !== null, true);
+test('the remote feed leaves out the SuperAgent, app settings, the profile, memory, dreams, builds and later full snapshots', () => {
+  for (const type of ['super', 'settings', 'profile', 'memory', 'dream', 'soulProposal', 'build', 'snapshot'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);
+  for (const type of ['agent', 'entry', 'message', 'conversation', 'approval', 'terminals'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);
+  assert.deepEqual(remoteEvent({ type: 'refs' }), { type: 'refs' });
   assert.equal(remoteEvent({ type: 'snapshot', data: {} as never }), null);
-  const settings = remoteEvent({ type: 'settings', settings: DEFAULT_SETTINGS }) as { settings: Record<string, unknown> };
-  assert.deepEqual(Object.keys(settings.settings).filter(k => k.startsWith('super')), []);
-  assert.equal(settings.settings.messageLimit, DEFAULT_SETTINGS.messageLimit);
+  assert.equal(remoteEvent({ type: 'settings', settings: DEFAULT_SETTINGS }), null);
+  assert.equal(remoteEvent({ type: 'super', super: {} as never }), null);
 });
 
 test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent settings, and keeps home', () => {

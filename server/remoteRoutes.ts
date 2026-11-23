@@ -147,12 +147,12 @@ export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
 /**
  * Feed events a remote socket receives after its first snapshot (which is sent on its own, as
  * remoteSnapshot). A new event type stays off remote sockets until it is listed. Left out: the
- * SuperAgent's state ('super'), the profile, memory, dreams, build events, and any later full
- * 'snapshot'; settings go without the SuperAgent's.
+ * SuperAgent's state ('super'), app settings ('settings'), the profile, memory, dreams, build
+ * events, and any later full 'snapshot' (Kai, ACH-85 review).
  */
 export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEvent['type']>([
   'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
-  'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs', 'settings',
+  'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs',
 ]);
 
 /** Settings without the SuperAgent's (every key that starts with `super`). */
@@ -166,11 +166,9 @@ export function remoteSnapshot(snapshot: Snapshot): RemoteSnapshot {
   return { ...rest, settings: remoteSettings(settings) };
 }
 
-/** What a remote socket gets of a feed event: null for an unlisted one; settings without the SuperAgent's. */
-export function remoteEvent(event: ServerEvent): object | null {
-  if (!REMOTE_EVENTS.has(event.type)) return null;
-  if (event.type === 'settings') return { type: 'settings', settings: remoteSettings(event.settings) };
-  return event;
+/** What a remote socket gets of a feed event: the event when it is listed, else nothing. */
+export function remoteEvent(event: ServerEvent): ServerEvent | null {
+  return REMOTE_EVENTS.has(event.type) ? event : null;
 }
 
 /**

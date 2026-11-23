@@ -173,11 +173,11 @@ After it, the feed sends only these event types (`REMOTE_EVENTS`):
 - `entry`, `message`, `conversation`;
 - `channel`, `channelRemoved`, `post`;
 - `approval`, `approvalResolved`;
-- `terminals`, `models`, `refs`;
-- `settings`, again without the `super*` keys.
+- `terminals`, `models`, `refs`.
 
-`super`, `profile`, `memory`, `dream`, `soulProposal`, `build` and any later full `snapshot` are
-not sent. A new event type stays off remote sockets until someone adds it to the list.
+`super`, `settings`, `profile`, `memory`, `dream`, `soulProposal`, `build` and any later full
+`snapshot` are not sent. A client reads settings, without the `super*` keys, from the snapshot
+only. A new event type stays off remote sockets until someone adds it to the list.
 
 ## Remote routes
 
