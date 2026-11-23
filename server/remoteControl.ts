@@ -3,6 +3,7 @@ import os from 'node:os';
 import { pairingLink, type RemoteErrorCode, type RemotePairing, type RemoteStatus } from '../shared/remote.ts';
 import { HttpError } from './errors.ts';
 import { validPort, type RemoteAccess, type RemoteConfig } from './remoteAccess.ts';
+import { LocalNetworkCheck } from './localNetwork.ts';
 import { candidateAddresses, checkBindAddress, hostFor } from './remoteAddress.ts';
 import type { RemoteBinding, RemoteServer } from './remoteServer.ts';
 
@@ -46,14 +47,17 @@ export class RemoteControl {
   private stopped = false;
 
   readonly access: RemoteAccess;
+  /** macOS Local Network permission (ACH-D124): probed only when Settings asks. */
+  readonly localNetwork: Pick<LocalNetworkCheck, 'check'>;
   private readonly make: MakeRemoteServer;
   private readonly interfaces: () => NodeJS.Dict<os.NetworkInterfaceInfo[]>;
 
-  /** `interfaces` stands in for os.networkInterfaces in tests. */
-  constructor(access: RemoteAccess, make: MakeRemoteServer, interfaces: () => NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces) {
+  /** `interfaces` and `localNetwork` stand in for the real network in tests. */
+  constructor(access: RemoteAccess, make: MakeRemoteServer, interfaces: () => NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces, localNetwork: Pick<LocalNetworkCheck, 'check'> = new LocalNetworkCheck()) {
     this.access = access;
     this.make = make;
     this.interfaces = interfaces;
+    this.localNetwork = localNetwork;
   }
 
   status(): RemoteStatus {
@@ -227,6 +231,10 @@ export function registerRemoteAdminRoutes(app: Express, control: RemoteControl):
   app.delete('/api/remote/pairing', (_req, res) => {
     control.cancelPairing();
     res.status(204).end();
+  });
+  // ACH-D124: whether macOS lets PodCode reach the local network. ?fresh=1 checks again (after System Settings).
+  app.get('/api/remote/local-network', async (req, res) => {
+    res.json(await control.localNetwork.check(req.query.fresh === '1'));
   });
   app.get('/api/remote/devices', (_req, res) => {
     res.json(control.access.devices());

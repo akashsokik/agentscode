@@ -33,6 +33,9 @@ async function boot(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = TAILNET
   const made: { binding: RemoteBinding; listening: boolean; closed: boolean }[] = [];
   let failNext: string | null = null;
   const nics = { current: interfaces };
+  // Never the real network: Settings' Local Network check answers from this stand-in.
+  const probes: boolean[] = [];
+  const localNetwork = { check: async (fresh = false) => { probes.push(fresh); return { state: 'blocked' as const, reason: 'unreachable' as const, message: 'blocked', checkedAt: 1 }; } };
   const control = new RemoteControl(access, binding => {
     const server = { binding, listening: false, closed: false };
     made.push(server);
@@ -48,7 +51,7 @@ async function boot(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = TAILNET
       close: async () => { server.listening = false; server.closed = true; },
       onError: () => undefined,
     };
-  }, () => nics.current);
+  }, () => nics.current, localNetwork);
   const key = new UserKey();
   const app = createApp(manager, undefined, undefined, key, control);
   const server = app.listen(0, '127.0.0.1');
@@ -63,7 +66,7 @@ async function boot(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = TAILNET
     await control.stop();
     await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
   };
-  return { access, control, made, call, close, nics, fail: (code: string) => { failNext = code; } };
+  return { access, control, made, call, close, nics, probes, fail: (code: string) => { failNext = code; } };
 }
 
 test('remote access is off by default, and an empty change starts nothing', async () => {
@@ -189,7 +192,7 @@ test('devices are listed without secrets and revoked by id', async () => {
 test('the Settings routes need the user\'s key', async () => {
   const h = await boot();
   try {
-    for (const [method, url] of [['GET', '/api/remote'], ['PATCH', '/api/remote'], ['POST', '/api/remote/pairing'], ['DELETE', '/api/remote/pairing'], ['GET', '/api/remote/devices'], ['DELETE', '/api/remote/devices/x']]) {
+    for (const [method, url] of [['GET', '/api/remote'], ['PATCH', '/api/remote'], ['POST', '/api/remote/pairing'], ['DELETE', '/api/remote/pairing'], ['GET', '/api/remote/devices'], ['DELETE', '/api/remote/devices/x'], ['GET', '/api/remote/local-network']]) {
       const without = await h.call(method, url, method === 'GET' || method === 'DELETE' ? undefined : { enabled: true }, {});
       assert.equal(without.status, 401, `${method} ${url}`);
     }
@@ -205,5 +208,19 @@ test('two quick changes both land, in order, on one listener', async () => {
     assert.equal(second.url, 'http://100.101.102.103:4331');
     assert.deepEqual(h.access.settings(), { enabled: true, address: '100.101.102.103', port: 4331 });
     assert.equal(h.made.length, 1);
+  } finally { await h.close(); }
+});
+
+test('Settings reads the Local Network check on request only; ?fresh=1 checks again', async () => {
+  const h = await boot();
+  try {
+    await h.call('GET', '/api/remote');
+    await h.call('PATCH', '/api/remote', { enabled: true });
+    assert.deepEqual(h.probes, [], 'never probed by the status or by turning on');
+    const read = await h.call('GET', '/api/remote/local-network');
+    assert.equal(read.status, 200);
+    assert.deepEqual(read.data, { state: 'blocked', reason: 'unreachable', message: 'blocked', checkedAt: 1 });
+    await h.call('GET', '/api/remote/local-network?fresh=1');
+    assert.deepEqual(h.probes, [false, true]);
   } finally { await h.close(); }
 });

@@ -71,6 +71,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/remote/pairing': 'pairing codes: a paired device can never pair others',
   'DELETE /api/remote/pairing': 'pairing codes',
   'GET /api/remote/devices': 'paired devices',
+  'GET /api/remote/local-network': 'probes this Mac\'s Local Network permission (ACH-D124)',
   'DELETE /api/remote/devices/:id': 'revoke',
   'GET /login': 'the local sign-in code',
   'GET /api/storage': 'storage settings',

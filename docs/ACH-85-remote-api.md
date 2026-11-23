@@ -78,6 +78,8 @@ recommend Tailscale. There is no live feed event for this state, so poll while t
 
 - `DELETE /api/remote/pairing` cancels the link. Returns 204.
 - `GET /api/remote/devices` returns the device list. The same list is in `RemoteStatus`.
+- `GET /api/remote/local-network` (`?fresh=1`) returns the macOS Local Network permission
+  (ACH-D124). See "Checking the permission" below.
 - `DELETE /api/remote/devices/:id` revokes a device. Returns 204, or 404 if there is no such
   device. Revoking at once:
   - forgets the token;
@@ -213,7 +215,59 @@ and accepting incoming TCP connections" is not gated and "Making an outgoing TCP
   reachability from the app itself.
 - **Tests:** keep any LAN end-to-end test optional. CI and `npm test` use loopback only: the remote
   listener is bound to 127.0.0.1 with the Host header set to a 100.x address
-  (tests/remoteServer.test.ts).
+  (tests/remoteServer.test.ts). The permission check below is tested with an injected connect
+  (tests/localNetwork.test.ts).
+
+### Checking the permission: `GET /api/remote/local-network` (local only)
+
+This is the check ACH-D124 asks for, so Settings can list the permission as a prerequisite. macOS
+has no API to read the privilege, so PodCode probes for it (server/localNetwork.ts). It reads the
+default gateway from the routing table (`route -n get default`), opens one TCP connection to it on
+port 80, sends nothing and closes it.
+
+It returns `LocalNetworkStatus`:
+
+```ts
+{ state: 'granted' | 'blocked' | 'unknown'; reason; message; checkedAt }
+```
+
+| What the probe saw | `state` | `reason` |
+| --- | --- | --- |
+| Connected, refused (`ECONNREFUSED`, `ECONNRESET`) or timed out (1.5 s) | `granted` | `connected`, `refused`, `timeout` |
+| `EHOSTUNREACH` or `ENETUNREACH` | `blocked` | `unreachable` |
+| No private LAN gateway on a LAN interface (no Wi-Fi or Ethernet, or the default route goes through a VPN) | `unknown` | `no-gateway` |
+| Anything else (`EHOSTDOWN`, `EACCES`, a failed probe) | `unknown` | `ambiguous` |
+| Not macOS, or macOS before 15 | `granted` | `not-macos`, `not-required` |
+
+- A result is kept for 30 s. `?fresh=1` checks again, for example when the user comes back from
+  System Settings. Concurrent checks share one probe.
+- It runs only when this route is called: never at start and never from `GET /api/remote`.
+- Nothing is logged.
+- On this M3, run from a shell PodCode started, it answered `blocked` / `unreachable` in 5 ms.
+
+How far to trust it:
+
+- **A VPN that blocks LAN traffic looks the same as a denied permission.** NordVPN's LAN blocking
+  gives the same `EHOSTUNREACH`. The message mentions both causes.
+- **"Not asked yet" cannot be told apart from "blocked".** macOS shows its prompt the first time
+  the app connects to the LAN, so the probe itself may make the prompt appear. Until the user
+  answers, connections fail the same way as when the permission is denied. Re-check with
+  `?fresh=1` after the prompt is answered.
+- **`granted` means only that macOS let a packet out.** A timeout counts as `granted` even if the
+  router is down, because a denied permission fails at once, not after a wait.
+- **Exempt processes report `granted`.** A server started from Terminal (`npm run dev`) is exempt,
+  so it reports `granted` whatever the packaged app may do. Only the server inside the packaged app
+  (a utility process of PodCode.app) reflects the app's own permission.
+- **Tailscale is not probed.** The probe tests the LAN only. A `utun` path to a Tailscale address
+  is probably not gated (see above), so `blocked` does not prove that a Tailscale connection will
+  fail.
+- **The Mac being paired with does not need this.** It only listens. A `blocked` there does not
+  stop paired devices from reaching it. The check matters on the Mac that connects out (ACH-88).
+
+Not part of ACH-85; these belong to the ACH-88 client:
+
+- the button that opens System Settings (`x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork`);
+- `NSLocalNetworkUsageDescription` in the packaged Info.plist (electron-builder `extendInfo`).
 
 ## Storage
 

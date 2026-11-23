@@ -45,6 +45,19 @@ export interface RemoteStatus {
   pairing: { expiresAt: number } | null;
 }
 
+/** macOS Local Network permission as PodCode's own probe reads it (ACH-D124, server/localNetwork.ts). */
+export type LocalNetworkState = 'granted' | 'blocked' | 'unknown';
+export type LocalNetworkReason = 'connected' | 'refused' | 'timeout' | 'unreachable' | 'no-gateway' | 'ambiguous' | 'not-macos' | 'not-required';
+
+/** GET /api/remote/local-network. */
+export interface LocalNetworkStatus {
+  state: LocalNetworkState;
+  /** What the probe saw: connected, refused or timeout (granted); unreachable (blocked); no-gateway or ambiguous (unknown); not-macos or not-required (granted, nothing to ask). */
+  reason: LocalNetworkReason;
+  message: string;
+  checkedAt: number;
+}
+
 /** POST /api/remote/pairing. */
 export interface RemotePairing {
   link: string;
