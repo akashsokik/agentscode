@@ -43,7 +43,7 @@ const terminals = new Terminals(id => manager.project(id));
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
 remoteAccess.load();
-const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess }, binding));
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR }, binding));
 const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey, remote });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

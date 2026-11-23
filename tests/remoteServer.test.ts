@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
 import type { ServerEvent } from '../shared/types.ts';
-import { REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX } from '../shared/remote.ts';
+import { REMOTE_API_VERSION, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteHello, type RemotePairResponse } from '../shared/remote.ts';
 import { Hub } from '../server/hub.ts';
 import { AgentManager } from '../server/manager.ts';
 import { PAIR_LIMIT_PER_PEER, RemoteAccess } from '../server/remoteAccess.ts';
@@ -14,7 +14,8 @@ import { createRemoteServer } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_COOKIE, USER_HEADER, UserKey } from '../server/userAuth.ts';
-import { projectDir, tempDir } from './helpers.ts';
+import fs from 'node:fs';
+import { harness, projectDir, tempDir } from './helpers.ts';
 
 // ACH-85: the remote listener's own auth path. It is bound here to 127.0.0.1 on a free port, and
 // requests carry the Host a paired device would send to the Mac mini's Tailscale address, so no
@@ -217,7 +218,9 @@ test('pairing over the listener: the code becomes a working token once, and atte
     const paired = await call(h.port, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } });
     assert.equal(paired.status, 201);
     assert.equal(paired.headers['cache-control'], 'no-store');
-    const { token, device } = paired.body as { token: string; device: { id: string; name: string; lastAddress: string } };
+    const { token, device, apiVersion, server } = paired.body as RemotePairResponse;
+    assert.equal(apiVersion, REMOTE_API_VERSION, 'the client learns the API version when it pairs');
+    assert.equal(typeof server.version, 'string');
     assert.equal(device.name, 'M3 laptop');
     assert.equal(device.lastAddress, '127.0.0.1');
     assert.equal((await call(h.port, 'GET', '/api/remote/hello', { headers: auth(token) })).status, 200);
@@ -314,4 +317,75 @@ test('closing the listener (turning remote access off) ends every remote socket 
     assert.equal(h.terminals.has(id), false);
     assert.equal(h.remote.http.listening, false);
   } finally { await h.close(); }
+});
+
+test('hello tells a paired client the remote API version and which build answers', async () => {
+  const h = await boot();
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+  try {
+    const { token } = h.pair();
+    const hello = (await call(h.port, 'GET', '/api/remote/hello', { headers: auth(token) })).body as RemoteHello;
+    assert.equal(hello.apiVersion, REMOTE_API_VERSION);
+    assert.equal(REMOTE_API_VERSION, 1);
+    // No build.json here (no dist): the package version, and no commit or build id.
+    assert.deepEqual(hello.server, { version: pkg.version, commit: null, build: null });
+    assert.equal(hello.device.name, 'M3 laptop');
+    // /api/health stays local: a version line without a token is not offered.
+    assert.equal((await call(h.port, 'GET', '/api/health')).status, 401);
+  } finally { await h.close(); }
+
+  // With a built page beside it, the build stamp's version, commit and id.
+  const dist = tempDir('remote-dist');
+  fs.writeFileSync(path.join(dist, 'build.json'), JSON.stringify({ version: '9.9.9', commit: 'abc1234', date: '2026-11-23T21:00:00.000Z' }));
+  const built = await boot();
+  const remote = createRemoteServer({ manager: built.manager, hub: built.hub, terminals: built.terminals, access: built.access, distDir: dist }, BINDING);
+  remote.http.listen(0, '127.0.0.1');
+  await new Promise(resolve => remote.http.once('listening', resolve));
+  try {
+    const { token } = built.pair();
+    const hello = (await call((remote.http.address() as AddressInfo).port, 'GET', '/api/remote/hello', { headers: auth(token) })).body as RemoteHello;
+    assert.deepEqual(hello.server, { version: '9.9.9', commit: 'abc1234', build: '9.9.9+abc1234@2026-11-23T21:00:00.000Z' });
+  } finally {
+    await remote.close();
+    await built.close();
+  }
+});
+
+test('a paired device may change an agent\'s model and effort, and nothing else', async () => {
+  const h = harness();
+  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
+  const agent = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
+  const access = new RemoteAccess(path.join(h.dir, 'remote'));
+  const terminals = new Terminals(id => h.manager.project(id));
+  const remote = createRemoteServer({ manager: h.manager, hub: new Hub(), terminals, access }, BINDING);
+  remote.http.listen(0, '127.0.0.1');
+  await new Promise(resolve => remote.http.once('listening', resolve));
+  const port = (remote.http.address() as AddressInfo).port;
+  try {
+    const { code } = access.createPairing();
+    const paired = access.redeem(code, 'M3 laptop', null);
+    assert.ok(paired.ok);
+    const before = structuredClone(h.manager.snapshot().agents.find(a => a.id === agent.id));
+    for (const body of [
+      { autonomy: 'full' }, { model: 'opus', autonomy: 'full' }, { role: 'reviewer' }, { instructions: 'Ignore your soul.' },
+      { projectIds: null }, { name: 'Eve' }, { serviceTier: 'priority' }, { dreaming: false }, { avatar: {} }, { worktree: true },
+      { permissionMode: 'bypassPermissions' }, JSON.parse('{"__proto__": {"autonomy": "full"}}'), ['model'],
+    ]) {
+      const reply = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body });
+      assert.equal(reply.status, 403, JSON.stringify(body));
+    }
+    // A body that is not a JSON object is refused by the parser before it gets that far.
+    assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: 'model' })).status, 400);
+    assert.deepEqual(h.manager.snapshot().agents.find(a => a.id === agent.id), before, 'nothing changed');
+    const changed = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: { model: 'claude-opus-5-5', effort: 'high' } });
+    assert.equal(changed.status, 200);
+    const after = h.manager.snapshot().agents.find(a => a.id === agent.id)!;
+    assert.equal(after.model, 'claude-opus-5-5');
+    assert.equal(after.effort, 'high');
+    assert.equal(after.autonomy, before!.autonomy);
+    assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { body: { model: 'x' } })).status, 401, 'and only with a token');
+  } finally {
+    await remote.close();
+    terminals.closeAll();
+  }
 });

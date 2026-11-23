@@ -4,13 +4,18 @@ import type net from 'node:net';
 import os from 'node:os';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemotePairResponse } from '../shared/remote.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { buildId } from '../shared/buildInfo.ts';
+import { REMOTE_API_VERSION, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteHello, type RemotePairResponse, type RemoteServerBuild } from '../shared/remote.ts';
 import { apiError, apiRoutes, mountRoute } from './app.ts';
+import { readBuildInfo } from './buildStamp.ts';
+import { ROOT_DIR } from './config.ts';
 import type { Hub } from './hub.ts';
 import type { AgentManager } from './manager.ts';
 import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
 import { hostFor } from './remoteAddress.ts';
-import { isRemoteRoute, REMOTE_EVENTS } from './remoteRoutes.ts';
+import { isRemoteRoute, REMOTE_AGENT_FIELDS, REMOTE_EVENTS } from './remoteRoutes.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -44,6 +49,8 @@ export interface RemoteServerDeps {
   terminals: Terminals;
   access: RemoteAccess;
   usage?: UsageTracker;
+  /** Where build.json is, for the version handshake. */
+  distDir?: string;
 }
 
 export interface RemoteServer {
@@ -63,6 +70,27 @@ export interface RemoteServer {
 export function bearerToken(header: unknown): string | null {
   if (typeof header !== 'string') return null;
   return /^Bearer ([A-Za-z0-9._-]{1,200})$/.exec(header)?.[1] ?? null;
+}
+
+/** This server's package version: its own package.json, or the packaged app's beside out/. */
+function packageVersion(): string | null {
+  for (const dir of [ROOT_DIR, path.dirname(ROOT_DIR)]) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as { name?: unknown; version?: unknown };
+      if (pkg.name === 'agentscode' && typeof pkg.version === 'string') return pkg.version;
+    } catch { /* look further up */ }
+  }
+  return null;
+}
+
+/** Which build answers, for a client to compare with its own (read on each call: a rebuild changes it). */
+export function serverBuild(distDir: string | undefined): RemoteServerBuild {
+  const info = readBuildInfo(distDir);
+  return {
+    version: (typeof info?.version === 'string' && info.version) || packageVersion(),
+    commit: (typeof info?.commit === 'string' && info.commit) || null,
+    build: buildId(info),
+  };
 }
 
 function offeredProtocols(header: unknown): string[] {
@@ -169,14 +197,26 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       res.status(status).json({ error });
       return;
     }
-    const body: RemotePairResponse = { token: result.token, device: result.device, machine: os.hostname() };
+    const body: RemotePairResponse = { token: result.token, device: result.device, machine: os.hostname(), apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.status(201).json(body);
   });
 
   app.use(express.json({ limit: '2mb' }));
   // A paired client checks its token and learns which Mac it reached.
   app.get(HELLO_PATH, (_req: Request, res: Response) => {
-    res.json({ device: deviceOf(res), machine: os.hostname(), platform: process.platform });
+    const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
+    res.json(hello);
+  });
+  // An agent's model and effort only: nothing that changes what it may do (REMOTE_AGENT_FIELDS).
+  app.patch('/api/agents/:id', (req: Request, res: Response, next: NextFunction) => {
+    const body: unknown = req.body;
+    const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
+    const refused = fields?.filter(field => !REMOTE_AGENT_FIELDS.includes(field)) ?? [];
+    if (!fields || refused.length) {
+      res.status(403).json({ error: `Only an agent's model and effort can be changed from another Mac.${refused.length ? ` Not allowed: ${refused.slice(0, 5).join(', ')}.` : ''}` });
+      return;
+    }
+    next();
   });
   // Terminals a device opens are its own: revoking it ends them.
   app.post('/api/terminals', (_req: Request, res: Response, next: NextFunction) => {

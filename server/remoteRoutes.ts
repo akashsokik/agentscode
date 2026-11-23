@@ -22,6 +22,8 @@ export const REMOTE_ROUTES: readonly string[] = [
   'POST /api/agents/:id/stop',
   'POST /api/agents/:id/seen',
   'POST /api/agents/:id/new-session',
+  // Model and effort only (REMOTE_AGENT_FIELDS), as the composer's picker changes them.
+  'PATCH /api/agents/:id',
   'GET /api/agents/:id/commands',
   'GET /api/agents/:id/produced',
   'GET /api/agents/:id/walkthroughs',
@@ -96,7 +98,6 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/github/prs/detail': 'uses this Mac\'s GitHub login',
   // Removing or reshaping things: on this Mac for now.
   'POST /api/agents': 'creates agents',
-  'PATCH /api/agents/:id': 'changes an agent\'s setup and autonomy',
   'DELETE /api/agents/:id': 'removes agents and worktrees',
   'GET /api/archive/agents': 'removed agents',
   'DELETE /api/agents/:id/walkthroughs/:wid': 'deletes',
@@ -152,6 +153,13 @@ export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEve
   'snapshot', 'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
   'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs', 'super', 'settings',
 ]);
+
+/**
+ * What a paired device may change on an agent with PATCH /api/agents/:id: what the composer's model
+ * picker changes. Autonomy, role, instructions, projects, name and the rest stay on this Mac, so a
+ * device can never raise an agent's permissions.
+ */
+export const REMOTE_AGENT_FIELDS: readonly string[] = ['model', 'effort'];
 
 export function routeKey(method: string, path: string): string {
   return `${method.toUpperCase()} ${path}`;

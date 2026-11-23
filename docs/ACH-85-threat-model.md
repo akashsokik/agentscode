@@ -56,6 +56,12 @@ Mitigations:
   valid token. A test walks every route of the local app and fails if one is not classified.
 - Admin actions are local-only: remote-access settings, pairing codes, the device list and revoke.
   A paired device can never create a pairing code, so it can never pair another device.
+- A device can change an agent's model and effort and nothing else (`REMOTE_AGENT_FIELDS`). It
+  can never raise an agent's autonomy, change its role, instructions or projects, or create or
+  remove agents.
+- Terminals are shared: a device sees and can type into the user's own shells on the Mac mini, not
+  only the ones it opened. This adds nothing to what a token already grants (a shell), but the user
+  should know it.
 - **Plain LAN has no transport encryption.** PodCode does not add TLS. On Tailscale the traffic is
   inside WireGuard. On a LAN address a peer who can sniff the network (anyone with the Wi-Fi
   password on WPA2-Personal, a hostile switch) can read the bearer token and the whole session. The

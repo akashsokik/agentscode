@@ -1,6 +1,12 @@
 // Remote access (ACH-85, docs/ACH-85-remote-api.md): what the Settings page reads, and the
 // pairing link and socket protocols a paired PodCode uses to reach this one.
 
+/**
+ * The remote API's version. A client compares it with its own and says plainly when the two Macs run
+ * builds that cannot talk; it goes up when a remote route or event changes incompatibly.
+ */
+export const REMOTE_API_VERSION = 1;
+
 /** The WebSocket subprotocol a remote client offers; the server answers with it, never with the token. */
 export const REMOTE_PROTOCOL = 'podcode.v1';
 /** A browser cannot set headers on a WebSocket, so it offers its token as `podcode.token.<token>`, beside REMOTE_PROTOCOL. */
@@ -65,11 +71,29 @@ export interface RemotePairing {
 }
 
 /** POST /api/remote/pair on the remote listener, the pairing link's code traded for a token. */
+/** Which PodCode build answers: package version, short commit and the full build id (shared/buildInfo.ts). Null when unknown. */
+export interface RemoteServerBuild {
+  version: string | null;
+  commit: string | null;
+  build: string | null;
+}
+
 export interface RemotePairResponse {
   token: string;
   device: RemoteDeviceInfo;
   /** The host name of the Mac that was paired with. */
   machine: string;
+  apiVersion: number;
+  server: RemoteServerBuild;
+}
+
+/** GET /api/remote/hello: the token works; which Mac and build it reached. */
+export interface RemoteHello {
+  device: RemoteDeviceInfo;
+  machine: string;
+  platform: string;
+  apiVersion: number;
+  server: RemoteServerBuild;
 }
 
 /**

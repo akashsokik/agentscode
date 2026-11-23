@@ -16,3 +16,14 @@ export function readBuildId(distDir: string | undefined): string | null {
     return null;
   }
 }
+
+/** The whole build.json stamp (version, commit, date), or null. */
+export function readBuildInfo(distDir: string | undefined): Partial<BuildInfo> | null {
+  if (!distDir) return null;
+  try {
+    const info = JSON.parse(fs.readFileSync(path.join(distDir, 'build.json'), 'utf8')) as unknown;
+    return info && typeof info === 'object' ? (info as Partial<BuildInfo>) : null;
+  } catch {
+    return null;
+  }
+}

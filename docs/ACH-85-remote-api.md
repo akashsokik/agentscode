@@ -98,7 +98,7 @@ recommend Tailscale. There is no live feed event for this state, so poll while t
 
 | Status | Body |
 | --- | --- |
-| 201 | `{ token, device, machine }`. Store the token as a secret. It is never shown again. |
+| 201 | `{ token, device, machine, apiVersion, server }`. Store the token as a secret. It is never shown again. |
 | 403 | The code is wrong, used, expired or replaced. |
 | 409 | The device limit (50) is reached. |
 | 429 | Too many attempts, with `Retry-After`. The limit is 5 per minute per peer address and 20 per minute in total. |
@@ -122,8 +122,21 @@ Every request:
 | 403 | Wrong Host or Origin. |
 | 404 `{ "error": "Not found." }` | The route is not remote, or does not exist. |
 
-`GET /api/remote/hello` returns `{ device, machine, platform }`. Use it to check a token and to
-name the machine.
+`GET /api/remote/hello` returns `RemoteHello`:
+
+```ts
+{ device, machine, platform, apiVersion, server: { version, commit, build } }
+```
+
+Use it to check a token, to name the machine, and to compare builds.
+
+- `apiVersion` is `REMOTE_API_VERSION` (shared/remote.ts, now 1). It goes up when a remote route
+  or event changes incompatibly. When it differs from the client's, say so plainly: "The Mac mini
+  runs an older or newer PodCode; update both."
+- `server` comes from the build stamp beside the page (`build.json`). Without one, `version` falls
+  back to package.json and `commit` and `build` are null.
+- The pairing response carries the same `apiVersion` and `server`.
+- `GET /api/health` is never remote, so there is no version line without a token.
 
 ### Sockets
 
@@ -161,11 +174,11 @@ bodies and answers.
 | Area | Routes |
 | --- | --- |
 | Agents, status, transcripts | `GET /api/state` (the whole snapshot: agents, projects, messages, conversations, channels, approvals, settings, models, the profile, the SuperAgent's state, the home folder), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
-| Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id` |
+| Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id`, `PATCH /api/agents/:id` (model and effort only; any other field is 403) |
 | Transcript images and walkthroughs | `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/walkthroughs`, `.../walkthroughs/:wid`, `.../walkthroughs/:wid/markdown`, `.../walkthroughs/:wid/images/:file` |
 | Messages and delegations | Carried in the snapshot and on the feed (`message`, `conversation`); `POST /api/conversations/:id/stop` |
 | Channels | `GET`/`POST /api/channels/:id/posts`, `POST /api/channels/:id/attachments`, `GET /api/channels/:id/attachments/:file`, `POST /api/channels/:id/seen` |
-| Terminals | `GET /api/terminals`, `POST /api/terminals` (the device owns it), `GET /api/terminals/busy`, `DELETE /api/terminals/:id`, socket `/ws/terminal/:id` |
+| Terminals | `GET /api/terminals`, `POST /api/terminals` (the device owns it), `GET /api/terminals/busy`, `DELETE /api/terminals/:id`, socket `/ws/terminal/:id`. A device sees, attaches to and types into every terminal, the user's own shells on the Mac mini included; revoke ends only the ones it opened. |
 | Changes | `GET /api/git/status`, `GET /api/git/diff`, `GET /api/files/tree`, `GET /api/files/read`, `GET /api/files/list` |
 | Work | `GET /api/work`, `GET /api/work/changes`, `GET /api/work/diff` |
 | Notes and decisions | `GET /api/refs`, `GET /api/refs/search`, `GET /api/refs/:id`, `GET /api/refs/:id/issues`, `GET /api/notes/:id/issues`, `GET /api/issues/:issueId/decisions` |
@@ -183,7 +196,7 @@ the reason. The groups are:
 | Required by ACH-85 | Remote settings, pairing codes, devices and revoke (`/api/remote*`); the login code (`GET /login`); storage and storage cleanup (`/api/storage*`, including the Finder reveal) |
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
-| Creating, reshaping and deleting | Agent create, patch and delete, the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
+| Creating, reshaping and deleting | Agent create and delete, every agent change but model and effort (autonomy, role, instructions, projects, name, service tier, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
 | The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo) |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.
