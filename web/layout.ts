@@ -45,7 +45,8 @@ export interface Pane {
 }
 
 /** The navigation column's lists, each of which folds. */
-export type RailSectionKey = 'channels' | 'agents' | 'projects';
+/** A paired machine's section is `machine:<id>` (ACH-88). */
+export type RailSectionKey = 'channels' | 'agents' | 'projects' | `machine:${string}`;
 
 export interface Layout {
   tabs: Tab[];

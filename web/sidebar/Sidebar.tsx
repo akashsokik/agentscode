@@ -20,17 +20,19 @@ import { showTerminal } from '../terminal/actions.ts';
 import { openCount, usePrs, usePrsData } from '../prs/prsData.ts';
 import { openIssueCount } from './navCounts.ts';
 import { cx, Empty, HeaderButton, Loading, MenuDivider, MenuLabel, MenuRow, StatusLabel } from '../ui/common.tsx';
-import { ArrowDownCircle, ArrowLeft, Bot, ChevronDown, Clock, ChevronRight, ChevronsUpDown, File, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, CircleDashed, Info, MessageMultiple, Palette, MoreHorizontal, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, SplitColumns, Square, StickyNote, Terminal, Trash2, X, type IconComponent } from '../mono/icons.tsx';
+import { ArrowDownCircle, ArrowLeft, Bot, Computer, Wifi, ChevronDown, Clock, ChevronRight, ChevronsUpDown, File, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, CircleDashed, Info, MessageMultiple, Palette, MoreHorizontal, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, SplitColumns, Square, StickyNote, Terminal, Trash2, X, type IconComponent } from '../mono/icons.tsx';
 import { Popover } from '../mono/Popover.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Select } from '../mono/settings.tsx';
 import { ContextMenu, openContextMenu, toggleMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import { useNow } from '../ui/useNow.ts';
-import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, railAgents, railAgentStatus, showsWorkspace, type RailAgentStatus } from './agentRail.ts';
+import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRailAgents, railAgents, railAgentStatus, showsWorkspace, type RailAgentStatus } from './agentRail.ts';
 import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
+import { machineOf, type MachineState } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
 
@@ -269,7 +271,7 @@ function TreeNode({ root, entry, depth }: { root: Root; entry: TreeEntry; depth:
 /** The Files view: the project's folder, or one of its agents' workspaces. `projectId` limits the choice. */
 function FileTree({ projectId }: { projectId?: string }) {
   const layout = useLayout();
-  const agents = useApp(s => s.snapshot?.agents);
+  const agents = useLocalAgents();
   const projects = useApp(s => s.snapshot?.projects);
   const home = useApp(s => s.snapshot?.home);
   const focused = focusedAgentId(layout);
@@ -363,7 +365,39 @@ function RailAction({ icon: Icon, mark, label, hint, active = false, settings = 
  * something inside needs you or is working (`mark`). An empty section is its header alone: the +
  * is the one way to add.
  */
-function RailSection({ id, title, count, mark, addLabel, onAdd, children }: { id: RailSectionKey; title: string; count: number; mark?: ReactNode; addLabel: string; onAdd: () => void; children: ReactNode }) {
+/** Agents on this Mac. A paired machine's agents have their own sections in the navigation column (ACH-88). */
+function useLocalAgents(): Agent[] | undefined {
+  const agents = useApp(s => s.snapshot?.agents);
+  return useMemo(() => agents?.filter(a => !machineOf(a)), [agents]);
+}
+
+/** A paired machine's state in a word beside its section's title, when it is not connected. */
+const MACHINE_WORDS: Partial<Record<MachineState, string>> = { connecting: 'connecting', unreachable: 'unreachable', revoked: 'revoked', 'local-network-blocked': 'blocked', 'update-needed': 'update needed' };
+
+/**
+ * Each paired machine's agents, in a section titled with the machine's name (ACH-88, option A). The
+ * rows are the Agents rows (ACH-D66). While the machine is not connected its state is a quiet word
+ * beside the title (never a mark, ACH-D99), and its rows dim and lose their time.
+ */
+function MachineSections({ agentId, actions }: { agentId: string | null; actions: SidebarActions }) {
+  const all = useApp(s => s.snapshot?.agents);
+  const machines = useMachines();
+  const approvals = useApp(s => s.snapshot?.approvals);
+  const pendingIds = useMemo(() => new Set((approvals ?? []).map(a => a.agentId)), [approvals]);
+  return <>{machines.map(machine => {
+    const list = machineRailAgents((all ?? []).filter(a => machineOf(a) === machine.id));
+    if (!list.length) return null;
+    const away = machine.state !== 'connected';
+    const summary = agentsSummary(list, pendingIds);
+    return (
+      <RailSection key={machine.id} id={`machine:${machine.id}`} title={machine.name} count={list.length} words={MACHINE_WORDS[machine.state]} mark={away ? undefined : <SummaryMark needs={summary.needsYou} working={summary.working} />}>
+        {list.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} away={away} />)}
+      </RailSection>
+    );
+  })}</>;
+}
+
+function RailSection({ id, title, count, words, mark, addLabel, onAdd, children }: { id: RailSectionKey; title: string; count: number; /** A quiet word after the count, such as a machine's state. */ words?: string; mark?: ReactNode; addLabel?: string; onAdd?: () => void; children: ReactNode }) {
   const folded = Boolean(useLayout().folded?.[id]);
   const Chevron = folded ? ChevronRight : ChevronDown;
   return (
@@ -381,12 +415,15 @@ function RailSection({ id, title, count, mark, addLabel, onAdd, children }: { id
             <Chevron className={cx('-ml-0.5 size-2.5 shrink-0 transition-opacity duration-150', folded ? 'opacity-70' : 'opacity-0 group-hover/section:opacity-70 group-focus-within/section:opacity-70')} strokeWidth={2} />
             <span className="min-w-0 truncate">{title}</span>
             {count ? <span className="shrink-0 tabular-nums text-content/30">{count}</span> : null}
+            {words ? <span data-machine-words className="shrink-0 text-content/35">{words}</span> : null}
             {folded && mark ? <span className="ml-0.5 flex shrink-0 items-center">{mark}</span> : null}
           </button>
         </h2>
-        <button type="button" title={addLabel} aria-label={addLabel} onClick={onAdd} className="grid size-5 shrink-0 place-items-center rounded-md text-content/50 transition-colors duration-150 hover:bg-content/8 hover:text-content">
-          <Plus className="size-3.5" strokeWidth={1.75} />
-        </button>
+        {onAdd ? (
+          <button type="button" title={addLabel} aria-label={addLabel} onClick={onAdd} className="grid size-5 shrink-0 place-items-center rounded-md text-content/50 transition-colors duration-150 hover:bg-content/8 hover:text-content">
+            <Plus className="size-3.5" strokeWidth={1.75} />
+          </button>
+        ) : null}
       </div>
       {folded ? null : <div className="flex flex-col gap-px px-2">{children}</div>}
     </section>
@@ -487,18 +524,20 @@ function AgentRailMark({ status, compact = false }: { status: RailAgentStatus; c
  * name, and how it is doing (a spinner with the time it has worked, how long ago, or the needs-you
  * mark).
  */
-function AgentRailRow({ agent, selected, actions }: { agent: Agent; selected: boolean; actions: SidebarActions }) {
+function AgentRailRow({ agent, selected, actions, away = false }: { agent: Agent; selected: boolean; actions: SidebarActions; /** Its machine is not connected (ACH-88): the row dims and has no time. */ away?: boolean }) {
   const pending = usePendingApproval(agent.id);
   const now = useNow();
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const slot = agentRowSlot(agent, pending, ts => relativeTime(ts, now));
   return (
-    <div className="group relative" onContextMenu={e => openContextMenu(e, setMenu)}>
+    // Away (its machine is not connected, ACH-88): the whole row dims, and the slot shows no time.
+    <div className={cx('group relative', away && 'opacity-50')} data-away={away || undefined} onContextMenu={e => openContextMenu(e, setMenu)}>
       <button
         type="button"
         onClick={e => openRailAgent(agent, e)}
-        title={`${agent.name}, works across all projects. Click to open, ${MOD_CLICK} to open beside, right-click for more.`}
+        title={`${agent.name}${machineOf(agent) ? '' : ', works across all projects'}. Click to open, ${MOD_CLICK} to open beside, right-click for more.`}
         aria-current={selected ? 'page' : undefined}
+        data-agent-row
         className={cx(railSlotRow(), railRowState(selected || Boolean(menu)))}
       >
         {/* One box, every shape at the same visual size and centred in it (ACH-49). */}
@@ -507,7 +546,7 @@ function AgentRailRow({ agent, selected, actions }: { agent: Agent; selected: bo
         <span className={cx('min-w-0 flex-1 truncate text-sm leading-tight', agent.unread ? 'font-semibold text-content' : 'font-normal')}>{agent.name}</span>
         {/* One slot at the right, aligned on every row: the status mark while it works, needs you or
             failed (ACH-D45); otherwise how long ago it was active, in one unit. The ... button takes it on hover. */}
-        <span title={slot.words} className={cx('flex h-5 w-6 shrink-0 items-center justify-end leading-none group-hover:invisible group-has-[[data-card-more]:focus-visible]:invisible', menu && 'invisible')}>
+        <span title={slot.words} className={cx('flex h-5 w-6 shrink-0 items-center justify-end leading-none group-hover:invisible group-has-[[data-card-more]:focus-visible]:invisible', menu && 'invisible', away && 'invisible')}>
           {slot.state ? <StatusMark state={slot.state} label={slot.words} className="size-3.5" />
             : <span className="text-[11px] tabular-nums text-content/40">{compactAgo(agent.lastActiveAt, now)}</span>}
         </span>
@@ -594,7 +633,7 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
   const layout = useLayout();
   const channels = useApp(s => s.snapshot?.channels);
   const projects = useApp(s => s.snapshot?.projects);
-  const agents = useApp(s => s.snapshot?.agents);
+  const agents = useLocalAgents();
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
   const waiting = useApp(s => s.snapshot?.profile.proposals.length ?? 0);
   const focusedPane = layout.panes.find(p => p.id === layout.focused);
@@ -672,6 +711,7 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
         <RailSection id="agents" title="Agents" count={listed.length} mark={<SummaryMark needs={listedSummary.needsYou} working={listedSummary.working} />} addLabel="New agent with no project" onAdd={() => actions.newAgent(null)}>
           {listed.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} />)}
         </RailSection>
+        <MachineSections agentId={agentId} actions={actions} />
         <RailSection id="projects" title="Projects" count={projects?.length ?? 0} mark={<SummaryMark needs={projectSummary.needsYou} working={projectSummary.working} />} addLabel="Add project" onAdd={actions.addProject}>
           {(projects ?? []).map(project => (
             <ProjectRailRow key={project.id} project={project} agents={(agents ?? []).filter(a => Boolean(a.projectIds?.includes(project.id)))} pendingIds={pendingIds} selected={project.id === projectId} actions={actions} />
@@ -701,7 +741,7 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
   );
 }
 
-const SECTION_ICONS: Record<AppSettingsSection, IconComponent> = { appearance: Palette, messaging: MessageMultiple, engines: Bot, autonomy: Sparkles, limits: Clock, storage: Folder, about: Info };
+const SECTION_ICONS: Record<AppSettingsSection, IconComponent> = { appearance: Palette, messaging: MessageMultiple, engines: Bot, autonomy: Sparkles, limits: Clock, remote: Wifi, machines: Computer, storage: Folder, about: Info };
 
 /**
  * The navigation column's body while Settings are open: MonoCode's SettingsNav (SettingsRail.tsx,
@@ -790,7 +830,7 @@ const WORKSPACE_VIEWS: { value: Layout['sidebarView']; label: string }[] = [
 function WorkspaceColumn({ actions, project, titleBarAbove }: { actions: SidebarActions; project: Project | undefined; titleBarAbove: boolean }) {
   const layout = useLayout();
   const projects = useApp(s => s.snapshot?.projects);
-  const agents = useApp(s => s.snapshot?.agents);
+  const agents = useLocalAgents();
   const now = useNow();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
@@ -1009,7 +1049,7 @@ function CompactRail({ actions, projectId, titleBarAbove }: { actions: SidebarAc
   const layout = useLayout();
   const channels = useApp(s => s.snapshot?.channels);
   const projects = useApp(s => s.snapshot?.projects);
-  const agents = useApp(s => s.snapshot?.agents);
+  const agents = useLocalAgents();
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
   const superWaiting = useApp(s => openAsks(s.snapshot?.super.asks).length);
   const superId = useApp(s => s.snapshot?.super.agentId ?? null);
@@ -1089,7 +1129,7 @@ export function useNavFull(): boolean {
 export function Sidebars({ actions, titleBarAbove, part }: { actions: SidebarActions; titleBarAbove: boolean; part?: 'nav' | 'workspace' }) {
   const layout = useLayout();
   const projects = useApp(s => s.snapshot?.projects);
-  const agents = useApp(s => s.snapshot?.agents);
+  const agents = useLocalAgents();
   // App brings the focused agent's project in (setProject), for this column and the terminal.
   const project = projects?.find(p => p.id === layout.projectId) ?? projects?.[0];
   const full = useNavFull();

@@ -7,6 +7,8 @@
  * The footer is the quiet row (ACH-82, ACH-D119): no control in the toolbar is filled but Send, and
  * the line under the box names the folder in a word and says the context once.
  */
+import { machineOf } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 import { Kbd } from '../ui/Kbd.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { ComposerCommand } from '../../shared/composer.ts';
@@ -120,6 +122,9 @@ export function QuestionPrompt({ approval, compact = false, asker }: { approval:
 
 export function Composer({ agent, project, question, onSettings }: { agent: Agent; project: Project | undefined; question?: Approval; onSettings: () => void }) {
   const models = useApp(s => s.snapshot?.models[agent.engine]);
+  // An agent on a paired machine (ACH-88): the same composer; its folder word says which Mac.
+  const machineId = machineOf(agent);
+  const machine = useMachines().find(m => m.id === machineId);
   const [text, setText] = useState(() => drafts.get(agent.id) ?? '');
   const [sending, setSending] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -320,7 +325,10 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
   // An agent on several projects starts here and also works on these, in place.
   const also = (agent.projectIds ?? []).slice(1).flatMap(id => (allProjects ?? []).filter(p => p.id === id).map(p => p.name));
   // Where it works, in a word: its project's name, or its own workspace when it has no project.
-  const place = where ? project?.name ?? (agent.projectIds === null ? 'Own workspace' : '') : '';
+  const local = where ? project?.name ?? (agent.projectIds === null ? 'Own workspace' : '') : '';
+  // On a paired machine its project is that Mac's, so the word names the Mac too; the path is the tooltip.
+  const place = machine ? `${local || project?.name || 'Its workspace'} on ${machine.name}` : local;
+  const placeTitle = machine && where ? `${where} on ${machine.name}` : where;
   return (
     <div data-composer className="@container/composer relative mx-auto w-full max-w-3xl shrink-0 p-1.5 pt-0">
       {question ? <div className="px-1.5 pb-1.5"><QuestionPrompt approval={question} /></div> : null}
@@ -467,7 +475,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
         <span data-composer-where className="flex h-[18px] min-w-0 flex-1 flex-wrap items-center gap-x-2.5 overflow-hidden">
           {place ? (
             // A word, not a path (ACH-D119): the project's name, or "Own workspace". The path is the tooltip.
-            <span data-composer-folder className="flex h-[18px] min-w-0 max-w-full items-center gap-1.5" title={where}>
+            <span data-composer-folder className="flex h-[18px] min-w-0 max-w-full items-center gap-1.5" title={placeTitle}>
               <Folder className="size-3.5 shrink-0" strokeWidth={1.75} />
               <span className="min-w-0 truncate">{place}{also.length ? <span className="text-content/35"> · also {also.join(', ')}</span> : null}</span>
             </span>

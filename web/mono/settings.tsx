@@ -62,6 +62,8 @@ export type SelectOption = {
   /** Options with a group are listed under its heading, in the order the groups first appear. */
   group?: string;
   disabled?: boolean;
+  /** Quiet words at the row's end, such as an address beside an interface (ACH-88). */
+  hint?: string;
 };
 
 export function Select({
@@ -71,6 +73,8 @@ export function Select({
   onChange,
   onOpen,
   searchable = false,
+  menuWidth,
+  disabled = false,
 }: {
   label: string;
   value: string;
@@ -79,6 +83,9 @@ export function Select({
   onOpen?: () => void;
   /** A search box over the list, for long ones such as OrcaCode's models. */
   searchable?: boolean;
+  /** The list's width, when its rows carry hints (the default is 280, or 320 with search). */
+  menuWidth?: number;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -176,8 +183,9 @@ export function Select({
         aria-label={`${label}: ${selected?.label ?? value}`}
         aria-expanded={open}
         aria-haspopup="listbox"
+        disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex w-full items-center justify-between gap-2 rounded-md border bg-content/5 px-2 py-1 text-left text-[12px] text-content transition-colors duration-150 hover:border-content/20 ${open ? "border-content/20" : "border-content/10"}`}
+        className={`flex w-full items-center justify-between gap-2 rounded-md border bg-content/5 px-2 py-1 text-left text-[12px] text-content transition-colors duration-150 hover:border-content/20 disabled:cursor-default disabled:opacity-50 ${open ? "border-content/20" : "border-content/10"}`}
       >
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {selected?.icon ? (
@@ -199,7 +207,7 @@ export function Select({
           anchor={root}
           side="bottom"
           align="end"
-          width={searchable ? 320 : 280}
+          width={menuWidth ?? (searchable ? 320 : 280)}
           maxHeight={searchable ? 400 : 320}
           autoFocus
           onDismiss={(reason) => {
@@ -251,6 +259,7 @@ export function Select({
                   density="compact"
                   leading={option.icon}
                   title={option.label}
+                  hint={option.hint}
                 />
               </div>
             );
@@ -361,16 +370,21 @@ export function Group({
   );
 }
 
+const DESCRIPTION_TONE = { quiet: "text-content/45", warn: "text-warning", danger: "text-danger" } as const;
+
 export function Row({
   id,
   label,
   description,
+  tone = "quiet",
   children,
 }: {
   /** Matches a `SETTINGS_INDEX` id so search can scroll here. */
   id?: string;
   label: ReactNode;
   description?: string;
+  /** The description's colour: quiet, or warn and danger for a row that needs fixing (ACH-88). */
+  tone?: keyof typeof DESCRIPTION_TONE;
   children?: ReactNode;
 }) {
   const revealed = useContext(RevealedSetting);
@@ -387,7 +401,7 @@ export function Row({
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-content">{label}</div>
         {description ? (
-          <p className="mt-1 text-[12px] leading-relaxed text-content/45">
+          <p className={`mt-1 text-[12px] leading-relaxed ${DESCRIPTION_TONE[tone]}`}>
             {description}
           </p>
         ) : null}

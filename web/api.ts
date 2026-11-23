@@ -40,6 +40,8 @@ import type {
 } from '../shared/types.ts';
 import type { ComposerCommand, ProjectFileList } from '../shared/composer.ts';
 import type { MentionHint } from '../shared/mentions.ts';
+import type { LocalNetworkStatus, RemotePairing, RemoteStatus } from '../shared/remote.ts';
+import type { AddMachineRequest, MachineView } from './remote/machines.ts';
 import type { RefDetail, RefSearchHit, RefsIndex } from '../shared/refs.ts';
 import type { PrDetail, PrPageData } from '../shared/prs.ts';
 import type { CleanupRequest, CleanupResult, WorkChanges, WorkDiff, WorkTarget, WorkView } from '../shared/work.ts';
@@ -52,9 +54,12 @@ export type Root = { agent: string } | { project: string; folder?: string };
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The server's machine-readable reason, when it gives one (`address-refused`). */
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -66,7 +71,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(response.status, (data as { error?: string }).error ?? `Request failed (${response.status}).`);
+  if (!response.ok) throw new ApiError(response.status, (data as { error?: string }).error ?? `Request failed (${response.status}).`, (data as { code?: string }).code);
   return data as T;
 }
 
@@ -226,4 +231,19 @@ export const api = {
   usage: (engine: EngineKind) => request<EngineUsage>('GET', `/api/usage/${engine}`),
   refreshUsage: (engine: EngineKind) => request<EngineUsage>('POST', `/api/usage/${engine}/refresh`),
   updateSettings: (settings: Partial<Settings>) => request<Settings>('PATCH', '/api/settings', settings),
+
+  // Settings > Remote access, this Mac as the host (ACH-85, docs/ACH-85-remote-api.md). Local only.
+  remote: () => request<RemoteStatus>('GET', '/api/remote'),
+  /** A refused address answers 400 with code 'address-refused' and changes nothing; an empty body retries now. */
+  updateRemote: (change: { enabled?: boolean; address?: string | null; port?: number }) => request<RemoteStatus>('PATCH', '/api/remote', change),
+  createPairing: () => request<RemotePairing>('POST', '/api/remote/pairing'),
+  cancelPairing: () => request<void>('DELETE', '/api/remote/pairing'),
+  revokeDevice: (id: string) => request<void>('DELETE', `/api/remote/devices/${encodeURIComponent(id)}`),
+  localNetwork: (fresh = false) => request<LocalNetworkStatus>('GET', `/api/remote/local-network${fresh ? '?fresh=1' : ''}`),
+
+  // Settings > Machines, this laptop as the client (ACH-88, Hal's client API).
+  machines: () => request<MachineView[]>('GET', '/api/machines'),
+  addMachine: (body: AddMachineRequest) => request<MachineView>('POST', '/api/machines', body),
+  removeMachine: (id: string) => request<void>('DELETE', `/api/machines/${encodeURIComponent(id)}`),
+  reconnectMachine: (id: string) => request<MachineView>('POST', `/api/machines/${encodeURIComponent(id)}/reconnect`),
 };

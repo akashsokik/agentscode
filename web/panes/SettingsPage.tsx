@@ -1,4 +1,6 @@
 import { StorageSettings } from './StorageSettings.tsx';
+import { MachinesSettings } from '../remote/MachinesSettings.tsx';
+import { RemoteAccessSettings } from '../remote/RemoteAccessSettings.tsx';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ENGINES, type EngineKind, type Settings } from '../../shared/types.ts';
 import { buildLabel, channelLabel } from '../../shared/buildInfo.ts';
@@ -256,7 +258,9 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
     );
   };
 
-  const groups = (section === 'storage' ? [] : sectionRows(section)).map(g => ({ heading: g.group, rows: g.rows.filter(present) })).filter(g => g.rows.length);
+  // Storage, Remote access and Machines draw their own rows; the index still lists them for search.
+  const custom = section === 'storage' || section === 'remote' || section === 'machines';
+  const groups = (custom ? [] : sectionRows(section)).map(g => ({ heading: g.group, rows: g.rows.filter(present) })).filter(g => g.rows.length);
   const info = APP_SECTIONS.find(s => s.id === section);
   return (
     <div role="region" aria-label="Settings" className="flex min-h-0 min-w-0 flex-1 flex-col text-content">
@@ -277,6 +281,8 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
             <PageHeader title={info?.label ?? 'Settings'} description={info?.description ?? ''} />
             <div>
               {section === 'storage' ? <StorageSettings /> : null}
+              {section === 'remote' ? <RemoteAccessSettings /> : null}
+              {section === 'machines' ? <MachinesSettings /> : null}
               {groups.map(g => <Group key={g.heading} title={g.heading}>{g.rows.map(row)}</Group>)}
             </div>
           </div>

@@ -19,6 +19,16 @@ export function railAgents<A extends Pick<Agent, 'name' | 'projectIds' | 'create
 }
 
 /**
+ * A paired machine's agents in its own sidebar section (ACH-88, option A): all of them, whatever their
+ * projects on that machine, by name. That machine's SuperAgent is not listed; this Mac's is.
+ */
+export function machineRailAgents<A extends Pick<Agent, 'name' | 'createdAt'> & { role?: Agent['role'] }>(agents: readonly A[]): A[] {
+  return agents
+    .filter(agent => agent.role !== 'super')
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }) || a.createdAt - b.createdAt);
+}
+
+/**
  * Whether the workspace column (Agents, Files, Changes) shows for the selected project: only when
  * the project has agents of its own, since agents with no project are listed in the navigation
  * column. With no project at all it shows the Add project prompt, until any agent exists.

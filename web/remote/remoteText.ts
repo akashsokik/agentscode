@@ -1,0 +1,109 @@
+// The words Settings > Remote access (host) and Settings > Machines (laptop) show, as plain data so
+// tests read them (ACH-86 demo, Kai PASS; ACH-88). Tones are the Row primitive's: quiet, warn, danger.
+import type { LocalNetworkState, RemoteAddressInfo, RemoteDeviceInfo, RemoteErrorCode, RemoteStatus } from '../../shared/remote.ts';
+
+export type Tone = 'quiet' | 'warn' | 'danger';
+export interface Line { text: string; tone: Tone }
+
+/** Every error but listen-failed retries by itself every 30 s (docs/ACH-85-remote-api.md). */
+export const RETRYING = 'Trying again every 30 seconds.';
+export const LAN_NOTE = 'Traffic on your local network is not encrypted. Tailscale is recommended.';
+export const TAILSCALE_HELP = 'Picked from this Mac’s network. Tailscale is encrypted and works wherever both Macs are signed in.';
+export const HOST_PERMISSION_INFO = 'This Mac only receives connections; the permission matters on the Mac you connect from.';
+export const PERMISSION_WHY = 'PodCode needs it to reach your other Mac on the network.';
+export const VPN_HINT = 'A VPN such as NordVPN can also block local traffic.';
+export const LOCAL_NETWORK_BLOCKED = 'macOS is blocking PodCode from your local network. Turn it on in System Settings > Privacy & Security > Local Network.';
+export const WAITS_FOR_PERMISSION = 'waits for Local Network permission, above.';
+
+/** The Access row's line: off, listening at its url, or why nothing can connect. */
+export function accessLine(status: Pick<RemoteStatus, 'state' | 'url' | 'error' | 'address' | 'port'>): Line {
+  if (status.state === 'off') return { text: 'Off. PodCode answers only on this Mac.', tone: 'quiet' };
+  if (status.state === 'listening') return { text: `On. Paired devices reach this Mac at ${status.url ?? ''}.`, tone: 'quiet' };
+  const where = status.address ? `${hostPart(status.address)}:${status.port}` : `port ${status.port}`;
+  switch (status.error?.code) {
+    case 'no-private-address': return { text: `On, but nothing can connect: this Mac has no Tailscale or LAN address. ${RETRYING}`, tone: 'warn' };
+    case 'address-not-on-machine': return { text: `On, but nothing can connect: ${status.address ?? 'its address'} is not on this Mac right now. ${RETRYING}`, tone: 'warn' };
+    case 'port-in-use': return { text: `On, but nothing can connect: port ${status.port} is in use. ${RETRYING}`, tone: 'danger' };
+    case 'listen-failed':
+    default: return { text: `On, but nothing can connect: PodCode could not listen on ${where}.`, tone: 'danger' };
+  }
+}
+
+/** IPv6 in brackets, as a URL host. */
+export function hostPart(address: string): string {
+  return address.includes(':') ? `[${address}]` : address;
+}
+
+/** One address as the picker lists it: its kind and family, its interface, and whether it is encrypted. */
+export function addressTitle(a: Pick<RemoteAddressInfo, 'kind' | 'family' | 'interface' | 'encrypted'>): string {
+  const kind = a.kind === 'tailscale' ? `Tailscale${a.family === 6 ? ' IPv6' : ''}` : `LAN${a.family === 6 ? ' IPv6' : ''}`;
+  return `${kind} · ${a.interface}, ${a.encrypted ? 'encrypted' : 'not encrypted'}`;
+}
+
+/** The address select's own label. */
+export function addressValue(a: Pick<RemoteAddressInfo, 'kind' | 'address'> | undefined, address: string | null): string {
+  if (a) return `${a.kind === 'tailscale' ? 'Tailscale' : 'LAN'} · ${a.address}`;
+  return address ?? 'None found';
+}
+
+/** The Address row's line, from the server's error and the chosen address. */
+export function addressLine(status: Pick<RemoteStatus, 'error' | 'address' | 'addresses'>, refused: string | null): Line {
+  if (refused) {
+    const all = refused === '::' || refused === '0.0.0.0';
+    const why = all ? 'it means every address on this Mac, public ones included' : 'it is not a Tailscale or LAN address';
+    return { text: `${refused} was refused: ${why}. PodCode listens on one Tailscale or LAN address. Nothing changed.`, tone: 'danger' };
+  }
+  if (status.error?.code === 'no-private-address') return { text: 'No Tailscale or LAN address on this Mac. Start Tailscale here, or join your network.', tone: 'warn' };
+  if (status.error?.code === 'address-not-on-machine') return { text: `${status.address} is not on any interface right now: Tailscale is down, or the network changed. Start Tailscale again, or pick another address.`, tone: 'warn' };
+  const chosen = status.addresses.find(a => a.address === status.address);
+  if (chosen && !chosen.encrypted) return { text: LAN_NOTE, tone: 'quiet' };
+  return { text: TAILSCALE_HELP, tone: 'quiet' };
+}
+
+/** The Port row's line. */
+export function portLine(status: Pick<RemoteStatus, 'error' | 'port' | 'address'>): Line {
+  if (status.error?.code === 'port-in-use') return { text: `Port ${status.port} is in use by another app. Pick a free one, such as ${status.port + 1}.`, tone: 'danger' };
+  if (status.error?.code === 'listen-failed') return { text: `PodCode could not listen: ${status.error.message}. Try again, or pick another port.`, tone: 'danger' };
+  return { text: 'Your devices use this port. PodCode keeps localhost:4320 for this Mac.', tone: 'quiet' };
+}
+
+/** Whether an error retries by itself (all but listen-failed). */
+export function retriesItself(code: RemoteErrorCode | undefined): boolean {
+  return code !== undefined && code !== 'listen-failed' && code !== 'address-refused';
+}
+
+const DAY = 86_400_000;
+/** "just now", "5 minutes ago", "2 hours ago", "12 days ago". */
+export function ago(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return 'just now';
+  const units: [number, string][] = [[DAY, 'day'], [3_600_000, 'hour'], [60_000, 'minute']];
+  for (const [size, name] of units) {
+    const n = Math.floor(ms / size);
+    if (n >= 1) return `${n} ${name}${n === 1 ? '' : 's'} ago`;
+  }
+  return 'just now';
+}
+
+/** A device's line: when it was last seen, from where, and when it was paired. */
+export function deviceLine(d: Pick<RemoteDeviceInfo, 'lastSeenAt' | 'lastAddress' | 'createdAt'>, now: number): string {
+  const paired = new Date(d.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const from = d.lastAddress ? ` from ${d.lastAddress}` : '';
+  if (d.lastSeenAt == null) return `Not connected yet · paired ${paired}`;
+  const seen = now - d.lastSeenAt < 60_000 ? `Connected now${from}` : `Last seen ${ago(now - d.lastSeenAt)}${from}`;
+  return `${seen} · paired ${paired}`;
+}
+
+/** The pairing countdown: "Expires in 9:42", or "Link expired". */
+export function countdown(msLeft: number): string {
+  const s = Math.max(0, Math.ceil(msLeft / 1000));
+  if (s <= 0) return 'Link expired';
+  return `Expires in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** The laptop's Local Network row: its state in quiet words, and its line. */
+export function permissionLine(state: LocalNetworkState): Line & { words: string } {
+  if (state === 'granted') return { words: 'Granted', text: PERMISSION_WHY, tone: 'quiet' };
+  if (state === 'blocked') return { words: 'Blocked', text: `${PERMISSION_WHY} macOS blocks it: turn PodCode on, then restart PodCode. ${VPN_HINT}`, tone: 'danger' };
+  return { words: 'Not asked yet', text: `${PERMISSION_WHY} macOS asks the first time PodCode reaches your network; allow it then, or turn it on now.`, tone: 'warn' };
+}

@@ -10,6 +10,10 @@ import AlertCircleIcon from "@hugeicons/core-free-icons/AlertCircleIcon";
 import ArrowShrink02Icon from "@hugeicons/core-free-icons/ArrowShrink02Icon";
 import EraserIcon from "@hugeicons/core-free-icons/EraserIcon";
 import ClipboardPasteIcon from "@hugeicons/core-free-icons/ClipboardPasteIcon";
+import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
+import QrCodeScanIcon from "@hugeicons/core-free-icons/QrCodeScanIcon";
+import Wifi01Icon from "@hugeicons/core-free-icons/Wifi01Icon";
+import WifiDisconnected02Icon from "@hugeicons/core-free-icons/WifiDisconnected02Icon";
 import Route01Icon from "@hugeicons/core-free-icons/Route01Icon";
 import Flowchart01Icon from "@hugeicons/core-free-icons/Flowchart01Icon";
 import Layout2RowIcon from "@hugeicons/core-free-icons/Layout2RowIcon";
@@ -291,6 +295,11 @@ export const Route = wrap(Route01Icon, "Route");
 export const Workflow = wrap(Flowchart01Icon, "Workflow");
 // Terminal panel (PodCode): paste, clear, unzoom.
 export const ClipboardPaste = wrap(ClipboardPasteIcon, "ClipboardPaste");
+// Remote access (ACH-86, ACH-88): the two Settings sections, scanning a pairing code, an unreachable machine.
+export const Wifi = wrap(Wifi01Icon, "Wifi");
+export const WifiOff = wrap(WifiDisconnected02Icon, "WifiOff");
+export const Computer = wrap(ComputerIcon, "Computer");
+export const QrCodeScan = wrap(QrCodeScanIcon, "QrCodeScan");
 export const Eraser = wrap(EraserIcon, "Eraser");
 export const Minimize2 = wrap(ArrowShrink02Icon, "Minimize2");
 export const PenLine = wrap(PencilEdit01Icon, "PenLine");

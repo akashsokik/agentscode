@@ -22,8 +22,10 @@ test('composer footer: the toolbar row, then one line under the box', () => {
 });
 
 test('composer footer: where it works is a word, and the path is its tooltip', () => {
-  assert.match(composer, /const place = where \? project\?\.name \?\? \(agent\.projectIds === null \? 'Own workspace' : ''\) : '';/);
-  assert.match(line, /<span data-composer-folder className="flex h-\[18px\] min-w-0 max-w-full items-center gap-1\.5" title=\{where\}>/);
+  assert.match(composer, /const local = where \? project\?\.name \?\? \(agent\.projectIds === null \? 'Own workspace' : ''\) : '';/);
+  // An agent on a paired machine (ACH-88): the word names that Mac too, and so does the tooltip.
+  assert.match(composer, /const place = machine \? `\$\{local \|\| project\?\.name \|\| 'Its workspace'\} on \$\{machine\.name\}` : local;/);
+  assert.match(line, /<span data-composer-folder className="flex h-\[18px\] min-w-0 max-w-full items-center gap-1\.5" title=\{placeTitle\}>/);
   assert.match(line, /<span className="min-w-0 truncate">\{place\}\{also\.length \? <span className="text-content\/35"> · also \{also\.join\(', '\)\}<\/span> : null\}<\/span>/);
   assert.doesNotMatch(line, /shortPath|\{where\}<|noProjectFolder/, 'the path itself is never drawn on the line');
   assert.doesNotMatch(composer, /Copy folder path/, 'the session menu needs no path row: the tooltip has it again');
