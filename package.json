@@ -60,6 +60,9 @@
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "PodCode connects to your other Macs running PodCode on your local network, so you can use their agents here."
+      },
       "target": [
         "dmg",
         "zip"

@@ -6,10 +6,12 @@
  */
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type UtilityProcess } from 'electron';
+import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell, utilityProcess, type IpcMainEvent, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type UtilityProcess } from 'electron';
 import { isLocalUrl } from '../shared/browser.ts';
 import { withoutScriptOverrides } from '../server/envHygiene.ts';
 import { USER_HEADER, USER_TOKEN_MESSAGE } from '../server/userAuth.ts';
+import { SECRET_MESSAGE, type SecretReply, type SecretRequest } from '../server/machineSecrets.ts';
+import { LOCAL_NETWORK_SETTINGS_URL } from '../shared/machines.ts';
 import { BrowserError, BrowserHost, type Rect } from './browser.ts';
 import { BrowserBridge } from './bridge.ts';
 import { checkForUpdates, installUpdate, onUpdateChange, startUpdater, updateSnapshot } from './updater.ts';
@@ -122,6 +124,10 @@ function startServer(): void {
   server.on('exit', onServerExit);
   // The server sends its key as soon as it starts; ask too, in case that came before this listener.
   server.on('message', (message: { type?: unknown; token?: unknown }) => {
+    if (message?.type === SECRET_MESSAGE) {
+      answerSecret(message as Partial<SecretRequest>);
+      return;
+    }
     if (message?.type === USER_TOKEN_MESSAGE && typeof message.token === 'string' && /^[a-f0-9]{64}$/.test(message.token)) useUserKey(message.token);
   });
   server.postMessage({ type: `${USER_TOKEN_MESSAGE}?` });
@@ -300,6 +306,27 @@ function setMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+/**
+ * Seal or open a paired machine's device token for the server (ACH-88, server/machineSecrets.ts)
+ * with safeStorage, whose key macOS keeps in the Keychain under this app's signature. Only the
+ * server this app forked can ask (its own message channel); a token is at most a few hundred bytes.
+ */
+function answerSecret(request: Partial<SecretRequest>): void {
+  if (typeof request.id !== 'string' || typeof request.data !== 'string' || request.data.length > 4096) return;
+  const reply = (ok: boolean, data?: string) => {
+    const answer: SecretReply = { type: SECRET_MESSAGE, id: request.id!, ok, ...(data === undefined ? {} : { data }) };
+    server?.postMessage(answer);
+  };
+  try {
+    if (!app.isReady() || !safeStorage.isEncryptionAvailable()) return reply(false);
+    if (request.op === 'seal') return reply(true, safeStorage.encryptString(request.data).toString('base64'));
+    if (request.op === 'open') return reply(true, safeStorage.decryptString(Buffer.from(request.data, 'base64')));
+    reply(false);
+  } catch {
+    reply(false);
+  }
+}
+
 function openLink(url: string, external: boolean): void {
   if (!/^https?:/i.test(url)) return;
   if (!external && isLocalUrl(url) && new URL(url).origin !== ORIGIN && window) {
@@ -436,6 +463,12 @@ function serveUpdates(): void {
     zoomKeys.set(event.sender.id, on === true);
   });
   ipcMain.handle('updates:get', event => (fromApp(event) ? updateSnapshot() : null));
+  // ACH-88 / ACH-D124: System Settings > Privacy & Security > Local Network, for the Machines page.
+  ipcMain.handle('system:local-network-settings', async event => {
+    if (!fromApp(event) || process.platform !== 'darwin') return false;
+    await shell.openExternal(LOCAL_NETWORK_SETTINGS_URL);
+    return true;
+  });
   ipcMain.handle('updates:install', event => (fromApp(event) ? installUpdate() : undefined));
   ipcMain.handle('updates:check', event => (fromApp(event) ? checkForUpdates(true) : undefined));
   onUpdateChange(snapshot => window?.webContents.send('updates:changed', snapshot));

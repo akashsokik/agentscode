@@ -3,12 +3,14 @@
  * - `updates`, which the sidebar's update row reads (web/sidebar/SidebarUpdate.tsx);
  * - `browser`, the integrated browser's controls and events (web/browser.ts);
  * - `super`, the SuperAgent's menu bar item and system-wide shortcut (web/super.ts, electron/superTray.ts);
- * - `viewer`, so an open diagram or image viewer gets Cmd+Plus, Cmd+Minus and Cmd+0 (web/ui/ZoomViewer.tsx).
+ * - `viewer`, so an open diagram or image viewer gets Cmd+Plus, Cmd+Minus and Cmd+0 (web/ui/ZoomViewer.tsx);
+ * - `system`, the Machines page's Local Network settings button (ACH-88, ACH-D124).
  * The page is the PodCode server's own UI on 127.0.0.1; main.ts answers only that origin, and
  * browser tabs run without any preload. CommonJS because sandboxed preload scripts cannot be ES
  * modules; tsc compiles this .cts to preload.cjs.
  */
 import type { DesktopBrowser } from '../shared/browser.ts';
+import type { DesktopSystem } from '../shared/machines.ts';
 import type { DesktopQuick, DesktopSuper, SuperCommand } from '../shared/superAgent.ts';
 import type { DesktopUpdates, UpdateSnapshot } from '../shared/updates.ts';
 import type { DesktopViewer } from '../shared/viewerKeys.ts';
@@ -78,4 +80,8 @@ const viewer: DesktopViewer = {
 // A page going away (reload, navigation) takes its viewer with it; main also clears it on did-navigate.
 (globalThis as unknown as { addEventListener(type: string, listener: () => void): void }).addEventListener('pagehide', () => ipcRenderer.send('viewer:zoom-keys', false));
 
-contextBridge.exposeInMainWorld('podcodeDesktop', { updates, browser, super: superAgent, quick, viewer });
+const system: DesktopSystem = {
+  openLocalNetworkSettings: () => ipcRenderer.invoke('system:local-network-settings') as Promise<boolean>,
+};
+
+contextBridge.exposeInMainWorld('podcodeDesktop', { updates, browser, super: superAgent, quick, viewer, system });
