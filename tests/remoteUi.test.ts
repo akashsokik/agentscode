@@ -50,6 +50,12 @@ test('the demo link is a real ACH-85 link', () => {
   assert.deepEqual(readLink(LINK), { ok: true, host: '100.101.7.42', port: 4330, kind: 'tailscale' });
   assert.equal(readLink('podcode://192.168.1.23:4330/pair#k7Q4m9XP2wRTz6hD-c3nLs8VbY0aJfE1uG5iO_pKqNe').ok && 'lan', 'lan');
   assert.equal(readLink('https://example.com').ok, false);
+  for (const host of ['203.0.113.8', '127.0.0.1', '[::1]', '[2001:db8::7]']) {
+    const r = readLink(`podcode://${host}:4330/pair#k7Q4m9XP2wRTz6hD-c3nLs8VbY0aJfE1uG5iO_pKqNe`);
+    assert.equal(r.ok, false, `${host}: like the server's bad-link, only Tailscale or private hosts`);
+  }
+  assert.equal(readLink('podcode://[fd7a:115c:a1e0::4f2b]:4330/pair#k7Q4m9XP2wRTz6hD-c3nLs8VbY0aJfE1uG5iO_pKqNe').ok && 'ok', 'ok', 'Tailscale IPv6');
+  assert.equal(readLink('podcode://10.0.0.5:4330/pair#k7Q4m9XP2wRTz6hD-c3nLs8VbY0aJfE1uG5iO_pKqNe').ok && 'ok', 'ok', 'a private 10.x LAN');
   assert.equal(readLink('podcode://100.101.7.42:4330/pair#short').ok, false, 'a code must be 43 characters');
 });
 

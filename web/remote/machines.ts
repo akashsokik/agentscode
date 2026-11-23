@@ -40,12 +40,20 @@ export function machineLine(m: MachineView, localVersion: string | null): Machin
 }
 
 const TAILSCALE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^fd7a:115c:a1e0:/i;
+// Private LAN: 10/8, 172.16/12, 192.168/16, and IPv6 unique local (fc00::/7).
+const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^f[cd][0-9a-f]{0,2}:/i;
 
-/** What a pasted link says before it is used: where it points, or why it is not a pairing link. */
+/**
+ * What a pasted link says before it is used: where it points, or why it can't be used. Like the
+ * server (`bad-link`, checkBindAddress), only a Tailscale or private LAN host is accepted, so a link
+ * to a public or loopback address is turned down here before its one-use code is spent.
+ */
 export function readLink(link: string): { ok: true; host: string; port: number; kind: 'tailscale' | 'lan' } | { ok: false; error: string } {
   const parsed = parsePairingLink(link);
   if (!parsed) return { ok: false, error: 'This is not a PodCode pairing link. Copy it again from the other Mac.' };
-  return { ok: true, host: parsed.host, port: parsed.port, kind: TAILSCALE.test(parsed.host) ? 'tailscale' : 'lan' };
+  const tailscale = TAILSCALE.test(parsed.host);
+  if (!tailscale && !PRIVATE.test(parsed.host)) return { ok: false, error: `This link points at ${parsed.host}, which is not a Tailscale or private address. Pick another address on the other Mac.` };
+  return { ok: true, host: parsed.host, port: parsed.port, kind: tailscale ? 'tailscale' : 'lan' };
 }
 
 /** What a failed POST /api/machines says (AddMachineError); the server's words otherwise. */
