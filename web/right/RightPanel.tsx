@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kindWords, messagePreview, outcomeWords, reportKind, taskTitle } from '../peerText.ts';
 import type { Agent, GitStatus } from '../../shared/types.ts';
 import { AgentOverview } from './AgentOverview.tsx';
-import { ChangesAgentPicker, ChangesView, changesRoot, useChangesAgent } from './ChangesView.tsx';
+import { ChangesView, changesRoot, PanelChanges, useChangesAgent } from './ChangesView.tsx';
 import { rolePreset } from '../../shared/roles.ts';
 import { cost, relativeTime } from '../format.ts';
 import { useGitStatus } from '../git.ts';
@@ -231,9 +231,8 @@ export function RightPanel() {
   // The focused agent only narrows Comms and Overview when you ask; the panel itself never follows it (ACH-D114).
   const focused = useApp(s => s.snapshot?.agents.find(a => a.id === agentId));
   const inFlight = useApp(s => s.snapshot?.messages.filter(m => !m.channelId && (m.status === 'queued' || m.status === 'delivering')).length ?? 0);
-  const { agent: changesAgent } = useChangesAgent();
-  const root = useMemo(() => changesRoot(changesAgent), [changesAgent?.id, changesAgent?.projectIds?.[0]]);
-  const { status: git } = useGitStatus(root, changesAgent ? `${changesAgent.status}:${changesAgent.turns}` : undefined);
+  const { choice: changes } = useChangesAgent();
+  const { status: git } = useGitStatus(changes?.root ?? null, changes ? `${changes.agent.status}:${changes.agent.turns}` : undefined);
   const allTabs = PANEL_TABS;
   const requested: PanelView = PANEL_TABS.some(t => t.view === layout.rightView) ? layout.rightView : 'issues';
   const panelType = 'agent';
@@ -361,7 +360,7 @@ export function RightPanel() {
       </div>
       <div id="panel-view" role="tabpanel" aria-labelledby={`panel-tab-${view}`} className="flex min-h-0 flex-1 flex-col">
         {view === 'overview' ? <OverviewView focused={focused} />
-          : view === 'changes' ? <><ChangesAgentPicker /><ChangesView agent={changesAgent} /></>
+          : view === 'changes' ? <PanelChanges />
           : view === 'decisions' ? <DecisionsView />
           : view === 'issues' ? <IssuesView />
           : view === 'routines' ? <RoutinesView />

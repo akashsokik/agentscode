@@ -64,10 +64,6 @@ export function migrateSeen(saved: Record<string, unknown>): Record<string, unkn
 export type SuperTab = 'decisions' | 'issues' | 'routines';
 export const SUPER_TABS: readonly SuperTab[] = ['decisions', 'issues', 'routines'];
 
-/** The right panel's tab for the SuperAgent: the last one picked, or Decisions the first time. */
-export function superPanelView<V extends string>(saved: string | undefined, views: readonly V[]): V {
-  return saved !== undefined && (views as readonly string[]).includes(saved) ? saved as V : 'decisions' as V;
-}
 
 interface SuperLists {
   log?: readonly SuperAction[];

@@ -1,6 +1,8 @@
 // The Changes tab's content (ACH-77, ACH-D107, ACH-78): uncommitted files grouped by folder, the
 // status letter first, a rename's old name, and the branch's own commits apart. Pure, so tested directly.
-import type { ChangedFile } from '../../shared/types.ts';
+import type { Agent, ChangedFile } from '../../shared/types.ts';
+import type { WorkProject } from '../../shared/work.ts';
+import type { Root } from '../api.ts';
 
 /** The letter a file's row leads with: M, A (every new file, staged or not), D, R, C, or U for a conflict. */
 export function changeLetter(status: string): string {
@@ -61,3 +63,32 @@ export function commitsWords(count: number): string {
 export function changesSections<C>(files: readonly ChangedFile[], commits: readonly C[]): { uncommitted: FolderGroup[] | null; committed: C[] | null } {
   return { uncommitted: files.length ? groupByFolder(files) : null, committed: commits.length ? [...commits] : null };
 }
+
+/** One checkout the right panel's Changes can show: an agent's workspace, or a worktree Work lists. */
+export interface ChangesChoice {
+  key: string;
+  projectId: string;
+  agent: Agent;
+  root: Root;
+  label: string;
+}
+
+/**
+ * Every checkout Changes can show, per project: the project's own agents (their workspace), and agents on
+ * all projects with a checkout in it, as Work lists them (WorkProject.inProgress), read by that folder.
+ */
+export function changesChoices(agents: readonly Agent[], projects: readonly { id: string }[], work: readonly WorkProject[]): ChangesChoice[] {
+  const out: ChangesChoice[] = [];
+  for (const project of projects) {
+    for (const a of agents) {
+      if (a.role !== 'super' && a.projectIds?.includes(project.id)) out.push({ key: `a:${a.id}`, projectId: project.id, agent: a, root: { agent: a.id }, label: a.name });
+    }
+    for (const b of work.find(w => w.projectId === project.id)?.inProgress ?? []) {
+      const a = b.agentId ? agents.find(x => x.id === b.agentId) : undefined;
+      if (!a || a.projectIds !== null) continue;
+      out.push({ key: `f:${b.folder}`, projectId: project.id, agent: a, root: { project: project.id, folder: b.folder }, label: `${a.name} · ${b.branch}` });
+    }
+  }
+  return out;
+}
+

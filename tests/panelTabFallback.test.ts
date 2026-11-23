@@ -83,8 +83,8 @@ test("each tab's scope (ACH-D115): Changes follows the project, Comms and Overvi
   const changes = fs.readFileSync(new URL('../web/right/ChangesView.tsx', import.meta.url), 'utf8');
   // Changes: the focused pane's project (layout.projectId, as Work), an agent picked per project.
   assert.match(changes, /const projectId = currentProjectId\(layout, /);
-  assert.match(changes, /const here = choices\.filter\(a => projectId !== undefined && a\.projectIds!\.includes\(projectId\)\)/);
-  assert.match(changes, /if \(target !== projectId\) setProject\(target\);/, 'picking another project\'s agent switches the project');
+  assert.match(changes, /const here = choices\.filter\(c => c\.projectId === projectId\);/);
+  assert.match(changes, /if \(picked\.projectId !== projectId\) setProject\(picked\.projectId\);/, 'picking another project\'s checkout switches the project');
   // Work keeps its own project scope; Issues, Decisions and Routines take nothing from the focus.
   assert.match(panel, /view === 'work' \? <WorkPanel \/>/);
   assert.match(panel, /view === 'issues' \? <IssuesView \/>/);

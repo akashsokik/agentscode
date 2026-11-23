@@ -5,13 +5,14 @@ import { relativeTime } from '../format.ts';
 import { refreshGit, useGitStatus } from '../git.ts';
 import { currentProjectId, focusedAgentId, open, setProject, useLayout } from '../layout.ts';
 import { Select } from '../mono/settings.tsx';
+import { useWork, useWorkData } from '../work/workData.ts';
 import { useApp } from '../store.ts';
 import { ALL_PROJECTS } from '../projects.ts';
 import { Bot, CheckCircle, ChevronDown, Copy, Folder, GitBranch, RefreshCw } from '../mono/icons.tsx';
 import { cx, Empty, HeaderButton, Loading } from '../ui/common.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { openCommit, useBranchCommits, type BranchCommit } from './branchCommits.ts';
-import { changeLetter, changesHeading, changesSections, commitsWords, fileName, LETTER_TONE, renamedFrom } from './changesModel.ts';
+import { changeLetter, changesChoices, changesHeading, changesSections, commitsWords, fileName, LETTER_TONE, renamedFrom, type ChangesChoice } from './changesModel.ts';
 
 /** The git root for an agent's changes; an agent with no project has no one folder to diff. */
 export function changesRoot(agent: Agent | undefined): Root | null {
@@ -32,54 +33,61 @@ function setPick(projectId: string, agentId: string): void {
 
 /**
  * Whose changes the right panel's Changes tab shows (ACH-D115): project-scoped, like Work. It follows
- * the project of the focused pane (layout.projectId); within it, the agent the user picked there,
- * remembered per project, or until then the focused agent if it works there (else the project's first),
- * which is then kept, so focusing another agent in the same project never swaps the content. Picking an
- * agent of another project switches the project, as Work's picker does.
+ * the project of the focused pane (layout.projectId); within it, the checkout the user picked there,
+ * remembered per project, or until then the focused agent's if it has one there (else the project's
+ * first), which is then kept, so focusing another agent in the same project never swaps the content.
+ * Picking a checkout in another project switches the project, as Work's picker does.
  */
-export function useChangesAgent(): { agent: Agent | undefined; choices: Agent[]; choose: (id: string) => void } {
+export function useChangesAgent(): { choice: ChangesChoice | undefined; choices: ChangesChoice[]; project: { id: string; name: string } | undefined; choose: (key: string) => void } {
   const [, bump] = useState(0);
   useEffect(() => { const l = () => bump(n => n + 1); pickListeners.add(l); return () => { pickListeners.delete(l); }; }, []);
+  useWorkData();
+  const work = useWork(s => s.view?.projects);
   const agents = useApp(s => s.snapshot?.agents);
   const projects = useApp(s => s.snapshot?.projects);
   const layout = useLayout();
   const focused = focusedAgentId(layout);
   const projectId = currentProjectId(layout, (projects ?? []).map(p => p.id));
-  const choices = useMemo(() => (agents ?? []).filter(a => a.role !== 'super' && a.projectIds !== null), [agents]);
-  const here = choices.filter(a => projectId !== undefined && a.projectIds!.includes(projectId));
-  const kept = here.find(a => projectId !== undefined && a.id === picks[projectId]);
-  const agent = kept ?? here.find(a => a.id === focused) ?? here[0];
-  useEffect(() => { if (projectId && !kept && agent) setPick(projectId, agent.id); }, [projectId, kept, agent?.id]);
-  const choose = (id: string) => {
-    const picked = choices.find(a => a.id === id);
+  const choices = useMemo(() => changesChoices(agents ?? [], projects ?? [], work ?? []), [agents, projects, work]);
+  const here = choices.filter(c => c.projectId === projectId);
+  const kept = here.find(c => projectId !== undefined && c.key === picks[projectId]);
+  const choice = kept ?? here.find(c => c.agent.id === focused) ?? here[0];
+  useEffect(() => { if (projectId && !kept && choice) setPick(projectId, choice.key); }, [projectId, kept, choice?.key]);
+  const choose = (key: string) => {
+    const picked = choices.find(c => c.key === key && c.projectId === projectId) ?? choices.find(c => c.key === key);
     if (!picked) return;
-    const target = projectId && picked.projectIds!.includes(projectId) ? projectId : picked.projectIds![0];
-    if (!target) return;
-    setPick(target, id);
-    if (target !== projectId) setProject(target);
+    setPick(picked.projectId, key);
+    if (picked.projectId !== projectId) setProject(picked.projectId);
   };
-  return { agent, choices, choose };
+  const project = projects?.find(p => p.id === projectId);
+  return { choice, choices, project: project ? { id: project.id, name: project.name } : undefined, choose };
 }
 
-/** The agent picker at the top of the right panel's Changes: Changes are per worktree, so one agent's at a time, grouped by project. */
-export function ChangesAgentPicker() {
-  const { agent, choices, choose } = useChangesAgent();
+/**
+ * The right panel's Changes: the picker, then the chosen checkout's changes, or a project-scoped empty
+ * state when no agent has a checkout in the project (never "Open an agent").
+ */
+export function PanelChanges() {
+  const { choice, choices, project, choose } = useChangesAgent();
   const projects = useApp(s => s.snapshot?.projects);
-  if (!choices.length) return null;
+  const options = choices
+    .map(c => ({ value: c.key, label: c.label, group: projects?.find(p => p.id === c.projectId)?.name }))
+    .filter((o, i, all) => all.findIndex(x => x.value === o.value) === i)
+    .sort((x, y) => (x.group ?? '').localeCompare(y.group ?? '') || x.label.localeCompare(y.label));
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 font-sans text-[12px] text-content/50">
-      <span className="shrink-0">Agent</span>
-      {/* At the row's end, as in Settings: the list opens under it, inside the panel. */}
-      <Select
-        label="Agent"
-        value={agent?.id ?? ''}
-        onChange={choose}
-        searchable={choices.length > 8}
-        options={choices
-          .map(a => ({ value: a.id, label: a.name, group: projects?.find(p => p.id === a.projectIds?.[0])?.name }))
-          .sort((x, y) => (x.group ?? '').localeCompare(y.group ?? '') || x.label.localeCompare(y.label))}
-      />
-    </div>
+    <>
+      {options.length ? (
+        <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-2 font-sans text-[12px] text-content/50">
+          <span className="shrink-0">Agent</span>
+          {/* At the row's end, as in Settings: the list opens under it, inside the panel. */}
+          <Select label="Agent" value={choice?.key ?? ''} onChange={choose} searchable={options.length > 8} options={options} />
+        </div>
+      ) : null}
+      {choice ? <ChangesView key={choice.key} agent={choice.agent} root={choice.root} />
+        : <Empty icon={Folder} title={project ? `No agent has changes in ${project.name}` : 'No project yet'}>
+          {project ? 'An agent working in this project, in its folder or a worktree, shows its changes here.' : 'Add a project to see its changes here.'}
+        </Empty>}
+    </>
   );
 }
 
@@ -161,13 +169,15 @@ function CommitRow({ agent, commit, now }: { agent: Agent; commit: BranchCommit;
  * never wraps, the branch on a quiet line, then "Not committed yet" grouped by folder and "Committed on
  * this branch". Read only: a file opens its diff, a commit opens in Work.
  */
-export function ChangesView({ agent }: { agent: Agent | undefined }) {
-  const root = useMemo(() => changesRoot(agent), [agent?.id, agent?.projectIds?.[0]]);
+export function ChangesView({ agent, root: given }: { agent: Agent | undefined; root?: Root }) {
+  const own = useMemo(() => changesRoot(agent), [agent?.id, agent?.projectIds?.[0]]);
+  const root = given ?? own;
   const refreshOn = agent ? `${agent.status}:${agent.turns}` : undefined;
   const { status, error } = useGitStatus(root, refreshOn);
-  const commits = useBranchCommits(agent, refreshOn);
+  // The branch's own commits come from the agent's workspace; a checkout read by folder lists none.
+  const commits = useBranchCommits(given && 'folder' in given ? undefined : agent, refreshOn);
   const now = useNow();
-  if (agent?.projectIds === null) {
+  if (!given && agent?.projectIds === null) {
     return (
       <Empty icon={Folder} title={ALL_PROJECTS}>
         {agent.name} has no project of its own, so there is no single working tree to show changes for. Open a project agent, or a project's Changes, to see what changed there.

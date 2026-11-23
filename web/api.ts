@@ -44,8 +44,11 @@ import type { RefDetail, RefSearchHit, RefsIndex } from '../shared/refs.ts';
 import type { PrDetail, PrPageData } from '../shared/prs.ts';
 import type { CleanupRequest, CleanupResult, WorkChanges, WorkDiff, WorkTarget, WorkView } from '../shared/work.ts';
 
-/** Where files and git commands run: an agent's workspace, or a project folder. */
-export type Root = { agent: string } | { project: string };
+/**
+ * Where files and git commands run: an agent's workspace, or a project folder, or (git only) a checkout
+ * Work lists in a project, by its folder (ACH-80).
+ */
+export type Root = { agent: string } | { project: string; folder?: string };
 
 export class ApiError extends Error {
   status: number;
@@ -103,7 +106,7 @@ function imageRefs(images?: ImageAttachment[]) {
 }
 
 function rootQuery(root: Root, extra: Record<string, string> = {}): string {
-  const params = new URLSearchParams({ ...('agent' in root ? { agent: root.agent } : { project: root.project }), ...extra });
+  const params = new URLSearchParams({ ...('agent' in root ? { agent: root.agent } : { project: root.project, ...(root.folder ? { folder: root.folder } : {}) }), ...extra });
   return params.toString();
 }
 

@@ -15,8 +15,8 @@ import { useNow } from './useNow.ts';
  * the reference chip's look (.ref-chip, as notes and decisions), in the content colour, with the
  * issue's status mark. Hovering it (or focusing it) shows the same card as a decision chip
  * (web/ui/HoverCard.tsx, ACH-D58): status, title, its properties, a gist and when it changed.
- * A click shows it on the Issues page, selected (showIssueInList, ACH-D52); the right panel keeps
- * its tabs (ACH-D55). Only keys of issues that exist become chips, so "UTF-8", "SHA-256", ACH-0
+ * A click shows it on the Issues page, selected (showIssueInList, ACH-D52); the right panel stays as
+ * it is (ACH-D114). Only keys of issues that exist become chips, so "UTF-8", "SHA-256", ACH-0
  * or a removed issue's key stay text.
  */
 

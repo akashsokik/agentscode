@@ -441,12 +441,19 @@ export function createApp(
   app.get('/api/files/list', async (req, res) => {
     res.json(await listProjectFiles(rootOf(req).root));
   });
+  // Git for the right panel's Changes may also read a checkout Work lists in a project (an agent on
+  // all projects working there, ACH-80): only one Work exposes, checked by the Work service.
+  const gitRootOf = async (req: Request): Promise<{ root: string; baseCommit?: string }> => {
+    const folder = query(req, 'folder');
+    if (folder) return { root: await manager.work.checkout(manager.project(query(req, 'project')), folder) };
+    return rootOf(req);
+  };
   app.get('/api/git/status', async (req, res) => {
-    const { root, baseCommit } = rootOf(req);
+    const { root, baseCommit } = await gitRootOf(req);
     res.json(await gitStatus(root, baseCommit));
   });
   app.get('/api/git/diff', async (req, res) => {
-    res.json(await gitDiff(rootOf(req).root, query(req, 'path')));
+    res.json(await gitDiff((await gitRootOf(req)).root, query(req, 'path')));
   });
 
   // Folder picker for adding projects.

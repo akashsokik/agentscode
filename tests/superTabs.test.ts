@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SuperAction, SuperIssue, SuperRoutine } from '../shared/types.ts';
-import { decisionRows, superPanelView, superTabCounts, superTabDots, superTabLatest } from '../web/superText.ts';
-import { getLayout, setRightPanel, showPanelForSuperOnce, SUPER_VIEWS } from '../web/layout.ts';
+import { decisionRows, superTabCounts, superTabDots, superTabLatest } from '../web/superText.ts';
+import { getLayout, setRightPanel, showPanelForSuperOnce } from '../web/layout.ts';
 import { harness, settle } from './helpers.ts';
 
 test('the log lists decisions newest first; only those with an undo, not yet undone, can be undone', () => {
@@ -32,14 +32,6 @@ test('undo from the log: the row turns undone and its action is put back', async
   assert.equal(undone.undoable, false);
   assert.ok(undone.undoneAt);
   assert.equal(h.manager.snapshot().channels.length, 0);
-});
-
-test('the right panel opens the SuperAgent on Decisions the first time, then on the tab you picked last', () => {
-  const views = ['overview', 'decisions', 'issues', 'routines', 'comms'] as const;
-  assert.equal(superPanelView(undefined, views), 'decisions');
-  assert.equal(superPanelView('issues', views), 'issues');
-  assert.equal(superPanelView('overview', views), 'overview');
-  assert.equal(superPanelView('changes', views), 'decisions', 'a tab the SuperAgent does not have');
 });
 
 test('tab counts: decisions made today that can still be undone, open issues, routines waiting for you', () => {
@@ -73,13 +65,12 @@ test('a dot shows on a tab with something newer than you last saw there, never o
   assert.deepEqual(superTabDots(latest, { decisions: 70, issues: 30 }, 'overview'), { decisions: false, issues: false, routines: false }, 'all seen');
 });
 
-test('opening the SuperAgent shows the right panel the first time only, on Decisions; after that the panel stays as you left it', () => {
+test('opening the SuperAgent shows the right panel the first time only; after that the panel stays as you left it', () => {
   setRightPanel(false);
   assert.equal(getLayout().superPanelShown, undefined);
   showPanelForSuperOnce();
   assert.equal(getLayout().rightPanel, true, 'first open: the panel opens');
   assert.equal(getLayout().superPanelShown, true);
-  assert.equal(superPanelView(getLayout().superView, SUPER_VIEWS), 'decisions');
   setRightPanel(false);
   showPanelForSuperOnce();
   assert.equal(getLayout().rightPanel, false, 'closed by you: it stays closed');

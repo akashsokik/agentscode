@@ -445,6 +445,29 @@ export class WorkService {
     return { projects: out, at: Date.now() };
   }
 
+  /**
+   * A branch's checkout that Work lists for this project (an agent's worktree, or the project's own folder),
+   * rechecked against the project's repository before any of its files are read. The only way a request
+   * names a folder: never an arbitrary path.
+   */
+  private async checkedOut(project: Project, id: string, view?: WorkProject, facts?: RepoFacts | null): Promise<{ branch: WorkBranch; folder: { path: string; branch: string | null } }> {
+    view ??= await this.project(project);
+    facts ??= await this.facts(project);
+    if (!facts) throw new HttpError(409, 'This project is not a Git repository.');
+    const branch = view.inProgress.find(b => b.folder === id);
+    const folder = facts.worktrees.find(w => w.path === branch?.folder && w.branch === branch.branch);
+    if (!branch || !folder) throw new HttpError(404, 'That branch is no longer in this project. Refresh Work.');
+    const common = await this.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], folder.path);
+    const expected = await this.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], facts.root);
+    if (!common.ok || !expected.ok || realOrSelf(common.out.trim()) !== realOrSelf(expected.out.trim())) throw new HttpError(409, 'That worktree has changed. Refresh Work.');
+    return { branch, folder };
+  }
+
+  /** The folder of a checkout Work lists for this project, for the right panel's Changes (ACH-80). */
+  async checkout(project: Project, id: string): Promise<string> {
+    return (await this.checkedOut(project, id)).folder.path;
+  }
+
   /** Resolve only rows we actually expose, so requests cannot choose arbitrary paths or refs. */
   private async inspection(project: Project, target: WorkTarget): Promise<{ root: string; args: string[]; basis: WorkChanges['basis'] }> {
     if (!target.id || !['branch', 'commit', 'merge'].includes(target.kind)) throw new HttpError(400, 'Choose a branch or commit.');
@@ -453,13 +476,7 @@ export class WorkService {
     if (!facts) throw new HttpError(409, 'This project is not a Git repository.');
     const flags = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color'];
     if (target.kind === 'branch') {
-      const branch = view.inProgress.find(b => b.folder === target.id);
-      const folder = facts.worktrees.find(w => w.path === branch?.folder && w.branch === branch.branch);
-      if (!branch || !folder) throw new HttpError(404, 'That branch is no longer in this project. Refresh Work.');
-      // Recheck the checkout's repository before reading any working-tree files.
-      const common = await this.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], folder.path);
-      const expected = await this.git(['rev-parse', '--path-format=absolute', '--git-common-dir'], facts.root);
-      if (!common.ok || !expected.ok || realOrSelf(common.out.trim()) !== realOrSelf(expected.out.trim())) throw new HttpError(409, 'That worktree has changed. Refresh Work.');
+      const { branch, folder } = await this.checkedOut(project, target.id, view, facts);
       const dirty = await this.git(['status', '--porcelain', '-z', '--untracked-files=all'], folder.path);
       if (!dirty.ok) throw new HttpError(409, 'Could not read that worktree.');
       if (parsePorcelainZ(dirty.out).some(file => !dependencyLink(folder.path, file))) return { root: folder.path, args: ['diff', ...flags, 'HEAD'], basis: 'uncommitted' };
