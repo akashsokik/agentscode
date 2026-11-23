@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ChangedFile, FileContent, FileDiff, GitStatus, TreeListing } from '../shared/types.ts';
 import { HttpError } from './errors.ts';
-import { gitRun, parsePorcelainZ } from './projects.ts';
+import { parsePorcelainZ } from './projects.ts';
+import { readGit, type GitRunner } from './work.ts';
 
 const HIDDEN = new Set(['.git', 'node_modules', '.DS_Store', 'dist', 'build', '.next', 'target', '.turbo', '.cache', '__pycache__', '.venv']);
 const MAX_ENTRIES = 2000;
@@ -75,14 +76,19 @@ export function readFile(root: string, rel: string): FileContent {
   }
 }
 
-function parseNumstat(stdout: string): Map<string, { added: number; removed: number }> {
+/**
+ * `git diff --numstat -z` lines, keyed by the (new) path. A rename is "added\tremoved\t", then the old
+ * and the new path as entries of their own, so no path is ever quoted or arrow-joined.
+ */
+export function parseNumstatZ(stdout: string): Map<string, { added: number; removed: number }> {
   const stats = new Map<string, { added: number; removed: number }>();
-  for (const line of stdout.split('\n')) {
-    const [added, removed, ...rest] = line.split('\t');
-    if (!rest.length) continue;
-    // Renames print as "old => new" or "dir/{old => new}"; key by the new path.
-    const file = rest.join('\t').replace(/\{[^{}]* => ([^{}]*)\}/, '$1').replace(/^.* => /, '');
-    stats.set(file, { added: Number(added) || 0, removed: Number(removed) || 0 });
+  const parts = stdout.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const [added, removed, ...rest] = parts[i].split('\t');
+    if (removed === undefined) continue;
+    let file = rest.join('\t');
+    if (!file) { i += 2; file = parts[i] ?? ''; }
+    if (file) stats.set(file, { added: Number(added) || 0, removed: Number(removed) || 0 });
   }
   return stats;
 }
@@ -99,53 +105,62 @@ function countLines(full: string): number {
   }
 }
 
-/** Working-tree changes against HEAD, with line counts, for the Changes panel. */
-export async function gitStatus(root: string, baseCommit?: string): Promise<GitStatus> {
-  const inside = await gitRun(root, ['rev-parse', '--show-toplevel'], 10_000);
+/**
+ * Working-tree changes against HEAD, with line counts, for the Changes panel. Read through Work's
+ * hardened git (ALL-N15): an agent's folder shares config with the user's repository, so no fsmonitor,
+ * hook or filter program may run. A rename keeps its old name (`from`, ACH-78).
+ */
+export async function gitStatus(root: string, baseCommit?: string, git: GitRunner = readGit): Promise<GitStatus> {
+  const inside = await git(['rev-parse', '--show-toplevel'], root);
   if (!inside.ok) return { root, isRepo: false, branch: null, files: [], added: 0, removed: 0, commits: null };
-  const top = inside.stdout.trim();
+  const top = inside.out.trim();
   const [branch, status, numstat, commits] = await Promise.all([
-    gitRun(root, ['branch', '--show-current'], 10_000),
-    gitRun(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', '.'], 20_000),
-    gitRun(root, ['-c', 'core.quotePath=false', 'diff', 'HEAD', '--numstat', '--', '.'], 20_000),
-    baseCommit ? gitRun(root, ['rev-list', '--count', `${baseCommit}..HEAD`], 10_000) : Promise.resolve(null),
+    // The branch name even before the first commit; fails when detached.
+    git(['symbolic-ref', '--quiet', '--short', 'HEAD'], root),
+    git(['status', '--porcelain', '-z', '--untracked-files=all', '--', '.'], root),
+    git(['diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', 'HEAD', '--', '.'], root),
+    baseCommit ? git(['rev-list', '--count', `${baseCommit}..HEAD`], root) : Promise.resolve(null),
   ]);
-  const stats = parseNumstat(numstat.stdout);
+  const stats = parseNumstatZ(numstat.out);
   const prefix = path.relative(fs.realpathSync(top), fs.realpathSync(root)).split(path.sep).join('/');
-  const files: ChangedFile[] = parsePorcelainZ(status.stdout).slice(0, 500).map(f => {
-    // Porcelain paths are relative to the repo top; show them relative to the agent's folder.
-    const rel = prefix && f.path.startsWith(`${prefix}/`) ? f.path.slice(prefix.length + 1) : f.path;
+  // Porcelain paths are relative to the repo top; show them relative to the agent's folder.
+  const relative = (p: string) => (prefix && p.startsWith(`${prefix}/`) ? p.slice(prefix.length + 1) : p);
+  const files: ChangedFile[] = parsePorcelainZ(status.out).slice(0, 500).map(f => {
     const counted = stats.get(f.path);
     const added = counted?.added ?? (f.status === '??' ? countLines(path.join(top, f.path)) : 0);
-    return { path: rel, status: f.status, added, removed: counted?.removed ?? 0 };
+    return { path: relative(f.path), status: f.status, added, removed: counted?.removed ?? 0, ...(f.from ? { from: relative(f.from) } : {}) };
   });
   return {
     root,
     isRepo: true,
-    branch: branch.stdout.trim() || null,
+    // Detached, there is no branch to name.
+    branch: (branch.ok && branch.out.trim()) || null,
     files,
     added: files.reduce((sum, f) => sum + f.added, 0),
     removed: files.reduce((sum, f) => sum + f.removed, 0),
-    commits: commits ? Number(commits.stdout.trim()) || 0 : null,
+    commits: commits ? Number(commits.out.trim()) || 0 : null,
   };
 }
 
-/** Unified diff of one file against HEAD. Untracked files show as fully added. */
-export async function gitDiff(root: string, rel: string): Promise<FileDiff> {
+/**
+ * Unified diff of one file against HEAD. Untracked files show as fully added. Through Work's hardened
+ * git (ALL-N15, ACH-78): no external diff, textconv, filter, fsmonitor or hook the repository sets runs.
+ */
+export async function gitDiff(root: string, rel: string, git: GitRunner = readGit): Promise<FileDiff> {
   if (!rel || rel.includes('\0')) throw new HttpError(400, 'Choose a file.');
   const full = path.resolve(fs.realpathSync(root), rel);
   const realRoot = fs.realpathSync(root);
   if (full !== realRoot && !full.startsWith(realRoot + path.sep)) throw new HttpError(403, 'That path is outside the workspace.');
-  const status = await gitRun(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', rel], 10_000);
-  const code = parsePorcelainZ(status.stdout)[0]?.status ?? '';
+  const status = await git(['status', '--porcelain', '-z', '--untracked-files=all', '--', rel], root);
+  const code = parsePorcelainZ(status.out)[0]?.status ?? '';
   let diff: string;
   if (code === '??') {
-    const result = await gitRun(root, ['diff', '--no-index', '--', '/dev/null', rel], 20_000);
-    diff = result.stdout; // exits 1 when the files differ, which they always do here
+    const result = await git(['diff', '--no-ext-diff', '--no-textconv', '--patch', '--no-index', '--', '/dev/null', rel], root);
+    diff = result.out; // exits 1 when the files differ, which they always do here
   } else {
-    const result = await gitRun(root, ['diff', 'HEAD', '--', rel], 20_000);
-    if (!result.ok) throw new HttpError(400, result.stderr.trim() || 'Could not diff that file.');
-    diff = result.stdout;
+    const result = await git(['diff', '--no-ext-diff', '--no-textconv', '--patch', 'HEAD', '--', rel], root);
+    if (!result.ok) throw new HttpError(400, 'Could not diff that file.');
+    diff = result.out;
   }
   if (diff.length > MAX_DIFF_CHARS) diff = `${diff.slice(0, MAX_DIFF_CHARS)}\n... (diff truncated)`;
   return { path: rel, status: code, diff };

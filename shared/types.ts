@@ -1084,6 +1084,8 @@ export interface ChangedFile {
   status: string; // porcelain code: M, A, D, R, ?? ...
   added: number;
   removed: number;
+  /** A rename's or copy's old path, relative like `path` (ACH-78). */
+  from?: string;
 }
 
 export interface GitStatus {

@@ -68,16 +68,19 @@ export function isInsideGitRepo(dir: string): boolean {
   }
 }
 
-/** `git status --porcelain=v1 -z` entries. Renames carry the new path. */
-export function parsePorcelainZ(stdout: string): { status: string; path: string }[] {
+/** `git status --porcelain=v1 -z` entries. Renames and copies carry the new path, and the old one in `from` (ACH-78). */
+export function parsePorcelainZ(stdout: string): { status: string; path: string; from?: string }[] {
   const parts = stdout.split('\0');
-  const files: { status: string; path: string }[] = [];
+  const files: { status: string; path: string; from?: string }[] = [];
   for (let i = 0; i < parts.length; i++) {
     const item = parts[i];
     if (!item) continue;
     const status = item.slice(0, 2).trim() || '?';
-    files.push({ status, path: item.slice(3) });
-    if (item[0] === 'R' || item[0] === 'C') i++; // skip the original path
+    if (item[0] === 'R' || item[0] === 'C') {
+      // -z prints the new path, then the original as its own entry.
+      const from = parts[++i];
+      files.push({ status, path: item.slice(3), ...(from ? { from } : {}) });
+    } else files.push({ status, path: item.slice(3) });
   }
   return files;
 }
