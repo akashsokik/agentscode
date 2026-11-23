@@ -205,3 +205,17 @@ test('the instance id is random, made once, kept in remote.json, and never a hos
   assert.ok(!id.includes(os.hostname()));
   assert.notEqual(setup().access.instanceId(), id, 'another PodCode, another id');
 });
+
+test('a device proof is keyed by the device secret and bound to the answering address and the nonce', async () => {
+  const { deviceProof, tokenSecretHash } = await import('../server/remoteAccess.ts');
+  const { access } = setup();
+  const { token, device } = pair(access);
+  const nonce = 'n'.repeat(32);
+  const proof = access.prove(device.id, '100.64.0.7:4330', nonce);
+  assert.equal(proof, deviceProof(tokenSecretHash(token), '100.64.0.7:4330', nonce), 'the token holder can check it');
+  assert.notEqual(access.prove(device.id, '192.168.0.66:4330', nonce), proof, 'another address, another proof');
+  assert.notEqual(access.prove(device.id, '100.64.0.7:4330', 'm'.repeat(32)), proof, 'another nonce, another proof');
+  assert.equal(access.prove('dev_0000000000000000', '100.64.0.7:4330', nonce), null, 'unknown device');
+  for (const bad of ['', 'short', 'x'.repeat(200), 'has spaces in it and is long enough', 42]) assert.equal(access.prove(device.id, '100.64.0.7:4330', bad), null, String(bad));
+  assert.ok(!proof!.includes(token.split('.')[1]) && !proof!.includes(tokenSecretHash(token)), 'reveals neither the secret nor its hash');
+});

@@ -36,6 +36,8 @@ import { UsageTracker } from './usage.ts';
 
 export const PAIR_PATH = '/api/remote/pair';
 export const HELLO_PATH = '/api/remote/hello';
+/** A paired client asks this PodCode to prove it holds another of its devices (ACH-88, RemoteAccess.prove). */
+export const PROVE_PATH = '/api/remote/prove';
 
 export interface RemoteBinding {
   /** Canonical, as checkBindAddress returns it. */
@@ -206,6 +208,16 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.get(HELLO_PATH, (_req: Request, res: Response) => {
     const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), instanceId: access.instanceId(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.json(hello);
+  });
+  // Proof that this PodCode holds another device's secret, answered as this listener's own address,
+  // so a client can tell a machine that moved address from one that merely claims its instance id.
+  app.post(PROVE_PATH, (req: Request, res: Response) => {
+    const proof = access.prove(req.body?.deviceId, expectedHost, req.body?.nonce);
+    if (!proof) {
+      res.status(404).json({ error: 'No such device here.' });
+      return;
+    }
+    res.json({ proof });
   });
   // An agent's model, effort and service tier only: nothing that changes what it may do (REMOTE_AGENT_FIELDS).
   app.patch('/api/agents/:id', (req: Request, res: Response, next: NextFunction) => {

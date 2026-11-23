@@ -132,7 +132,17 @@ Use it to check a token, to name the machine, and to compare builds.
 
 - `instanceId` (`inst_` and 16 hex digits) names this PodCode whatever address reached it. It is
   random, made once and kept in remote.json, never derived from a host name. A client that pairs
-  by both the LAN and the Tailscale address uses it to keep one machine (ACH-88).
+  by both the LAN and the Tailscale address uses it to keep one machine (ACH-88). It is a claim, not
+  a secret, so a client merges on it only after a proof:
+
+`POST /api/remote/prove` `{ deviceId, nonce }`, with a device token (any of this PodCode's).
+
+- It answers `{ proof }` for one of this PodCode's devices. The proof is HMAC-SHA256 keyed with
+  the SHA-256 of that device's secret, over `podcode-prove|<this listener's address:port>|<nonce>`.
+- An unknown device, or a nonce that is not 22 to 128 url-safe characters, gets 404.
+- Neither the secret nor its hash can be recovered from a proof.
+- The address in the proof is the listener's own, so a proof passed on from another host does not
+  match the address the client asked.
 
 - `apiVersion` is `REMOTE_API_VERSION` (shared/remote.ts, now 1). It goes up when a remote route
   or event changes incompatibly. When it differs from the client's, say so plainly: "The Mac mini

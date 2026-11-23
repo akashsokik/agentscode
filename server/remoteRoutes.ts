@@ -61,7 +61,7 @@ export const REMOTE_ROUTES: readonly string[] = [
 ];
 
 /** Routes only the remote listener has: the pairing exchange (no token; a pairing code) and a token check. */
-export const REMOTE_OWN_ROUTES: readonly string[] = ['POST /api/remote/pair', 'GET /api/remote/hello'];
+export const REMOTE_OWN_ROUTES: readonly string[] = ['POST /api/remote/pair', 'GET /api/remote/hello', 'POST /api/remote/prove'];
 
 /** Every other route of the local app, with why it stays on this Mac. */
 export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {

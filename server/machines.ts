@@ -1,4 +1,5 @@
 import express, { type Express, type NextFunction, type Request, type Response, type Router } from 'express';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
 import WebSocket from 'ws';
@@ -10,7 +11,8 @@ import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRe
 import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
-import { HELLO_PATH, PAIR_PATH } from './remoteServer.ts';
+import { HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
+import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 
 /**
  * The laptop side of remote access (ACH-88, docs/ACH-88-client-api.md): the machines this PodCode
@@ -645,13 +647,11 @@ export class Machines {
     if (res.status !== 201 || !answer || !validToken(answer.token) || typeof answer.device?.id !== 'string') {
       throw new MachineError(502, 'pairing-failed', `The other Mac answered ${res.status}. Is it running PodCode with remote access on?`);
     }
-    // The same PodCode reached at another address (LAN and Tailscale) is the same machine: its
-    // address and token are updated, not a second machine added. Else the same address is.
     const instanceId = typeof answer.instanceId === 'string' && INSTANCE_ID.test(answer.instanceId) ? answer.instanceId : undefined;
-    const existing = (instanceId ? this.store.findByInstance(instanceId) : null) ?? this.store.findByAddress(machine.host, machine.port);
+    const existing = await this.samePodCode(machine, instanceId, answer.token);
     const record: MachineRecord = {
       id: existing?.id ?? newMachineId(),
-      name: cleanMachineName(input.name) || existing?.name || cleanMachineName(answer.machine) || machine.host,
+      name: cleanMachineName(input.name) || existing?.name || this.uniqueName(cleanMachineName(answer.machine) || machine.host, machine.host),
       host: machine.host,
       port: machine.port,
       deviceId: answer.device.id,
@@ -668,6 +668,49 @@ export class Machines {
     this.changed();
     void conn.connect();
     return conn.view();
+  }
+
+/**
+   * The machine a new pairing is, if it is one already in the list; else null (a new machine).
+   * An instance id is only a claim (every paired device hears it), so it never merges on its own:
+   * - the same instance at the same address: the same machine (paired again, after a revoke say);
+   * - the same instance at another address (LAN, then Tailscale): only if the new address proves,
+   *   with deviceProof, that it holds the stored machine's device secret. The stored token never
+   *   leaves this Mac; an unproven claim becomes a new machine, and the stored one is untouched;
+   * - the same address with another instance id: another PodCode there now, a new machine;
+   * - the same address where either side has no instance id (paired before ids): the same machine.
+   */
+  private async samePodCode(machine: { host: string; port: number }, instanceId: string | undefined, newToken: string): Promise<MachineRecord | null> {
+    const byInstance = instanceId ? this.store.findByInstance(instanceId) : null;
+    if (byInstance) {
+      if (byInstance.host === machine.host && byInstance.port === machine.port) return byInstance;
+      return (await this.proves(byInstance, machine, newToken)) ? byInstance : null;
+    }
+    const byAddress = this.store.findByAddress(machine.host, machine.port);
+    if (!byAddress) return null;
+    return byAddress.instanceId && instanceId && byAddress.instanceId !== instanceId ? null : byAddress;
+  }
+
+  /** Whether the PodCode at `machine` holds `record`'s device secret (asked with the new pairing's token). */
+  private async proves(record: MachineRecord, machine: { host: string; port: number }, newToken: string): Promise<boolean> {
+    const stored = await this.store.token(record.id);
+    if (!stored || !record.deviceId) return false;
+    const nonce = randomBytes(24).toString('base64url');
+    let res: CallResult;
+    try {
+      res = await this.call(machine, { method: 'POST', path: PROVE_PATH, token: newToken, body: Buffer.from(JSON.stringify({ deviceId: record.deviceId, nonce })), contentType: 'application/json', timeoutMs: this.timings.connectTimeoutMs });
+    } catch {
+      return false;
+    }
+    const proof = res.status === 200 ? (parseJson(res.body) as { proof?: unknown } | null)?.proof : null;
+    const expected = Buffer.from(deviceProof(tokenSecretHash(stored), hostFor(machine.host, machine.port), nonce));
+    return typeof proof === 'string' && proof.length === expected.length && timingSafeEqual(Buffer.from(proof), expected);
+  }
+
+  /** A name no other machine has: the address is added when it would repeat one. */
+  private uniqueName(name: string, host: string): string {
+    const taken = new Set([...this.conns.values()].map(c => c.name));
+    return taken.has(name) ? cleanMachineName(`${name} (${host})`) : name;
   }
 
   rename(id: string, name: unknown): MachineView {

@@ -113,10 +113,26 @@ link pointing at a public or loopback address is `bad-link`. It then trades the 
 | 502 | `pairing-failed` | Any other answer. |
 
 Pairing again with a machine already in the list replaces its token and keeps its id. That is how
-a `revoked` machine is brought back. "Already in the list" means:
+a `revoked` machine is brought back. An `instanceId` is only a claim: every device paired with a
+PodCode hears it in hello. So it never merges on its own:
 
-- the same PodCode, by the `instanceId` its pairing answer and hello carry (ACH-85); or
-- failing that, the same host and port.
+| The new pairing | Result |
+| --- | --- |
+| Same `instanceId`, same host and port | The same machine. |
+| Same `instanceId`, another address (LAN, then Tailscale) | The same machine **only if the new address proves it holds the stored machine's device secret**. Otherwise a new machine, with the address added to its name. The stored machine's record and token stay exactly as they were. |
+| Same host and port, another `instanceId` | Another PodCode is there now: a new machine. |
+| Same host and port, no `instanceId` on one side (paired before ids) | The same machine. |
+
+The proof (`POST /api/remote/prove` on the host, docs/ACH-85-remote-api.md) works like this:
+
+- This Mac asks with the new pairing's token, sending the stored device's id and a fresh nonce.
+- The host answers HMAC-SHA256, keyed with the SHA-256 of that device's secret, over its own
+  `address:port` and the nonce.
+- Only the PodCode holding that device can answer.
+- The stored token never leaves this Mac. Sending it to an unproven address would hand it to
+  whoever answers there.
+- The answer is bound to the address, so a host that passes the question on to the real machine
+  and hands its answer back fails.
 
 So pairing the Mac mini by its LAN address and later by its Tailscale address keeps one machine,
 with the newer address, not two with every agent twice. Each pairing still adds a device on the

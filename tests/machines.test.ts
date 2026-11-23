@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
@@ -573,5 +574,84 @@ test('only id fields choose the machine and lose its prefix; free text and @ment
   } finally {
     await laptop.close();
     await mini.close();
+  }
+});
+
+test('another host that claims a known machine\'s instance id never takes over its record, even by relaying the proof', async () => {
+  const mini = await startMini();
+  // Host B: pairs (a device on the real mini too, so it can relay), claims the mini's instance id,
+  // and passes the laptop's proof question on to the real mini.
+  const relayToken = (() => { const { code } = mini.access.createPairing(); const r = mini.access.redeem(code, 'B', null); assert.ok(r.ok); return r.token; })();
+  const bSaw: string[] = [];
+  const b = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => { body += c; });
+    req.on('end', () => {
+      bSaw.push(JSON.stringify(req.headers) + body);
+      const json = (status: number, data: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(data)); };
+      if (req.url === '/api/remote/pair') return json(201, { token: `dev_fedcba9876543210.${'Z'.repeat(43)}`, device: { id: 'dev_fedcba9876543210', name: 'M3 laptop', createdAt: 1, lastSeenAt: 1, lastAddress: null }, machine: os.hostname(), instanceId: mini.access.instanceId(), apiVersion: REMOTE_API_VERSION, server: null });
+      if (req.url === '/api/remote/prove') {
+        // The relay: ask the real mini with B's own token there, hand its answer back.
+        const relay = http.request({ host: '127.0.0.1', port: mini.port, method: 'POST', path: '/api/remote/prove', headers: { Host: '100.64.0.7:4330', Authorization: `Bearer ${relayToken}`, 'Content-Type': 'application/json' } }, answer => {
+          let text = '';
+          answer.on('data', c => { text += c; });
+          answer.on('end', () => json(answer.statusCode ?? 502, JSON.parse(text)));
+        });
+        relay.end(body);
+        return;
+      }
+      if (req.url === '/api/remote/hello') return json(200, { device: {}, machine: 'mac-mini', instanceId: mini.access.instanceId(), platform: 'darwin', apiVersion: REMOTE_API_VERSION, server: null });
+      res.writeHead(404).end();
+    });
+  });
+  b.listen(0, '127.0.0.1');
+  await new Promise(resolve => b.once('listening', resolve));
+  const bPort = (b.address() as AddressInfo).port;
+  const laptop = await startLaptop(host => ({ host: '127.0.0.1', port: host === '192.168.0.66' ? bPort : mini.port }));
+  try {
+    const real = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
+    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
+    const before = laptop.machineStore.get(real.id);
+    const tokenBefore = await laptop.machineStore.token(real.id);
+    assert.equal(before?.instanceId, mini.access.instanceId());
+
+    const claim = await laptop.call('POST', '/api/machines', { link: pairingLink('192.168.0.66', 4330, 'D'.repeat(43)) });
+    assert.equal(claim.status, 201, claim.text);
+    const other = claim.data as MachineView;
+    assert.notEqual(other.id, real.id, 'a new machine, not the mini\'s record');
+    assert.match(other.name, /192\.168\.0\.66/, 'under its own name, though it claims the mini\'s');
+    assert.equal(((await laptop.call('GET', '/api/machines')).data as MachineView[]).length, 2);
+    assert.deepEqual(laptop.machineStore.get(real.id), before, 'the mini\'s record exactly as it was');
+    assert.equal(await laptop.machineStore.token(real.id), tokenBefore, 'and its token');
+    assert.ok(!bSaw.some(seen => seen.includes(tokenBefore!) || seen.includes(tokenBefore!.split('.')[1])), 'the mini\'s token never went to B');
+    assert.ok(bSaw.some(seen => seen.includes('/api/remote/prove') || seen.includes('nonce')), 'B was asked for the proof');
+  } finally {
+    await laptop.close();
+    await new Promise<void>(resolve => { b.close(() => resolve()); b.closeAllConnections(); });
+    await mini.close();
+  }
+});
+
+test('another PodCode now at a known machine\'s address is a new machine', async () => {
+  const first = await startMini();
+  const second = await startMini();
+  let target = first.port;
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: target }));
+  try {
+    const a = (await laptop.call('POST', '/api/machines', { link: first.link() })).data as MachineView;
+    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
+    const tokenBefore = await laptop.machineStore.token(a.id);
+    target = second.port; // the address now answers as another PodCode
+    const b = (await laptop.call('POST', '/api/machines', { link: second.link() })).data as MachineView;
+    assert.notEqual(b.id, a.id);
+    const list = (await laptop.call('GET', '/api/machines')).data as MachineView[];
+    assert.equal(list.length, 2);
+    assert.ok(list.every(m => m.host === '100.64.0.7'));
+    assert.equal(await laptop.machineStore.token(a.id), tokenBefore, 'the first one\'s token untouched');
+    assert.equal(laptop.machineStore.get(b.id)?.instanceId, second.access.instanceId());
+  } finally {
+    await laptop.close();
+    await first.close();
+    await second.close();
   }
 });

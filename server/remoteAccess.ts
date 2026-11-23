@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkBindAddress } from './remoteAddress.ts';
@@ -66,6 +66,23 @@ const sha256 = (text: string): Buffer => createHash('sha256').update(text, 'utf8
 /** Constant-time comparison of two SHA-256 digests. */
 function sameDigest(a: Buffer, b: Buffer): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const PROOF_NONCE = /^[A-Za-z0-9_-]{22,128}$/;
+
+/**
+ * Proof that a PodCode holds a device's secret, without the secret or its token leaving anyone's
+ * hands (ACH-88): HMAC-SHA256 keyed with the SHA-256 of the device's secret (hex, as remote.json
+ * keeps it) over the answering listener's own address and the asker's nonce. Bound to the address,
+ * so a host cannot pass the question on to the real one and hand back its answer.
+ */
+export function deviceProof(secretHashHex: string, host: string, nonce: string): string {
+  return createHmac('sha256', Buffer.from(secretHashHex, 'hex')).update(`podcode-prove|${host.toLowerCase()}|${nonce}`).digest('base64url');
+}
+
+/** The SHA-256 of a device token's secret, hex: what deviceProof is keyed with. */
+export function tokenSecretHash(token: string): string {
+  return sha256(token.slice(token.indexOf('.') + 1)).toString('hex');
 }
 
 export function validPort(port: unknown): port is number {
@@ -269,6 +286,13 @@ export class RemoteAccess {
     }
     const { secretHash: _hash, ...view } = device;
     return view;
+  }
+
+  /** deviceProof for one of this PodCode's devices, answering as `host`; null for an unknown device or a bad nonce. */
+  prove(deviceId: unknown, host: string, nonce: unknown): string | null {
+    if (typeof deviceId !== 'string' || typeof nonce !== 'string' || !PROOF_NONCE.test(nonce)) return null;
+    const device = this.stored.get(deviceId);
+    return device ? deviceProof(device.secretHash, host, nonce) : null;
   }
 
   /** Forget a device's token; its connections and terminals are ended by the listeners. */

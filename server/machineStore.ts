@@ -120,10 +120,10 @@ export class MachineStore {
     return this.list().find(m => m.instanceId === instanceId) ?? null;
   }
 
-  /** Record a machine's instance id (one paired before hello carried it). */
+  /** Record a machine's instance id when it has none yet (paired before hello carried it); never change one. */
   setInstance(id: string, instanceId: string): void {
     const m = this.machines.get(id);
-    if (!m || m.instanceId === instanceId || !INSTANCE_ID.test(instanceId)) return;
+    if (!m || m.instanceId || !INSTANCE_ID.test(instanceId)) return;
     m.instanceId = instanceId;
     this.save();
   }
