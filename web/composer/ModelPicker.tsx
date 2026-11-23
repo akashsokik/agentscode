@@ -216,13 +216,14 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
         aria-haspopup="menu"
         onMouseDown={event => event.preventDefault()}
         onClick={() => (open ? dismiss(true) : setOpen(true))}
-        className={`flex h-6.5 min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 transition-colors duration-150 ${open ? 'bg-selection text-content' : 'bg-selection text-content hover:bg-selection-hover'}`}
+        // No fill until it is open or pointed at, like the icon buttons beside it (ACH-82, ACH-D118).
+        className={`flex h-6.5 shrink-0 items-center gap-1 rounded-md px-1.5 transition-colors duration-150 ${open ? 'bg-selection text-content' : 'text-content/85 hover:bg-selection-hover hover:text-content'}`}
       >
         <EngineIcon engine={agent.engine} className="size-4 shrink-0" />
-        {/* A narrow composer shows the icon only, rather than a name cut mid-word. */}
-        <span className="whitespace-nowrap text-[11px] @max-xs/composer:hidden">{name}</span>
-        {effortShown ? <span className="shrink-0 whitespace-nowrap text-[11px] text-content/50 @max-xs/composer:hidden">{effortShown}</span> : null}
-        {tierShown ? <span className="shrink-0 whitespace-nowrap text-[11px] text-content/50 @max-xs/composer:hidden">{tierShown}</span> : null}
+        {/* A narrow composer shows the icon only, rather than a name cut mid-word. The row also holds the context gauge now, so the name goes sooner. */}
+        <span className="whitespace-nowrap text-[11px] @max-md/composer:hidden">{name}</span>
+        {effortShown ? <span className="shrink-0 whitespace-nowrap text-[11px] text-content/50 @max-md/composer:hidden">{effortShown}</span> : null}
+        {tierShown ? <span className="shrink-0 whitespace-nowrap text-[11px] text-content/50 @max-md/composer:hidden">{tierShown}</span> : null}
         <ChevronDown className={`size-3 shrink-0 text-content/50 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} strokeWidth={1.75} />
       </button>
 
