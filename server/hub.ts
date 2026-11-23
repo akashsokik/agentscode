@@ -7,10 +7,12 @@ export interface Broadcaster {
 
 /** Fan-out of server events to every connected browser tab. */
 export class Hub implements Broadcaster {
-  private clients = new Set<WebSocket>();
+  /** Each socket with the events it may receive: every one for the app's own windows. */
+  private clients = new Map<WebSocket, ((event: ServerEvent) => boolean) | null>();
 
-  add(ws: WebSocket): void {
-    this.clients.add(ws);
+  /** `only`: a remote device's socket gets just the events this allows (server/remoteRoutes.ts REMOTE_EVENTS). */
+  add(ws: WebSocket, only: ((event: ServerEvent) => boolean) | null = null): void {
+    this.clients.set(ws, only);
     ws.on('close', () => this.clients.delete(ws));
     // An unhandled 'error' (e.g. a malformed frame) would crash the server.
     ws.on('error', () => ws.terminate());
@@ -22,8 +24,8 @@ export class Hub implements Broadcaster {
 
   broadcast(event: ServerEvent): void {
     const payload = JSON.stringify(event);
-    for (const ws of this.clients) {
-      if (ws.readyState === ws.OPEN) ws.send(payload);
+    for (const [ws, only] of this.clients) {
+      if (ws.readyState === ws.OPEN && (!only || only(event))) ws.send(payload);
     }
   }
 }

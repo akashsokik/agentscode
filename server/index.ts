@@ -6,6 +6,9 @@ import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, PORT, detectEngine } from './co
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
 import { Hub } from './hub.ts';
+import { RemoteAccess } from './remoteAccess.ts';
+import { RemoteControl } from './remoteControl.ts';
+import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
@@ -36,7 +39,12 @@ if (parentPort) {
 }
 
 const terminals = new Terminals(id => manager.project(id));
-const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey });
+// Remote access (ACH-85): a second listener on a private-network address for paired devices, off
+// by default and turned on in Settings. It never prints a pairing code or token.
+const remoteAccess = new RemoteAccess(store.dataDir);
+remoteAccess.load();
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess }, binding));
+const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey, remote });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {
@@ -53,6 +61,7 @@ server.listen(PORT, HOST, () => {
     `OrcaCode ${orcacode.available ? `v${orcacode.version}` : 'not found'}`,
   ].join(', ');
   console.log(`PodCode is open at http://localhost:${PORT}  (${engines})`);
+  void remote.start();
   if (!parentPort) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next, for another browser. The cookie is sent to every 127.0.0.1
@@ -66,6 +75,8 @@ server.listen(PORT, HOST, () => {
 });
 
 async function shutdown(): Promise<void> {
+  await remote.stop();
+  remoteAccess.flush();
   terminals.closeAll();
   await manager.shutdown();
   process.exit(0);

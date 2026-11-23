@@ -1,0 +1,160 @@
+import type { ServerEvent } from '../shared/types.ts';
+
+/**
+ * What a paired device may reach (ACH-85, docs/ACH-85-remote-api.md). Every route of the local app
+ * is listed here exactly once: in REMOTE_ROUTES, which the remote listener serves with a device
+ * token, or in LOCAL_ONLY_ROUTES, which it never registers at all (default deny). A route added
+ * to the local app without a line here fails tests/remoteRoutes.test.ts, and until it is listed the
+ * remote listener answers it 404.
+ *
+ * The remote list covers driving agents from another Mac (ACH-D122): agents and their transcripts,
+ * sending, queueing and stopping, approvals, terminals, Changes (git status and diff, files), Work,
+ * messages and channels. All git behind it runs through readGit (server/work.ts, ALL-N15).
+ */
+export const REMOTE_ROUTES: readonly string[] = [
+  // Agents, status, transcripts and the composer.
+  'GET /api/state',
+  'GET /api/agents/:id/entries',
+  'POST /api/agents/:id/messages',
+  'POST /api/agents/:id/attachments',
+  'GET /api/agents/:id/attachments/:file',
+  'GET /api/agents/:id/browser-shots/:file',
+  'POST /api/agents/:id/stop',
+  'POST /api/agents/:id/seen',
+  'POST /api/agents/:id/new-session',
+  'GET /api/agents/:id/commands',
+  'GET /api/agents/:id/produced',
+  'GET /api/agents/:id/walkthroughs',
+  'GET /api/agents/:id/walkthroughs/:wid',
+  'GET /api/agents/:id/walkthroughs/:wid/markdown',
+  'GET /api/agents/:id/walkthroughs/:wid/images/:file',
+  'POST /api/approvals/:id',
+  // Messages, delegations and channels: the snapshot and feed carry them; the user can stop one or post.
+  'POST /api/conversations/:id/stop',
+  'GET /api/channels/:id/posts',
+  'POST /api/channels/:id/posts',
+  'POST /api/channels/:id/attachments',
+  'GET /api/channels/:id/attachments/:file',
+  'POST /api/channels/:id/seen',
+  // Terminals; their bytes go over /ws/terminal/:id.
+  'GET /api/terminals',
+  'POST /api/terminals',
+  'GET /api/terminals/busy',
+  'DELETE /api/terminals/:id',
+  // Changes: git and files in an agent's workspace or a project.
+  'GET /api/git/status',
+  'GET /api/git/diff',
+  'GET /api/files/tree',
+  'GET /api/files/read',
+  'GET /api/files/list',
+  // Work, read only.
+  'GET /api/work',
+  'GET /api/work/changes',
+  'GET /api/work/diff',
+  // Notes, decisions and their issue links, read only.
+  'GET /api/refs',
+  'GET /api/refs/search',
+  'GET /api/refs/:id',
+  'GET /api/refs/:id/issues',
+  'GET /api/notes/:id/issues',
+  'GET /api/issues/:issueId/decisions',
+];
+
+/** Routes only the remote listener has: the pairing exchange (no token; a pairing code) and a token check. */
+export const REMOTE_OWN_ROUTES: readonly string[] = ['POST /api/remote/pair', 'GET /api/remote/hello'];
+
+/** Every other route of the local app, with why it stays on this Mac. */
+export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
+  // Required local only (ACH-85).
+  'GET /api/remote': 'remote access settings',
+  'PATCH /api/remote': 'remote access settings',
+  'POST /api/remote/pairing': 'pairing codes: a paired device can never pair others',
+  'DELETE /api/remote/pairing': 'pairing codes',
+  'GET /api/remote/devices': 'paired devices',
+  'DELETE /api/remote/devices/:id': 'revoke',
+  'GET /login': 'the local sign-in code',
+  'GET /api/storage': 'storage settings',
+  'POST /api/storage/refresh': 'storage settings',
+  'POST /api/storage/reveal': 'desktop only: opens Finder',
+  'GET /api/storage/cleanup/candidates': 'storage cleanup',
+  'POST /api/storage/cleanup': 'storage cleanup: deletes',
+  'POST /api/storage/backups/empty': 'storage cleanup: deletes',
+  // Agents' own credentials and scripts on this Mac.
+  'GET /api/health': 'scripts on this Mac',
+  'POST /api/comms': 'agents\' tool calls, with their own tokens',
+  'POST /api/push-guard/redeem': 'the git push guard in agents\' shells',
+  'POST /api/push-guard/check': 'the git push guard in agents\' shells',
+  // Disk, settings and credentials.
+  'GET /api/fs': 'lists any folder on disk',
+  'POST /api/fs/mkdir': 'creates folders anywhere',
+  'PATCH /api/settings': 'app settings, autonomy and cost caps',
+  'GET /api/usage/:engine': 'read with the engines\' credentials',
+  'POST /api/usage/:engine/refresh': 'read with the engines\' credentials',
+  'POST /api/models/refresh': 'runs the engine CLIs',
+  'GET /api/github/prs': 'uses this Mac\'s GitHub login',
+  'GET /api/github/prs/detail': 'uses this Mac\'s GitHub login',
+  // Removing or reshaping things: on this Mac for now.
+  'POST /api/agents': 'creates agents',
+  'PATCH /api/agents/:id': 'changes an agent\'s setup and autonomy',
+  'DELETE /api/agents/:id': 'removes agents and worktrees',
+  'GET /api/archive/agents': 'removed agents',
+  'DELETE /api/agents/:id/walkthroughs/:wid': 'deletes',
+  'POST /api/work/cleanup': 'deletes worktrees and branches',
+  'POST /api/projects': 'adds projects',
+  'PATCH /api/projects/:id': 'renames projects',
+  'DELETE /api/projects/:id': 'removes projects',
+  'POST /api/channels': 'creates channels',
+  'PATCH /api/channels/:id': 'changes channel members',
+  'DELETE /api/channels/:id': 'removes channels',
+  // Memory, dreams, the profile and the SuperAgent: the user on this Mac.
+  'GET /api/agents/:id/memory': 'agent memory',
+  'PATCH /api/agents/:id/memory/:entryId': 'agent memory',
+  'DELETE /api/agents/:id/memory/:entryId': 'agent memory',
+  'GET /api/agents/:id/dreams': 'dreaming',
+  'POST /api/agents/:id/dream': 'dreaming',
+  'POST /api/agents/:id/dreams/:dreamId/undo': 'dreaming',
+  'POST /api/agents/:id/soul-proposal': 'changes soul.md',
+  'GET /api/dream-stats': 'dreaming',
+  'GET /api/profile': 'user.md',
+  'POST /api/profile': 'user.md',
+  'PATCH /api/profile/:entryId': 'user.md',
+  'DELETE /api/profile/:entryId': 'user.md',
+  'POST /api/profile/proposals/:proposalId': 'user.md',
+  'GET /api/super': 'the SuperAgent',
+  'POST /api/super': 'sets up the SuperAgent',
+  'POST /api/super/asks/:askId': 'answers the SuperAgent as the user',
+  'POST /api/super/issues': 'issues',
+  'PATCH /api/super/issues/:issueId': 'issues',
+  'DELETE /api/super/issues/:issueId': 'issues',
+  'POST /api/super/issues/:issueId/move': 'issues',
+  'POST /api/super/goals': 'issues (old name)',
+  'PATCH /api/super/goals/:issueId': 'issues (old name)',
+  'DELETE /api/super/goals/:issueId': 'issues (old name)',
+  'POST /api/super/goals/:issueId/move': 'issues (old name)',
+  'POST /api/super/routines': 'scheduled routines',
+  'PATCH /api/super/routines/:routineId': 'scheduled routines',
+  'DELETE /api/super/routines/:routineId': 'scheduled routines',
+  'POST /api/super/log/:actionId/undo': 'undoes SuperAgent actions',
+};
+
+/** WebSocket paths: the event feed and terminals; the desktop app's browser bridge never. */
+export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id'];
+export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
+
+/**
+ * Feed events a remote socket receives. A new event type stays off remote sockets until it is
+ * listed. Memory, dreams and the profile are left out, as their routes are local only.
+ */
+export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEvent['type']>([
+  'snapshot', 'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
+  'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs', 'super', 'settings',
+]);
+
+export function routeKey(method: string, path: string): string {
+  return `${method.toUpperCase()} ${path}`;
+}
+
+const remote = new Set(REMOTE_ROUTES);
+export function isRemoteRoute(method: string, path: string): boolean {
+  return remote.has(routeKey(method, path));
+}

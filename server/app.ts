@@ -2,7 +2,7 @@ import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
 import { ensurePushGuard, redeemOverride } from './pushGuard.ts';
 import { isOpenRoute, LOGIN_MAX_AGE_S, safeNext, USER_COOKIE, UserKey, type UserAuth } from './userAuth.ts';
-import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -20,6 +20,7 @@ import { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 import { gitDiff, gitStatus, listTree, readFile } from './workspace.ts';
 import { readBuildId } from './buildStamp.ts';
+import { registerRemoteAdminRoutes, type RemoteControl } from './remoteControl.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -101,6 +102,8 @@ export function createApp(
   // The user's key (server/userAuth.ts). The default is a key nobody holds, so a caller that
   // forgets to pass one gets an API that refuses everything rather than one that is open.
   auth: UserAuth = new UserKey(),
+  // Remote access settings, pairing and devices (ACH-85): local-only routes, behind the guards below.
+  remote?: RemoteControl,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -126,6 +129,60 @@ export function createApp(
     res.setHeader('Set-Cookie', `${USER_COOKIE}=${auth.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${LOGIN_MAX_AGE_S}`);
     res.redirect(303, safeNext(req.query.to));
   });
+
+  for (const route of apiRoutes(manager, terminals, usage)) mountRoute(app, route);
+
+  const storage = registerStorageRoutes(app, () => manager.storageSource());
+  registerStorageCleanupRoutes(app, {
+    desktopExecutable: IN_DESKTOP_APP ? NODE_RUNTIME.command : undefined,
+    dataDir: manager.storageSource().dataDir,
+    agents: () => manager.storageSource().agents,
+    projects: () => manager.storageSource().projects,
+    onChange: () => storage.invalidate(),
+  });
+  if (remote) registerRemoteAdminRoutes(app, remote);
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found.' });
+  });
+
+  app.use(apiError);
+
+  return app;
+}
+
+/** An API error as JSON: an HttpError's status, 400 for a bad body, else 500 (logged). */
+export function apiError(err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction): void {
+  if (res.headersSent) return next(err);
+  const status = err instanceof HttpError ? err.status : err.type === 'entity.parse.failed' ? 400 : (err.status ?? 500);
+  if (status >= 500) console.error('[server]', err);
+  const message = err.type === 'entity.too.large' ? 'That upload is too large.' : err.message || 'Server error.';
+  res.status(status).json({ error: message });
+}
+
+/** One route of the API: its method, path pattern and handlers. */
+export interface ApiRoute {
+  method: 'get' | 'post' | 'patch' | 'delete';
+  path: string;
+  handlers: RequestHandler[];
+}
+
+export function mountRoute(app: Express, route: ApiRoute): void {
+  app[route.method](route.path, ...route.handlers);
+}
+
+/**
+ * The API's routes, in order, without registering them: the local app (createApp) mounts every
+ * one behind the loopback and user-key guards; the remote listener (server/remoteServer.ts)
+ * mounts only those in REMOTE_ROUTES behind its own Host, Origin and device-token guard (ACH-85).
+ * A route given several paths becomes one route per path.
+ */
+export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: UsageTracker): ApiRoute[] {
+  const routes: ApiRoute[] = [];
+  const add = (method: ApiRoute['method']) => (path: string | string[], ...handlers: RequestHandler[]): void => {
+    for (const p of [path].flat()) routes.push({ method, path: p, handlers });
+  };
+  const app = { get: add('get'), post: add('post'), patch: add('patch'), delete: add('delete') };
 
   const param = (req: Request, name: string): string => String(req.params[name]);
   const query = (req: Request, name: string): string => (typeof req.query[name] === 'string' ? String(req.query[name]) : '');
@@ -495,28 +552,7 @@ export function createApp(
     res.json(manager.updateSettings(req.body ?? {}));
   });
 
-  const storage = registerStorageRoutes(app, () => manager.storageSource());
-  registerStorageCleanupRoutes(app, {
-    desktopExecutable: IN_DESKTOP_APP ? NODE_RUNTIME.command : undefined,
-    dataDir: manager.storageSource().dataDir,
-    agents: () => manager.storageSource().agents,
-    projects: () => manager.storageSource().projects,
-    onChange: () => storage.invalidate(),
-  });
-
-  app.use('/api', (_req, res) => {
-    res.status(404).json({ error: 'Not found.' });
-  });
-
-  app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
-    if (res.headersSent) return next(err);
-    const status = err instanceof HttpError ? err.status : err.type === 'entity.parse.failed' ? 400 : (err.status ?? 500);
-    if (status >= 500) console.error('[server]', err);
-    const message = err.type === 'entity.too.large' ? 'That upload is too large.' : err.message || 'Server error.';
-    res.status(status).json({ error: message });
-  });
-
-  return app;
+  return routes;
 }
 
 /**
@@ -524,11 +560,11 @@ export function createApp(
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; bridgeToken?: string; auth?: UserAuth } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, undefined, auth);
+  const app = createApp(manager, terminals, undefined, auth, options.remote);
   const dist = options.distDir;
   if (dist && fs.existsSync(path.join(dist, 'index.html'))) {
     app.use(express.static(dist, { index: false }));

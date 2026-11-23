@@ -1,0 +1,199 @@
+# ACH-85 remote API
+
+PodCode on one Mac (the Mac mini) can let paired devices (the laptop's PodCode) drive its agents
+over a private network (ACH-D121, ACH-D122). This page is the contract for the Settings page
+(ACH-86) and the laptop side (ACH-88). Security reasoning is in docs/ACH-85-threat-model.md.
+
+Code: server/remoteAddress.ts (address rules), server/remoteAccess.ts (pairing, tokens, devices),
+server/remoteServer.ts (the remote listener), server/remoteControl.ts (on/off and Settings routes),
+server/remoteRoutes.ts (what is remote and what is local only), shared/remote.ts (types, link
+helpers).
+
+## Two listeners
+
+| | Local | Remote |
+| --- | --- | --- |
+| Address | `127.0.0.1:4320`, always | One chosen private address, default port 4330; off by default |
+| Auth | The user key (`x-podcode-user`), unchanged | A device token, per paired device |
+| Routes | Everything | Only the remote list below; everything else is 404 |
+| Host check | Loopback names | Exactly the listener's `address:port` |
+| Origin check | PodCode's own pages | None, or exactly `http://address:port` |
+
+The remote listener has its own Express app. It never mounts the local one.
+
+## Settings > Remote access (local only)
+
+These routes are on the local listener only, behind its loopback and user-key checks. A paired
+device can never reach them, so it can never pair another device or change these settings.
+
+### `GET /api/remote` returns `RemoteStatus`
+
+```ts
+{
+  enabled: boolean;
+  address: string | null;      // chosen address; turning on with none picks the Tailscale one
+  port: number;                // default 4330
+  state: 'off' | 'listening' | 'error';
+  error: null | { code: RemoteErrorCode; message: string };
+  url: string | null;          // 'http://100.101.102.103:4330' while listening
+  addresses: { address, family: 4 | 6, kind: 'tailscale' | 'lan', encrypted: boolean, interface }[];
+  devices: { id, name, createdAt, lastSeenAt, lastAddress }[];
+  pairing: { expiresAt: number } | null;   // never the code
+}
+```
+
+`RemoteErrorCode` is one of:
+
+| Code | Meaning |
+| --- | --- |
+| `no-private-address` | The Mac has no Tailscale address, and none was chosen. If the list is empty, it has no LAN address either. Retried every 30 s. |
+| `address-refused` | Returned only by PATCH as a 400: the address is not allowed. |
+| `address-not-on-machine` | The chosen address is not on any interface right now, for example because Tailscale is down. Retried every 30 s. |
+| `port-in-use` | Something else listens on that port at that address. Retried every 30 s. |
+| `listen-failed` | Any other listen error. |
+
+LAN addresses have `encrypted: false`. Traffic to them is plain HTTP, so the page should warn and
+recommend Tailscale. There is no live feed event for this state, so poll while the page is open.
+
+### `PATCH /api/remote` with `{ enabled?, address?, port? }` returns `RemoteStatus`
+
+- A field that is missing keeps its value.
+- `address: null` clears the choice.
+- `port` must be an integer from 1024 to 65535.
+- A refused address returns 400 `{ error, code: 'address-refused' }` and changes nothing.
+- An empty body re-applies the saved settings, which is a retry after an error.
+
+### `POST /api/remote/pairing` returns 201 `{ link, expiresAt }`
+
+- The link looks like `podcode://100.101.102.103:4330/pair#<code>`.
+- The code is 256 random bits and sits after the `#`.
+- It works once and expires after 10 minutes. A new link replaces the unused one.
+- It is shown only in this response (`Cache-Control: no-store`). It is never logged, never stored
+  on disk, and never shown again.
+- Only while listening; otherwise 409.
+
+`parsePairingLink(link)` (shared/remote.ts) returns `{ host, port, code }`.
+
+### Other Settings routes
+
+- `DELETE /api/remote/pairing` cancels the link. Returns 204.
+- `GET /api/remote/devices` returns the device list. The same list is in `RemoteStatus`.
+- `DELETE /api/remote/devices/:id` revokes a device. Returns 204, or 404 if there is no such
+  device. Revoking at once:
+  - forgets the token;
+  - closes the device's feed and terminal sockets;
+  - destroys its open HTTP connections;
+  - ends the terminals it opened.
+  The user's own terminals stay.
+
+## Pairing (remote listener, no token)
+
+`POST /api/remote/pair` with the JSON body `{ code, name }`.
+
+- The `code` comes from the link's fragment.
+- The `name` is how the device is listed, for example "M3 MacBook Air". It is trimmed to one line
+  of at most 64 characters.
+
+| Status | Body |
+| --- | --- |
+| 201 | `{ token, device, machine }`. Store the token as a secret. It is never shown again. |
+| 403 | The code is wrong, used, expired or replaced. |
+| 409 | The device limit (50) is reached. |
+| 429 | Too many attempts, with `Retry-After`. The limit is 5 per minute per peer address and 20 per minute in total. |
+
+The code is read from the body only, never from the query string.
+
+## Calling the remote listener
+
+Every request:
+
+- Sends `Host: <address>:<port>` exactly, with IPv6 in brackets. A client that connects to the URL
+  from the link does this already.
+- Sends no `Origin`, or exactly `http://<address>:<port>`. Call from the laptop's server or the
+  desktop app's main process, not from a page on another origin: no CORS headers are ever sent.
+- Carries the token as `Authorization: Bearer <token>`. A token in the query string or in a cookie
+  is ignored, and the request gets 401.
+
+| Status | Meaning |
+| --- | --- |
+| 401 + `WWW-Authenticate: Bearer realm="PodCode"` | No token, a bad token, or the device was revoked. Pair again. |
+| 403 | Wrong Host or Origin. |
+| 404 `{ "error": "Not found." }` | The route is not remote, or does not exist. |
+
+`GET /api/remote/hello` returns `{ device, machine, platform }`. Use it to check a token and to
+name the machine.
+
+### Sockets
+
+- `/ws` is the event feed. It sends a snapshot, then the open terminals, then live events.
+- `/ws/terminal/:id` carries a terminal's bytes, as on the local listener.
+
+Authenticate with either:
+
+- the `Authorization: Bearer <token>` header (Node, Electron main); or
+- the subprotocols `podcode.v1` and `podcode.token.<token>` (browsers cannot set headers). The
+  server answers with `podcode.v1` and never echoes the token. Offering the token protocol without
+  `podcode.v1` gets 400.
+
+Refusals are plain HTTP answers to the upgrade request:
+
+| Status | Meaning |
+| --- | --- |
+| 401 | Bad token. |
+| 403 | Wrong Host or Origin. |
+| 404 | Any other path, including `/browser-bridge`. |
+
+The feed sends only these event types (`REMOTE_EVENTS`): `snapshot`, `agent`, `agentRemoved`,
+`project`, `projectRemoved`, `entry`, `message`, `conversation`, `channel`, `channelRemoved`,
+`post`, `approval`, `approvalResolved`, `terminals`, `models`, `refs`, `super` and `settings`.
+Memory, dreams, the profile and build events stay local. A new event type stays off remote sockets
+until someone adds it to the list.
+
+## Remote routes
+
+The handlers are the same as on the local listener (server/app.ts `apiRoutes`), with the same
+bodies and answers.
+
+| Area | Routes |
+| --- | --- |
+| Agents, status, transcripts | `GET /api/state` (agents, projects, messages, conversations, channels, approvals, settings), `GET /api/agents/:id/entries`, `GET /api/agents/:id/produced`, `GET /api/agents/:id/commands` |
+| Send, queue, stop | `POST /api/agents/:id/messages` (queued when busy), `POST /api/agents/:id/attachments`, `GET /api/agents/:id/attachments/:file`, `POST /api/agents/:id/stop`, `POST /api/agents/:id/seen`, `POST /api/agents/:id/new-session`, `POST /api/approvals/:id` |
+| Transcript images and walkthroughs | `GET /api/agents/:id/browser-shots/:file`, `GET /api/agents/:id/walkthroughs`, `.../walkthroughs/:wid`, `.../walkthroughs/:wid/markdown`, `.../walkthroughs/:wid/images/:file` |
+| Messages and delegations | Carried in the snapshot and on the feed (`message`, `conversation`); `POST /api/conversations/:id/stop` |
+| Channels | `GET`/`POST /api/channels/:id/posts`, `POST /api/channels/:id/attachments`, `GET /api/channels/:id/attachments/:file`, `POST /api/channels/:id/seen` |
+| Terminals | `GET /api/terminals`, `POST /api/terminals` (the device owns it), `GET /api/terminals/busy`, `DELETE /api/terminals/:id`, socket `/ws/terminal/:id` |
+| Changes | `GET /api/git/status`, `GET /api/git/diff`, `GET /api/files/tree`, `GET /api/files/read`, `GET /api/files/list` |
+| Work | `GET /api/work`, `GET /api/work/changes`, `GET /api/work/diff` |
+| Notes and decisions | `GET /api/refs`, `GET /api/refs/search`, `GET /api/refs/:id`, `GET /api/refs/:id/issues`, `GET /api/notes/:id/issues`, `GET /api/issues/:issueId/decisions` |
+
+All git these routes run goes through `readGit` (server/work.ts, ALL-N15). The remote API adds no
+git of its own.
+
+## Local-only routes
+
+Every other route is local only. `LOCAL_ONLY_ROUTES` in server/remoteRoutes.ts lists each one with
+the reason. The groups are:
+
+| Group | Routes |
+| --- | --- |
+| Required by ACH-85 | Remote settings, pairing codes, devices and revoke (`/api/remote*`); the login code (`GET /login`); storage and storage cleanup (`/api/storage*`, including the Finder reveal) |
+| Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
+| Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
+| Creating, reshaping and deleting | Agent create, patch and delete, the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
+| The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo) |
+
+The desktop app's browser bridge socket (`/browser-bridge`) is local only too.
+
+tests/remoteRoutes.test.ts fails when a route of the local app is not in exactly one of the two
+lists. The remote listener registers only the remote list, so a route that is not on it answers
+404 even with a valid token.
+
+## Storage
+
+`<data folder>/remote.json`, mode 0600, holds:
+
+- the switch, the address and the port;
+- each device's id, name, created and last-seen times, last address and the SHA-256 of its token
+  secret.
+
+It holds no token and no pairing code. It is read once, at start.
