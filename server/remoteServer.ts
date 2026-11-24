@@ -361,7 +361,11 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.post('/api/agents/:id/dreams/:dreamId/undo', (req: Request, res: Response) => {
     res.json(remoteDream(manager.undoDream(String(req.params.id), String(req.params.dreamId))));
   });
-  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'DELETE /api/agents/:id', 'POST /api/projects', 'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dreams/:dreamId/undo']);
+  // Removed agents' archive without the SuperAgent's, which stays on this Mac (ACH-94).
+  app.get('/api/archive/agents', (_req: Request, res: Response) => {
+    res.json(manager.archivedAgents().filter(agent => agent.role !== 'super'));
+  });
+  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'DELETE /api/agents/:id', 'POST /api/projects', 'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dreams/:dreamId/undo', 'GET /api/archive/agents']);
   const usage = deps.usage ?? new UsageTracker(() => manager.engineInfo());
   for (const route of apiRoutes(manager, terminals, usage)) {
     if (isRemoteRoute(route.method, route.path) && !replaced.has(routeKey(route.method, route.path))) mountRoute(app, route);

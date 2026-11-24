@@ -26,10 +26,12 @@ export const REMOTE_API_VERSION = 1;
  * ACH-93 (ACH-D128, ACH-D129, ACH-D132): change any of an agent's settings (`agents:edit`; before
  * it, only model, effort and service tier), rename and remove projects, delete walkthroughs, clean
  * up worktrees and branches, refresh the model lists.
+ * ACH-94 (ACH-D128): list its removed agents' archive (`archive`).
  */
 export const REMOTE_CAPABILITIES = [
   'agents:create', 'agents:delete', 'projects:add', 'folders',
   'agents:edit', 'projects:edit', 'walkthroughs:delete', 'work:cleanup', 'models:refresh',
+  'archive',
 ] as const;
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 

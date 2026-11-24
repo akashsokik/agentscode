@@ -259,6 +259,15 @@ pairing, devices and revoke; storage; channels and the archive. All stay local o
   person's second yes from a script's.
 - Revoking the device ends all of this at once (section 3). What it already changed stays.
 
+### 10. A paired device lists removed agents (ACH-94, ACH-D128)
+
+A device token can read the archive of removed agents: each one's name, role, engine, project,
+when it was removed, its archived folder on this Mac, and its worktrees (repository, branch, whether
+they had uncommitted changes). It is read only: nothing in the archive can be opened, changed or
+brought back from another Mac, and restoring does not exist on this Mac either. The SuperAgent's
+entries are left out. **Accepted:** a stolen token learns the names and branches of removed agents;
+the live agents and their folders were already visible to it.
+
 ## Git on the remote API's behalf
 
 A remote client triggers git in agent worktrees (Changes status and diff, Work). Linked worktrees

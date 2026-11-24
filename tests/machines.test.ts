@@ -24,6 +24,7 @@ import { USER_HEADER, UserKey } from '../server/userAuth.ts';
 import { isRemoteId, splitRemoteId, type MachineView } from '../shared/machines.ts';
 import { pairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
 import type { Agent, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import type { ArchivedAgent } from '../shared/archive.ts';
 import { FakeDreamEngine, FakeRunner, gitEnv, projectDir, tempDir } from './helpers.ts';
 
 // ACH-88 end to end, in one process: a real ACH-85 remote listener (the "Mac mini") on 127.0.0.1,
@@ -538,6 +539,54 @@ test('a machine\'s agents and projects are changed from here as locally: setting
       assert.equal(old.data.code, 'not-supported', `${method} ${url}`);
     }
     assert.equal(mini.seen.length, seenBefore, 'the older mini was not asked');
+  } finally {
+    await laptop.close();
+    await mini.close();
+  }
+});
+
+test('a machine\'s archive of removed agents is listed here, namespaced, without its SuperAgent (ACH-94)', async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
+  try {
+    const id = ((await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView).id;
+    const view = await waitFor('connected', async () => ((await laptop.machine()).state === 'connected' ? laptop.machine() : null));
+    assert.ok(view.capabilities?.includes('archive'));
+    // Removed there: one agent from here, and its SuperAgent there.
+    const made = await laptop.call('POST', '/api/agents', { machineId: id, name: 'Remy', engine: 'claude', projectIds: [`${id}--${mini.project.id}`] });
+    assert.equal(made.status, 201, made.text);
+    assert.equal((await laptop.call('DELETE', `/api/agents/${(made.data as Agent).id}`)).status, 204);
+    const sup = await mini.manager.createSuper();
+    await mini.manager.remove(sup.id);
+
+    const listed = await laptop.call('GET', `/api/machines/${id}/archive`);
+    assert.equal(listed.status, 200, listed.text);
+    const entries = listed.data as ArchivedAgent[];
+    assert.deepEqual(entries.map(a => a.name), ['Remy'], 'not its SuperAgent');
+    assert.equal(entries[0].id, (made.data as Agent).id, 'namespaced as it was when live');
+    assert.equal(entries[0].projectId, `${id}--${mini.project.id}`);
+    assert.deepEqual(entries[0].machine, { id, name: view.name });
+    // This Mac's own archive is its own.
+    assert.deepEqual((await laptop.call('GET', '/api/archive/agents')).data, []);
+    assert.equal((await laptop.call('GET', '/api/machines/mach_00000000/archive')).data.code, 'machine-gone');
+
+    // A machine from before ACH-94: refused here.
+    const conn = (laptop.machines as unknown as { conns: Map<string, { capabilities: string[] | null }> }).conns.get(id)!;
+    const saved = conn.capabilities;
+    conn.capabilities = (saved ?? []).filter(c => c !== 'archive');
+    const old = await laptop.call('GET', `/api/machines/${id}/archive`);
+    assert.equal(old.status, 409);
+    assert.equal(old.data.code, 'not-supported');
+    conn.capabilities = saved;
+
+    // Revoked there: its 401 turns the machine revoked here, and the archive says so (never this Mac's own 401).
+    mini.access.revoke(mini.access.devices()[0].id);
+    const revoked = await waitFor('the archive refused as revoked', async () => {
+      const reply = await laptop.call('GET', `/api/machines/${id}/archive`);
+      return reply.data?.code === 'machine-revoked' ? reply : null;
+    });
+    assert.equal(revoked.status, 502);
+    assert.equal((await laptop.machine()).state, 'revoked');
   } finally {
     await laptop.close();
     await mini.close();

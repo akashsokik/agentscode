@@ -79,6 +79,8 @@ export const REMOTE_ROUTES: readonly string[] = [
   'DELETE /api/projects/:id',
   // Reading the engines' model lists again, with the engine CLIs on this Mac (ACH-93).
   'POST /api/models/refresh',
+  // Removed agents' archive, read only, without the SuperAgent's (ACH-94, ACH-D128).
+  'GET /api/archive/agents',
   // Notes and decisions, read only.
   'GET /api/refs',
   'GET /api/refs/search',
@@ -101,6 +103,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'PATCH /api/machines/:id': 'paired machines (ACH-88)',
   'DELETE /api/machines/:id': 'paired machines (ACH-88)',
   'POST /api/machines/:id/reconnect': 'paired machines (ACH-88)',
+  'GET /api/machines/:id/archive': 'a paired machine\'s archive of removed agents, passed on to its GET /api/archive/agents (ACH-94)',
   'GET /api/machines/:id/folders': 'a paired machine\'s folder picker, passed on to its GET /api/remote/folders (ACH-92)',
   'GET /api/remote/local-network': 'probes this Mac\'s Local Network permission (ACH-D124)',
   'DELETE /api/remote/devices/:id': 'revoke',
@@ -124,8 +127,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/usage/:engine/refresh': 'read with the engines\' credentials',
   'GET /api/github/prs': 'uses this Mac\'s GitHub login',
   'GET /api/github/prs/detail': 'uses this Mac\'s GitHub login',
-  // The archive of removed agents, and channels: on this Mac for now.
-  'GET /api/archive/agents': 'removed agents',
+  // Channels: on this Mac for now.
   'POST /api/channels': 'creates channels',
   'PATCH /api/channels/:id': 'changes channel members',
   'DELETE /api/channels/:id': 'removes channels',

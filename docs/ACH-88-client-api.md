@@ -226,6 +226,7 @@ engines (path, version, installed or not), for the New agent dialog's Engine row
 | Delete one of its agents | `DELETE /api/agents/<namespaced id>`, with `?worktree=keep` (the default), `remove` or `discard`. | 204. Its SuperAgent is 403 `super-not-allowed`. |
 | Add one of its folders as a project | `POST /api/projects` with `MachineAddProjectRequest`: `machineId`, `path` (a real folder in that Mac's home), `name?`. | 201, the project, namespaced. A refused folder is 400 (404 for `folder-not-found`) with its `RemoteFolderError` code. |
 | Pick that folder | `GET /api/machines/:id/folders?path=`, local only, passed on to its `GET /api/remote/folders`. | `RemoteFolderListing` with that Mac's paths; folders only. The same folder codes. |
+| Its removed agents (ACH-94) | `GET /api/machines/:id/archive`, local only, passed on to its `GET /api/archive/agents`. Offer it where `capabilities` lists `archive`. | `ArchivedAgent[]` with `id` and `projectId` namespaced and `machine` set, as its live agents were; never its SuperAgent's. 409 `not-supported` from a machine without `archive`. `GET /api/archive/agents` stays this Mac's own. |
 
 `machineId`, or a namespaced id among the body's ids, is what sends a create or a project add to
 that machine. With `machineId` the request goes there or is refused, never to this Mac: an unknown

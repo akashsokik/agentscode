@@ -4,7 +4,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import WebSocket from 'ws';
-import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
+import { REMOTE_NOT_ALLOWED, remoteId, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
 import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTOCOL, REMOTE_SUPER_FIELDS, type RemoteCapability, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
 import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
@@ -14,6 +14,7 @@ import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
 import { FOLDERS_PATH, HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
 import type { MachineRoute, MachineTarget } from './lanClient.ts';
+import type { ArchivedAgent } from '../shared/archive.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 
 /**
@@ -200,6 +201,8 @@ const ROUTE_CAPABILITY: ReadonlyMap<string, RemoteCapability> = new Map<string, 
   ['DELETE /api/agents/:id/walkthroughs/:wid', 'walkthroughs:delete'],
   ['POST /api/work/cleanup', 'work:cleanup'],
   ['POST /api/models/refresh', 'models:refresh'],
+  // ACH-94.
+  ['GET /api/archive/agents', 'archive'],
 ]);
 
 /** The capability a request needs: by its route, and for an agent PATCH beyond the model picker's fields, `agents:edit`. */
@@ -861,6 +864,16 @@ export class Machines {
     app.post('/api/machines/:id/reconnect', async (req, res) => {
       try { res.json(await this.reconnect(String(req.params.id))); } catch (err) { answer(res, err); }
     });
+    // A machine's archive of removed agents (ACH-94): passed on to its GET /api/archive/agents, namespaced.
+    app.get('/api/machines/:id/archive', async (req, res) => {
+      try {
+        const conn = this.conn(String(req.params.id));
+        const key = 'GET /api/archive/agents';
+        const blocked = this.unavailable(conn) ?? this.lacks(conn, key, undefined);
+        if (blocked) throw blocked;
+        await this.forward(conn, req, res, key, '/api/archive/agents');
+      } catch (err) { answer(res, err); }
+    });
     // A machine's folder picker (ACH-92): passed on to its GET /api/remote/folders; its paths, folders only.
     app.get('/api/machines/:id/folders', async (req, res) => {
       try {
@@ -1024,6 +1037,9 @@ export class Machines {
   /** A machine's answer with its ids namespaced as the page knows them. */
   private translate(key: string, data: unknown, conn: Connection): unknown {
     if (!data || typeof data !== 'object') return data;
+    if (key === 'GET /api/archive/agents' && Array.isArray(data)) {
+      return (data as ArchivedAgent[]).map(entry => ({ ...namespaceIds(entry, conn.id), id: remoteId(conn.id, entry.id), machine: conn.ref() }));
+    }
     const withId = (data as { id?: unknown }).id;
     if (typeof withId === 'string') {
       if (key === 'PATCH /api/agents/:id' || key === 'POST /api/agents') return remoteAgent(data as Agent, conn.ref());
