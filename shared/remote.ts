@@ -92,7 +92,7 @@ export const REMOTE_PROJECT_PATCH_FIELDS: readonly string[] = ['name'];
  * Other failures (no such project, a worktree in a folder that is not git, a taken name) are the
  * local create's own 400s, `{ error }` only.
  */
-export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | 'repo-not-allowed' | RemoteFolderError;
+export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | 'repo-not-allowed' | 'too-many-conversations' | RemoteFolderError;
 
 /** Why a folder was refused for a project or the folder picker (server/remoteFolders.ts). */
 export type RemoteFolderError =

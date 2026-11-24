@@ -31,6 +31,8 @@ export interface MentionProject {
   id: string;
   name: string;
   path: string;
+  /** A paired machine's project (ACH-88): this machine's project of the same name wins a tie (ACH-105). */
+  machine?: { id: string; name: string } | null;
 }
 
 /** An issue as a mention needs it (a SuperIssue fits). */
@@ -137,11 +139,12 @@ export interface FindOptions {
  * over a project. Matching ignores case.
  */
 export function findMentions(text: string, options: FindOptions): MentionRef[] {
-  // Longest name first; on a tie an agent before a project, and this Mac's agent before a paired
-  // Mac's (ACH-98), so a name typed without a pick means what it meant before machines.
+  // Longest name first; on a tie an agent before a project, and this machine's agent or project
+  // before a paired machine's (ACH-98, ACH-105), so a name typed without a pick means what it meant
+  // before machines.
   const names = [
     ...options.agents.map(a => ({ kind: 'agent' as const, id: a.id, name: a.name, paired: Boolean(a.machine) })),
-    ...options.projects.map(p => ({ kind: 'project' as const, id: p.id, name: p.name, paired: false })),
+    ...options.projects.map(p => ({ kind: 'project' as const, id: p.id, name: p.name, paired: Boolean(p.machine) })),
   ].filter(n => n.name).sort((a, b) => b.name.length - a.name.length || (a.kind === b.kind ? 0 : a.kind === 'agent' ? -1 : 1) || Number(a.paired) - Number(b.paired));
   const out: MentionRef[] = [];
   for (let i = 0; i < text.length; i++) {

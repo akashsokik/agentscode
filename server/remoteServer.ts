@@ -98,6 +98,13 @@ const remoteMessageInput = z.object({
 }).strict();
 const collectedInput = z.object({ status: z.enum(['delivered', 'cancelled']).default('delivered') }).strict();
 
+/**
+ * New conversations a device's agents may start with this machine's agents (ACH-105): each starts a
+ * turn here, so a runaway or stolen device cannot queue turns without end. Answers and retries are
+ * not counted. Generous for an agent's real work (a SuperAgent handing out a batch of tasks).
+ */
+export const NEW_CONVERSATIONS: { max: number; windowMs: number } = { max: 30, windowMs: 10 * 60_000 };
+
 export interface RemoteBinding {
   /** Canonical, as checkBindAddress returns it. */
   address: string;
@@ -114,6 +121,9 @@ export interface RemoteServerDeps {
   distDir?: string;
   /** Which folders a device may add as a project or list (ACH-92); this Mac user's home and PodCode's data folder by default. */
   folders?: FolderRules;
+  /** The cap on new conversations per device (ACH-105); NEW_CONVERSATIONS by default. */
+  newConversations?: { max: number; windowMs: number };
+  now?: () => number;
 }
 
 export interface RemoteServer {
@@ -216,6 +226,10 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   const originOk = (origin: unknown) => origin === undefined || (typeof origin === 'string' && origin.toLowerCase() === ownOrigin);
   const peerOf = (socket: net.Socket | Duplex): string | null => (socket as net.Socket).remoteAddress ?? null;
   const connections = new DeviceConnections();
+  const clock = deps.now ?? Date.now;
+  const newConversations = deps.newConversations ?? NEW_CONVERSATIONS;
+  /** When each device's agents last started conversations here, within the cap's window (ACH-105). */
+  const started = new Map<string, number[]>();
   const deviceOf = (res: Response): RemoteDevice => res.locals.device as RemoteDevice;
 
   const app = express();
@@ -351,7 +365,13 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const extra = extraKeys(body, REMOTE_CREATE_FIELDS);
     if (!extra) throw new HttpError(400, 'Send the new agent as a JSON object.');
     if (extra.length) return refuse(res, 403, 'field-not-allowed', notAllowed(extra));
-    res.status(201).json(await manager.create(body as RemoteCreateAgentRequest));
+    res.status(201).json(await manager.create(body as RemoteCreateAgentRequest, { origin: 'device' }));
+  });
+  // A message to an agent, as the composer sends it locally, except that its @mentions name only this
+  // machine's agents and projects, never those of machines paired with this one (ACH-105).
+  app.post('/api/agents/:id/messages', (req: Request, res: Response) => {
+    manager.send(String(req.params.id), req.body?.text, req.body?.images, req.body?.mentionHints, 'device');
+    res.status(202).json({ ok: true });
   });
   // Removing an agent with every worktree option a local remove has (kept by default), but never the SuperAgent.
   app.delete('/api/agents/:id', async (req: Request, res: Response) => {
@@ -416,6 +436,19 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     if (!parsed.success) throw new HttpError(400, 'Send a message id, the sending and receiving agents, 1 to 10,000 characters of text and whether it expects a reply, within the tool limits.');
     const { delegation, ...input } = parsed.data;
     const device = deviceOf(res);
+    // A new conversation counts against the device's cap; an answer or a retry never does (ACH-105).
+    const starts = !input.replyTo && !manager.peerSent(device.id, input.id);
+    if (starts) {
+      const now = clock();
+      const recent = (started.get(device.id) ?? []).filter(at => now - at < newConversations.windowMs);
+      started.set(device.id, recent);
+      if (recent.length >= newConversations.max) {
+        const wait = Math.max(1, Math.ceil((recent[0] + newConversations.windowMs - now) / 1000));
+        res.setHeader('Retry-After', String(wait));
+        const minutes = Math.max(1, Math.round(newConversations.windowMs / 60_000));
+        return refuse(res, 429, 'too-many-conversations', `Too many new conversations from that machine's agents: at most ${newConversations.max} every ${minutes === 1 ? 'minute' : `${minutes} minutes`}. Answers still go through. Try again in ${wait} s.`);
+      }
+    }
     const agents = manager.snapshot().agents;
     if (agents.some(agent => agent.id === input.toAgentId && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent takes messages only from agents on its own Mac.');
     // Its name as this Mac's agents see it: with its Mac's name only when one of theirs has the same (ACH-D134).
@@ -426,7 +459,9 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       // Its project code and issue are the device's own: the handoff text names them, and nothing here acts on them.
       ...(delegation ? { delegation: { kind: delegation.kind, task: delegation.task, acceptanceCriteria: delegation.acceptanceCriteria, ...(delegation.context ? { context: delegation.context } : {}) } } : {}),
     };
-    res.status(201).json(manager.peerMessage(device.id, message));
+    const sent = manager.peerMessage(device.id, message);
+    if (starts) started.get(device.id)!.push(clock());
+    res.status(201).json(sent);
   });
   // What this Mac's agents answered and the device has not collected yet (after it was away).
   app.get(REMOTE_PENDING_PATH, (_req: Request, res: Response) => {
@@ -441,7 +476,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.get('/api/archive/agents', (_req: Request, res: Response) => {
     res.json(manager.archivedAgents().filter(agent => agent.role !== 'super'));
   });
-  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'DELETE /api/agents/:id', 'POST /api/projects', 'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dreams/:dreamId/undo', 'GET /api/archive/agents']);
+  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'POST /api/agents/:id/messages', 'DELETE /api/agents/:id', 'POST /api/projects', 'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dreams/:dreamId/undo', 'GET /api/archive/agents']);
   const usage = deps.usage ?? new UsageTracker(() => manager.engineInfo());
   for (const route of apiRoutes(manager, terminals, usage)) {
     if (isRemoteRoute(route.method, route.path) && !replaced.has(routeKey(route.method, route.path))) mountRoute(app, route);
@@ -518,6 +553,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     streams.deviceRevoked(id);
     // What its agents had not collected yet will never be (ACH-112).
     manager.peerDeviceRevoked(id);
+    started.delete(id);
     connections.closeDevice(id, terminals);
   });
   // Agents' browser tabs (ACH-96): the whole list after any change, to paired devices only.

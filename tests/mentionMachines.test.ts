@@ -68,7 +68,8 @@ test('a message here can mention a paired Mac\'s agent, picked by id; typed with
 
 test('the paired agents reach direct messages only: channels keep this Mac\'s lookup, and the server wires Machines.paired', () => {
   const manager = read('server/manager.ts');
-  assert.match(manager, /const paired = this\.pairedMentions\?\.\(\) \?\? \{ agents: \[\], projects: \[\] \};/);
+  // Only for this machine's own windows: a paired device's message never names a third machine's (ACH-105).
+  assert.match(manager, /const paired = \(origin === 'local' \? this\.pairedMentions\?\.\(\) : null\) \?\? \{ agents: \[\], projects: \[\] \};/);
   assert.match(manager, /mentionLookup: \(\) => this\.mentionLookup\(\),/, 'channels get this Mac\'s agents only');
   assert.match(read('server/comms/channels.ts'), /this\.host\.mentionLookup\(\)/);
   assert.match(read('server/index.ts'), /linkMachines\(manager, machines\);/);

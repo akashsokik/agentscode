@@ -65,6 +65,9 @@ import { PromptQueues, type PendingPrompt } from './promptQueues.ts';
 import { Channels } from './comms/channels.ts';
 import { delegationText, Mailbox, type SideAnswer } from './comms/mailbox.ts';
 import type { PairedMail } from './pairedMail.ts';
+
+/** Who sent a user message: this machine's own windows, or a paired device through the remote listener (ACH-105). */
+export type MessageOrigin = 'local' | 'device';
 import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/machines.ts';
 import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
@@ -737,7 +740,8 @@ export class AgentManager {
     return name;
   }
 
-  async create(req: CreateAgentRequest, options: { super?: boolean } = {}): Promise<Agent> {
+  /** `origin`: 'device' when a paired device asked (the remote listener), so its first task's mentions stay this machine's (ACH-105). */
+  async create(req: CreateAgentRequest, options: { super?: boolean; origin?: MessageOrigin } = {}): Promise<Agent> {
     const engine = req.engine;
     if (!ENGINES.includes(engine)) throw new HttpError(400, 'Pick Claude Code, Codex or OrcaCode.');
     // null is an agent with no project: it works across every project, from its own home. A list is
@@ -829,7 +833,7 @@ export class AgentManager {
     this.emitAgent(agent);
     if (task) {
       try {
-        this.send(agent.id, task, undefined, req.mentionHints);
+        this.send(agent.id, task, undefined, req.mentionHints, options.origin);
       } catch (err) {
         this.addEntry(agent.id, { id: randomUUID(), kind: 'error', text: `Could not start the first task: ${(err as Error).message}` });
       }
@@ -993,8 +997,13 @@ export class AgentManager {
     return listArchive(this.homes.archiveRoot());
   }
 
-  /** `rawHints`: which agent or project the user picked where two share a name (shared/mentions.ts). */
-  send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown): void {
+  /**
+   * `rawHints`: which agent or project the user picked where two share a name (shared/mentions.ts).
+   * `origin`: 'device' for a message a paired device sent through the remote listener. Its mentions
+   * resolve against this machine's own agents and projects only, never those of the machines this
+   * one is paired with: they are not that device's to name (ACH-105).
+   */
+  send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local'): void {
     this.agent(id);
     const text = String(rawText ?? '').trim();
     const images = this.attachments.resolve(id, rawImages);
@@ -1007,9 +1016,9 @@ export class AgentManager {
     // A paired Mac's agents can be mentioned too (picked from the @ picker, so by id); its projects only
     // say where those agents work. Channels keep to this Mac's (mentions there start agents).
     const lookup = this.mentionLookup();
-    const paired = this.pairedMentions?.() ?? { agents: [], projects: [] };
+    const paired = (origin === 'local' ? this.pairedMentions?.() : null) ?? { agents: [], projects: [] };
     const agents = [...lookup.agents, ...paired.agents.map(a => ({ id: a.id, name: a.name, role: a.role, projectIds: a.projectIds, machine: a.machine ?? null }))];
-    const projects = [...lookup.projects, ...paired.projects.map(p => ({ id: p.id, name: p.name, path: p.path }))];
+    const projects = [...lookup.projects, ...paired.projects.map(p => ({ id: p.id, name: p.name, path: p.path, machine: p.machine ?? null }))];
     const mentions = findMentions(text, { ...lookup, agents, hints: alignHints(text, parseHints(rawHints)) });
     // Issue keys in it, picked from the @ picker or typed, are explained as well (ACH-62).
     const context = mentionContext(mentions, { ...lookup, agents, projects, roleName: role => rolePreset(role as Agent['role']).name }, text);
@@ -2435,6 +2444,11 @@ export class AgentManager {
   /** A message from an agent on a paired device (POST /api/remote/messages). */
   peerMessage(deviceId: string, input: RemoteMessageRequest): PeerMessage {
     return this.mailbox.fromPeer(deviceId, input);
+  }
+
+  /** Whether that device already sent a message with this id of its own (so sending it again is a retry). */
+  peerSent(deviceId: string, clientId: string): boolean {
+    return Boolean(this.mailbox.peerMessage(deviceId, clientId));
   }
 
   /** Answers waiting for that device's agents. */

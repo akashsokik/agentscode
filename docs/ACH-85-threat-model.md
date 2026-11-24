@@ -376,6 +376,16 @@ on the remote listener, all with the device token: `POST /api/remote/messages`,
   device can only answer messages addressed to its own agents (403 otherwise).
 - **Retries.** A message carries the device's own id for it; the same id from the same device is the
   same message, so a retry after a lost answer is never a second turn.
+- **Rate cap (ACH-105).** A device's agents may start at most 30 new conversations with this
+  machine's agents every 10 minutes (`NEW_CONVERSATIONS` in server/remoteServer.ts), counted per
+  device over a sliding window. Past it the route answers 429 `too-many-conversations` with
+  `Retry-After`, and nothing is kept. Answers and retries are never counted, so a running
+  collaboration is not cut off. Each new conversation starts a turn here, so this bounds how fast a
+  runaway or stolen device can queue paid turns; the per-conversation message budget bounds each one.
+- **Mentions (ACH-105).** A message a device sends to an agent here (the composer route, and a new
+  agent's first task) resolves its @mentions against this machine's own agents and projects only,
+  never against the machines this one is paired with: a device never learns or names a third
+  machine's agents through this one.
 - **Revoke.** Revoking the device cancels every answer still waiting for its agents, and every
   message from them that has not started a turn yet, so a stolen token's backlog never runs.
 - **The client side.** The laptop accepts from a paired Mac only answers to messages its own agents

@@ -372,7 +372,7 @@ export class Mailbox {
    */
   fromPeer(deviceId: string, input: RemoteMessageRequest): PeerMessage {
     if (this.closed) throw new HttpError(409, 'PodCode is shutting down.');
-    const already = this.store.messages.find(m => m.remote?.deviceId === deviceId && m.remote.clientId === input.id);
+    const already = this.peerMessage(deviceId, input.id);
     if (already) return already;
     const fromId = peerId(deviceId, input.fromAgentId);
     const to = this.agent(input.toAgentId);
@@ -409,6 +409,11 @@ export class Mailbox {
     this.publish(message);
     setImmediate(() => this.drain(to.id));
     return message;
+  }
+
+  /** The message a paired device already sent with this id of its own, if any (a retry). */
+  peerMessage(deviceId: string, clientId: string): PeerMessage | undefined {
+    return this.store.messages.find(m => m.remote?.deviceId === deviceId && m.remote.clientId === clientId);
   }
 
   /** Answers waiting for a paired device's agents to collect them, oldest first (ACH-112). */
