@@ -327,6 +327,7 @@ test('create and delete agents on a machine and add its folder as a project; not
     assert.equal(splitRemoteId(docs.id)?.machineId, id);
     assert.deepEqual(docs.machine, { id, name: view.name });
     assert.ok(mini.manager.snapshot().projects.some(p => p.name === 'Docs'));
+    await waitFor('the new project in this Mac\'s merged state', async () => ((await laptop.call('GET', '/api/state')).data as Snapshot).projects.some(p => p.id === docs.id && p.machine?.id === id));
     const hidden = await laptop.call('POST', '/api/projects', { machineId: id, path: path.join(mini.dir, '.podcode') });
     assert.equal(hidden.status, 400);
     assert.equal(hidden.data.code, 'folder-hidden');
@@ -339,7 +340,22 @@ test('create and delete agents on a machine and add its folder as a project; not
     assert.equal(removed.status, 204, removed.text);
     assert.ok(!mini.manager.snapshot().agents.some(a => a.id === split?.id));
     await waitFor('the agent gone from this Mac\'s merged state', async () => !((await laptop.call('GET', '/api/state')).data as Snapshot).agents.some(a => a.id === remy.id));
-    assert.equal((await laptop.call('DELETE', `/api/agents/${(byProject.data as Agent).id}`)).status, 204, 'keep by default');
+    // Agents that have worked: one sent a task and stopped, one still working. Removed at once, as locally.
+    const pia = byProject.data as Agent;
+    const ally = everywhere.data as Agent;
+    for (const agent of [pia, ally]) {
+      assert.equal((await laptop.call('POST', `/api/agents/${agent.id}/messages`, { text: `Hello ${agent.name}` })).status, 202);
+      await waitFor(`${agent.name} working on the mini`, () => mini.runners.get(splitRemoteId(agent.id)!.id)?.sent.length);
+    }
+    assert.equal((await laptop.call('POST', `/api/agents/${pia.id}/stop`)).status, 200);
+    for (const agent of [pia, ally]) {
+      const started = Date.now();
+      const gone = await laptop.call('DELETE', `/api/agents/${agent.id}`);
+      assert.equal(gone.status, 204, `${agent.name}: ${gone.text}`);
+      assert.ok(Date.now() - started < 2000, `${agent.name} removed at once`);
+      assert.ok(!mini.manager.snapshot().agents.some(a => a.id === splitRemoteId(agent.id)!.id));
+      await waitFor(`${agent.name} gone here`, async () => !((await laptop.call('GET', '/api/state')).data as Snapshot).agents.some(a => a.id === agent.id));
+    }
 
     // Nothing of it landed on this Mac.
     assert.deepEqual(local(), { agents: before.agents, projects: before.projects + 1 }, 'only the project this test added here');
@@ -350,7 +366,7 @@ test('create and delete agents on a machine and add its folder as a project; not
     const seenBefore = mini.seen.length;
     for (const [method, url, body] of [
       ['POST', '/api/agents', { machineId: id, name: 'Old', engine: 'claude', projectIds: null }],
-      ['DELETE', `/api/agents/${(everywhere.data as Agent).id}`, undefined],
+      ['DELETE', `/api/agents/${id}--${mini.agent.id}`, undefined],
       ['POST', '/api/projects', { machineId: id, path: path.join(mini.dir, 'docs') }],
       ['GET', `/api/machines/${id}/folders`, undefined],
     ] as const) {
