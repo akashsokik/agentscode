@@ -270,9 +270,16 @@ test('a Mac that is gone, removed this Mac or runs an older PodCode gives a clea
     const ada = await waitFor(() => mini.runners.get(mini.ada.id)?.at(-1), 'Ada\'s turn');
     const answer = await mini.manager.commsTool(ada.ctx.commsToken!, 'reply', { message_id: message.id, text: 'Pong' }) as PeerMessage;
     assert.deepEqual(mini.manager.peerPending(device).map(m => m.id), [answer.id]);
+    // And one more from the laptop that waits behind Ada's turn.
+    const waiting = mini.manager.peerMessage(device, { id: 'c2', fromAgentId: laptop.lee.id, fromName: 'Lee', toAgentId: mini.ada.id, text: 'Ping again', expectsReply: true });
+    assert.equal(waiting.status, 'queued');
     mini.access.revoke(device);
     assert.equal(mini.store.messages.find(m => m.id === answer.id)?.status, 'cancelled');
     assert.deepEqual(mini.manager.peerPending(device), []);
+    assert.equal(mini.store.messages.find(m => m.id === waiting.id)?.status, 'cancelled', 'its backlog never starts a turn');
+    ada.complete();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(!ada.sent.some(x => x.text.includes('Ping again')));
   } finally {
     await close();
   }
@@ -364,6 +371,65 @@ test('the laptop takes only answers to what its agents sent there', async () => 
     const other: Agent = await laptop.manager.create({ name: 'Kim', engine: 'claude', projectIds: null });
     assert.equal(laptop.manager.receivePaired(machine, { ...base, id: 'x3', toAgentId: peerId(device, other.id) }), 'cancelled');
     assert.equal(laptop.store.messages.filter(m => m.id.startsWith(ns('x'))).length, 0);
+  } finally {
+    await close();
+  }
+});
+
+test('the SuperAgent here: work the user asked for comes back past a pause; an issue it hands out names the paired agent', async () => {
+  const { mini, laptop, ns, close, device } = await paired();
+  try {
+    const sup = await laptop.manager.createSuper();
+    laptop.manager.send(sup.id, 'Have Ada on the mini check the build, and track it.');
+    const runner = laptop.runner(sup.id);
+    const superTool = (name: string, args: Record<string, unknown>) => laptop.manager.commsTool(runner.ctx.commsToken!, name, args);
+    const listed = await superTool('list_agents', {}) as { id: string; canMessage: boolean }[];
+    assert.equal(listed.find(a => a.id === ns(mini.ada.id))?.canMessage, true);
+
+    // An issue handed to the paired Ada: assigned by her namespaced id; the mini keeps neither its id nor the project code.
+    const { added } = await superTool('add_issue', { text: 'Check the build on the mini.', why: 'The user asked.' }) as { added: { id: string; key: string } };
+    const delegation = await superTool('delegate_task', { to_agent_id: ns(mini.ada.id), kind: 'implementation', task: 'Check the build.', acceptance_criteria: 'Green.', issue: added.key }) as PeerMessage;
+    const { issues } = await superTool('list_issues', {}) as { issues: { id: string; agentId?: string; delegationId?: string }[] };
+    const issue = issues.find(i => i.id === added.id);
+    assert.equal(issue?.agentId, ns(mini.ada.id));
+    assert.equal(issue?.delegationId, delegation.id);
+    const [there] = fromPeer(mini.store, device, sup.id);
+    assert.equal(there.delegation?.issue, undefined);
+    assert.match(there.text, new RegExp(added.key), 'the handoff still names the issue');
+
+    // The conversation here is the user's work, so Ada's report runs even with the SuperAgent paused.
+    const local = laptop.store.conversations.find(c => c.id === delegation.conversationId);
+    assert.equal(local?.userStarted, true);
+    laptop.manager.updateSettings({ superPaused: true });
+    const ada = await waitFor(() => mini.runners.get(mini.ada.id)?.at(-1), 'Ada got the task');
+    const report = await mini.manager.commsTool(ada.ctx.commsToken!, 'report_result', { message_id: there.id, outcome: 'done', summary: 'Build is green.', evidence: 'npm test passed.' }) as PeerMessage;
+    const copy = await waitFor(() => laptop.store.messages.find(m => m.id === ns(report.id)), 'the report here');
+    assert.equal(copy.conversationId, delegation.conversationId);
+    runner.complete();
+    await waitFor(() => runner.sent.length === 2, 'the report as the SuperAgent\'s turn, paused or not');
+    assert.match(runner.sent[1].text, /IMPLEMENTATION RESULT: DONE/);
+  } finally {
+    await close();
+  }
+});
+
+test('awareness: a paired Mac\'s agents share no project here, so only "off" hides them from a project\'s agent', async () => {
+  const { mini, laptop, ns, close } = await paired();
+  try {
+    const project = laptop.manager.addProject({ path: projectDir(laptop.dir, 'app') });
+    const pat = await laptop.manager.create({ name: 'Pat', engine: 'claude', projectId: project.id });
+    laptop.manager.send(pat.id, 'Look around.');
+    const patTool = (name: string, args: Record<string, unknown> = {}) => laptop.manager.commsTool(laptop.runner(pat.id).ctx.commsToken!, name, args);
+    const sees = async () => ((await patTool('list_agents')) as { id: string }[]).some(a => a.id === ns(mini.ada.id));
+    laptop.manager.updateSettings({ awareness: 'project' });
+    assert.equal(await sees(), true);
+    laptop.manager.updateSettings({ awareness: 'off' });
+    assert.equal(await sees(), false);
+    await assert.rejects(patTool('send_message', { to_agent_id: ns(mini.ada.id), text: 'hi' }), /not visible to you/);
+    // Lee works on every project: it sees them whatever the setting.
+    laptop.manager.send(laptop.lee.id, 'Look around too.');
+    const leeList = await laptop.manager.commsTool(laptop.runner(laptop.lee.id).ctx.commsToken!, 'list_agents', {}) as { id: string }[];
+    assert.ok(leeList.some(a => a.id === ns(mini.ada.id)));
   } finally {
     await close();
   }

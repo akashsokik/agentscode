@@ -71,7 +71,7 @@ const agentId = z.string().min(1).max(100);
 /**
  * A message from one of a device's agents (ACH-112), as tight as the agent's own tools take it
  * (server/comms/tools.ts). Who sent it is the device's token; `fromAgentId` only names which of
- * its agents. A delegation's project code is the device's own, so it does not come along.
+ * its agents. A delegation's project code and issue are the device's own, so they are not kept.
  */
 const remoteMessageInput = z.object({
   id: z.string().regex(/^[\w-]{1,100}$/),
@@ -423,7 +423,8 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const fromName = clash ? `${input.fromName} (${friendlyMachineName(device.name)})`.slice(0, 120) : input.fromName;
     const message: RemoteMessageRequest = {
       ...input, fromName,
-      ...(delegation ? { delegation: { kind: delegation.kind, task: delegation.task, acceptanceCriteria: delegation.acceptanceCriteria, ...(delegation.context ? { context: delegation.context } : {}), ...(delegation.issue ? { issue: delegation.issue } : {}) } } : {}),
+      // Its project code and issue are the device's own: the handoff text names them, and nothing here acts on them.
+      ...(delegation ? { delegation: { kind: delegation.kind, task: delegation.task, acceptanceCriteria: delegation.acceptanceCriteria, ...(delegation.context ? { context: delegation.context } : {}) } } : {}),
     };
     res.status(201).json(manager.peerMessage(device.id, message));
   });

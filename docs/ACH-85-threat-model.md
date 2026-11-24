@@ -376,7 +376,8 @@ on the remote listener, all with the device token: `POST /api/remote/messages`,
   device can only answer messages addressed to its own agents (403 otherwise).
 - **Retries.** A message carries the device's own id for it; the same id from the same device is the
   same message, so a retry after a lost answer is never a second turn.
-- **Revoke.** Revoking the device cancels every answer still waiting for its agents.
+- **Revoke.** Revoking the device cancels every answer still waiting for its agents, and every
+  message from them that has not started a turn yet, so a stolen token's backlog never runs.
 - **The client side.** The laptop accepts from a paired Mac only answers to messages its own agents
   sent that Mac's agent; anything else is refused (`cancelled`) and never becomes a turn. A paired
   Mac's message never carries a lesson or decision hint into this Mac's notes, and a report from a

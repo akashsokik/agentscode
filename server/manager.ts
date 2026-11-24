@@ -2368,6 +2368,8 @@ export class AgentManager {
     if (to.role === 'super') throw new HttpError(403, `${to.name} is ${machine}'s SuperAgent; it takes messages only from agents on its own Mac.`);
     if (this.mailbox.stopped(from.id)) throw new HttpError(409, 'Messaging is paused for this agent until the user sends it a new task.');
     if (!input.replyTo && !this.mailbox.sees(from.id, to)) throw new HttpError(403, 'That agent is not visible to you under the current team settings.');
+    // Its conversation here, as a local message's (stopped, budget, the user's work for the SuperAgent's holds).
+    const conversation = this.mailbox.conversationFor(from.id, toId, input.replyTo?.id);
     const body: RemoteMessageRequest = {
       id: randomUUID(), fromAgentId: from.id, fromName: from.name, toAgentId: target.id,
       text: input.text, expectsReply: input.expectsReply,
@@ -2382,15 +2384,14 @@ export class AgentManager {
     }
     const ns = (id: string) => remoteId(target.machineId, id);
     const copy: PeerMessage = {
-      id: ns(sent.id), conversationId: input.replyTo?.conversationId ?? ns(sent.conversationId),
+      id: ns(sent.id), conversationId: conversation.id,
       ...(input.replyTo ? { replyTo: input.replyTo.id } : {}),
       fromAgentId: from.id, fromName: from.name, toAgentId: toId, toName: to.name,
       ...(input.delegation ? { delegation: input.delegation } : {}),
       text: input.text, expectsReply: input.expectsReply, ts: Date.now(),
       status: MESSAGE_STATUSES.has(sent.status) ? sent.status : 'queued',
     };
-    // The budget is that Mac's to count (its own conversation); none here.
-    return this.mailbox.copy(copy, { id: copy.conversationId, startedBy: from.id, messageLimit: 0, stopped: false, createdAt: Date.now() }, false);
+    return this.mailbox.copy(copy, conversation, false);
   }
 
   /**

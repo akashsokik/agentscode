@@ -246,19 +246,25 @@ its hello), so an older Mac's 404 is never read as "not found".
 
 An agent's comms tools take a machine's agents by their namespaced ids (server/pairedMail.ts):
 
-- `list_agents` adds each paired machine's agents the agent sees under the awareness setting, with
-  `machine` (its name) and `canMessage`: false for a machine's SuperAgent, and while the machine is
-  not connected or its hello lacks `messages`.
+- `list_agents` adds each paired machine's agents, with `machine` (its name) and `canMessage`:
+  false for a machine's SuperAgent, and while the machine is not connected or its hello lacks
+  `messages`. A machine's agents share no project with this Mac's, so awareness `project` cannot
+  apply to them: they are listed unless awareness is `off` (an agent on every project and the
+  SuperAgent see them anyway).
 - `send_message` and `delegate_task` to `<machineId>--<id>` are checked here as for a local agent
-  (turn, plan-only, lead, paused), then sent to the machine's `POST /api/remote/messages` with a new
-  id, tried twice with the same id within the tool's 10 s. The receipt is this Mac's copy of the
-  message (`<machineId>--<its id>`); its status follows the machine's feed. No decision hint goes
-  along, and a delegation's project code stays here.
+  (turn, plan-only, lead, paused, the conversation's budget), then sent to the machine's
+  `POST /api/remote/messages` with a new id, tried twice with the same id within the tool's 10 s.
+  The receipt is this Mac's copy of the message (`<machineId>--<its id>`), in the conversation a
+  local message would join, so whether the user asked for the work (the SuperAgent's holds and
+  wake budget) carries over to the answers. Its status follows the machine's feed. No decision
+  hint goes along, and a delegation's project code and issue stay here (the handoff text names the
+  issue; its report is logged on it here).
 - The machine's agent's answer arrives on the feed (or from the pending list after a connect). This
   Mac keeps its own copy (`<machineId>--<id>`, from the namespaced agent, in the conversation of the
   message it answers) and delivers it as a turn like any message, then tells the machine it was
   collected. Anything that does not answer a message this Mac's agent sent that agent is refused.
-  A report on a delegation is logged on its issue here.
+  A report on a delegation is logged on its issue here. The machine counts its own budget for the
+  thread too.
 - `reply` to such a copy goes back to the machine as an answer; `read_transcript` (the
   SuperAgent's) reads `GET /api/agents/:id/entries` there, by namespaced id or by a name no agent
   here has.

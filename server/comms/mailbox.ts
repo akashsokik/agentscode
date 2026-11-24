@@ -105,9 +105,15 @@ export class Mailbox {
     for (const id of new Set(this.store.messages.filter(m => m.status === 'queued').map(m => m.toAgentId))) this.drain(id);
   }
 
-  /** Whether `id` sees `other` under the awareness setting, as list_agents shows it (a paired Mac's agent too, ACH-112). */
+  /**
+   * Whether `id` sees `other` under the awareness setting, as list_agents shows it. A paired Mac's
+   * agent (ACH-112) never shares a project with an agent here (its projects are that Mac's), so
+   * "same project" cannot apply to it: it is seen unless awareness is off.
+   */
   sees(id: string, other: Agent): boolean {
-    return this.visible(this.agent(id), other);
+    const source = this.agent(id);
+    if (isRemoteId(other.id)) return isAllProjects(source) || isAllProjects(other) || source.role === 'super' || this.store.settings.awareness !== 'off';
+    return this.visible(source, other);
   }
 
   private visible(source: Agent, other: Agent): boolean {
@@ -299,6 +305,31 @@ export class Mailbox {
     const text = typeof rawText === 'string' ? rawText.trim() : '';
     if (!text || text.length > 10_000) throw new HttpError(400, 'Message must contain 1 to 10,000 characters.');
 
+    const conversation = this.conversationFor(fromId, toId, replyTo);
+    if (!this.store.conversations.includes(conversation)) this.addRoot(fromId, conversation);
+    const toName = to?.name ?? this.store.messages.find(m => m.id === replyTo)?.fromName ?? toId;
+    const message: PeerMessage = {
+      id: randomUUID(), conversationId: conversation.id, replyTo,
+      fromAgentId: fromId, fromName: from.name, toAgentId: toId, toName,
+      ...metadata,
+      text, expectsReply, ts: Date.now(), status: 'queued',
+    };
+    this.store.messages.push(message);
+    this.publish(message);
+    // Return the receipt before starting another agent; tool calls never wait for replies. Mail for
+    // an agent on a paired device waits here until that device collects it.
+    if (!toPeer) setImmediate(() => this.drain(toId));
+    return message;
+  }
+
+  /**
+   * The conversation a message from `fromId` to `toId` belongs to, checked (stopped, budget): an
+   * answer's is its request's; anything else joins the peer work the sender is handling, or its
+   * turn's root, or a new one (not recorded yet: see addRoot), marked as the user's work when the
+   * sender is in a turn the user gave it. Also for mail to a paired Mac's agent (ACH-112), whose
+   * copy here goes into it like a local message, so the SuperAgent's holds see the same thing.
+   */
+  conversationFor(fromId: string, toId: string, replyTo?: string): Conversation {
     let conversation: Conversation | undefined;
     if (replyTo) {
       // An answer belongs to the request's own conversation, and is counted against its budget,
@@ -313,35 +344,24 @@ export class Mailbox {
       const current = active && this.store.conversations.find(c => c.id === active.conversationId);
       if (current) conversation = current;
     }
-    conversation ??= this.roots.get(fromId);
-    if (!conversation) {
-      conversation = {
-        id: randomUUID(), startedBy: fromId, messageLimit: this.store.settings.messageLimit, stopped: false, createdAt: Date.now(),
-        ...(this.delivery.userTurn?.(fromId) ? { userStarted: true } : {}),
-      };
-      this.store.conversations.push(conversation);
-      this.roots.set(fromId, conversation);
-      this.delivery.conversationChanged(conversation);
-    }
+    conversation ??= this.roots.get(fromId) ?? {
+      id: randomUUID(), startedBy: fromId, messageLimit: this.store.settings.messageLimit, stopped: false, createdAt: Date.now(),
+      ...(this.delivery.userTurn?.(fromId) ? { userStarted: true } : {}),
+    };
     // After recover, a stopped conversation is one the user stopped: nothing goes into it, answers included.
     if (conversation.stopped) throw new HttpError(409, 'This collaboration was stopped. Wait for a new task from the user.');
     const count = this.store.messages.filter(m => m.conversationId === conversation.id).length;
     if (conversation.messageLimit > 0 && count >= conversation.messageLimit) {
       throw new HttpError(409, 'The message budget for this collaboration is used up. Report back to the user.');
     }
-    const toName = to?.name ?? this.store.messages.find(m => m.id === replyTo)?.fromName ?? toId;
-    const message: PeerMessage = {
-      id: randomUUID(), conversationId: conversation.id, replyTo,
-      fromAgentId: fromId, fromName: from.name, toAgentId: toId, toName,
-      ...metadata,
-      text, expectsReply, ts: Date.now(), status: 'queued',
-    };
-    this.store.messages.push(message);
-    this.publish(message);
-    // Return the receipt before starting another agent; tool calls never wait for replies. Mail for
-    // an agent on a paired device waits here until that device collects it.
-    if (!toPeer) setImmediate(() => this.drain(toId));
-    return message;
+    return conversation;
+  }
+
+  /** Record a new conversation from conversationFor as the sender's root for the rest of its turn. */
+  private addRoot(fromId: string, conversation: Conversation): void {
+    this.store.conversations.push(conversation);
+    this.roots.set(fromId, conversation);
+    this.delivery.conversationChanged(conversation);
   }
 
   /**
@@ -411,9 +431,10 @@ export class Mailbox {
     return message;
   }
 
-  /** A device was revoked: what still waits for its agents is cancelled. */
+  /** A device was revoked: what waits for its agents, and what they sent that has not started yet, is cancelled. */
   cancelForDevice(deviceId: string): void {
-    for (const message of this.pendingFor(deviceId)) {
+    const queued = this.store.messages.filter(m => m.status === 'queued' && (splitPeerId(m.toAgentId)?.deviceId === deviceId || splitPeerId(m.fromAgentId)?.deviceId === deviceId));
+    for (const message of queued) {
       message.status = 'cancelled';
       message.error = 'The other Mac was removed.';
       this.publish(message);
@@ -430,8 +451,11 @@ export class Mailbox {
     if (existing) return existing;
     if (deliver) this.agent(message.toAgentId);
     if (!this.store.conversations.some(c => c.id === conversation.id)) {
-      this.store.conversations.push(conversation);
-      this.delivery.conversationChanged(conversation);
+      // One sent from here starts its sender's root, as enqueue's does.
+      if (deliver) {
+        this.store.conversations.push(conversation);
+        this.delivery.conversationChanged(conversation);
+      } else this.addRoot(message.fromAgentId, conversation);
     }
     this.store.messages.push(message);
     this.publish(message);
