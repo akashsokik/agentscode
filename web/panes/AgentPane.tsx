@@ -15,6 +15,7 @@ import { OpenUIActionContext } from '../openui/context.ts';
 import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { SuperInbox } from './SuperPanel.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
+import { AgentName } from '../ui/AgentName.tsx';
 
 /** One agent's session: transcript, inline approvals and the composer. */
 export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneChrome }) {
@@ -48,7 +49,7 @@ export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneCh
       title={
         <span className="flex min-w-0 items-center gap-2">
           <AgentAvatar agent={agent} className="size-3.5" />
-          <span className="shrink-0 text-[13px] text-content">{agent.name}</span>
+          <span className="shrink-0 text-[13px] text-content"><AgentName agent={agent} /></span>
           {/* An agent with no project works across all of them; one on several shows "first + N", hover for
               the list; a one-project agent's project is in the Overview. */}
           {agent.projectIds === null ? <span className="shrink-0 text-[12px] font-normal text-content/45">{ALL_PROJECTS}</span>

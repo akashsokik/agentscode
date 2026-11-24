@@ -20,14 +20,16 @@ import { useFollowLatest } from './ChannelPosts.tsx';
 import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
+import { agentDisplayName } from '../agentName.ts';
 
 /** "1 message", "3 messages", "2 of 10 messages". */
 function count(n: number, noun: string, limit?: number): string {
   return limit ? `${n} of ${limit} ${noun}s` : `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
 
+/** A thread's people by name; a paired Mac's agent whose name another agent has says its Mac (ACH-D134). */
 function names(ids: string[], agents: Agent[], messages: PeerMessage[]): string[] {
-  return ids.map(id => agents.find(a => a.id === id)?.name
+  return ids.map(id => (agent => (agent ? agentDisplayName(agent, agents) : undefined))(agents.find(a => a.id === id))
     ?? messages.find(m => m.fromAgentId === id)?.fromName
     ?? messages.find(m => m.toAgentId === id)?.toName
     ?? 'Removed agent');
@@ -331,7 +333,7 @@ function ThreadView({ thread, state, title, agents, now }: { thread: CommsThread
             const agent = agents.find(a => a.id === id);
             const pill = <><AgentMark agent={agent} />{people[i]}</>;
             return agent ? (
-              <button key={id} type="button" onClick={() => open({ kind: 'agent', agentId: id })} title={`Open ${agent.name}`} className="inline-flex max-w-64 items-center gap-1.5 rounded-md bg-content/5 px-2 py-1 font-sans text-[11px] text-content/70 transition-colors duration-150 hover:bg-content/10 hover:text-content">
+              <button key={id} type="button" onClick={() => open({ kind: 'agent', agentId: id })} title={`Open ${people[i]}`} className="inline-flex max-w-64 items-center gap-1.5 rounded-md bg-content/5 px-2 py-1 font-sans text-[11px] text-content/70 transition-colors duration-150 hover:bg-content/10 hover:text-content">
                 {pill}
               </button>
             ) : (

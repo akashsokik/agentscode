@@ -1,5 +1,6 @@
 import { startProjectId } from '../shared/agentProjects.ts';
 import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { agentDisplayName } from './agentName.ts';
 import type { Agent, Snapshot } from '../shared/types.ts';
 import { AddProjectDialog } from './dialogs/AddProjectDialog.tsx';
 import { AgentSettingsDialog } from './dialogs/AgentSettingsDialog.tsx';
@@ -78,7 +79,8 @@ function describeTab(tab: Tab, snapshot: Snapshot | null): { icon: ReactNode; he
     const pending = Boolean(snapshot?.approvals.some(a => a.agentId === agent.id));
     return {
       icon: <AgentAvatar agent={agent} className="size-3.5" />,
-      headline: agent.name,
+      // Another agent has its name (ACH-D134): a paired Mac's tab says which Mac.
+      headline: agentDisplayName(agent, snapshot?.agents ?? []),
       meta: agent.currentTask?.summary || agent.lastSummary || projectLabel(agent.projectIds, snapshot?.projects),
       busy: agent.status === 'working',
       attention: agent.status === 'waiting' || pending,

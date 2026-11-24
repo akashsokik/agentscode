@@ -5,6 +5,7 @@
  * the skill creation form and notes are left out.
  */
 import { Fragment, useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { nameQualifier } from '../agentName.ts';
 import type { Agent, IssueStatus, Project } from '../../shared/types.ts';
 import { rolePreset } from '../../shared/roles.ts';
 import { shortPath } from '../format.ts';
@@ -189,10 +190,12 @@ export function MentionPicker({ picks, query, active, loading, truncated, label 
             let body: ReactNode;
             if (pick.kind === 'agent') {
               const agent = agents?.find(a => a.id === pick.agent.id);
+              // Two agents with one name (ACH-D134): the paired Mac's says which Mac, in quiet words.
+              const where = agent ? nameQualifier(agent, agents ?? []) : null;
               body = (
                 <>
                   <AgentAvatar agent={agent ?? { id: pick.agent.id }} className="size-3.5" />
-                  <span className={`min-w-0 shrink truncate ${highlighted ? 'text-mention' : ''}`}><MatchText text={pick.agent.name} positions={pick.positions} active={searching} /></span>
+                  <span className={`min-w-0 shrink truncate ${highlighted ? 'text-mention' : ''}`}><MatchText text={pick.agent.name} positions={pick.positions} active={searching} />{where ? <span data-name-machine className="text-content/45"> · {where}</span> : null}</span>
                   <span className="min-w-0 flex-1 truncate text-right text-[11px] text-content/40">{agentHint(agent, projects)}</span>
                 </>
               );

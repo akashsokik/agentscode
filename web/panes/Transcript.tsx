@@ -39,6 +39,8 @@ import { Comms, DelegationRow, EDGE, GUTTER, PeerPrompt, PeerTrailRow } from './
 import { approvalKeyAction, approvalText } from '../approvalText.ts';
 import { commsIndex, repeatedPromptTurns } from '../peerText.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
+import { AgentName } from '../ui/AgentName.tsx';
+import { useAgentDisplayName } from '../agentName.ts';
 
 /**
  * Whether something with this id is landing now, as opposed to having been on screen already or
@@ -636,7 +638,7 @@ function WorkFoldLine({ title, agent, at, live, expandable, open, onToggle }: {
   const icon = <MarkTile mark={<AgentAvatar agent={live ? agent : { id: agent.id, role: agent.role, avatar: agent.avatar }} animate={live} className="size-[22px]" />} folds={expandable} open={open} />;
   const label = (
     <span className="flex min-w-0 flex-1 items-center gap-1.5 font-sans text-[12.5px]">
-      <span className="shrink-0 font-semibold text-content/90">{agent.name}</span>
+      <span className="shrink-0 font-semibold text-content/90"><AgentName agent={agent} /></span>
       {live ? title : <span className="min-w-0 truncate text-content/45 transition-colors duration-200 group-hover:text-content/80">{title}</span>}
       {at != null ? (
         <time dateTime={new Date(at).toISOString()} title={new Date(at).toLocaleString()} className="ml-auto shrink-0 pl-2 text-[11.5px] tabular-nums text-content/30">{formatClockTime(at)}</time>
@@ -688,7 +690,8 @@ function TurnDuration({ elapsedMs, labelHidden, copyText, completedAt, meta, age
   /** Just the buttons, to sit at the right of the turn's closing row. */
   inline?: boolean;
 }) {
-  const label = `${agent.name} ${formatWorkingDuration(elapsedMs, true)}`;
+  const shownName = useAgentDisplayName(agent);
+  const label = `${shownName} ${formatWorkingDuration(elapsedMs, true)}`;
   const dot = <span aria-hidden className="size-[3px] shrink-0 rounded-full bg-content/25" />;
   const buttons = (
     <span className="flex shrink-0 items-center gap-1">
@@ -803,7 +806,7 @@ export function ApprovalRow({ approval, compact = false }: { approval: Approval;
       {!compact ? <AgentAvatar agent={agent ?? { id: approval.agentId }} className="size-[22px]" /> : null}
       <div role="group" aria-label={plan ? 'Plan waiting for your approval' : 'Action waiting for your approval'} className="flex min-w-0 flex-col items-start">
         <div className="flex h-[22px] w-full min-w-0 items-center gap-1.5 text-[12.5px]">
-          {agent ? <span className="shrink-0 font-semibold text-content/90">{agent.name}</span> : null}
+          {agent ? <span className="shrink-0 font-semibold text-content/90"><AgentName agent={agent} /></span> : null}
           <span className="min-w-0 truncate text-warning">{plan ? 'has a plan for your OK' : 'needs your OK'}</span>
           <time dateTime={new Date(approval.createdAt).toISOString()} title={new Date(approval.createdAt).toLocaleString()} className="ml-auto shrink-0 pl-2 text-[11.5px] tabular-nums text-content/30">{formatClockTime(approval.createdAt)}</time>
         </div>

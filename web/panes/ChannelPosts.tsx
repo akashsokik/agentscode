@@ -23,6 +23,8 @@ import { MessageImages } from './ImageViews.tsx';
 import { CopyTurnButton, DaySeparator, UserMessageBlock } from './Transcript.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
+import { AgentName } from '../ui/AgentName.tsx';
+import { agentDisplayName, useAgentDisplayName } from '../agentName.ts';
 
 
 const DELIVERY_LABEL: Record<ChannelDelivery['status'], string> = {
@@ -76,12 +78,12 @@ export function Deliveries({ to, agents }: { to: ChannelDelivery[]; agents: Agen
             key={d.agentId}
             type="button"
             disabled={!agent}
-            title={d.error ?? (agent ? `Open ${agent.name}` : undefined)}
+            title={d.error ?? (agent ? `Open ${agentDisplayName(agent, agents)}` : undefined)}
             onClick={e => agent && openAgent(agent, e)}
             className="inline-flex items-center gap-1 rounded text-content/60 hover:text-content disabled:hover:text-content/60"
           >
             {agent ? <AgentAvatar agent={agent} className="size-3.5" /> : null}
-            <span>{d.name}</span>
+            <span>{agent ? <AgentName agent={agent} name={d.name} /> : d.name}</span>
             {d.status === 'working' && !needsYou
               ? <StatusText state="pending">{DELIVERY_LABEL[d.status]}</StatusText>
               : <span className={tone}>{needsYou ? 'Needs you' : DELIVERY_LABEL[d.status]}</span>}
@@ -119,13 +121,14 @@ const PILL = 'flex min-w-0 items-center gap-1.5 rounded-full bg-content/[0.07] p
  * opens it; one that has since been removed keeps a muted bot.
  */
 function SignaturePill({ name, agent, removed }: { name: string; agent: Agent | undefined; removed: boolean }) {
+  const shownName = useAgentDisplayName(agent);
   const mark = agent
     ? <AgentAvatar agent={agent} className="size-3.5" />
     : removed ? <Bot aria-hidden className="size-3.5 shrink-0 text-content/45" strokeWidth={1.75} /> : null;
-  const label = <span className="min-w-0 truncate font-medium text-content/80">{name}</span>;
+  const label = <span className="min-w-0 truncate font-medium text-content/80">{agent ? <AgentName agent={agent} name={name} /> : name}</span>;
   if (!agent) return <span className={PILL}>{mark}{label}</span>;
   return (
-    <button type="button" onClick={e => openAgent(agent, e)} title={`Open ${agent.name}`} className={cx(PILL, 'transition-colors duration-150 hover:bg-content/12')}>
+    <button type="button" onClick={e => openAgent(agent, e)} title={`Open ${shownName}`} className={cx(PILL, 'transition-colors duration-150 hover:bg-content/12')}>
       {mark}{label}
     </button>
   );
@@ -228,7 +231,7 @@ function PostBody({ post, agent }: { post: ChannelPost; agent: Agent | undefined
       <div className="flex min-w-0 items-center gap-3 font-sans text-sm">
         <span className="min-w-0 truncate font-mono text-[13px] text-content/80" title={post.text}>{post.text}</span>
         {agent ? (
-          <ChipButton onClick={() => open({ kind: 'agent', agentId: agent.id })}>Answer in {agent.name}</ChipButton>
+          <ChipButton onClick={() => open({ kind: 'agent', agentId: agent.id })}>Answer in <AgentName agent={agent} /></ChipButton>
         ) : null}
       </div>
     );

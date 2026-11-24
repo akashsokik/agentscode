@@ -20,6 +20,7 @@ import { Markdown } from '../ui/Markdown.tsx';
 import { CornerDownRight } from '../mono/icons.tsx';
 import { StatusMark, StatusText, type StatusState } from '../ui/StatusMark.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
+import { AgentName } from '../ui/AgentName.tsx';
 
 /** The transcript's teammate messages, indexed, so a report and its delegation find each other. */
 export const Comms = createContext<CommsIndex>({ byId: new Map(), reportFor: new Map() });
@@ -71,7 +72,7 @@ function Who({ id, name, role = true }: { id: string; name: string; role?: boole
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <AgentAvatar agent={agent ?? { id }} className="size-3.5" />
-      <span className="min-w-0 truncate font-medium text-content/75">{name}</span>
+      <span className="min-w-0 truncate font-medium text-content/75">{agent ? <AgentName agent={agent} name={name} /> : name}</span>
       {agent && role ? <span className="shrink-0 text-content/40">{rolePreset(agent.role).name}</span> : null}
     </span>
   );

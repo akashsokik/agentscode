@@ -17,6 +17,8 @@ import { Picker, useFocusWhenPlaced } from './Picker.tsx';
 import { actorName, assigneeOf, commitEdit, parentCandidates, dueToSave, dueTone, parseLabels, PRIORITY_OPTIONS, STATUS_OPTIONS } from './issueViewModel.ts';
 import { writeIssue } from './issueWrites.ts';
 import { StatusIcon, PriorityIcon } from '../issueParts.tsx';
+import { AgentName } from '../../ui/AgentName.tsx';
+import { agentDisplayName } from '../../agentName.ts';
 
 export interface PropertySidebarHandle { open(property: 'status' | 'priority' | 'due' | 'labels'): void }
 
@@ -95,7 +97,7 @@ export const PropertySidebar = forwardRef<PropertySidebarHandle, {
       </Row>
       <Row label="Assignee">
         <button type="button" className={VALUE} aria-haspopup="listbox" onClick={e => setMenu({ kind: 'assignee', anchor: e.currentTarget })}>
-          {agent ? <><AgentAvatar agent={agent} animate={false} className="size-4" /><span className="truncate">{agent.name}</span></>
+          {agent ? <><AgentAvatar agent={agent} animate={false} className="size-4" /><span className="truncate"><AgentName agent={agent} /></span></>
             : issue.forUser ? <span className="truncate">You</span> : <span className="text-content/45">Unassigned</span>}
         </button>
       </Row>
@@ -161,7 +163,7 @@ export const PropertySidebar = forwardRef<PropertySidebarHandle, {
         options={[
           { value: 'none', label: 'Unassigned' },
           { value: 'user', label: 'You' },
-          ...agents.filter(a => a.role !== 'super').map(a => ({ value: a.id, label: a.name, icon: <AgentAvatar agent={a} animate={false} className="size-4" /> })),
+          ...agents.filter(a => a.role !== 'super').map(a => ({ value: a.id, label: agentDisplayName(a, agents), icon: <AgentAvatar agent={a} animate={false} className="size-4" /> })),
         ]}
         onPick={v => save({ assignee: v === 'none' ? null : v })} /> : null}
       {menu?.kind === 'parent' ? <Picker anchor={menu.anchor} label="Parent" width={320} current={issue.parentId ?? 'none'} onClose={() => setMenu(null)}

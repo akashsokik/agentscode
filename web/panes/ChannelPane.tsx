@@ -25,6 +25,7 @@ import { ChannelThread } from './ChannelThread.tsx';
 import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
+import { AgentName } from '../ui/AgentName.tsx';
 
 /** The thread open in each channel, so it is still open when you come back to the tab. */
 const openThreads = new Map<string, string>();
@@ -66,7 +67,7 @@ function Members({ channel, members, onEdit }: { channel: Channel; members: Agen
           {listed.slice(0, 100).map(agent => (
             <MenuRow
               key={agent.id}
-              title={<span className="flex items-center gap-1.5"><AgentAvatar agent={agent} className="size-3.5" />{agent.name}</span>}
+              title={<span className="flex items-center gap-1.5"><AgentAvatar agent={agent} className="size-3.5" /><AgentName agent={agent} /></span>}
               hint={[projectName(agent.projectIds), rolePreset(agent.role).name, agent.status === 'working' ? agent.activity || 'Working' : agent.status === 'waiting' ? 'Needs you' : ''].filter(Boolean).join(', ')}
               onSelect={() => { setShown(false); open({ kind: 'agent', agentId: agent.id }); }}
             />

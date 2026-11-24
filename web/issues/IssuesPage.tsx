@@ -17,6 +17,7 @@ import { propertyKey } from './view/issueViewModel.ts';
 import type { PropertySidebarHandle } from './view/PropertySidebar.tsx';
 import { showIssueInList } from './openIssue.ts';
 import { isPageKey } from './pageKeys.ts';
+import { agentDisplayName } from '../agentName.ts';
 import {
   activeFilters, displayedIssues, inView, ISSUE_VIEWS, issuesPage, localDay, neighbourAfterLeaving, readDisplay, revealIssue, saveDisplay, issueToShow,
   type IssueFilters, type IssueNames, type IssueProperty, type IssuesDisplay, type IssuesViewName,
@@ -55,7 +56,7 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const trigger = (name: 'filter' | 'display' | 'add') => root.current?.closest('section')?.querySelector<HTMLElement>(`[data-issues-${name}]`) ?? null;
 
   const names = useMemo<IssueNames>(() => ({
-    agent: id => agents?.find(a => a.id === id)?.name,
+    agent: id => (agent => (agent ? agentDisplayName(agent, agents ?? []) : undefined))(agents?.find(a => a.id === id)),
     project: id => projects?.find(p => p.id === id)?.name,
   }), [agents, projects]);
   const page = issuesPage(issues, { view, filters, query, display }, names, today);

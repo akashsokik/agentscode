@@ -23,6 +23,7 @@ import { MessageStatus } from '../panes/CommsPane.tsx';
 import { DecisionsView, IssuesView, RoutinesView, useSuperTabs } from '../panes/SuperPanel.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
+import { AgentName } from '../ui/AgentName.tsx';
 
 // The Changes tab lives in its own file (ACH-78); the project column imports it from here.
 export { ChangesView };
@@ -114,7 +115,7 @@ function TeamRow({ agent, pending }: { agent: Agent; pending: boolean }) {
       className="flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-content/5"
     >
       <AgentAvatar agent={agent} className="size-[18px]" />
-      <span className="shrink-0 text-[13px] font-medium text-content">{agent.name}</span>
+      <span className="shrink-0 text-[13px] font-medium text-content"><AgentName agent={agent} /></span>
       <span className="shrink-0 text-[11px] text-content/40">{rolePreset(agent.role).name}</span>
       <AgentStatus agent={agent} pending={pending} className="ml-auto min-w-0 max-w-[55%] text-[12px]" />
     </button>

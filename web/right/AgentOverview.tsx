@@ -20,6 +20,7 @@ import { setWorkUi } from '../work/workData.ts';
 import { elapsedWords, outcomeWord, overviewNow, overviewStatus, plural, shortAgo } from './overviewPresentation.ts';
 import { agentIssue, reportCounts, teamSplit, type ProducedGroup, type ProducedItem, type ProducedKind } from './overviewModel.ts';
 import { openOutput, useOverviewData } from './overviewData.ts';
+import { AgentName } from '../ui/AgentName.tsx';
 
 /** Which rows are open, and how to open or close one. Every row in the Overview opens in place for the full text (ACH-D110). */
 interface Opened { has: (id: string) => boolean; toggle: (id: string) => void }
@@ -67,7 +68,7 @@ function Need({ approval, own, now, opened }: { approval: Approval; own: boolean
   return <div data-overview-need={approval.id}>
     <button type="button" aria-expanded={opened.has(id)} onClick={() => opened.toggle(id)} className="flex w-full min-w-0 items-start gap-2 rounded-[7px] px-1.5 py-1.5 text-left text-[12px] outline-none hover:bg-content/5 focus-visible:bg-content/7">
       <span aria-hidden className="grid h-[18px] w-4 shrink-0 place-items-center">{lead}</span>
-      <span data-overview-question className={`min-w-0 flex-1 break-words leading-[18px] text-content/85 ${opened.has(id) ? '' : 'line-clamp-2'}`}>{!own && agent ? <><span className="mr-0.5 font-medium">{agent.name}</span>{' '}</> : null}{one.prompt}</span>
+      <span data-overview-question className={`min-w-0 flex-1 break-words leading-[18px] text-content/85 ${opened.has(id) ? '' : 'line-clamp-2'}`}>{!own && agent ? <><span className="mr-0.5 font-medium"><AgentName agent={agent} /></span>{' '}</> : null}{one.prompt}</span>
       <span className="shrink-0 text-[11px] leading-[18px] tabular-nums text-warning">{elapsedWords(Math.max(0, now - approval.createdAt))}</span>
     </button>
     <div className="flex flex-wrap items-center gap-1.5 pb-1.5 pl-[30px] pr-1.5">
@@ -86,7 +87,7 @@ function NeedsYou({ approvals, waiting, own, now, opened }: { approvals: Approva
     <h4 className="flex h-7 w-full items-end justify-between px-1.5 pb-1 text-[11px] font-medium text-warning"><span>Needs you</span><span className="font-normal tabular-nums text-content/40">{count} waiting</span></h4>
     {approvals.map(a => <Need key={a.id} approval={a} own={own} now={now} opened={opened} />)}
     {waiting.map(a => <PanelRow key={a.id} id={`waiting:${a.id}`} lead={own ? <StatusMark state="warn" className="size-3" /> : <AgentAvatar agent={a} className="size-4" />}
-      title={<Parts>{own ? null : <span className="shrink-0 font-medium">{a.name}</span>}<span className="min-w-0 truncate">Waiting for your reply</span></Parts>}
+      title={<Parts>{own ? null : <span className="shrink-0 font-medium"><AgentName agent={a} /></span>}<span className="min-w-0 truncate">Waiting for your reply</span></Parts>}
       label={`${a.name} is waiting for your reply. Open the conversation.`} onOpen={() => message(a)} />)}
   </section>;
 }
@@ -102,7 +103,7 @@ function Member({ agent: a, issue, now, opened }: { agent: Agent; issue: { key: 
   return <PanelRow id={id} lead={<AgentAvatar agent={a} className="size-4" />} expanded={opened.has(id)} onOpen={() => opened.toggle(id)}
     label={working ? `${a.name}, working${time ? ` for ${time}` : ''}: ${task}` : failed ? `${a.name}, stopped with an error ${time} ago` : `${a.name}, idle, last active ${time} ago`}
     title={<Parts>
-      <span className="shrink-0 font-medium">{a.name}</span>
+      <span className="shrink-0 font-medium"><AgentName agent={a} /></span>
       {working && issue ? <IssueKeyChip issueKey={issue.key} inert /> : null}
       {/* The task is the first to go when the panel is narrow; the name, the chip and the time stay whole. */}
       {working ? <span data-overview-task className="hidden min-w-0 truncate text-content/50 @min-[20rem]/overview:block">{task}</span> : null}
@@ -231,7 +232,7 @@ export function AgentOverview({ agent, git, team = false }: { agent: Agent; git:
     <div className="px-3 pb-7 pt-[18px]" data-panel-list>
       <header className="mb-3 flex min-w-0 items-center gap-[9px] px-1.5">
         <AgentAvatar agent={agent} className="size-[25px]" />
-        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-baseline gap-1 text-[13px]"><span className="min-w-0 truncate font-semibold">{agent.name}</span><span className="min-w-0 shrink-[999] truncate text-content/50">{team ? 'Team' : rolePreset(agent.role).name}</span></div>
+        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-baseline gap-1 text-[13px]"><span className="min-w-0 truncate font-semibold"><AgentName agent={agent} /></span><span className="min-w-0 shrink-[999] truncate text-content/50">{team ? 'Team' : rolePreset(agent.role).name}</span></div>
           <p className="mt-0.5 flex min-w-0 gap-2 text-[11px] text-content/50"><span className="min-w-0 truncate">{project}</span>{!team && branch ? <span className="min-w-0 truncate">{branch}</span> : null}</p>
         </div>
       </header>
