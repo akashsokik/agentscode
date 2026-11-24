@@ -73,8 +73,8 @@ function AgentMenu({ agent, anchor, actions, onClose }: { agent: Agent; anchor: 
       <MenuDivider />
       {busy ? <MenuRow icon={Square} title="Stop" hint="Interrupt the current turn." onSelect={run(() => void attempt(() => api.stop(agent.id)))} /> : null}
       <MenuRow icon={RotateCcw} title="New session" hint="Clear the conversation context." disabled={busy} onSelect={run(() => void attempt(() => api.newSession(agent.id)))} />
-      {/* A machine's agent (ACH-88): its dreams and settings are still done on that Mac. */}
-      {agent.machine ? null : <>
+      {/* A machine's agent dreams and is set up from here as one on this Mac (ACH-95, ACH-D130); never that Mac's SuperAgent (ACH-93). */}
+      {agent.machine && agent.role === 'super' ? null : <>
         <DreamNowMenuRow agent={agent} run={run} />
         <MenuRow icon={Settings} title="Agent settings" onSelect={run(() => actions.agentSettings(agent.id))} />
       </>}

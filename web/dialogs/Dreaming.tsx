@@ -33,8 +33,8 @@ export function DreamingSection({ agent }: { agent: Agent }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void loadDreams(agent.id);
-    void loadDreamStats();
-  }, [agent.id]);
+    if (!agent.machine) void loadDreamStats();
+  }, [agent.id, agent.machine]);
 
   const working = agent.status === 'working' || agent.status === 'waiting';
   const toggle = async (on: boolean) => {
@@ -61,7 +61,7 @@ export function DreamingSection({ agent }: { agent: Agent }) {
           <SecondaryButton disabled={busy || !agent.dreaming || working} onClick={() => void dreamNow()}>Dream now</SecondaryButton>
         </Row>
       </Group>
-      <DreamStatsPanel stats={state?.stats} off={team?.dreamingOff} name={agent.name} loading={!state} />
+      <DreamStatsPanel stats={state?.stats} off={agent.machine ? undefined : team?.dreamingOff} elsewhere={Boolean(agent.machine)} name={agent.name} loading={!state} />
       <DreamsLog agent={agent} dreams={state?.dreams} />
     </>
   );
@@ -76,9 +76,9 @@ const TREND_WORDS = { falling: 'falling', rising: 'rising', flat: 'flat' } as co
  * words, then per-session trends beside the same numbers for agents with dreaming off, then the
  * quality of the dreams themselves. Too little data says so instead of showing numbers.
  */
-export function DreamStatsPanel({ stats, off, name, loading }: { stats: DreamStats | undefined; off: DreamStats | undefined; name: string; loading?: boolean }) {
+export function DreamStatsPanel({ stats, off, name, loading, elsewhere = false }: { stats: DreamStats | undefined; off: DreamStats | undefined; name: string; loading?: boolean; /** An agent on another Mac: this Mac's dreaming-off agents are no baseline for it. */ elsewhere?: boolean }) {
   const ready = readiness(stats);
-  const missing = baselineMissing(off);
+  const missing = baselineMissing(off, elsewhere);
   // "Better" or "worse" only with enough sessions on both sides; the averages still show.
   const fair = comparable(stats, off);
   return (

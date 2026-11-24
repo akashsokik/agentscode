@@ -235,7 +235,9 @@ export function comparable(mine: Pick<StatsLike, 'sessions'> | undefined, off: P
 }
 
 /** Why there is no baseline to compare against, when the agents with dreaming off have no sessions. */
-export function baselineMissing(off: Pick<StatsLike, 'sessions'> | undefined): string | undefined {
+export function baselineMissing(off: Pick<StatsLike, 'sessions'> | undefined, elsewhere = false): string | undefined {
+  // The dreaming-off group is this Mac's agents (GET /api/dream-stats is local only): no fair baseline for another Mac's agent.
+  if (elsewhere) return 'Agents with dreaming off are counted on each Mac separately, so this agent on another Mac has no baseline here.';
   if (!off || off.sessions === 0) {
     return 'No agent with dreaming off has a session yet, so there is nothing to compare against. Turn dreaming off for one agent to get a baseline.';
   }
