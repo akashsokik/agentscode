@@ -10,6 +10,24 @@ Branch `feat/ACH-98-name-clash`, from main 7751a5f. The demo is drawn on Dee's A
 under its row. The Mac's name comes from her `friendlyMachineName` (shared/machineName.ts), so the
 paired Mac, whose host name is "Mac-mini.local", shows as "Mac mini".
 
+## The build
+
+The user approved the demo with option (b) (ACH-D138); it is built on main 3d9760f, which has
+ACH-99's sidebar and friendlyMachineName.
+
+- `shared/agentName.ts`: `nameQualifier` and `agentDisplayName`, the one rule, for the web and for
+  the context an agent is sent about its mentions (Hal's part, stacked on this branch).
+- `web/agentName.ts`: hooks over every agent this Mac knows. `web/ui/AgentName.tsx`: the name, then
+  the Mac in quiet words, as the demo drew it.
+- Where it shows: the @ picker, mention chips (resolved by id when sent), tab titles, pane headers,
+  transcript turns and approvals, teammate messages, channel posts and members, the member picker,
+  Comms, the Issues assignee and its list, the right panel's team rows and the Overview. The
+  sidebar's machine groups stay plain; Sidebar.tsx is not touched.
+- Tests: tests/agentName.test.ts.
+
+The app's screenshots are in `app/`: the six screens of the patch from a plain vite build of the
+branch (variant (a) was a hand-drawn comparison, so it has none). The same rules hold on them.
+
 ## How the demo is made
 
 As in ACH-92 (docs/demos/ACH-92): screenshots of the real app, not a drawing.
@@ -89,6 +107,12 @@ Each screen has a dark and a light PNG at 2480x1680 (1240x840 at 2x).
 From the repo root, with node_modules, and Chrome headless on port 9398 (or set `CDP_PORT`):
 
 ```
+# The app (app/): the branch as it is
+npx vite build --outDir /tmp/ach98-app-dist --emptyOutDir
+ONLY=picker-all,picker-clash,message-chips,chip-hover,sidebar-header,no-clash node docs/demos/ACH-98/capture/shots.mjs /tmp/ach98-app-dist docs/demos/ACH-98/app
+node docs/demos/ACH-98/capture/check.mjs /tmp/ach98-app-dist
+
+# The demo as approved: 329d991 with next.patch
 node docs/demos/ACH-98/capture/build.mjs /tmp/ach98-demo-dist
 node docs/demos/ACH-98/capture/shots.mjs /tmp/ach98-demo-dist    # the 14 PNGs
 node docs/demos/ACH-98/capture/check.mjs /tmp/ach98-demo-dist    # the rules
