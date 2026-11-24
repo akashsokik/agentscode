@@ -253,7 +253,9 @@ The Local Network check (`GET /api/remote/local-network`) runs in main the same 
 `com.agentscode.app`, the identity the user can allow.
 
 Outside the desktop app (`npm run dev`, tests, or a server the app did not start), the server
-connects directly as before. An app too old to answer within 8 s gets the same direct connection.
+connects directly as before. In the desktop app it never does: if main does not answer within 8 s,
+the connection fails with `ETIMEDOUT` and the machine backs off. Falling back to the Helper would
+bring the bug back.
 The Helper's plist is deliberately left without `NSLocalNetworkUsageDescription`: the fix is not
 to make the Helper ask, but for the app to make the connection.
 

@@ -262,10 +262,30 @@ test('the message channel: the server asks for relays and the Local Network chec
     const replies: LanReply[] = [];
     for (const junk of [null, 42, { type: 'other' }, { type: LAN_MESSAGE, op: 'relay' }, { type: LAN_MESSAGE, op: 'machines', machines: 'x' }]) await lan.handle(junk, r => replies.push(r));
     assert.deepEqual(replies, []);
-    // No main to answer (an older app): the server connects directly, as before.
+    // Main does not answer: fail (ETIMEDOUT), never connect from the server's own process.
     const silent = parentPortLan({ postMessage: () => undefined, on: () => undefined }, 50);
-    assert.deepEqual(await silent.target({ id: MINI.id, host: MINI.host, port: MINI.port }), { host: MINI.host, port: MINI.port });
+    await assert.rejects(silent.target({ id: MINI.id, host: MINI.host, port: MINI.port }), (err: NodeJS.ErrnoException) => err.code === 'ETIMEDOUT');
     assert.equal((await silent.probe(false)).state, 'unknown');
+  } finally {
+    lan.closeAll();
+    await target.close();
+  }
+});
+
+test('requests that arrive together for one machine share one relay; nothing is left listening', async () => {
+  const target = await echo();
+  const lan = relays({ '192.168.0.200:4330': target.port }, { idleMs: 60 });
+  try {
+    lan.setMachines([MINI]);
+    const ports = await Promise.all(Array.from({ length: 5 }, () => lan.open(MINI.id, '192.168.0.200', 4330)));
+    assert.equal(new Set(ports).size, 1, 'one port');
+    assert.equal(lan.openRelays().length, 1, 'one relay');
+    const socket = await connectTo(ports[0]);
+    assert.equal(await roundTrip(socket, 'one'), 'one');
+    socket.destroy(); // an open connection keeps a relay; closed, it idles out
+    await new Promise(resolve => setTimeout(resolve, 250));
+    assert.deepEqual(lan.openRelays(), []);
+    assert.equal(await refused(ports[0]), true, 'idle: refused, no stray listener');
   } finally {
     lan.closeAll();
     await target.close();

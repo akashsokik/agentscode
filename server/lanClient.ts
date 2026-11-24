@@ -51,8 +51,9 @@ export function parentPortLan(port: ParentPortLike, timeoutMs = LAN_TIMEOUT_MS):
   return {
     async target(machine) {
       const reply = await ask({ type: LAN_MESSAGE, op: 'relay', machineId: machine.id, host: machine.host, port: machine.port });
-      // No answer (an app from before the relay): connect as before, from this process.
-      if (!reply) return { host: machine.host, port: machine.port };
+      // No answer in time: fail, and let the machine back off. Never fall back to connecting from
+      // this process, the PodCode Helper, which macOS does not let onto the LAN (the bug this fixes).
+      if (!reply) throw Object.assign(new Error('The PodCode app did not answer in time.'), { code: 'ETIMEDOUT' });
       if (!reply.ok) throw Object.assign(new Error(reply.error), { code: reply.code ?? 'ERELAYREFUSED' });
       if (typeof reply.port !== 'number') throw Object.assign(new Error('No relay port.'), { code: 'ERELAYREFUSED' });
       return { host: '127.0.0.1', port: reply.port };

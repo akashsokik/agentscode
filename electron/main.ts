@@ -136,7 +136,9 @@ function startServer(): void {
   const child = server;
   server.on('message', (message: { type?: unknown; token?: unknown }) => {
     if (message?.type === LAN_MESSAGE) {
-      void lanRelays.handle(message, reply => child.postMessage(reply));
+      void lanRelays.handle(message, reply => {
+        try { child.postMessage(reply); } catch { /* the server has exited */ }
+      });
       return;
     }
     if (message?.type === SECRET_MESSAGE) {
@@ -202,6 +204,7 @@ function stopServer(): Promise<void> {
 
 function onServerExit(code: number): void {
   server = null;
+  lanRelays.setMachines([]);
   lanRelays.closeAll();
   if (quitting) {
     for (const done of serverStopped.splice(0)) done();

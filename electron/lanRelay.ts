@@ -60,6 +60,8 @@ class RelayRefused extends Error {
 export class LanRelays {
   private machines = new Map<string, LanMachine>();
   private relays = new Map<string, Relay>();
+  /** Relays being made: concurrent requests for one key share one, never two listeners. */
+  private creating = new Map<string, Promise<Relay>>();
   private readonly idleMs: number;
   private readonly pairIdleMs: number;
   private readonly connectTimeoutMs: number;
@@ -113,7 +115,7 @@ export class LanRelays {
     this.machines = new Map(list
       .filter(m => m && typeof m.id === 'string' && typeof m.host === 'string' && typeof m.port === 'number')
       .map(m => [m.id, { id: m.id, host: m.host, port: m.port, active: m.active === true }]));
-    for (const relay of [...this.relays.values()]) if (relay.machineId !== null && !this.allowed(relay)) this.close(relay.key);
+    for (const relay of [...this.relays.values()]) if (relay.machineId !== null && !this.allowed(relay)) this.closeRelay(relay);
   }
 
   /** Whether a relay may carry a connection now. */
@@ -133,12 +135,11 @@ export class LanRelays {
     const target = { machineId, host: check.address, port };
     if (!this.allowed(target)) throw new RelayRefused('That is not a paired machine at that address.');
     const key = machineId ?? pairKey(target.host, target.port);
-    const existing = this.relays.get(key);
-    if (existing && (existing.host !== target.host || existing.port !== target.port)) this.close(key);
-    let relay = this.relays.get(key);
-    if (!relay) {
-      if (this.relays.size >= MAX_RELAYS) throw new RelayRefused('Too many relays open.');
-      relay = await this.listen(key, target.machineId, target.host, target.port);
+    let relay = await this.relayFor(key, target);
+    if (relay.host !== target.host || relay.port !== target.port) {
+      // Made for the machine's old address: replaced by one to the address asked for now.
+      this.closeRelay(relay);
+      relay = await this.relayFor(key, target);
     }
     // A new relay, or one whose last connection failed: try the machine first, so the server gets
     // the real reason (EHOSTUNREACH for a blocked LAN, ECONNREFUSED, ETIMEDOUT) and not a reset.
@@ -150,11 +151,23 @@ export class LanRelays {
     return relay.listenPort;
   }
 
+  /** The relay for `key`: the open one, the one being made, or a new one. */
+  private relayFor(key: string, target: { machineId: string | null; host: string; port: number }): Promise<Relay> {
+    const open = this.relays.get(key);
+    if (open) return Promise.resolve(open);
+    const pending = this.creating.get(key);
+    if (pending) return pending;
+    if (this.relays.size + this.creating.size >= MAX_RELAYS) return Promise.reject(new RelayRefused('Too many relays open.'));
+    const made = this.listen(key, target.machineId, target.host, target.port).finally(() => this.creating.delete(key));
+    this.creating.set(key, made);
+    return made;
+  }
+
   private async listen(key: string, machineId: string | null, host: string, port: number): Promise<Relay> {
     const server = net.createServer();
     const relay: Relay = { key, machineId, host, port, server, listenPort: 0, sockets: new Set(), idle: null, failed: true };
     server.on('connection', socket => this.accept(relay, socket));
-    server.on('error', () => this.close(key));
+    server.on('error', () => this.closeRelay(relay));
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve(); });
@@ -188,7 +201,7 @@ export class LanRelays {
     // Checked on every accept: still paired, not revoked, the same address, still private.
     if (!this.allowed(relay) || this.relays.get(relay.key) !== relay) {
       client.destroy();
-      this.close(relay.key);
+      this.closeRelay(relay);
       return;
     }
     relay.sockets.add(client);
@@ -219,15 +232,20 @@ export class LanRelays {
     if (relay.idle) clearTimeout(relay.idle);
     relay.idle = null;
     if (relay.sockets.size) return;
-    relay.idle = setTimeout(() => this.close(relay.key), relay.machineId === null ? this.pairIdleMs : this.idleMs);
+    relay.idle = setTimeout(() => this.closeRelay(relay), relay.machineId === null ? this.pairIdleMs : this.idleMs);
     relay.idle.unref();
   }
 
   close(key: string): void {
     const relay = this.relays.get(key);
-    if (!relay) return;
-    this.relays.delete(key);
+    if (relay) this.closeRelay(relay);
+  }
+
+  /** Close this relay (and only this one: a newer relay for the same key stays). */
+  private closeRelay(relay: Relay): void {
+    if (this.relays.get(relay.key) === relay) this.relays.delete(relay.key);
     if (relay.idle) clearTimeout(relay.idle);
+    relay.idle = null;
     relay.server.close();
     for (const socket of relay.sockets) socket.destroy();
     relay.sockets.clear();
