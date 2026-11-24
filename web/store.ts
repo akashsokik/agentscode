@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { refsHeard } from './notes/refsState.ts';
+import { memoryHere } from './remote/machines.ts';
 import type { Agent, AgentDreams, Approval, Channel, ChannelPost, Conversation, DreamStatsReport, Entry, MemoryEntry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import { api } from './api.ts';
 
@@ -107,7 +108,14 @@ export async function loadEntries(agentId: string, force = false): Promise<void>
 /** Agents whose memory is being fetched; a memory event meanwhile is newer than the fetch. */
 const memoryLoads = new Map<string, { overtaken: boolean }>();
 
+/** A paired Mac's SuperAgent keeps its memory, dreams and soul there (memoryHere): never asked for. */
+const keptElsewhere = (agentId: string) => {
+  const agent = state.snapshot?.agents.find(a => a.id === agentId);
+  return agent !== undefined && !memoryHere(agent);
+};
+
 export async function loadMemory(agentId: string, force = false): Promise<void> {
+  if (keptElsewhere(agentId)) return;
   if ((!force && state.memory[agentId]) || memoryLoads.has(agentId)) return;
   const load = { overtaken: false };
   memoryLoads.set(agentId, load);
@@ -127,6 +135,7 @@ export async function loadMemory(agentId: string, force = false): Promise<void> 
 const dreamLoads = new Map<string, { again: boolean }>();
 
 export async function loadDreams(agentId: string, force = false): Promise<void> {
+  if (keptElsewhere(agentId)) return;
   const running = dreamLoads.get(agentId);
   if (running) { if (force) running.again = true; return; }
   if (!force && state.dreams[agentId]) return;

@@ -11,6 +11,14 @@ export const SECTIONS: { id: AgentSettingsSection; label: string }[] = [
   { id: 'dreaming', label: 'Dreaming' },
 ];
 
+/**
+ * The sections an agent's settings show: all four, or, for a paired Mac's SuperAgent, whose memory
+ * and dreams stay on its own Mac (web/remote/machines.ts memoryHere), General and Soul.
+ */
+export function agentSections(memoryHere: boolean): { id: AgentSettingsSection; label: string }[] {
+  return memoryHere ? SECTIONS : SECTIONS.filter(s => s.id !== 'memory' && s.id !== 'dreaming');
+}
+
 const IDS = SECTIONS.map(s => s.id);
 const AGENT_IDS: readonly AgentSettingsSection[] = IDS;
 
@@ -22,9 +30,9 @@ export function isSection(value: unknown): value is AgentSettingsSection {
  * The section the dialog opens on: the one asked for (a deep link, such as the soul-change notice
  * opening Soul), else the one you were last on for this agent, else General.
  */
-export function openingSection(requested: AgentSettingsSection | undefined, remembered: unknown): AgentSettingsSection {
-  if (requested) return requested;
-  return isSection(remembered) ? remembered : 'general';
+export function openingSection(requested: AgentSettingsSection | undefined, remembered: unknown, shown: readonly AgentSettingsSection[] = AGENT_IDS): AgentSettingsSection {
+  if (requested && shown.includes(requested)) return requested;
+  return isSection(remembered) && shown.includes(remembered) ? remembered : 'general';
 }
 
 /**

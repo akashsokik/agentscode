@@ -102,6 +102,16 @@ export function folderError(code: string | undefined, message: string, machineNa
   }
 }
 
+/**
+ * Whether this Mac reads and changes an agent's memory, dreams and soul proposal (ACH-D130,
+ * ACH-100): every agent here and a paired Mac's, except that Mac's SuperAgent, which keeps them on
+ * its own Mac. Its routes answer 403 `super-not-allowed` from here, and its events never arrive
+ * (SUPER_LOCAL_ROUTES, server/remoteServer.ts).
+ */
+export function memoryHere(agent: Pick<Agent, 'role'> & { machine?: { id: string } | null }): boolean {
+  return !(agent.machine && agent.role === 'super');
+}
+
 /** A machine's agents for its sidebar section (option A), in the machines' order. */
 export function agentsByMachine<T extends Pick<Agent, 'id'> & { machine?: { id: string } | null }>(agents: readonly T[], machines: readonly Pick<MachineView, 'id'>[]): { machineId: string; agents: T[] }[] {
   return machines.map(m => ({ machineId: m.id, agents: agents.filter(a => machineOf(a) === m.id) })).filter(g => g.agents.length);

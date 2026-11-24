@@ -23,7 +23,8 @@ import { startProjectId } from '../../shared/agentProjects.ts';
 import { choiceFrom, choiceValue, sameChoice, type ProjectsChoice } from '../projectPicker.ts';
 import { ProjectsPicker } from './ProjectsPicker.tsx';
 import { IS_MAC } from '../platform.ts';
-import { openingSection, rememberedSection, rememberSection, SECTIONS, sectionForKey, type AgentSettingsSection } from '../settingsSections.ts';
+import { agentSections, openingSection, rememberedSection, rememberSection, sectionForKey, type AgentSettingsSection } from '../settingsSections.ts';
+import { memoryHere } from '../remote/machines.ts';
 
 export type { AgentSettingsSection };
 
@@ -37,7 +38,10 @@ export function openSettingsAt(group: 'super'): void {
  * It opens on the section asked for (a deep link), else the last one you had open for this agent.
  */
 export function AgentSettingsDialog({ agent, onClose, section: requested }: { agent: Agent; onClose: () => void; section?: AgentSettingsSection }) {
-  const [section, setSectionState] = useState<AgentSettingsSection>(() => openingSection(requested, rememberedSection(agent.id)));
+  // A paired Mac's SuperAgent keeps its memory and dreams there: no Memory or Dreaming here.
+  const sections = agentSections(memoryHere(agent));
+  const shown = sections.map(s => s.id);
+  const [section, setSectionState] = useState<AgentSettingsSection>(() => openingSection(requested, rememberedSection(agent.id), shown));
   const setSection = (next: AgentSettingsSection) => {
     setSectionState(next);
     rememberSection(agent.id, next);
@@ -46,7 +50,7 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
   const ids = `agent-settings-${agent.id}`;
   /** Arrow keys in the nav move and focus; Cmd or Ctrl with 1 to 4 picks a section from anywhere in the dialog. */
   const onKey = (event: KeyboardEvent<HTMLElement>, inNav: boolean) => {
-    const next = sectionForKey(section, event, inNav);
+    const next = sectionForKey(section, event, inNav, shown);
     if (!next) return;
     event.preventDefault();
     event.stopPropagation();
@@ -128,7 +132,7 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
           onKeyDown={event => onKey(event, true)}
           className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-content/7 p-2 sm:w-36 sm:flex-col sm:overflow-visible sm:border-b-0 sm:border-r"
         >
-          {SECTIONS.map((item, index) => (
+          {sections.map((item, index) => (
             <button
               key={item.id}
               ref={el => { if (el) tabs.current.set(item.id, el); else tabs.current.delete(item.id); }}

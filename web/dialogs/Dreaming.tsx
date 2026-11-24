@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Agent, DreamOp, DreamRecord, DreamStats, ProfileOp, SoulProposal } from '../../shared/types.ts';
+import { memoryHere } from '../remote/machines.ts';
 import { api } from '../api.ts';
 import {
   averageText, baselineMissing, comparable, compare, costText, countsText, dreamCounts, lineDiff, opText, percentText,
@@ -373,10 +374,12 @@ export function SoulProposalGroup({ agent }: { agent: Agent }) {
 /** The notice in the agent pane while a soul change waits for the user. */
 export function SoulProposalNotice({ agent, onReview }: { agent: Agent; onReview: () => void }): ReactNode {
   const proposal = useApp(s => s.dreams[agent.id]?.proposal);
+  // A paired Mac's SuperAgent keeps its soul there (memoryHere): nothing to load or show here.
+  const here = memoryHere(agent);
   useEffect(() => {
-    void loadDreams(agent.id);
-  }, [agent.id]);
-  if (!proposal) return null;
+    if (here) void loadDreams(agent.id);
+  }, [agent.id, here]);
+  if (!here || !proposal) return null;
   return (
     <div data-soul-notice className="mx-auto flex w-full max-w-3xl items-center gap-3 px-3 pb-1.5">
       <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-content/10 bg-content/3 px-3 py-2 font-sans text-[12px]">
