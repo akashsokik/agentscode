@@ -10,7 +10,9 @@ import { CleanupRow } from './WorkCleanup.tsx';
 import { WorkDetails } from './WorkDetails.tsx';
 import { WorkGraph } from './WorkGraph.tsx';
 import { BranchState, branchState, MergeState, targetKey, WorkRow, WorkOwnerLabel } from './WorkParts.tsx';
-import { day, DEFAULT_WORK_UI, loadWork, setWorkUi, useWork, useWorkData } from './workData.ts';
+import { day, DEFAULT_WORK_UI, loadWork, setWorkUi, useWork, useWorkData, wantMachineWork } from './workData.ts';
+import { canDo } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 import { mergeGroups, selectedWork } from './workModel.ts';
 import { workIdentity } from './workPresentation.ts';
 
@@ -32,7 +34,12 @@ function useProject() {
   const layout = useLayout(), view = useWork(s => s.view), live = useApp(s => s.snapshot?.projects);
   const all = view?.projects ?? [];
   const id = currentProjectId(layout, live?.map(p => p.id) ?? all.map(p => p.projectId));
-  return { all, project: all.find(p => p.projectId === id), view };
+  // A paired Mac's project (ACH-93): its Work is read from that Mac, the same view over it.
+  const onMachine = Boolean(id && live?.find(p => p.id === id)?.machine);
+  useEffect(() => (onMachine && id ? wantMachineWork(id) : undefined), [onMachine, id]);
+  const there = useWork(s => (onMachine && id ? s.machine[id] : undefined));
+  if (onMachine) return { all, project: there?.project, view, at: there?.at ?? 0, pending: !there, failure: there?.project ? undefined : there?.error };
+  return { all, project: all.find(p => p.projectId === id), view, at: view?.at ?? 0, pending: false, failure: undefined };
 }
 
 function BranchRows({ branches, selected, onSelect }: { branches: WorkBranch[]; selected: WorkTarget | null; onSelect: (target: WorkTarget) => void }) {
@@ -50,6 +57,10 @@ function MergeRows({ merges, selected, onSelect, remote }: { merges: WorkMerge[]
 /** Exported separately so a standalone preview can exercise the actual view with fixture data. */
 export function WorkBody({ project, wide, at }: { project: WorkProject; wide: boolean; at: number }) {
   const ui = useWork(s => s.ui[project.projectId] ?? DEFAULT_WORK_UI);
+  // Cleanup on a paired Mac's project goes to that Mac, where it can (ACH-93, its `work:cleanup`).
+  const machineId = useApp(s => s.snapshot?.projects.find(p => p.id === project.projectId)?.machine?.id);
+  const machine = useMachines().find(m => m.id === machineId);
+  const cleanupHere = !machineId || (machine !== undefined && canDo(machine, 'work:cleanup'));
   const area = useRef<HTMLDivElement>(null), focusRequest = useRef<'detail' | string | null>(null);
   const [split, setSplit] = useState(false);
   const item = selectedWork(project, ui.selected);
@@ -90,12 +101,14 @@ export function WorkBody({ project, wide, at }: { project: WorkProject; wide: bo
         {item && ui.selected ? <WorkDetails key={targetKey(ui.selected)} project={project} target={ui.selected} item={item} wide={split} at={at} onBack={back} /> : ui.selected ? <Empty title="This item is no longer in Work" action={<TextButton onClick={back}>Back to Work</TextButton>}>Its branch or history may have changed.</Empty> : split ? <Empty title="Select a branch or commit">Its owner, review and changed files appear here.</Empty> : null}
       </div>
     </div>
-    <footer className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 text-[10.5px] text-content/50"><span title="Refreshing Work does not fetch from the remote">{!project.remote ? 'Remote status unavailable' : project.fetchedAt ? `Remote fetched ${day(project.fetchedAt)}` : 'Remote: last fetch unknown'}</span><CleanupRow projects={[project]} /></footer>
+    <footer className="flex shrink-0 items-center justify-between gap-2 px-3 py-2 text-[10.5px] text-content/50"><span title="Refreshing Work does not fetch from the remote">{!project.remote ? 'Remote status unavailable' : project.fetchedAt ? `Remote fetched ${day(project.fetchedAt)}` : 'Remote: last fetch unknown'}</span>{cleanupHere ? <CleanupRow projects={[project]} /> : null}</footer>
   </div>;
 }
 
-function Content({ project, wide, at }: { project?: WorkProject; wide: boolean; at: number }) {
+function Content({ project, wide, at, pending = false, failure }: { project?: WorkProject; wide: boolean; at: number; /** A paired Mac's project not read yet. */ pending?: boolean; /** Why a paired Mac's project could not be read, with none read before. */ failure?: string }) {
   const view = useWork(s => s.view), error = useWork(s => s.error);
+  if (failure) return <Empty title="Could not read this project" action={<TextButton onClick={() => void loadWork(true)}>Retry</TextButton>}>{failure}</Empty>;
+  if (pending) return <Loading className="px-3 py-4" />;
   if (!view) return error ? <p role="status" className="p-3 text-[12px] text-danger">{error}<TextButton onClick={() => void loadWork(true)}>Retry</TextButton></p> : <Loading className="px-3 py-4" />;
   if (!project) return <Empty title="Choose a project">Work shows one project at a time.</Empty>;
   if (project.error) return <Empty title="Could not read this project" action={<TextButton onClick={() => void loadWork(true)}>Retry</TextButton>}>{project.error}</Empty>;
@@ -104,11 +117,11 @@ function Content({ project, wide, at }: { project?: WorkProject; wide: boolean; 
 }
 
 export function WorkPanel() {
-  useWorkData(); const { all, project, view } = useProject(); const loading = useWork(s => s.loading);
-  return <div className="flex min-h-0 flex-1 flex-col"><div className="flex h-10 shrink-0 items-center gap-1 pl-2 pr-1.5"><div className="flex min-w-0 flex-1 items-center overflow-hidden"><Scope project={project} projects={all} /></div><HeaderButton icon={RefreshCw} label="Refresh Work" disabled={loading} onClick={() => void loadWork(true)} /><HeaderButton icon={Maximize2} label="Open Work as a pane" onClick={() => open({ kind: 'work' })} /></div><Content project={project} wide={false} at={view?.at ?? 0} /></div>;
+  useWorkData(); const { all, project, at, pending, failure } = useProject(); const loading = useWork(s => s.loading);
+  return <div className="flex min-h-0 flex-1 flex-col"><div className="flex h-10 shrink-0 items-center gap-1 pl-2 pr-1.5"><div className="flex min-w-0 flex-1 items-center overflow-hidden"><Scope project={project} projects={all} /></div><HeaderButton icon={RefreshCw} label="Refresh Work" disabled={loading} onClick={() => void loadWork(true)} /><HeaderButton icon={Maximize2} label="Open Work as a pane" onClick={() => open({ kind: 'work' })} /></div><Content project={project} wide={false} at={at} pending={pending} failure={failure} /></div>;
 }
 
 export function WorkPane({ chrome }: { chrome: PaneChrome }) {
-  useWorkData(); const { all, project, view } = useProject(); const layout = useLayout(); const loading = useWork(s => s.loading);
-  return <PaneFrame chrome={chrome} title={<span className="flex min-w-0 items-center gap-2"><GitBranch className="size-3.5 shrink-0" /><span className="text-[13px]">Work</span><Scope project={project} projects={all} /></span>} actions={<><HeaderButton icon={RefreshCw} label="Refresh Work" disabled={loading} onClick={() => void loadWork(true)} />{layout.rightPanel && layout.rightView === 'work' ? null : <HeaderButton icon={GitBranch} label="Open in the panel" onClick={() => setRightView('work')} />}</>}><div className="flex min-h-0 flex-1 flex-col pt-2"><Content project={project} wide at={view?.at ?? 0} /></div></PaneFrame>;
+  useWorkData(); const { all, project, at, pending, failure } = useProject(); const layout = useLayout(); const loading = useWork(s => s.loading);
+  return <PaneFrame chrome={chrome} title={<span className="flex min-w-0 items-center gap-2"><GitBranch className="size-3.5 shrink-0" /><span className="text-[13px]">Work</span><Scope project={project} projects={all} /></span>} actions={<><HeaderButton icon={RefreshCw} label="Refresh Work" disabled={loading} onClick={() => void loadWork(true)} />{layout.rightPanel && layout.rightView === 'work' ? null : <HeaderButton icon={GitBranch} label="Open in the panel" onClick={() => setRightView('work')} />}</>}><div className="flex min-h-0 flex-1 flex-col pt-2"><Content project={project} wide at={at} pending={pending} failure={failure} /></div></PaneFrame>;
 }

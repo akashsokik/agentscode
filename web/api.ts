@@ -126,7 +126,11 @@ export const api = {
   /** The Pull requests page (read only); `fresh` reads GitHub again instead of the minute-long cache. */
   prs: (fresh = false) => request<PrPageData>('GET', `/api/github/prs${fresh ? '?refresh=1' : ''}`),
   prDetail: (repo: string, number: number, fresh = false) => request<PrDetail>('GET', `/api/github/prs/detail?repo=${encodeURIComponent(repo)}&number=${number}${fresh ? '&refresh=1' : ''}`),
-  work: (fresh = false) => request<WorkView>('GET', `/api/work${fresh ? '?fresh=1' : ''}`),
+  /** A paired Mac's Pull requests, read with its GitHub login, for its projects (ACH-97, its `prs`). */
+  machinePrs: (id: string, fresh = false) => request<PrPageData>('GET', `/api/machines/${encodeURIComponent(id)}/prs${fresh ? '?refresh=1' : ''}`),
+  machinePrDetail: (id: string, repo: string, number: number, fresh = false) => request<PrDetail>('GET', `/api/machines/${encodeURIComponent(id)}/prs/detail?repo=${encodeURIComponent(repo)}&number=${number}${fresh ? '&refresh=1' : ''}`),
+  /** This Mac's projects' Work, or one project's: a paired Mac's by its namespaced id goes to that Mac (ACH-93). */
+  work: (fresh = false, project?: string) => request<WorkView>('GET', `/api/work${fresh || project ? `?${new URLSearchParams({ ...(fresh ? { fresh: '1' } : {}), ...(project ? { project } : {}) })}` : ''}`),
   workCleanup: (body: CleanupRequest) => request<CleanupResult>('POST', '/api/work/cleanup', body),
   workChanges: (project: string, target: WorkTarget) => request<WorkChanges>('GET', `/api/work/changes?${new URLSearchParams({ project, ...target })}`),
   workDiff: (project: string, target: WorkTarget, path: string) => request<WorkDiff>('GET', `/api/work/diff?${new URLSearchParams({ project, ...target, path })}`),
@@ -229,9 +233,13 @@ export const api = {
   terminalsBusy: (ids: string[]) => request<Record<string, string>>('GET', `/api/terminals/busy?${new URLSearchParams({ ids: ids.join(',') })}`),
   closeTerminal: (id: string) => request<void>('DELETE', `/api/terminals/${id}`),
 
-  refreshModels: () => request<Record<EngineKind, EngineModels>>('POST', '/api/models/refresh'),
+  /** This Mac's model lists, or with `machineId` a paired Mac's (ACH-93, its `models:refresh`); its lists arrive with its machine. */
+  refreshModels: (machineId?: string) => request<Record<EngineKind, EngineModels>>('POST', '/api/models/refresh', machineId ? { machineId } : undefined),
   usage: (engine: EngineKind) => request<EngineUsage>('GET', `/api/usage/${engine}`),
   refreshUsage: (engine: EngineKind) => request<EngineUsage>('POST', `/api/usage/${engine}/refresh`),
+  /** A paired Mac's usage for one of its engines, read with that Mac's logins (ACH-97, its `usage`). */
+  machineUsage: (id: string, engine: EngineKind) => request<EngineUsage>('GET', `/api/machines/${encodeURIComponent(id)}/usage/${engine}`),
+  refreshMachineUsage: (id: string, engine: EngineKind) => request<EngineUsage>('POST', `/api/machines/${encodeURIComponent(id)}/usage/${engine}/refresh`),
   updateSettings: (settings: Partial<Settings>) => request<Settings>('PATCH', '/api/settings', settings),
 
   // Settings > Remote access, this Mac as the host (ACH-85, docs/ACH-85-remote-api.md). Local only.

@@ -1,6 +1,9 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { isDue, isOpen, pollInterval, type PrPageData } from '../../shared/prs.ts';
+import { isDue, isOpen, pollInterval, type PrDetail, type PrPageData, type PullRequest } from '../../shared/prs.ts';
+import { mergePrPages } from './prsMerge.ts';
 import { api } from '../api.ts';
+import { canDo } from '../remote/machines.ts';
+import { getState, useApp } from '../store.ts';
 
 // The Pull requests page's data (GET /api/github/prs, read only, ACH-D43). Loaded while the page or
 // the sidebar's count is on screen: again every 5 minutes, and when the window comes back into view.
@@ -10,9 +13,11 @@ export interface PrsState {
   data: PrPageData | null;
   error: string | null;
   loading: boolean;
+  /** PRs only a paired Mac sees (its projects' repos), by id: their detail is read from that Mac (ACH-97). */
+  from: Record<string, string>;
 }
 
-let state: PrsState = { data: null, error: null, loading: false };
+let state: PrsState = { data: null, error: null, loading: false, from: {} };
 const listeners = new Set<() => void>();
 function set(next: Partial<PrsState>): void {
   state = { ...state, ...next };
@@ -27,11 +32,25 @@ let inFlight: Promise<void> | null = null;
 export function loadPrs(fresh = false): Promise<void> {
   if (inFlight) return inFlight;
   set({ loading: true });
-  inFlight = api.prs(fresh)
-    .then(data => set({ data, error: null }))
-    .catch((e: Error) => set({ error: e.message }))
+  // Each paired Mac that can read its Pull requests from here; one away or failing is left out.
+  const machines = (getState().snapshot?.machines ?? []).filter(m => canDo(m, 'prs'));
+  const there = Promise.all(machines.map(m => api.machinePrs(m.id, fresh).then(data => ({ machineId: m.id, data }), () => null)))
+    .then(list => list.filter((t): t is { machineId: string; data: PrPageData } => t !== null));
+  inFlight = Promise.all([api.prs(fresh).then(data => ({ data, error: null as string | null }), (e: Error) => ({ data: null, error: e.message })), there])
+    .then(([{ data: here, error }, remote]) => {
+      // This Mac's read failing shows its error only when no paired Mac filled the page instead.
+      const merged = mergePrPages(here, remote);
+      if (merged.data) set({ data: merged.data, from: merged.from, error: null });
+      else set({ error });
+    })
     .finally(() => { inFlight = null; set({ loading: false }); });
   return inFlight;
+}
+
+/** A PR's detail, from the Mac that sees it: this Mac's, or the paired Mac's for one only it sees. */
+export function prDetail(pr: Pick<PullRequest, 'id' | 'repo' | 'number'>, fresh = false): Promise<PrDetail> {
+  const machineId = state.from[pr.id];
+  return machineId ? api.machinePrDetail(machineId, pr.repo, pr.number, fresh) : api.prDetail(pr.repo, pr.number, fresh);
 }
 
 /** Only read GitHub while someone can see it: the window is visible and has focus. */
@@ -60,6 +79,10 @@ function detach(): void {
 
 /** Keep the data fresh while it is shown: `page` for the Pull requests page, otherwise the sidebar's count. */
 export function usePrsData(page = false): void {
+  // The paired Macs whose PRs join the list (ACH-97): when they change (the snapshot comes after the
+  // first read at start, or a Mac connects), read again so theirs are not missing until the next poll.
+  const sources = useApp(s => (s.snapshot?.machines ?? []).filter(m => canDo(m, 'prs')).map(m => m.id).join(','));
+  useEffect(() => { if (sources) void loadPrs(); }, [sources]);
   useEffect(() => {
     if (page) pages++; else counts++;
     attach();

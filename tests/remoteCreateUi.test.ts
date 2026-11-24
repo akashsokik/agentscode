@@ -69,7 +69,9 @@ test('wiring: Add project on a paired Mac lists its folders, adds there, and nev
 
 test('wiring: a paired Mac\'s row offers New agent, and its agents Remove agent with the same confirm', () => {
   const sidebar = read('web/sidebar/Sidebar.tsx');
-  assert.match(sidebar, /const removable = !agent\.machine \|\| \(machine !== undefined && canDo\(machine, 'agents:delete'\) && agent\.role !== 'super'\);/, 'never that Mac\'s SuperAgent');
+  // One rule with Agent settings (removableHere, ACH-93): this Mac's agents; a paired Mac's where it can; never its SuperAgent.
+  assert.match(sidebar, /const removable = removableHere\(agent, useMachines\(\)\);/, 'never that Mac\'s SuperAgent');
+  assert.match(read('web/remote/machines.ts'), /return machine !== undefined && canDo\(machine, 'agents:delete'\) && agent\.role !== 'super';/);
   assert.match(sidebar, /\{removable \? <><MenuDivider \/>\{removeRow\}<\/> : null\}/);
   // Its own + on its row in Machines (ACH-99, ACH-D137), while that Mac can take one; every paired Mac has its row.
   assert.match(sidebar, /const canCreate = canDo\(machine, 'agents:create'\);/);

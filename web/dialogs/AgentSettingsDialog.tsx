@@ -24,7 +24,8 @@ import { choiceFrom, choiceValue, sameChoice, type ProjectsChoice } from '../pro
 import { ProjectsPicker } from './ProjectsPicker.tsx';
 import { IS_MAC } from '../platform.ts';
 import { agentSections, openingSection, rememberedSection, rememberSection, sectionForKey, type AgentSettingsSection } from '../settingsSections.ts';
-import { memoryHere } from '../remote/machines.ts';
+import { machineOf, memoryHere, removableHere } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 
 export type { AgentSettingsSection };
 
@@ -71,6 +72,10 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
   }, [agent.id]);
   const home = useApp(s => s.snapshot?.home);
   const projects = useApp(s => s.snapshot?.projects);
+  // Its own Mac's projects only: an agent on a paired Mac works in that Mac's (ACH-88), and ids
+  // from two Macs are refused together.
+  const own = useMemo(() => (projects ?? []).filter(p => machineOf(p) === machineOf(agent)), [projects, agent]);
+  const removable = removableHere(agent, useMachines());
   const project = projects?.find(p => p.id === startProjectId(agent));
   // Its projects (ACH-D15); a worktree keeps its start folder where it is.
   const [choice, setChoice] = useState<ProjectsChoice>(() => choiceFrom(agent.projectIds, agent.worktree ? startProjectId(agent) ?? undefined : undefined));
@@ -94,9 +99,19 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Only what changed is sent: a paired Mac takes each field on its own (ACH-93), and its
+  // SuperAgent refuses all but model, effort and service tier, so an untouched Save asks nothing.
+  const changes = {
+    ...(name.trim() !== agent.name ? { name: name.trim() } : {}),
+    ...(role !== agent.role ? { role } : {}),
+    ...(instructions !== agent.instructions ? { instructions } : {}),
+    ...(lookChanged ? { avatar: look } : {}),
+    ...(projectsChanged ? { projectIds: chosen } : {}),
+  };
   const save = async () => {
+    if (!Object.keys(changes).length) { onClose(); return; }
     setBusy(true);
-    const ok = await attempt(() => api.updateAgent(agent.id, { name: name.trim(), role, instructions, ...(lookChanged ? { avatar: look } : {}), ...(projectsChanged ? { projectIds: chosen } : {}) }));
+    const ok = await attempt(() => api.updateAgent(agent.id, changes));
     setBusy(false);
     if (ok) onClose();
   };
@@ -172,7 +187,7 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
                     <ProjectsPicker
                       choice={choice}
                       onChange={setChoice}
-                      projects={projects ?? []}
+                      projects={own}
                       agents={(allAgents ?? []).filter(a => a.id !== agent.id)}
                       engine={agent.engine}
                       note={`${agent.projectIds?.length === 0 ? 'Its project choice could not be read, so it has none for now: pick its projects and save. ' : ''}Changes apply from its next turn, removing a project too: until then the turn it is in keeps the projects it started with${agent.worktree ? '' : '; a new start folder begins a fresh session there'}. Notes and decisions it records go to the start folder's project unless it names another.`}
@@ -215,11 +230,14 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
                 </Group>
               ) : null}
 
-              <Group title="Remove">
-                <Row label={`Remove ${agent.name}`} description="Stops it, deletes its transcript and cancels its queued messages.">
-                  <SecondaryButton danger disabled={busy} onClick={() => setRemoving(true)}>Remove agent…</SecondaryButton>
-                </Row>
-              </Group>
+              {/* As the sidebar menu offers it (removableHere): never a paired Mac's SuperAgent. */}
+              {removable ? (
+                <Group title="Remove">
+                  <Row label={`Remove ${agent.name}`} description="Stops it, deletes its transcript and cancels its queued messages.">
+                    <SecondaryButton danger disabled={busy} onClick={() => setRemoving(true)}>Remove agent…</SecondaryButton>
+                  </Row>
+                </Group>
+              ) : null}
             </>
           ) : null}
 
