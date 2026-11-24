@@ -105,7 +105,7 @@ test('devices, the countdown and the laptop permission row', () => {
 test('machines: every state reads differently, and a Local Network block is never "unreachable"', () => {
   const m = (state: MachineView['state']): MachineView => ({
     id: 'mach_1a2b3c4d', name: 'Mac mini', host: '100.101.7.42', port: 4330, state, message: null, machine: 'mac-mini', deviceId: 'dev_1',
-    apiVersion: 1, server: { version: '0.3.2', commit: null, build: null }, addedAt: 0, connectedAt: null, lastSeenAt: Date.UTC(2026, 10, 23, 14, 2), retryAt: null, agents: 6, models: null,
+    apiVersion: 1, server: { version: '0.3.2', commit: null, build: null }, addedAt: 0, connectedAt: null, lastSeenAt: Date.UTC(2026, 10, 23, 14, 2), retryAt: null, agents: 6, models: null, engines: null, capabilities: null,
   });
   const lines = (['connected', 'connecting', 'unreachable', 'revoked', 'local-network-blocked', 'update-needed'] as const).map(s => [s, machineLine(m(s), '0.3.3')] as const);
   assert.equal(new Set(lines.map(([, l]) => l.text)).size, lines.length, 'six different lines');

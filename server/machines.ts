@@ -5,14 +5,14 @@ import net from 'node:net';
 import os from 'node:os';
 import WebSocket from 'ws';
 import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
-import { parsePairingLink, REMOTE_API_VERSION, REMOTE_PROTOCOL, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
-import type { Agent, Approval, Conversation, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTOCOL, type RemoteCapability, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
+import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
 import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
 import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
-import { HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
+import { FOLDERS_PATH, HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
 import type { MachineRoute, MachineTarget } from './lanClient.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 
@@ -183,6 +183,22 @@ const STABLE_MS = 10_000;
 const RAW_UPLOADS = new Set(['POST /api/agents/:id/attachments', 'POST /api/channels/:id/attachments']);
 /** Query keys that hold the id of the request's target (`?agent=`, `?project=`, `?ids=a,b`). */
 const QUERY_ID_KEYS: ReadonlySet<string> = new Set(['agent', 'project', 'ids']);
+/** Routes whose body may name the machine as `machineId` (ACH-92): a new agent or project has no id of that machine's yet. */
+const MACHINE_ID_ROUTES: ReadonlySet<string> = new Set(['POST /api/agents', 'POST /api/projects']);
+/** Routes a machine has only from ACH-92 on, by the capability its hello lists. */
+const ROUTE_CAPABILITY: ReadonlyMap<string, RemoteCapability> = new Map<string, RemoteCapability>([
+  ['POST /api/agents', 'agents:create'],
+  ['DELETE /api/agents/:id', 'agents:delete'],
+  ['POST /api/projects', 'projects:add'],
+  [`GET ${FOLDERS_PATH}`, 'folders'],
+]);
+
+/** A body without its `machineId`, which only chose the machine and is not the other Mac's field. */
+function withoutMachineId(body: unknown): unknown {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Buffer.isBuffer(body)) return body;
+  const { machineId: _machineId, ...rest } = body as Record<string, unknown>;
+  return rest;
+}
 
 function parseJson(body: Buffer): unknown {
   try {
@@ -226,6 +242,9 @@ class Connection {
   lastSeenAt: number | null = null;
   retryAt: number | null = null;
   models: Record<EngineKind, EngineModels> | null = null;
+  engines: Record<EngineKind, EngineInfo> | null = null;
+  /** From its hello (ACH-92): null until one answered, [] from a PodCode before ACH-92. Kept across a reconnect. */
+  capabilities: RemoteCapability[] | null = null;
   agents = new Map<string, Agent>();
   projects = new Map<string, Project>();
   approvals = new Map<string, Approval>();
@@ -273,6 +292,8 @@ class Connection {
       retryAt: this.retryAt,
       agents: this.agents.size,
       models: this.models,
+      engines: this.engines,
+      capabilities: this.capabilities,
     };
   }
 
@@ -322,6 +343,7 @@ class Connection {
     this.hostName = typeof body.machine === 'string' ? body.machine : this.hostName;
     this.apiVersion = body.apiVersion;
     this.server = body.server ?? null;
+    this.capabilities = Array.isArray(body.capabilities) ? REMOTE_CAPABILITIES.filter(c => body.capabilities?.includes(c)) : [];
     if (body.apiVersion !== REMOTE_API_VERSION) {
       this.dropLive();
       this.setState('update-needed', `${this.name} runs a PodCode with remote API ${body.apiVersion}; this one has ${REMOTE_API_VERSION}. Update the older one, then reconnect.`);
@@ -490,6 +512,7 @@ class Connection {
     this.conversations = new Map((data.conversations ?? []).map(c => [c.id, c]));
     this.messages = (data.messages ?? []).slice(-MESSAGES_KEPT);
     this.models = data.models ?? this.models;
+    this.engines = data.engines ?? this.engines;
     this.attempt = 0;
     this.connectedAt = this.owner.now();
     this.retryAt = null;
@@ -813,6 +836,21 @@ export class Machines {
     app.post('/api/machines/:id/reconnect', async (req, res) => {
       try { res.json(await this.reconnect(String(req.params.id))); } catch (err) { answer(res, err); }
     });
+    // A machine's folder picker (ACH-92): passed on to its GET /api/remote/folders; its paths, folders only.
+    app.get('/api/machines/:id/folders', async (req, res) => {
+      try {
+        const conn = this.conn(String(req.params.id));
+        const key = `GET ${FOLDERS_PATH}`;
+        const blocked = this.unavailable(conn) ?? this.lacks(conn, key);
+        if (blocked) throw blocked;
+        const folder = req.query.path;
+        if (folder !== undefined && typeof folder !== 'string') {
+          res.status(400).json({ error: 'Give one folder\u2019s full path.', code: 'path-not-absolute' });
+          return;
+        }
+        await this.forward(conn, req, res, key, folder === undefined ? FOLDERS_PATH : `${FOLDERS_PATH}?path=${encodeURIComponent(folder)}`);
+      } catch (err) { answer(res, err); }
+    });
   }
 
   // ---- passing the page's requests on -----------------------------------------
@@ -867,16 +905,35 @@ export class Machines {
 
   private async handle(req: Request, res: Response, next: NextFunction, key: string, remote: boolean): Promise<void> {
     if (key === 'GET /api/terminals/busy') return this.busy(req, res, next);
-    const machineIds = new Set(this.targets(req).map(id => splitRemoteId(id)?.machineId).filter((id): id is string => Boolean(id)));
+    const ids = this.targets(req);
+    const machineIds = new Set(ids.map(id => splitRemoteId(id)?.machineId).filter((id): id is string => Boolean(id)));
+    // A new agent or project names its machine (ACH-92): it goes there or is refused, never on to
+    // this Mac's own route; every id it names must be that machine's.
+    const body = req.body as Record<string, unknown> | undefined;
+    if (MACHINE_ID_ROUTES.has(key) && body && typeof body === 'object' && !Array.isArray(body) && Object.hasOwn(body, 'machineId')) {
+      const named = body.machineId;
+      if (typeof named !== 'string' || !named) return this.refuse(res, new MachineError(400, REMOTE_NOT_ALLOWED, 'machineId names a paired machine.'));
+      if (!ids.every(id => splitRemoteId(id)?.machineId === named)) return this.refuse(res, new MachineError(400, REMOTE_NOT_ALLOWED, 'Those ids belong to different machines.'));
+      machineIds.add(named);
+    }
     if (!machineIds.size) return next();
     if (machineIds.size > 1) return this.refuse(res, new MachineError(400, REMOTE_NOT_ALLOWED, 'Those ids belong to different machines.'));
     const machineId = [...machineIds][0];
     const conn = this.conns.get(machineId);
     if (!conn) return this.refuse(res, new MachineError(404, 'machine-gone', 'That machine is no longer paired here.'));
     if (!remote) return this.refuse(res, new MachineError(403, REMOTE_NOT_ALLOWED, `That can't be done from here on ${conn.name}'s agents and projects. Use PodCode on ${conn.name}.`));
-    const blocked = this.unavailable(conn);
+    const blocked = this.unavailable(conn) ?? this.lacks(conn, key);
     if (blocked) return this.refuse(res, blocked);
     await this.forward(conn, req, res, key);
+  }
+
+  /** A route the machine's PodCode does not have yet (ACH-92): refused here, rather than its 404 read as "not found". */
+  private lacks(conn: Connection, key: string): MachineError | null {
+    const capability = ROUTE_CAPABILITY.get(key);
+    if (!capability) return null;
+    if (conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${conn.name} has not answered yet. Try again in a moment.`);
+    if (!conn.capabilities.includes(capability)) return new MachineError(409, 'not-supported', `${conn.name} runs an older PodCode that cannot do this from another Mac. Update PodCode there.`);
+    return null;
   }
 
   private unavailable(conn: Connection): MachineError | null {
@@ -887,7 +944,8 @@ export class Machines {
     return null;
   }
 
-  private async forward(conn: Connection, req: Request, res: Response, key: string): Promise<void> {
+  /** Pass a request on to the machine; `target` replaces its path and query (a route of this Mac's own, such as the folder picker). */
+  private async forward(conn: Connection, req: Request, res: Response, key: string, target?: string): Promise<void> {
     const token = await this.store.token(conn.id);
     if (!token) return this.refuse(res, new MachineError(502, 'machine-unreachable', 'This machine\'s key cannot be opened here.'));
     const prefix = `${conn.id}--`;
@@ -897,7 +955,7 @@ export class Machines {
     const query = new URLSearchParams();
     // Only the query's id keys lose the prefix; a path, a branch name or search text never does.
     for (const [k, v] of url.searchParams) query.append(k, !QUERY_ID_KEYS.has(k) ? v : k === 'ids' ? v.split(',').map(strip).join(',') : strip(v));
-    const path = query.size ? `${pathname}?${query}` : pathname;
+    const path = target ?? (query.size ? `${pathname}?${query}` : pathname);
 
     let body: Buffer | undefined;
     let contentType: string | undefined;
@@ -908,7 +966,7 @@ export class Machines {
       contentType = typeof req.headers['content-type'] === 'string' ? req.headers['content-type'] : 'application/octet-stream';
       fileName = typeof req.headers['x-file-name'] === 'string' ? req.headers['x-file-name'].slice(0, 200) : undefined;
     } else if (req.method !== 'GET' && req.method !== 'HEAD' && req.body !== undefined) {
-      body = Buffer.from(JSON.stringify(stripPrefix(req.body, conn.id)));
+      body = Buffer.from(JSON.stringify(stripPrefix(MACHINE_ID_ROUTES.has(key) ? withoutMachineId(req.body) : req.body, conn.id)));
       contentType = 'application/json';
     }
 
@@ -943,7 +1001,8 @@ export class Machines {
     if (!data || typeof data !== 'object') return data;
     const withId = (data as { id?: unknown }).id;
     if (typeof withId === 'string') {
-      if (key === 'PATCH /api/agents/:id') return remoteAgent(data as Agent, conn.ref());
+      if (key === 'PATCH /api/agents/:id' || key === 'POST /api/agents') return remoteAgent(data as Agent, conn.ref());
+      if (key === 'POST /api/projects') return remoteProject(data as Project, conn.ref());
       if (key === 'POST /api/terminals') return remoteTerminal(data as TerminalInfo, conn.ref());
       if (key === 'POST /api/conversations/:id/stop') return remoteConversation(data as Conversation, conn.id);
     }

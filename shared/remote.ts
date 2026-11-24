@@ -1,8 +1,7 @@
 // Remote access (ACH-85, docs/ACH-85-remote-api.md): what the Settings page reads, and the
 // pairing link and socket protocols a paired PodCode uses to reach this one.
 
-import type { AvatarLook } from './avatar.ts';
-import type { EngineKind, Settings, Snapshot } from './types.ts';
+import type { CreateAgentRequest, Settings, Snapshot } from './types.ts';
 
 /** App settings without the SuperAgent's (its wake-ups, budget, autonomy, ask-first, pause). */
 export type RemoteSettings = Omit<Settings, Extract<keyof Settings, `super${string}`>>;
@@ -29,24 +28,48 @@ export const REMOTE_CAPABILITIES = ['agents:create', 'agents:delete', 'projects:
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 
 /**
- * POST /api/agents on the remote listener: only these fields (anything else is 403). Everything
- * else is the host's default for a new agent: the Developer role, its access ("edits"), its
- * instructions, no worktree, no MCP servers of the user's.
+ * POST /api/agents on the remote listener takes what a local create takes, every field
+ * (ACH-D128, ACH-D129: full parity, so a device can set autonomy, role, instructions, a worktree,
+ * MCP servers and a first task). Exactly the keys of CreateAgentRequest; any other key is 403, so
+ * a new field stays off remote creates until it is listed here (the type below fails to compile
+ * when the two differ). The host still checks every value as for a local create: its projects
+ * exist, a worktree only in a git project, no "super" role.
  */
-export const REMOTE_CREATE_FIELDS = ['name', 'engine', 'projectIds', 'model', 'effort', 'serviceTier', 'avatar'] as const;
+const CREATE_KEYS: Record<keyof CreateAgentRequest, true> = {
+  name: true, engine: true, projectIds: true, projectId: true, model: true, effort: true, serviceTier: true,
+  autonomy: true, useMcp: true, role: true, instructions: true, avatar: true, worktree: true, branch: true,
+  task: true, mentionHints: true,
+};
+export const REMOTE_CREATE_FIELDS = Object.keys(CREATE_KEYS) as readonly (keyof CreateAgentRequest)[];
 
-export interface RemoteCreateAgentRequest {
-  name: string;
-  engine: EngineKind;
-  /** One or more of the host's own project ids (at least one; the first is its start folder). */
-  projectIds: string[];
-  model?: string;
-  effort?: string;
-  serviceTier?: string;
-  avatar?: AvatarLook;
-}
+/** The body of a remote create: the host's own project ids, null for all of its projects. */
+export type RemoteCreateAgentRequest = CreateAgentRequest;
 
-/** POST /api/projects on the remote listener: an existing folder in the host user's home, never created. */
+/**
+ * Why the remote listener refused one of the ACH-92 requests, as `code` beside `error`:
+ * a field outside the allowlist (403), removing the SuperAgent (403), or a folder the device may
+ * not name (RemoteFolderError: 400, or 404 for `folder-not-found`).
+ * Other failures (no such project, a worktree in a folder that is not git, a taken name) are the
+ * local create's own 400s, `{ error }` only.
+ */
+export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | RemoteFolderError;
+
+/** Why a folder was refused for a project or the folder picker (server/remoteFolders.ts). */
+export type RemoteFolderError =
+  | 'path-not-absolute'
+  | 'folder-not-found'
+  | 'not-a-folder'
+  | 'folder-unreadable'
+  | 'folder-outside-home'
+  | 'folder-is-home'
+  | 'folder-hidden'
+  | 'folder-library'
+  | 'folder-data-dir';
+
+/**
+ * POST /api/projects on the remote listener: an existing folder in the host user's home, never
+ * created; only these two keys (`create` and anything else is 403 `field-not-allowed`).
+ */
 export interface RemoteAddProjectRequest {
   path: string;
   name?: string;
@@ -64,6 +87,7 @@ export interface RemoteFolderListing {
 }
 
 export const REMOTE_FOLDERS_MAX = 500;
+export const REMOTE_PROJECT_FIELDS: readonly (keyof RemoteAddProjectRequest)[] = ['path', 'name'];
 
 /** The WebSocket subprotocol a remote client offers; the server answers with it, never with the token. */
 export const REMOTE_PROTOCOL = 'podcode.v1';

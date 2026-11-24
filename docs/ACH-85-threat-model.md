@@ -167,38 +167,43 @@ main process opens on 127.0.0.1 (docs/ACH-88-client-api.md).
   public address or this Mac's own loopback server.
 - **Its port** is never logged.
 
-### 7. A paired device creates and deletes agents, and adds projects (ACH-92, ACH-D127)
+### 7. A paired device creates and deletes agents, and adds projects (ACH-92, ACH-D127, ACH-D128, ACH-D129)
 
 The user decided that a paired Mac may create and delete agents on this Mac and add a project here,
-so the other Mac's agents work like local ones. This widens what a device token can do. A token was
-already a shell (terminals), so this adds no new power over the Mac. It does make the agent side
-reachable without the terminal, so each route is narrow:
+so the other Mac's agents work exactly like local ones (ACH-D128). This widens what a device token
+can do. A token was already a shell (terminals), so this adds no new power over the Mac. It does
+make the agent side reachable without the terminal:
 
-- **Creating an agent:**
-  - Only `REMOTE_CREATE_FIELDS` are accepted. Autonomy, role, instructions, worktree, the user's MCP
-    servers and a first task are refused (403).
-  - The new agent gets this Mac's defaults (Developer, `edits` access, its role's instructions), the
-    same as one made here without changes.
-  - Its projects must already exist here. A device cannot make an agent with bypass-permissions
-    autonomy or instructions of its own, and cannot raise one later (PATCH stays model, effort and
-    service tier).
-- **Deleting an agent:**
-  - `worktree=keep` (the default) or `remove` only. `discard` would throw away uncommitted work and
-    is 403.
-  - The SuperAgent cannot be removed from another Mac.
+- **Creating an agent: full parity with a local create (ACH-D129).**
+  - A device may set every field the local New agent dialog sets: autonomy (including `full`,
+    which bypasses permission prompts), role, instructions, the user's MCP servers (`useMcp`), its
+    own worktree and branch, and a first task. The user accepted that a misused device token can
+    create an agent in bypass mode.
+  - The body must be exactly fields of a local create (`REMOTE_CREATE_FIELDS`, kept equal to
+    `CreateAgentRequest` by its type). Any other key, `__proto__` and `constructor` included, is
+    403 before anything is made.
+  - The local checks still apply: its projects must already exist here (or none, for all of them),
+    a worktree only in a git project, never the SuperAgent's role.
+- **Deleting an agent:** every worktree option a local remove has: `keep` (the default), `remove`
+  (stops at uncommitted changes, as locally) and `discard`, which throws them away. The other Mac
+  shows the same confirm as this one. The SuperAgent cannot be removed from another Mac (403).
 - **Adding a project:**
-  - The folder must already exist. PodCode never creates one from a remote request.
+  - The folder must already exist. PodCode never creates one from a remote request (`create` is
+    403; creating folders is ACH-93).
   - Its real path, symlinks resolved, must be inside this Mac user's home, below the home itself and
-    not hidden. That keeps out `~/.ssh`, `~/.podcode` and every dot folder, `~/Library`, PodCode's
-    data folder wherever it is, and everything outside the home (`/System`, `/Library`, `/private`,
-    other users).
+    not hidden. That keeps out `~/.ssh`, `~/.podcode` and every dot folder, `~/Library` (in any
+    letter case), PodCode's data folder wherever it is, and everything outside the home
+    (`/System`, `/Library`, `/private`, other users).
   - An agent given that project can work in it, which is what the user asked for.
 - **The folder picker:** lists folder names and paths only, never files, under the same real-path
   rules, at most 500 at a time. It tells the device which folders exist in the home, which a
   terminal would also tell it.
-- **Accepted:** a stolen token can now also create agents that run with the host's engine logins and
-  spend on them. Revoking the device stops it, and the device list shows its last use, as before
-  (section 3).
+- **Accepted:** a stolen token can now create agents with any autonomy, the user's MCP servers and
+  a first task, which run with this Mac's engine logins and spend on them. Revoking the device ends
+  its access at once (section 3). Agents it already created stay until someone removes them on this
+  Mac or from another paired Mac; revoking does not remove them.
+- **Changing an existing agent** stays model, effort and service tier for now (`REMOTE_AGENT_FIELDS`).
+  Wider changes, as ACH-D129 allows, come with ACH-93.
 
 ## Git on the remote API's behalf
 

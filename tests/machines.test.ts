@@ -22,7 +22,7 @@ import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_HEADER, UserKey } from '../server/userAuth.ts';
 import { isRemoteId, splitRemoteId, type MachineView } from '../shared/machines.ts';
-import { pairingLink, REMOTE_API_VERSION } from '../shared/remote.ts';
+import { pairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
 import type { Agent, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import { FakeDreamEngine, FakeRunner, gitEnv, projectDir, tempDir } from './helpers.ts';
 
@@ -76,7 +76,8 @@ async function startMini(port = 0) {
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }));
   const access = new RemoteAccess(path.join(dir, '.podcode'));
   access.load();
-  const remote = createRemoteServer({ manager, hub, terminals, access }, MINI);
+  // Its home for the folder rules (ACH-92) is its temporary folder, which holds the project.
+  const remote = createRemoteServer({ manager, hub, terminals, access, folders: { home: dir, dataDir: path.join(dir, '.podcode') } }, MINI);
   const seen: http.IncomingHttpHeaders[] = [];
   remote.http.on('request', (req: http.IncomingMessage) => seen.push(req.headers));
   remote.http.on('upgrade', (req: http.IncomingMessage) => seen.push(req.headers));
@@ -221,7 +222,7 @@ test('pair with a machine; its agents show here namespaced, and actions on them 
     assert.equal(work.data.projects[0].projectId, project.id);
 
     // Local-only actions on a machine's agent are refused here, without asking it.
-    for (const [method, url] of [['DELETE', `/api/agents/${agent.id}`], ['GET', `/api/agents/${agent.id}/memory`], ['POST', `/api/agents/${agent.id}/dream`], ['DELETE', `/api/projects/${project.id}`]] as const) {
+    for (const [method, url] of [['GET', `/api/agents/${agent.id}/memory`], ['POST', `/api/agents/${agent.id}/dream`], ['DELETE', `/api/projects/${project.id}`]] as const) {
       const before = mini.seen.length;
       const refused = await laptop.call(method, url);
       assert.equal(refused.status, 403, `${method} ${url}`);
@@ -252,6 +253,113 @@ test('pair with a machine; its agents show here namespaced, and actions on them 
     page.ws.close();
   } finally {
     logs.restore();
+    await laptop.close();
+    await mini.close();
+  }
+});
+
+test('create and delete agents on a machine and add its folder as a project; nothing lands on this Mac (ACH-92)', async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
+  try {
+    const added = await laptop.call('POST', '/api/machines', { link: mini.link() });
+    assert.equal(added.status, 201, added.text);
+    const id = (added.data as MachineView).id;
+    const view = await waitFor('connected', async () => ((await laptop.machine()).state === 'connected' ? laptop.machine() : null));
+    assert.deepEqual(view.capabilities, [...REMOTE_CAPABILITIES], 'from its hello');
+    assert.equal(view.engines?.claude.available, true, 'its engines, for the New agent dialog');
+    const local = () => ({ agents: laptop.manager.snapshot().agents.length, projects: laptop.manager.snapshot().projects.length });
+    const before = local();
+    const projectId = `${id}--${mini.project.id}`;
+
+    // A new agent there, with full settings (ACH-D129), named by machineId.
+    const made = await laptop.call('POST', '/api/agents', { machineId: id, name: 'Remy', engine: 'claude', projectIds: [projectId], autonomy: 'full', role: 'reviewer', worktree: true });
+    assert.equal(made.status, 201, made.text);
+    const remy = made.data as Agent;
+    const split = splitRemoteId(remy.id);
+    assert.equal(split?.machineId, id, 'the answer is namespaced');
+    assert.deepEqual(remy.machine, { id, name: view.name });
+    assert.deepEqual(remy.projectIds, [projectId]);
+    const there = mini.manager.snapshot().agents.find(a => a.id === split?.id);
+    assert.equal(there?.autonomy, 'full');
+    assert.equal(there?.role, 'reviewer');
+    assert.ok(there?.worktree, 'its own worktree there');
+    await waitFor('the new agent in this Mac\'s merged state', async () => ((await laptop.call('GET', '/api/state')).data as Snapshot).agents.some(a => a.id === remy.id));
+    // Named by its project alone, it goes there too; and all of its projects with machineId.
+    const byProject = await laptop.call('POST', '/api/agents', { name: 'Pia', engine: 'claude', projectIds: [projectId] });
+    assert.equal(byProject.status, 201, byProject.text);
+    const everywhere = await laptop.call('POST', '/api/agents', { machineId: id, name: 'Ally', engine: 'claude', projectIds: null });
+    assert.equal(everywhere.status, 201, everywhere.text);
+    assert.equal((everywhere.data as Agent).projectIds, null);
+    assert.equal(mini.manager.snapshot().agents.length, 4);
+
+    // Refused here, without asking it, or there, with its code passed on.
+    const asked = mini.seen.length;
+    const otherProject = laptop.manager.addProject({ path: projectDir(laptop.dir, 'mine') });
+    const refusals: [string, unknown, number, string][] = [
+      ['a project of this Mac with machineId', { machineId: id, name: 'X', engine: 'claude', projectIds: [otherProject.id] }, 400, 'remote-not-allowed'],
+      ['a machine that is not paired', { machineId: 'mach_00000000', name: 'X', engine: 'claude', projectIds: null }, 404, 'machine-gone'],
+      ['a machineId that is not text', { machineId: 42, name: 'X', engine: 'claude', projectIds: null }, 400, 'remote-not-allowed'],
+      ['an empty machineId', { machineId: '', name: 'X', engine: 'claude', projectIds: null }, 400, 'remote-not-allowed'],
+    ];
+    for (const [label, body, status, code] of refusals) {
+      const refused = await laptop.call('POST', '/api/agents', body);
+      assert.equal(refused.status, status, label);
+      assert.equal(refused.data.code, code, label);
+    }
+    assert.equal(mini.seen.length, asked, 'the mini was not asked');
+    const unknown = await laptop.call('POST', '/api/agents', { machineId: id, name: 'X', engine: 'claude', projectIds: null, home: '/tmp' });
+    assert.equal(unknown.status, 403);
+    assert.equal(unknown.data.code, 'field-not-allowed', 'the mini\'s own code');
+
+    // Its folders, and one of them as a project there.
+    fs.mkdirSync(path.join(mini.dir, 'docs'));
+    const folders = await laptop.call('GET', `/api/machines/${id}/folders`);
+    assert.equal(folders.status, 200, folders.text);
+    assert.deepEqual((folders.data as RemoteFolderListing).dirs.map(d => d.name), ['app', 'docs', 'worktrees'], 'folders only (its worktrees folder is a plain one here), no hidden ones');
+    const outside = await laptop.call('GET', `/api/machines/${id}/folders?path=${encodeURIComponent('/etc')}`);
+    assert.equal(outside.status, 400);
+    assert.equal(outside.data.code, 'folder-outside-home');
+    assert.equal((await laptop.call('GET', '/api/machines/mach_00000000/folders')).data.code, 'machine-gone');
+    const project = await laptop.call('POST', '/api/projects', { machineId: id, path: path.join(fs.realpathSync(mini.dir), 'docs'), name: 'Docs' });
+    assert.equal(project.status, 201, project.text);
+    const docs = project.data as Project;
+    assert.equal(splitRemoteId(docs.id)?.machineId, id);
+    assert.deepEqual(docs.machine, { id, name: view.name });
+    assert.ok(mini.manager.snapshot().projects.some(p => p.name === 'Docs'));
+    const hidden = await laptop.call('POST', '/api/projects', { machineId: id, path: path.join(mini.dir, '.podcode') });
+    assert.equal(hidden.status, 400);
+    assert.equal(hidden.data.code, 'folder-hidden');
+    const make = await laptop.call('POST', '/api/projects', { machineId: id, path: path.join(mini.dir, 'new'), create: true });
+    assert.equal(make.status, 403);
+    assert.ok(!fs.existsSync(path.join(mini.dir, 'new')));
+
+    // Delete: gone there, and gone here.
+    const removed = await laptop.call('DELETE', `/api/agents/${remy.id}?worktree=discard`);
+    assert.equal(removed.status, 204, removed.text);
+    assert.ok(!mini.manager.snapshot().agents.some(a => a.id === split?.id));
+    await waitFor('the agent gone from this Mac\'s merged state', async () => !((await laptop.call('GET', '/api/state')).data as Snapshot).agents.some(a => a.id === remy.id));
+    assert.equal((await laptop.call('DELETE', `/api/agents/${(byProject.data as Agent).id}`)).status, 204, 'keep by default');
+
+    // Nothing of it landed on this Mac.
+    assert.deepEqual(local(), { agents: before.agents, projects: before.projects + 1 }, 'only the project this test added here');
+
+    // A PodCode from before ACH-92: refused here with this Mac's own code, not its 404.
+    const conn = (laptop.machines as unknown as { conns: Map<string, { capabilities: string[] | null }> }).conns.get(id)!;
+    conn.capabilities = [];
+    const seenBefore = mini.seen.length;
+    for (const [method, url, body] of [
+      ['POST', '/api/agents', { machineId: id, name: 'Old', engine: 'claude', projectIds: null }],
+      ['DELETE', `/api/agents/${(everywhere.data as Agent).id}`, undefined],
+      ['POST', '/api/projects', { machineId: id, path: path.join(mini.dir, 'docs') }],
+      ['GET', `/api/machines/${id}/folders`, undefined],
+    ] as const) {
+      const old = await laptop.call(method, url, body);
+      assert.equal(old.status, 409, `${method} ${url}`);
+      assert.equal(old.data.code, 'not-supported', `${method} ${url}`);
+    }
+    assert.equal(mini.seen.length, seenBefore, 'the older mini was not asked');
+  } finally {
     await laptop.close();
     await mini.close();
   }

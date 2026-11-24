@@ -7,7 +7,7 @@
 // (/api/agents/<id>/messages and so on); the server forwards them to the right machine.
 
 import type { RemoteCapability, RemoteCreateAgentRequest, RemoteServerBuild } from './remote.ts';
-import type { EngineKind, EngineModels } from './types.ts';
+import type { EngineInfo, EngineKind, EngineModels } from './types.ts';
 
 /**
  * - `connecting`: saying hello or opening the event feed.
@@ -57,17 +57,23 @@ export interface MachineView {
   agents: number;
   /** Its engines' model lists, for the composer's picker on its agents; null until connected once. */
   models: Record<EngineKind, EngineModels> | null;
-  /** What it can do beyond the base (ACH-92): offer New agent, Delete and Add project only where listed. Absent or empty: none yet known. */
-  capabilities?: RemoteCapability[];
+  /** Its engines (path, version, sign-in) as its snapshot has them, for the New agent dialog; null until connected once (ACH-92). */
+  engines: Record<EngineKind, EngineInfo> | null;
+  /**
+   * What it can do beyond the base (ACH-92): offer New agent, Delete, Add project and the folder
+   * picker only where listed. Null until its hello has answered once; [] from a PodCode before ACH-92.
+   */
+  capabilities: RemoteCapability[] | null;
 }
 
 /**
- * POST /api/agents on this Mac, for an agent on another Mac (ACH-92, ACH-D127): `machineId` names the
- * machine, and `projectIds` are its projects' namespaced ids. Only these fields; the rest are that
- * Mac's defaults. The answer is the new agent, namespaced. Delete: DELETE /api/agents/<namespaced id>
- * (`?worktree=keep`, the default, or `remove`; never `discard` from here).
+ * POST /api/agents on this Mac, for an agent on another Mac (ACH-92, ACH-D127, ACH-D129): every
+ * field of a local create, plus `machineId` naming the machine. Ids in it (projectIds, projectId,
+ * mentionHints' ids) are that machine's namespaced ids; projectIds null is all of its projects.
+ * The answer is the new agent, namespaced. Delete: DELETE /api/agents/<namespaced id> with
+ * `?worktree=keep` (the default), `remove` or `discard`, as for a local agent; never its SuperAgent.
  */
-export type MachineCreateAgentRequest = Omit<RemoteCreateAgentRequest, 'projectIds'> & { machineId: string; projectIds: string[] };
+export type MachineCreateAgentRequest = RemoteCreateAgentRequest & { machineId: string };
 
 /** POST /api/projects on this Mac with `machineId`: a folder that already exists in that Mac's home. */
 export interface MachineAddProjectRequest {
@@ -102,10 +108,12 @@ export const REMOTE_NOT_ALLOWED = 'remote-not-allowed';
 
 /**
  * Why a request for a machine's object could not be passed on: 502 `{ error, code }` (404 for
- * `machine-gone`, 403 for `remote-not-allowed`). The other Mac's own 401 is never passed to the
+ * `machine-gone`, 403 for `remote-not-allowed`, 409 for `not-supported`: its PodCode is from
+ * before the route, as its hello's `capabilities` says (ACH-92); 502 `machine-unreachable` while
+ * its first hello has not answered). The other Mac's own 401 is never passed to the
  * page, which would read it as its own key failing: it becomes `machine-revoked`.
  */
-export type MachineRequestError = 'machine-unreachable' | 'local-network-blocked' | 'machine-revoked' | 'update-needed' | 'machine-gone' | typeof REMOTE_NOT_ALLOWED;
+export type MachineRequestError = 'machine-unreachable' | 'local-network-blocked' | 'machine-revoked' | 'update-needed' | 'machine-gone' | 'not-supported' | typeof REMOTE_NOT_ALLOWED;
 
 export const MACHINE_ID = /^mach_[0-9a-f]{8}$/;
 const NAMESPACED = /^(mach_[0-9a-f]{8})--(.+)$/s;

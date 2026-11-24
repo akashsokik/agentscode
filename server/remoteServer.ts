@@ -7,14 +7,17 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildId } from '../shared/buildInfo.ts';
-import { REMOTE_API_VERSION, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteHello, type RemotePairResponse, type RemoteServerBuild } from '../shared/remote.ts';
+import { REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_PROJECT_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteAddProjectRequest, type RemoteCreateAgentRequest, type RemoteHello, type RemotePairResponse, type RemoteRefusal, type RemoteServerBuild } from '../shared/remote.ts';
 import { apiError, apiRoutes, mountRoute } from './app.ts';
 import { readBuildInfo } from './buildStamp.ts';
-import { ROOT_DIR } from './config.ts';
+import { DATA_DIR, ROOT_DIR } from './config.ts';
+import { HttpError } from './errors.ts';
 import type { Hub } from './hub.ts';
 import type { AgentManager } from './manager.ts';
 import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
 import { hostFor } from './remoteAddress.ts';
+import { checkRemoteFolder, listRemoteFolders, type FolderRules } from './remoteFolders.ts';
+import { normalizeDir } from './projects.ts';
 import { isRemoteRoute, remoteEvent, remoteSnapshot, REMOTE_AGENT_FIELDS, routeKey } from './remoteRoutes.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
@@ -38,6 +41,8 @@ export const PAIR_PATH = '/api/remote/pair';
 export const HELLO_PATH = '/api/remote/hello';
 /** A paired client asks this PodCode to prove it holds another of its devices (ACH-88, RemoteAccess.prove). */
 export const PROVE_PATH = '/api/remote/prove';
+/** The folder picker for adding a project from another Mac (ACH-92): folders in this Mac user's home. */
+export const FOLDERS_PATH = '/api/remote/folders';
 
 export interface RemoteBinding {
   /** Canonical, as checkBindAddress returns it. */
@@ -53,6 +58,8 @@ export interface RemoteServerDeps {
   usage?: UsageTracker;
   /** Where build.json is, for the version handshake. */
   distDir?: string;
+  /** Which folders a device may add as a project or list (ACH-92); this Mac user's home and PodCode's data folder by default. */
+  folders?: FolderRules;
 }
 
 export interface RemoteServer {
@@ -206,7 +213,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.use(express.json({ limit: '2mb' }));
   // A paired client checks its token and learns which Mac it reached.
   app.get(HELLO_PATH, (_req: Request, res: Response) => {
-    const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), instanceId: access.instanceId(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
+    const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), capabilities: [...REMOTE_CAPABILITIES], instanceId: access.instanceId(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.json(hello);
   });
   // Proof that this PodCode holds another device's secret, answered as this listener's own address,
@@ -245,7 +252,59 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.get('/api/state', (_req: Request, res: Response) => {
     res.json(remoteSnapshot(manager.snapshot()));
   });
-  const replaced = new Set(['GET /api/state']);
+
+  // Creating and deleting agents and adding a project (ACH-92, ACH-D127, ACH-D128, ACH-D129). Each
+  // stands in for the shared route, which is never mounted here (`replaced`).
+  const folderRules: FolderRules = deps.folders ?? { home: os.homedir(), dataDir: DATA_DIR };
+  const refuse = (res: Response, status: number, code: RemoteRefusal, error: string) => { res.status(status).json({ error, code }); };
+  /** The body's keys outside `allowed`; null when the body is not a JSON object. `__proto__` is an own key after JSON.parse, so it counts. */
+  const extraKeys = (body: unknown, allowed: readonly string[]): string[] | null => {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+    return Object.keys(body).filter(key => !allowed.includes(key));
+  };
+  const notAllowed = (extra: string[]) => `Not allowed from another Mac: ${extra.slice(0, 5).join(', ')}.`;
+
+  // A new agent: every field a local create takes, checked as a local create checks it; nothing else.
+  app.post('/api/agents', async (req: Request, res: Response) => {
+    const body: unknown = req.body ?? {};
+    const extra = extraKeys(body, REMOTE_CREATE_FIELDS);
+    if (!extra) throw new HttpError(400, 'Send the new agent as a JSON object.');
+    if (extra.length) return refuse(res, 403, 'field-not-allowed', notAllowed(extra));
+    res.status(201).json(await manager.create(body as RemoteCreateAgentRequest));
+  });
+  // Removing an agent with every worktree option a local remove has (kept by default), but never the SuperAgent.
+  app.delete('/api/agents/:id', async (req: Request, res: Response) => {
+    const id = String(req.params.id);
+    const raw = req.query.worktree;
+    const cleanup = raw === undefined || raw === '' ? 'keep' : raw;
+    if (cleanup !== 'keep' && cleanup !== 'remove' && cleanup !== 'discard') throw new HttpError(400, 'Unknown worktree option.');
+    if (manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on this Mac.');
+    await manager.remove(id, cleanup);
+    res.status(204).end();
+  });
+  // A project: an existing folder in this Mac user's home, by its real path; never created.
+  app.post('/api/projects', (req: Request, res: Response) => {
+    const body: unknown = req.body ?? {};
+    const extra = extraKeys(body, REMOTE_PROJECT_FIELDS);
+    if (!extra) throw new HttpError(400, 'Send the project as a JSON object.');
+    if (extra.length) return refuse(res, 403, 'field-not-allowed', notAllowed(extra));
+    const { path: folder, name } = body as Partial<RemoteAddProjectRequest>;
+    if (name !== undefined && typeof name !== 'string') throw new HttpError(400, 'A project\u2019s name is text.');
+    const check = checkRemoteFolder(folder, folderRules);
+    if (!check.ok) return refuse(res, check.status, check.code, check.error);
+    // addProject trims and resolves the path again: it must name the very folder checked.
+    if (normalizeDir(check.path) !== check.path) return refuse(res, 400, 'not-a-folder', 'That folder\u2019s name cannot be used for a project.');
+    res.status(201).json(manager.addProject({ path: check.path, name, create: false }));
+  });
+  // The folder picker: folder names and real paths only, in this Mac user's home.
+  app.get(FOLDERS_PATH, (req: Request, res: Response) => {
+    const raw = req.query.path;
+    if (raw !== undefined && typeof raw !== 'string') return refuse(res, 400, 'path-not-absolute', 'Give one folder\u2019s full path.');
+    const listing = listRemoteFolders(raw, folderRules);
+    if ('ok' in listing) return refuse(res, listing.status, listing.code, listing.error);
+    res.json(listing);
+  });
+  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'DELETE /api/agents/:id', 'POST /api/projects']);
   const usage = deps.usage ?? new UsageTracker(() => manager.engineInfo());
   for (const route of apiRoutes(manager, terminals, usage)) {
     if (isRemoteRoute(route.method, route.path) && !replaced.has(routeKey(route.method, route.path))) mountRoute(app, route);

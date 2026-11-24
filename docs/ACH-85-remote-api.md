@@ -213,22 +213,25 @@ bodies and answers.
 All git these routes run goes through `readGit` (server/work.ts, ALL-N15). The remote API adds no
 git of its own.
 
-## Creating and deleting agents, adding a project (ACH-92, ACH-D127)
+## Creating and deleting agents, adding a project (ACH-92, ACH-D127, ACH-D128, ACH-D129)
 
 A paired device may create and delete agents on this Mac, and add one of this Mac's folders as a
-project, so the other Mac's agents work like local ones (ACH-D122). Each route needs the device
-token like every other, and each has its own handler on the remote listener, narrower than the
-local one:
+project, so the other Mac's agents work exactly like local ones (ACH-D128). Each route needs the
+device token like every other, and each has its own handler on the remote listener (the shared
+handler is never mounted there):
 
 | Route | What a device may send | What it gets |
 | --- | --- | --- |
-| `POST /api/agents` | Only `REMOTE_CREATE_FIELDS` (shared/remote.ts): `name`, `engine`, `projectIds` (at least one, each an existing project here), `model`, `effort`, `serviceTier`, `avatar`. Any other field (autonomy, role, instructions, worktree, useMcp, a first task…) is 403. | 201, the agent. The rest is this Mac's default for a new agent: Developer, its access (`edits`), its instructions, no worktree, no MCP servers of the user's. |
-| `DELETE /api/agents/:id` | `?worktree=keep` (the default) or `remove`. `discard` is 403, and so is removing the SuperAgent. | 204. |
-| `POST /api/projects` | `{ path, name? }` only (`create` is 403). `path` is absolute and already a folder. Its real path (symlinks resolved) must be inside this Mac user's home, not the home itself, not hidden (no part starting with `.`), not `~/Library`, and not PodCode's data folder. | 201, the project. Never creates a folder. |
-| `GET /api/remote/folders?path=` | A folder inside the home (the home itself when left out); the same real-path rules. | `RemoteFolderListing`: folder names and paths only, never files; hidden folders, `~/Library` and the data folder left out; at most `REMOTE_FOLDERS_MAX` (500), `truncated` past that. |
+| `POST /api/agents` | Exactly the fields of a local create, `REMOTE_CREATE_FIELDS` (shared/remote.ts, equal to `CreateAgentRequest`'s keys): `name`, `engine`, `projectIds` (this Mac's ids, or `null` for all of its projects), `projectId`, `model`, `effort`, `serviceTier`, `autonomy`, `useMcp`, `role`, `instructions`, `avatar`, `worktree`, `branch`, `task`, `mentionHints`. Any other key (`__proto__` too) is 403 `field-not-allowed`. | 201, the agent. The local create's checks and 400s apply: existing projects, a worktree only in a git project, no `super` role. |
+| `DELETE /api/agents/:id` | `?worktree=keep` (the default), `remove` or `discard`, as locally. | 204. The SuperAgent is 403 `super-not-allowed`. |
+| `POST /api/projects` | `{ path, name? }` only (`create` or any other key is 403 `field-not-allowed`). `path` is absolute and already a folder. Its real path (symlinks resolved) must be inside this Mac user's home, not the home itself, not hidden (no part starting with `.`), not `~/Library` and not PodCode's data folder. | 201, the project. Never creates a folder. |
+| `GET /api/remote/folders?path=` | A folder inside the home (the home itself when left out); the same real-path rules. | `RemoteFolderListing`: folder names and real paths only, never files; hidden folders, `~/Library`, the data folder and links out of the home left out; at most `REMOTE_FOLDERS_MAX` (500), `truncated` past that. |
 
-Hello's `capabilities` lists `agents:create`, `agents:delete`, `projects:add` and `folders`. A
-PodCode from before ACH-92 has none of these routes (404) and no `capabilities`.
+A refused folder answers `{ error, code }` with a `RemoteFolderError` code: `path-not-absolute`,
+`folder-not-found` (404), `not-a-folder`, `folder-unreadable`, `folder-outside-home`,
+`folder-is-home`, `folder-hidden`, `folder-library` or `folder-data-dir` (400). Hello's
+`capabilities` lists `agents:create`, `agents:delete`, `projects:add` and `folders`. A PodCode from
+before ACH-92 has none of these routes (404) and no `capabilities`.
 
 ## Local-only routes
 

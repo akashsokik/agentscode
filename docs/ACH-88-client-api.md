@@ -203,20 +203,29 @@ The refused routes include:
 The routes are the ACH-85 classification: `REMOTE_ROUTES` and `LOCAL_ONLY_ROUTES` in
 server/remoteRoutes.ts.
 
-### Creating and deleting agents there, adding its projects (ACH-92, ACH-D127)
+### Creating and deleting agents there, adding its projects (ACH-92, ACH-D127, ACH-D128)
 
-Offer these only when `machines[].capabilities` lists them. An older PodCode answers 404.
+Offer these only when `machines[].capabilities` lists them. `machines[].engines` is that Mac's
+engines (path, version, installed or not), for the New agent dialog's Engine row.
 
 | Do | Call on this Mac | Answer |
 | --- | --- | --- |
-| New agent on a machine | `POST /api/agents` with `MachineCreateAgentRequest` (shared/machines.ts): `machineId`, `name`, `engine`, `projectIds` (that machine's projects' namespaced ids, at least one), and optionally `model`, `effort`, `serviceTier`, `avatar`. | 201, the new agent, namespaced. It also arrives on the feed like any of that machine's agents. Any other field is 403 from the other Mac. |
-| Delete one of its agents | `DELETE /api/agents/<namespaced id>`, with `?worktree=keep` (the default) or `remove`. | 204. `discard` and removing its SuperAgent are 403. |
-| Add one of its folders as a project | `POST /api/projects` with `MachineAddProjectRequest`: `machineId`, `path` (a real folder in that Mac's home), `name?`. | 201, the project, namespaced. A path outside its home, hidden, in `~/Library` or in its data folder is 400. |
-| Pick that folder | `GET /api/machines/:id/folders?path=`, local only, passed on to its `GET /api/remote/folders`. | `RemoteFolderListing` with that Mac's paths; folders only. |
+| New agent on a machine | `POST /api/agents` with `MachineCreateAgentRequest` (shared/machines.ts): `machineId` plus every field of a local create. Ids in it are that machine's namespaced ids (`projectIds`, `projectId`, `mentionHints[].id`); `projectIds: null` is all of its projects. | 201, the new agent, namespaced and tagged with the machine. It also arrives on the feed like any of that machine's agents. A key that is not a create field is 403 `field-not-allowed` from the other Mac. |
+| Delete one of its agents | `DELETE /api/agents/<namespaced id>`, with `?worktree=keep` (the default), `remove` or `discard`. | 204. Its SuperAgent is 403 `super-not-allowed`. |
+| Add one of its folders as a project | `POST /api/projects` with `MachineAddProjectRequest`: `machineId`, `path` (a real folder in that Mac's home), `name?`. | 201, the project, namespaced. A refused folder is 400 (404 for `folder-not-found`) with its `RemoteFolderError` code. |
+| Pick that folder | `GET /api/machines/:id/folders?path=`, local only, passed on to its `GET /api/remote/folders`. | `RemoteFolderListing` with that Mac's paths; folders only. The same folder codes. |
 
-`machineId` (or a namespaced id among `projectIds`) is what sends a create or a project add to that
-machine. Without one, the same routes act on this Mac as before. The server removes `machineId` and
-the id prefixes before passing the request on.
+`machineId`, or a namespaced id among the body's ids, is what sends a create or a project add to
+that machine. With `machineId` the request goes there or is refused, never to this Mac: an unknown
+machine is 404 `machine-gone`, and a `machineId` that is not text or does not match every id in the
+body is 400 `remote-not-allowed`. Without either, the same routes act on this Mac as before. The
+server removes `machineId` and the id prefixes before passing the request on.
+
+When the machine cannot take the request, this Mac answers with its own code instead of passing an
+answer through: 502 `machine-unreachable`, `local-network-blocked`, `machine-revoked` or
+`update-needed` as for every machine request (502 `machine-unreachable` too while its first hello
+has not answered), and 409 `not-supported` when its PodCode is from before ACH-92 (no capability in
+its hello), so an older Mac's 404 is never read as "not found".
 
 ## Local Network permission (laptop only)
 

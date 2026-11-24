@@ -1020,6 +1020,8 @@ export interface CreateAgentRequest {
   projectId?: string | null;
   model?: string;
   effort?: string;
+  /** '' or absent is Standard; else one its model offers (as AgentPatch.serviceTier). */
+  serviceTier?: string;
   autonomy?: Autonomy;
   useMcp?: boolean;
   role?: AgentRole;

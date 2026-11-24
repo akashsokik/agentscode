@@ -76,7 +76,7 @@ test('what ACH-85 requires to stay local is local only', () => {
   ]) assert.ok(local.has(route), route);
 });
 
-test('the remote app registers exactly the remote routes and its own two', () => {
+test('the remote app registers exactly the remote routes and its own (pair, hello, prove, folders)', () => {
   const { manager, hub, terminals, access } = boot();
   const remote = createRemoteServer({ manager, hub, terminals, access }, { address: '100.64.0.7', port: 4330 });
   const app = remote.http.listeners('request')[0] as unknown as Express;

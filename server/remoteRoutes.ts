@@ -23,6 +23,11 @@ export const REMOTE_ROUTES: readonly string[] = [
   'POST /api/agents/:id/stop',
   'POST /api/agents/:id/seen',
   'POST /api/agents/:id/new-session',
+  // Creating and removing agents and adding a project (ACH-92, ACH-D127, ACH-D128, ACH-D129): each
+  // through the remote listener's own narrower handler (server/remoteServer.ts), never the shared one.
+  'POST /api/agents',
+  'DELETE /api/agents/:id',
+  'POST /api/projects',
   // Model, effort and service tier only (REMOTE_AGENT_FIELDS), as the composer's picker changes them.
   'PATCH /api/agents/:id',
   'GET /api/agents/:id/commands',
@@ -60,8 +65,8 @@ export const REMOTE_ROUTES: readonly string[] = [
   'GET /api/refs/:id',
 ];
 
-/** Routes only the remote listener has: the pairing exchange (no token; a pairing code) and a token check. */
-export const REMOTE_OWN_ROUTES: readonly string[] = ['POST /api/remote/pair', 'GET /api/remote/hello', 'POST /api/remote/prove'];
+/** Routes only the remote listener has: the pairing exchange (no token; a pairing code), a token check, the instance proof and the folder picker (ACH-92). */
+export const REMOTE_OWN_ROUTES: readonly string[] = ['POST /api/remote/pair', 'GET /api/remote/hello', 'POST /api/remote/prove', 'GET /api/remote/folders'];
 
 /** Every other route of the local app, with why it stays on this Mac. */
 export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
@@ -76,6 +81,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'PATCH /api/machines/:id': 'paired machines (ACH-88)',
   'DELETE /api/machines/:id': 'paired machines (ACH-88)',
   'POST /api/machines/:id/reconnect': 'paired machines (ACH-88)',
+  'GET /api/machines/:id/folders': 'a paired machine\'s folder picker, passed on to its GET /api/remote/folders (ACH-92)',
   'GET /api/remote/local-network': 'probes this Mac\'s Local Network permission (ACH-D124)',
   'DELETE /api/remote/devices/:id': 'revoke',
   'GET /login': 'the local sign-in code',
@@ -100,12 +106,9 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/github/prs': 'uses this Mac\'s GitHub login',
   'GET /api/github/prs/detail': 'uses this Mac\'s GitHub login',
   // Removing or reshaping things: on this Mac for now.
-  'POST /api/agents': 'creates agents',
-  'DELETE /api/agents/:id': 'removes agents and worktrees',
   'GET /api/archive/agents': 'removed agents',
   'DELETE /api/agents/:id/walkthroughs/:wid': 'deletes',
   'POST /api/work/cleanup': 'deletes worktrees and branches',
-  'POST /api/projects': 'adds projects',
   'PATCH /api/projects/:id': 'renames projects',
   'DELETE /api/projects/:id': 'removes projects',
   'POST /api/channels': 'creates channels',

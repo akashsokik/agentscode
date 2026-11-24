@@ -716,6 +716,12 @@ export class AgentManager {
     const task = String(req.task ?? '').trim();
     if (task.length > 100_000) throw new HttpError(400, 'The first task is too long.');
     const autonomy = options.super ? 'readonly' : AUTONOMIES.includes(req.autonomy as Autonomy) ? (req.autonomy as Autonomy) : preset.autonomy;
+    const model = clip(String(req.model ?? '').trim(), MODEL_MAX);
+    // A service tier, checked as update checks it: one its model offers, once the list is known.
+    const tier = String(req.serviceTier ?? '').trim().slice(0, 40);
+    const catalog = this.models[engine];
+    const offered = catalog.discovered ? serviceTiers({ model }, catalog) : null;
+    if (tier && offered && !offered.some(t => t.id === tier)) throw new HttpError(400, `${model || 'This model'} has no "${tier}" service tier.`);
 
     // Last fallible step before the agent exists, so a failure leaves nothing behind.
     let worktree: Worktree | null = null;
@@ -739,8 +745,9 @@ export class AgentManager {
       worktree,
       home: this.homes.path(id),
       dreaming: true,
-      model: clip(String(req.model ?? '').trim(), MODEL_MAX),
+      model,
       effort: validEffort(req.effort),
+      ...(tier ? { serviceTier: tier } : {}),
       autonomy,
       useMcp: engine === 'claude' && Boolean(req.useMcp),
       role,
