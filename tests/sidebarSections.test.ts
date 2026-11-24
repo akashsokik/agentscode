@@ -119,3 +119,15 @@ test('the Machines row: short state words, the full sentence in its tooltip (ACH
   assert.match(group, /title=\{`\$\{machineRowTitle\(name, machine\)\}\. Click to /);
   assert.doesNotMatch(group, /MACHINE_WORDS\[/, 'the row never shows the long words');
 });
+
+test('the top items read SuperAgent, Issues, Pull requests, Comms, in the full rail and the collapsed one (ACH-110, ACH-D143)', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  const inOrder = (from: string, to: string, marks: string[]) => {
+    const part = sidebar.slice(sidebar.indexOf(from), sidebar.indexOf(to, sidebar.indexOf(from)));
+    const at = marks.map(m => part.indexOf(m));
+    assert.ok(at.every(i => i >= 0), `all four in ${from}: ${marks.filter((_, i) => at[i] < 0).join(', ')}`);
+    assert.deepEqual([...at].sort((a, b) => a - b), at, `${from}: ${marks.join(', ')}`);
+  };
+  inOrder('function NavRail', 'Channels, Agents, Projects, Machines (ACH-D135)', ['label="SuperAgent" hint={SHORTCUT_KEYS.superQuick}', '<IssuesAction />', '<PullRequestsAction />', 'label="Comms"']);
+  inOrder('function CompactRail', 'groups.map(', ["'SuperAgent'} badge={superWaiting}", '<IssuesIcon />', '<PullRequestsIcon />', "'Comms'} active={commsOpen}"]);
+});

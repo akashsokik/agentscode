@@ -807,13 +807,14 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
         </button>
       </div>
       <div className="flex shrink-0 flex-col gap-px px-2 pb-2">
-        <RailAction icon={MessageMultiple} label="Comms" active={commsOpen} onClick={() => open({ kind: 'comms' })}>
-          {inFlight ? <span className="shrink-0 text-[11px] tabular-nums text-content/40" title={`${inFlight} in flight`}>{inFlight}</span> : null}
+        {/* SuperAgent, Issues, Pull requests, Comms (ACH-D143); the collapsed rail keeps the same order. */}
+        <RailAction icon={Sparkles} mark={<SuperMark superId={superId} />} label="SuperAgent" hint={SHORTCUT_KEYS.superQuick} active={Boolean(superId) && agentId === superId} onClick={() => void openSuper()}>
+          {superWaiting ? <span className="shrink-0 text-[11px] tabular-nums text-content/40" title={`${superWaiting} waiting for you`}>{superWaiting}</span> : null}
         </RailAction>
         <IssuesAction />
         <PullRequestsAction />
-        <RailAction icon={Sparkles} mark={<SuperMark superId={superId} />} label="SuperAgent" hint={SHORTCUT_KEYS.superQuick} active={Boolean(superId) && agentId === superId} onClick={() => void openSuper()}>
-          {superWaiting ? <span className="shrink-0 text-[11px] tabular-nums text-content/40" title={`${superWaiting} waiting for you`}>{superWaiting}</span> : null}
+        <RailAction icon={MessageMultiple} label="Comms" active={commsOpen} onClick={() => open({ kind: 'comms' })}>
+          {inFlight ? <span className="shrink-0 text-[11px] tabular-nums text-content/40" title={`${inFlight} in flight`}>{inFlight}</span> : null}
         </RailAction>
       </div>
       {/* Channels, Agents, Projects, Machines (ACH-D135). One may fill the list, the others folded at its foot (ACH-D137). */}
@@ -1184,13 +1185,14 @@ function CompactRail({ actions, projectId, titleBarAbove }: { actions: SidebarAc
         <RailIconButton label="Expand navigation" onClick={() => setRail(true)}><PanelLeft className="size-4" strokeWidth={1.75} /></RailIconButton>
         <RailIconButton label={`New agent (${SHORTCUTS.newAgent})`} onClick={() => actions.newAgent(projectId)}><Plus className="size-4" strokeWidth={1.75} /></RailIconButton>
         <RailIconButton label={`Search (${SHORTCUTS.palette})`} onClick={actions.palette}><Search className="size-4" strokeWidth={1.75} /></RailIconButton>
-        <RailIconButton label={inFlight ? `Comms, ${inFlight} in flight` : 'Comms'} active={commsOpen} dot={inFlight ? <span className="size-1.5 rounded-full bg-accent" /> : null} onClick={() => open({ kind: 'comms' })}>
-          <MessageMultiple className="size-4" strokeWidth={1.75} />
+        {/* SuperAgent, Issues, Pull requests, Comms (ACH-D143), as in the full rail. */}
+        <RailIconButton label={superWaiting ? `SuperAgent, ${superWaiting} waiting for you` : 'SuperAgent'} badge={superWaiting} onClick={() => void openSuper()}>
+          <SuperMark superId={superId} />
         </RailIconButton>
         <IssuesIcon />
         <PullRequestsIcon />
-        <RailIconButton label={superWaiting ? `SuperAgent, ${superWaiting} waiting for you` : 'SuperAgent'} badge={superWaiting} onClick={() => void openSuper()}>
-          <SuperMark superId={superId} />
+        <RailIconButton label={inFlight ? `Comms, ${inFlight} in flight` : 'Comms'} active={commsOpen} dot={inFlight ? <span className="size-1.5 rounded-full bg-accent" /> : null} onClick={() => open({ kind: 'comms' })}>
+          <MessageMultiple className="size-4" strokeWidth={1.75} />
         </RailIconButton>
       </div>
       <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto overscroll-none border-t border-stroke py-2">
