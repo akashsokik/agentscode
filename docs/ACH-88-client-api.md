@@ -118,7 +118,7 @@ PodCode hears it in hello. So it never merges on its own:
 
 | The new pairing | Result |
 | --- | --- |
-| Same `instanceId`, same host and port | The same machine. |
+| Same `instanceId`, same host and port | The same machine, without a proof. This has the same exposure as the last row: whatever answers at a paired machine's address can take over its record. That is kept on purpose, because re-pairing after a revoke has no device left to prove with. |
 | Same `instanceId`, another address (LAN, then Tailscale) | The same machine **only if the new address proves it holds the stored machine's device secret**. Otherwise a new machine, with the address added to its name. The stored machine's record and token stay exactly as they were. |
 | Same host and port, another `instanceId` | Another PodCode is there now: a new machine. |
 | Same host and port, no `instanceId` on one side (paired before ids) | The same machine. |
