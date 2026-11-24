@@ -5,12 +5,13 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, type RemoteFolderListing, type RemoteHello } from '../shared/remote.ts';
-import type { Agent, CreateAgentRequest, Project } from '../shared/types.ts';
+import WebSocket from 'ws';
+import { REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteFolderListing, type RemoteHello } from '../shared/remote.ts';
+import type { Agent, CreateAgentRequest, Project, ServerEvent } from '../shared/types.ts';
 import { Hub } from '../server/hub.ts';
 import { RemoteAccess } from '../server/remoteAccess.ts';
 import { checkRemoteFolder, listRemoteFolders, type FolderRules } from '../server/remoteFolders.ts';
-import { createRemoteServer } from '../server/remoteServer.ts';
+import { createRemoteServer, SUPER_LOCAL_ROUTES } from '../server/remoteServer.ts';
 import { Terminals } from '../server/terminals.ts';
 import { gitEnv, harness, tempDir } from './helpers.ts';
 
@@ -47,7 +48,8 @@ async function boot() {
   const access = new RemoteAccess(path.join(h.dir, '.podcode'));
   access.load();
   const terminals = new Terminals(id => h.manager.project(id));
-  const remote = createRemoteServer({ manager: h.manager, hub: new Hub(), terminals, access, folders: rules }, BINDING);
+  const hub = new Hub();
+  const remote = createRemoteServer({ manager: h.manager, hub, terminals, access, folders: rules }, BINDING);
   remote.http.listen(0, '127.0.0.1');
   await new Promise(resolve => remote.http.once('listening', resolve));
   const port = (remote.http.address() as AddressInfo).port;
@@ -57,7 +59,7 @@ async function boot() {
   const app = h.manager.addProject({ path: path.join(home, 'Code', 'app') });
   const plain = h.manager.addProject({ path: path.join(home, 'Code', 'plain') });
   return {
-    ...h, access, remote, port, home, outside, rules, app, plain, token: paired.token, deviceId: paired.device.id,
+    ...h, hub, access, remote, port, home, outside, rules, app, plain, token: paired.token, deviceId: paired.device.id,
     close: async () => { await remote.close(); terminals.closeAll(); },
   };
 }
@@ -346,6 +348,47 @@ test('the remote listener serves an agent\'s dreams and an undo without what the
     assert.equal(undone.body.undoneAt, 2);
     assert.equal('profile' in undone.body, false);
     assert.doesNotMatch(JSON.stringify([listed.body, undone.body]), /London/);
+  } finally {
+    await h.close();
+  }
+});
+
+test('the SuperAgent\'s memory, dreams and soul stay on its own Mac: each route is 403 for it, and its events never reach a paired socket', async () => {
+  const h = await boot();
+  try {
+    const sup = await h.manager.createSuper();
+    const agent = await h.manager.create({ name: 'Ivy', engine: 'claude', projectIds: [h.app.id] });
+    const fill = (route: string, id: string) => route.replace(':id', id).replace(/:(\w+)/g, 'x');
+    assert.equal(SUPER_LOCAL_ROUTES.length, 7);
+    for (const [method, route] of SUPER_LOCAL_ROUTES) {
+      const reply = await call(h.port, method.toUpperCase(), fill(route, sup.id), { token: h.token, body: method === 'get' ? undefined : { text: 'x', action: 'accept' } });
+      assert.equal(reply.status, 403, `${method} ${route}`);
+      assert.equal(reply.body.code, 'super-not-allowed', `${method} ${route}`);
+      assert.doesNotMatch(reply.body.error, /this Mac/i);
+    }
+    // Other agents: as before (ACH-100).
+    assert.equal((await call(h.port, 'GET', `/api/agents/${agent.id}/memory`, { token: h.token })).status, 200);
+    assert.equal((await call(h.port, 'GET', `/api/agents/${agent.id}/dreams`, { token: h.token })).status, 200);
+    // Without a token it is still 401, before any of this.
+    assert.equal((await call(h.port, 'GET', `/api/agents/${sup.id}/memory`)).status, 401);
+
+    // The feed: an ordinary agent's memory event arrives; the SuperAgent's never does.
+    const ws = new WebSocket(`ws://127.0.0.1:${h.port}/ws`, [REMOTE_PROTOCOL, `${REMOTE_TOKEN_PROTOCOL_PREFIX}${h.token}`], { headers: { Host: HOST } });
+    const events: ServerEvent[] = [];
+    ws.on('message', data => events.push(JSON.parse(String(data)) as ServerEvent));
+    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+    try {
+      for (const id of [sup.id, agent.id]) {
+        h.hub.broadcast({ type: 'memory', agentId: id, entries: [] });
+        h.hub.broadcast({ type: 'soulProposal', agentId: id, proposal: null });
+      }
+      const until = Date.now() + 3000;
+      while (events.filter(e => e.type === 'memory' || e.type === 'soulProposal').length < 2 && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
+      const agentEvents = events.filter(e => e.type === 'memory' || e.type === 'soulProposal').map(e => [e.type, 'agentId' in e ? e.agentId : null]);
+      assert.deepEqual(agentEvents, [['memory', agent.id], ['soulProposal', agent.id]]);
+    } finally {
+      ws.terminate();
+    }
   } finally {
     await h.close();
   }

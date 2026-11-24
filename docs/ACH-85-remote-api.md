@@ -240,8 +240,9 @@ A paired device reads and edits a host agent's memory, dreams and soul proposal 
 agent: `GET /api/agents/:id/memory`, `PATCH` and `DELETE /api/agents/:id/memory/:entryId`,
 `GET /api/agents/:id/dreams`, `POST /api/agents/:id/dream` (Dream now), `POST
 /api/agents/:id/dreams/:dreamId/undo` and `POST /api/agents/:id/soul-proposal`. Bodies and answers
-are the local ones, with one difference: a dream record (in the dreams list, the undo answer and the
-`dream` event) comes without `profile`, the ops it made on user.md. The profile stays on this Mac
+are the local ones, with two differences: a dream record (in the dreams list, the undo answer and the
+`dream` event) comes without `profile`, the ops it made on user.md; and for the SuperAgent each of
+these routes is 403 `super-not-allowed`, and its events of these kinds are not sent. The profile stays on this Mac
 (ACH-85), and so do `GET /api/dream-stats` (every agent's numbers) and the `/api/profile` routes.
 
 ## Changing agents and projects, cleanup and models (ACH-93, ACH-D128, ACH-D129, ACH-D132)

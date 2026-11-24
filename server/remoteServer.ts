@@ -41,6 +41,22 @@ export const PAIR_PATH = '/api/remote/pair';
 export const HELLO_PATH = '/api/remote/hello';
 /** A paired client asks this PodCode to prove it holds another of its devices (ACH-88, RemoteAccess.prove). */
 export const PROVE_PATH = '/api/remote/prove';
+/**
+ * An agent's memory, dreams and soul routes (ACH-100, ACH-D130), which a paired device may not use
+ * on the SuperAgent: they are 403 `super-not-allowed` for it, and its events of the same kinds never
+ * reach a remote socket.
+ */
+export const SUPER_LOCAL_ROUTES: readonly ['get' | 'post' | 'patch' | 'delete', string][] = [
+  ['get', '/api/agents/:id/memory'],
+  ['patch', '/api/agents/:id/memory/:entryId'],
+  ['delete', '/api/agents/:id/memory/:entryId'],
+  ['get', '/api/agents/:id/dreams'],
+  ['post', '/api/agents/:id/dream'],
+  ['post', '/api/agents/:id/dreams/:dreamId/undo'],
+  ['post', '/api/agents/:id/soul-proposal'],
+];
+const SUPER_LOCAL_EVENTS: ReadonlySet<string> = new Set(['memory', 'dream', 'soulProposal']);
+
 /** The folder picker for adding a project from another Mac (ACH-92): folders in this Mac user's home. */
 export const FOLDERS_PATH = '/api/remote/folders';
 
@@ -331,6 +347,13 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     if ('ok' in listing) return refuse(res, listing.status, listing.code, listing.error);
     res.json(listing);
   });
+  // The SuperAgent's memory, dreams and soul stay on this Mac: 403 for each of these routes, as its removal is.
+  const isSuper = (id: unknown) => typeof id === 'string' && manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super');
+  const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
+    if (isSuper(req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own Mac.');
+    next();
+  };
+  for (const [method, route] of SUPER_LOCAL_ROUTES) app[method](route, notTheSuper);
   // An agent's dreams without what they learned about the user (ACH-100, ACH-D130; user.md stays here).
   app.get('/api/agents/:id/dreams', (req: Request, res: Response) => {
     res.json(remoteDreams(manager.dreams(String(req.params.id))));
@@ -378,7 +401,8 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
         terminals.attach(terminalId, ws);
         return;
       }
-      hub.add(ws, remoteEvent);
+      // Not the SuperAgent's memory, dreams or soul proposal either.
+      hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event)));
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot()) }));
       hub.send(ws, { type: 'terminals', terminals: terminals.list() });
     });

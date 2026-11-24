@@ -214,7 +214,9 @@ proposal, as for a local agent. A device token can now:
 - accept or reject a soul proposal, which rewrites soul.md (instructions it could already set under
   ACH-D129).
 
-**Where it stops:** user.md stays on this Mac (ACH-85). A dream's `profile` ops, what it learned
+**Where it stops:** the SuperAgent's memory, dreams and soul stay on this Mac: each of these
+routes is 403 `super-not-allowed` for it, and its `memory`, `dream` and `soulProposal` events never
+reach a remote socket (`SUPER_LOCAL_ROUTES`, server/remoteServer.ts). user.md stays on this Mac (ACH-85). A dream's `profile` ops, what it learned
 about the user, are removed from every dream a device gets (list, undo answer, feed event), and
 `/api/profile*` and `GET /api/dream-stats` stay local only. Undoing a dream from another Mac still
 undoes its user.md changes here, as a local undo does; the device just never sees them.
