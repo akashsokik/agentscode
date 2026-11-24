@@ -7,7 +7,8 @@
  * The footer is the quiet row (ACH-82, ACH-D119): no control in the toolbar is filled but Send, and
  * the line under the box names the folder in a word and says the context once.
  */
-import { useAgentModels } from '../remote/machinesStore.ts';
+import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
+import { editableHere } from '../remote/machines.ts';
 import { Kbd } from '../ui/Kbd.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { ComposerCommand } from '../../shared/composer.ts';
@@ -125,6 +126,8 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
   const models = useAgentModels(agent);
   // An agent on a paired machine (ACH-88): the same composer; its folder word says which Mac.
   const machine = agent.machine;
+  // Its access changes from here only where its Mac can take it (ACH-93); else no picker, as for a SuperAgent.
+  const editable = editableHere(agent, useMachines());
   const [text, setText] = useState(() => drafts.get(agent.id) ?? '');
   const [sending, setSending] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -450,7 +453,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
           <div className="composer-toolbar ml-1.5 flex shrink-0 items-center gap-1">
             <ModelPicker agent={agent} models={models} onChange={(change) => void patch(agent, change)} onClose={() => field.current?.focus()} />
             {/* The SuperAgent never edits, so its access is fixed at read-only. */}
-            {agent.role === 'super' ? null : <AccessPicker value={agent.autonomy} busy={busy} onChange={(autonomy) => void patch(agent, { autonomy })} onClose={() => field.current?.focus()} />}
+            {agent.role === 'super' || !editable ? null : <AccessPicker value={agent.autonomy} busy={busy} onChange={(autonomy) => void patch(agent, { autonomy })} onClose={() => field.current?.focus()} />}
           </div>
           {/*
             The key hints, while there is something to send and room to say it. They are whole or not

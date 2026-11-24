@@ -122,6 +122,17 @@ export function removableHere(agent: Pick<Agent, 'role'> & { machine?: { id: str
   return machine !== undefined && canDo(machine, 'agents:delete') && agent.role !== 'super';
 }
 
+/**
+ * Whether an agent's settings beyond model, effort and service tier can change from here (ACH-93):
+ * any agent on this Mac; a paired Mac's while that Mac lists `agents:edit`. An older one would answer
+ * 409 not-supported, so the change is held back instead (its model picker still works there).
+ */
+export function editableHere(agent: { machine?: { id: string } | null }, machines: readonly Pick<MachineView, 'id' | 'state' | 'capabilities'>[]): boolean {
+  if (!agent.machine) return true;
+  const machine = machines.find(m => m.id === agent.machine?.id);
+  return machine !== undefined && canDo(machine, 'agents:edit');
+}
+
 /** A machine's agents for its sidebar section (option A), in the machines' order. */
 export function agentsByMachine<T extends Pick<Agent, 'id'> & { machine?: { id: string } | null }>(agents: readonly T[], machines: readonly Pick<MachineView, 'id'>[]): { machineId: string; agents: T[] }[] {
   return machines.map(m => ({ machineId: m.id, agents: agents.filter(a => machineOf(a) === m.id) })).filter(g => g.agents.length);
