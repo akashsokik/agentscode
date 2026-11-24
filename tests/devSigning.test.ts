@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations (as tests/notarize.test.ts)
-import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan } from '../scripts/dist-mac.mjs';
+import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan, parseSearchList, withKeychainInSearchList } from '../scripts/dist-mac.mjs';
 import { scriptEnv, tempDir } from './helpers.ts';
 
 // ACH-104 (ACH-D139): local builds signed with a stable self-signed "PodCode Dev" identity, so
@@ -90,9 +90,14 @@ function setupWorld() {
   const keychain = path.join(dir, 'podcode-dev.keychain-db');
   const signingDir = path.join(dir, 'dev-signing');
   const log = path.join(dir, 'calls.log');
+  // The user's keychain search list, two keychains (one line each, as security prints it).
+  const list = path.join(state, 'search-list');
+  const LIST = ['/Users/demo/Library/Keychains/login.keychain-db', '/Users/demo/Library/Keychains/other one.keychain-db'];
+  fs.writeFileSync(list, LIST.map(k => `    "${k}"`).join('\n') + '\n');
   const fakes: Record<string, string> = {
     security: `echo "security $*" >> "${log}"
 case "$1" in
+  list-keychains) if [ "$4" = "-s" ]; then shift 4; : > "${list}"; for k in "$@"; do echo "    \\"$k\\"" >> "${list}"; done; else cat "${list}"; fi ;;
   create-keychain) touch "$4" ;;
   find-certificate) [ -f "${state}/cert" ] || exit 44; case "$*" in *" -p "*) echo "-----BEGIN CERTIFICATE-----" ;; esac ;;
   import) touch "${state}/cert" ;;
@@ -104,8 +109,12 @@ case "$1" in
   rand) echo 0123456789abcdef0123456789abcdef0123456789abcdef ;;
   *) while [ $# -gt 0 ]; do case "$1" in -out|-keyout) touch "$2" ;; esac; shift; done ;;
 esac`,
+    // Like the real one: an identity is found only in a keychain on the search list, --keychain or not.
     codesign: `echo "codesign $*" >> "${log}"
-case "$*" in *"-r-"*) echo 'designated => identifier "com.agentscode.dev-signing-probe" and certificate leaf = H"abc"' ;; esac`,
+case "$*" in
+  *"-r-"*) echo 'designated => identifier "com.agentscode.dev-signing-probe" and certificate leaf = H"abc"' ;;
+  *--sign*) grep -qF "\\"${keychain}\\"" "${list}" || { echo "PodCode Dev: no identity found" >&2; exit 1; }; [ -f "${state}/fail-sign" ] && exit 1; : ;;
+esac`,
   };
   for (const [name, body] of Object.entries(fakes)) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
   const env = { ...scriptEnv(), PODCODE_DEV_KEYCHAIN: keychain, PODCODE_DEV_SIGNING_DIR: signingDir, PODCODE_DEV_SIGNING_BIN: bin };
@@ -113,7 +122,8 @@ case "$*" in *"-r-"*) echo 'designated => identifier "com.agentscode.dev-signing
     execFile('/bin/sh', [path.join(ROOT, 'scripts', 'setup-dev-signing.sh')], { env, timeout: 30_000 }, (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, out: `${stdout}${stderr}` }));
   });
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []);
-  return { dir, state, keychain, signingDir, run, calls, log };
+  const searchList = () => fs.readFileSync(list, 'utf8');
+  return { dir, state, keychain, signingDir, run, calls, log, searchList, LIST };
 }
 
 test('setup from nothing: its own keychain, a ten-year certificate codesign may use, one trust prompt, a probe signature', MAC_ONLY, async () => {
@@ -123,8 +133,11 @@ test('setup from nothing: its own keychain, a ten-year certificate codesign may 
   const calls = w.calls();
   const at = (prefix: string) => calls.findIndex(c => c.startsWith(prefix));
   assert.ok(at('security create-keychain -p 0123') >= 0, 'a keychain of its own, with a random password');
-  assert.ok(calls.every(c => !c.includes('login.keychain')), 'never the login keychain');
-  assert.ok(calls.every(c => !c.startsWith('security list-keychains')), 'the search list is left as it is');
+  assert.ok(calls.filter(c => !c.startsWith('security list-keychains')).every(c => !c.includes('login.keychain')), 'nothing made, imported or trusted in the login keychain');
+  assert.equal(w.searchList(), w.LIST.map(k => `    "${k}"`).join('\n') + '\n', 'the search list is back exactly as it was');
+  const sets = calls.filter(c => c.startsWith('security list-keychains -d user -s'));
+  assert.deepEqual(sets, [`security list-keychains -d user -s ${w.LIST.join(' ')} ${w.keychain}`, `security list-keychains -d user -s ${w.LIST.join(' ')}`], 'on the list just for the probe, a path with a space kept whole');
+  assert.ok(at('codesign --force --sign PodCode Dev') > calls.indexOf(sets[0]) && at('codesign --force --sign PodCode Dev') < calls.indexOf(sets[1]));
   assert.ok(at('security import') > at('openssl pkcs12'));
   assert.match(calls[at('security import')], /-T \/usr\/bin\/codesign/);
   assert.match(calls[at('security set-key-partition-list')], /-S apple-tool:,apple:,codesign: -s -k 0123/, 'codesign uses the key with no dialog');
@@ -138,15 +151,28 @@ test('setup from nothing: its own keychain, a ten-year certificate codesign may 
   assert.equal(fs.statSync(w.signingDir).mode & 0o777, 0o700);
 });
 
-test('setup is idempotent: once trusted, a second run does nothing', MAC_ONLY, async () => {
+test('setup is idempotent: once trusted, a second run changes nothing but still proves it signs', MAC_ONLY, async () => {
   const w = setupWorld();
   assert.equal((await w.run()).code, 0);
   const before = w.calls().length;
   const again = await w.run();
   assert.equal(again.code, 0, again.out);
-  assert.match(again.out, /already set up/);
+  assert.match(again.out, /already set up .*Checking that it signs/);
+  assert.match(again.out, /Ready\. designated => /);
   const after = w.calls().slice(before);
-  assert.ok(after.every(c => c.startsWith('security find-identity')), `only the check ran: ${after.join(' | ')}`);
+  assert.ok(!after.some(c => /^security (create-keychain|import|add-trusted-cert|set-key-partition-list)|^openssl/.test(c)), `nothing made again: ${after.join(' | ')}`);
+  assert.ok(after.some(c => c.startsWith('codesign --force --sign PodCode Dev')), 'the probe ran');
+  assert.equal(w.searchList(), w.LIST.map(k => `    "${k}"`).join('\n') + '\n');
+});
+
+test('a probe that fails still puts the search list back, and says so', MAC_ONLY, async () => {
+  const w = setupWorld();
+  assert.equal((await w.run()).code, 0);
+  fs.writeFileSync(path.join(w.state, 'fail-sign'), '');
+  const failed = await w.run();
+  assert.equal(failed.code, 1);
+  assert.match(failed.out, /codesign could not sign with "PodCode Dev"\. Your keychain search list is as it was\./);
+  assert.equal(w.searchList(), w.LIST.map(k => `    "${k}"`).join('\n') + '\n');
 });
 
 test('a certificate there but not trusted yet gets only the trust step', MAC_ONLY, async () => {
@@ -172,4 +198,30 @@ test('setup stops with a clear message when the trust step is cancelled or the k
   const missing = await lost.run();
   assert.equal(missing.code, 1);
   assert.match(missing.out, /its password file .* is not\. Delete that keychain/);
+});
+
+test('dist:mac signs with the dev keychain on the search list, then takes only it off again', () => {
+  assert.deepEqual(parseSearchList('    "/a/login.keychain-db"\n    "/b/other one.keychain-db"\n'), ['/a/login.keychain-db', '/b/other one.keychain-db']);
+  const KC = '/u/Library/Keychains/podcode-dev.keychain-db';
+  let list = ['/a/login.keychain-db'];
+  const calls: string[][] = [];
+  const run = (_cmd: string, args: string[]) => {
+    calls.push(args);
+    if (args.includes('-s')) { list = args.slice(args.indexOf('-s') + 1); return ''; }
+    return list.map(k => `    "${k}"`).join('\n');
+  };
+  let during: string[] = [];
+  assert.equal(withKeychainInSearchList(KC, () => { during = [...list]; list.push('/c/added-meanwhile.keychain-db'); return 7; }, run), 7);
+  assert.deepEqual(during, ['/a/login.keychain-db', KC], 'on the list while electron-builder signs');
+  assert.deepEqual(list, ['/a/login.keychain-db', '/c/added-meanwhile.keychain-db'], 'only it comes off; a change made meanwhile stays');
+  // A failed build puts it back too.
+  list = ['/a/login.keychain-db'];
+  assert.throws(() => withKeychainInSearchList(KC, () => { throw new Error('build failed'); }, run), /build failed/);
+  assert.deepEqual(list, ['/a/login.keychain-db']);
+  // Already on the list: left as it is.
+  list = ['/a/login.keychain-db', KC];
+  calls.length = 0;
+  withKeychainInSearchList(KC, () => 0, run);
+  assert.deepEqual(list, ['/a/login.keychain-db', KC]);
+  assert.equal(calls.filter(a => a.includes('-s')).length, 0);
 });

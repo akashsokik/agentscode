@@ -31,14 +31,19 @@ Run it yourself in Terminal; it prompts once.
   for your login password. It trusts the certificate for code signing, which is the only kind of
   identity codesign and electron-builder will use.
 - **Its own keychain:** the identity goes in `~/Library/Keychains/podcode-dev.keychain-db`, not your
-  login keychain, and your keychain search list is not changed.
+  login keychain.
+- **The search list, only while signing:** codesign finds identities only in keychains on your
+  search list (`security list-keychains -d user`), even when it is given `--keychain`. So the dev
+  keychain joins the list for the probe and for each `dist:mac` build, and comes off again straight
+  after, on failure or Ctrl-C too.
 - **No other dialogs:** that keychain's random password is in
   `~/Library/Application Support/PodCode/dev-signing/keychain-password` (mode 0600), and the key
   lets codesign use it, so builds never show a dialog. The password guards only this self-signed
   dev key.
 - **Lifetime:** the certificate lasts ten years. A new certificate would mean a new DR, and the
   grants would go once more.
-- **Idempotent:** it skips everything when the identity is already there and trusted.
+- **Idempotent:** with the identity already there and trusted it makes nothing again, and only runs
+  the probe: a test signature that ends with "Ready." and the designated requirement.
 
 ## What the build does
 
@@ -46,8 +51,9 @@ Run it yourself in Terminal; it prompts once.
 
 1. **Look for the identity.** It unlocks the dev keychain with its password and lists the valid
    code-signing identities in it (`security find-identity -v -p codesigning`).
-2. **Found:** it runs electron-builder with `CSC_KEYCHAIN=<that keychain>` and
-   `-c.mac.identity=PodCode Dev`.
+2. **Found:** it puts the dev keychain on your search list for the build, runs electron-builder
+   with `CSC_KEYCHAIN=<that keychain>` and `-c.mac.identity=PodCode Dev`, then takes only that
+   keychain off the list again.
    - The app is signed as `com.agentscode.app`.
    - The helpers and node-pty's binaries are signed too.
    - The hardened runtime and entitlements are as before.

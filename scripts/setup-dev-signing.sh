@@ -12,14 +12,16 @@
 # Trust Settings" dialog wants your login password, to trust the certificate for code signing.
 # codesign and electron-builder use only trusted identities. Nothing else prompts:
 # - The identity lives in its own keychain, ~/Library/Keychains/podcode-dev.keychain-db, not in
-#   your login keychain, and your keychain search list is left as it is.
+#   your login keychain. codesign finds identities only in keychains on your search list (with
+#   --keychain too, ACH-104 2026-11-24), so that keychain joins the list just while something is
+#   signed (the probe here, npm run dist:mac) and the list is put back as it was straight after.
 # - That keychain's random password is kept in a file only you can read, ~/Library/Application
 #   Support/PodCode/dev-signing/keychain-password, so the build unlocks it without asking. It
 #   guards only this self-signed dev key.
 # - The key's access list lets codesign use it with no "wants to use your key" dialog.
 #
-# Idempotent: with the identity already set up and trusted it does nothing. A certificate that is
-# there but not trusted yet only gets the trust step.
+# Idempotent: with the identity already set up and trusted it changes nothing and only runs the
+# probe (a test signature). A certificate that is there but not trusted yet only gets the trust step.
 #
 # To remove it: security delete-keychain ~/Library/Keychains/podcode-dev.keychain-db, then delete
 # the dev-signing folder and the "PodCode Dev" trust setting in Keychain Access.
@@ -40,16 +42,29 @@ say() { echo "setup-dev-signing: $*"; }
 fail() { say "$*" >&2; exit 1; }
 # The identity is in the keychain and trusted for code signing.
 valid() { security find-identity -v -p codesigning "$KC" 2>/dev/null | grep -q "\"$NAME\""; }
+# Run a command with $KC on the user's keychain search list, then put the list back exactly as it was.
+# codesign looks for identities only there, even with --keychain. The list is put back on any exit.
+saved=
+restore_search_list() { if [ -n "$saved" ]; then eval "security list-keychains -d user -s $saved"; saved=; fi; }
+with_search_list() {
+  current=$(security list-keychains -d user | tr "\n" " ")
+  if printf '%s' "$current" | grep -qF "\"$KC\""; then "$@"; return; fi
+  saved=$current
+  eval "security list-keychains -d user -s $saved \"\$KC\""
+  if "$@"; then rc=0; else rc=$?; fi
+  restore_search_list
+  return $rc
+}
 
 [ "$(uname -s)" = Darwin ] || fail "macOS only."
 
-if [ -f "$KC" ] && valid; then
-  say "\"$NAME\" is already set up in $KC. Nothing to do."
-  exit 0
-fi
-
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'restore_search_list; rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM
+
+if [ -f "$KC" ] && valid; then
+  say "\"$NAME\" is already set up in $KC. Checking that it signs."
+else
 mkdir -p "$DIR"
 chmod 700 "$DIR"
 
@@ -95,9 +110,13 @@ if ! valid; then
   security add-trusted-cert -r trustRoot -p codeSign -k "$KC" "$tmp/trust.pem" || fail "The trust step did not go through (cancelled?). Nothing else changes; run this again to retry."
 fi
 valid || fail "\"$NAME\" is still not a valid code-signing identity in $KC (the trust step was cancelled?). Run this again."
+fi
 
 # A quick check that codesign can use it with no dialog: sign a copy of a small tool.
+pw=$(cat "$PWFILE") || fail "The password file $PWFILE is missing; delete $KC and run this again."
+security unlock-keychain -p "$pw" "$KC"
 cp /usr/bin/true "$tmp/probe"
-codesign --force --sign "$NAME" --keychain "$KC" --identifier com.agentscode.dev-signing-probe "$tmp/probe"
+with_search_list codesign --force --sign "$NAME" --keychain "$KC" --identifier com.agentscode.dev-signing-probe "$tmp/probe" \
+  || fail "codesign could not sign with \"$NAME\". Your keychain search list is as it was."
 say "Ready. $(codesign -d -r- "$tmp/probe" 2>&1 | grep designated)"
 say "npm run dist:mac now signs with \"$NAME\"."
