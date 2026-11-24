@@ -24,7 +24,7 @@ import { choiceFrom, choiceValue, sameChoice, type ProjectsChoice } from '../pro
 import { ProjectsPicker } from './ProjectsPicker.tsx';
 import { IS_MAC } from '../platform.ts';
 import { agentSections, openingSection, rememberedSection, rememberSection, sectionForKey, type AgentSettingsSection } from '../settingsSections.ts';
-import { machineOf, memoryHere, removableHere } from '../remote/machines.ts';
+import { machineOf, memoryHere, removableHere, editableHere } from '../remote/machines.ts';
 import { useMachines } from '../remote/machinesStore.ts';
 
 export type { AgentSettingsSection };
@@ -75,7 +75,10 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
   // Its own Mac's projects only: an agent on a paired Mac works in that Mac's (ACH-88), and ids
   // from two Macs are refused together.
   const own = useMemo(() => (projects ?? []).filter(p => machineOf(p) === machineOf(agent)), [projects, agent]);
-  const removable = removableHere(agent, useMachines());
+  const machines = useMachines();
+  const removable = removableHere(agent, machines);
+  // A paired Mac too old to take these changes (no agents:edit): Save is held back (ACH-93).
+  const editable = editableHere(agent, machines);
   const project = projects?.find(p => p.id === startProjectId(agent));
   // Its projects (ACH-D15); a worktree keeps its start folder where it is.
   const [choice, setChoice] = useState<ProjectsChoice>(() => choiceFrom(agent.projectIds, agent.worktree ? startProjectId(agent) ?? undefined : undefined));
@@ -119,7 +122,7 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
   // The confirmation replaces this dialog rather than stacking on it; Cancel comes back here.
   if (removing) return <RemoveAgentDialog agent={agent} onClose={onClose} onCancel={() => setRemoving(false)} />;
 
-  const onSubmitKey = submitKey(!busy && Boolean(name.trim()) && chosen !== undefined, () => void save());
+  const onSubmitKey = submitKey(editable && !busy && Boolean(name.trim()) && chosen !== undefined, () => void save());
   const usage = [`${agent.turns} ${agent.turns === 1 ? 'turn' : 'turns'}`, agent.costUsd ? `$${agent.costUsd.toFixed(2)}` : '', agent.tokens ? `${agent.tokens.toLocaleString()} tokens` : ''].filter(Boolean).join(', ');
   const noProject = agent.projectIds === null;
   const alsoNames = (agent.projectIds ?? []).slice(1).flatMap(id => (projects ?? []).filter(p => p.id === id).map(p => p.name));
@@ -134,7 +137,7 @@ export function AgentSettingsDialog({ agent, onClose, section: requested }: { ag
       footer={
         <>
           <SecondaryButton onClick={onClose}>Cancel</SecondaryButton>
-          <button type="button" className={PRIMARY} disabled={busy || !name.trim() || chosen === undefined} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" className={PRIMARY} disabled={!editable || busy || !name.trim() || chosen === undefined} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
         </>
       }
     >

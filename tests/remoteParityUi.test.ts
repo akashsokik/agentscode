@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import type { PrPageData, PullRequest } from '../shared/prs.ts';
 import { REMOTE_CAPABILITIES } from '../shared/remote.ts';
-import { removableHere } from '../web/remote/machines.ts';
+import { editableHere, removableHere } from '../web/remote/machines.ts';
 import { mergePrPages } from '../web/prs/prsMerge.ts';
 
 // ACH-93 (ACH-D128): a paired Mac's agents, projects and machines work in the existing UI like this
@@ -20,6 +20,15 @@ test('removableHere: this Mac\'s agents; a paired Mac\'s where it can delete; ne
   assert.equal(removableHere({ role: 'dev', machine: ref }, [{ ...MINI, capabilities: [] }]), false, 'an older PodCode');
   assert.equal(removableHere({ role: 'dev', machine: ref }, [{ ...MINI, state: 'unreachable' as const }]), false);
   assert.equal(removableHere({ role: 'dev', machine: ref }, []), false, 'a machine no longer paired');
+});
+
+test('editableHere: an agent change goes to a paired Mac only where it lists agents:edit; else it is held back', () => {
+  const ref = { id: MINI.id, name: 'Mac mini' };
+  assert.equal(editableHere({}, []), true, 'this Mac\'s agents');
+  assert.equal(editableHere({ machine: ref }, [MINI]), true);
+  assert.equal(editableHere({ machine: ref }, [{ ...MINI, capabilities: ['agents:create', 'agents:delete'] }]), false, 'an older PodCode: 409, so held back');
+  assert.equal(editableHere({ machine: ref }, [{ ...MINI, capabilities: null }]), false, 'before its first hello');
+  assert.equal(editableHere({ machine: ref }, [{ ...MINI, state: 'connecting' as const }]), false);
 });
 
 const pr = (id: string, over: Partial<PullRequest> = {}): PullRequest => ({
@@ -59,6 +68,11 @@ test('wiring: each remote action goes through its capability, in the existing co
   assert.match(settings, /projects=\{own\}/);
   assert.match(settings, /\{removable \? \(\n\s+<Group title="Remove">/, 'Remove as the sidebar offers it');
   assert.match(read('web/sidebar/Sidebar.tsx'), /const removable = removableHere\(agent, useMachines\(\)\);/);
+  // Held back, with no new look, on a paired Mac without agents:edit: Save, the Access picker, the Dreaming toggle.
+  assert.match(settings, /disabled=\{!editable \|\| busy \|\| !name\.trim\(\) \|\| chosen === undefined\}/);
+  assert.match(settings, /submitKey\(editable && !busy/);
+  assert.match(read('web/panes/Composer.tsx'), /\{agent\.role === 'super' \|\| !editable \? null : <AccessPicker/);
+  assert.match(read('web/dialogs/Dreaming.tsx'), /<Toggle label="Dream after sessions" on=\{agent\.dreaming\} disabled=\{busy \|\| !editable\}/);
   assert.match(read('web/panes/SettingsPage.tsx'), /machines\.filter\(m => canDo\(m, 'models:refresh'\)\)\.map\(m => attempt\(\(\) => api\.refreshModels\(m\.id\)\)\)/);
   const usage = read('web/ui/UsageFooter.tsx');
   assert.match(usage, /!canDo\(machine, 'usage'\)/, 'a paired Mac\'s usage only where it can');

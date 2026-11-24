@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Agent, DreamOp, DreamRecord, DreamStats, ProfileOp, SoulProposal } from '../../shared/types.ts';
-import { memoryHere } from '../remote/machines.ts';
+import { editableHere, memoryHere } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 import { api } from '../api.ts';
 import {
   averageText, baselineMissing, comparable, compare, costText, countsText, dreamCounts, lineDiff, opText, percentText,
@@ -29,6 +30,8 @@ function when(at: number): string {
  */
 export function DreamingSection({ agent }: { agent: Agent }) {
   const state = useApp(s => s.dreams[agent.id]);
+  // Turning dreams on or off is an agent change: held back where its Mac cannot take it (ACH-93).
+  const editable = editableHere(agent, useMachines());
   const team = useApp(s => s.dreamStats);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -52,7 +55,7 @@ export function DreamingSection({ agent }: { agent: Agent }) {
     <>
       <Group title="Dreaming" description={`After a session, ${agent.name} reads back over it and tidies its memory: what you corrected, what failed, what you prefer. Memory changes apply at once and can be undone; soul changes wait for you.`}>
         <Row label="Dream after sessions" description={agent.dreaming ? 'On. It dreams when a session ends or it goes idle, at most once an hour.' : 'Dreams are off. Past dreams stay below.'}>
-          <Toggle label="Dream after sessions" on={agent.dreaming} disabled={busy} onChange={on => void toggle(on)} />
+          <Toggle label="Dream after sessions" on={agent.dreaming} disabled={busy || !editable} onChange={on => void toggle(on)} />
         </Row>
         <Row
           label="Dream now"
