@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+// @ts-expect-error: a plain .mjs script with no type declarations (as tests/notarize.test.ts)
+import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan } from '../scripts/dist-mac.mjs';
+import { scriptEnv, tempDir } from './helpers.ts';
+
+// ACH-104 (ACH-D139): local builds signed with a stable self-signed "PodCode Dev" identity, so
+// macOS privacy grants survive rebuilds; ad hoc, loudly, when it is not set up. No test touches a
+// real keychain: the build plan gets a fake `security`, the setup script fake tools on PATH.
+
+const ROOT = path.join(import.meta.dirname, '..');
+const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+const MAC_ONLY = { skip: process.platform !== 'darwin' ? 'scripts/setup-dev-signing.sh is macOS-only' : false };
+
+const VALID = '  1) 4882691A646833EAC6AF432241536B436D17D65E "PodCode Dev"\n     1 valid identities found\n';
+const NONE = '     0 valid identities found\n';
+
+test('the dev identity only when its keychain, its password and a trusted "PodCode Dev" are all there', () => {
+  assert.deepEqual(chooseSigning({ keychainExists: true, passwordReadable: true, validListing: VALID }), { kind: 'dev', args: [`-c.mac.identity=${DEV_IDENTITY}`] });
+  for (const [why, input] of [
+    ['no keychain', { keychainExists: false, passwordReadable: true, validListing: VALID }],
+    ['no password to unlock it with no dialog', { keychainExists: true, passwordReadable: false, validListing: VALID }],
+    ['not trusted yet (not in the valid list)', { keychainExists: true, passwordReadable: true, validListing: NONE }],
+    ['another name that merely starts the same', { keychainExists: true, passwordReadable: true, validListing: '  1) ABC "PodCode Developer"\n' }],
+  ] as const) {
+    const choice = chooseSigning(input);
+    assert.equal(choice.kind, 'adhoc', why);
+    assert.deepEqual(choice.args, ['-c.mac.identity=-'], `${why}: ad hoc as itself (ACH-91)`);
+    assert.equal(choice.warning, ADHOC_WARNING);
+  }
+  assert.match(ADHOC_WARNING, /signed AD HOC/);
+  assert.match(ADHOC_WARNING, /Run scripts\/setup-dev-signing\.sh once/);
+});
+
+test('the build plan: unlock the dev keychain with its password, then sign with it via CSC_KEYCHAIN', () => {
+  const home = tempDir('devsign-home');
+  const paths = devSigningPaths(home);
+  fs.mkdirSync(path.dirname(paths.keychain), { recursive: true });
+  fs.writeFileSync(paths.keychain, '');
+  fs.mkdirSync(paths.dir, { recursive: true });
+  fs.writeFileSync(paths.passwordFile, 'pw123\n');
+  const calls: string[][] = [];
+  const run = (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return args[0] === 'find-identity' ? VALID : ''; };
+  const plan = macBuildPlan({ home, env: { PATH: '/usr/bin', CSC_LINK: 'secret.p12', CSC_KEY_PASSWORD: 'x' }, run });
+  assert.equal(plan.kind, 'dev');
+  assert.deepEqual(plan.args, ['--mac', '--publish', 'never', '-c.mac.identity=PodCode Dev']);
+  assert.equal(plan.env.CSC_KEYCHAIN, paths.keychain);
+  assert.equal(plan.env.CSC_LINK, undefined, 'never the release workflow\'s certificate');
+  assert.equal(plan.env.CSC_KEY_PASSWORD, undefined);
+  assert.deepEqual(calls, [
+    ['/usr/bin/security', 'unlock-keychain', '-p', 'pw123', paths.keychain],
+    ['/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning', paths.keychain],
+  ], 'unlocked first: a locked keychain lists no valid identity');
+});
+
+test('the build plan falls back to ad hoc, with the warning, when the identity is not usable', () => {
+  const home = tempDir('devsign-none');
+  const none = macBuildPlan({ home, env: { CSC_KEYCHAIN: '/somewhere' }, run: () => { throw new Error('not called'); } });
+  assert.equal(none.kind, 'adhoc');
+  assert.deepEqual(none.args, ['--mac', '--publish', 'never', '-c.mac.identity=-']);
+  assert.equal(none.env.CSC_KEYCHAIN, undefined);
+  assert.equal(none.warning, ADHOC_WARNING);
+  // There, but security fails (a wrong password, say): ad hoc too, never a half-chosen identity.
+  const paths = devSigningPaths(home);
+  fs.mkdirSync(path.dirname(paths.keychain), { recursive: true });
+  fs.writeFileSync(paths.keychain, '');
+  fs.mkdirSync(paths.dir, { recursive: true });
+  fs.writeFileSync(paths.passwordFile, 'wrong');
+  assert.equal(macBuildPlan({ home, env: {}, run: () => { throw new Error('bad password'); } }).kind, 'adhoc');
+});
+
+test('npm run dist:mac goes through the chooser; release.yml and build.mac keep their own signing', () => {
+  const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; build: { mac: { identity?: unknown } } };
+  assert.equal(pkg.scripts['dist:mac'], 'npm run build:desktop && node scripts/dist-mac.mjs');
+  assert.equal(pkg.scripts['setup:dev-signing'], 'sh scripts/setup-dev-signing.sh');
+  assert.equal(pkg.build.mac.identity, undefined, 'build.mac would apply to the release workflow too');
+  assert.doesNotMatch(read('.github/workflows/release.yml'), /dist-mac|PodCode Dev|setup-dev-signing/);
+});
+
+/** scripts/setup-dev-signing.sh against fake security, openssl and codesign that keep their state in files. */
+function setupWorld() {
+  const dir = tempDir('devsign-setup');
+  const bin = path.join(dir, 'bin');
+  const state = path.join(dir, 'state');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(state);
+  const keychain = path.join(dir, 'podcode-dev.keychain-db');
+  const signingDir = path.join(dir, 'dev-signing');
+  const log = path.join(dir, 'calls.log');
+  const fakes: Record<string, string> = {
+    security: `echo "security $*" >> "${log}"
+case "$1" in
+  create-keychain) touch "$4" ;;
+  find-certificate) [ -f "${state}/cert" ] || exit 44; case "$*" in *" -p "*) echo "-----BEGIN CERTIFICATE-----" ;; esac ;;
+  import) touch "${state}/cert" ;;
+  add-trusted-cert) [ -f "${state}/cancel-trust" ] && exit 1; touch "${state}/trusted" ;;
+  find-identity) if [ -f "${state}/cert" ] && [ -f "${state}/trusted" ]; then echo '  1) ABC "PodCode Dev"'; echo '     1 valid identities found'; else echo '     0 valid identities found'; fi ;;
+esac`,
+    openssl: `echo "openssl $1" >> "${log}"
+case "$1" in
+  rand) echo 0123456789abcdef0123456789abcdef0123456789abcdef ;;
+  *) while [ $# -gt 0 ]; do case "$1" in -out|-keyout) touch "$2" ;; esac; shift; done ;;
+esac`,
+    codesign: `echo "codesign $*" >> "${log}"
+case "$*" in *"-r-"*) echo 'designated => identifier "com.agentscode.dev-signing-probe" and certificate leaf = H"abc"' ;; esac`,
+  };
+  for (const [name, body] of Object.entries(fakes)) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  const env = { ...scriptEnv(), PODCODE_DEV_KEYCHAIN: keychain, PODCODE_DEV_SIGNING_DIR: signingDir, PODCODE_DEV_SIGNING_BIN: bin };
+  const run = () => new Promise<{ code: number; out: string }>(resolve => {
+    execFile('/bin/sh', [path.join(ROOT, 'scripts', 'setup-dev-signing.sh')], { env, timeout: 30_000 }, (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, out: `${stdout}${stderr}` }));
+  });
+  const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []);
+  return { dir, state, keychain, signingDir, run, calls, log };
+}
+
+test('setup from nothing: its own keychain, a ten-year certificate codesign may use, one trust prompt, a probe signature', MAC_ONLY, async () => {
+  const w = setupWorld();
+  const { code, out } = await w.run();
+  assert.equal(code, 0, out);
+  const calls = w.calls();
+  const at = (prefix: string) => calls.findIndex(c => c.startsWith(prefix));
+  assert.ok(at('security create-keychain -p 0123') >= 0, 'a keychain of its own, with a random password');
+  assert.ok(calls.every(c => !c.includes('login.keychain')), 'never the login keychain');
+  assert.ok(calls.every(c => !c.startsWith('security list-keychains')), 'the search list is left as it is');
+  assert.ok(at('security import') > at('openssl pkcs12'));
+  assert.match(calls[at('security import')], /-T \/usr\/bin\/codesign/);
+  assert.match(calls[at('security set-key-partition-list')], /-S apple-tool:,apple:,codesign: -s -k 0123/, 'codesign uses the key with no dialog');
+  assert.equal(calls.filter(c => c.startsWith('security add-trusted-cert')).length, 1, 'exactly one trust step: the one prompt');
+  assert.match(calls[at('security add-trusted-cert')], /-r trustRoot -p codeSign -k /);
+  assert.ok(at('codesign --force --sign PodCode Dev') > at('security add-trusted-cert'), 'the probe signs after trust');
+  assert.match(out, /macOS will now ask for your login password once/);
+  assert.match(out, /Ready\. designated => identifier .* and certificate leaf = H"abc"/);
+  // The password file is the user's alone.
+  assert.equal(fs.statSync(path.join(w.signingDir, 'keychain-password')).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(w.signingDir).mode & 0o777, 0o700);
+});
+
+test('setup is idempotent: once trusted, a second run does nothing', MAC_ONLY, async () => {
+  const w = setupWorld();
+  assert.equal((await w.run()).code, 0);
+  const before = w.calls().length;
+  const again = await w.run();
+  assert.equal(again.code, 0, again.out);
+  assert.match(again.out, /already set up/);
+  const after = w.calls().slice(before);
+  assert.ok(after.every(c => c.startsWith('security find-identity')), `only the check ran: ${after.join(' | ')}`);
+});
+
+test('a certificate there but not trusted yet gets only the trust step', MAC_ONLY, async () => {
+  const w = setupWorld();
+  fs.writeFileSync(w.keychain, '');
+  fs.mkdirSync(w.signingDir, { recursive: true });
+  fs.writeFileSync(path.join(w.signingDir, 'keychain-password'), 'pw');
+  fs.writeFileSync(path.join(w.state, 'cert'), '');
+  const { code, out } = await w.run();
+  assert.equal(code, 0, out);
+  const calls = w.calls();
+  assert.ok(!calls.some(c => c.startsWith('security create-keychain') || c.startsWith('security import') || c.startsWith('openssl req')), calls.join(' | '));
+  assert.equal(calls.filter(c => c.startsWith('security add-trusted-cert')).length, 1);
+});
+
+test('setup stops with a clear message when the trust step is cancelled or the keychain lost its password', MAC_ONLY, async () => {
+  const w = setupWorld();
+  fs.writeFileSync(path.join(w.state, 'cancel-trust'), '');
+  const cancelled = await w.run();
+  assert.notEqual(cancelled.code, 0);
+  const lost = setupWorld();
+  fs.writeFileSync(lost.keychain, '');
+  const missing = await lost.run();
+  assert.equal(missing.code, 1);
+  assert.match(missing.out, /its password file .* is not\. Delete that keychain/);
+});
