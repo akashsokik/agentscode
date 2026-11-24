@@ -270,7 +270,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const result = access.redeem(req.body?.code, req.body?.name, peerOf(req.socket));
     if (!result.ok) {
       const status = result.reason === 'full' ? 409 : 403;
-      const error = result.reason === 'full' ? 'This PodCode has too many paired devices. Remove one first.' : 'That pairing link was used, expired or replaced. Make a new one on the Mac you are pairing with.';
+      const error = result.reason === 'full' ? 'This PodCode has too many paired devices. Remove one first.' : 'That pairing link was used, expired or replaced. Make a new one on the machine you are pairing with.';
       res.status(status).json({ error });
       return;
     }
@@ -305,13 +305,13 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     }
     const refused = fields.filter(field => !(REMOTE_AGENT_FIELDS as readonly string[]).includes(field));
     if (refused.length) {
-      res.status(403).json({ error: `Not accepted from a paired Mac: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
+      res.status(403).json({ error: `Not accepted from a paired machine: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
       return;
     }
     const isSuper = manager.snapshot().agents.some(agent => agent.id === req.params.id && agent.role === 'super');
     const beyond = fields.filter(field => !(REMOTE_SUPER_FIELDS as readonly string[]).includes(field));
     if (isSuper && beyond.length) {
-      res.status(403).json({ error: `The SuperAgent's ${beyond.slice(0, 5).join(', ')} can only be changed on its own Mac.`, code: 'super-not-allowed' });
+      res.status(403).json({ error: `The SuperAgent's ${beyond.slice(0, 5).join(', ')} can only be changed on its own machine.`, code: 'super-not-allowed' });
       return;
     }
     next();
@@ -326,7 +326,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     }
     const refused = fields.filter(field => !REMOTE_PROJECT_PATCH_FIELDS.includes(field));
     if (refused.length) {
-      res.status(403).json({ error: `Not accepted from a paired Mac: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
+      res.status(403).json({ error: `Not accepted from a paired machine: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
       return;
     }
     next();
@@ -357,7 +357,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     return Object.keys(body).filter(key => !allowed.includes(key));
   };
   // Worded for the Mac that shows it, not the one that sends it: never "this Mac" (the other Mac's page shows these as they are).
-  const notAllowed = (extra: string[]) => `Not accepted from a paired Mac: ${extra.slice(0, 5).join(', ')}.`;
+  const notAllowed = (extra: string[]) => `Not accepted from a paired machine: ${extra.slice(0, 5).join(', ')}.`;
 
   // A new agent: every field a local create takes, checked as a local create checks it; nothing else.
   app.post('/api/agents', async (req: Request, res: Response) => {
@@ -379,7 +379,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const raw = req.query.worktree;
     const cleanup = raw === undefined || raw === '' ? 'keep' : raw;
     if (cleanup !== 'keep' && cleanup !== 'remove' && cleanup !== 'discard') throw new HttpError(400, 'Unknown worktree option.');
-    if (manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own Mac.');
+    if (manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
     await manager.remove(id, cleanup);
     res.status(204).end();
   });
@@ -408,7 +408,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   // The SuperAgent's memory, dreams and soul stay on this Mac: 403 for each of these routes, as its removal is.
   const isSuper = (id: unknown) => typeof id === 'string' && manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super');
   const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
-    if (isSuper(req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own Mac.');
+    if (isSuper(req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
     next();
   };
   for (const [method, route] of SUPER_LOCAL_ROUTES) app[method](route, notTheSuper);
@@ -424,7 +424,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.get('/api/github/prs/detail', async (req: Request, res: Response, next: NextFunction) => {
     const repo = typeof req.query.repo === 'string' ? req.query.repo : '';
     if (/^[\w.-]+\/[\w.-]+$/.test(repo) && !(await manager.prs.isProjectRepo(repo))) {
-      return refuse(res, 403, 'repo-not-allowed', 'Only the pull requests of the projects\u2019 own repositories can be read from a paired Mac.');
+      return refuse(res, 403, 'repo-not-allowed', 'Only the pull requests of the projects\u2019 own repositories can be read from a paired machine.');
     }
     next();
   });
@@ -450,7 +450,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       }
     }
     const agents = manager.snapshot().agents;
-    if (agents.some(agent => agent.id === input.toAgentId && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent takes messages only from agents on its own Mac.');
+    if (agents.some(agent => agent.id === input.toAgentId && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent takes messages only from agents on its own machine.');
     // Its name as this Mac's agents see it: with its Mac's name only when one of theirs has the same (ACH-D134).
     const clash = agents.some(agent => agent.name.toLowerCase() === input.fromName.toLowerCase());
     const fromName = clash ? `${input.fromName} (${friendlyMachineName(device.name)})`.slice(0, 120) : input.fromName;

@@ -112,7 +112,7 @@ test('the Machines row: short state words, the full sentence in its tooltip (ACH
   assert.equal(machineRowTitle('Mac mini', { state: 'unreachable', message: null }), 'Mac mini is unreachable');
   assert.equal(machineRowTitle('Mac mini', { state: 'update-needed', message: 'It runs PodCode 0.3.2.' }), 'Mac mini needs an update. It runs PodCode 0.3.2', 'one full stop: the row adds what a click does');
   assert.equal(machineRowTitle('Mac mini', { state: 'local-network-blocked', message: null }), 'Mac mini is blocked by macOS Local Network');
-  assert.equal(machineRowTitle('Mac mini', { state: 'revoked', message: null }), 'Mac mini no longer accepts this Mac');
+  assert.equal(machineRowTitle('Mac mini', { state: 'revoked', message: null }), 'Mac mini no longer accepts this machine');
   assert.equal(machineRowTitle('Mac mini', { state: 'connecting', message: null }), 'Mac mini is connecting');
   const sidebar = read('web/sidebar/Sidebar.tsx');
   const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));

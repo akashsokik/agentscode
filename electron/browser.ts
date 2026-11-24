@@ -613,7 +613,7 @@ export class BrowserHost {
   private streamTab(tabId: unknown): Tab {
     if (typeof tabId !== 'string' || !tabId) throw new BrowserError('Name the tab.');
     const tab = this.get(tabId);
-    if (!tab.agentId) throw new BrowserError('Only agents\u2019 tabs show on other Macs.');
+    if (!tab.agentId) throw new BrowserError('Only agents\u2019 tabs show on other machines.');
     return tab;
   }
 
@@ -698,7 +698,7 @@ export class BrowserHost {
       for (const listener of this.frameListeners) listener(tab.id, bytes);
     } else if (method === 'Page.fileChooserOpened' && tab.takenBy !== null) {
       // Intercepted while a paired Mac drives: no dialog opens on this Mac, and no file is picked.
-      this.notice(tab.id, 'Choosing a file does not work from another Mac. Use that Mac, or hand back and ask the agent.');
+      this.notice(tab.id, 'Choosing a file does not work from another machine. Use that machine, or hand back and ask the agent.');
     }
   }
 
@@ -722,7 +722,7 @@ export class BrowserHost {
   /** Take over for a paired Mac (its name), or hand back (null): the agent pauses as for the local Take over. */
   private remoteControl(tab: Tab, takenBy: unknown): null {
     const by = typeof takenBy === 'string' && takenBy.trim() ? takenBy.trim().slice(0, 80) : null;
-    if (by && tab.paused && tab.takenBy === null) throw new BrowserError('Someone at that Mac has this tab now. Wait for them to hand it back.');
+    if (by && tab.paused && tab.takenBy === null) throw new BrowserError('Someone on that machine has this tab now. Wait for them to hand it back.');
     tab.paused = by !== null;
     tab.takenBy = by;
     this.held.delete(tab.id);

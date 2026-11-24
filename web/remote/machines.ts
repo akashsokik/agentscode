@@ -37,7 +37,7 @@ export function machineLine(m: MachineView, localVersion: string | null, now = D
     case 'unreachable': return { text: `Unreachable${m.lastSeenAt ? ` since ${clock(m.lastSeenAt)}` : ''}. Its agents keep running there.${retry}`, tone: 'warn', action: 'reconnect' };
     case 'revoked': return { text: 'Revoked on that machine. Pair it again to use its agents.', tone: 'danger', action: null };
     case 'local-network-blocked': return { text: `Local network blocked · ${LOCAL_NETWORK_BLOCKED}${retry}`, tone: 'danger', action: 'open-settings' };
-    case 'update-needed': return { text: `Update needed · it runs PodCode ${m.server?.version ?? 'another build'}, this laptop ${localVersion ?? 'another'}. Update the older one, then check again.`, tone: 'warn', action: 'check-again' };
+    case 'update-needed': return { text: `Update needed · it runs PodCode ${m.server?.version ?? 'another build'}, this machine ${localVersion ?? 'another'}. Update the older one, then check again.`, tone: 'warn', action: 'check-again' };
   }
 }
 
@@ -52,9 +52,9 @@ const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|^f[cd][0-9a-f]{0,2
  */
 export function readLink(link: string): { ok: true; host: string; port: number; kind: 'tailscale' | 'lan' } | { ok: false; error: string } {
   const parsed = parsePairingLink(link);
-  if (!parsed) return { ok: false, error: 'This is not a PodCode pairing link. Copy it again from the other Mac.' };
+  if (!parsed) return { ok: false, error: 'This is not a PodCode pairing link. Copy it again from the other machine.' };
   const tailscale = TAILSCALE.test(parsed.host);
-  if (!tailscale && !PRIVATE.test(parsed.host)) return { ok: false, error: `This link points at ${parsed.host}, which is not a Tailscale or private address. Pick another address on the other Mac.` };
+  if (!tailscale && !PRIVATE.test(parsed.host)) return { ok: false, error: `This link points at ${parsed.host}, which is not a Tailscale or private address. Pick another address on the other machine.` };
   return { ok: true, host: parsed.host, port: parsed.port, kind: tailscale ? 'tailscale' : 'lan' };
 }
 
@@ -62,8 +62,8 @@ export function readLink(link: string): { ok: true; host: string; port: number; 
 export function addError(code: string | undefined, message: string): { text: string; blocked: boolean } {
   switch (code as AddMachineError | undefined) {
     case 'local-network-blocked': return { text: LOCAL_NETWORK_BLOCKED, blocked: true };
-    case 'pairing-refused': return { text: 'The link was used, expired or replaced. Make a new one on the other Mac.', blocked: false };
-    case 'unreachable': return { text: 'No answer at that address. Check that PodCode is open on the other Mac and that both are on the same network or tailnet.', blocked: false };
+    case 'pairing-refused': return { text: 'The link was used, expired or replaced. Make a new one on the other machine.', blocked: false };
+    case 'unreachable': return { text: 'No answer at that address. Check that PodCode is open on the other machine and that both are on the same network or tailnet.', blocked: false };
     default: return { text: message, blocked: false };
   }
 }
@@ -82,7 +82,7 @@ const STATE_SENTENCES: Record<MachineState, string> = {
   connected: 'is connected',
   connecting: 'is connecting',
   unreachable: 'is unreachable',
-  revoked: 'no longer accepts this Mac',
+  revoked: 'no longer accepts this machine',
   'local-network-blocked': 'is blocked by macOS Local Network',
   'update-needed': 'needs an update',
 };

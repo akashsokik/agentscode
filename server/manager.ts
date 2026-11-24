@@ -2373,8 +2373,8 @@ export class AgentManager {
     const target = splitRemoteId(toId);
     const to = target ? this.pairedMail?.paired().agents.find(a => a.id === toId) : undefined;
     if (!target || !to || !this.pairedMail) throw new HttpError(404, 'No agent with that id. Call list_agents for the current ids.');
-    const machine = to.machine?.name ?? 'the other Mac';
-    if (to.role === 'super') throw new HttpError(403, `${to.name} is ${machine}'s SuperAgent; it takes messages only from agents on its own Mac.`);
+    const machine = to.machine?.name ?? 'the other machine';
+    if (to.role === 'super') throw new HttpError(403, `${to.name} is ${machine}'s SuperAgent; it takes messages only from agents on its own machine.`);
     if (this.mailbox.stopped(from.id)) throw new HttpError(409, 'Messaging is paused for this agent until the user sends it a new task.');
     if (!input.replyTo && !this.mailbox.sees(from.id, to)) throw new HttpError(403, 'That agent is not visible to you under the current team settings.');
     // Its conversation here, as a local message's (stopped, budget, the user's work for the SuperAgent's holds).
@@ -3618,5 +3618,5 @@ const MESSAGE_STATUSES: ReadonlySet<string> = new Set(['queued', 'delivering', '
 function pairedError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   const status = Number((err as { status?: unknown }).status);
-  return new HttpError(status >= 400 && status < 500 ? status : 409, (err as Error).message || 'The other Mac could not take that.');
+  return new HttpError(status >= 400 && status < 500 ? status : 409, (err as Error).message || 'The other machine could not take that.');
 }

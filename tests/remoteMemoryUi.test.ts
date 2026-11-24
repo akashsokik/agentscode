@@ -27,7 +27,7 @@ test('every memory, dream and soul call uses the agent\'s own id, so a machine\'
 });
 
 test('dreaming stats: a machine\'s agent is not compared with this Mac\'s agents that have dreaming off', () => {
-  assert.match(baselineMissing({ sessions: 9 }, true)!, /counted on each Mac separately/);
+  assert.match(baselineMissing({ sessions: 9 }, true)!, /counted on each machine separately/);
   assert.equal(baselineMissing({ sessions: 9 }), undefined, 'a local agent keeps its baseline');
   const dreaming = read('web/dialogs/Dreaming.tsx');
   assert.match(dreaming, /if \(!agent\.machine\) void loadDreamStats\(\);/, 'GET /api/dream-stats is this Mac\'s only: not asked for a machine\'s agent');

@@ -118,7 +118,7 @@ export function RemoteAccessSettings() {
       <Group
         id="remote-devices"
         title="Paired devices"
-        description={on && !listening ? 'Creating a pairing link waits until this Mac is listening again.' : 'Each device has its own key. Revoke one and it is out at once; the others keep working.'}
+        description={on && !listening ? 'Creating a pairing link waits until this machine is listening again.' : 'Each device has its own key. Revoke one and it is out at once; the others keep working.'}
         action={<SecondaryButton disabled={!listening} onClick={() => void createLink()}><Plus className="size-3.5" strokeWidth={1.75} /> Create pairing link</SecondaryButton>}
       >
         {status.pairing && !pairing ? (
@@ -141,11 +141,11 @@ export function RemoteAccessSettings() {
                   <SecondaryButton onClick={() => setRevoking(null)}>Cancel</SecondaryButton>
                 </>}
               >
-                It disconnects at once, its terminals close, and it can&rsquo;t reach this Mac again until you pair it with a new link.
+                It disconnects at once, its terminals close, and it can&rsquo;t reach this machine again until you pair it with a new link.
               </InlineConfirm>
             ) : null}
           </Fragment>
-        )) : <EmptyLine>{on ? 'No devices yet. Pair your laptop to use this Mac’s agents from it.' : 'No devices yet. Turn on access, then pair your laptop.'}</EmptyLine>}
+        )) : <EmptyLine>{on ? 'No devices yet. Pair another machine to use this machine’s agents from it.' : 'No devices yet. Turn on access, then pair another machine.'}</EmptyLine>}
       </Group>
 
       {pairing ? (
@@ -179,7 +179,7 @@ function PairingDialog({ pairing, where, onNew, onClose }: { pairing: RemotePair
     <Modal title="Pair a device" description={where} size="sm" onClose={onClose}>
       <div className="flex flex-col items-center px-5 pb-5">
         <p className="mt-1 text-center text-[12px] leading-relaxed text-content/50">
-          On your laptop, open PodCode, then Settings, Machines, <span className="font-medium text-content/80">Add a machine</span>. Scan this code or paste the link.
+          On the other machine, open PodCode, then Settings, Machines, <span className="font-medium text-content/80">Add a machine</span>. Scan this code or paste the link.
         </p>
         <div className="mt-4 flex w-[232px] flex-col items-center">
           <div data-qr-box className="relative size-[232px] shrink-0 overflow-hidden rounded-2xl bg-white p-[10px]">

@@ -139,12 +139,12 @@ export class BrowserStreams {
 
   /** Why a device may not open a stream on this tab now, or null when it may. */
   admit(tabId: string, deviceId: string): Refusal | null {
-    if (!this.deps.available()) return { status: 503, code: 'browser-unavailable', error: 'The browser needs the PodCode desktop app on that Mac.' };
+    if (!this.deps.available()) return { status: 503, code: 'browser-unavailable', error: 'The browser needs the PodCode desktop app on that machine.' };
     const tab = this.deps.tab(tabId);
     if (!tab) return { status: 404, code: 'tab-closed', error: 'That browser tab is closed.' };
     const allowed = remoteTabAllowed(tab, this.deps.agents());
-    if (allowed === 'not-an-agent-tab') return { status: 403, code: allowed, error: 'Only agents’ tabs show on other Macs.' };
-    if (allowed === 'super-not-allowed') return { status: 403, code: allowed, error: 'The SuperAgent’s tabs stay on its own Mac.' };
+    if (allowed === 'not-an-agent-tab') return { status: 403, code: allowed, error: 'Only agents’ tabs show on other machines.' };
+    if (allowed === 'super-not-allowed') return { status: 403, code: allowed, error: 'The SuperAgent’s tabs stay on its own machine.' };
     let onTab = 0;
     let onDevice = 0;
     for (const stream of this.streams.values()) {
@@ -154,7 +154,7 @@ export class BrowserStreams {
         if (stream.tabId === tabId) onTab++;
       }
     }
-    if (onTab >= STREAM.perTabPerDevice || onDevice >= STREAM.perDevice) return { status: 429, code: 'too-many-views', error: 'Too many views of that Mac’s tabs are open here. Close one first.' };
+    if (onTab >= STREAM.perTabPerDevice || onDevice >= STREAM.perDevice) return { status: 429, code: 'too-many-views', error: 'Too many views of that machine’s tabs are open here. Close one first.' };
     return null;
   }
 
@@ -297,7 +297,7 @@ export class BrowserStreams {
     const tab = this.deps.tab(tabId);
     if (!tab) return;
     if (current || (tab.paused && !this.releasing.has(tabId))) {
-      this.send(viewer, { t: 'notice', text: current ? 'Another Mac has this tab now. It goes back to its agent when they hand it back.' : 'Someone at that Mac has this tab now. Wait for them to hand it back.' });
+      this.send(viewer, { t: 'notice', text: current ? 'Another machine has this tab now. It goes back to its agent when they hand it back.' : 'Someone on that machine has this tab now. Wait for them to hand it back.' });
       return;
     }
     const control: Control = { device: viewer.device, confirmed: false };
