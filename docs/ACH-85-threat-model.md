@@ -205,6 +205,27 @@ make the agent side reachable without the terminal:
 - **Changing an existing agent** stays model, effort and service tier for now (`REMOTE_AGENT_FIELDS`).
   Wider changes, as ACH-D129 allows, come with ACH-93.
 
+### 8. A paired device reads and edits an agent's memory, dreams and soul (ACH-100, ACH-D130)
+
+The user decided that a paired Mac may read and edit a host agent's memory, dreams and soul
+proposal, as for a local agent. A device token can now:
+
+- read what an agent remembered, edit or forget an entry;
+- see its dreams (what changed in memory and why, its diary), start one with Dream now (which
+  spends on this Mac's engine login) and undo one;
+- accept or reject a soul proposal, which rewrites soul.md (instructions it could already set under
+  ACH-D129).
+
+**Where it stops:** user.md stays on this Mac (ACH-85). A dream's `profile` ops, what it learned
+about the user, are removed from every dream a device gets (list, undo answer, feed event), and
+`/api/profile*` and `GET /api/dream-stats` stay local only. Undoing a dream from another Mac still
+undoes its user.md changes here, as a local undo does; the device just never sees them.
+
+**Accepted:** a stolen token can read and rewrite agents' memory and souls, and through an undo
+remove what a dream added to user.md. Revoking the device ends that at once (section 3); what it
+already changed stays (an accepted soul proposal keeps a backup of the old soul.md in the agent's
+history).
+
 ## Git on the remote API's behalf
 
 A remote client triggers git in agent worktrees (Changes status and diff, Work). Linked worktrees

@@ -320,3 +320,29 @@ test('the folder picker: folders only, inside the home, without hidden ones, Lib
     await h.close();
   }
 });
+
+test('the remote listener serves an agent\'s dreams and an undo without what they learned about the user (ACH-100)', async () => {
+  const h = await boot();
+  try {
+    const agent = await h.manager.create({ name: 'Dee', engine: 'claude', projectIds: [h.app.id] });
+    const record = {
+      id: 'dream-1', agentId: agent.id, at: 1, reason: 'manual', status: 'applied', ops: [], diary: 'x', metrics: {},
+      profile: [{ text: 'The user lives in London.', why: 'said so', evidence: ['d1'], result: 'applied' }],
+    };
+    // The dreams themselves are tested in tests/dreaming.test.ts; here only what the listener sends.
+    const manager = h.manager as unknown as { dreams: () => unknown; undoDream: () => unknown };
+    manager.dreams = () => ({ dreams: [record], stats: {}, proposal: null });
+    manager.undoDream = () => ({ ...record, undoneAt: 2 });
+    const listed = await call(h.port, 'GET', `/api/agents/${agent.id}/dreams`, { token: h.token });
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.dreams[0].id, 'dream-1');
+    assert.equal('profile' in listed.body.dreams[0], false);
+    const undone = await call(h.port, 'POST', `/api/agents/${agent.id}/dreams/dream-1/undo`, { token: h.token });
+    assert.equal(undone.status, 200);
+    assert.equal(undone.body.undoneAt, 2);
+    assert.equal('profile' in undone.body, false);
+    assert.doesNotMatch(JSON.stringify([listed.body, undone.body]), /London/);
+  } finally {
+    await h.close();
+  }
+});

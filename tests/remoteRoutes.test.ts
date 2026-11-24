@@ -7,7 +7,8 @@ import { Hub } from '../server/hub.ts';
 import { AgentManager } from '../server/manager.ts';
 import { RemoteAccess } from '../server/remoteAccess.ts';
 import { RemoteControl } from '../server/remoteControl.ts';
-import { LOCAL_ONLY_ROUTES, REMOTE_EVENTS, REMOTE_OWN_ROUTES, REMOTE_ROUTES, remoteEvent, remoteSnapshot, routeKey } from '../server/remoteRoutes.ts';
+import { LOCAL_ONLY_ROUTES, REMOTE_EVENTS, REMOTE_OWN_ROUTES, REMOTE_ROUTES, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from '../server/remoteRoutes.ts';
+import type { DreamRecord } from '../shared/types.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { createRemoteServer } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
@@ -85,9 +86,11 @@ test('the remote app registers exactly the remote routes and its own (pair, hell
   void remote.close();
 });
 
-test('the remote feed leaves out the SuperAgent, app settings, the profile, memory, dreams, builds and later full snapshots', () => {
-  for (const type of ['super', 'settings', 'profile', 'memory', 'dream', 'soulProposal', 'build', 'snapshot'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);
+test('the remote feed leaves out the SuperAgent, app settings, the profile, builds and later full snapshots', () => {
+  for (const type of ['super', 'settings', 'profile', 'build', 'snapshot'] as const) assert.equal(REMOTE_EVENTS.has(type), false, type);
   for (const type of ['agent', 'entry', 'message', 'conversation', 'approval', 'terminals'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);
+  // An agent's memory, dreams and soul proposal since ACH-100 (ACH-D130).
+  for (const type of ['memory', 'dream', 'soulProposal'] as const) assert.equal(REMOTE_EVENTS.has(type), true, type);
   assert.deepEqual(remoteEvent({ type: 'refs' }), { type: 'refs' });
   assert.equal(remoteEvent({ type: 'snapshot', data: {} as never }), null);
   assert.equal(remoteEvent({ type: 'settings', settings: DEFAULT_SETTINGS }), null);
@@ -105,4 +108,28 @@ test('the remote snapshot has no profile, no SuperAgent state and no SuperAgent 
   assert.equal(remote.home, full.home, 'home stays, for showing paths as ~/...');
   for (const key of ['agents', 'projects', 'approvals', 'messages', 'conversations', 'channels', 'engines', 'models', 'platform']) assert.ok(key in remote, key);
   assert.ok(!JSON.stringify(remote).includes(full.profile.file), 'no trace of user.md');
+});
+
+test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream reaches a device without what it learned about the user', () => {
+  for (const route of [
+    'GET /api/agents/:id/memory', 'PATCH /api/agents/:id/memory/:entryId', 'DELETE /api/agents/:id/memory/:entryId',
+    'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dream', 'POST /api/agents/:id/dreams/:dreamId/undo', 'POST /api/agents/:id/soul-proposal',
+  ]) {
+    assert.ok(REMOTE_ROUTES.includes(route), route);
+    assert.equal(LOCAL_ONLY_ROUTES[route], undefined, route);
+  }
+  // user.md and the stats across every agent stay here.
+  for (const route of ['GET /api/profile', 'POST /api/profile', 'GET /api/dream-stats']) assert.ok(LOCAL_ONLY_ROUTES[route], route);
+  const dream = {
+    id: 'd1', agentId: 'a1', at: 1, reason: 'manual', status: 'applied', ops: [], diary: 'x', metrics: {},
+    profile: [{ text: 'The user is in London.', why: 'said so', evidence: ['d1'], result: 'applied' }],
+  } as unknown as DreamRecord;
+  assert.equal('profile' in remoteDream(dream), false);
+  assert.equal(dream.profile?.length, 1, 'the record itself is not changed');
+  assert.equal('profile' in remoteDreams({ dreams: [dream], stats: {} as never, proposal: null }).dreams[0], false);
+  const sent = remoteEvent({ type: 'dream', agentId: 'a1', dream });
+  assert.ok(sent && sent.type === 'dream' && !('profile' in sent.dream));
+  assert.doesNotMatch(JSON.stringify(sent), /London/);
+  assert.deepEqual(remoteEvent({ type: 'memory', agentId: 'a1', entries: [] }), { type: 'memory', agentId: 'a1', entries: [] });
+  assert.deepEqual(remoteEvent({ type: 'soulProposal', agentId: 'a1', proposal: null }), { type: 'soulProposal', agentId: 'a1', proposal: null });
 });

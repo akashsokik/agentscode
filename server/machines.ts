@@ -500,6 +500,13 @@ class Connection {
       case 'models':
         this.models = event.models;
         return this.owner.changed();
+      // An agent's memory, dreams and soul proposal (ACH-100, ACH-D130), so its panels stay live here.
+      case 'memory':
+        return this.owner.broadcast({ type: 'memory', agentId: ns(event.agentId), entries: event.entries });
+      case 'dream':
+        return this.owner.broadcast({ type: 'dream', agentId: ns(event.agentId), dream: namespaceIds(event.dream, m) });
+      case 'soulProposal':
+        return this.owner.broadcast({ type: 'soulProposal', agentId: ns(event.agentId), proposal: event.proposal });
       default:
         return undefined; // channels, notes: not merged (docs/ACH-88-client-api.md)
     }

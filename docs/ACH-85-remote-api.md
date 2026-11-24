@@ -187,10 +187,11 @@ After it, the feed sends only these event types (`REMOTE_EVENTS`):
 - `entry`, `message`, `conversation`;
 - `channel`, `channelRemoved`, `post`;
 - `approval`, `approvalResolved`;
-- `terminals`, `models`, `refs`.
+- `terminals`, `models`, `refs`;
+- `memory`, `dream`, `soulProposal` (since ACH-100, ACH-D130). A `dream` goes without its
+  `profile` ops, what it learned about the user for user.md (`remoteDream`).
 
-`super`, `settings`, `profile`, `memory`, `dream`, `soulProposal`, `build` and any later full
-`snapshot` are not sent. A client reads settings, without the `super*` keys, from the snapshot
+`super`, `settings`, `profile`, `build` and any later full `snapshot` are not sent. A client reads settings, without the `super*` keys, from the snapshot
 only. A new event type stays off remote sockets until someone adds it to the list.
 
 ## Remote routes
@@ -233,6 +234,16 @@ A refused folder answers `{ error, code }` with a `RemoteFolderError` code: `pat
 `capabilities` lists `agents:create`, `agents:delete`, `projects:add` and `folders`. A PodCode from
 before ACH-92 has none of these routes (404) and no `capabilities`.
 
+## An agent's memory, dreams and soul proposal (ACH-100, ACH-D130)
+
+A paired device reads and edits a host agent's memory, dreams and soul proposal as for a local
+agent: `GET /api/agents/:id/memory`, `PATCH` and `DELETE /api/agents/:id/memory/:entryId`,
+`GET /api/agents/:id/dreams`, `POST /api/agents/:id/dream` (Dream now), `POST
+/api/agents/:id/dreams/:dreamId/undo` and `POST /api/agents/:id/soul-proposal`. Bodies and answers
+are the local ones, with one difference: a dream record (in the dreams list, the undo answer and the
+`dream` event) comes without `profile`, the ops it made on user.md. The profile stays on this Mac
+(ACH-85), and so do `GET /api/dream-stats` (every agent's numbers) and the `/api/profile` routes.
+
 ## Local-only routes
 
 Every other route is local only. `LOCAL_ONLY_ROUTES` in server/remoteRoutes.ts lists each one with
@@ -244,7 +255,7 @@ the reason. The groups are:
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
 | Creating, reshaping and deleting | Every agent change but model, effort and service tier (autonomy, role, instructions, projects, name, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project rename and remove, channel create, patch and delete. Agent create and delete and adding a project are remote since ACH-92, through the narrow handlers above. |
-| The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
+| The user on this Mac | Dream stats across every agent, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.
 

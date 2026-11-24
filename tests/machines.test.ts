@@ -52,6 +52,7 @@ async function startMini(port = 0) {
   store.load();
   const hub = new Hub();
   const runners = new Map<string, FakeRunner>();
+  const dreams = new FakeDreamEngine();
   const engine = { available: true, path: '/usr/bin/false', version: '0.0.0' };
   const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine }, {
     createRunner: ctx => {
@@ -60,7 +61,7 @@ async function startMini(port = 0) {
       return runner;
     },
     worktreesRoot: path.join(dir, 'worktrees'),
-    dreamEngine: new FakeDreamEngine().engine,
+    dreamEngine: dreams.engine,
   });
   manager.init();
   const repo = projectDir(dir, 'app');
@@ -84,7 +85,7 @@ async function startMini(port = 0) {
   remote.http.listen(port, '127.0.0.1');
   await new Promise(resolve => remote.http.once('listening', resolve));
   return {
-    dir, manager, hub, terminals, access, remote, project, agent, runners, seen,
+    dir, manager, hub, terminals, access, remote, project, agent, runners, seen, dreams,
     port: (remote.http.address() as AddressInfo).port,
     link: () => pairingLink(MINI.address, MINI.port, access.createPairing().code),
     close: async () => { await remote.close(); terminals.closeAll(); },
@@ -222,7 +223,7 @@ test('pair with a machine; its agents show here namespaced, and actions on them 
     assert.equal(work.data.projects[0].projectId, project.id);
 
     // Local-only actions on a machine's agent are refused here, without asking it.
-    for (const [method, url] of [['GET', `/api/agents/${agent.id}/memory`], ['POST', `/api/agents/${agent.id}/dream`], ['DELETE', `/api/projects/${project.id}`]] as const) {
+    for (const [method, url] of [['DELETE', `/api/agents/${agent.id}/walkthroughs/w1`], ['PATCH', `/api/projects/${project.id}`], ['DELETE', `/api/projects/${project.id}`]] as const) {
       const before = mini.seen.length;
       const refused = await laptop.call(method, url);
       assert.equal(refused.status, 403, `${method} ${url}`);
@@ -376,6 +377,67 @@ test('create and delete agents on a machine and add its folder as a project; not
     }
     assert.equal(mini.seen.length, seenBefore, 'the older mini was not asked');
   } finally {
+    await laptop.close();
+    await mini.close();
+  }
+});
+
+test('a machine\'s agent opens with its memory, dreams and soul proposal, read and edited here, and kept live (ACH-100)', async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
+  const page = await feed(laptop.port, laptop.key);
+  try {
+    const id = ((await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView).id;
+    await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
+    const agentId = `${id}--${mini.agent.id}`;
+    const asked = () => mini.seen.length;
+
+    // Opening it: what SoulProposalNotice and the Memory panel load, passed on, no refusal.
+    const before = asked();
+    const opened = await laptop.call('GET', `/api/agents/${agentId}/dreams`);
+    assert.equal(opened.status, 200, opened.text);
+    assert.deepEqual(opened.data.dreams, []);
+    assert.equal(opened.data.proposal, null);
+    const memory = await laptop.call('GET', `/api/agents/${agentId}/memory`);
+    assert.equal(memory.status, 200, memory.text);
+    assert.deepEqual(memory.data, []);
+    assert.equal(asked(), before + 2, 'both went to the mini');
+
+    // It remembers something there: the page here hears it, namespaced, and can edit and forget it.
+    assert.equal((await laptop.call('POST', `/api/agents/${agentId}/messages`, { text: 'Always keep commits small.' })).status, 202);
+    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
+    const saved = await mini.manager.commsTool(runner.ctx.commsToken!, 'remember', { text: 'The user wants small commits.', why: 'They said so.' }) as { remembered: { id: string } };
+    await waitFor('a memory event here', () => page.events.some(e => e.type === 'memory' && e.agentId === agentId && e.entries.length === 1));
+    const entryId = saved.remembered.id;
+    const edited = await laptop.call('PATCH', `/api/agents/${agentId}/memory/${entryId}`, { text: 'The user wants one commit per feature.' });
+    assert.equal(edited.status, 200, edited.text);
+    assert.equal(mini.manager.memory(mini.agent.id)[0].text, 'The user wants one commit per feature.');
+    assert.equal((await laptop.call('DELETE', `/api/agents/${agentId}/memory/${entryId}`)).status, 204);
+    assert.deepEqual(mini.manager.memory(mini.agent.id), []);
+    runner.complete();
+
+    // Dream now from here: the dream and its soul proposal arrive live; reject it, then undo the dream.
+    const soul = `${mini.agent.instructions}\nKeep commits small.`;
+    mini.dreams.replies.push(JSON.stringify({ memory: [], soul: { proposal: soul, why: 'The user said so.', evidence: ['d1'] }, diary: 'Learned a rule.', corrections: [] }));
+    const dreamt = await laptop.call('POST', `/api/agents/${agentId}/dream`);
+    assert.equal(dreamt.status, 202, dreamt.text);
+    const dream = await waitFor('a dream event here', () => page.events.find(e => e.type === 'dream' && e.agentId === agentId));
+    assert.equal(dream.type === 'dream' && dream.dream.agentId, agentId, 'its record is namespaced too');
+    await waitFor('a soul proposal here', () => page.events.some(e => e.type === 'soulProposal' && e.agentId === agentId && e.proposal));
+    const listed = await laptop.call('GET', `/api/agents/${agentId}/dreams`);
+    assert.equal(listed.data.dreams.length, 1);
+    assert.equal(listed.data.dreams[0].agentId, agentId);
+    assert.equal(listed.data.proposal.text, soul);
+    const rejected = await laptop.call('POST', `/api/agents/${agentId}/soul-proposal`, { action: 'reject' });
+    assert.equal(rejected.status, 200, rejected.text);
+    await waitFor('the proposal gone here', () => page.events.some(e => e.type === 'soulProposal' && e.agentId === agentId && e.proposal === null));
+    const dreamId = listed.data.dreams[0].id as string;
+    const undone = await laptop.call('POST', `/api/agents/${agentId}/dreams/${dreamId}/undo`);
+    assert.notEqual(undone.data?.code, 'remote-not-allowed', undone.text);
+    assert.ok([200, 409].includes(undone.status), undone.text);
+  } finally {
+    // Closed even when an assertion fails: an open page socket keeps the laptop's server from closing.
+    page.ws.terminate();
     await laptop.close();
     await mini.close();
   }

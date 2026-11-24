@@ -195,10 +195,13 @@ on <machine name>. Use PodCode on that Mac."
 
 The refused routes include:
 
-- deleting or reconfiguring an agent (other than its model);
-- memory, dreams and the soul;
-- work cleanup;
-- removing a project.
+- reconfiguring an agent (other than its model, effort and service tier);
+- work cleanup and walkthrough delete;
+- renaming or removing a project.
+
+An agent's memory, dreams and soul proposal are passed on since ACH-100 (ACH-D130), and its
+`memory`, `dream` and `soulProposal` events reach this Mac's page with the agent's id namespaced
+(its dreams without their user.md part).
 
 The routes are the ACH-85 classification: `REMOTE_ROUTES` and `LOCAL_ONLY_ROUTES` in
 server/remoteRoutes.ts.

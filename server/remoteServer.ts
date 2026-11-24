@@ -18,7 +18,7 @@ import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
 import { hostFor } from './remoteAddress.ts';
 import { checkRemoteFolder, listRemoteFolders, type FolderRules } from './remoteFolders.ts';
 import { normalizeDir } from './projects.ts';
-import { isRemoteRoute, remoteEvent, remoteSnapshot, REMOTE_AGENT_FIELDS, routeKey } from './remoteRoutes.ts';
+import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, REMOTE_AGENT_FIELDS, routeKey } from './remoteRoutes.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -304,7 +304,14 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     if ('ok' in listing) return refuse(res, listing.status, listing.code, listing.error);
     res.json(listing);
   });
-  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'DELETE /api/agents/:id', 'POST /api/projects']);
+  // An agent's dreams without what they learned about the user (ACH-100, ACH-D130; user.md stays here).
+  app.get('/api/agents/:id/dreams', (req: Request, res: Response) => {
+    res.json(remoteDreams(manager.dreams(String(req.params.id))));
+  });
+  app.post('/api/agents/:id/dreams/:dreamId/undo', (req: Request, res: Response) => {
+    res.json(remoteDream(manager.undoDream(String(req.params.id), String(req.params.dreamId))));
+  });
+  const replaced = new Set(['GET /api/state', 'POST /api/agents', 'DELETE /api/agents/:id', 'POST /api/projects', 'GET /api/agents/:id/dreams', 'POST /api/agents/:id/dreams/:dreamId/undo']);
   const usage = deps.usage ?? new UsageTracker(() => manager.engineInfo());
   for (const route of apiRoutes(manager, terminals, usage)) {
     if (isRemoteRoute(route.method, route.path) && !replaced.has(routeKey(route.method, route.path))) mountRoute(app, route);

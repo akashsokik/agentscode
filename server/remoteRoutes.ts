@@ -1,5 +1,5 @@
 import type { RemoteSettings, RemoteSnapshot } from '../shared/remote.ts';
-import type { ServerEvent, Settings, Snapshot } from '../shared/types.ts';
+import type { AgentDreams, DreamRecord, ServerEvent, Settings, Snapshot } from '../shared/types.ts';
 
 /**
  * What a paired device may reach (ACH-85, docs/ACH-85-remote-api.md). Every route of the local app
@@ -28,6 +28,15 @@ export const REMOTE_ROUTES: readonly string[] = [
   'POST /api/agents',
   'DELETE /api/agents/:id',
   'POST /api/projects',
+  // An agent's memory, dreams and soul proposal, read and edited as for a local agent (ACH-100,
+  // ACH-D130). Dreams leave out what they learned about the user (remoteDream): user.md stays here.
+  'GET /api/agents/:id/memory',
+  'PATCH /api/agents/:id/memory/:entryId',
+  'DELETE /api/agents/:id/memory/:entryId',
+  'GET /api/agents/:id/dreams',
+  'POST /api/agents/:id/dream',
+  'POST /api/agents/:id/dreams/:dreamId/undo',
+  'POST /api/agents/:id/soul-proposal',
   // Model, effort and service tier only (REMOTE_AGENT_FIELDS), as the composer's picker changes them.
   'PATCH /api/agents/:id',
   'GET /api/agents/:id/commands',
@@ -114,15 +123,8 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/channels': 'creates channels',
   'PATCH /api/channels/:id': 'changes channel members',
   'DELETE /api/channels/:id': 'removes channels',
-  // Memory, dreams, the profile and the SuperAgent: the user on this Mac.
-  'GET /api/agents/:id/memory': 'agent memory',
-  'PATCH /api/agents/:id/memory/:entryId': 'agent memory',
-  'DELETE /api/agents/:id/memory/:entryId': 'agent memory',
-  'GET /api/agents/:id/dreams': 'dreaming',
-  'POST /api/agents/:id/dream': 'dreaming',
-  'POST /api/agents/:id/dreams/:dreamId/undo': 'dreaming',
-  'POST /api/agents/:id/soul-proposal': 'changes soul.md',
-  'GET /api/dream-stats': 'dreaming',
+  // Dream stats across all agents, the profile and the SuperAgent: the user on this Mac.
+  'GET /api/dream-stats': 'dreaming stats across every agent here',
   'GET /api/profile': 'user.md',
   'POST /api/profile': 'user.md',
   'PATCH /api/profile/:entryId': 'user.md',
@@ -155,13 +157,29 @@ export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
 /**
  * Feed events a remote socket receives after its first snapshot (which is sent on its own, as
  * remoteSnapshot). A new event type stays off remote sockets until it is listed. Left out: the
- * SuperAgent's state ('super'), app settings ('settings'), the profile, memory, dreams, build
- * events, and any later full 'snapshot' (Kai, ACH-85 review).
+ * SuperAgent's state ('super'), app settings ('settings'), the profile, build events, and any later
+ * full 'snapshot' (Kai, ACH-85 review). An agent's memory, dreams and soul proposal go out since
+ * ACH-100 (ACH-D130), dreams without what they learned about the user (remoteDream).
  */
 export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEvent['type']>([
   'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
   'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs',
+  'memory', 'dream', 'soulProposal',
 ]);
+
+/**
+ * A dream as a paired device sees it: without `profile`, what it learned about the user for
+ * user.md. The profile stays on this Mac (ACH-85); ACH-D130 opens an agent's memory, dreams and
+ * soul, not user.md.
+ */
+export function remoteDream(dream: DreamRecord): DreamRecord {
+  const { profile: _profile, ...rest } = dream;
+  return rest;
+}
+
+export function remoteDreams(view: AgentDreams): AgentDreams {
+  return { ...view, dreams: view.dreams.map(remoteDream) };
+}
 
 /** Settings without the SuperAgent's (every key that starts with `super`). */
 export function remoteSettings(settings: Settings): RemoteSettings {
@@ -174,9 +192,10 @@ export function remoteSnapshot(snapshot: Snapshot): RemoteSnapshot {
   return { ...rest, settings: remoteSettings(settings) };
 }
 
-/** What a remote socket gets of a feed event: the event when it is listed, else nothing. */
+/** What a remote socket gets of a feed event: the event when it is listed (a dream without its profile part), else nothing. */
 export function remoteEvent(event: ServerEvent): ServerEvent | null {
-  return REMOTE_EVENTS.has(event.type) ? event : null;
+  if (!REMOTE_EVENTS.has(event.type)) return null;
+  return event.type === 'dream' ? { ...event, dream: remoteDream(event.dream) } : event;
 }
 
 /**
