@@ -35,7 +35,9 @@ Run it yourself in Terminal; it prompts once.
 - **The search list, only while signing:** codesign finds identities only in keychains on your
   search list (`security list-keychains -d user`), even when it is given `--keychain`. So the dev
   keychain joins the list for the probe and for each `dist:mac` build, and comes off again straight
-  after, on failure or Ctrl-C too.
+  after, on failure, Ctrl-C or a closed terminal too. Each signer holds a lease
+  (`scripts/dev-keychain.mjs`, files in the dev-signing folder): overlapping builds keep it on until
+  the last one ends, and an entry left by a crash or `kill -9` is taken off by the next run.
 - **No other dialogs:** that keychain's random password is in
   `~/Library/Application Support/PodCode/dev-signing/keychain-password` (mode 0600), and the key
   lets codesign use it, so builds never show a dialog. The password guards only this self-signed

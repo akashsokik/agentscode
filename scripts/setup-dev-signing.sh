@@ -42,25 +42,25 @@ say() { echo "setup-dev-signing: $*"; }
 fail() { say "$*" >&2; exit 1; }
 # The identity is in the keychain and trusted for code signing.
 valid() { security find-identity -v -p codesigning "$KC" 2>/dev/null | grep -q "\"$NAME\""; }
-# Run a command with $KC on the user's keychain search list, then put the list back exactly as it was.
-# codesign looks for identities only there, even with --keychain. The list is put back on any exit.
-saved=
-restore_search_list() { if [ -n "$saved" ]; then eval "security list-keychains -d user -s $saved"; saved=; fi; }
+# Run a command with $KC on the user's keychain search list: codesign looks for identities only
+# there, even with --keychain. This script holds a lease (scripts/dev-keychain.mjs) for the command,
+# and the keychain comes off once no live lease is left; on any exit, and on the next run after a crash.
+LEASE="$(cd "$(dirname "$0")" && pwd)/dev-keychain.mjs"
+leased=
+release_search_list() { if [ -n "$leased" ]; then leased=; node "$LEASE" release "$KC" "$DIR" $$ || say "Could not take $KC off your keychain search list; the next run will."; fi; }
 with_search_list() {
-  current=$(security list-keychains -d user | tr "\n" " ")
-  if printf '%s' "$current" | grep -qF "\"$KC\""; then "$@"; return; fi
-  saved=$current
-  eval "security list-keychains -d user -s $saved \"\$KC\""
+  node "$LEASE" acquire "$KC" "$DIR" $$ || return 1
+  leased=1
   if "$@"; then rc=0; else rc=$?; fi
-  restore_search_list
+  release_search_list
   return $rc
 }
 
 [ "$(uname -s)" = Darwin ] || fail "macOS only."
 
 tmp=$(mktemp -d)
-trap 'restore_search_list; rm -rf "$tmp"' EXIT
-trap 'exit 1' INT TERM
+trap 'release_search_list; rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM HUP
 
 if [ -f "$KC" ] && valid; then
   say "\"$NAME\" is already set up in $KC. Checking that it signs."
@@ -113,6 +113,7 @@ valid || fail "\"$NAME\" is still not a valid code-signing identity in $KC (the 
 fi
 
 # A quick check that codesign can use it with no dialog: sign a copy of a small tool.
+mkdir -p "$DIR"
 pw=$(cat "$PWFILE") || fail "The password file $PWFILE is missing; delete $KC and run this again."
 security unlock-keychain -p "$pw" "$KC"
 cp /usr/bin/true "$tmp/probe"

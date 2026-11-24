@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations (as tests/notarize.test.ts)
-import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan, parseSearchList, withKeychainInSearchList } from '../scripts/dist-mac.mjs';
+import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan } from '../scripts/dist-mac.mjs';
+// @ts-expect-error: a plain .mjs script with no type declarations
+import { acquire, parseSearchList, release, withKeychainInSearchList } from '../scripts/dev-keychain.mjs';
 import { scriptEnv, tempDir } from './helpers.ts';
 
 // ACH-104 (ACH-D139): local builds signed with a stable self-signed "PodCode Dev" identity, so
@@ -200,28 +202,99 @@ test('setup stops with a clear message when the trust step is cancelled or the k
   assert.match(missing.out, /its password file .* is not\. Delete that keychain/);
 });
 
-test('dist:mac signs with the dev keychain on the search list, then takes only it off again', () => {
-  assert.deepEqual(parseSearchList('    "/a/login.keychain-db"\n    "/b/other one.keychain-db"\n'), ['/a/login.keychain-db', '/b/other one.keychain-db']);
-  const KC = '/u/Library/Keychains/podcode-dev.keychain-db';
-  let list = ['/a/login.keychain-db'];
-  const calls: string[][] = [];
+/** A fake `security list-keychains` over an in-memory list, and a liveness check over a set of pids. */
+function leaseWorld(list: string[]) {
+  const state = { list: [...list], sets: 0, live: new Set<number>() };
   const run = (_cmd: string, args: string[]) => {
-    calls.push(args);
-    if (args.includes('-s')) { list = args.slice(args.indexOf('-s') + 1); return ''; }
-    return list.map(k => `    "${k}"`).join('\n');
+    if (args.includes('-s')) { state.list = args.slice(args.indexOf('-s') + 1); state.sets++; return ''; }
+    return state.list.map(k => `    "${k}"`).join('\n');
   };
+  const dir = tempDir('devsign-lease');
+  const options = (pid: number) => ({ dir, pid, run, alive: (p: number) => state.live.has(p) });
+  return { state, dir, options };
+}
+const KC = '/u/Library/Keychains/podcode-dev.keychain-db';
+
+test('a signer holds the dev keychain on the search list, then only it comes off, also when the build fails', () => {
+  assert.deepEqual(parseSearchList('    "/a/login.keychain-db"\n    "/b/other one.keychain-db"\n'), ['/a/login.keychain-db', '/b/other one.keychain-db']);
+  const w = leaseWorld(['/a/login.keychain-db']);
+  w.state.live.add(101);
   let during: string[] = [];
-  assert.equal(withKeychainInSearchList(KC, () => { during = [...list]; list.push('/c/added-meanwhile.keychain-db'); return 7; }, run), 7);
-  assert.deepEqual(during, ['/a/login.keychain-db', KC], 'on the list while electron-builder signs');
-  assert.deepEqual(list, ['/a/login.keychain-db', '/c/added-meanwhile.keychain-db'], 'only it comes off; a change made meanwhile stays');
-  // A failed build puts it back too.
-  list = ['/a/login.keychain-db'];
-  assert.throws(() => withKeychainInSearchList(KC, () => { throw new Error('build failed'); }, run), /build failed/);
-  assert.deepEqual(list, ['/a/login.keychain-db']);
-  // Already on the list: left as it is.
-  list = ['/a/login.keychain-db', KC];
-  calls.length = 0;
-  withKeychainInSearchList(KC, () => 0, run);
-  assert.deepEqual(list, ['/a/login.keychain-db', KC]);
-  assert.equal(calls.filter(a => a.includes('-s')).length, 0);
+  assert.equal(withKeychainInSearchList(KC, w.dir, () => { during = [...w.state.list]; w.state.list.push('/c/added-meanwhile.keychain-db'); return 7; }, w.options(101)), 7);
+  assert.deepEqual(during, ['/a/login.keychain-db', KC], 'on the list while it signs');
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db', '/c/added-meanwhile.keychain-db'], 'only it comes off; a change made meanwhile stays');
+  assert.throws(() => withKeychainInSearchList(KC, w.dir, () => { throw new Error('build failed'); }, w.options(101)), /build failed/);
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db', '/c/added-meanwhile.keychain-db']);
+  assert.deepEqual(fs.readdirSync(path.join(w.dir, 'search-list-holders')), [], 'no lease left');
+  assert.equal(fs.existsSync(path.join(w.dir, 'search-list.lock')), false, 'no lock left');
+});
+
+test('an entry left by a crashed signer is cleaned up on the next run, never kept as the user\'s own', () => {
+  // A build killed with -9 (or a crash, or a closed terminal): the keychain is on the list and its lease is a dead pid's.
+  const w = leaseWorld(['/a/login.keychain-db', KC]);
+  fs.mkdirSync(path.join(w.dir, 'search-list-holders'), { recursive: true });
+  fs.writeFileSync(path.join(w.dir, 'search-list-holders', '999999'), '');
+  w.state.live.add(202);
+  let during: string[] = [];
+  withKeychainInSearchList(KC, w.dir, () => { during = [...w.state.list]; }, w.options(202));
+  assert.deepEqual(during, ['/a/login.keychain-db', KC]);
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db'], 'taken off, though it was there before this run');
+  assert.deepEqual(fs.readdirSync(path.join(w.dir, 'search-list-holders')), [], 'the dead lease is dropped');
+  // A release alone (the setup script's EXIT trap after a failed acquire, say) cleans up the same way.
+  const v = leaseWorld(['/a/login.keychain-db', KC]);
+  release({ keychain: KC, ...v.options(303) });
+  assert.deepEqual(v.state.list, ['/a/login.keychain-db']);
+});
+
+test('overlapping builds: the first to finish leaves the keychain on the list for the one still signing', () => {
+  const w = leaseWorld(['/a/login.keychain-db']);
+  w.state.live.add(1).add(2);
+  acquire({ keychain: KC, ...w.options(1) });
+  acquire({ keychain: KC, ...w.options(2) });
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db', KC]);
+  assert.equal(w.state.sets, 1, 'added once');
+  release({ keychain: KC, ...w.options(1) });
+  w.state.live.delete(1);
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db', KC], 'build B is still signing');
+  release({ keychain: KC, ...w.options(2) });
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db'], 'off once the last lease ends');
+  // B dies instead of releasing: the next signer's release takes it off.
+  w.state.live.add(3).add(4);
+  acquire({ keychain: KC, ...w.options(3) });
+  w.state.live.delete(3);
+  withKeychainInSearchList(KC, w.dir, () => {}, w.options(4));
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db']);
+});
+
+test('a lock left by a process that is gone is taken over', () => {
+  const w = leaseWorld(['/a/login.keychain-db']);
+  fs.mkdirSync(path.join(w.dir, 'search-list.lock'), { recursive: true });
+  fs.writeFileSync(path.join(w.dir, 'search-list.lock', 'pid'), '999998');
+  w.state.live.add(5);
+  withKeychainInSearchList(KC, w.dir, () => {}, w.options(5));
+  assert.deepEqual(w.state.list, ['/a/login.keychain-db']);
+  assert.equal(fs.existsSync(path.join(w.dir, 'search-list.lock')), false);
+});
+
+test('dist:mac leases the keychain for a signed build and waits out SIGINT, SIGTERM and SIGHUP; the setup script uses the lease, no eval', () => {
+  const dist = read('scripts/dist-mac.mjs');
+  assert.match(dist, /for \(const signal of \['SIGINT', 'SIGTERM', 'SIGHUP'\]\) process\.on\(signal, \(\) => \{\}\);/);
+  assert.match(dist, /plan\.kind === 'dev' \? withKeychainInSearchList\(paths\.keychain, paths\.dir, build\) : build\(\)/);
+  const setup = read('scripts/setup-dev-signing.sh');
+  assert.doesNotMatch(setup, /\beval\b/);
+  assert.match(setup, /node "\$LEASE" acquire "\$KC" "\$DIR" \$\$/);
+  assert.match(setup, /trap 'release_search_list; rm -rf "\$tmp"' EXIT/);
+  assert.match(setup, /trap 'exit 1' INT TERM HUP/);
+});
+
+test('setup cleans up an entry a crashed run left on the search list', MAC_ONLY, async () => {
+  const w = setupWorld();
+  assert.equal((await w.run()).code, 0);
+  // As if a probe or build was killed with -9 mid-signing: the keychain is on the list, its lease a dead pid's.
+  fs.writeFileSync(path.join(w.state, 'search-list'), [...w.LIST, w.keychain].map(k => `    "${k}"`).join('\n') + '\n');
+  fs.mkdirSync(path.join(w.signingDir, 'search-list-holders'), { recursive: true });
+  fs.writeFileSync(path.join(w.signingDir, 'search-list-holders', '999997'), '');
+  const again = await w.run();
+  assert.equal(again.code, 0, again.out);
+  assert.equal(w.searchList(), w.LIST.map(k => `    "${k}"`).join('\n') + '\n', 'back to the user\'s own list');
 });

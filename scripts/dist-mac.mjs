@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withKeychainInSearchList } from './dev-keychain.mjs';
 
 export const DEV_IDENTITY = 'PodCode Dev';
 
@@ -41,29 +42,6 @@ export function chooseSigning({ keychainExists, passwordReadable, validListing }
   const listed = keychainExists && passwordReadable && validListing.split('\n').some(line => line.includes(`"${DEV_IDENTITY}"`));
   if (listed) return { kind: 'dev', args: [`-c.mac.identity=${DEV_IDENTITY}`] };
   return { kind: 'adhoc', args: ['-c.mac.identity=-'], warning: ADHOC_WARNING };
-}
-
-/** The keychains in `security list-keychains -d user` output (each a quoted path on its own line). */
-export function parseSearchList(output) {
-  return [...String(output).matchAll(/"([^"]+)"/g)].map(m => m[1]);
-}
-
-/**
- * Runs `fn` with `keychain` on the user's keychain search list, then takes it off again (ACH-104):
- * codesign, which electron-builder signs with, finds identities only in keychains on that list, even
- * when it is given --keychain. Only this keychain is removed afterwards, so a list changed meanwhile
- * keeps everything else. A keychain that was on the list already is left there.
- */
-export function withKeychainInSearchList(keychain, fn, run = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) {
-  const list = () => parseSearchList(run('/usr/bin/security', ['list-keychains', '-d', 'user']));
-  const before = list();
-  if (before.includes(keychain)) return fn();
-  run('/usr/bin/security', ['list-keychains', '-d', 'user', '-s', ...before, keychain]);
-  try {
-    return fn();
-  } finally {
-    run('/usr/bin/security', ['list-keychains', '-d', 'user', '-s', ...list().filter(k => k !== keychain)]);
-  }
 }
 
 /** The electron-builder arguments and environment for this Mac (nothing is run but `security`). */
@@ -100,9 +78,12 @@ function main() {
   else console.log(`dist:mac: signing with "${DEV_IDENTITY}" (${devSigningPaths().keychain}).`);
   const builder = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'node_modules', '.bin', 'electron-builder');
   const build = () => spawnSync(builder, plan.args, { stdio: 'inherit', env: plan.env });
-  // Ctrl-C reaches electron-builder too; this process waits for it, then puts the search list back.
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => {});
-  const result = plan.kind === 'dev' ? withKeychainInSearchList(devSigningPaths().keychain, build) : build();
+  // Ctrl-C, a kill or a closed terminal reach electron-builder too; this process waits for it, then
+  // ends its lease on the search list (scripts/dev-keychain.mjs). A kill -9 cannot be caught: the
+  // next run's lease drops the dead one and takes the keychain off.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => {});
+  const paths = devSigningPaths();
+  const result = plan.kind === 'dev' ? withKeychainInSearchList(paths.keychain, paths.dir, build) : build();
   if (plan.warning) console.warn(plan.warning);
   process.exit(result.status ?? 1);
 }
