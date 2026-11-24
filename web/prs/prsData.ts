@@ -3,7 +3,7 @@ import { isDue, isOpen, pollInterval, type PrDetail, type PrPageData, type PullR
 import { mergePrPages } from './prsMerge.ts';
 import { api } from '../api.ts';
 import { canDo } from '../remote/machines.ts';
-import { getState } from '../store.ts';
+import { getState, useApp } from '../store.ts';
 
 // The Pull requests page's data (GET /api/github/prs, read only, ACH-D43). Loaded while the page or
 // the sidebar's count is on screen: again every 5 minutes, and when the window comes back into view.
@@ -79,6 +79,10 @@ function detach(): void {
 
 /** Keep the data fresh while it is shown: `page` for the Pull requests page, otherwise the sidebar's count. */
 export function usePrsData(page = false): void {
+  // The paired Macs whose PRs join the list (ACH-97): when they change (the snapshot comes after the
+  // first read at start, or a Mac connects), read again so theirs are not missing until the next poll.
+  const sources = useApp(s => (s.snapshot?.machines ?? []).filter(m => canDo(m, 'prs')).map(m => m.id).join(','));
+  useEffect(() => { if (sources) void loadPrs(); }, [sources]);
   useEffect(() => {
     if (page) pages++; else counts++;
     attach();

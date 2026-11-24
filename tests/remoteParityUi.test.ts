@@ -64,11 +64,14 @@ test('wiring: each remote action goes through its capability, in the existing co
   assert.match(usage, /!canDo\(machine, 'usage'\)/, 'a paired Mac\'s usage only where it can');
   assert.match(usage, /api\.machineUsage\(id, kind\)/);
   const work = read('web/work/WorkView.tsx');
-  assert.match(work, /wantMachineWork\(onMachine \? id \?\? null : null\)/);
+  assert.match(work, /useEffect\(\(\) => \(onMachine && id \? wantMachineWork\(id\) : undefined\), \[onMachine, id\]\);/, 'released when the view goes');
+  assert.match(work, /if \(failure\) return <Empty title="Could not read this project"/, 'an unreachable Mac says so, with Retry');
   assert.match(work, /canDo\(machine, 'work:cleanup'\)/);
   assert.match(work, /\{cleanupHere \? <CleanupRow projects=\{\[project\]\} \/> : null\}/);
   assert.match(read('web/work/workData.ts'), /api\.work\(fresh, projectId\)/);
-  assert.match(read('web/prs/prsData.ts'), /filter\(m => canDo\(m, 'prs'\)\)/);
+  const prs = read('web/prs/prsData.ts');
+  assert.match(prs, /filter\(m => canDo\(m, 'prs'\)\)/);
+  assert.match(prs, /useEffect\(\(\) => \{ if \(sources\) void loadPrs\(\); \}, \[sources\]\);/, 'read again when the paired Macs with PRs change');
   assert.match(read('web/prs/PullRequestsPane.tsx'), /prDetail\(pr, fresh !== first\.current\)/);
   const api = read('web/api.ts');
   for (const route of ['/api/machines/${encodeURIComponent(id)}/prs', '/api/machines/${encodeURIComponent(id)}/usage/${engine}', "'POST', '/api/models/refresh', machineId ? { machineId } : undefined"]) {

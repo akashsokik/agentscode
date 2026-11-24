@@ -16,7 +16,7 @@ export interface WorkState {
    * A paired Mac's projects, by namespaced id (ACH-93): GET /api/work lists this Mac's only, so the
    * one on show is read from its Mac (?project=) and kept here with when it was read.
    */
-  machine: Record<string, { project: WorkProject; at: number }>;
+  machine: Record<string, { project?: WorkProject; at: number; error?: string }>;
 }
 
 export interface WorkUi { tab: WorkTab; selected: WorkTarget | null; otherOpen: boolean; pushedOpen: boolean; unknownOpen: boolean }
@@ -38,32 +38,39 @@ export function loadWork(fresh = false): Promise<void> {
   set({ loading: true });
   inFlight = Promise.all([
     api.work(fresh).then(view => set({ view, error: null })).catch((e: Error) => set({ error: e.message })),
-    wanted ? loadMachineWork(wanted, fresh) : undefined,
+    ...[...wanted.keys()].map(id => loadMachineWork(id, fresh)),
   ]).then(() => undefined).finally(() => { inFlight = null; set({ loading: false }); });
   return inFlight;
 }
 
-/** The paired Mac's project on show, if any: read with every load of Work while it is. */
-let wanted: string | null = null;
+/** The paired Macs' projects on show, and how many views show each: read with every load of Work. */
+const wanted = new Map<string, number>();
 const machineLoads = new Map<string, Promise<void>>();
-/** One paired Mac's project, from that Mac. A failed read keeps the last one (the Mac may be away). */
+/**
+ * One paired Mac's project, from that Mac. A failed read keeps the last one and says why (the Mac
+ * may be away); with none yet, Work shows "Could not read this project" with Retry.
+ */
 export function loadMachineWork(projectId: string, fresh = false): Promise<void> {
   const running = machineLoads.get(projectId);
   if (running) return running;
   const load = api.work(fresh, projectId)
     .then(view => {
       const project = view.projects.find(p => p.projectId === projectId);
-      if (project) set({ machine: { ...state.machine, [projectId]: { project, at: view.at } } });
+      set({ machine: { ...state.machine, [projectId]: project ? { project, at: view.at } : { ...state.machine[projectId], at: view.at, error: 'That Mac no longer has this project.' } } });
     })
-    .catch(() => undefined)
+    .catch((e: Error) => set({ machine: { ...state.machine, [projectId]: { ...state.machine[projectId], at: state.machine[projectId]?.at ?? 0, error: e.message } } }))
     .finally(() => { machineLoads.delete(projectId); });
   machineLoads.set(projectId, load);
   return load;
 }
-/** Which paired Mac's project Work shows now (null for one on this Mac): read it now and with each load. */
-export function wantMachineWork(projectId: string | null): void {
-  wanted = projectId;
-  if (projectId && !state.machine[projectId]) void loadMachineWork(projectId);
+/** A view shows a paired Mac's project: read it now and with each load until the returned release. */
+export function wantMachineWork(projectId: string): () => void {
+  wanted.set(projectId, (wanted.get(projectId) ?? 0) + 1);
+  if (!state.machine[projectId]?.project) void loadMachineWork(projectId);
+  return () => {
+    const left = (wanted.get(projectId) ?? 1) - 1;
+    if (left > 0) wanted.set(projectId, left); else wanted.delete(projectId);
+  };
 }
 
 let watchers = 0;
