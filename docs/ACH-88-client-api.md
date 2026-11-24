@@ -7,6 +7,9 @@ shared/machines.ts. The host side is docs/ACH-85-remote-api.md.
 
 ## Who talks to whom
 
+(In the desktop app, the server's LAN sockets to other Macs are opened by its main process: see
+"In the desktop app: LAN connections go through main" below.)
+
 - **The page never talks to another Mac.** It calls its own server (127.0.0.1:4320) as always.
 - **The laptop's server holds everything else:**
   - the pairing;
@@ -209,6 +212,50 @@ server/remoteRoutes.ts.
   PodCode does not use Bonjour, so it has no `NSBonjourServices`.
 - **Opening the setting:** in the desktop app, `window.podcodeDesktop.system.openLocalNetworkSettings()`
   opens System Settings > Privacy & Security > Local Network. It resolves `false` outside macOS.
+
+### In the desktop app: LAN connections go through main (ACH-89)
+
+macOS grants Local Network separately to each code identity.
+
+- The user's "PodCode" switch covers the app, `com.agentscode.app`.
+- It does not cover the PodCode Helper (`com.agentscode.app.helper`). The server runs in that
+  Helper as an Electron utility process.
+- The Helper never shows a prompt of its own, so on a new user's Mac every LAN connection it made
+  failed with `EHOSTUNREACH`.
+
+So in the desktop app the server never opens a socket to a machine itself:
+
+1. **The server asks main for a relay.** It sends `{ machineId, host, port }` over parentPort
+   (server/lanProtocol.ts, server/lanClient.ts). `machineId` is null while pairing with a link's
+   address.
+2. **Main checks and listens.** It answers with a port on **127.0.0.1** (electron/lanRelay.ts). It
+   does so only if the address passes `checkBindAddress` (Tailscale or private LAN) and, for a
+   paired machine, the machine is in the list the server last sent, is not revoked, and is still at
+   that address.
+3. **Main relays.** Each connection to that port is piped to the machine by main, the app macOS
+   knows, with stream backpressure both ways.
+4. **Requests keep the machine's own headers.** HTTP, the event feed and terminal sockets connect
+   to the relay port. They keep the machine's own `Host` header and the device token, so the other
+   Mac's checks see nothing different.
+
+Main enforces these rules:
+
+- **Every new connection is checked again:** the machine is still paired and not revoked, at the
+  same address, and the address is still private. Otherwise main refuses it and closes the relay.
+- **Relays close by themselves:** on remove, revoke or a change of address, as soon as the server's
+  machine list says so, and after 60 s with no open connection (15 s for a pairing relay, which also
+  closes when pairing ends). A new one is made on demand.
+- **Errors still say why:** a new relay first reaches the machine once, so the server still learns
+  `EHOSTUNREACH`, `ECONNREFUSED` or `ETIMEDOUT`, and the machine states stay right.
+- **Nothing about a relay is logged,** its port least of all.
+
+The Local Network check (`GET /api/remote/local-network`) runs in main the same way, so it measures
+`com.agentscode.app`, the identity the user can allow.
+
+Outside the desktop app (`npm run dev`, tests, or a server the app did not start), the server
+connects directly as before. An app too old to answer within 8 s gets the same direct connection.
+The Helper's plist is deliberately left without `NSLocalNetworkUsageDescription`: the fix is not
+to make the Helper ask, but for the app to make the connection.
 
 ## Where the token is kept
 

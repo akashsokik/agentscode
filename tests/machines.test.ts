@@ -10,6 +10,8 @@ import WebSocket from 'ws';
 import { createServer } from '../server/app.ts';
 import { Hub } from '../server/hub.ts';
 import { MachineStore } from '../server/machineStore.ts';
+import type { MachineRoute } from '../server/lanClient.ts';
+import type { LanMachine } from '../server/lanProtocol.ts';
 import { Machines, type MachineTimings } from '../server/machines.ts';
 import { AgentManager } from '../server/manager.ts';
 import { RemoteAccess } from '../server/remoteAccess.ts';
@@ -86,7 +88,7 @@ async function startMini(port = 0) {
   };
 }
 
-async function startLaptop(dial: (host: string, port: number) => { host: string; port: number }, localNetwork: () => Promise<'granted' | 'blocked' | 'unknown'> = async () => 'granted') {
+async function startLaptop(dial: (host: string, port: number) => { host: string; port: number }, localNetwork: () => Promise<'granted' | 'blocked' | 'unknown'> = async () => 'granted', route?: MachineRoute) {
   const dir = tempDir('laptop');
   const store = new Store(path.join(dir, '.podcode'));
   store.load();
@@ -103,6 +105,7 @@ async function startLaptop(dial: (host: string, port: number) => { host: string;
     local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
     localNetwork,
     dial,
+    ...(route ? { route } : {}),
     timings: FAST,
     deviceName: () => 'M3 laptop',
   });
@@ -653,5 +656,41 @@ test('another PodCode now at a known machine\'s address is a new machine', async
     await laptop.close();
     await first.close();
     await second.close();
+  }
+});
+
+test('with a route (the desktop app\'s relay), every connection to a machine is opened where the route says', async () => {
+  const mini = await startMini();
+  const targets: { id: string | null; host: string; port: number }[] = [];
+  const pushes: LanMachine[][] = [];
+  const done: { host: string; port: number }[] = [];
+  const route: MachineRoute = {
+    target: async machine => { targets.push(machine); return { host: '127.0.0.1', port: mini.port }; },
+    machines: list => { pushes.push(list); },
+    done: machine => { done.push(machine); },
+  };
+  // The direct dial is a dead end here: only the route can reach the mini.
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: 9 }), async () => 'granted', route);
+  try {
+    const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
+    await waitFor('connected through the route', async () => (await laptop.machine()).state === 'connected');
+    assert.deepEqual(targets[0], { id: null, host: '100.64.0.7', port: 4330 }, 'pairing: the link\'s address, no machine yet');
+    assert.deepEqual(done, [{ host: '100.64.0.7', port: 4330 }], 'the pairing relay is let go');
+    assert.ok(targets.some(t => t.id === view.id), 'hello and the feed: the paired machine');
+    assert.deepEqual(pushes.at(-1), [{ id: view.id, host: '100.64.0.7', port: 4330, active: true }], 'main hears which machines may be relayed');
+    // Requests and terminals go the same way.
+    const before = targets.length;
+    assert.equal((await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'via the relay' })).status, 202);
+    assert.ok(targets.length > before);
+    assert.ok(targets.slice(before).every(t => t.id === view.id && t.host === '100.64.0.7'));
+    // A revoke tells main the machine may no longer be relayed to.
+    mini.access.revoke(view.deviceId);
+    await waitFor('revoked', async () => (await laptop.machine()).state === 'revoked');
+    assert.deepEqual(pushes.at(-1), [{ id: view.id, host: '100.64.0.7', port: 4330, active: false }]);
+    // The Host header the mini checks is still its own, whatever the route.
+    assert.ok(mini.seen.every(h => h.host === '100.64.0.7:4330'));
+  } finally {
+    await laptop.close();
+    await mini.close();
   }
 });

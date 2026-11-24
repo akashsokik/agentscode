@@ -10,6 +10,7 @@ import { RemoteAccess } from './remoteAccess.ts';
 import { MachineStore, plainSealer } from './machineStore.ts';
 import { parentPortSealer } from './machineSecrets.ts';
 import { Machines } from './machines.ts';
+import { parentPortLan } from './lanClient.ts';
 import { RemoteControl } from './remoteControl.ts';
 import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
@@ -46,7 +47,11 @@ const terminals = new Terminals(id => manager.project(id));
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
 remoteAccess.load();
-const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR }, binding));
+// In the desktop app, LAN connections to paired machines and the Local Network check run in its main
+// process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
+// Helper this server runs in. Without the app, both stay in this process.
+const lan = parentPort ? parentPortLan(parentPort) : null;
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
 const machineStore = new MachineStore(store.dataDir, parentPort ? parentPortSealer(parentPort) : plainSealer);
@@ -56,6 +61,7 @@ const machines = new Machines({
   hub,
   local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
   localNetwork: async () => (await remote.localNetwork.check()).state,
+  ...(lan ? { route: lan } : {}),
 });
 const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey, remote, machines });
 

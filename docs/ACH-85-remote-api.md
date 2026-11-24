@@ -304,8 +304,10 @@ How far to trust it:
 - **`granted` means only that macOS let a packet out.** A timeout counts as `granted` even if the
   router is down, because a denied permission fails at once, not after a wait.
 - **Exempt processes report `granted`.** A server started from Terminal (`npm run dev`) is exempt,
-  so it reports `granted` whatever the packaged app may do. Only the server inside the packaged app
-  (a utility process of PodCode.app) reflects the app's own permission.
+  so it reports `granted` whatever the packaged app may do. In the packaged app the check runs in
+  the app's main process (ACH-89), so it reflects `com.agentscode.app`, the identity the user's
+  "PodCode" switch covers. The server's PodCode Helper is a separate identity macOS never prompts
+  for.
 - **Tailscale is not probed.** The probe tests the LAN only. A `utun` path to a Tailscale address
   is probably not gated (see above), so `blocked` does not prove that a Tailscale connection will
   fail.

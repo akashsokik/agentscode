@@ -12,6 +12,9 @@ import { withoutScriptOverrides } from '../server/envHygiene.ts';
 import { USER_HEADER, USER_TOKEN_MESSAGE } from '../server/userAuth.ts';
 import { SECRET_MESSAGE, type SecretReply, type SecretRequest } from '../server/machineSecrets.ts';
 import { LOCAL_NETWORK_SETTINGS_URL } from '../shared/machines.ts';
+import { LAN_MESSAGE } from '../server/lanProtocol.ts';
+import { LocalNetworkCheck } from '../server/localNetwork.ts';
+import { LanRelays } from './lanRelay.ts';
 import { BrowserError, BrowserHost, type Rect } from './browser.ts';
 import { BrowserBridge } from './bridge.ts';
 import { checkForUpdates, installUpdate, onUpdateChange, startUpdater, updateSnapshot } from './updater.ts';
@@ -37,6 +40,13 @@ const START_TIMEOUT_MS = 60_000;
 const READY_LINE = 'PodCode is open at';
 
 let server: UtilityProcess | null = null;
+/**
+ * The server's LAN connections to paired machines, and its Local Network check, made here (ACH-89):
+ * macOS grants Local Network to this app (com.agentscode.app), not to the PodCode Helper the
+ * server runs in. Only the server this app forked can ask (its own message channel).
+ */
+const localNetwork = new LocalNetworkCheck();
+const lanRelays = new LanRelays({ probe: fresh => localNetwork.check(fresh) });
 let window: BrowserWindow | null = null;
 /** The SuperAgent's floating quick composer, made once the app is ready. */
 let quick: QuickWindow | null = null;
@@ -123,7 +133,12 @@ function startServer(): void {
   }
   server.on('exit', onServerExit);
   // The server sends its key as soon as it starts; ask too, in case that came before this listener.
+  const child = server;
   server.on('message', (message: { type?: unknown; token?: unknown }) => {
+    if (message?.type === LAN_MESSAGE) {
+      void lanRelays.handle(message, reply => child.postMessage(reply));
+      return;
+    }
     if (message?.type === SECRET_MESSAGE) {
       answerSecret(message as Partial<SecretRequest>);
       return;
@@ -187,6 +202,7 @@ function stopServer(): Promise<void> {
 
 function onServerExit(code: number): void {
   server = null;
+  lanRelays.closeAll();
   if (quitting) {
     for (const done of serverStopped.splice(0)) done();
     return;

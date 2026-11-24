@@ -12,6 +12,7 @@ import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteConver
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
 import { HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
+import type { MachineRoute } from './lanClient.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 
 /**
@@ -58,6 +59,12 @@ export interface MachinesDeps {
   local: LocalView & { busy(ids: string[]): Record<string, string> };
   /** The Local Network check (server/localNetwork.ts), to tell a blocked LAN from a dead host. */
   localNetwork?: () => Promise<'granted' | 'blocked' | 'unknown'>;
+  /**
+   * Where connections to a machine are opened (ACH-89): in the desktop app, a relay in its main
+   * process (server/lanClient.ts), so macOS counts the LAN socket as PodCode's. Without one, `dial`
+   * (tests), else the machine's own address.
+   */
+  route?: MachineRoute;
   dial?: Dial;
   timings?: Partial<MachineTimings>;
   /** How this Mac is listed on the other one. */
@@ -309,11 +316,18 @@ class Connection {
       this.setState('update-needed', `${this.name} runs a PodCode with remote API ${body.apiVersion}; this one has ${REMOTE_API_VERSION}. Update the older one, then reconnect.`);
       return;
     }
-    this.openFeed(token);
+    let target: { host: string; port: number };
+    try {
+      target = await this.owner.target(this);
+    } catch (err) {
+      if (!this.closed) await this.fail(err as NodeJS.ErrnoException);
+      return;
+    }
+    if (this.closed) return;
+    this.openFeed(token, target);
   }
 
-  private openFeed(token: string): void {
-    const target = this.owner.dial(this.host, this.port);
+  private openFeed(token: string, target: { host: string; port: number }): void {
     const ws = new WebSocket(`ws://${wsHost(target.host)}:${target.port}/ws`, [REMOTE_PROTOCOL], {
       headers: { Host: hostFor(this.host, this.port), Authorization: `Bearer ${token}` },
       handshakeTimeout: this.owner.timings.connectTimeoutMs,
@@ -510,7 +524,19 @@ export class Machines {
 
   /** Connect to every paired machine (at start). */
   start(): void {
+    this.pushRoutes();
     for (const conn of this.conns.values()) void conn.connect();
+  }
+
+  /** Where to open a connection: the route's relay (desktop app), `dial` (tests), or the machine itself. */
+  async target(machine: { id?: string | null; host: string; port: number }): Promise<{ host: string; port: number }> {
+    if (this.deps.route) return this.deps.route.target({ id: machine.id ?? null, host: machine.host, port: machine.port });
+    return this.dial(machine.host, machine.port);
+  }
+
+  /** Tell the route which machines may be relayed to, at which address, and which were revoked. */
+  private pushRoutes(): void {
+    this.deps.route?.machines?.([...this.conns.values()].map(c => ({ id: c.id, host: c.host, port: c.port, active: c.state !== 'revoked' })));
   }
 
   close(): void {
@@ -524,6 +550,7 @@ export class Machines {
   // ---- what this Mac's windows see ------------------------------------------
 
   changed(): void {
+    this.pushRoutes();
     this.deps.hub.broadcastLocal({ type: 'machines', machines: this.list() });
   }
 
@@ -564,8 +591,9 @@ export class Machines {
 
   // ---- talking to a machine --------------------------------------------------
 
-  call(machine: { host: string; port: number }, options: CallOptions): Promise<CallResult> {
-    const target = this.dial(machine.host, machine.port);
+  /** `machine.id`: a paired machine at its stored address; none while pairing with a link's address. */
+  async call(machine: { id?: string | null; host: string; port: number }, options: CallOptions): Promise<CallResult> {
+    const target = await this.target(machine);
     return new Promise((resolve, reject) => {
       const headers: Record<string, string | number> = { Host: hostFor(machine.host, machine.port) };
       if (options.token) headers.Authorization = `Bearer ${options.token}`;
@@ -621,12 +649,22 @@ export class Machines {
 
   /** Pair with the machine a pairing link names, and connect. */
   async add(body: unknown): Promise<MachineView> {
+    let pairing: { host: string; port: number } | null = null;
+    try {
+      return await this.pair(body, machine => { pairing = machine; });
+    } finally {
+      if (pairing) this.deps.route?.done?.(pairing);
+    }
+  }
+
+  private async pair(body: unknown, pairingWith: (machine: { host: string; port: number }) => void): Promise<MachineView> {
     const input = (body && typeof body === 'object' ? body : {}) as { link?: unknown; name?: unknown };
     const link = typeof input.link === 'string' ? parsePairingLink(input.link) : null;
     if (!link) throw new MachineError(400, 'bad-link', 'That is not a PodCode pairing link. Copy it again from the other Mac\'s Settings > Remote access.');
     const check = checkBindAddress(link.host);
     if (!check.ok) throw new MachineError(400, 'bad-link', 'That link points at an address PodCode does not pair with: only Tailscale and private LAN addresses.');
     const machine = { host: check.address, port: link.port };
+    pairingWith(machine);
     let res: CallResult;
     try {
       res = await this.call(machine, {
@@ -938,7 +976,13 @@ export class Machines {
       client.close(4404, 'That terminal is not reachable.');
       return;
     }
-    const target = this.dial(conn.host, conn.port);
+    let target: { host: string; port: number };
+    try {
+      target = await this.target(conn);
+    } catch {
+      client.close(4404, 'That terminal is not reachable.');
+      return;
+    }
     const upstream = new WebSocket(`ws://${wsHost(target.host)}:${target.port}/ws/terminal/${encodeURIComponent(split.id)}`, [REMOTE_PROTOCOL], {
       headers: { Host: hostFor(conn.host, conn.port), Authorization: `Bearer ${token}` },
       handshakeTimeout: this.timings.connectTimeoutMs,

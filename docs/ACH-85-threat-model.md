@@ -140,6 +140,23 @@ Agents run as the same OS user as PodCode.
   write root. A stronger fix (keeping the device list under a key in the macOS Keychain held by the
   desktop app) is out of scope for ACH-85.
 
+### 6. Local processes on the laptop, and the LAN relay (ACH-89)
+
+In the desktop app, the laptop's LAN connections to a paired machine go through a relay the app's
+main process opens on 127.0.0.1 (docs/ACH-88-client-api.md).
+
+- **Residual risk, accepted:** while a relay is open, another process on the laptop could connect to
+  its loopback port and reach that one paired `host:port`. That process gets no more than the
+  network path, which it may well have anyway. It still needs the device token to do anything: the
+  other Mac answers 401 without one.
+- **The window is small:**
+  - a relay closes after 60 s with no open connection, or 15 s for a pairing relay;
+  - it closes at once on remove, revoke or a change of address;
+  - every new connection is checked again against the machine list.
+- **What it can reach:** only an address that passes the bind-address rules below, so never a
+  public address or this Mac's own loopback server.
+- **Its port** is never logged.
+
 ## Git on the remote API's behalf
 
 A remote client triggers git in agent worktrees (Changes status and diff, Work). Linked worktrees
