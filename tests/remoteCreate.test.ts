@@ -176,7 +176,7 @@ test('create takes every field a local create takes (ACH-D129), checked as local
       const refused = await call(h.port, 'POST', '/api/agents', { token: h.token, raw });
       assert.equal(refused.status, 403, label);
       assert.equal(refused.body.code, 'field-not-allowed', label);
-      assert.doesNotMatch(refused.body.error, /this Mac/i, label);
+      assert.doesNotMatch(refused.body.error, /this (Mac|machine)/i, label);
     }
     assert.equal((await call(h.port, 'POST', '/api/agents', { token: h.token, raw: '[1,2]' })).status, 400, 'not an object');
 
@@ -220,7 +220,7 @@ test('delete: keep by default, remove or discard as locally; never the SuperAgen
     const refused = await call(h.port, 'DELETE', `/api/agents/${sup.id}`, { token: h.token });
     assert.equal(refused.status, 403);
     assert.equal(refused.body.code, 'super-not-allowed');
-    assert.doesNotMatch(refused.body.error, /this Mac/i);
+    assert.doesNotMatch(refused.body.error, /this (Mac|machine)/i);
     assert.ok(h.manager.snapshot().agents.some(a => a.id === sup.id), 'the SuperAgent stays');
   } finally {
     await h.close();
@@ -255,7 +255,7 @@ test('add a project: an existing folder in the home, by its real path; never cre
       const refused = await add(body);
       assert.equal(refused.status, status, label);
       assert.equal(refused.body.code, code, label);
-      assert.doesNotMatch(refused.body.error, /this Mac/i, `${label}: the other Mac's page shows it as it is`);
+      assert.doesNotMatch(refused.body.error, /this (Mac|machine)/i, `${label}: the other Mac's page shows it as it is`);
     }
     // create, or any other key: 403, and no folder is made.
     const created = await add({ path: path.join(h.home, 'Fresh'), create: true });
@@ -308,7 +308,7 @@ test('the folder picker: folders only, inside the home, without hidden ones, Lib
       const refused = await list(`?path=${encodeURIComponent(query)}`);
       assert.equal(refused.status, status, label);
       assert.equal(refused.body.code, expected, label);
-      assert.doesNotMatch(refused.body.error, /this Mac/i, label);
+      assert.doesNotMatch(refused.body.error, /this (Mac|machine)/i, label);
     }
     assert.equal((await list('?path=a&path=b')).status, 400, 'one path only');
 
@@ -364,7 +364,7 @@ test('the SuperAgent\'s memory, dreams and soul stay on its own Mac: each route 
       const reply = await call(h.port, method.toUpperCase(), fill(route, sup.id), { token: h.token, body: method === 'get' ? undefined : { text: 'x', action: 'accept' } });
       assert.equal(reply.status, 403, `${method} ${route}`);
       assert.equal(reply.body.code, 'super-not-allowed', `${method} ${route}`);
-      assert.doesNotMatch(reply.body.error, /this Mac/i);
+      assert.doesNotMatch(reply.body.error, /this (Mac|machine)/i);
     }
     // Other agents: as before (ACH-100).
     assert.equal((await call(h.port, 'GET', `/api/agents/${agent.id}/memory`, { token: h.token })).status, 200);

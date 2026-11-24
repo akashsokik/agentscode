@@ -205,11 +205,11 @@ export function BrowserPane(props: Props) {
 /** Why a paired Mac's tab cannot show now, in that Mac's state (ACH-88's words). */
 function awayEmpty(machine: MachineView | undefined, name: string): ReactNode {
   if (!machine || machine.state === 'revoked') {
-    return <Empty icon={Globe} title={`${name} revoked this Mac`}>Its tabs stop showing here. Pair it again in Settings &gt; Machines.</Empty>;
+    return <Empty icon={Globe} title={`${name} revoked this machine`}>Its tabs stop showing here. Pair it again in Settings &gt; Machines.</Empty>;
   }
   // Connected, but its hello lacks `browser`: an older PodCode.
   const state = machine.state === 'connected' ? 'update-needed' : machine.state;
-  return <Empty icon={Globe} title={`${name} is ${state === 'local-network-blocked' ? 'blocked by Local Network permission' : state === 'update-needed' ? 'on another PodCode' : 'unreachable'}`}>The tab stays open there. It shows here again when that Mac answers.</Empty>;
+  return <Empty icon={Globe} title={`${name} is ${state === 'local-network-blocked' ? 'blocked by Local Network permission' : state === 'update-needed' ? 'on another PodCode' : 'unreachable'}`}>The tab stays open there. It shows here again when that machine answers.</Empty>;
 }
 
 /** CDP's modifier bits for a page event (shared/remoteBrowser.ts MODS). */
@@ -229,7 +229,7 @@ const BUTTONS = ['left', 'middle', 'right'] as const;
 function RemoteBrowserPane({ id, url, chrome, machineId }: Props & { machineId: string }) {
   const remote = useRemoteTab(id);
   const machine = useMachines().find(m => m.id === machineId);
-  const place = machine ? friendlyMachineName(machine.name) : 'that Mac';
+  const place = machine ? friendlyMachineName(machine.name) : 'that machine';
   const tab = remote?.tab;
   const driving = Boolean(tab?.paused);
   const away = !machine || !canDo(machine, 'browser');

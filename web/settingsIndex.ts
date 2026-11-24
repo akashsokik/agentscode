@@ -47,13 +47,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'creates-per-day', section: 'limits', group: 'Spending', title: 'Agents it may create a day', description: 'A cap on new agents it starts on its own', keywords: 'create agents' },
   { id: 'quiet-hours', section: 'limits', group: 'Quiet hours', title: 'Quiet hours', description: 'No wake-ups or notifications; the same time twice turns them off', keywords: 'night sleep' },
 
-  { id: 'remote-local-network', section: 'remote', group: 'Before you start', title: 'Local Network permission', description: 'This Mac only receives connections; it matters on the Mac you connect from', keywords: 'macos privacy prerequisite' },
+  { id: 'remote-local-network', section: 'remote', group: 'Before you start', title: 'Local Network permission', description: 'This machine only receives connections; it matters on the machine you connect from', keywords: 'macos privacy prerequisite' },
   { id: 'remote-access', section: 'remote', group: 'Access', title: 'Let other devices connect', description: 'Off until you turn it on; only paired devices get in', keywords: 'remote tailscale listen enable on off' },
   { id: 'remote-address', section: 'remote', group: 'Network', title: 'Address', description: 'Tailscale or LAN; a LAN address is not encrypted', keywords: 'ip interface tailscale lan wifi' },
   { id: 'remote-port', section: 'remote', group: 'Network', title: 'Port', description: 'The port your devices use', keywords: '4330' },
   { id: 'remote-devices', section: 'remote', group: 'Paired devices', title: 'Paired devices', description: 'Create a pairing link, or revoke a device', keywords: 'pair qr code link revoke laptop' },
-  { id: 'machines-local-network', section: 'machines', group: 'Before you start', title: 'Local Network permission', description: 'PodCode needs it to reach your other Mac on the network', keywords: 'macos privacy prerequisite system settings vpn' },
-  { id: 'machines-list', section: 'machines', group: 'Your machines', title: 'Your machines', description: 'Other Macs whose agents you use here', keywords: 'remote mac mini add machine pair connect reconnect' },
+  { id: 'machines-local-network', section: 'machines', group: 'Before you start', title: 'Local Network permission', description: 'PodCode needs it to reach your other machine on the network', keywords: 'macos privacy prerequisite system settings vpn' },
+  { id: 'machines-list', section: 'machines', group: 'Your machines', title: 'Your machines', description: 'Other machines whose agents you use here', keywords: 'remote mac mini add machine pair connect reconnect' },
 
   { id: 'storage-usage', section: 'storage', group: 'Storage', title: 'Disk usage', description: 'Space used by PodCode', keywords: 'disk storage size bar' },
   { id: 'storage-agents', section: 'storage', group: 'Storage', title: 'Agent folders', description: 'Home, memory, workspace and worktrees', keywords: 'disk size' },

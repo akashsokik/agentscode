@@ -1,7 +1,9 @@
 # ACH-113: "machine", not "Mac", in remote-access text (proposal)
 
-ACH-D146: the user asked for more general wording, "machine" rather than "Mac". This is step 1, the
-list for the user's OK. No product code changes until then.
+ACH-D146: the user asked for more general wording, "machine" rather than "Mac". The user approved
+every row, including 67 and 75 (ACH-D147), and all 84 are applied on `feat/ACH-113-wording`, rebased
+on main 3e2815d (which has ACH-112). The line numbers below are from the proposal and have since
+moved; each string is unique enough to find.
 
 Scope: every user-facing string about paired computers in web/, server/ errors, shared/ and
 electron/ on main f9f1e53, plus Hal's ACH-112 strings on `feat/ACH-112-remote-messaging` (3e2815d,

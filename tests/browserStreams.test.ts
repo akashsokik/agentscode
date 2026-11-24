@@ -127,7 +127,7 @@ test('two Macs: the second cannot take over while the first drives, its input is
   assert.equal(s.ops('input').length, 0);
   assert.equal(laptop.state()?.controller, 'you');
   assert.equal(air.state()?.controller, 'device');
-  assert.match((air.json().find(m => m.t === 'notice') as { text: string }).text, /Another Mac has this tab/);
+  assert.match((air.json().find(m => m.t === 'notice') as { text: string }).text, /Another machine has this tab/);
   // A hand back from the Mac that does not drive changes nothing.
   air.say({ t: 'hand-back' });
   await flush();
@@ -141,7 +141,7 @@ test('the person at the Mac: a tab they hold cannot be taken, and their Hand bac
   ws.say({ t: 'take-over' });
   await flush();
   assert.equal(s.ops('control').length, 0);
-  assert.match((ws.json().find(m => m.t === 'notice') as { text: string }).text, /Someone at that Mac has this tab/);
+  assert.match((ws.json().find(m => m.t === 'notice') as { text: string }).text, /Someone on that machine has this tab/);
 
   s.state.set('b1', tabState('b1', 'ada'));
   s.streams.tabsChanged();

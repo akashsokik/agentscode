@@ -248,7 +248,7 @@ test('a Mac that is gone, removed this Mac or runs an older PodCode gives a clea
     conn.capabilities = REMOTE_CAPABILITIES.filter(c => c !== 'messages');
     let listed = await tool('list_agents') as { id: string; canMessage: boolean }[];
     assert.equal(listed.find(a => a.id === ns(mini.ada.id))?.canMessage, false);
-    await assert.rejects(tool('send_message', { to_agent_id: ns(mini.ada.id), text: 'hi' }), /older PodCode whose agents cannot take messages from another Mac/);
+    await assert.rejects(tool('send_message', { to_agent_id: ns(mini.ada.id), text: 'hi' }), /older PodCode whose agents cannot take messages from another machine/);
     conn.capabilities = [...REMOTE_CAPABILITIES];
 
     // The SuperAgent there: listed, never messageable from here, and the mini refuses it too.
@@ -256,10 +256,10 @@ test('a Mac that is gone, removed this Mac or runs an older PodCode gives a clea
     await waitFor(() => laptop.machines.paired().agents.some(a => a.id === ns(sup.id)), 'the mini\'s SuperAgent listed');
     listed = await tool('list_agents') as { id: string; canMessage: boolean }[];
     assert.equal(listed.find(a => a.id === ns(sup.id))?.canMessage, false);
-    await assert.rejects(tool('send_message', { to_agent_id: ns(sup.id), text: 'hi' }), /SuperAgent; it takes messages only from agents on its own Mac/);
+    await assert.rejects(tool('send_message', { to_agent_id: ns(sup.id), text: 'hi' }), /SuperAgent; it takes messages only from agents on its own machine/);
     const direct = await laptop.machines.sendMail(laptop.machines.list()[0].id, { id: 'try-super', fromAgentId: laptop.lee.id, fromName: 'Lee', toAgentId: sup.id, text: 'hi', expectsReply: true }).catch(err => err as Error & { status?: number });
     assert.equal((direct as { status?: number }).status, 403);
-    assert.match((direct as Error).message, /takes messages only from agents on its own Mac/);
+    assert.match((direct as Error).message, /takes messages only from agents on its own machine/);
 
     // An agent the mini does not have.
     await assert.rejects(tool('send_message', { to_agent_id: ns('nobody'), text: 'hi' }), /No agent with that id/);
@@ -289,7 +289,7 @@ test('revoked and unreachable: the agent is told why, nothing is kept as sent', 
   const { mini, laptop, ns, tool, close, device } = await paired();
   try {
     mini.access.revoke(device);
-    await assert.rejects(tool('send_message', { to_agent_id: ns(mini.ada.id), text: 'still there?' }), /no longer accepts this Mac|refused this device/);
+    await assert.rejects(tool('send_message', { to_agent_id: ns(mini.ada.id), text: 'still there?' }), /no longer accepts this machine|refused this device/);
     assert.equal(laptop.machines.list()[0].state, 'revoked');
     assert.equal(laptop.store.messages.filter(m => m.toAgentId === ns(mini.ada.id)).length, 0);
     const listed = await tool('list_agents') as { id: string; canMessage: boolean }[];

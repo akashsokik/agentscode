@@ -297,7 +297,7 @@ export class Mailbox {
     const to = toPeer ? null : this.agent(toId);
     if (to && from.id === to.id) throw new HttpError(400, 'Choose another agent.');
     if (toPeer) {
-      if (!replyTo) throw new HttpError(403, 'An agent on another Mac can be answered from here, not messaged first.');
+      if (!replyTo) throw new HttpError(403, 'An agent on another machine can be answered from here, not messaged first.');
     } else if (to && !this.canRoute(from, to, replyTo, metadata.channelId)) {
       throw new HttpError(403, metadata.channelId ? `${to.name} is not a member of that channel.` : 'That agent is not visible to you under the current team settings.');
     }
@@ -425,7 +425,7 @@ export class Mailbox {
     if (!message || splitPeerId(message.toAgentId)?.deviceId !== deviceId) throw new HttpError(404, 'No such message for this device.');
     if (message.status === 'queued') {
       message.status = status;
-      if (status === 'cancelled') message.error = 'The other Mac could not deliver it.';
+      if (status === 'cancelled') message.error = 'The other machine could not deliver it.';
       this.publish(message);
     }
     return message;
@@ -436,7 +436,7 @@ export class Mailbox {
     const queued = this.store.messages.filter(m => m.status === 'queued' && (splitPeerId(m.toAgentId)?.deviceId === deviceId || splitPeerId(m.fromAgentId)?.deviceId === deviceId));
     for (const message of queued) {
       message.status = 'cancelled';
-      message.error = 'The other Mac was removed.';
+      message.error = 'The other machine was removed.';
       this.publish(message);
     }
   }

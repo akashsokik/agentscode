@@ -517,7 +517,7 @@ class Connection {
     this.clearTimers();
     this.closeFeed();
     this.dropLive();
-    this.setState('revoked', `${this.name} no longer accepts this Mac (it was removed there). Pair again with a new link.`);
+    this.setState('revoked', `${this.name} no longer accepts this machine (it was removed there). Pair again with a new link.`);
   }
 
   private onEvent(event: ServerEvent): void {
@@ -794,7 +794,7 @@ export class Machines {
     const blocked = this.unavailable(conn);
     if (blocked) return blocked;
     if (conn.state !== 'connected' || conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${name} is not connected yet. Try again in a moment.`);
-    if (!conn.capabilities.includes('messages')) return new MachineError(409, 'not-supported', `${name} runs an older PodCode whose agents cannot take messages from another Mac. Update PodCode there.`);
+    if (!conn.capabilities.includes('messages')) return new MachineError(409, 'not-supported', `${name} runs an older PodCode whose agents cannot take messages from another machine. Update PodCode there.`);
     return null;
   }
 
@@ -825,7 +825,7 @@ export class Machines {
     }
     if (answer.status === 401) {
       conn.revoked();
-      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other Mac refused this device.');
+      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other machine refused this device.');
     }
     const data = parseJson(answer.body) as (PeerMessage & { error?: unknown }) | null;
     if (answer.status !== 200 && answer.status !== 201) {
@@ -854,7 +854,7 @@ export class Machines {
     }
     if (answer.status === 401) {
       conn.revoked();
-      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other Mac refused this device.');
+      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other machine refused this device.');
     }
     const data = parseJson(answer.body);
     if (answer.status !== 200 || !Array.isArray(data)) {
@@ -945,7 +945,7 @@ export class Machines {
   private async pair(body: unknown, pairingWith: (machine: { host: string; port: number }) => void): Promise<MachineView> {
     const input = (body && typeof body === 'object' ? body : {}) as { link?: unknown; name?: unknown };
     const link = typeof input.link === 'string' ? parsePairingLink(input.link) : null;
-    if (!link) throw new MachineError(400, 'bad-link', 'That is not a PodCode pairing link. Copy it again from the other Mac\'s Settings > Remote access.');
+    if (!link) throw new MachineError(400, 'bad-link', 'That is not a PodCode pairing link. Copy it again from the other machine\'s Settings > Remote access.');
     const check = checkBindAddress(link.host);
     if (!check.ok) throw new MachineError(400, 'bad-link', 'That link points at an address PodCode does not pair with: only Tailscale and private LAN addresses.');
     const machine = { host: check.address, port: link.port };
@@ -964,11 +964,11 @@ export class Machines {
       throw new MachineError(502, state === 'local-network-blocked' ? 'local-network-blocked' : 'unreachable', message);
     }
     const answer = parseJson(res.body) as Partial<RemotePairResponse> & { error?: unknown } | null;
-    if (res.status === 403) throw new MachineError(403, 'pairing-refused', 'That pairing link was used, expired or replaced. Make a new one on the other Mac.');
+    if (res.status === 403) throw new MachineError(403, 'pairing-refused', 'That pairing link was used, expired or replaced. Make a new one on the other machine.');
     if (res.status === 429) throw new MachineError(429, 'rate-limited', typeof answer?.error === 'string' ? answer.error.slice(0, 200) : 'Too many pairing attempts. Try again in a minute.');
-    if (res.status === 409) throw new MachineError(409, 'machine-full', 'The other Mac has too many paired devices. Remove one there first.');
+    if (res.status === 409) throw new MachineError(409, 'machine-full', 'The other machine has too many paired devices. Remove one there first.');
     if (res.status !== 201 || !answer || !validToken(answer.token) || typeof answer.device?.id !== 'string') {
-      throw new MachineError(502, 'pairing-failed', `The other Mac answered ${res.status}. Is it running PodCode with remote access on?`);
+      throw new MachineError(502, 'pairing-failed', `The other machine answered ${res.status}. Is it running PodCode with remote access on?`);
     }
     const instanceId = typeof answer.instanceId === 'string' && INSTANCE_ID.test(answer.instanceId) ? answer.instanceId : undefined;
     const existing = await this.samePodCode(machine, instanceId, answer.token);
@@ -1210,12 +1210,12 @@ export class Machines {
     const capability = neededCapability(key, body);
     if (!capability) return null;
     if (conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${friendlyMachineName(conn.name)} has not answered yet. Try again in a moment.`);
-    if (!conn.capabilities.includes(capability)) return new MachineError(409, 'not-supported', `${friendlyMachineName(conn.name)} runs an older PodCode that cannot do this from another Mac. Update PodCode there.`);
+    if (!conn.capabilities.includes(capability)) return new MachineError(409, 'not-supported', `${friendlyMachineName(conn.name)} runs an older PodCode that cannot do this from another machine. Update PodCode there.`);
     return null;
   }
 
   private unavailable(conn: Connection): MachineError | null {
-    if (conn.state === 'revoked') return new MachineError(502, 'machine-revoked', conn.message ?? `${friendlyMachineName(conn.name)} no longer accepts this Mac.`);
+    if (conn.state === 'revoked') return new MachineError(502, 'machine-revoked', conn.message ?? `${friendlyMachineName(conn.name)} no longer accepts this machine.`);
     if (conn.state === 'update-needed') return new MachineError(502, 'update-needed', conn.message ?? `${friendlyMachineName(conn.name)} needs an update.`);
     if (conn.state === 'local-network-blocked') return new MachineError(502, 'local-network-blocked', conn.message ?? 'macOS is blocking the local network.');
     if (conn.state === 'unreachable') return new MachineError(502, 'machine-unreachable', conn.message ?? `${friendlyMachineName(conn.name)} cannot be reached.`);
@@ -1257,7 +1257,7 @@ export class Machines {
     }
     if (answer.status === 401) {
       conn.revoked();
-      return this.refuse(res, new MachineError(502, 'machine-revoked', conn.message ?? 'The other Mac refused this device.'));
+      return this.refuse(res, new MachineError(502, 'machine-revoked', conn.message ?? 'The other machine refused this device.'));
     }
     const type = String(answer.headers['content-type'] ?? '');
     if (type.includes('application/json')) {
@@ -1387,7 +1387,7 @@ export class Machines {
     const split = splitRemoteId(id);
     const conn = split && this.conns.get(split.machineId);
     if (!split || !conn || conn.state !== 'connected') {
-      client.close(4404, 'That Mac is not reachable.');
+      client.close(4404, 'That machine is not reachable.');
       return;
     }
     if (!conn.capabilities?.includes('browser')) {
@@ -1400,7 +1400,7 @@ export class Machines {
       try { target = await this.target(conn); } catch { target = null; }
     }
     if (!token || !target) {
-      client.close(4404, 'That Mac is not reachable.');
+      client.close(4404, 'That machine is not reachable.');
       return;
     }
     const to = target;
@@ -1422,7 +1422,7 @@ export class Machines {
       request.destroy();
       if (status === 401) conn.revoked();
       const code = status === 403 ? 4403 : status === 429 ? 4429 : status === 503 ? 4503 : 4404;
-      const reason = status === 403 ? 'That tab does not show on other Macs.' : status === 429 ? 'Too many views of that Mac\u2019s tabs are open.' : status === 503 ? 'That Mac\u2019s browser is not running.' : 'That tab is not reachable.';
+      const reason = status === 403 ? 'That tab does not show on other machines.' : status === 429 ? 'Too many views of that machine\u2019s tabs are open.' : status === 503 ? 'That machine\u2019s browser is not running.' : 'That tab is not reachable.';
       if (client.readyState === WebSocket.OPEN) client.close(code, reason);
     });
     upstream.on('close', (code, reason) => {
@@ -1430,7 +1430,7 @@ export class Machines {
       if (client.readyState === WebSocket.OPEN) client.close(passed, reason.toString('utf8').slice(0, 100));
     });
     upstream.on('error', () => {
-      if (client.readyState === WebSocket.OPEN) client.close(1011, 'That Mac closed the tab\u2019s stream.');
+      if (client.readyState === WebSocket.OPEN) client.close(1011, 'That machine closed the tab\u2019s stream.');
     });
     client.on('close', code => {
       conn.relays.delete(client);

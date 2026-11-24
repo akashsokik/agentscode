@@ -34,7 +34,7 @@ export type MakeRemoteServer = (binding: RemoteBinding) => Pick<RemoteServer, 'l
 
 function listenError(err: NodeJS.ErrnoException, binding: RemoteBinding): { code: RemoteErrorCode; message: string } {
   if (err.code === 'EADDRINUSE') return { code: 'port-in-use', message: `Port ${binding.port} is in use on ${binding.address}. Choose another port.` };
-  if (err.code === 'EADDRNOTAVAIL') return { code: 'address-not-on-machine', message: `${binding.address} is not an address of this Mac right now.` };
+  if (err.code === 'EADDRNOTAVAIL') return { code: 'address-not-on-machine', message: `${binding.address} is not an address of this machine right now.` };
   return { code: 'listen-failed', message: `Remote access could not start: ${err.message}` };
 }
 
@@ -135,15 +135,15 @@ export class RemoteControl {
         return this.fail({
           code: 'no-private-address',
           message: candidates.length
-            ? 'This Mac has no Tailscale address. Start Tailscale, or choose one of its LAN addresses.'
-            : 'This Mac has no Tailscale or private LAN address. Start Tailscale, or join a private network.',
+            ? 'This machine has no Tailscale address. Start Tailscale, or choose one of its LAN addresses.'
+            : 'This machine has no Tailscale or private LAN address. Start Tailscale, or join a private network.',
         });
       }
       address = tailscale.address;
       this.access.configure({ ...config, address });
     }
     if (!candidates.some(c => c.address === address)) {
-      return this.fail({ code: 'address-not-on-machine', message: `${address} is not an address of this Mac right now. Is Tailscale running?` });
+      return this.fail({ code: 'address-not-on-machine', message: `${address} is not an address of this machine right now. Is Tailscale running?` });
     }
     const binding = { address, port: config.port };
     if (this.server && this.bound && !this.error && this.bound.address === binding.address && this.bound.port === binding.port) return this.status();

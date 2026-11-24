@@ -56,7 +56,7 @@ export function loadMachineWork(projectId: string, fresh = false): Promise<void>
   const load = api.work(fresh, projectId)
     .then(view => {
       const project = view.projects.find(p => p.projectId === projectId);
-      set({ machine: { ...state.machine, [projectId]: project ? { project, at: view.at } : { ...state.machine[projectId], at: view.at, error: 'That Mac no longer has this project.' } } });
+      set({ machine: { ...state.machine, [projectId]: project ? { project, at: view.at } : { ...state.machine[projectId], at: view.at, error: 'That machine no longer has this project.' } } });
     })
     .catch((e: Error) => set({ machine: { ...state.machine, [projectId]: { ...state.machine[projectId], at: state.machine[projectId]?.at ?? 0, error: e.message } } }))
     .finally(() => { machineLoads.delete(projectId); });

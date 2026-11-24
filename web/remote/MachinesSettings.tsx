@@ -91,7 +91,7 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
       <LocalNetworkRow state={permission} />
 
       {adding ? (
-        <Group title="Add a machine" description={adding.step === 1 ? 'Step 1 of 2. On the other Mac: Settings, Remote access, Create pairing link.' : 'Step 2 of 2. Name it, then connect.'}>
+        <Group title="Add a machine" description={adding.step === 1 ? 'Step 1 of 2. On the other machine: Settings, Remote access, Create pairing link.' : 'Step 2 of 2. Name it, then connect.'}>
           {adding.step === 1 ? (
             <>
               <Row id="machines-add-link" label="Pairing link" description="Paste the link it shows.">
@@ -102,7 +102,7 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
                   <ClipboardPaste className="size-3.5" strokeWidth={1.75} /> Paste
                 </SecondaryButton>
               </Row>
-              <Row label="Or scan its code" description="Hold the code up to this laptop\u2019s camera.">
+              <Row label="Or scan its code" description="Hold the code up to this machine\u2019s camera.">
                 <SecondaryButton onClick={() => setScanning(true)}><QrCodeScan className="size-3.5" strokeWidth={1.75} /> Scan with camera</SecondaryButton>
               </Row>
               <FormFoot actions={<>
@@ -117,11 +117,11 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
             </>
           ) : (
             <>
-              <Row id="machines-add-name" label="Name" description="How it shows in your sidebar. Left empty, it keeps the other Mac\u2019s name.">
+              <Row id="machines-add-name" label="Name" description="How it shows in your sidebar. Left empty, it keeps the other machine\u2019s name.">
                 <div className="w-48"><input aria-label="Name" value={adding.name} placeholder="Its own name" onChange={e => setAdding({ ...adding, name: e.target.value })} className={INPUT} /></div>
               </Row>
               {read?.ok ? (
-                <Row label="Address" description={read.kind === 'tailscale' ? 'From the link. Tailscale: encrypted, and it works wherever both Macs are signed in.' : `From the link. LAN, so it works on the same network only. ${LAN_NOTE}`}>
+                <Row label="Address" description={read.kind === 'tailscale' ? 'From the link. Tailscale: encrypted, and it works wherever both machines are signed in.' : `From the link. LAN, so it works on the same network only. ${LAN_NOTE}`}>
                   <span className="font-mono text-[11.5px] text-content/70">{read.host.includes(':') ? `[${read.host}]` : read.host}:{read.port}</span>
                 </Row>
               ) : null}
@@ -134,7 +134,7 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
                 <SecondaryButton onClick={() => setAdding({ ...adding, step: 1, error: '', blocked: false })}>Back</SecondaryButton>
                 <SecondaryButton data-add-connect disabled={!allowed || adding.busy} onClick={() => void connect()}>{adding.busy ? 'Connecting…' : 'Connect'}</SecondaryButton>
               </>}>
-                {!allowed ? `${adding.blocked ? 'Nothing is wrong with the other Mac. ' : ''}Connect ${WAITS_FOR_PERMISSION}` : 'Connecting uses the link up. This laptop keeps its own key, which the other Mac can revoke.'}
+                {!allowed ? `${adding.blocked ? 'Nothing is wrong with the other machine. ' : ''}Connect ${WAITS_FOR_PERMISSION}` : 'Connecting uses the link up. This machine keeps its own key, which the other machine can revoke.'}
               </FormFoot>
             </>
           )}
@@ -184,12 +184,12 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
                     <SecondaryButton onClick={() => setRemoving(null)}>Cancel</SecondaryButton>
                   </>}
                 >
-                  This laptop forgets it and its key. Its agents keep running there. To revoke this laptop there too, use that Mac&rsquo;s Remote access.
+                  This machine forgets it and its key. Its agents keep running there. To revoke this machine there too, use that machine&rsquo;s Remote access.
                 </InlineConfirm>
               ) : null}
             </Fragment>
           );
-        }) : <EmptyLine>No machines yet. Add your always-on Mac to use its agents here.</EmptyLine>}
+        }) : <EmptyLine>No machines yet. Add an always-on machine to use its agents here.</EmptyLine>}
       </Group>
 
       {scanning ? <ScanDialog onClose={() => setScanning(false)} onLink={text => { setScanning(false); setAdding(a => a && { ...a, link: text }); }} /> : null}
@@ -222,7 +222,7 @@ function ScanDialog({ onClose, onLink }: { onClose: () => void; onLink: (link: s
     return () => { window.clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); };
   }, [onLink]);
   return (
-    <Modal title="Scan the pairing code" description="Hold the other Mac\u2019s code up to the camera." size="sm" onClose={onClose}>
+    <Modal title="Scan the pairing code" description="Hold the other machine\u2019s code up to the camera." size="sm" onClose={onClose}>
       <div className="px-5 pb-5">
         {problem ? <p className="text-[12px] text-content/55">{problem}</p> : <video ref={video} muted playsInline className="aspect-square w-full rounded-xl bg-black object-cover" />}
       </div>

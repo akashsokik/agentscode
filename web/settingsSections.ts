@@ -72,8 +72,8 @@ export const APP_SECTIONS: { id: AppSettingsSection; label: string; group: strin
   { id: 'engines', label: 'Engines', group: 'Agents', description: 'The agent CLIs on this machine and the models they offer.' },
   { id: 'autonomy', label: 'Autonomy', group: 'SuperAgent', description: 'How much the SuperAgent does without asking you. It never edits code; agents do the work.' },
   { id: 'limits', label: 'Limits', group: 'SuperAgent', description: 'What stops the work it starts on its own. Your own messages, and the work you asked for, always go.' },
-  { id: 'remote', label: 'Remote access', group: 'Remote', description: 'Use this Mac\u2019s agents from your other Macs, over Tailscale or a private network. Nothing is opened to the internet. Off until you turn it on.' },
-  { id: 'machines', label: 'Machines', group: 'Remote', description: 'Other Macs whose agents you use here. Their agents keep running there when this laptop sleeps or closes.' },
+  { id: 'remote', label: 'Remote access', group: 'Remote', description: 'Use this machine\u2019s agents from your other machines, over Tailscale or a private network. Nothing is opened to the internet. Off until you turn it on.' },
+  { id: 'machines', label: 'Machines', group: 'Remote', description: 'Other machines whose agents you use here. Their agents keep running there when this machine sleeps or closes.' },
   { id: 'storage', label: 'Storage', group: 'PodCode', description: 'Space used by agents, their workspaces and shared data on this device.' },
   { id: 'about', label: 'About', group: 'PodCode', description: 'This build, its updates and what changed.' },
 ];

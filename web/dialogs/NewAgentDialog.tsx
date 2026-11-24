@@ -157,14 +157,14 @@ export function NewAgentDialog({ projectId, machineId, onClose, onAddProject }: 
             <SecondaryButton onClick={() => setLook(freshLook(takenLooks))}>Shuffle</SecondaryButton>
           </Row>
           {machines.length ? (
-            <Row label="Machine" description="Where it runs. The projects, engines and models below are that Mac's.">
+            <Row label="Machine" description="Where it runs. The projects, engines and models below are that machine's.">
               <Select
                 label="Machine"
                 value={target}
                 menuWidth={320}
                 onChange={pickTarget}
                 options={[
-                  { value: THIS_MAC, label: 'This Mac', icon: <Computer className="size-4" strokeWidth={1.75} /> },
+                  { value: THIS_MAC, label: 'This machine', icon: <Computer className="size-4" strokeWidth={1.75} /> },
                   // One that can't take a new agent now stays listed, with why, and can't be picked.
                   ...machines.map(m => {
                     const hint = targetHint(m);

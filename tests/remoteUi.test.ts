@@ -60,8 +60,8 @@ test('the demo link is a real ACH-85 link', () => {
 });
 
 test('Access: one line for each state and error.code; all but listen-failed say they retry', () => {
-  assert.deepEqual(accessLine(status({ state: 'off', enabled: false, url: null })), { text: 'Off. PodCode answers only on this Mac.', tone: 'quiet' });
-  assert.equal(accessLine(status()).text, 'On. Paired devices reach this Mac at http://100.101.7.42:4330.');
+  assert.deepEqual(accessLine(status({ state: 'off', enabled: false, url: null })), { text: 'Off. PodCode answers only on this machine.', tone: 'quiet' });
+  assert.equal(accessLine(status()).text, 'On. Paired devices reach this machine at http://100.101.7.42:4330.');
   const err = (code: 'no-private-address' | 'address-not-on-machine' | 'port-in-use' | 'listen-failed') => accessLine(status({ state: 'error', url: null, error: { code, message: 'EACCES: permission denied' } }));
   assert.equal(err('no-private-address').tone, 'warn');
   assert.equal(err('address-not-on-machine').tone, 'warn');
@@ -79,7 +79,7 @@ test('Address: Tailscale help, the quiet LAN note, and a refused address that ch
   const refused = addressLine(status(), '203.0.113.8');
   assert.equal(refused.tone, 'danger');
   assert.match(refused.text, /^203\.0\.113\.8 was refused: .*Nothing changed\.$/);
-  assert.match(addressLine(status(), '::').text, /every address on this Mac/);
+  assert.match(addressLine(status(), '::').text, /every address on this machine/);
   assert.equal(addressTitle({ kind: 'tailscale', family: 6, address: 'fd7a:115c:a1e0::4f2b' }), 'Tailscale IPv6 · fd7a:115c:a1e0::4f2b');
   assert.equal(addressTitle({ kind: 'lan', family: 4, address: '192.168.1.23' }), 'LAN · 192.168.1.23');
   assert.equal(addressHint({ interface: 'en0', encrypted: false }), 'en0, not encrypted', 'the list says which are not encrypted');
@@ -97,7 +97,7 @@ test('devices, the countdown and the laptop permission row', () => {
   assert.equal(permissionLine('unknown').words, 'Can’t check right now');
   assert.match(permissionLine('blocked').text, /Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network\./);
   assert.equal(permissionLine('unknown').tone, 'quiet', 'unknown explains, quietly; it does not gate');
-  assert.match(permissionLine('unknown').text, /PodCode couldn’t find your local network\. Over Tailscale you can go ahead; on a local network, check that this Mac is on the same network as the other Mac\./);
+  assert.match(permissionLine('unknown').text, /PodCode couldn’t find your local network\. Over Tailscale you can go ahead; on a local network, check that this machine is on the same network as the other machine\./);
   assert.ok(permissionLine('blocked').text.includes(VPN_HINT), 'the VPN line when blocked');
   for (const state of ['granted', 'unknown'] as const) assert.ok(!permissionLine(state).text.includes(VPN_HINT), state);
 });
@@ -118,7 +118,7 @@ test('machines: every state reads differently, and a Local Network block is neve
   assert.doesNotMatch(blocked.text, /unreachable/i);
   assert.match(machineLine({ ...m('unreachable'), retryAt: 1_000_000 + 12_000 }, '0.3.3', 1_000_000).text, / Trying again in 12 s\.$/, 'retryAt as seconds');
   assert.doesNotMatch(machineLine({ ...m('unreachable'), retryAt: null }, '0.3.3', 1_000_000).text, /Trying again/);
-  assert.match(get('update-needed').text, /^Update needed · it runs PodCode 0\.3\.2, this laptop 0\.3\.3\./);
+  assert.match(get('update-needed').text, /^Update needed · it runs PodCode 0\.3\.2, this machine 0\.3\.3\./);
   assert.deepEqual(addError('local-network-blocked', 'connect EHOSTUNREACH'), { text: LOCAL_NETWORK_BLOCKED, blocked: true });
   assert.match(addError('pairing-refused', '').text, /used, expired or replaced/);
   assert.equal(addError('machine-full', 'Too many devices.').text, 'Too many devices.', 'otherwise the server says why');
@@ -140,7 +140,7 @@ test('the sidebar: a machine section lists all its agents by name, without its S
 test('wiring: the host never gates pairing on the permission; the laptop gates Add, Continue and Connect', () => {
   const host = read('web/remote/RemoteAccessSettings.tsx');
   const laptop = read('web/remote/MachinesSettings.tsx');
-  assert.ok(host.includes('HOST_PERMISSION_INFO') && HOST_PERMISSION_INFO.startsWith('This Mac only receives connections'));
+  assert.ok(host.includes('HOST_PERMISSION_INFO') && HOST_PERMISSION_INFO.startsWith('This machine only receives connections'));
   assert.doesNotMatch(host, /localNetwork\(|waits for Local Network/, 'no probe and no permission gate on the host');
   assert.match(host, /<SecondaryButton disabled=\{!listening\} onClick=\{\(\) => void createLink\(\)\}>/, 'Create pairing link waits only for listening (409)');
   assert.match(laptop, /const allowed = permission !== 'blocked';/, 'only Not allowed yet gates; Can’t check right now does not');

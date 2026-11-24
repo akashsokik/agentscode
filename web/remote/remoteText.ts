@@ -8,21 +8,21 @@ export interface Line { text: string; tone: Tone }
 /** Every error but listen-failed retries by itself every 30 s (docs/ACH-85-remote-api.md). */
 export const RETRYING = 'Trying again every 30 seconds.';
 export const LAN_NOTE = 'Traffic on your local network is not encrypted. Tailscale is recommended.';
-export const TAILSCALE_HELP = 'Picked from this Mac’s network. Tailscale is encrypted and works wherever both Macs are signed in.';
-export const HOST_PERMISSION_INFO = 'This Mac only receives connections; the permission matters on the Mac you connect from.';
-export const PERMISSION_WHY = 'PodCode needs it to reach your other Mac on the network.';
+export const TAILSCALE_HELP = 'Picked from this machine’s network. Tailscale is encrypted and works wherever both machines are signed in.';
+export const HOST_PERMISSION_INFO = 'This machine only receives connections; the permission matters on the machine you connect from.';
+export const PERMISSION_WHY = 'PodCode needs it to reach your other machine on the network.';
 export const VPN_HINT = 'A VPN such as NordVPN can also block local traffic.';
 export const LOCAL_NETWORK_BLOCKED = 'macOS is blocking PodCode from your local network. Turn it on in System Settings > Privacy & Security > Local Network.';
 export const WAITS_FOR_PERMISSION = 'waits for Local Network permission, above.';
 
 /** The Access row's line: off, listening at its url, or why nothing can connect. */
 export function accessLine(status: Pick<RemoteStatus, 'state' | 'url' | 'error' | 'address' | 'port'>): Line {
-  if (status.state === 'off') return { text: 'Off. PodCode answers only on this Mac.', tone: 'quiet' };
-  if (status.state === 'listening') return { text: `On. Paired devices reach this Mac at ${status.url ?? ''}.`, tone: 'quiet' };
+  if (status.state === 'off') return { text: 'Off. PodCode answers only on this machine.', tone: 'quiet' };
+  if (status.state === 'listening') return { text: `On. Paired devices reach this machine at ${status.url ?? ''}.`, tone: 'quiet' };
   const where = status.address ? `${hostPart(status.address)}:${status.port}` : `port ${status.port}`;
   switch (status.error?.code) {
-    case 'no-private-address': return { text: `On, but nothing can connect: this Mac has no Tailscale or LAN address. ${RETRYING}`, tone: 'warn' };
-    case 'address-not-on-machine': return { text: `On, but nothing can connect: ${status.address ?? 'its address'} is not on this Mac right now. ${RETRYING}`, tone: 'warn' };
+    case 'no-private-address': return { text: `On, but nothing can connect: this machine has no Tailscale or LAN address. ${RETRYING}`, tone: 'warn' };
+    case 'address-not-on-machine': return { text: `On, but nothing can connect: ${status.address ?? 'its address'} is not on this machine right now. ${RETRYING}`, tone: 'warn' };
     case 'port-in-use': return { text: `On, but nothing can connect: port ${status.port} is in use. ${RETRYING}`, tone: 'danger' };
     case 'listen-failed':
     default: return { text: `On, but nothing can connect: PodCode could not listen on ${where}.`, tone: 'danger' };
@@ -53,10 +53,10 @@ export function addressValue(a: Pick<RemoteAddressInfo, 'kind' | 'address'> | un
 export function addressLine(status: Pick<RemoteStatus, 'error' | 'address' | 'addresses'>, refused: string | null): Line {
   if (refused) {
     const all = refused === '::' || refused === '0.0.0.0';
-    const why = all ? 'it means every address on this Mac, public ones included' : 'it is not a Tailscale or LAN address';
+    const why = all ? 'it means every address on this machine, public ones included' : 'it is not a Tailscale or LAN address';
     return { text: `${refused} was refused: ${why}. PodCode listens on one Tailscale or LAN address. Nothing changed.`, tone: 'danger' };
   }
-  if (status.error?.code === 'no-private-address') return { text: 'No Tailscale or LAN address on this Mac. Start Tailscale here, or join your network.', tone: 'warn' };
+  if (status.error?.code === 'no-private-address') return { text: 'No Tailscale or LAN address on this machine. Start Tailscale here, or join your network.', tone: 'warn' };
   if (status.error?.code === 'address-not-on-machine') return { text: `${status.address} is not on any interface right now: Tailscale is down, or the network changed. Start Tailscale again, or pick another address.`, tone: 'warn' };
   const chosen = status.addresses.find(a => a.address === status.address);
   if (chosen && !chosen.encrypted) return { text: LAN_NOTE, tone: 'quiet' };
@@ -67,7 +67,7 @@ export function addressLine(status: Pick<RemoteStatus, 'error' | 'address' | 'ad
 export function portLine(status: Pick<RemoteStatus, 'error' | 'port' | 'address'>): Line {
   if (status.error?.code === 'port-in-use') return { text: `Port ${status.port} is in use by another app. Pick a free one, such as ${status.port + 1}.`, tone: 'danger' };
   if (status.error?.code === 'listen-failed') return { text: `PodCode could not listen: ${status.error.message}. Try again, or pick another port.`, tone: 'danger' };
-  return { text: 'Your devices use this port. PodCode keeps localhost:4320 for this Mac.', tone: 'quiet' };
+  return { text: 'Your devices use this port. PodCode keeps localhost:4320 for this machine.', tone: 'quiet' };
 }
 
 /** Whether an error retries by itself (all but listen-failed). */
@@ -113,5 +113,5 @@ export function countdown(msLeft: number): string {
 export function permissionLine(state: LocalNetworkState): Line & { words: string } {
   if (state === 'granted') return { words: 'Allowed', text: PERMISSION_WHY, tone: 'quiet' };
   if (state === 'blocked') return { words: 'Not allowed yet', text: `${PERMISSION_WHY} Answer the macOS prompt if it’s showing, or turn PodCode on in System Settings > Privacy & Security > Local Network. ${VPN_HINT}`, tone: 'danger' };
-  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Over Tailscale you can go ahead; on a local network, check that this Mac is on the same network as the other Mac.`, tone: 'quiet' };
+  return { words: 'Can’t check right now', text: `${PERMISSION_WHY} PodCode couldn’t find your local network. Over Tailscale you can go ahead; on a local network, check that this machine is on the same network as the other machine.`, tone: 'quiet' };
 }
