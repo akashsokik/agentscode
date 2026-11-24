@@ -31,7 +31,7 @@ import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRai
 import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
-import { canDo, MACHINE_WORDS, machineOf } from '../remote/machines.ts';
+import { canDo, MACHINE_WORDS, machineOf, removableHere } from '../remote/machines.ts';
 import { friendlyMachineName } from '../../shared/machineName.ts';
 import type { MachineView } from '../../shared/machines.ts';
 import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
@@ -64,8 +64,7 @@ function AgentMenu({ agent, anchor, actions, onClose }: { agent: Agent; anchor: 
   const run = (action: () => void) => () => { onClose(); action(); };
   // A machine's agent is removed from here like one on this Mac (ACH-92, ACH-D128), with the same
   // confirm, while that Mac can do it; never its SuperAgent.
-  const machine = useMachines().find(m => m.id === agent.machine?.id);
-  const removable = !agent.machine || (machine !== undefined && canDo(machine, 'agents:delete') && agent.role !== 'super');
+  const removable = removableHere(agent, useMachines());
   const removeRow = <MenuRow icon={Trash2} danger title="Remove agent…" hint="Stops it and deletes its transcript." onSelect={run(() => actions.removeAgent(agent.id))} />;
   return (
     <SidebarMenu anchor={anchor} onClose={onClose}>

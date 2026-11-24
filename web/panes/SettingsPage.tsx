@@ -1,5 +1,7 @@
 import { StorageSettings } from './StorageSettings.tsx';
 import { MachinesSettings } from '../remote/MachinesSettings.tsx';
+import { canDo } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 import { clearPairingLink, usePairingLink } from '../remote/pairingLinks.ts';
 import { RemoteAccessSettings } from '../remote/RemoteAccessSettings.tsx';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
@@ -154,6 +156,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   const [budget, setBudget] = useState(String(settings?.superDailyBudgetUsd ?? 10));
   const [creates, setCreates] = useState(String(settings?.superMaxCreatesPerDay ?? 25));
   const [refreshing, setRefreshing] = useState(false);
+  const machines = useMachines();
   // Rows that open a longer text under themselves (Autonomy's lists and the soul.md line).
   const [shown, setShown] = useState<Record<string, boolean>>({});
   // MonoCode's reveal: scroll the row a search picked to the middle, flash it, then let go.
@@ -194,6 +197,11 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   const askFirst = Object.fromEntries(ASK_FIRST_KEYS.map(key => [`ask-${key}`, (
     <Toggle label={`Ask first: ${key}`} on={settings.superAskFirst[key]} onChange={on => void save({ superAskFirst: { ...settings.superAskFirst, [key]: on } as AskFirst })} />
   )]));
+  // This Mac's lists, and each paired Mac's that can refresh from here (ACH-93); an older one keeps its lists.
+  const refreshAllModels = () => Promise.all([
+    attempt(() => api.refreshModels()),
+    ...machines.filter(m => canDo(m, 'models:refresh')).map(m => attempt(() => api.refreshModels(m.id))),
+  ]);
   const controls: Record<string, ReactNode> = {
     theme: <Segmented<ThemePreference> label="Theme" value={theme} onChange={setTheme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]} />,
     avatars: <Segmented<AvatarStyle> label="Avatars" value={avatars} onChange={setAvatarStyle} options={[{ value: 'colour', label: 'Colour' }, { value: 'ink', label: 'Ink' }]} />,
@@ -204,7 +212,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
     'browser-eval': <Toggle label="Browser scripts" on={settings.browserEval} onChange={browserEval => void save({ browserEval })} />,
     ...Object.fromEntries(ENGINES.map(kind => [`engine-${kind}`, <span className="text-[12px] text-content/45">{models?.[kind].discovered ? `${models[kind].models.length} models` : ''}</span>])),
     'refresh-models': (
-      <SecondaryButton disabled={refreshing} onClick={async () => { setRefreshing(true); await attempt(() => api.refreshModels()); setRefreshing(false); }}>
+      <SecondaryButton disabled={refreshing} onClick={async () => { setRefreshing(true); await refreshAllModels(); setRefreshing(false); }}>
         <RefreshCw className="size-3.5" strokeWidth={1.75} /> {refreshing ? 'Asking the CLIs…' : 'Refresh'}
       </SecondaryButton>
     ),

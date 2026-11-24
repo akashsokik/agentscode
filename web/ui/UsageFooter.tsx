@@ -8,7 +8,8 @@ import { StatusMark } from './StatusMark.tsx';
  * from the CLIs' own logins and keeps it a while (server/usage.ts); this polls that cached read,
  * and only Refresh reads again.
  */
-import { useAgentModels } from '../remote/machinesStore.ts';
+import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
+import { canDo } from '../remote/machines.ts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EngineKind, EngineUsage, UsageWindow } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
@@ -33,6 +34,8 @@ interface Reading {
 /** Whose usage the footer shows: the engine, and the names its model goes by, to pick its own limits. */
 interface Subject {
   engine: EngineKind;
+  /** A paired Mac's agent: that Mac's usage, read with its logins (ACH-97). Unset on this Mac. */
+  machineId?: string;
   /** The model as the footer names it ("Fable 5.1"); unset when no agent is in view. */
   model?: string;
   names: string[];
@@ -144,12 +147,16 @@ function useSubject(available: EngineKind[]): Subject | undefined {
   }, [focused]);
   const agent = useApp(s => s.snapshot?.agents.find(a => a.id === (focused ?? lastAgentId)));
   const models = useAgentModels(agent);
+  const machine = useMachines().find(m => m.id === agent?.machine?.id);
   if (agent) {
+    // A paired Mac's agent shows that Mac's usage where it can tell it (its `usage`), else none:
+    // never this Mac's under its name.
+    if (agent.machine && (!machine || !canDo(machine, 'usage') || machine.engines?.[agent.engine]?.available === false)) return undefined;
     // An agent on an engine with no usage to read shows none, rather than another engine's.
-    if (!available.includes(agent.engine)) return undefined;
+    if (!agent.machine && !available.includes(agent.engine)) return undefined;
     const label = modelLabel(agent, models);
     const names = [agent.model, label === 'Default' ? undefined : label].filter((n): n is string => Boolean(n));
-    return { engine: agent.engine, model: names.length ? label : undefined, names };
+    return { engine: agent.engine, machineId: agent.machine?.id, model: names.length ? label : undefined, names };
   }
   return available[0] ? { engine: available[0], names: [] } : undefined;
 }
@@ -163,18 +170,29 @@ export function UsageFooter({ fallback }: { fallback: ReactNode }) {
   const available = ENGINES.filter(engine => engines?.[engine]?.available);
   const subject = useSubject(available);
   const engine = subject?.engine;
-  const [readings, setReadings] = useState<Partial<Record<EngineKind, Reading>>>({});
+  const machineId = subject?.machineId;
+  // Per Mac and engine: this Mac's are keyed by engine, a paired Mac's by its id and engine.
+  const keyOf = (id: string | undefined, kind: EngineKind) => (id ? `${id}:${kind}` : kind);
+  const [readings, setReadings] = useState<Partial<Record<string, Reading>>>({});
+  // This Mac's server from before usage (its route 404s) hides the chip everywhere; a paired Mac's
+  // 404 (no usage for that engine there) hides only its own.
   const [missing, setMissing] = useState(false);
+  const [missingThere, setMissingThere] = useState<ReadonlySet<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
   const now = useNow(30_000);
 
-  const read = useCallback((kind: EngineKind, force: boolean): Promise<void> => {
-    setReadings(r => ({ ...r, [kind]: { ...r[kind], fetching: true } }));
-    return (force ? api.refreshUsage(kind) : api.usage(kind)).then(
-      usage => setReadings(r => ({ ...r, [kind]: { usage, fetching: false } })),
+  const read = useCallback((id: string | undefined, kind: EngineKind, force: boolean): Promise<void> => {
+    const key = id ? `${id}:${kind}` : kind;
+    setReadings(r => ({ ...r, [key]: { ...r[key], fetching: true } }));
+    const ask = id ? (force ? api.refreshMachineUsage(id, kind) : api.machineUsage(id, kind)) : (force ? api.refreshUsage(kind) : api.usage(kind));
+    return ask.then(
+      usage => setReadings(r => ({ ...r, [key]: { usage, fetching: false } })),
       (error: unknown) => {
-        if (error instanceof ApiError && error.status === 404) setMissing(true);
-        setReadings(r => ({ ...r, [kind]: { usage: r[kind]?.usage ?? { windows: [], error: 'Could not reach PodCode for usage.' }, fetching: false } }));
+        if (error instanceof ApiError && error.status === 404) {
+          if (id) setMissingThere(m => new Set(m).add(key));
+          else setMissing(true);
+        }
+        setReadings(r => ({ ...r, [key]: { usage: r[key]?.usage ?? { windows: [], error: 'Could not reach PodCode for usage.' }, fetching: false } }));
       },
     );
   }, []);
@@ -182,15 +200,15 @@ export function UsageFooter({ fallback }: { fallback: ReactNode }) {
   // Only the engine on show is read; switching to the other reads it then (the server keeps it warm).
   useEffect(() => {
     if (!engine) return;
-    read(engine, false);
-    const timer = window.setInterval(() => read(engine, false), POLL_MS);
+    read(machineId, engine, false);
+    const timer = window.setInterval(() => read(machineId, engine, false), POLL_MS);
     return () => window.clearInterval(timer);
-  }, [engine, read]);
+  }, [machineId, engine, read]);
 
-  if (missing || !subject) return <>{fallback}</>;
+  if (missing || !subject || missingThere.has(keyOf(subject.machineId, subject.engine))) return <>{fallback}</>;
   return (
     <span role="group" aria-label="Subscription usage" className="flex shrink-0 items-center gap-1">
-      <UsageChip key={subject.engine} subject={subject} reading={readings[subject.engine] ?? { fetching: true }} now={now} />
+      <UsageChip key={keyOf(subject.machineId, subject.engine)} subject={subject} reading={readings[keyOf(subject.machineId, subject.engine)] ?? { fetching: true }} now={now} />
       <button
         type="button"
         aria-label="Refresh usage"
@@ -198,7 +216,7 @@ export function UsageFooter({ fallback }: { fallback: ReactNode }) {
         disabled={refreshing}
         onClick={() => {
           setRefreshing(true);
-          void read(subject.engine, true).finally(() => setRefreshing(false));
+          void read(subject.machineId, subject.engine, true).finally(() => setRefreshing(false));
         }}
         className="grid size-5 shrink-0 place-items-center rounded-md text-content/40 transition-colors duration-150 hover:bg-content/10 hover:text-content disabled:opacity-50 disabled:hover:bg-transparent"
       >

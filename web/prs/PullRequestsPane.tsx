@@ -14,7 +14,7 @@ import { IssueKeyChip } from '../ui/IssueKeyChip.tsx';
 import { Markdown } from '../ui/Markdown.tsx';
 import { StatusMark, StatusText, statusWord, type StatusState } from '../ui/StatusMark.tsx';
 import { useNow } from '../ui/useNow.ts';
-import { loadPrs, usePrs, usePrsData } from './prsData.ts';
+import { loadPrs, prDetail, usePrs, usePrsData } from './prsData.ts';
 
 // The Pull requests page (ACH-D42, ACH-D43): open and recently merged PRs across the user's
 // projects, read only. Laid out like Comms and MonoCode's Inbox (ACH-D52, ACH-D54), on the shared
@@ -227,12 +227,12 @@ function usePrDetail(pr: PullRequest, fresh: number): { detail: PrDetail | null;
   useEffect(() => {
     let live = true;
     // After a Refresh press, read GitHub again (the server keeps its 10 s floor).
-    api.prDetail(pr.repo, pr.number, fresh !== first.current)
+    prDetail(pr, fresh !== first.current)
       .then(detail => { if (live) setState({ detail, error: null }); })
       // A failed re-read keeps the files and commits already shown.
       .catch((err: Error) => { if (live) setState(prev => ({ detail: prev.detail, error: err.message })); });
     return () => { live = false; };
-  }, [pr.repo, pr.number, fresh]);
+  }, [pr.id, pr.repo, pr.number, fresh]);
   return state;
 }
 

@@ -58,7 +58,8 @@ test('polish (ACH-23): keyboard, focus, copy and refresh feedback, errors with a
   assert.match(prs, /setState\(prev => \(\{ detail: prev\.detail, error/, 'a failed re-read keeps the detail shown');
   assert.match(prs, /t === 'now' \? 'just now'/);
   assert.match(prs, /const \[tab, setTab\] = useState<PrTab>\('summary'\)/, 'the detail tab is kept across PRs (held by the page)');
-  assert.match(prs, /api\.prDetail\(pr\.repo, pr\.number, fresh !== first\.current\)/, 'Refresh reads the shown PR again too');
+  // Read from the Mac that sees it (web/prs/prsData.ts prDetail, ACH-97).
+  assert.match(prs, /prDetail\(pr, fresh !== first\.current\)/, 'Refresh reads the shown PR again too');
 });
 
 test('Hal\'s audit (ACH-23): no blank narrow pane, a picked PR survives search, Back hands focus back', () => {
