@@ -637,12 +637,22 @@ export class Machines {
   }
 
   /** This Mac's snapshot with every machine's agents, projects, messages and (while connected) approvals. */
-  snapshot(local: Snapshot): Snapshot {
+  /** Every machine's agents and projects as this Mac knows them: ids namespaced, tagged with the machine. */
+  paired(): { agents: Agent[]; projects: Project[] } {
     const conns = [...this.conns.values()];
     return {
+      agents: conns.flatMap(c => [...c.agents.values()].map(a => remoteAgent(a, c.ref()))),
+      projects: conns.flatMap(c => [...c.projects.values()].map(p => remoteProject(p, c.ref()))),
+    };
+  }
+
+  snapshot(local: Snapshot): Snapshot {
+    const conns = [...this.conns.values()];
+    const paired = this.paired();
+    return {
       ...local,
-      agents: [...local.agents, ...conns.flatMap(c => [...c.agents.values()].map(a => remoteAgent(a, c.ref())))],
-      projects: [...local.projects, ...conns.flatMap(c => [...c.projects.values()].map(p => remoteProject(p, c.ref())))],
+      agents: [...local.agents, ...paired.agents],
+      projects: [...local.projects, ...paired.projects],
       approvals: [...local.approvals, ...conns.filter(c => c.state === 'connected').flatMap(c => [...c.approvals.values()].map(a => remoteApproval(a, c.id)))],
       messages: [...local.messages, ...conns.flatMap(c => c.messages.map(m => remoteMessage(m, c.id)))],
       conversations: [...local.conversations, ...conns.flatMap(c => [...c.conversations.values()].map(x => remoteConversation(x, c.id)))],

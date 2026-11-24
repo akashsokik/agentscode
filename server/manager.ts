@@ -964,9 +964,15 @@ export class AgentManager {
     const pictures = images.length === 1 ? 'an image' : `${images.length} images`;
     // The engines need some text with an image: Claude refuses an empty text block, Codex an empty prompt.
     // An @mention of an agent or project is a reference: the agent is told exactly who or what it is.
-    const mentions = findMentions(text, { ...this.mentionLookup(), hints: alignHints(text, parseHints(rawHints)) });
+    // A paired Mac's agents can be mentioned too (picked from the @ picker, so by id); its projects only
+    // say where those agents work. Channels keep to this Mac's (mentions there start agents).
+    const lookup = this.mentionLookup();
+    const paired = this.pairedMentions?.() ?? { agents: [], projects: [] };
+    const agents = [...lookup.agents, ...paired.agents.map(a => ({ id: a.id, name: a.name, role: a.role, projectIds: a.projectIds, machine: a.machine ?? null }))];
+    const projects = [...lookup.projects, ...paired.projects.map(p => ({ id: p.id, name: p.name, path: p.path }))];
+    const mentions = findMentions(text, { ...lookup, agents, hints: alignHints(text, parseHints(rawHints)) });
     // Issue keys in it, picked from the @ picker or typed, are explained as well (ACH-62).
-    const context = mentionContext(mentions, { ...this.mentionLookup(), roleName: role => rolePreset(role as Agent['role']).name }, text);
+    const context = mentionContext(mentions, { ...lookup, agents, projects, roleName: role => rolePreset(role as Agent['role']).name }, text);
     const base = this.withSkills(id, text) || `(The user sent ${pictures} with no text.)`;
     const prompt = context ? `${base}\n\n${context}` : base;
     const summary = text ? clip(text.replace(/\s+/g, ' '), 280) : `Sent ${pictures}`;
@@ -981,6 +987,12 @@ export class AgentManager {
   attachmentFile(id: string, file: unknown): { path: string; mediaType: ImageAttachment['mediaType'] } {
     return this.attachments.file(this.agent(id).id, file);
   }
+
+  /**
+   * The paired Macs' agents and projects, namespaced and tagged (Machines.paired), so a message here
+   * can mention a paired Mac's agent (ACH-98); set where the server starts, null without machines.
+   */
+  pairedMentions: (() => { agents: Agent[]; projects: Project[] }) | null = null;
 
   /** Everyone, every project and every issue a mention can name, for shared/mentions.ts. */
   mentionLookup(): { agents: MentionAgent[]; projects: MentionProject[]; issues: MentionIssue[] } {

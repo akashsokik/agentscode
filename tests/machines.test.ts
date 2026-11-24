@@ -188,6 +188,9 @@ test('pair with a machine; its agents show here namespaced, and actions on them 
     assert.deepEqual(agent.projectIds, [`${view.id}--${mini.project.id}`]);
     assert.equal(project.id, `${view.id}--${mini.project.id}`);
     assert.equal(state.machines?.[0].state, 'connected');
+    // The same objects, for mentions in a message here (ACH-98).
+    assert.deepEqual(laptop.machines.paired().agents.map(a => [a.id, a.machine]), [[agent.id, agent.machine]]);
+    assert.deepEqual(laptop.machines.paired().projects.map(p => p.id), [project.id]);
     // The page's feed got the merged snapshot and the machine list too.
     await waitFor('a merged snapshot on the feed', () => page.events.some(e => e.type === 'snapshot' && e.data.agents.some(a => a.id === agent.id)));
     assert.ok(page.events.some(e => e.type === 'machines'));

@@ -12,6 +12,7 @@
 // - An issue key (ACH-26), picked from the @ picker or typed, tells the agent the issue's title,
 //   status and project (ACH-62). It is a reference only: it starts and messages nobody.
 
+import { nameQualifier } from './agentName.ts';
 import { findIssueKeys } from './issueKeys.ts';
 import { ISSUE_STATUS_LABEL } from './issues.ts';
 import type { IssueStatus } from './types.ts';
@@ -22,6 +23,8 @@ export interface MentionAgent {
   role?: string;
   /** Its projects, the start folder first; null for all projects (shared/agentProjects.ts). */
   projectIds?: string[] | null;
+  /** A paired Mac's agent (ACH-88): the Mac it runs on, named in its line on a name clash (ACH-98). */
+  machine?: { id: string; name: string } | null;
 }
 
 export interface MentionProject {
@@ -134,10 +137,12 @@ export interface FindOptions {
  * over a project. Matching ignores case.
  */
 export function findMentions(text: string, options: FindOptions): MentionRef[] {
+  // Longest name first; on a tie an agent before a project, and this Mac's agent before a paired
+  // Mac's (ACH-98), so a name typed without a pick means what it meant before machines.
   const names = [
-    ...options.agents.map(a => ({ kind: 'agent' as const, id: a.id, name: a.name })),
-    ...options.projects.map(p => ({ kind: 'project' as const, id: p.id, name: p.name })),
-  ].filter(n => n.name).sort((a, b) => b.name.length - a.name.length || (a.kind === 'agent' ? -1 : 1));
+    ...options.agents.map(a => ({ kind: 'agent' as const, id: a.id, name: a.name, paired: Boolean(a.machine) })),
+    ...options.projects.map(p => ({ kind: 'project' as const, id: p.id, name: p.name, paired: false })),
+  ].filter(n => n.name).sort((a, b) => b.name.length - a.name.length || (a.kind === b.kind ? 0 : a.kind === 'agent' ? -1 : 1) || Number(a.paired) - Number(b.paired));
   const out: MentionRef[] = [];
   for (let i = 0; i < text.length; i++) {
     if (!mentionStart(text, i)) continue;
@@ -217,7 +222,10 @@ export function mentionContext(
       const where = projects.length === 1 ? `, project ${projects[0].name} at ${projects[0].path}`
         : projects.length ? `, projects ${projects.map(p => `${p.name} at ${p.path}`).join(' and ')} (starts in ${projects[0].name})`
         : agent.projectIds === null ? ', all projects' : '';
-      lines.push(`- @${ref.name}: the agent ${agent.name} (agent id ${agent.id}${role ? `, ${role}` : ''}${where}).`);
+      // A paired Mac's agent whose name another agent here also has: its Mac, as people read it (ACH-D134).
+      const mac = nameQualifier(agent, lookup.agents);
+      const label = mac ? `${ref.name} · ${mac}` : ref.name;
+      lines.push(`- @${label}: the agent ${agent.name}${mac ? ` on ${mac}` : ''} (agent id ${agent.id}${role ? `, ${role}` : ''}${where}).`);
     } else if (ref.kind === 'project') {
       const project = lookup.projects.find(p => p.id === ref.id);
       if (project) lines.push(`- @${ref.name}: the project ${project.name} at ${project.path}.`);

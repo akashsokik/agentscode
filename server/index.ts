@@ -67,6 +67,8 @@ const machines = new Machines({
   localNetwork: async () => (await remote.localNetwork.check()).state,
   ...(lan ? { route: lan } : {}),
 });
+// A paired Mac's agents can be mentioned in a message here (ACH-98).
+manager.pairedMentions = () => machines.paired();
 const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
