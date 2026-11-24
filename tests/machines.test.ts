@@ -10,7 +10,9 @@ import WebSocket from 'ws';
 import { createServer } from '../server/app.ts';
 import { Hub } from '../server/hub.ts';
 import { MachineStore } from '../server/machineStore.ts';
-import type { MachineRoute } from '../server/lanClient.ts';
+import { parentPortLan, type MachineRoute } from '../server/lanClient.ts';
+import { LanRelays } from '../electron/lanRelay.ts';
+import net from 'node:net';
 import type { LanMachine } from '../server/lanProtocol.ts';
 import { Machines, type MachineTimings } from '../server/machines.ts';
 import { AgentManager } from '../server/manager.ts';
@@ -691,6 +693,47 @@ test('with a route (the desktop app\'s relay), every connection to a machine is 
     assert.ok(mini.seen.every(h => h.host === '100.64.0.7:4330'));
   } finally {
     await laptop.close();
+    await mini.close();
+  }
+});
+
+test('through main\'s real relay and its secret: pairing, the feed, a request and a terminal all work', async () => {
+  const mini = await startMini();
+  // Main's relays, reaching the mini's Tailscale address on 127.0.0.1; joined to the server's client by a fake parentPort.
+  const lan = new LanRelays({ connect: (host, port) => net.connect({ host: '127.0.0.1', port: host === '100.64.0.7' && port === 4330 ? mini.port : 9 }) });
+  const listeners: ((event: { data?: unknown }) => void)[] = [];
+  const parent = {
+    postMessage(message: unknown) { void lan.handle(message, reply => { for (const l of listeners) l({ data: reply }); }); },
+    on(_event: 'message', listener: (event: { data?: unknown }) => void) { listeners.push(listener); },
+  };
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: 9 }), async () => 'granted', parentPortLan(parent, 2000));
+  try {
+    const added = await laptop.call('POST', '/api/machines', { link: mini.link() });
+    assert.equal(added.status, 201, added.text);
+    const view = added.data as MachineView;
+    await waitFor('connected through the relay', async () => (await laptop.machine()).state === 'connected');
+    assert.ok(lan.openRelays().includes(view.id), 'a relay for the machine');
+    assert.ok(!lan.openRelays().some(k => k.startsWith('pair|')), 'the pairing relay is gone');
+    // A forwarded request (HTTP through the relay).
+    assert.equal((await laptop.call('POST', `/api/agents/${view.id}--${mini.agent.id}/messages`, { text: 'over the relay' })).status, 202);
+    const runner = await waitFor('the mini runner', () => mini.runners.get(mini.agent.id));
+    assert.match(runner.sent[0].text, /over the relay/);
+    // A terminal (a second WebSocket through the relay).
+    const created = await laptop.call('POST', '/api/terminals', { projectId: `${view.id}--${mini.project.id}` });
+    assert.equal(created.status, 201, created.text);
+    const ws = new WebSocket(`ws://127.0.0.1:${laptop.port}/ws/terminal/${(created.data as TerminalInfo).id}`, { headers: { [USER_HEADER]: laptop.key.token } });
+    let output = '';
+    ws.on('message', (data, binary) => { if (binary) output += data.toString(); });
+    await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+    ws.send(Buffer.from('echo relayed-$((6*7))\n'), { binary: true });
+    await waitFor('the shell through both relays', () => output.includes('relayed-42'));
+    ws.close();
+    // Every connection the mini took came through main with the secret stripped: plain HTTP, its own Host.
+    assert.ok(mini.seen.length > 3);
+    assert.ok(mini.seen.every(h => h.host === '100.64.0.7:4330'));
+  } finally {
+    await laptop.close();
+    lan.closeAll();
     await mini.close();
   }
 });

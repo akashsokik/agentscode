@@ -234,9 +234,15 @@ So in the desktop app the server never opens a socket to a machine itself:
    that address.
 3. **Main relays.** Each connection to that port is piped to the machine by main, the app macOS
    knows, with stream backpressure both ways.
-4. **Requests keep the machine's own headers.** HTTP, the event feed and terminal sockets connect
-   to the relay port. They keep the machine's own `Host` header and the device token, so the other
-   Mac's checks see nothing different.
+4. **Every connection opens with the relay's secret.** Main gives each relay 32 random bytes with
+   its port. HTTP, the event feed and terminal sockets all connect to the relay port and write the
+   secret first, through `createConnection` on the HTTP client and on both WebSocket clients. Main
+   reads exactly 32 bytes within 2 s and compares them in constant time. It dials the machine only
+   on a match, then strips the secret. Anything else is dropped before main dials, so other
+   processes on this Mac cannot use the relay.
+5. **Requests keep the machine's own headers.** After the secret, each connection carries the
+   machine's own `Host` header and the device token, so the other Mac's checks see nothing
+   different. Relayed HTTP requests use one connection each, with no keep-alive pool.
 
 Main enforces these rules:
 
@@ -247,7 +253,7 @@ Main enforces these rules:
   closes when pairing ends). A new one is made on demand.
 - **Errors still say why:** a new relay first reaches the machine once, so the server still learns
   `EHOSTUNREACH`, `ECONNREFUSED` or `ETIMEDOUT`, and the machine states stay right.
-- **Nothing about a relay is logged,** its port least of all.
+- **Nothing about a relay is logged,** its port and secret least of all.
 
 The Local Network check (`GET /api/remote/local-network`) runs in main the same way, so it measures
 `com.agentscode.app`, the identity the user can allow.

@@ -33,6 +33,7 @@ export type LanRequest =
   | { type: typeof LAN_MESSAGE; op: 'probe'; id: string; fresh: boolean };
 
 export type LanReply =
-  | { type: typeof LAN_MESSAGE; id: string; ok: true; port?: number; status?: LocalNetworkStatus }
+  /** `secret`: the relay's 32 bytes (base64url), which every connection to `port` must send first. */
+  | { type: typeof LAN_MESSAGE; id: string; ok: true; port?: number; secret?: string; status?: LocalNetworkStatus }
   /** `code`: the errno of a failed first connection (EHOSTUNREACH, ECONNREFUSED, ETIMEDOUT), when there was one. */
   | { type: typeof LAN_MESSAGE; id: string; ok: false; error: string; code?: string };

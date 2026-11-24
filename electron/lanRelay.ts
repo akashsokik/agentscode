@@ -1,3 +1,4 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import net from 'node:net';
 import type { LocalNetworkStatus } from '../shared/remote.ts';
 import { LAN_MESSAGE, type LanMachine, type LanReply, type LanRequest } from '../server/lanProtocol.ts';
@@ -17,12 +18,19 @@ import { checkBindAddress } from '../server/remoteAddress.ts';
  *   unchanged and still passes. Otherwise the socket is refused and the relay closed.
  * - A relay with no open socket closes after idleMs, and is made again on demand. A machine the
  *   server removes, revokes or moves loses its relay at once.
- * - Nothing here is logged, the relay's port least of all.
+ * - Each relay has its own 32-byte secret, given to the server with the port (over parentPort only).
+ *   A connection must start with it, within SECRET_TIMEOUT_MS; otherwise it is dropped before main
+ *   dials anything. So another process on this Mac, even one macOS denies Local Network, cannot use
+ *   an open relay as a tunnel on PodCode's grant.
+ * - Nothing here is logged, the relay's port and secret least of all.
  */
 
 export const RELAY_IDLE_MS = 60_000;
 export const PAIR_IDLE_MS = 15_000;
 export const RELAY_CONNECT_TIMEOUT_MS = 5000;
+/** The secret every connection to a relay opens with, and how long it may take to arrive. */
+export const RELAY_SECRET_BYTES = 32;
+export const SECRET_TIMEOUT_MS = 2000;
 const MAX_RELAYS = 64;
 
 interface Relay {
@@ -32,6 +40,8 @@ interface Relay {
   port: number;
   server: net.Server;
   listenPort: number;
+  /** The first bytes of every connection the relay carries; never logged. */
+  secret: Buffer;
   sockets: Set<net.Socket>;
   idle: NodeJS.Timeout | null;
   /** The last connection to the machine failed: the next request checks it first again. */
@@ -42,6 +52,7 @@ export interface LanRelayOptions {
   idleMs?: number;
   pairIdleMs?: number;
   connectTimeoutMs?: number;
+  secretTimeoutMs?: number;
   /** Opens the connection to the machine (tests send it to a local server). */
   connect?: (host: string, port: number) => net.Socket;
   /** The Local Network check, run here so it measures this app (server/localNetwork.ts). */
@@ -65,6 +76,7 @@ export class LanRelays {
   private readonly idleMs: number;
   private readonly pairIdleMs: number;
   private readonly connectTimeoutMs: number;
+  private readonly secretTimeoutMs: number;
   private readonly connect: (host: string, port: number) => net.Socket;
   private readonly probe?: (fresh: boolean) => Promise<LocalNetworkStatus>;
 
@@ -72,6 +84,7 @@ export class LanRelays {
     this.idleMs = options.idleMs ?? RELAY_IDLE_MS;
     this.pairIdleMs = options.pairIdleMs ?? PAIR_IDLE_MS;
     this.connectTimeoutMs = options.connectTimeoutMs ?? RELAY_CONNECT_TIMEOUT_MS;
+    this.secretTimeoutMs = options.secretTimeoutMs ?? SECRET_TIMEOUT_MS;
     this.connect = options.connect ?? ((host, port) => net.connect({ host, port }));
     this.probe = options.probe;
   }
@@ -102,8 +115,8 @@ export class LanRelays {
     }
     if (request.op === 'relay') {
       try {
-        const port = await this.open(typeof request.machineId === 'string' ? request.machineId : null, request.host, request.port);
-        send({ type: LAN_MESSAGE, id, ok: true, port });
+        const relay = await this.open(typeof request.machineId === 'string' ? request.machineId : null, request.host, request.port);
+        send({ type: LAN_MESSAGE, id, ok: true, port: relay.port, secret: relay.secret.toString('base64url') });
       } catch (err) {
         send({ type: LAN_MESSAGE, id, ok: false, error: (err as Error).message, ...((err as RelayRefused).code ? { code: (err as RelayRefused).code } : {}) });
       }
@@ -127,8 +140,8 @@ export class LanRelays {
     return Boolean(machine && machine.active && machine.host === relay.host && machine.port === relay.port);
   }
 
-  /** The loopback port of a relay to this machine (made, or the one already open). */
-  async open(machineId: string | null, host: unknown, port: unknown): Promise<number> {
+  /** The loopback port and secret of a relay to this machine (made, or the one already open). */
+  async open(machineId: string | null, host: unknown, port: unknown): Promise<{ port: number; secret: Buffer }> {
     if (typeof host !== 'string' || !validPort(port)) throw new RelayRefused('Not an address and port.');
     const check = checkBindAddress(host);
     if (!check.ok) throw new RelayRefused('Only Tailscale and private LAN addresses are relayed.');
@@ -148,7 +161,7 @@ export class LanRelays {
     } finally {
       this.touch(relay);
     }
-    return relay.listenPort;
+    return { port: relay.listenPort, secret: relay.secret };
   }
 
   /** The relay for `key`: the open one, the one being made, or a new one. */
@@ -165,7 +178,7 @@ export class LanRelays {
 
   private async listen(key: string, machineId: string | null, host: string, port: number): Promise<Relay> {
     const server = net.createServer();
-    const relay: Relay = { key, machineId, host, port, server, listenPort: 0, sockets: new Set(), idle: null, failed: true };
+    const relay: Relay = { key, machineId, host, port, server, listenPort: 0, secret: randomBytes(RELAY_SECRET_BYTES), sockets: new Set(), idle: null, failed: true };
     server.on('connection', socket => this.accept(relay, socket));
     server.on('error', () => this.closeRelay(relay));
     await new Promise<void>((resolve, reject) => {
@@ -207,6 +220,32 @@ export class LanRelays {
     relay.sockets.add(client);
     if (relay.idle) clearTimeout(relay.idle);
     relay.idle = null;
+    client.on('close', () => {
+      relay.sockets.delete(client);
+      if (!relay.sockets.size) this.touch(relay);
+    });
+    client.on('error', () => client.destroy());
+    // The relay's secret first, exactly, in time; nothing is dialed before it has arrived.
+    let head = Buffer.alloc(0);
+    const timer = setTimeout(() => client.destroy(), this.secretTimeoutMs);
+    timer.unref();
+    const onData = (chunk: Buffer) => {
+      head = Buffer.concat([head, chunk]);
+      if (head.length < RELAY_SECRET_BYTES) return;
+      clearTimeout(timer);
+      client.pause();
+      client.removeListener('data', onData);
+      if (!timingSafeEqual(head.subarray(0, RELAY_SECRET_BYTES), relay.secret) || this.relays.get(relay.key) !== relay) {
+        client.destroy();
+        return;
+      }
+      this.pipe(relay, client, head.subarray(RELAY_SECRET_BYTES));
+    };
+    client.on('data', onData);
+  }
+
+  /** Connect the machine and pipe both ways; `rest` is what came after the secret. */
+  private pipe(relay: Relay, client: net.Socket, rest: Buffer): void {
     const upstream = this.connect(relay.host, relay.port);
     let connected = false;
     const end = () => {
@@ -216,12 +255,9 @@ export class LanRelays {
     upstream.once('connect', () => { connected = true; relay.failed = false; });
     upstream.on('error', () => { if (!connected) relay.failed = true; end(); });
     client.on('error', end);
-    client.on('close', () => {
-      upstream.destroy();
-      relay.sockets.delete(client);
-      if (!relay.sockets.size) this.touch(relay);
-    });
+    client.on('close', () => upstream.destroy());
     upstream.on('close', () => client.destroy());
+    if (rest.length) upstream.write(rest);
     // Stream pipes: each side stops reading while the other cannot take more (backpressure).
     client.pipe(upstream);
     upstream.pipe(client);

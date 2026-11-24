@@ -1,6 +1,7 @@
 import express, { type Express, type NextFunction, type Request, type Response, type Router } from 'express';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import WebSocket from 'ws';
 import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
@@ -12,7 +13,7 @@ import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteConver
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
 import { HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
-import type { MachineRoute } from './lanClient.ts';
+import type { MachineRoute, MachineTarget } from './lanClient.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 
 /**
@@ -191,6 +192,16 @@ function parseJson(body: Buffer): unknown {
   }
 }
 
+/**
+ * A socket to `target` that opens with its relay secret when it has one (ACH-89), before any HTTP
+ * or WebSocket bytes; for the HTTP client and both WebSocket clients alike.
+ */
+function connectTo(target: MachineTarget): net.Socket {
+  const socket = net.connect({ host: target.host, port: target.port });
+  if (target.prefix) socket.write(target.prefix);
+  return socket;
+}
+
 function wsHost(host: string): string {
   return host.includes(':') ? `[${host}]` : host;
 }
@@ -316,7 +327,7 @@ class Connection {
       this.setState('update-needed', `${this.name} runs a PodCode with remote API ${body.apiVersion}; this one has ${REMOTE_API_VERSION}. Update the older one, then reconnect.`);
       return;
     }
-    let target: { host: string; port: number };
+    let target: MachineTarget;
     try {
       target = await this.owner.target(this);
     } catch (err) {
@@ -327,9 +338,10 @@ class Connection {
     this.openFeed(token, target);
   }
 
-  private openFeed(token: string, target: { host: string; port: number }): void {
+  private openFeed(token: string, target: MachineTarget): void {
     const ws = new WebSocket(`ws://${wsHost(target.host)}:${target.port}/ws`, [REMOTE_PROTOCOL], {
       headers: { Host: hostFor(this.host, this.port), Authorization: `Bearer ${token}` },
+      createConnection: () => connectTo(target),
       handshakeTimeout: this.owner.timings.connectTimeoutMs,
       maxPayload: 64 * 1024 * 1024,
     });
@@ -529,7 +541,7 @@ export class Machines {
   }
 
   /** Where to open a connection: the route's relay (desktop app), `dial` (tests), or the machine itself. */
-  async target(machine: { id?: string | null; host: string; port: number }): Promise<{ host: string; port: number }> {
+  async target(machine: { id?: string | null; host: string; port: number }): Promise<MachineTarget> {
     if (this.deps.route) return this.deps.route.target({ id: machine.id ?? null, host: machine.host, port: machine.port });
     return this.dial(machine.host, machine.port);
   }
@@ -602,7 +614,10 @@ export class Machines {
         headers['Content-Length'] = options.body.length;
       }
       if (options.fileName) headers['x-file-name'] = options.fileName;
-      const req = http.request({ host: target.host, port: target.port, method: options.method, path: options.path, headers, agent: options.agent ?? false }, res => {
+      // Through a relay, one connection per request, each opening with the relay's secret. No `agent`
+      // key at all: Node uses createConnection only then (agent: false would make a fresh Agent).
+      const via = target.prefix ? { createConnection: () => connectTo(target) } : { agent: options.agent ?? false };
+      const req = http.request({ host: target.host, port: target.port, method: options.method, path: options.path, headers, ...via }, res => {
         const chunks: Buffer[] = [];
         let size = 0;
         res.on('data', (chunk: Buffer) => {
@@ -976,7 +991,7 @@ export class Machines {
       client.close(4404, 'That terminal is not reachable.');
       return;
     }
-    let target: { host: string; port: number };
+    let target: MachineTarget;
     try {
       target = await this.target(conn);
     } catch {
@@ -985,6 +1000,7 @@ export class Machines {
     }
     const upstream = new WebSocket(`ws://${wsHost(target.host)}:${target.port}/ws/terminal/${encodeURIComponent(split.id)}`, [REMOTE_PROTOCOL], {
       headers: { Host: hostFor(conn.host, conn.port), Authorization: `Bearer ${token}` },
+      createConnection: () => connectTo(target),
       handshakeTimeout: this.timings.connectTimeoutMs,
       maxPayload: 4 * 1024 * 1024,
     });

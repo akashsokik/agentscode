@@ -34,9 +34,15 @@ function relays(routes: Record<string, number>, options: { idleMs?: number } = {
   return lan;
 }
 
-function connectTo(port: number, host = '127.0.0.1'): Promise<net.Socket> {
+/** A relay as open() gives it: its port, and the secret each connection must open with. */
+type Opened = { port: number; secret: Buffer };
+
+/** Connect to a relay, sending its secret first (as the server does), or to a bare port. */
+function connectTo(to: number | Opened, host = '127.0.0.1'): Promise<net.Socket> {
+  const port = typeof to === 'number' ? to : to.port;
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host, port });
+    if (typeof to !== 'number') socket.write(to.secret);
     socket.once('connect', () => resolve(socket));
     socket.once('error', reject);
   });
@@ -55,8 +61,8 @@ function roundTrip(socket: net.Socket, text: string): Promise<string> {
   });
 }
 
-/** Whether a fresh connection to the port is refused or cut off without carrying anything. */
-async function refused(port: number): Promise<boolean> {
+/** Whether a fresh connection (with the right secret) is refused or cut off without carrying anything. */
+async function refused(port: Opened): Promise<boolean> {
   try {
     const socket = await connectTo(port);
     return await new Promise<boolean>(resolve => {
@@ -91,8 +97,8 @@ test('only a paired machine at its own private address, or a pairing link\'s pri
     ];
     for (const [id, host, port] of refusedTargets) await assert.rejects(lan.open(id, host, port), Error, `${id} ${host}:${port}`);
     assert.deepEqual(lan.openRelays(), [], 'nothing opened for a refused target');
-    assert.equal(typeof await lan.open(MINI.id, '192.168.0.200', 4330), 'number');
-    assert.equal(typeof await lan.open(null, '192.168.0.200', 4330), 'number', 'pairing with a private address');
+    assert.equal(typeof (await lan.open(MINI.id, '192.168.0.200', 4330)).port, 'number');
+    assert.equal(typeof (await lan.open(null, '192.168.0.200', 4330)).port, 'number', 'pairing with a private address');
   } finally {
     lan.closeAll();
     await target.close();
@@ -105,7 +111,7 @@ test('a relay listens on 127.0.0.1 only and passes data both ways', async () => 
   try {
     lan.setMachines([MINI]);
     const port = await lan.open(MINI.id, '192.168.0.200', 4330);
-    assert.equal(await lan.open(MINI.id, '192.168.0.200', 4330), port, 'the same relay again');
+    assert.equal((await lan.open(MINI.id, '192.168.0.200', 4330)).port, port.port, 'the same relay again');
     const socket = await connectTo(port);
     assert.equal(await roundTrip(socket, 'hello mini'), 'hello mini');
     socket.destroy();
@@ -178,7 +184,7 @@ test('after a remove, a revoke or a move, the relay closes: a new connection on 
     }
     // A moved machine gets a relay to its new address only.
     await assert.rejects(lan.open(MINI.id, '192.168.0.200', 4330));
-    assert.equal(typeof await lan.open(MINI.id, '192.168.0.201', 4330), 'number');
+    assert.equal(typeof (await lan.open(MINI.id, '192.168.0.201', 4330)).port, 'number');
   } finally {
     lan.closeAll();
     await target.close();
@@ -255,7 +261,8 @@ test('the message channel: the server asks for relays and the Local Network chec
     client.machines?.([MINI]);
     const where = await client.target({ id: MINI.id, host: MINI.host, port: MINI.port });
     assert.equal(where.host, '127.0.0.1', 'the server connects to main\'s relay');
-    assert.equal(await roundTrip(await connectTo(where.port), 'via main'), 'via main');
+    assert.equal(where.prefix?.length, 32, 'with the relay\'s secret');
+    assert.equal(await roundTrip(await connectTo({ port: where.port, secret: where.prefix! }), 'via main'), 'via main');
     await assert.rejects(client.target({ id: MINI.id, host: '8.8.8.8', port: 80 }), /private/);
     assert.equal((await client.probe(true)).message, 'fresh', 'the check runs in main');
     // Garbage is ignored, not answered.
@@ -278,7 +285,7 @@ test('requests that arrive together for one machine share one relay; nothing is 
   try {
     lan.setMachines([MINI]);
     const ports = await Promise.all(Array.from({ length: 5 }, () => lan.open(MINI.id, '192.168.0.200', 4330)));
-    assert.equal(new Set(ports).size, 1, 'one port');
+    assert.equal(new Set(ports.map(p => p.port)).size, 1, 'one port');
     assert.equal(lan.openRelays().length, 1, 'one relay');
     const socket = await connectTo(ports[0]);
     assert.equal(await roundTrip(socket, 'one'), 'one');
@@ -286,6 +293,52 @@ test('requests that arrive together for one machine share one relay; nothing is 
     await new Promise(resolve => setTimeout(resolve, 250));
     assert.deepEqual(lan.openRelays(), []);
     assert.equal(await refused(ports[0]), true, 'idle: refused, no stray listener');
+  } finally {
+    lan.closeAll();
+    await target.close();
+  }
+});
+
+test('a connection that does not open with the relay\'s secret, in time, is dropped before main dials the machine', async () => {
+  let dialed = 0;
+  const target = await serve(socket => { dialed++; socket.pipe(socket); });
+  const lan = new LanRelays({ connect: () => net.connect({ host: '127.0.0.1', port: target.port }), secretTimeoutMs: 150 });
+  try {
+    lan.setMachines([MINI]);
+    const relay = await lan.open(MINI.id, MINI.host, MINI.port);
+    assert.equal(relay.secret.length, 32);
+    await new Promise(resolve => setTimeout(resolve, 50)); // let the echo server count the relay's first reach
+    const afterReach = dialed;
+    assert.equal(afterReach, 1, 'one reach when the relay was made');
+    /** Connect, send `bytes` (if any), and report whether the socket was closed on us. */
+    const dropped = (bytes: Buffer | null, wait = 400) => new Promise<boolean>(resolve => {
+      const socket = net.connect({ host: '127.0.0.1', port: relay.port });
+      let echoed = false;
+      socket.on('data', () => { echoed = true; });
+      socket.on('error', () => undefined);
+      socket.once('connect', () => { if (bytes) socket.write(bytes); });
+      socket.once('close', () => resolve(!echoed));
+      setTimeout(() => { socket.destroy(); resolve(false); }, wait).unref();
+    });
+    const wrong = Buffer.from(relay.secret);
+    wrong[31] ^= 1;
+    assert.equal(await dropped(Buffer.concat([wrong, Buffer.from('GET / HTTP/1.1\r\n\r\n')])), true, 'a wrong secret');
+    assert.equal(await dropped(Buffer.from('GET / HTTP/1.1\r\nHost: x\r\n\r\n')), true, 'no secret, straight to HTTP');
+    assert.equal(await dropped(null), true, 'nothing sent: dropped at the timeout');
+    assert.equal(await dropped(relay.secret.subarray(0, 31)), true, 'a slow sender: 31 bytes, then nothing');
+    assert.equal(dialed, afterReach, 'the machine was never dialed for any of them');
+    // The right secret, sent in pieces with data after it in the same write, is relayed.
+    const socket = net.connect({ host: '127.0.0.1', port: relay.port });
+    socket.write(relay.secret.subarray(0, 10));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    socket.write(Buffer.concat([relay.secret.subarray(10), Buffer.from('hello')]));
+    assert.equal(await roundTrip(socket, ' there'), 'hello there', 'what follows the secret, and only that, reaches the machine');
+    assert.equal(dialed, afterReach + 1);
+    socket.destroy();
+    // Another relay's secret does not open this one.
+    const pairing = await lan.open(null, MINI.host, MINI.port);
+    assert.notDeepEqual(pairing.secret, relay.secret, 'each relay has its own');
+    assert.equal(await dropped(pairing.secret), true);
   } finally {
     lan.closeAll();
     await target.close();

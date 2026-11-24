@@ -11,11 +11,18 @@ import { LAN_MESSAGE, type LanMachine, type LanReply, type LanRequest } from './
  */
 export interface MachineRoute {
   /** `id`: the paired machine at its stored address; null while pairing with a link's address. */
-  target(machine: { id: string | null; host: string; port: number }): Promise<{ host: string; port: number }>;
+  target(machine: { id: string | null; host: string; port: number }): Promise<MachineTarget>;
   /** The paired machines now (relays to any other, or to a changed address, close). */
   machines?(list: LanMachine[]): void;
   /** Pairing with this address is over. */
   done?(machine: { host: string; port: number }): void;
+}
+
+/** Where to connect: an address, and for a relay the bytes each connection must open with. */
+export interface MachineTarget {
+  host: string;
+  port: number;
+  prefix?: Buffer;
 }
 
 /** Direct: the machine's own address (npm run dev, tests, a server the app did not start). */
@@ -55,8 +62,9 @@ export function parentPortLan(port: ParentPortLike, timeoutMs = LAN_TIMEOUT_MS):
       // this process, the PodCode Helper, which macOS does not let onto the LAN (the bug this fixes).
       if (!reply) throw Object.assign(new Error('The PodCode app did not answer in time.'), { code: 'ETIMEDOUT' });
       if (!reply.ok) throw Object.assign(new Error(reply.error), { code: reply.code ?? 'ERELAYREFUSED' });
-      if (typeof reply.port !== 'number') throw Object.assign(new Error('No relay port.'), { code: 'ERELAYREFUSED' });
-      return { host: '127.0.0.1', port: reply.port };
+      const prefix = typeof reply.secret === 'string' ? Buffer.from(reply.secret, 'base64url') : null;
+      if (typeof reply.port !== 'number' || !prefix || prefix.length !== 32) throw Object.assign(new Error('No relay port.'), { code: 'ERELAYREFUSED' });
+      return { host: '127.0.0.1', port: reply.port, prefix };
     },
     machines(list) {
       port.postMessage({ type: LAN_MESSAGE, op: 'machines', machines: list } satisfies LanRequest);

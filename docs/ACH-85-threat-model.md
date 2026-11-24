@@ -145,11 +145,21 @@ Agents run as the same OS user as PodCode.
 In the desktop app, the laptop's LAN connections to a paired machine go through a relay the app's
 main process opens on 127.0.0.1 (docs/ACH-88-client-api.md).
 
-- **Residual risk, accepted:** while a relay is open, another process on the laptop could connect to
-  its loopback port and reach that one paired `host:port`. That process gets no more than the
-  network path, which it may well have anyway. It still needs the device token to do anything: the
-  other Mac answers 401 without one.
-- **The window is small:**
+- **The risk without a guard:** a loopback port on its own is open to every process on the laptop.
+  Any of them could connect and get a raw TCP path to that one paired `host:port`, on PodCode's
+  Local Network grant. That includes a process macOS has denied Local Network, such as an agent's
+  CLI the user never allowed. The device token would still guard PodCode on the other Mac, but the
+  raw path itself is the leak.
+- **Closed by a per-relay secret:**
+  - When main opens a relay, it makes 32 random bytes and gives them to the server with the port,
+    over parentPort only. They are never logged or written anywhere.
+  - Every connection to the relay must start with exactly those bytes within 2 s. Main compares
+    them in constant time and only then dials the machine; it strips the secret and relays the rest.
+  - A wrong secret, no secret or a slow sender is dropped before main dials anything. Each relay
+  has its own secret.
+- **Residual risk:** what is left is a process that can read the server's memory or its parentPort
+  messages. That process runs as the user and already has everything the server has.
+- **The window is small in any case:**
   - a relay closes after 60 s with no open connection, or 15 s for a pairing relay;
   - it closes at once on remove, revoke or a change of address;
   - every new connection is checked again against the machine list.
