@@ -361,6 +361,15 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.post('/api/agents/:id/dreams/:dreamId/undo', (req: Request, res: Response) => {
     res.json(remoteDream(manager.undoDream(String(req.params.id), String(req.params.dreamId))));
   });
+  // A PR's files and commits only for a repo of this Mac's projects, as the list maps them (ACH-97,
+  // ACH-D133). A malformed repo goes on to the shared route's own 400.
+  app.get('/api/github/prs/detail', async (req: Request, res: Response, next: NextFunction) => {
+    const repo = typeof req.query.repo === 'string' ? req.query.repo : '';
+    if (/^[\w.-]+\/[\w.-]+$/.test(repo) && !(await manager.prs.isProjectRepo(repo))) {
+      return refuse(res, 403, 'repo-not-allowed', 'Only the pull requests of the projects\u2019 own repositories can be read from a paired Mac.');
+    }
+    next();
+  });
   // Removed agents' archive without the SuperAgent's, which stays on this Mac (ACH-94).
   app.get('/api/archive/agents', (_req: Request, res: Response) => {
     res.json(manager.archivedAgents().filter(agent => agent.role !== 'super'));

@@ -27,11 +27,14 @@ export const REMOTE_API_VERSION = 1;
  * it, only model, effort and service tier), rename and remove projects, delete walkthroughs, clean
  * up worktrees and branches, refresh the model lists.
  * ACH-94 (ACH-D128): list its removed agents' archive (`archive`).
+ * ACH-97 (ACH-D133): its Pull requests, read with its GitHub login (`prs`), and its engines'
+ * subscription usage (`usage`); results only, never the credentials they were read with.
  */
 export const REMOTE_CAPABILITIES = [
   'agents:create', 'agents:delete', 'projects:add', 'folders',
   'agents:edit', 'projects:edit', 'walkthroughs:delete', 'work:cleanup', 'models:refresh',
   'archive',
+  'prs', 'usage',
 ] as const;
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 
@@ -76,12 +79,13 @@ export const REMOTE_PROJECT_PATCH_FIELDS: readonly string[] = ['name'];
 
 /**
  * Why the remote listener refused one of the ACH-92 requests, as `code` beside `error`:
- * a field outside the allowlist (403), removing the SuperAgent (403), or a folder the device may
- * not name (RemoteFolderError: 400, or 404 for `folder-not-found`).
+ * a field outside the allowlist (403), removing the SuperAgent (403), a PR detail for a repo that
+ * is none of this Mac's projects' (403 `repo-not-allowed`, ACH-97), or a folder the device may not
+ * name (RemoteFolderError: 400, or 404 for `folder-not-found`).
  * Other failures (no such project, a worktree in a folder that is not git, a taken name) are the
  * local create's own 400s, `{ error }` only.
  */
-export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | RemoteFolderError;
+export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | 'repo-not-allowed' | RemoteFolderError;
 
 /** Why a folder was refused for a project or the folder picker (server/remoteFolders.ts). */
 export type RemoteFolderError =

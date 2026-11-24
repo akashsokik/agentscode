@@ -81,6 +81,12 @@ export const REMOTE_ROUTES: readonly string[] = [
   'POST /api/models/refresh',
   // Removed agents' archive, read only, without the SuperAgent's (ACH-94, ACH-D128).
   'GET /api/archive/agents',
+  // Pull requests, read only, with this Mac's GitHub login, and the engines' subscription usage
+  // read with their logins: results only, never a credential (ACH-97, ACH-D133).
+  'GET /api/github/prs',
+  'GET /api/github/prs/detail',
+  'GET /api/usage/:engine',
+  'POST /api/usage/:engine/refresh',
   // Notes and decisions, read only.
   'GET /api/refs',
   'GET /api/refs/search',
@@ -104,6 +110,10 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'DELETE /api/machines/:id': 'paired machines (ACH-88)',
   'POST /api/machines/:id/reconnect': 'paired machines (ACH-88)',
   'GET /api/machines/:id/archive': 'a paired machine\'s archive of removed agents, passed on to its GET /api/archive/agents (ACH-94)',
+  'GET /api/machines/:id/prs': 'a paired machine\'s Pull requests, passed on to its GET /api/github/prs (ACH-97)',
+  'GET /api/machines/:id/prs/detail': 'a paired machine\'s PR detail, passed on to its GET /api/github/prs/detail (ACH-97)',
+  'GET /api/machines/:id/usage/:engine': 'a paired machine\'s engine usage, passed on to its GET /api/usage/:engine (ACH-97)',
+  'POST /api/machines/:id/usage/:engine/refresh': 'a paired machine\'s engine usage, read again (ACH-97)',
   'GET /api/machines/:id/folders': 'a paired machine\'s folder picker, passed on to its GET /api/remote/folders (ACH-92)',
   'GET /api/remote/local-network': 'probes this Mac\'s Local Network permission (ACH-D124)',
   'DELETE /api/remote/devices/:id': 'revoke',
@@ -119,14 +129,10 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/comms': 'agents\' tool calls, with their own tokens',
   'POST /api/push-guard/redeem': 'the git push guard in agents\' shells',
   'POST /api/push-guard/check': 'the git push guard in agents\' shells',
-  // Disk, settings and credentials.
+  // Disk and settings.
   'GET /api/fs': 'lists any folder on disk',
   'POST /api/fs/mkdir': 'creates folders anywhere',
   'PATCH /api/settings': 'app settings, autonomy and cost caps',
-  'GET /api/usage/:engine': 'read with the engines\' credentials',
-  'POST /api/usage/:engine/refresh': 'read with the engines\' credentials',
-  'GET /api/github/prs': 'uses this Mac\'s GitHub login',
-  'GET /api/github/prs/detail': 'uses this Mac\'s GitHub login',
   // Channels: on this Mac for now.
   'POST /api/channels': 'creates channels',
   'PATCH /api/channels/:id': 'changes channel members',

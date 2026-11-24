@@ -16,6 +16,7 @@ import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
+import { UsageTracker } from './usage.ts';
 import { USER_TOKEN_MESSAGE, UserKey } from './userAuth.ts';
 
 const [claude, codex, orcacode] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode')]);
@@ -43,6 +44,9 @@ if (parentPort) {
 }
 
 const terminals = new Terminals(id => manager.project(id));
+// One reader of the engines' subscription usage for this Mac's windows and its paired devices
+// (ACH-97), so a device never makes it read the engines' logins a second time.
+const usage = new UsageTracker(() => manager.engineInfo());
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
@@ -51,7 +55,7 @@ remoteAccess.load();
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
 // Helper this server runs in. Without the app, both stay in this process.
 const lan = parentPort ? parentPortLan(parentPort) : null;
-const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
 const machineStore = new MachineStore(store.dataDir, parentPort ? parentPortSealer(parentPort) : plainSealer);
@@ -63,7 +67,7 @@ const machines = new Machines({
   localNetwork: async () => (await remote.localNetwork.check()).state,
   ...(lan ? { route: lan } : {}),
 });
-const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, bridgeToken, auth: userKey, remote, machines });
+const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {

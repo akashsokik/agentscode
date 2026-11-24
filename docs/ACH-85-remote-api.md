@@ -265,6 +265,21 @@ and `models:refresh`.
 newest first, read only, without the SuperAgent's entries. Hello's `capabilities` adds `archive`.
 Restoring an archived agent does not exist yet, on this Mac or remotely.
 
+## Pull requests and usage meters (ACH-97, ACH-D133)
+
+A paired device reads what this Mac reads with its own logins, and gets only the results:
+
+| Route | What it gets |
+| --- | --- |
+| `GET /api/github/prs?refresh=1` | `PrPageData` (shared/prs.ts): the projects' open and recently merged PRs, read with this Mac's `gh` login. |
+| `GET /api/github/prs/detail?repo=&number=&refresh=1` | `PrDetail`: one PR's files and commits. The same 400 as locally for a bad repo or number; 403 `repo-not-allowed` for a repo that is none of this Mac's projects' GitHub remotes (as the list maps them). |
+| `GET /api/usage/:engine` and `POST /api/usage/:engine/refresh` | `EngineUsage` (shared/types.ts): the subscription windows and an error line, read with the engine's own login. 404 for an engine without usage here. |
+
+All four are read only; nothing that writes to GitHub is remote (there is no such route). The gh
+token, the engines' keychain entries and OAuth tokens never leave this Mac, and the usage reader is
+the one this Mac's own windows use, so a device never makes it read the logins twice. Hello's
+`capabilities` adds `prs` and `usage`.
+
 ## Local-only routes
 
 Every other route is local only. `LOCAL_ONLY_ROUTES` in server/remoteRoutes.ts lists each one with
@@ -274,7 +289,7 @@ the reason. The groups are:
 | --- | --- |
 | Required by ACH-85 | Remote settings, pairing codes, devices and revoke (`/api/remote*`); the login code (`GET /login`); storage and storage cleanup (`/api/storage*`, including the Finder reveal) |
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
-| Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
+| Disk and settings | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`. Models refresh (ACH-93), Pull requests and usage meters (ACH-97) are remote, results only. |
 | Reshaping and deleting | Channel create, patch and delete. Agent create, change and delete, project add, rename and remove, walkthrough delete, cleanup, models refresh and the archive list are remote since ACH-92, ACH-93 and ACH-94 (sections above). |
 | The user on this Mac | Dream stats across every agent, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
 
