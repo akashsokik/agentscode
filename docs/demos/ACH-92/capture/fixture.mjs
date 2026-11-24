@@ -8,9 +8,9 @@ const NOW = Date.UTC(2026, 10, 24, 11, 0);
 export const CLOCK = NOW;
 const MIN = 60_000, HOUR = 3_600_000, DAY = 86_400_000;
 
-/** The paired Mac this demo makes agents on: unrenamed, so it carries its host name. */
+/** The paired Mac this demo makes agents on, by a friendly name with no ".local" (ACH-D135). */
 export const MINI = 'mach_1a2b3c4d';
-export const MINI_NAME = 'Office-Mac-mini.local';
+export const MINI_NAME = 'Office Mac mini';
 export const MINI_HOME = '/Users/mini';
 const ref = { id: MINI, name: MINI_NAME };
 const ns = id => `${MINI}--${id}`;

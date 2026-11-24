@@ -45,9 +45,13 @@ Two wording choices, both to match what is here today:
 The paired Mac's agents still hide Dream now and Agent settings in their menu. Those come with their
 own tickets (ACH-D129, ACH-D130), not this slice.
 
-The machine is called "Office-Mac-mini.local": unrenamed, a machine keeps the other Mac's host
-name, and a long one tests that nothing is cut off. It is a made-up name, so the screenshots carry
-no personal one. Paths are `/Users/demo` here and `/Users/mini` there.
+The machine is called "Office Mac mini", a made-up friendly name with no ".local" (ACH-D135), so
+the screenshots carry no personal name. Paths are `/Users/demo` here and `/Users/mini` there.
+
+The sidebar here is the ACH-88 one: the Mac's section sits between Agents and Projects. ACH-D135
+moves paired Macs under a Machines section after Projects, each machine nested and collapsible.
+That is its own work; this flow's two sidebar parts (the machine's `+` for New agent, and Remove
+agent… in its agents' menu) move with the rows.
 
 ## Screens
 
@@ -57,11 +61,11 @@ Each screen has a dark and a light PNG at 2480x1680 (1240x840 at 2x).
 |---|---|---|---|
 | 01 | New agent: the Machine list. This Mac, the Mac mini; an iMac on an older PodCode and a Mac mini that is away, listed but not offered | `01-machine-list-dark.png` | `01-machine-list-light.png` |
 | 02 | The Mac mini chosen, with All projects (no project), its engine and its default model | `02-no-project-dark.png` | `02-no-project-light.png` |
-| 03 | Choose: the Mac mini's projects, and "Add project on Office-Mac-mini.local…" | `03-machine-projects-dark.png` | `03-machine-projects-light.png` |
+| 03 | Choose: the Mac mini's projects, and "Add project on Office Mac mini…" | `03-machine-projects-dark.png` | `03-machine-projects-light.png` |
 | 04 | Add project on the Mac mini: its folders, from its home | `04-add-folder-dark.png` | `04-add-folder-light.png` |
 | 05 | Add project by path: `/Users/mini/Workspace/scratch` typed in | `05-add-by-path-dark.png` | `05-add-by-path-light.png` |
 | 06 | Back in New agent with scratch chosen: name, engine, and the Mac mini's models | `06-name-engine-model-dark.png` | `06-name-engine-model-light.png` |
-| 07 | Created: Nia in the Mac mini's sidebar section, open, "scratch on Office-Mac-mini.local" | `07-sidebar-dark.png` | `07-sidebar-light.png` |
+| 07 | Created: Nia in the Mac mini's sidebar section, open, "scratch on Office Mac mini" | `07-sidebar-dark.png` | `07-sidebar-light.png` |
 | 08 | A Mac mini agent's menu: Remove agent… | `08-agent-menu-dark.png` | `08-agent-menu-light.png` |
 | 09 | The same confirm as here: the worktree Keep (the default), Remove or Discard | `09-remove-confirm-dark.png` | `09-remove-confirm-light.png` |
 | 10 | The Mac mini goes away with New agent open: the footer says so, Create agent waits, its section dims and loses its `+` | `10-error-unreachable-dark.png` | `10-error-unreachable-light.png` |
