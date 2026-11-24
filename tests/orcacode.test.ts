@@ -406,6 +406,31 @@ test('the manager keeps a service tier only while the model offers it', async ()
   assert.equal((await h.manager.update(agent.id, { serviceTier: '' })).serviceTier, undefined);
 });
 
+test('a new agent takes a service tier its model offers, checked before it is made (ACH-92)', async () => {
+  const h = harness();
+  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
+  // Before the model list is known nothing is refused, as for update.
+  const early = await h.manager.create({ name: 'Early', engine: 'codex', projectIds: [project.id], model: 'gpt-6-sol', serviceTier: 'priority' });
+  assert.equal(early.serviceTier, 'priority');
+  (h.manager as unknown as { models: Record<string, EngineModels> }).models.codex = {
+    defaultLabel: 'gpt-6-sol', defaultEffort: null, efforts: [], discovered: true,
+    models: [
+      { value: 'gpt-6-sol', label: 'gpt-6-sol', description: '', efforts: [], serviceTiers: [{ id: 'priority', name: 'Fast' }] },
+      { value: 'gpt-6-luna', label: 'gpt-6-luna', description: '', efforts: [] },
+    ],
+  };
+  const fast = await h.manager.create({ name: 'Fast', engine: 'codex', projectIds: [project.id], model: 'gpt-6-sol', serviceTier: ' priority ' });
+  assert.equal(fast.serviceTier, 'priority');
+  assert.equal((await h.manager.create({ name: 'Plain', engine: 'codex', projectIds: [project.id], model: 'gpt-6-sol', serviceTier: '' })).serviceTier, undefined, "'' is Standard");
+  assert.equal((await h.manager.create({ name: 'None', engine: 'codex', projectIds: [project.id], model: 'gpt-6-sol' })).serviceTier, undefined);
+  const before = h.manager.snapshot().agents.length;
+  await assert.rejects(h.manager.create({ name: 'Flex', engine: 'codex', projectIds: [project.id], model: 'gpt-6-sol', serviceTier: 'flex' }), /no "flex" service tier/);
+  await assert.rejects(h.manager.create({ name: 'Luna', engine: 'codex', projectIds: [project.id], model: 'gpt-6-luna', serviceTier: 'priority' }), /no "priority" service tier/);
+  assert.equal(h.manager.snapshot().agents.length, before, 'nothing made by a refused tier');
+  // And it reaches the engine on the first turn.
+  assert.ok(codexArgs(fast).includes('service_tier="priority"'));
+});
+
 test('--add-dir support comes from what orcacode --help lists, asked once per binary', async () => {
   assert.equal(helpListsAddDir('OPTIONS:\n  --workspace DIR    tool workspace root\n  --add-dir DIR      also let file tools read and edit DIR\n'), true);
   assert.equal(helpListsAddDir('OPTIONS:\n  --workspace DIR    tool workspace root\n  --max-steps N\n'), false, '0.11.0 has no --add-dir');
