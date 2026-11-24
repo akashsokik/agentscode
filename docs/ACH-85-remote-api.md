@@ -280,6 +280,24 @@ token, the engines' keychain entries and OAuth tokens never leave this Mac, and 
 the one this Mac's own windows use, so a device never makes it read the logins twice. Hello's
 `capabilities` adds `prs` and `usage`.
 
+## Agents' messages from a paired device (ACH-112, ACH-D128)
+
+A paired device's agents message, delegate to and answer this Mac's agents. Hello's `capabilities`
+adds `messages`. On this Mac such an agent's id is `remote:<deviceId>:<its agent id>` (shared/remote.ts
+`peerId`), from the token's device only.
+
+| Route | Body and answer |
+| --- | --- |
+| `POST /api/remote/messages` | `RemoteMessageRequest`: `id` (the device's own id for the message: the same id again is the same message, 201 with the first one), `fromAgentId`, `fromName`, `toAgentId` (an agent here), `text` (1 to 10,000), `expectsReply`, and `replyTo` for an answer to one of this Mac's messages to that agent, `delegation` for a task. Unknown fields are 400. 201 `PeerMessage`, this Mac's record. 403 `super-not-allowed` for the SuperAgent; 403 for an answer to a message not addressed to that device's agent; 409 for a paused agent, a stopped conversation or a used-up budget; 404 for an unknown agent. A delegation's `project` is that device's code and is not kept. |
+| `GET /api/remote/messages/pending` | `PeerMessage[]`: this Mac's agents' answers waiting for that device's agents, oldest first. |
+| `POST /api/remote/messages/:id/collected` | `{ status?: 'delivered' \| 'cancelled' }` (delivered by default): the device took the answer, or could not. 404 for a message that is not for that device's agents. |
+
+The device collects an answer when its `message` event arrives on the feed (to a
+`remote:<its id>:…` agent, `queued`) and, after each connect, from the pending list. This Mac's
+agents can only answer a device's agents, never message them first. Each device's `GET /api/state`,
+socket snapshot and feed leave out other devices' agents' mail (messages to or from their agents,
+conversations they started).
+
 ## Local-only routes
 
 Every other route is local only. `LOCAL_ONLY_ROUTES` in server/remoteRoutes.ts lists each one with

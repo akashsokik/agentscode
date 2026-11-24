@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { noProjectFolder, type Agent, type AgentTask, type Conversation, type Delegation, type PeerMessage, type Report } from '../../shared/types.ts';
+import { noProjectFolder, type Agent, type AgentTask, type Conversation, type Delegation, type PeerMessage, type PeerMessageStatus, type Report } from '../../shared/types.ts';
 import { HttpError } from '../errors.ts';
 import { issueBranchName } from '../../shared/issueKeys.ts';
 import { isAllProjects, sharesProject, startProjectId } from '../../shared/agentProjects.ts';
 import type { Store } from '../store.ts';
+import { isRemoteId } from '../../shared/machines.ts';
+import { isPeerId, peerId, splitPeerId, type RemoteMessageRequest } from '../../shared/remote.ts';
 
 export interface Delivery {
   /** True when the agent can start a peer turn now (no running or queued user work). */
@@ -101,6 +103,11 @@ export class Mailbox {
   /** Start queued mail for every recipient that can take it (after a restart). */
   drainAll(): void {
     for (const id of new Set(this.store.messages.filter(m => m.status === 'queued').map(m => m.toAgentId))) this.drain(id);
+  }
+
+  /** Whether `id` sees `other` under the awareness setting, as list_agents shows it (a paired Mac's agent too, ACH-112). */
+  sees(id: string, other: Agent): boolean {
+    return this.visible(this.agent(id), other);
   }
 
   private visible(source: Agent, other: Agent): boolean {
@@ -240,19 +247,16 @@ export class Mailbox {
 
   /** `hint` is a last line for the receiver (decisions in force to check), not part of the delegation. */
   delegate(fromId: string, toId: string, delegation: Delegation, hint = ''): PeerMessage {
+    this.checkDelegate(fromId);
+    return this.enqueue(fromId, toId, delegationText(delegation, hint), true, undefined, { delegation });
+  }
+
+  /** Who may delegate: a lead or the SuperAgent, and not a plan-only agent (also for an agent on a paired Mac, ACH-112). */
+  checkDelegate(fromId: string): void {
     this.requireLead(fromId);
     // The SuperAgent is read-only so it can never edit; delegating is how its work gets done.
     const from = this.agent(fromId);
     if (from.autonomy === 'readonly' && from.role !== 'super') throw new HttpError(403, 'Plan-only agents need the user\'s approval before delegating work.');
-    const text = [
-      `${delegation.kind.toUpperCase()}: ${delegation.task}`,
-      delegation.project ? `Project: ${delegation.project}` : '',
-      delegation.issue ? issueHandoff(delegation.issue) : '',
-      `Acceptance criteria:\n${delegation.acceptanceCriteria}`,
-      delegation.context ? `Context and references:\n${delegation.context}` : '',
-      hint,
-    ].filter(Boolean).join('\n\n');
-    return this.enqueue(fromId, toId, text, true, undefined, { delegation });
   }
 
   /**
@@ -276,18 +280,19 @@ export class Mailbox {
     const { request, previous } = this.checkReport(fromId, messageId, { ...report, lesson: report.lesson?.text });
     // A repeated identical report reuses its receipt instead of sending a second message.
     if (previous) return previous;
-    const lesson = report.lesson ? `\n\nLesson saved as ${report.lesson.id} (read it with ref_get).` : '';
-    const issue = request.delegation.issue ? `Issue: ${request.delegation.issue.key} ${request.delegation.issue.title}\n\n` : '';
-    const text = `${request.delegation.kind.toUpperCase()} RESULT: ${report.outcome.toUpperCase()}\n\n${issue}${report.summary}\n\nEvidence:\n${report.evidence}${lesson}`;
-    return this.enqueue(fromId, request.fromAgentId, text, false, messageId, { report });
+    return this.enqueue(fromId, request.fromAgentId, reportText(request.delegation, report), false, messageId, { report });
   }
 
   private enqueue(fromId: string, toId: string, rawText: string, expectsReply: boolean, replyTo?: string, metadata: Metadata = {}): PeerMessage {
     if (this.closed) throw new HttpError(409, 'PodCode is shutting down.');
     const from = this.agent(fromId);
-    const to = this.agent(toId);
-    if (from.id === to.id) throw new HttpError(400, 'Choose another agent.');
-    if (!this.canRoute(from, to, replyTo, metadata.channelId)) {
+    // An agent on a paired device (ACH-112) is only ever answered from here: its message says how.
+    const toPeer = isPeerId(toId);
+    const to = toPeer ? null : this.agent(toId);
+    if (to && from.id === to.id) throw new HttpError(400, 'Choose another agent.');
+    if (toPeer) {
+      if (!replyTo) throw new HttpError(403, 'An agent on another Mac can be answered from here, not messaged first.');
+    } else if (to && !this.canRoute(from, to, replyTo, metadata.channelId)) {
       throw new HttpError(403, metadata.channelId ? `${to.name} is not a member of that channel.` : 'That agent is not visible to you under the current team settings.');
     }
     if (this.stoppedAgents.has(fromId) || this.stoppedAgents.has(toId)) throw new HttpError(409, 'Messaging is paused for this agent until the user sends it a new task.');
@@ -324,17 +329,126 @@ export class Mailbox {
     if (conversation.messageLimit > 0 && count >= conversation.messageLimit) {
       throw new HttpError(409, 'The message budget for this collaboration is used up. Report back to the user.');
     }
+    const toName = to?.name ?? this.store.messages.find(m => m.id === replyTo)?.fromName ?? toId;
     const message: PeerMessage = {
       id: randomUUID(), conversationId: conversation.id, replyTo,
-      fromAgentId: fromId, fromName: from.name, toAgentId: toId, toName: to.name,
+      fromAgentId: fromId, fromName: from.name, toAgentId: toId, toName,
       ...metadata,
       text, expectsReply, ts: Date.now(), status: 'queued',
     };
     this.store.messages.push(message);
     this.publish(message);
-    // Return the receipt before starting another agent; tool calls never wait for replies.
-    setImmediate(() => this.drain(toId));
+    // Return the receipt before starting another agent; tool calls never wait for replies. Mail for
+    // an agent on a paired device waits here until that device collects it.
+    if (!toPeer) setImmediate(() => this.drain(toId));
     return message;
+  }
+
+  /**
+   * A message from an agent on a paired device to an agent here (ACH-112): a new message or
+   * delegation, or its answer (`replyTo`; a report when `report` is set) to one of this Mac's
+   * messages to that agent. Its sender is `peerId(deviceId, …)`, from the device's token. The same
+   * client id from the same device is the same message: a retry gets the first one back.
+   */
+  fromPeer(deviceId: string, input: RemoteMessageRequest): PeerMessage {
+    if (this.closed) throw new HttpError(409, 'PodCode is shutting down.');
+    const already = this.store.messages.find(m => m.remote?.deviceId === deviceId && m.remote.clientId === input.id);
+    if (already) return already;
+    const fromId = peerId(deviceId, input.fromAgentId);
+    const to = this.agent(input.toAgentId);
+    if (this.stoppedAgents.has(to.id)) throw new HttpError(409, 'Messaging is paused for this agent until the user sends it a new task.');
+    const text = typeof input.text === 'string' ? input.text.trim() : '';
+    if (!text || text.length > 10_000) throw new HttpError(400, 'Message must contain 1 to 10,000 characters.');
+    let conversation: Conversation | undefined;
+    if (input.replyTo) {
+      const original = this.store.messages.find(m => m.id === input.replyTo);
+      if (!original || original.toAgentId !== fromId || original.fromAgentId !== to.id) throw new HttpError(403, 'You can only answer messages addressed to you.');
+      if (input.report && !original.delegation) throw new HttpError(403, 'Only a delegated task takes a report.');
+      conversation = this.store.conversations.find(c => c.id === original.conversationId);
+      if (!conversation) throw new HttpError(404, 'That conversation no longer exists.');
+    } else {
+      if (input.report) throw new HttpError(400, 'A report answers a delegated task: give its message id.');
+      conversation = { id: randomUUID(), startedBy: fromId, messageLimit: this.store.settings.messageLimit, stopped: false, createdAt: Date.now() };
+      this.store.conversations.push(conversation);
+      this.delivery.conversationChanged(conversation);
+    }
+    if (conversation.stopped) throw new HttpError(409, 'This collaboration was stopped. Wait for a new task from the user.');
+    const count = this.store.messages.filter(m => m.conversationId === conversation.id).length;
+    if (conversation.messageLimit > 0 && count >= conversation.messageLimit) {
+      throw new HttpError(409, 'The message budget for this collaboration is used up. Report back to the user.');
+    }
+    const message: PeerMessage = {
+      id: randomUUID(), conversationId: conversation.id, ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      fromAgentId: fromId, fromName: input.fromName, toAgentId: to.id, toName: to.name,
+      ...(input.delegation ? { delegation: input.delegation } : {}),
+      ...(input.report ? { report: input.report } : {}),
+      text, expectsReply: input.expectsReply, ts: Date.now(), status: 'queued',
+      remote: { deviceId, clientId: input.id },
+    };
+    this.store.messages.push(message);
+    this.publish(message);
+    setImmediate(() => this.drain(to.id));
+    return message;
+  }
+
+  /** Answers waiting for a paired device's agents to collect them, oldest first (ACH-112). */
+  pendingFor(deviceId: string): PeerMessage[] {
+    return this.store.messages.filter(m => m.status === 'queued' && splitPeerId(m.toAgentId)?.deviceId === deviceId);
+  }
+
+  /**
+   * The device took its copy (delivered), or could not (cancelled: its agent is gone, or the
+   * answer fit none of its messages). Only mail for that device's own agents; once settled, it stays.
+   */
+  collected(deviceId: string, id: string, status: 'delivered' | 'cancelled' = 'delivered'): PeerMessage {
+    const message = this.store.messages.find(m => m.id === id);
+    if (!message || splitPeerId(message.toAgentId)?.deviceId !== deviceId) throw new HttpError(404, 'No such message for this device.');
+    if (message.status === 'queued') {
+      message.status = status;
+      if (status === 'cancelled') message.error = 'The other Mac could not deliver it.';
+      this.publish(message);
+    }
+    return message;
+  }
+
+  /** A device was revoked: what still waits for its agents is cancelled. */
+  cancelForDevice(deviceId: string): void {
+    for (const message of this.pendingFor(deviceId)) {
+      message.status = 'cancelled';
+      message.error = 'The other Mac was removed.';
+      this.publish(message);
+    }
+  }
+
+  /**
+   * This Mac's copy of a message between one of its agents and an agent on a paired machine
+   * (ACH-112), as that machine took it: a message for an agent here is delivered like any other
+   * (`deliver`), one sent from here is only kept, for history and its answers. The same id again is ignored.
+   */
+  copy(message: PeerMessage, conversation: Conversation, deliver: boolean): PeerMessage {
+    const existing = this.store.messages.find(m => m.id === message.id);
+    if (existing) return existing;
+    if (deliver) this.agent(message.toAgentId);
+    if (!this.store.conversations.some(c => c.id === conversation.id)) {
+      this.store.conversations.push(conversation);
+      this.delivery.conversationChanged(conversation);
+    }
+    this.store.messages.push(message);
+    this.publish(message);
+    if (deliver) setImmediate(() => this.drain(message.toAgentId));
+    return message;
+  }
+
+  /** How a paired machine says a message one of this Mac's agents sent there is doing, on this Mac's copy of it. */
+  mirror(id: string, status: PeerMessageStatus, error?: unknown): void {
+    const message = this.store.messages.find(m => m.id === id);
+    if (!message || !isRemoteId(message.toAgentId) || !this.store.agents.has(message.fromAgentId)) return;
+    if (!(['queued', 'delivering', 'delivered', 'failed', 'cancelled'] as const).includes(status)) return;
+    const reason = (status === 'failed' || status === 'cancelled') && typeof error === 'string' ? error.slice(0, 500) : undefined;
+    if (message.status === status && message.error === reason) return;
+    message.status = status;
+    message.error = reason;
+    this.publish(message);
   }
 
   /** The user gave this agent a task: lift a stop, and start a fresh budget for what it sends. */
@@ -366,7 +480,7 @@ export class Mailbox {
     for (const candidate of this.store.messages) {
       if (candidate.toAgentId !== id || candidate.status !== 'queued') continue;
       const found = this.store.conversations.find(c => c.id === candidate.conversationId);
-      if (!found || found.stopped || !this.store.agents.has(candidate.fromAgentId) || !this.store.agents.has(id)) {
+      if (!found || found.stopped || !this.knownSender(candidate.fromAgentId) || !this.store.agents.has(id)) {
         candidate.status = 'cancelled';
         candidate.error = 'The collaboration ended or a teammate was removed.';
         this.publish(candidate);
@@ -404,10 +518,11 @@ export class Mailbox {
     if (!this.delivery.side) return;
     for (const candidate of this.store.messages) {
       if (candidate.toAgentId !== id || candidate.status !== 'queued') continue;
-      if (!candidate.expectsReply || candidate.delegation || candidate.report || candidate.channelId || this.sideTried.has(candidate.id)) continue;
+      // An answer to an agent on a paired Mac goes out through its turn (the manager forwards it), never beside it.
+      if (!candidate.expectsReply || candidate.delegation || candidate.report || candidate.channelId || isRemoteId(candidate.fromAgentId) || this.sideTried.has(candidate.id)) continue;
       const conversation = this.store.conversations.find(c => c.id === candidate.conversationId);
       // The agent's own drain cancels mail whose conversation or sender is gone.
-      if (!conversation || conversation.stopped || !this.store.agents.has(candidate.fromAgentId)) continue;
+      if (!conversation || conversation.stopped || !this.knownSender(candidate.fromAgentId)) continue;
       if (this.delivery.hold?.(id, candidate, conversation)) continue;
       const running = this.sides.get(id) ?? new Set<string>();
       if (running.size >= SIDE_LIMIT) return;
@@ -527,6 +642,11 @@ export class Mailbox {
     return agent;
   }
 
+  /** A sender whose mail may still be delivered: an agent here, or one on a paired Mac (ACH-112). */
+  private knownSender(id: string): boolean {
+    return this.store.agents.has(id) || isPeerId(id) || isRemoteId(id);
+  }
+
   private publish(message: PeerMessage): void {
     this.store.save();
     this.delivery.changed(message);
@@ -537,6 +657,25 @@ export class Mailbox {
     if (!agent) throw new HttpError(404, 'Agent not found.');
     return agent;
   }
+}
+
+/** A delegated task as its assignee reads it; `hint` is a last line (decisions to check), not part of the task. */
+export function delegationText(delegation: Delegation, hint = ''): string {
+  return [
+    `${delegation.kind.toUpperCase()}: ${delegation.task}`,
+    delegation.project ? `Project: ${delegation.project}` : '',
+    delegation.issue ? issueHandoff(delegation.issue) : '',
+    `Acceptance criteria:\n${delegation.acceptanceCriteria}`,
+    delegation.context ? `Context and references:\n${delegation.context}` : '',
+    hint,
+  ].filter(Boolean).join('\n\n');
+}
+
+/** A report as the delegating agent reads it. */
+export function reportText(delegation: Delegation, report: Report): string {
+  const lesson = report.lesson ? `\n\nLesson saved as ${report.lesson.id} (read it with ref_get).` : '';
+  const issue = delegation.issue ? `Issue: ${delegation.issue.key} ${delegation.issue.title}\n\n` : '';
+  return `${delegation.kind.toUpperCase()} RESULT: ${report.outcome.toUpperCase()}\n\n${issue}${report.summary}\n\nEvidence:\n${report.evidence}${lesson}`;
 }
 
 /** What the recipient sees as its turn: the message, framed as peer context with how to answer. */

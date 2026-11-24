@@ -10,6 +10,7 @@ import { RemoteAccess } from './remoteAccess.ts';
 import { MachineStore, plainSealer } from './machineStore.ts';
 import { parentPortSealer } from './machineSecrets.ts';
 import { Machines } from './machines.ts';
+import { linkMachines } from './pairedMail.ts';
 import { parentPortLan } from './lanClient.ts';
 import { RemoteControl } from './remoteControl.ts';
 import { createRemoteServer } from './remoteServer.ts';
@@ -67,8 +68,8 @@ const machines = new Machines({
   localNetwork: async () => (await remote.localNetwork.check()).state,
   ...(lan ? { route: lan } : {}),
 });
-// A paired Mac's agents can be mentioned in a message here (ACH-98).
-manager.pairedMentions = () => machines.paired();
+// A paired Mac's agents can be mentioned here (ACH-98), and messaged by this Mac's agents (ACH-112).
+linkMachines(manager, machines);
 const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

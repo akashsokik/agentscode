@@ -24,6 +24,7 @@ import {
   type EngineInfo,
   type EngineKind,
   type EngineModels,
+  type Delegation,
   type Entry,
   type ImageAttachment,
   type MemoryEntry,
@@ -62,7 +63,10 @@ import { Attachments } from './attachments.ts';
 import { ScopedRunner, type ExecutionContext } from './agents/scoped.ts';
 import { PromptQueues, type PendingPrompt } from './promptQueues.ts';
 import { Channels } from './comms/channels.ts';
-import { Mailbox, type SideAnswer } from './comms/mailbox.ts';
+import { delegationText, Mailbox, type SideAnswer } from './comms/mailbox.ts';
+import type { PairedMail } from './pairedMail.ts';
+import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/machines.ts';
+import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
   addIssueInput, listIssuesInput, type ListIssuesInput, type UpdateIssueInput, agentCommandInput, proposeRoutineInput, askUserInput, completeIssueInput, updateIssueInput, BROWSER_TOOLS, browserInputs, COMMS_TOOLS, createAgentInput, createChannelInput, readTranscriptInput, SUPER_BROWSER_TOOLS,
   SUPER_TOOLS, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
@@ -1029,6 +1033,8 @@ export class AgentManager {
    * can mention a paired Mac's agent (ACH-98); set where the server starts, null without machines.
    */
   pairedMentions: (() => { agents: Agent[]; projects: Project[] }) | null = null;
+  /** A paired Mac's agents' mail (ACH-112); set with pairedMentions (linkMachines, server/pairedMail.ts), null without machines. */
+  pairedMail: PairedMail | null = null;
 
   /** Everyone, every project and every issue a mention can name, for shared/mentions.ts. */
   mentionLookup(): { agents: MentionAgent[]; projects: MentionProject[]; issues: MentionIssue[] } {
@@ -1253,13 +1259,13 @@ export class AgentManager {
     if (isSuper && BROWSER_TOOLS.includes(tool as BrowserTool) && !SUPER_BROWSER_TOOLS.includes(tool as BrowserTool)) {
       throw new HttpError(403, 'The SuperAgent only looks at pages; it never clicks, types or runs scripts in them.');
     }
-    if (tool === 'read_transcript') return this.readTranscript(args);
+    if (tool === 'read_transcript') return await this.readTranscript(args);
     // Looking only (GitHub, CI, the app's window): the SuperAgent, reviewers and testers.
     if (EYES_TOOLS.includes(tool as EyesTool)) {
       if (!hasEyes(caller.role)) throw new HttpError(403, 'Only the SuperAgent, reviewers and testers have the GitHub, CI and screenshot tools.');
       return this.eyesTool(caller, tool as EyesTool, args);
     }
-    if (tool === 'list_agents') return this.mailbox.teammates(id);
+    if (tool === 'list_agents') return this.listAgents(id);
     if (tool === 'read_messages') return this.mailbox.history(id);
     if (tool === 'list_delegations') return this.mailbox.delegations(id);
     if (tool === 'list_channels') return this.channels.forAgent(id);
@@ -1410,13 +1416,21 @@ export class AgentManager {
       // validation are logged on it without ending the implementer's handoff.
       const assigns = input.kind === 'implementation';
       if (issue && isSuper && assigns) this.issueHandOutGate(agent, undefined, input.to_agent_id);
-      const receipt = this.mailbox.delegate(id, input.to_agent_id, {
+      const delegation: Delegation = {
         kind: input.kind, task: input.task, acceptanceCriteria: input.acceptance_criteria, context: input.context, ...(project ? { project } : {}),
         ...(issue ? { issue: { id: issue.id, key: issue.key, title: issue.title } } : {}),
-      }, hint);
+      };
+      let receipt: PeerMessage;
+      if (isRemoteId(input.to_agent_id)) {
+        // To a paired Mac's agent (ACH-112): the same checks, and no decision hint (its notes are that Mac's).
+        this.mailbox.checkDelegate(id);
+        receipt = await this.sendPaired(agent, input.to_agent_id, { text: delegationText(delegation), expectsReply: true, delegation });
+      } else {
+        receipt = this.mailbox.delegate(id, input.to_agent_id, delegation, hint);
+      }
       // The issue records the delegation (assignee and delegation id), by whoever handed it out.
       if (issue) {
-        const to = this.store.agents.get(input.to_agent_id);
+        const to = { name: receipt.toName };
         // The handoff is sent: an issue removed in between must not turn that into an error (a retry would send it twice).
         try {
           this.superStore.updateIssue(issue.id, {
@@ -1428,7 +1442,7 @@ export class AgentManager {
           if (!(err instanceof HttpError && err.status === 404)) throw err;
         }
       }
-      if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${this.store.agents.get(input.to_agent_id)?.name ?? 'an agent'}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
+      if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${receipt.toName}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
       return receipt;
     }
     if (tool === 'report_result') {
@@ -1449,11 +1463,14 @@ export class AgentManager {
       const parsed = sendInput.safeParse(args);
       if (!parsed.success) throw new HttpError(400, 'Provide a recipient ID and 1 to 10,000 characters of text.');
       const gate = isSuper ? this.superHandoffGate(agent, parsed.data.text) : null;
-      const hint = this.decisionHintFor(parsed.data.to_agent_id, parsed.data.text);
+      const remote = isRemoteId(parsed.data.to_agent_id);
+      const hint = remote ? '' : this.decisionHintFor(parsed.data.to_agent_id, parsed.data.text);
       // The hint is extra: a message near the length limit goes without it.
       const text = hint && parsed.data.text.length + hint.length + 2 <= 10_000 ? `${parsed.data.text}\n\n${hint}` : parsed.data.text;
-      const receipt = this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply);
-      if (isSuper) this.recordSuper({ tool, summary: `Messaged ${this.store.agents.get(parsed.data.to_agent_id)?.name ?? 'an agent'}: ${clip(parsed.data.text.replace(/\s+/g, ' '), 160)}`, why: '', ...(gate ? this.gatedMark(gate) : {}) });
+      const receipt = remote
+        ? await this.sendPaired(agent, parsed.data.to_agent_id, { text, expectsReply: parsed.data.expects_reply })
+        : this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply);
+      if (isSuper) this.recordSuper({ tool, summary: `Messaged ${receipt.toName}: ${clip(parsed.data.text.replace(/\s+/g, ' '), 160)}`, why: '', ...(gate ? this.gatedMark(gate) : {}) });
       return receipt;
     }
     const parsed = replyInput.safeParse(args);
@@ -1469,10 +1486,14 @@ export class AgentManager {
       lesson = this.prepareLesson(agent, parsed.data.lesson, original.delegation?.project, [`${original.delegation ? 'delegation' : 'message'}:${original.id}`]);
       text = `${text}\n\nLesson saved as ${lesson.id} (read it with ref_get).`;
     }
-    const sent = (() => {
+    const sent = await (async () => {
       // Replying to a channel mention answers in the channel, where the user follows along.
       if (original?.channelId && original.toAgentId === id && this.store.channels.has(original.channelId)) {
         return this.channels.replyInChannel(id, original, text, parsed.data.expects_reply);
+      }
+      // An answer from a paired Mac's agent is answered there (ACH-112).
+      if (original && original.toAgentId === id && isRemoteId(original.fromAgentId)) {
+        return this.sendPaired(agent, original.fromAgentId, { text, expectsReply: parsed.data.expects_reply, replyTo: original });
       }
       return this.mailbox.reply(id, parsed.data.message_id, text, parsed.data.expects_reply);
     })();
@@ -1997,13 +2018,16 @@ export class AgentManager {
   }
 
   /** The latest of any agent's transcript, for the SuperAgent: short, oldest first. */
-  private readTranscript(args: Record<string, unknown>): unknown {
+  private async readTranscript(args: Record<string, unknown>): Promise<unknown> {
     const parsed = readTranscriptInput.safeParse(args);
     if (!parsed.success) throw new HttpError(400, 'Give an agent id or name, and a limit from 1 to 50.');
-    const agent = this.teammateOrSelf(parsed.data.agent_id);
-    const shown = this.store.readEntries(agent.id, 400).filter(e => e.kind !== 'turn').slice(-parsed.data.limit);
+    // A paired Mac's agent (ACH-112): its transcript read there.
+    const paired = this.pairedAgent(parsed.data.agent_id);
+    const agent = paired ?? this.teammateOrSelf(parsed.data.agent_id);
+    const entries = paired ? await this.pairedEntries(paired) : this.store.readEntries(agent.id, 400);
+    const shown = entries.filter(e => e.kind !== 'turn').slice(-parsed.data.limit);
     return {
-      agent: { id: agent.id, name: agent.name, status: agent.status, activity: agent.activity, lastSummary: agent.lastSummary },
+      agent: { id: agent.id, name: agent.name, status: agent.status, activity: agent.activity, lastSummary: agent.lastSummary, ...(agent.machine ? { machine: agent.machine.name } : {}) },
       entries: shown.map(e => ({
         at: new Date(e.ts).toISOString(), kind: e.kind,
         ...(e.tool ? { tool: e.tool.name, summary: clip(e.tool.summary, 200), status: e.tool.status } : { text: clip(e.text, 600) }),
@@ -2278,6 +2302,154 @@ export class AgentManager {
    * A report on delegated work for an issue goes into that issue's activity, by the agent that
    * reported it, once (the report's message id is its ref). An issue removed since is left alone.
    */
+  // ---- mail with a paired Mac's agents (ACH-112, ACH-D128) ------------------------
+
+  /** list_agents: this Mac's teammates, then the paired Macs' agents this agent sees, each with its machine and whether it can be messaged now. */
+  private listAgents(id: string): unknown[] {
+    const local = this.mailbox.teammates(id);
+    const paired = this.pairedMail?.paired();
+    if (!paired?.agents.length) return local;
+    const source = this.agent(id);
+    const share = this.store.settings.shareActivity;
+    const projects = new Map(paired.projects.map(p => [p.id, p]));
+    const may = (source.role === 'super' || source.autonomy !== 'readonly') && !this.mailbox.stopped(id);
+    return [...local, ...paired.agents.filter(a => this.mailbox.sees(id, a)).map(a => {
+      const machineId = splitRemoteId(a.id)?.machineId ?? '';
+      const start = startProjectId(a);
+      const project = start === null ? undefined : projects.get(start);
+      return {
+        id: a.id, name: a.name, engine: a.engine, role: a.role, status: a.status,
+        machine: a.machine?.name ?? null,
+        project: project ? { name: project.name, path: project.path } : null,
+        allProjects: isAllProjects(a) || undefined,
+        branch: a.worktree?.branch ?? null,
+        // A paired Mac's SuperAgent takes mail from its own Mac only; the rest while their Mac is connected and takes mail.
+        canMessage: may && a.role !== 'super' && Boolean(this.pairedMail?.canMessage(machineId)),
+        currentTask: share ? a.currentTask?.summary ?? null : undefined,
+        activity: share ? a.activity : undefined,
+        queued: a.queued,
+        lastActiveAt: a.lastActiveAt,
+      };
+    })];
+  }
+
+  /** A paired Mac's agent named by its id, or by its name when no agent here has that name and exactly one there does. */
+  private pairedAgent(ref: string): Agent | undefined {
+    const key = ref.trim();
+    const agents = this.pairedMail?.paired().agents ?? [];
+    if (isRemoteId(key)) return agents.find(a => a.id === key);
+    const lower = key.toLowerCase();
+    if (this.store.agents.has(key) || [...this.store.agents.values()].some(a => a.name.toLowerCase() === lower)) return undefined;
+    const named = agents.filter(a => a.name.toLowerCase() === lower);
+    return named.length === 1 ? named[0] : undefined;
+  }
+
+  private async pairedEntries(agent: Agent): Promise<Entry[]> {
+    const target = splitRemoteId(agent.id);
+    if (!target || !this.pairedMail) throw new HttpError(404, `No agent called ${agent.name}.`);
+    try {
+      return await this.pairedMail.entries(target.machineId, target.id);
+    } catch (err) {
+      throw pairedError(err);
+    }
+  }
+
+  /**
+   * A message, delegation or answer from one of this Mac's agents to a paired Mac's agent: checked
+   * as here (who it may message, a paused agent), sent there, and kept here as this Mac's copy,
+   * which is the receipt. That Mac checks it again and counts it against the conversation's budget.
+   * An unreachable or removed Mac, an older PodCode there, or its refusal comes back as the error.
+   */
+  private async sendPaired(from: Agent, toId: string, input: { text: string; expectsReply: boolean; replyTo?: PeerMessage; delegation?: Delegation }): Promise<PeerMessage> {
+    const target = splitRemoteId(toId);
+    const to = target ? this.pairedMail?.paired().agents.find(a => a.id === toId) : undefined;
+    if (!target || !to || !this.pairedMail) throw new HttpError(404, 'No agent with that id. Call list_agents for the current ids.');
+    const machine = to.machine?.name ?? 'the other Mac';
+    if (to.role === 'super') throw new HttpError(403, `${to.name} is ${machine}'s SuperAgent; it takes messages only from agents on its own Mac.`);
+    if (this.mailbox.stopped(from.id)) throw new HttpError(409, 'Messaging is paused for this agent until the user sends it a new task.');
+    if (!input.replyTo && !this.mailbox.sees(from.id, to)) throw new HttpError(403, 'That agent is not visible to you under the current team settings.');
+    const body: RemoteMessageRequest = {
+      id: randomUUID(), fromAgentId: from.id, fromName: from.name, toAgentId: target.id,
+      text: input.text, expectsReply: input.expectsReply,
+      ...(input.replyTo ? { replyTo: splitRemoteId(input.replyTo.id)?.id ?? input.replyTo.id } : {}),
+      ...(input.delegation ? { delegation: input.delegation } : {}),
+    };
+    let sent: PeerMessage;
+    try {
+      sent = await this.pairedMail.send(target.machineId, body);
+    } catch (err) {
+      throw pairedError(err);
+    }
+    const ns = (id: string) => remoteId(target.machineId, id);
+    const copy: PeerMessage = {
+      id: ns(sent.id), conversationId: input.replyTo?.conversationId ?? ns(sent.conversationId),
+      ...(input.replyTo ? { replyTo: input.replyTo.id } : {}),
+      fromAgentId: from.id, fromName: from.name, toAgentId: toId, toName: to.name,
+      ...(input.delegation ? { delegation: input.delegation } : {}),
+      text: input.text, expectsReply: input.expectsReply, ts: Date.now(),
+      status: MESSAGE_STATUSES.has(sent.status) ? sent.status : 'queued',
+    };
+    // The budget is that Mac's to count (its own conversation); none here.
+    return this.mailbox.copy(copy, { id: copy.conversationId, startedBy: from.id, messageLimit: 0, stopped: false, createdAt: Date.now() }, false);
+  }
+
+  /**
+   * An answer from a paired Mac's agent (Machines collects it there): delivered to this Mac's agent
+   * as a turn, like any message, when it answers a message that agent sent that agent there;
+   * refused otherwise. The same message again changes nothing.
+   */
+  receivePaired(machine: MachineRef, message: PeerMessage): 'delivered' | 'cancelled' {
+    const ns = (id: string) => remoteId(machine.id, id);
+    if (typeof message?.id !== 'string' || typeof message.fromAgentId !== 'string') return 'cancelled';
+    if (this.store.messages.some(m => m.id === ns(message.id))) return 'delivered';
+    const agent = this.store.agents.get(splitPeerId(message.toAgentId)?.agentId ?? '');
+    const original = typeof message.replyTo === 'string' ? this.store.messages.find(m => m.id === ns(message.replyTo!)) : undefined;
+    if (!agent || !original || original.fromAgentId !== agent.id || original.toAgentId !== ns(message.fromAgentId)) return 'cancelled';
+    const text = typeof message.text === 'string' ? message.text.trim().slice(0, 10_000) : '';
+    if (!text) return 'cancelled';
+    const report = message.report && original.delegation && typeof message.report.summary === 'string' && typeof message.report.evidence === 'string'
+      && ['passed', 'failed', 'blocked', 'done'].includes(message.report.outcome)
+      ? { outcome: message.report.outcome, summary: clip(message.report.summary, 2000), evidence: clip(message.report.evidence, 5000) } : undefined;
+    const copy: PeerMessage = {
+      id: ns(message.id), conversationId: original.conversationId, replyTo: original.id,
+      fromAgentId: ns(message.fromAgentId), fromName: clip(typeof message.fromName === 'string' ? message.fromName : 'An agent', 120),
+      toAgentId: agent.id, toName: agent.name,
+      ...(report ? { report } : {}),
+      text, expectsReply: message.expectsReply === true, ts: Date.now(), status: 'queued',
+    };
+    const conversation = this.store.conversations.find(c => c.id === original.conversationId)
+      ?? { id: original.conversationId, startedBy: agent.id, messageLimit: 0, stopped: false, createdAt: Date.now() };
+    this.mailbox.copy(copy, conversation, true);
+    if (report) this.logReportOnIssue(copy.fromAgentId, original.id, report, copy);
+    return 'delivered';
+  }
+
+  /** How a message this Mac's agent sent a paired Mac's agent is doing there, on this Mac's copy. */
+  pairedStatus(machine: MachineRef, message: PeerMessage): void {
+    if (typeof message?.id === 'string') this.mailbox.mirror(remoteId(machine.id, message.id), message.status, message.error);
+  }
+
+  // ---- this Mac's agents' mail with a paired device's agents (host side, ACH-112) ----
+
+  /** A message from an agent on a paired device (POST /api/remote/messages). */
+  peerMessage(deviceId: string, input: RemoteMessageRequest): PeerMessage {
+    return this.mailbox.fromPeer(deviceId, input);
+  }
+
+  /** Answers waiting for that device's agents. */
+  peerPending(deviceId: string): PeerMessage[] {
+    return this.mailbox.pendingFor(deviceId);
+  }
+
+  peerCollected(deviceId: string, id: string, status: 'delivered' | 'cancelled'): PeerMessage {
+    return this.mailbox.collected(deviceId, id, status);
+  }
+
+  /** The device was removed: what still waits for its agents is cancelled. */
+  peerDeviceRevoked(deviceId: string): void {
+    this.mailbox.cancelForDevice(deviceId);
+  }
+
   private logReportOnIssue(agentId: string, requestId: string, report: { outcome: string; summary: string }, sent: PeerMessage): PeerMessage {
     const issue = this.store.messages.find(m => m.id === requestId)?.delegation?.issue;
     if (!issue) return sent;
@@ -3423,4 +3595,13 @@ export class AgentManager {
 /** A local calendar day, "2026-11-20". */
 function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const MESSAGE_STATUSES: ReadonlySet<string> = new Set(['queued', 'delivering', 'delivered', 'failed', 'cancelled']);
+
+/** A paired Mac's error as an agent's tool sees it: its refusal as it gave it, unreachable or removed as a conflict (not this Mac's fault). */
+function pairedError(err: unknown): HttpError {
+  if (err instanceof HttpError) return err;
+  const status = Number((err as { status?: unknown }).status);
+  return new HttpError(status >= 400 && status < 500 ? status : 409, (err as Error).message || 'The other Mac could not take that.');
 }

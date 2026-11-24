@@ -351,6 +351,40 @@ server/machines.ts (`attachBrowser`, the laptop's relay).
   would narrow the first point, but they would break agents that rely on the person's logins, so
   they are out of scope. Revoking the device ends all of it at once.
 
+### 13. A paired device's agents message this Mac's agents (ACH-112, ACH-D128)
+
+Under full parity, the agents on a paired Mac can message, delegate to and answer this Mac's agents
+with their own tools (send_message, delegate_task, reply, read_transcript). Three routes are opened
+on the remote listener, all with the device token: `POST /api/remote/messages`,
+`GET /api/remote/messages/pending` and `POST /api/remote/messages/:id/collected`.
+
+- **Who sends.** The sender is always one of the token's device's agents: its id here is
+  `remote:<deviceId>:<its agent id>`, built from the token, never from the body. A body cannot name
+  another device or one of this Mac's agents as the sender; unknown fields are 400.
+- **What it can start.** A device's agent can message any of this Mac's agents a device could
+  already drive (it could type the same text into the composer, section 1), except the SuperAgent:
+  that is 403 `super-not-allowed`, so mail from another Mac never reaches the agent that runs
+  merges, issues and other agents here. The message is a turn like any agent's message, with the
+  same limits: 1 to 10,000 characters, the conversation's message budget, a paused (stopped) agent.
+- **What this Mac's agents can send back.** Only answers: a reply or a report to a message from
+  that device's agent. This Mac's agents can never start a conversation with a device's agent
+  (403), so a prompt-injected agent here cannot reach out to another Mac on its own. The answer
+  waits here until that device collects it.
+- **Other devices.** Mail between this Mac's agents and one device's agents never reaches another
+  device: it is left out of that device's `GET /api/state`, its socket's snapshot and its feed
+  (`message` and `conversation` events), its pending list, and its `collected` call (404). A
+  device can only answer messages addressed to its own agents (403 otherwise).
+- **Retries.** A message carries the device's own id for it; the same id from the same device is the
+  same message, so a retry after a lost answer is never a second turn.
+- **Revoke.** Revoking the device cancels every answer still waiting for its agents.
+- **The client side.** The laptop accepts from a paired Mac only answers to messages its own agents
+  sent that Mac's agent; anything else is refused (`cancelled`) and never becomes a turn. A paired
+  Mac's message never carries a lesson or decision hint into this Mac's notes, and a report from a
+  paired Mac's reviewer never counts for the merge gate, which takes reviewers made on this Mac only.
+- **Accepted.** A stolen token can now start turns of this Mac's agents (not the SuperAgent) as a
+  named agent of that device. That adds no reach: the same token can already send those agents any
+  prompt through the composer route. Revoking the device ends it at once.
+
 ## Git on the remote API's behalf
 
 A remote client triggers git in agent worktrees (Changes status and diff, Work). Linked worktrees

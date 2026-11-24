@@ -242,6 +242,31 @@ answer through: 502 `machine-unreachable`, `local-network-blocked`, `machine-rev
 has not answered), and 409 `not-supported` when its PodCode is from before ACH-92 (no capability in
 its hello), so an older Mac's 404 is never read as "not found".
 
+### This Mac's agents message a machine's agents (ACH-112, ACH-D128)
+
+An agent's comms tools take a machine's agents by their namespaced ids (server/pairedMail.ts):
+
+- `list_agents` adds each paired machine's agents the agent sees under the awareness setting, with
+  `machine` (its name) and `canMessage`: false for a machine's SuperAgent, and while the machine is
+  not connected or its hello lacks `messages`.
+- `send_message` and `delegate_task` to `<machineId>--<id>` are checked here as for a local agent
+  (turn, plan-only, lead, paused), then sent to the machine's `POST /api/remote/messages` with a new
+  id, tried twice with the same id within the tool's 10 s. The receipt is this Mac's copy of the
+  message (`<machineId>--<its id>`); its status follows the machine's feed. No decision hint goes
+  along, and a delegation's project code stays here.
+- The machine's agent's answer arrives on the feed (or from the pending list after a connect). This
+  Mac keeps its own copy (`<machineId>--<id>`, from the namespaced agent, in the conversation of the
+  message it answers) and delivers it as a turn like any message, then tells the machine it was
+  collected. Anything that does not answer a message this Mac's agent sent that agent is refused.
+  A report on a delegation is logged on its issue here.
+- `reply` to such a copy goes back to the machine as an answer; `read_transcript` (the
+  SuperAgent's) reads `GET /api/agents/:id/entries` there, by namespaced id or by a name no agent
+  here has.
+- Errors are the agent's tool error: not connected yet, unreachable, no longer accepted (the machine
+  turns `revoked`), an older PodCode there (no `messages`), or the machine's own refusal as it
+  worded it. Nothing is kept here as sent when it failed.
+- The merged state shows these messages once: as this Mac's copies, never also as the machine's.
+
 ## Local Network permission (laptop only)
 
 - **The check:** the Machines page calls `GET /api/remote/local-network` (ACH-85, `?fresh=1` to

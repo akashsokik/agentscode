@@ -633,6 +633,11 @@ export interface PeerMessage {
    * session has not seen it: "pending" until that session's next turn is told, then "noted".
    */
   side?: 'pending' | 'noted';
+  /**
+   * From an agent on a paired device (ACH-112): that device and its own id for the message, so the
+   * same message sent again (a retry) is the same message here.
+   */
+  remote?: { deviceId: string; clientId: string };
 }
 
 /** A chain of peer messages started by one task. All its messages share one budget. */

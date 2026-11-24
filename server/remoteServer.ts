@@ -7,7 +7,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildId } from '../shared/buildInfo.ts';
-import { REMOTE_AGENT_FIELDS, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_PROJECT_FIELDS, REMOTE_PROJECT_PATCH_FIELDS, REMOTE_SUPER_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteAddProjectRequest, type RemoteCreateAgentRequest, type RemoteHello, type RemotePairResponse, type RemoteRefusal, type RemoteServerBuild } from '../shared/remote.ts';
+import { z } from 'zod';
+import { REMOTE_AGENT_FIELDS, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_MESSAGES_PATH, REMOTE_PENDING_PATH, REMOTE_PROJECT_FIELDS, REMOTE_PROJECT_PATCH_FIELDS, REMOTE_SUPER_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteAddProjectRequest, type RemoteCreateAgentRequest, type RemoteHello, type RemoteMessageRequest, type RemotePairResponse, type RemoteRefusal, type RemoteServerBuild } from '../shared/remote.ts';
 import { apiError, apiRoutes, mountRoute } from './app.ts';
 import { readBuildInfo } from './buildStamp.ts';
 import { DATA_DIR, ROOT_DIR } from './config.ts';
@@ -65,6 +66,37 @@ const SUPER_LOCAL_EVENTS: ReadonlySet<string> = new Set(['memory', 'dream', 'sou
 
 /** The folder picker for adding a project from another Mac (ACH-92): folders in this Mac user's home. */
 export const FOLDERS_PATH = '/api/remote/folders';
+
+const agentId = z.string().min(1).max(100);
+/**
+ * A message from one of a device's agents (ACH-112), as tight as the agent's own tools take it
+ * (server/comms/tools.ts). Who sent it is the device's token; `fromAgentId` only names which of
+ * its agents. A delegation's project code is the device's own, so it does not come along.
+ */
+const remoteMessageInput = z.object({
+  id: z.string().regex(/^[\w-]{1,100}$/),
+  fromAgentId: agentId,
+  fromName: z.string().trim().min(1).max(80),
+  toAgentId: agentId,
+  text: z.string().trim().min(1).max(10_000),
+  expectsReply: z.boolean(),
+  replyTo: agentId.optional(),
+  delegation: z.object({
+    kind: z.enum(['implementation', 'testing', 'validation', 'review']),
+    task: z.string().trim().min(1).max(1000),
+    acceptanceCriteria: z.string().trim().min(1).max(3000),
+    context: z.string().trim().max(3000).optional(),
+    project: z.string().max(200).optional(),
+    issue: z.object({ id: z.string().max(100), key: z.string().max(40), title: z.string().max(500) }).strict().optional(),
+  }).strict().optional(),
+  report: z.object({
+    outcome: z.enum(['passed', 'failed', 'blocked', 'done']),
+    summary: z.string().trim().min(1).max(2000),
+    evidence: z.string().trim().min(1).max(5000),
+    lesson: z.object({ id: z.string().max(40), text: z.string().max(1000) }).strict().optional(),
+  }).strict().optional(),
+}).strict();
+const collectedInput = z.object({ status: z.enum(['delivered', 'cancelled']).default('delivered') }).strict();
 
 export interface RemoteBinding {
   /** Canonical, as checkBindAddress returns it. */
@@ -298,7 +330,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   });
   // The snapshot without the profile and the SuperAgent's state; it stands in for the shared route.
   app.get('/api/state', (_req: Request, res: Response) => {
-    res.json(remoteSnapshot(manager.snapshot()));
+    res.json(remoteSnapshot(manager.snapshot(), deviceOf(res).id));
   });
 
   // Creating and deleting agents and adding a project (ACH-92, ACH-D127, ACH-D128, ACH-D129). Each
@@ -376,6 +408,34 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     }
     next();
   });
+  // A device's agents messaging this Mac's agents (ACH-112, ACH-D128): new messages and
+  // delegations, and answers to what this Mac's agents sent them. The sender is always one of the
+  // token's device's agents (peerId), and the SuperAgent here takes mail from this Mac only.
+  app.post(REMOTE_MESSAGES_PATH, (req: Request, res: Response) => {
+    const parsed = remoteMessageInput.safeParse(req.body);
+    if (!parsed.success) throw new HttpError(400, 'Send a message id, the sending and receiving agents, 1 to 10,000 characters of text and whether it expects a reply, within the tool limits.');
+    const { delegation, ...input } = parsed.data;
+    const device = deviceOf(res);
+    const agents = manager.snapshot().agents;
+    if (agents.some(agent => agent.id === input.toAgentId && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent takes messages only from agents on its own Mac.');
+    // Its name as this Mac's agents see it: with its Mac's name only when one of theirs has the same (ACH-D134).
+    const clash = agents.some(agent => agent.name.toLowerCase() === input.fromName.toLowerCase());
+    const fromName = clash ? `${input.fromName} (${friendlyMachineName(device.name)})`.slice(0, 120) : input.fromName;
+    const message: RemoteMessageRequest = {
+      ...input, fromName,
+      ...(delegation ? { delegation: { kind: delegation.kind, task: delegation.task, acceptanceCriteria: delegation.acceptanceCriteria, ...(delegation.context ? { context: delegation.context } : {}), ...(delegation.issue ? { issue: delegation.issue } : {}) } } : {}),
+    };
+    res.status(201).json(manager.peerMessage(device.id, message));
+  });
+  // What this Mac's agents answered and the device has not collected yet (after it was away).
+  app.get(REMOTE_PENDING_PATH, (_req: Request, res: Response) => {
+    res.json(manager.peerPending(deviceOf(res).id));
+  });
+  app.post('/api/remote/messages/:id/collected', (req: Request, res: Response) => {
+    const parsed = collectedInput.safeParse(req.body ?? {});
+    if (!parsed.success) throw new HttpError(400, 'Say delivered or cancelled.');
+    res.json(manager.peerCollected(deviceOf(res).id, String(req.params.id), parsed.data.status));
+  });
   // Removed agents' archive without the SuperAgent's, which stays on this Mac (ACH-94).
   app.get('/api/archive/agents', (_req: Request, res: Response) => {
     res.json(manager.archivedAgents().filter(agent => agent.role !== 'super'));
@@ -444,8 +504,9 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
         return;
       }
       // Not the SuperAgent's memory, dreams or soul proposal either.
-      hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event)));
-      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot()) }));
+      // Nor another device's agents' mail with this Mac's agents (ACH-112).
+      hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event, device.id)));
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot(), device.id) }));
       hub.send(ws, { type: 'terminals', terminals: terminals.list() });
       hub.send(ws, browserTabs());
     });
@@ -454,6 +515,8 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   // A revoked device's tabs go back to their agents first, so closing its sockets starts no 60 s wait.
   const stopRevokes = access.onRevoke(id => {
     streams.deviceRevoked(id);
+    // What its agents had not collected yet will never be (ACH-112).
+    manager.peerDeviceRevoked(id);
     connections.closeDevice(id, terminals);
   });
   // Agents' browser tabs (ACH-96): the whole list after any change, to paired devices only.

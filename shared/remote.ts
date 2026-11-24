@@ -1,7 +1,7 @@
 // Remote access (ACH-85, docs/ACH-85-remote-api.md): what the Settings page reads, and the
 // pairing link and socket protocols a paired PodCode uses to reach this one.
 
-import type { AgentPatch, CreateAgentRequest, Settings, Snapshot } from './types.ts';
+import type { AgentPatch, CreateAgentRequest, Delegation, Report, Settings, Snapshot } from './types.ts';
 
 /** App settings without the SuperAgent's (its wake-ups, budget, autonomy, ask-first, pause). */
 export type RemoteSettings = Omit<Settings, Extract<keyof Settings, `super${string}`>>;
@@ -27,6 +27,8 @@ export const REMOTE_API_VERSION = 1;
  * it, only model, effort and service tier), rename and remove projects, delete walkthroughs, clean
  * up worktrees and branches, refresh the model lists.
  * ACH-94 (ACH-D128): list its removed agents' archive (`archive`).
+ * ACH-112 (ACH-D128): its agents take messages, delegations and answers from this device's agents
+ * (`messages`).
  * ACH-97 (ACH-D133): its Pull requests, read with its GitHub login (`prs`), and its engines'
  * subscription usage (`usage`); results only, never the credentials they were read with.
  * ACH-96 (ACH-D131, ACH-D140): its agents' live browser tabs (`browser`): the tab list, and each
@@ -39,6 +41,7 @@ export const REMOTE_CAPABILITIES = [
   'archive',
   'prs', 'usage',
   'browser',
+  'messages',
 ] as const;
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 
@@ -240,4 +243,59 @@ export function parsePairingLink(link: string): { host: string; port: number; co
   const code = url.hash.slice(1);
   if (url.protocol !== 'podcode:' || url.pathname !== '/pair' || url.search || !url.hostname || !Number.isInteger(port) || port < 1 || port > 65535 || !/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
   return { host: url.hostname.replace(/^\[|\]$/g, ''), port, code };
+}
+
+/**
+ * An agent on a paired device, as this Mac's mailbox knows it (ACH-112): `remote:<device id>:<its own
+ * agent id>`. Never an agent here; mail to it waits until that device collects it. The device is
+ * the one whose token sent the message, never one named in a request.
+ */
+export const PEER_PREFIX = 'remote:';
+
+export function peerId(deviceId: string, agentId: string): string {
+  return `${PEER_PREFIX}${deviceId}:${agentId}`;
+}
+
+export function splitPeerId(id: string): { deviceId: string; agentId: string } | null {
+  if (typeof id !== 'string' || !id.startsWith(PEER_PREFIX)) return null;
+  const rest = id.slice(PEER_PREFIX.length);
+  const at = rest.indexOf(':');
+  if (at <= 0 || at === rest.length - 1) return null;
+  return { deviceId: rest.slice(0, at), agentId: rest.slice(at + 1) };
+}
+
+export const isPeerId = (id: string): boolean => splitPeerId(id) !== null;
+
+/**
+ * POST /api/remote/messages: a message from an agent on the paired device to an agent here
+ * (ACH-112): a new message or delegation, or an answer (`replyTo`, a report when `report` is set)
+ * to one of this Mac's messages to that agent.
+ */
+export interface RemoteMessageRequest {
+  /** The device's own id for the message: the same id sent again is the same message (a retry). */
+  id: string;
+  /** The sending agent on the device. */
+  fromAgentId: string;
+  fromName: string;
+  /** An agent here. */
+  toAgentId: string;
+  text: string;
+  expectsReply: boolean;
+  replyTo?: string;
+  delegation?: Delegation;
+  report?: Report;
+}
+
+
+/** The device's agents' mail routes on the remote listener (ACH-112). */
+export const REMOTE_MESSAGES_PATH = '/api/remote/messages';
+export const REMOTE_PENDING_PATH = '/api/remote/messages/pending';
+export const remoteCollectedPath = (id: string): string => `/api/remote/messages/${encodeURIComponent(id)}/collected`;
+
+/**
+ * POST /api/remote/messages/:id/collected: the device has the answer. `cancelled` when it could
+ * not take it (its agent is gone, or the answer did not fit any message it sent).
+ */
+export interface RemoteCollected {
+  status: 'delivered' | 'cancelled';
 }

@@ -1,5 +1,5 @@
-import type { RemoteSettings, RemoteSnapshot } from '../shared/remote.ts';
-import type { AgentDreams, DreamRecord, ServerEvent, Settings, Snapshot } from '../shared/types.ts';
+import { splitPeerId, type RemoteSettings, type RemoteSnapshot } from '../shared/remote.ts';
+import type { AgentDreams, Conversation, DreamRecord, PeerMessage, ServerEvent, Settings, Snapshot } from '../shared/types.ts';
 
 /**
  * What a paired device may reach (ACH-85, docs/ACH-85-remote-api.md). Every route of the local app
@@ -96,7 +96,11 @@ export const REMOTE_ROUTES: readonly string[] = [
 ];
 
 /** Routes only the remote listener has: the pairing exchange (no token; a pairing code), a token check, the instance proof and the folder picker (ACH-92). */
-export const REMOTE_OWN_ROUTES: readonly string[] = ['POST /api/remote/pair', 'GET /api/remote/hello', 'POST /api/remote/prove', 'GET /api/remote/folders'];
+export const REMOTE_OWN_ROUTES: readonly string[] = [
+  'POST /api/remote/pair', 'GET /api/remote/hello', 'POST /api/remote/prove', 'GET /api/remote/folders',
+  // A device's agents messaging this Mac's agents, and collecting their answers (ACH-112, ACH-D128).
+  'POST /api/remote/messages', 'GET /api/remote/messages/pending', 'POST /api/remote/messages/:id/collected',
+];
 
 /** Every other route of the local app, with why it stays on this Mac. */
 export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
@@ -204,15 +208,34 @@ export function remoteSettings(settings: Settings): RemoteSettings {
   return Object.fromEntries(Object.entries(settings).filter(([key]) => !key.startsWith('super'))) as RemoteSettings;
 }
 
-/** The snapshot for a paired device: no profile, no SuperAgent state or settings; home stays. */
-export function remoteSnapshot(snapshot: Snapshot): RemoteSnapshot {
-  const { profile: _profile, super: _super, settings, ...rest } = snapshot;
-  return { ...rest, settings: remoteSettings(settings) };
+/**
+ * Mail between this Mac's agents and another paired device's agents is not this device's to see
+ * (ACH-112): a message to or from an agent on a device other than `deviceId`, or a conversation
+ * one started. With no device, no such mail at all.
+ */
+function otherDevice(id: string, deviceId: string | null): boolean {
+  const peer = splitPeerId(id);
+  return peer !== null && peer.deviceId !== deviceId;
+}
+export const messageFor = (message: PeerMessage, deviceId: string | null): boolean => !otherDevice(message.fromAgentId, deviceId) && !otherDevice(message.toAgentId, deviceId);
+export const conversationFor = (conversation: Conversation, deviceId: string | null): boolean => !otherDevice(conversation.startedBy, deviceId);
+
+/** The snapshot for a paired device: no profile, no SuperAgent state or settings, no other device's mail; home stays. */
+export function remoteSnapshot(snapshot: Snapshot, deviceId: string | null = null): RemoteSnapshot {
+  const { profile: _profile, super: _super, settings, messages, conversations, ...rest } = snapshot;
+  return {
+    ...rest,
+    messages: messages.filter(m => messageFor(m, deviceId)),
+    conversations: conversations.filter(c => conversationFor(c, deviceId)),
+    settings: remoteSettings(settings),
+  };
 }
 
-/** What a remote socket gets of a feed event: the event when it is listed (a dream without its profile part), else nothing. */
-export function remoteEvent(event: ServerEvent): ServerEvent | null {
+/** What a remote socket gets of a feed event: the event when it is listed (a dream without its profile part, not another device's mail), else nothing. */
+export function remoteEvent(event: ServerEvent, deviceId: string | null = null): ServerEvent | null {
   if (!REMOTE_EVENTS.has(event.type)) return null;
+  if (event.type === 'message' && !messageFor(event.message, deviceId)) return null;
+  if (event.type === 'conversation' && !conversationFor(event.conversation, deviceId)) return null;
   return event.type === 'dream' ? { ...event, dream: remoteDream(event.dream) } : event;
 }
 

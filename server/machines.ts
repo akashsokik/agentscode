@@ -5,8 +5,8 @@ import net from 'node:net';
 import os from 'node:os';
 import WebSocket from 'ws';
 import { REMOTE_NOT_ALLOWED, remoteId, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
-import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTOCOL, REMOTE_SUPER_FIELDS, type RemoteCapability, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
-import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_MESSAGES_PATH, REMOTE_PENDING_PATH, REMOTE_PROTOCOL, REMOTE_SUPER_FIELDS, remoteCollectedPath, splitPeerId, type RemoteCapability, type RemoteCollected, type RemoteHello, type RemoteMessageRequest, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
+import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, Entry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
 import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
 import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteBrowserTab, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
@@ -39,6 +39,11 @@ export interface MachineTimings {
   requestTimeoutMs: number;
   /** No ping or event for this long and the feed counts as dropped (the other Mac pings every 30 s). */
   feedSilenceMs: number;
+  /**
+   * One try at an agent's message to a machine's agent, or at reading its transcript (ACH-112).
+   * A message is tried twice with the same id, so both tries fit an agent's 10 s tool call.
+   */
+  mailTimeoutMs: number;
   /** Delay before retry number `attempt` (1, 2, ...). */
   backoff(attempt: number): number;
 }
@@ -47,6 +52,7 @@ export const DEFAULT_TIMINGS: MachineTimings = {
   connectTimeoutMs: 5000,
   requestTimeoutMs: 20_000,
   feedSilenceMs: 90_000,
+  mailTimeoutMs: 4000,
   backoff: attempt => Math.min(60_000, 2000 * 2 ** Math.max(0, attempt - 1)),
 };
 
@@ -57,6 +63,17 @@ export type Dial = (host: string, port: number) => { host: string; port: number 
 export interface LocalView {
   snapshot(): Snapshot;
   terminals(): TerminalInfo[];
+}
+
+/**
+ * Where a machine's mail for this Mac's agents goes (ACH-112): the manager, which keeps its own
+ * copy of each message between one of its agents and a machine's agent (server/pairedMail.ts).
+ */
+export interface MailSink {
+  /** An answer from a machine's agent to one of this Mac's agents: delivered here, or refused (cancelled). Called again for the same message, it changes nothing. */
+  receive(machine: MachineRef, message: PeerMessage): 'delivered' | 'cancelled';
+  /** How a message from one of this Mac's agents is doing there (queued, delivering, delivered, failed). */
+  status(machine: MachineRef, message: PeerMessage): void;
 }
 
 export interface MachinesDeps {
@@ -523,9 +540,12 @@ class Connection {
       case 'entry':
         return this.owner.broadcast({ type: 'entry', entry: remoteEntry(event.entry, m) });
       case 'message':
+        // Mail with this Mac's own agents (ACH-112) shows as their own copies, not as the machine's.
+        if (this.owner.ownMail(this, event.message)) return undefined;
         this.messages = [...this.messages.filter(x => x.id !== event.message.id), event.message].slice(-MESSAGES_KEPT);
         return this.owner.broadcast({ type: 'message', message: remoteMessage(event.message, m) });
       case 'conversation':
+        if (this.ownsPeer(event.conversation.startedBy)) return undefined;
         this.conversations.set(event.conversation.id, event.conversation);
         return this.owner.broadcast({ type: 'conversation', conversation: remoteConversation(event.conversation, m) });
       case 'approval':
@@ -561,8 +581,8 @@ class Connection {
     this.agents = new Map((data.agents ?? []).map(a => [a.id, a]));
     this.projects = new Map((data.projects ?? []).map(p => [p.id, p]));
     this.approvals = new Map((data.approvals ?? []).map(a => [a.id, a]));
-    this.conversations = new Map((data.conversations ?? []).map(c => [c.id, c]));
-    this.messages = (data.messages ?? []).slice(-MESSAGES_KEPT);
+    this.conversations = new Map((data.conversations ?? []).filter(c => !this.ownsPeer(c.startedBy)).map(c => [c.id, c]));
+    this.messages = (data.messages ?? []).filter(m => !this.ownsPeer(m.fromAgentId) && !this.ownsPeer(m.toAgentId)).slice(-MESSAGES_KEPT);
     this.models = data.models ?? this.models;
     this.engines = data.engines ?? this.engines;
     this.attempt = 0;
@@ -573,6 +593,13 @@ class Connection {
     // One merged snapshot to this Mac's windows: it adds, updates and drops this machine's objects at once.
     this.owner.broadcastSnapshot();
     this.owner.changed();
+    // Answers that waited there while this Mac was away (ACH-112).
+    void this.owner.collectPending(this);
+  }
+
+  /** One of this Mac's agents as that machine knows it (`remote:<this device>:<agent>`, ACH-112). */
+  ownsPeer(id: string): boolean {
+    return splitPeerId(id)?.deviceId === this.deviceId;
   }
 
   /** Remove for good: close everything; the store is the caller's. */
@@ -742,6 +769,159 @@ export class Machines {
     if (code === 'ETIMEDOUT') return { state: 'unreachable', message: `${who} did not answer in time. It may be asleep or off.` };
     if (code === 'EBADANSWER') return { state: 'unreachable', message: `${who} gave an answer PodCode does not understand. ${err.message}` };
     return { state: 'unreachable', message: `${who} cannot be reached right now.` };
+  }
+
+  // ---- this Mac's agents' mail with a machine's agents (ACH-112) ---------------
+
+  private mail: MailSink | null = null;
+  private readonly collecting = new Set<string>();
+
+  /** Where answers for this Mac's agents go; set once the manager is up. Collects what waits on connected machines. */
+  setMail(sink: MailSink): void {
+    this.mail = sink;
+    for (const conn of this.conns.values()) if (conn.state === 'connected') void this.collectPending(conn);
+  }
+
+  /** Whether this Mac's agents can message that machine's agents now: connected, and its PodCode takes their mail. */
+  canMessage(machineId: string): boolean {
+    const conn = this.conns.get(machineId);
+    return Boolean(conn && conn.state === 'connected' && conn.capabilities?.includes('messages'));
+  }
+
+  /** Why mail cannot go to that machine now, worded for the agent that sends it; null when it can. */
+  private mailBlocked(conn: Connection): MachineError | null {
+    const name = friendlyMachineName(conn.name);
+    const blocked = this.unavailable(conn);
+    if (blocked) return blocked;
+    if (conn.state !== 'connected' || conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${name} is not connected yet. Try again in a moment.`);
+    if (!conn.capabilities.includes('messages')) return new MachineError(409, 'not-supported', `${name} runs an older PodCode whose agents cannot take messages from another Mac. Update PodCode there.`);
+    return null;
+  }
+
+  /**
+   * A message from one of this Mac's agents to a machine's agent: that machine's own record of it
+   * (its ids), or a MachineError (unreachable, revoked, older PodCode) or its refusal (status and
+   * error). A lost answer is tried once more with the same id, which the machine takes as the same message.
+   */
+  async sendMail(machineId: string, body: RemoteMessageRequest): Promise<PeerMessage> {
+    const conn = this.conn(machineId);
+    const blocked = this.mailBlocked(conn);
+    if (blocked) throw blocked;
+    const token = await this.store.token(conn.id);
+    if (!token) throw new MachineError(502, 'machine-unreachable', 'This machine\'s key cannot be opened here.');
+    const payload = Buffer.from(JSON.stringify(body));
+    let answer: CallResult | null = null;
+    let failure: NodeJS.ErrnoException | null = null;
+    for (let attempt = 0; attempt < 2 && !answer; attempt++) {
+      try {
+        answer = await this.call(conn, { method: 'POST', path: REMOTE_MESSAGES_PATH, token, body: payload, contentType: 'application/json', timeoutMs: this.timings.mailTimeoutMs, agent: conn.agent });
+      } catch (err) {
+        failure = err as NodeJS.ErrnoException;
+      }
+    }
+    if (!answer) {
+      const { state, message } = await this.classify(failure!, conn);
+      throw new MachineError(502, state === 'local-network-blocked' ? 'local-network-blocked' : 'machine-unreachable', message);
+    }
+    if (answer.status === 401) {
+      conn.revoked();
+      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other Mac refused this device.');
+    }
+    const data = parseJson(answer.body) as (PeerMessage & { error?: unknown }) | null;
+    if (answer.status !== 200 && answer.status !== 201) {
+      const error = typeof data?.error === 'string' ? data.error : `${friendlyMachineName(conn.name)} refused the message (${answer.status}).`;
+      throw Object.assign(new Error(error), { status: answer.status >= 400 && answer.status < 500 ? answer.status : 502 });
+    }
+    if (!data || typeof data.id !== 'string' || typeof data.conversationId !== 'string') {
+      throw new MachineError(502, 'machine-unreachable', `${friendlyMachineName(conn.name)} gave an answer PodCode does not understand.`);
+    }
+    return data;
+  }
+
+  /** A machine's agent's transcript, newest last, for read_transcript (ACH-112). */
+  async entries(machineId: string, agentId: string): Promise<Entry[]> {
+    const conn = this.conn(machineId);
+    const blocked = this.unavailable(conn) ?? (conn.state !== 'connected' ? new MachineError(502, 'machine-unreachable', `${friendlyMachineName(conn.name)} is not connected yet. Try again in a moment.`) : null);
+    if (blocked) throw blocked;
+    const token = await this.store.token(conn.id);
+    if (!token) throw new MachineError(502, 'machine-unreachable', 'This machine\'s key cannot be opened here.');
+    let answer: CallResult;
+    try {
+      answer = await this.call(conn, { method: 'GET', path: `/api/agents/${encodeURIComponent(agentId)}/entries`, token, timeoutMs: this.timings.mailTimeoutMs, agent: conn.agent });
+    } catch (err) {
+      const { state, message } = await this.classify(err as NodeJS.ErrnoException, conn);
+      throw new MachineError(502, state === 'local-network-blocked' ? 'local-network-blocked' : 'machine-unreachable', message);
+    }
+    if (answer.status === 401) {
+      conn.revoked();
+      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other Mac refused this device.');
+    }
+    const data = parseJson(answer.body);
+    if (answer.status !== 200 || !Array.isArray(data)) {
+      const error = (data as { error?: unknown } | null)?.error;
+      throw Object.assign(new Error(typeof error === 'string' ? error : `${friendlyMachineName(conn.name)} could not show that transcript (${answer.status}).`), { status: answer.status === 404 ? 404 : 502 });
+    }
+    return data as Entry[];
+  }
+
+  /**
+   * A machine's message involving one of this Mac's agents (its id there is `remote:<this
+   * device>:…`): an answer waiting for it is collected, one it sent has its status passed on.
+   * True when it was such a message, which this Mac shows as its own copy instead.
+   */
+  ownMail(conn: Connection, message: PeerMessage): boolean {
+    if (conn.ownsPeer(message.toAgentId)) {
+      if (message.status === 'queued') void this.collect(conn, message);
+      return true;
+    }
+    if (conn.ownsPeer(message.fromAgentId)) {
+      this.mail?.status(conn.ref(), message);
+      return true;
+    }
+    return false;
+  }
+
+  /** Everything waiting there for this Mac's agents (after a connect: what came while it was away). */
+  async collectPending(conn: Connection): Promise<void> {
+    if (!this.mail || !conn.capabilities?.includes('messages')) return;
+    const token = await this.store.token(conn.id);
+    if (!token) return;
+    try {
+      const answer = await this.call(conn, { method: 'GET', path: REMOTE_PENDING_PATH, token, timeoutMs: this.timings.requestTimeoutMs, agent: conn.agent });
+      const list = answer.status === 200 ? parseJson(answer.body) : null;
+      if (!Array.isArray(list)) return;
+      for (const message of list as PeerMessage[]) {
+        if (message && typeof message.id === 'string' && conn.ownsPeer(message.toAgentId)) await this.collect(conn, message);
+      }
+    } catch {
+      // Unreachable again: the next connect asks again.
+    }
+  }
+
+  /**
+   * Hand an answer to this Mac's agent, then tell the machine it was collected. Taking the same
+   * message again changes nothing here, so a collect whose acknowledgement was lost is safe to repeat.
+   */
+  private async collect(conn: Connection, message: PeerMessage): Promise<void> {
+    if (!this.mail) return; // nothing here takes mail yet: it waits there
+    const key = `${conn.id}:${message.id}`;
+    if (this.collecting.has(key)) return;
+    this.collecting.add(key);
+    try {
+      let status: RemoteCollected['status'];
+      try {
+        status = this.mail.receive(conn.ref(), message);
+      } catch (err) {
+        console.error(`[machines] an answer from ${friendlyMachineName(conn.name)} could not be delivered: ${(err as Error).message}`);
+        status = 'cancelled';
+      }
+      const token = await this.store.token(conn.id);
+      if (!token) return;
+      const body: RemoteCollected = { status };
+      await this.call(conn, { method: 'POST', path: remoteCollectedPath(message.id), token, body: Buffer.from(JSON.stringify(body)), contentType: 'application/json', timeoutMs: this.timings.requestTimeoutMs, agent: conn.agent }).catch(() => undefined);
+    } finally {
+      this.collecting.delete(key);
+    }
   }
 
   // ---- the machine routes (local only) ----------------------------------------

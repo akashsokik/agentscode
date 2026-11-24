@@ -71,7 +71,8 @@ test('the paired agents reach direct messages only: channels keep this Mac\'s lo
   assert.match(manager, /const paired = this\.pairedMentions\?\.\(\) \?\? \{ agents: \[\], projects: \[\] \};/);
   assert.match(manager, /mentionLookup: \(\) => this\.mentionLookup\(\),/, 'channels get this Mac\'s agents only');
   assert.match(read('server/comms/channels.ts'), /this\.host\.mentionLookup\(\)/);
-  assert.match(read('server/index.ts'), /manager\.pairedMentions = \(\) => machines\.paired\(\);/);
+  assert.match(read('server/index.ts'), /linkMachines\(manager, machines\);/);
+  assert.match(read('server/pairedMail.ts'), /manager\.pairedMentions = \(\) => machines\.paired\(\);/);
 });
 
 test('typed without a pick, a shared name is this Mac\'s agent, however the list is ordered; a pick still wins', () => {
