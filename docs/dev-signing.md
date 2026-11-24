@@ -58,6 +58,11 @@ Run it yourself in Terminal; it prompts once.
 used here. The release workflow (`.github/workflows/release.yml`) runs electron-builder itself
 (Developer ID with its secrets, ad hoc otherwise) and is unchanged.
 
+## Risk and details
+
+- **Residual risk:** any process running as you can sign as "PodCode Dev", because the keychain unlocks from a 0600 password file. That is acceptable for a dev identity: it is trusted for code signing only and only at user level, and Gatekeeper still needs notarization for downloads.
+- **Partition list:** the key's partition list is the standard `apple-tool:`, `apple:`, `codesign:` set.
+
 ## Check it
 
 ```bash
