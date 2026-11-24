@@ -249,8 +249,17 @@ function apply(snapshot: Snapshot, event: ServerEvent): Snapshot {
   }
 }
 
+const eventHooks = new Set<(event: ServerEvent) => void>();
+
+/** Modules that keep their own state from the feed (web/remoteBrowser.ts: paired Macs' browser tabs, ACH-96). */
+export function onServerEvent(hook: (event: ServerEvent) => void): () => void {
+  eventHooks.add(hook);
+  return () => { eventHooks.delete(hook); };
+}
+
 function handle(event: ServerEvent): void {
   refsHeard(event);
+  for (const hook of eventHooks) hook(event);
   if (event.type === 'build') {
     setState(s => ({ ...s, serverBuild: event.id }));
     return;
