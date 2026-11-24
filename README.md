@@ -588,8 +588,9 @@ To restart the installed Mac app onto a fresh local build (`release/mac-arm64/Po
 `npm run build:desktop` and `electron-builder --mac dir`):
 
 ```bash
-scripts/restart-desktop.sh              # quit, keep the old app in /tmp/PodCode.app.prev, install, reopen
-scripts/restart-desktop.sh --when-idle  # wait until no agent is mid-turn and no build is running
+scripts/restart-desktop.sh              # quit, keep the old app in /tmp/PodCode.app.prev, install, reopen; refuses while an agent is mid-turn or a message is queued
+scripts/restart-desktop.sh --force      # the same, even then (it logs the turns it stops and the queued prompts it drops)
+scripts/restart-desktop.sh --when-idle  # wait until no agent is mid-turn, no message is queued and no build is running
 ```
 
 <details>

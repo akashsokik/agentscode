@@ -24,10 +24,12 @@ function world(quit: 'exits' | 'hangs' | 'holds') {
   const opened = path.join(dir, 'opened');
   const app = path.join(dir, 'Applications', 'PodCode.app');
   const build = path.join(dir, 'release', 'mac-arm64', 'PodCode.app');
-  for (const [root, mark] of [[app, 'old'], [build, 'new']] as const) {
+  for (const [root, mark, commit] of [[app, 'old', 'old1234'], [build, 'new', 'new5678']] as const) {
     fs.mkdirSync(path.join(root, 'Contents', 'MacOS'), { recursive: true });
     fs.writeFileSync(path.join(root, 'Contents', 'MacOS', 'PodCode'), '#!/bin/sh\n', { mode: 0o755 });
     fs.writeFileSync(path.join(root, 'build.txt'), mark);
+    fs.mkdirSync(path.join(root, 'Contents', 'Resources', 'app', 'out', 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'Contents', 'Resources', 'app', 'out', 'dist', 'build.json'), JSON.stringify({ version: '0.3.3', commit, date: '2026-11-24T13:10:42.473Z' }));
   }
   const launch = () => {
     const child = spawn('sleep', ['600'], { detached: true, stdio: 'ignore' });
@@ -40,14 +42,17 @@ function world(quit: 'exits' | 'hangs' | 'holds') {
   const stubborn = path.join(dir, 'stubborn');
   const alive = `{ [ -f "${stubborn}" ] || { [ -f "${pidFile}" ] && kill -0 "$(cat "${pidFile}")" 2>/dev/null; }; }`;
   const quitAction = quit === 'exits' ? `kill "$(cat "${pidFile}")"; rm -f "${serverUp}"` : quit === 'hangs' ? `rm -f "${serverUp}"` : ':';
+  // 'deaf': an app that ignores quit (set by opening when 'deaf-on-open' exists); it also ignores SIGTERM, so only SIGKILL ends it.
+  const deaf = path.join(dir, 'deaf');
   const fakes: Record<string, string> = {
-    osascript: `case "$*" in *"is running"*) if ${alive}; then echo true; else echo false; fi ;; *quit*) [ -f "${stubborn}" ] || { ${quitAction}; } ;; esac`,
+    osascript: `case "$*" in *"is running"*) if ${alive}; then echo true; else echo false; fi ;; *quit*) [ -f "${stubborn}" ] || [ -f "${deaf}" ] || { ${quitAction}; } ;; esac`,
     lsappinfo: `${alive} && echo "\\"pid\\"=$(cat "${pidFile}")"`,
     // /api/health: the file 'health' when there is one (an old app's page, a window that never signed in), else signed in and idle.
-    curl: `[ -f "${serverUp}" ] || exit 7; case "$*" in *"/dev/null"*) exit 0 ;; *"/api/health"*) if [ -f "${dir}/health" ]; then cat "${dir}/health"; else echo '{"ok":true,"busyAgents":0,"window":true}'; fi ;; *) if [ -f "${dir}/state" ]; then cat "${dir}/state"; else echo '{"agents":[]}'; fi ;; esac`,
+    // /build.json: the file 'served' when there is one, else the new build's commit (the opened app serves what it is).
+    curl: `[ -f "${serverUp}" ] || exit 7; case "$*" in *"/dev/null"*) exit 0 ;; *"/api/health"*) if [ -f "${dir}/health" ]; then cat "${dir}/health"; else echo '{"ok":true,"busyAgents":0,"queued":0,"window":true}'; fi ;; *"/build.json"*) if [ -f "${dir}/served" ]; then cat "${dir}/served"; else echo '{"version":"0.3.3","commit":"new5678"}'; fi ;; *) if [ -f "${dir}/state" ]; then cat "${dir}/state"; else echo '{"agents":[]}'; fi ;; esac`,
     // Opening the app starts a new stand-in.
     // Also records any PODCODE_/AGENTSCODE_ setting the opened app would inherit.
-    open: `[ -f "${dir}/stubborn-on-open" ] && touch "${stubborn}"; echo "$1" >> "${opened}"; env | grep -E '^(PODCODE|AGENTSCODE)_' >> "${opened}.env"; sleep 600 >/dev/null 2>&1 & echo $! > "${pidFile}"; touch "${serverUp}"`,
+    open: `[ -f "${dir}/stubborn-on-open" ] && touch "${stubborn}"; echo "$1" >> "${opened}"; env | grep -E '^(PODCODE|AGENTSCODE)_' >> "${opened}.env"; if [ -f "${dir}/deaf-on-open" ]; then rm -f "${dir}/deaf-on-open"; touch "${deaf}"; sh -c 'trap "" TERM; exec sleep 600' >/dev/null 2>&1 & else rm -f "${deaf}"; sleep 600 >/dev/null 2>&1 & fi; echo $! > "${pidFile}"; touch "${serverUp}"`,
     pgrep: 'exit 1',
   };
   for (const [name, body] of Object.entries(fakes)) fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -67,7 +72,7 @@ function world(quit: 'exits' | 'hangs' | 'holds') {
   const pid = () => Number(fs.readFileSync(pidFile, 'utf8'));
   const isAlive = (p: number) => { try { process.kill(p, 0); return true; } catch { return false; } };
   const installed = () => fs.readFileSync(path.join(app, 'build.txt'), 'utf8');
-  const cleanup = () => { fs.rmSync(stubborn, { force: true }); try { process.kill(pid()); } catch { /* gone */ } };
+  const cleanup = () => { fs.rmSync(stubborn, { force: true }); try { process.kill(pid(), 'SIGKILL'); } catch { /* gone */ } };
   return { dir, app, build, env, run, pid, isAlive, installed, opened, cleanup };
 }
 
@@ -151,7 +156,7 @@ test('--when-idle restarts after two idle checks in a row', MAC_ONLY, async () =
   try {
     const { code, out } = await w.run('--when-idle');
     assert.equal(code, 0, out);
-    assert.equal((out.match(/busy=0 building=0/g) ?? []).length, 2);
+    assert.equal((out.match(/busy=0 queued=0 building=0/g) ?? []).length, 2);
     assert.match(out, /No agent mid-turn and no build running: restarting/);
     assert.equal(w.installed(), 'new');
   } finally { w.cleanup(); }
@@ -209,15 +214,47 @@ test('a lock left by a waiter that is gone is taken over; one held by a live wai
   } finally { w.cleanup(); }
 });
 
-test('a new app whose window never signs in to its server is swapped back for the previous one (Rhea M2)', MAC_ONLY, async () => {
+test('a new app whose window never signs in and that does not serve its build is rolled back, completely (Rhea M2, ACH-103)', MAC_ONLY, async () => {
   const w = world('exits');
   try {
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"window":false}');
+    fs.writeFileSync(path.join(w.dir, 'served'), '{"version":"0.3.3","commit":"7751a5f"}');
     const { code, out } = await w.run();
     assert.equal(code, 1, out);
-    assert.match(out, /never signed in to its server; putting the previous app back/);
+    assert.match(out, /window never signed in and it is not serving new5678; putting the previous app back/);
+    assert.match(out, /Rolled back: the previous app is back at .* and running\./);
     assert.equal(w.installed(), 'old', 'the previous app is back');
     assert.deepEqual(fs.readFileSync(w.opened, 'utf8').trim().split('\n'), [w.app, w.app], 'opened, then reopened as it was');
+    assert.equal(fs.readdirSync(path.dirname(w.app)).filter(f => f.includes('.failed-')).length, 0, 'the failed copy is gone');
+  } finally { w.cleanup(); }
+});
+
+test('a slow window on a healthy new app that serves its build: left running, never rolled back (ACH-103)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    // 2026-11-24 13:15: health ok and build.json the new commit, but no window sign-in within the wait.
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"window":false}');
+    const { code, out } = await w.run();
+    assert.equal(code, 0, out);
+    assert.match(out, /its server is healthy and serves new5678, but its window has not signed in yet .*Left running; the previous app is in/);
+    assert.doesNotMatch(out, /putting the previous app back|ROLLBACK/);
+    assert.equal(w.installed(), 'new');
+    assert.equal(fs.readFileSync(w.opened, 'utf8').trim().split('\n').length, 1, 'opened once, not reopened');
+    assert.equal(fs.readFileSync(path.join(w.dir, 'PodCode.app.prev', 'build.txt'), 'utf8'), 'old', 'the previous app is kept');
+  } finally { w.cleanup(); }
+});
+
+test('a broken new app that ignores quit and SIGTERM is ended with SIGKILL, and the rollback completes (ACH-103)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"window":false}');
+    fs.writeFileSync(path.join(w.dir, 'served'), '{"error":"No such API route."}');
+    fs.writeFileSync(path.join(w.dir, 'deaf-on-open'), '');
+    const { code, out } = await w.run();
+    assert.equal(code, 1, out);
+    assert.match(out, /Rolled back: the previous app is back/);
+    assert.equal(w.installed(), 'old');
+    assert.equal(fs.readFileSync(w.opened, 'utf8').trim().split('\n').length, 2, 'the previous app relaunched');
   } finally { w.cleanup(); }
 });
 
@@ -244,17 +281,63 @@ test('busy agents: the health count when it is JSON; an old app that answers hea
   } finally { w.cleanup(); }
 });
 
-test('a new app that will not exit is left running, never swapped under it (Rhea L1)', MAC_ONLY, async () => {
+test('a broken new app that will not exit even when killed is left running, never swapped under it: exit 2 (Rhea L1, ACH-103)', MAC_ONLY, async () => {
   const w = world('exits');
   try {
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"window":false}');
+    fs.writeFileSync(path.join(w.dir, 'served'), '{"version":"0.3.3","commit":"7751a5f"}');
     fs.writeFileSync(path.join(w.dir, 'stubborn-on-open'), '');
     const { code, out } = await w.run();
-    assert.equal(code, 1, out);
-    assert.match(out, /never signed in to its server/);
-    assert.match(out, /The new app would not exit; left as is\. The previous app is in/);
+    assert.equal(code, 2, out);
+    assert.match(out, /putting the previous app back/);
+    assert.match(out, /ROLLBACK INCOMPLETE: the new app would not exit, so nothing was swapped\. It is still installed and running; the previous app is in/);
     assert.equal(w.installed(), 'new', 'the bundle of the running app was not touched');
     assert.equal(fs.readFileSync(path.join(w.dir, 'PodCode.app.prev', 'build.txt'), 'utf8'), 'old', 'the previous app is kept');
     assert.equal(fs.readFileSync(w.opened, 'utf8').trim().split('\n').length, 1, 'not reopened');
+  } finally { w.cleanup(); }
+});
+
+test('a plain restart never cuts work silently: mid-turn agents or queued messages leave everything as is (ACH-103)', MAC_ONLY, async () => {
+  const w = world('exits');
+  const app = w.pid();
+  try {
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":2,"queued":0,"window":true}');
+    const busy = await w.run();
+    assert.equal(busy.code, 1, busy.out);
+    assert.match(busy.out, /Not restarting: 2 agent\(s\) mid-turn and 0 message\(s\) queued\. .*Use --when-idle to wait for them, or --force\. Nothing changed\./);
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":3,"window":true}');
+    const queued = await w.run();
+    assert.equal(queued.code, 1, queued.out);
+    assert.match(queued.out, /Not restarting: 0 agent\(s\) mid-turn and 3 message\(s\) queued/);
+    assert.equal(w.isAlive(app), true, 'the running app is untouched');
+    assert.equal(w.installed(), 'old');
+    assert.equal(fs.existsSync(w.opened), false);
+  } finally { w.cleanup(); }
+});
+
+test('--force restarts anyway and says what it cuts (ACH-103)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":1,"queued":2,"window":true}');
+    const { code, out } = await w.run('--force');
+    assert.equal(code, 0, out);
+    assert.match(out, /Forcing a restart with 1 agent\(s\) mid-turn and 2 message\(s\) queued: those turns stop .*prompts queued behind the turns are dropped\./);
+    assert.match(out, /Restarted onto/);
+    assert.equal(w.installed(), 'new');
+  } finally { w.cleanup(); }
+});
+
+test('--when-idle waits for queued messages too, not just mid-turn agents (ACH-103)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":1,"window":true}');
+    const running = w.run('--when-idle');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":0,"window":true}');
+    const { code, out } = await running;
+    assert.equal(code, 0, out);
+    assert.match(out, /busy=0 queued=1 building=0/);
+    assert.ok(out.indexOf('busy=0 queued=1') < out.indexOf('restarting'), 'no restart while a message was queued');
+    assert.equal(w.installed(), 'new');
   } finally { w.cleanup(); }
 });

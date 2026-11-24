@@ -2,9 +2,16 @@
 # Restart the installed PodCode (macOS) onto the newest build in release/mac-arm64: quit it,
 # keep the old app at /tmp/PodCode.app.prev, copy the new one in, open it.
 #
-#   scripts/restart-desktop.sh              restart now
-#   scripts/restart-desktop.sh --when-idle  wait until no agent is mid-turn and no build runs (two
-#                                           checks in a row, 30s apart; up to 4 hours), then restart
+#   scripts/restart-desktop.sh              restart now, unless an agent is mid-turn or a message waits
+#                                           behind one: then nothing changes (exit 1)
+#   scripts/restart-desktop.sh --force      restart now even so, saying what it cuts
+#   scripts/restart-desktop.sh --when-idle  wait until no agent is mid-turn, no message is queued and
+#                                           no build runs (two checks in a row, 30s apart; up to 4
+#                                           hours), then restart
+#
+# A restart never cuts work silently (ACH-103): a turn it stops ends with a "PodCode restarted" note
+# in that agent's transcript, peer mail waits and is delivered after the restart, but prompts queued
+# behind a turn are dropped, so a plain restart refuses while there are any.
 #
 # Run it detached from the app (an agent's own process ends with the app). One waiter at a time:
 # the lock is /tmp/podcode-restart-waiter.lock.
@@ -18,6 +25,16 @@
 #   that never closes, and the process ignores Cmd+Q (17:02). Up but with its server gone is that
 #   hang: nothing is left to save, so the process is ended. If the server still answers,
 #   something else holds the quit (a dialog, say) and the app is left running, untouched.
+#
+# A new app counts as up when its window signs in to its server, or, failing that within 3 minutes
+# (a fresh copy's first launch is slow, a locked screen holds the window back), when its server is
+# healthy and serves the new build's commit: then it is left running with a warning, never rolled
+# back (ACH-103, 2026-11-24 13:15). Only a new app that is not serving its build is rolled back, and
+# a rollback either completes (quit, a verified exit, swap, relaunch) or says ROLLBACK INCOMPLETE
+# and exits 2.
+#
+# Exit status: 0 restarted (or up with only its window late), 1 not restarted (nothing changed, or
+# rolled back to the previous app), 2 a rollback was attempted but did not finish.
 #
 # For tests, PODCODE_APP, PODCODE_PREV, PODCODE_NEW_BUILD, PODCODE_PORT, PODCODE_LOCK and PODCODE_TICK
 # (seconds per wait step, default 1) override the defaults; the AGENTSCODE_* names still work.
@@ -45,7 +62,13 @@ unset PODCODE_APP AGENTSCODE_APP PODCODE_PREV AGENTSCODE_PREV PODCODE_NEW_BUILD 
 say() { echo "$(date '+%H:%M:%S') $*"; }
 wait_ticks() { sleep "$(awk "BEGIN { print $1 * $TICK }")"; }
 running() { [ "$(osascript -e "application id \"$BID\" is running" 2>/dev/null)" = "true" ]; }
-app_pid() { lsappinfo info -only pid -app "$BID" 2>/dev/null | sed -n 's/.*"pid"=\([0-9][0-9]*\).*/\1/p'; }
+# Its pid from LaunchServices; else the process running exactly the app's binary with no arguments
+# (-x: agent CLIs and MCP servers that run on the same binary always have arguments).
+app_pid() {
+  pid=$(lsappinfo info -only pid -app "$BID" 2>/dev/null | sed -n 's/.*"pid"=\([0-9][0-9]*\).*/\1/p')
+  [ -n "$pid" ] || pid=$(pgrep -xf "$APP/Contents/MacOS/PodCode" 2>/dev/null | head -n 1)
+  echo "$pid"
+}
 # Any answer counts (the health route needs no key; an older server answers it with 404).
 server_answers() { curl -s --max-time 3 -o /dev/null "http://127.0.0.1:$PORT/api/health"; }
 # The server is gone only when three probes, two steps apart, all go unanswered: one slow answer
@@ -81,8 +104,26 @@ process.stdin.on('data', d => { raw += d; }).on('end', () => {
 });
 " 2>/dev/null || echo -1
 }
+# Messages waiting behind agents' turns, from /api/health's queued (ACH-103); -1 when unknown (no
+# answer, or an app from before it reported them).
+queued_messages() {
+  curl -s --max-time 5 "http://127.0.0.1:$PORT/api/health" | node -e "
+let raw = '';
+process.stdin.on('data', d => { raw += d; }).on('end', () => {
+  try { const h = JSON.parse(raw); console.log(typeof h.queued === 'number' ? h.queued : -1); } catch { console.log(-1); }
+});
+" 2>/dev/null || echo -1
+}
 # The new app's window signed in to its server: /api/health says window:true (server/userAuth.ts).
 window_signed_in() { curl -s --max-time 3 "http://127.0.0.1:$PORT/api/health" | grep -q '"window":true'; }
+# The commit a bundle was built from (its build.json), or nothing.
+build_commit() { sed -n 's/.*"commit":"\([^"]*\)".*/\1/p' "$1/Contents/Resources/app/out/dist/build.json" 2>/dev/null | head -n 1; }
+# The running app is healthy and serves commit $1: /api/health says ok, and its build.json says $1.
+serving() {
+  [ -n "$1" ] || return 1
+  curl -s --max-time 3 "http://127.0.0.1:$PORT/api/health" | grep -q '"ok":true' || return 1
+  curl -s --max-time 3 "http://127.0.0.1:$PORT/build.json" | grep -q "\"commit\":\"$1\""
+}
 building() { pgrep -f "electron-builder|vite build --outDir|tsconfig.desktop.json" >/dev/null; }
 # Waits up to $1 steps for the app to be gone; true when it is.
 gone_within() { i=0; while [ "$i" -lt "$1" ]; do running || return 0; wait_ticks 1; i=$((i + 1)); done; ! running; }
@@ -135,17 +176,48 @@ restart() {
   open "$APP"
   i=0; while [ "$i" -lt 30 ] && ! running; do wait_ticks 1; i=$((i + 1)); done
   if ! running; then say "Opened $APP, but it is not running yet."; return 0; fi
-  # Its window must sign in to its server (the key hand-off). Without that it shows nothing, so the
-  # previous app goes back (Rhea M2).
-  i=0; while [ "$i" -lt 60 ] && ! window_signed_in; do wait_ticks 1; i=$((i + 1)); done
+  # Its window must sign in to its server (the key hand-off). A fresh copy's first launch can take
+  # minutes (Gatekeeper checks the bundle; a locked screen holds the window back), so it gets 3.
+  want=$(build_commit "$APP")
+  i=0; while [ "$i" -lt 180 ] && ! window_signed_in; do wait_ticks 1; i=$((i + 1)); done
   if window_signed_in; then say "Restarted onto $NEW."; return 0; fi
-  say "The new app's window never signed in to its server; putting the previous app back."
+  # Healthy and serving the new build: up, with only its window late. Never rolled back (ACH-103).
+  if serving "$want"; then
+    say "Restarted onto $NEW: its server is healthy and serves $want, but its window has not signed in yet (a locked screen or a slow first launch). Left running; the previous app is in $PREV."
+    return 0
+  fi
+  # Neither: the new app is broken (Rhea M2), so the previous one goes back.
+  say "The new app's window never signed in and it is not serving ${want:-its build}; putting the previous app back."
+  rollback
+}
+
+# Put the previous app back in place of a running new one that does not work. Either it completes
+# (the new app exits, verified; swap; the previous app relaunches and runs) and returns 1, or it
+# says ROLLBACK INCOMPLETE, leaves what it could not finish as it is, and returns 2.
+rollback() {
   osascript -e "tell application id \"$BID\" to quit" >/dev/null 2>&1
-  if ! gone_within 30; then pid=$(app_pid); [ -n "$pid" ] && kill "$pid" 2>/dev/null; gone_within 10; fi
-  # Never swap the bundle under a running app (Rhea L1): left as is, with both apps where they are.
-  if running; then say "The new app would not exit; left as is. The previous app is in $PREV."; return 1; fi
-  rm -rf "$APP" && mv "$PREV" "$APP"
+  if ! gone_within 30; then
+    pid=$(app_pid)
+    if [ -n "$pid" ]; then
+      kill -TERM "$pid" 2>/dev/null
+      gone_within 10 || { kill -KILL "$pid" 2>/dev/null; gone_within 5; }
+    fi
+  fi
+  # Never swap the bundle under a running app (Rhea L1).
+  if running; then say "ROLLBACK INCOMPLETE: the new app would not exit, so nothing was swapped. It is still installed and running; the previous app is in $PREV."; return 2; fi
+  wait_ticks 2 # its helpers finish exiting
+  failed="$APP.failed-$$"
+  if ! mv "$APP" "$failed"; then say "ROLLBACK INCOMPLETE: could not move the new app aside; it is still at $APP (not running), the previous app is in $PREV."; return 2; fi
+  if ! mv "$PREV" "$APP"; then
+    mv "$failed" "$APP"
+    say "ROLLBACK INCOMPLETE: could not put the previous app back from $PREV; the new app is at $APP again (not running)."
+    return 2
+  fi
+  rm -rf "$failed"
   open "$APP"
+  i=0; while [ "$i" -lt 30 ] && ! running; do wait_ticks 1; i=$((i + 1)); done
+  if ! running; then say "ROLLBACK INCOMPLETE: the previous app is back at $APP but has not started; open it by hand."; return 2; fi
+  say "Rolled back: the previous app is back at $APP and running."
   return 1
 }
 
@@ -169,14 +241,30 @@ echo $$ > "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
 trap 'exit 1' INT TERM
 
-if [ "$1" != "--when-idle" ]; then restart; exit $?; fi
+if [ "$1" != "--when-idle" ]; then
+  busy=$(busy_agents)
+  queued=$(queued_messages)
+  # Positive counts only: an app that does not answer (-1) has nothing left to cut, or hangs.
+  if [ "$busy" -gt 0 ] 2>/dev/null || [ "$queued" -gt 0 ] 2>/dev/null; then
+    count() { if [ "$1" -ge 0 ] 2>/dev/null; then echo "$1"; else echo 'an unknown number of'; fi; }
+    cut="$(count "$busy") agent(s) mid-turn and $(count "$queued") message(s) queued"
+    if [ "$1" != "--force" ]; then
+      say "Not restarting: $cut. A restart now would stop those turns and drop the prompts queued behind them. Use --when-idle to wait for them, or --force. Nothing changed."
+      exit 1
+    fi
+    say "Forcing a restart with $cut: those turns stop (each agent's transcript says PodCode restarted), peer mail waits for after the restart, and prompts queued behind the turns are dropped."
+  fi
+  restart; exit $?
+fi
 idle=0
 for _ in $(seq 1 480); do
   busy=$(busy_agents)
+  queued=$(queued_messages)
   if building; then build=1; else build=0; fi
-  say "busy=$busy building=$build"
-  if [ "$busy" = "0" ] && [ "$build" = "0" ]; then idle=$((idle + 1)); else idle=0; fi
+  say "busy=$busy queued=$queued building=$build"
+  # Queued counts unless unknown (-1, an app from before it reported them): idle means nothing waits either.
+  if [ "$busy" = "0" ] && { [ "$queued" = "0" ] || [ "$queued" = "-1" ]; } && [ "$build" = "0" ]; then idle=$((idle + 1)); else idle=0; fi
   if [ "$idle" -ge 2 ]; then say "No agent mid-turn and no build running: restarting."; restart; exit $?; fi
   wait_ticks 30
 done
-say "Gave up after 4 hours: agents stayed busy. The new build is in $NEW; restart by hand."
+say "Gave up after 4 hours: agents stayed busy or messages stayed queued. The new build is in $NEW; restart by hand."

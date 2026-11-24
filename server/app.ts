@@ -118,11 +118,13 @@ export function createApp(
   app.use(userOnly(auth));
   app.use(express.json({ limit: '2mb' }));
 
-  // For scripts (scripts/restart-desktop.sh): that the server answers, and how many agents are busy; nothing else.
+  // For scripts (scripts/restart-desktop.sh): that the server answers, how many agents are busy and how many
+  // messages wait behind their turns (a restart drops those, ACH-103); nothing else.
   app.get('/api/health', (_req, res) => {
     const agents = manager.snapshot().agents;
+    const queued = agents.reduce((n, a) => n + (a.queued > 0 ? a.queued : 0), 0);
     // window: a window has used the key this run, so the hand-off worked (scripts/restart-desktop.sh waits for it).
-    res.json({ ok: true, busyAgents: agents.filter(a => a.status === 'working' || a.status === 'waiting').length, window: auth.windowSignedIn?.() ?? false });
+    res.json({ ok: true, busyAgents: agents.filter(a => a.status === 'working' || a.status === 'waiting').length, queued, window: auth.windowSignedIn?.() ?? false });
   });
   // The one-time sign-in link the server prints when no desktop app holds the key (npm run dev).
   app.get('/login', (req, res) => {
