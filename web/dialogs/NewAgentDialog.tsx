@@ -21,6 +21,7 @@ import { ProjectsPicker } from './ProjectsPicker.tsx';
 import { Computer } from '../mono/icons.tsx';
 import { canDo, MACHINE_WORDS, machineOf, targetHint, type MachineView } from '../remote/machines.ts';
 import { useMachines } from '../remote/machinesStore.ts';
+import { friendlyMachineName } from '../../shared/machineName.ts';
 
 const NAMES = AGENT_NAMES;
 /** The Machine row's value for this Mac; a paired Mac's is its id. */
@@ -76,15 +77,15 @@ export function NewAgentDialog({ projectId, machineId, onClose, onAddProject }: 
   const engineIssue = enginesKnown ? engineProblem(engine, engineInfo(engine), beyondOneFolder(choice)) : null;
   // A paired Mac that can't take it now says why, where the engine's problem goes.
   const problem = !machine ? engineIssue
-    : machine.state !== 'connected' ? `${machine.name} is ${MACHINE_WORDS[machine.state] ?? machine.state}. Create agent works again once it is back.`
-    : !canDo(machine, 'agents:create') ? `${machine.name} needs a newer PodCode to make agents from here.`
-    : engineIssue?.replace('on this machine', `on ${machine.name}`) ?? null;
+    : machine.state !== 'connected' ? `${friendlyMachineName(machine.name)} is ${MACHINE_WORDS[machine.state] ?? machine.state}. Create agent works again once it is back.`
+    : !canDo(machine, 'agents:create') ? `${friendlyMachineName(machine.name)} needs a newer PodCode to make agents from here.`
+    : engineIssue?.replace('on this machine', `on ${friendlyMachineName(machine.name)}`) ?? null;
   const engineReady = !problem;
   const engineWhere = (() => {
     const info = engineInfo(engine);
     if (!machine) return info?.available ? `${info.path} (v${info.version})` : 'Not installed on this machine.';
-    if (!enginesKnown) return `On ${machine.name}.`;
-    return info?.available ? `${info.path} (v${info.version}) on ${machine.name}` : `Not installed on ${machine.name}.`;
+    if (!enginesKnown) return `On ${friendlyMachineName(machine.name)}.`;
+    return info?.available ? `${info.path} (v${info.version}) on ${friendlyMachineName(machine.name)}` : `Not installed on ${friendlyMachineName(machine.name)}.`;
   })();
 
   // Another Mac: All projects stays All projects there; Choose starts from its first project. Then
@@ -167,7 +168,7 @@ export function NewAgentDialog({ projectId, machineId, onClose, onAddProject }: 
                   // One that can't take a new agent now stays listed, with why, and can't be picked.
                   ...machines.map(m => {
                     const hint = targetHint(m);
-                    return { value: m.id, label: m.name, icon: <Computer className="size-4" strokeWidth={1.75} />, hint: hint ?? undefined, disabled: Boolean(hint) && m.id !== target };
+                    return { value: m.id, label: friendlyMachineName(m.name), icon: <Computer className="size-4" strokeWidth={1.75} />, hint: hint ?? undefined, disabled: Boolean(hint) && m.id !== target };
                   }),
                 ]}
               />
@@ -181,7 +182,7 @@ export function NewAgentDialog({ projectId, machineId, onClose, onAddProject }: 
               agents={allAgents ?? []}
               engine={engine}
               onAddProject={() => { onClose(); onAddProject(machine?.id); }}
-              addLabel={machine ? `Add project on ${machine.name}…` : undefined}
+              addLabel={machine ? `Add project on ${friendlyMachineName(machine.name)}…` : undefined}
             />
           </div>
           <Row label="Engine" description={engineWhere}>

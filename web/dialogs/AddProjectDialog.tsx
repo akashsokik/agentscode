@@ -12,6 +12,7 @@ import { Group, Row } from '../mono/settings.tsx';
 import { folderError } from '../remote/machines.ts';
 import { useMachines } from '../remote/machinesStore.ts';
 import { submitKey } from './submitKey.ts';
+import { friendlyMachineName } from '../../shared/machineName.ts';
 
 /** One folder's subfolders: this Mac's (`/api/fs`, marking the ones that look like code projects) or a paired Mac's. */
 interface Listing extends DirListing {
@@ -37,7 +38,7 @@ export function AddProjectDialog({ machineId, onClose, onAdded }: { machineId?: 
   const [busy, setBusy] = useState(false);
 
   // A paired Mac's refusal names it (folderError); this Mac's errors are shown as they come.
-  const why = (err: unknown) => (machine && err instanceof ApiError ? folderError(err.code, err.message, machine.name) : (err as Error).message);
+  const why = (err: unknown) => (machine && err instanceof ApiError ? folderError(err.code, err.message, friendlyMachineName(machine.name)) : (err as Error).message);
 
   const browse = (dir: string) => {
     setError(null);
@@ -68,7 +69,7 @@ export function AddProjectDialog({ machineId, onClose, onAdded }: { machineId?: 
 
   return (
     <Modal
-      title={machine ? `Add project on ${machine.name}` : 'Add project'}
+      title={machine ? `Add project on ${friendlyMachineName(machine.name)}` : 'Add project'}
       description={machine ? 'Agents there work inside this folder, or in worktrees of its repository.' : 'Agents work inside this folder, or in worktrees of its repository.'}
       size="md"
       fitViewport

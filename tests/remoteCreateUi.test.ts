@@ -48,7 +48,7 @@ test('wiring: New agent takes a Machine, with that Mac\'s projects, engines and 
   assert.match(dialog, /\.\.\.\(machine \? \{ machineId: machine\.id \} : \{\}\),/, 'the create goes to that Mac (docs/ACH-88-client-api.md)');
   assert.match(dialog, /disabled: Boolean\(hint\) && m\.id !== target/, 'a Mac that cannot take it is listed, not offered');
   assert.match(dialog, /!canDo\(machine, 'agents:create'\)/, 'Create waits while the chosen Mac cannot take it');
-  assert.match(dialog, /addLabel=\{machine \? `Add project on \$\{machine\.name\}…` : undefined\}/);
+  assert.match(dialog, /addLabel=\{machine \? `Add project on \$\{friendlyMachineName\(machine\.name\)\}…` : undefined\}/, 'by its friendly name (ACH-99)');
   // Full parity (ACH-D128): no row is hidden for a paired Mac.
   for (const row of ['Role', 'Access', 'Own git worktree', 'Load my MCP servers']) assert.match(dialog, new RegExp(`<Row label="${row}"`), row);
   for (const group of ['Workspace', 'Soul', 'First task']) assert.match(dialog, new RegExp(`<Group title="${group}"`), group);
@@ -67,12 +67,13 @@ test('wiring: Add project on a paired Mac lists its folders, adds there, and nev
   assert.match(read('web/dialogs/ProjectsPicker.tsx'), /addLabel = 'Add project…'/, 'this Mac keeps "Add project…"');
 });
 
-test('wiring: a paired Mac\'s section offers New agent, and its agents Remove agent with the same confirm', () => {
+test('wiring: a paired Mac\'s row offers New agent, and its agents Remove agent with the same confirm', () => {
   const sidebar = read('web/sidebar/Sidebar.tsx');
   assert.match(sidebar, /const removable = !agent\.machine \|\| \(machine !== undefined && canDo\(machine, 'agents:delete'\) && agent\.role !== 'super'\);/, 'never that Mac\'s SuperAgent');
   assert.match(sidebar, /\{removable \? <><MenuDivider \/>\{removeRow\}<\/> : null\}/);
-  assert.match(sidebar, /addLabel=\{canCreate \? `New agent on \$\{machine\.name\}` : undefined\} onAdd=\{canCreate \? \(\) => actions\.newAgent\(undefined, machine\.id\) : undefined\}/);
-  assert.match(sidebar, /if \(!list\.length && !canCreate\) return null;/, 'a Mac that can take one has its section before its first agent');
+  // Its own + on its row in Machines (ACH-99, ACH-D137), while that Mac can take one; every paired Mac has its row.
+  assert.match(sidebar, /const canCreate = canDo\(machine, 'agents:create'\);/);
+  assert.match(sidebar, /\{canCreate \? \(\n\s+<button\n\s+type="button"\n\s+data-machine-add\n\s+title=\{`New agent on \$\{name\}`\}\n\s+aria-label=\{`New agent on \$\{name\}`\}\n\s+onClick=\{\(\) => actions\.newAgent\(undefined, machine\.id\)\}/);
   // The same confirm as here: Keep (the default), Remove, Discard.
   const remove = read('web/dialogs/RemoveAgentDialog.tsx');
   assert.match(remove, /useState<WorktreeCleanup>\('keep'\)/);

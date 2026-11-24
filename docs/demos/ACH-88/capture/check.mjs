@@ -8,9 +8,9 @@ import { LINK } from './fixture.mjs';
 
 const page = await openApp(path.resolve(process.argv[2] ?? 'dist'));
 
-// The surfaces this work owns: the Settings page, its dialogs, the machine sections, the composers.
+// The surfaces this work owns: the Settings page, its dialogs, the Machines section (ACH-99: one row per machine, its agents under it), the composers.
 const RULES = String.raw`
-const mine = () => [...document.querySelectorAll('[role="region"][aria-label="Settings"], [role="dialog"], section[aria-label="Mac mini"], [data-composer]')];
+const mine = () => [...document.querySelectorAll('[role="region"][aria-label="Settings"], [role="dialog"], section[aria-label="Machines"], [data-composer]')];
 const all = sel => mine().flatMap(r => [r, ...r.querySelectorAll(sel)]);
 const where = el => el.tagName.toLowerCase() + '.' + String(el.className && el.className.baseVal === undefined ? el.className : '').trim().split(/\s+/).slice(0, 3).join('.');
 function neutral(color) {

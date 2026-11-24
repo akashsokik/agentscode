@@ -996,8 +996,8 @@ export class Machines {
   private lacks(conn: Connection, key: string, body: unknown): MachineError | null {
     const capability = neededCapability(key, body);
     if (!capability) return null;
-    if (conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${conn.name} has not answered yet. Try again in a moment.`);
-    if (!conn.capabilities.includes(capability)) return new MachineError(409, 'not-supported', `${conn.name} runs an older PodCode that cannot do this from another Mac. Update PodCode there.`);
+    if (conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${friendlyMachineName(conn.name)} has not answered yet. Try again in a moment.`);
+    if (!conn.capabilities.includes(capability)) return new MachineError(409, 'not-supported', `${friendlyMachineName(conn.name)} runs an older PodCode that cannot do this from another Mac. Update PodCode there.`);
     return null;
   }
 

@@ -84,6 +84,11 @@ test('the friendly name is the one shown wherever a machine is named', () => {
   const settings = read('web/remote/MachinesSettings.tsx');
   assert.match(settings, /\) : friendlyMachineName\(m\.name\)\}/);
   assert.match(settings, /title=\{`Remove \$\{friendlyMachineName\(m\.name\)\}\?`\}/);
+  // New agent's Machine list and its hints, and Add project on a machine (ACH-92).
+  const newAgent = read('web/dialogs/NewAgentDialog.tsx');
+  assert.match(newAgent, /label: friendlyMachineName\(m\.name\),/);
+  assert.doesNotMatch(newAgent, /\$\{machine\.name\}/);
+  assert.doesNotMatch(read('web/dialogs/AddProjectDialog.tsx'), /[^(]machine\.name[^)]/);
 });
 
 test('a long machine name truncates and never pushes the state, mark, count or chevron out (ACH-D97)', () => {
