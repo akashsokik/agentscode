@@ -1,0 +1,149 @@
+diff --git a/web/App.tsx b/web/App.tsx
+index 4056f34..470b8c9 100644
+--- a/web/App.tsx
++++ b/web/App.tsx
+@@ -1,5 +1,6 @@
+ import { startProjectId } from '../shared/agentProjects.ts';
+ import { Fragment, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
++import { agentDisplayName } from './agentName.ts';
+ import type { Agent, Snapshot } from '../shared/types.ts';
+ import { AddProjectDialog } from './dialogs/AddProjectDialog.tsx';
+ import { AgentSettingsDialog } from './dialogs/AgentSettingsDialog.tsx';
+@@ -78,7 +79,8 @@ function describeTab(tab: Tab, snapshot: Snapshot | null): { icon: ReactNode; he
+     const pending = Boolean(snapshot?.approvals.some(a => a.agentId === agent.id));
+     return {
+       icon: <AgentAvatar agent={agent} className="size-3.5" />,
+-      headline: agent.name,
++      // Another agent has its name (ACH-D134): a paired Mac's tab says which Mac.
++      headline: agentDisplayName(agent, snapshot?.agents ?? []),
+       meta: agent.currentTask?.summary || agent.lastSummary || projectLabel(agent.projectIds, snapshot?.projects),
+       busy: agent.status === 'working',
+       attention: agent.status === 'waiting' || pending,
+diff --git a/web/agentName.ts b/web/agentName.ts
+new file mode 100644
+index 0000000..e7b8813
+--- /dev/null
++++ b/web/agentName.ts
+@@ -0,0 +1,28 @@
++/**
++ * An agent's name as it shows (ACH-D134, ACH-98): a paired Mac's agent whose name another visible
++ * agent also has reads "Ada · Mac mini", its Mac's friendly name (shared/machineName.ts); otherwise,
++ * and always for this Mac's agents, just its name. Names clash case-insensitively, as mentions match
++ * them. Display only: mentions and references resolve by agent id, never by this text.
++ */
++import { friendlyMachineName } from '../shared/machineName.ts';
++import type { Agent } from '../shared/types.ts';
++import { useApp } from './store.ts';
++
++type Named = Pick<Agent, 'id' | 'name'> & { machine?: { id: string; name: string } | null };
++
++/** The Mac to name after an agent's name, when it needs one: its machine's friendly name on a clash, else null. */
++export function nameQualifier(agent: Named, visible: readonly Pick<Agent, 'id' | 'name'>[]): string | null {
++  if (!agent.machine) return null;
++  const name = agent.name.toLowerCase();
++  return visible.some(other => other.id !== agent.id && other.name.toLowerCase() === name) ? friendlyMachineName(agent.machine.name) : null;
++}
++
++export function agentDisplayName(agent: Named, visible: readonly Pick<Agent, 'id' | 'name'>[]): string {
++  const where = nameQualifier(agent, visible);
++  return where ? `${agent.name} · ${where}` : agent.name;
++}
++
++/** nameQualifier against every agent this Mac knows (the snapshot's, its own and its machines'). */
++export function useNameQualifier(agent: Named | undefined): string | null {
++  return useApp(s => (agent ? nameQualifier(agent, s.snapshot?.agents ?? []) : null));
++}
+diff --git a/web/composer/Pickers.tsx b/web/composer/Pickers.tsx
+index 9295413..bcf42f5 100644
+--- a/web/composer/Pickers.tsx
++++ b/web/composer/Pickers.tsx
+@@ -5,6 +5,7 @@
+  * the skill creation form and notes are left out.
+  */
+ import { Fragment, useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
++import { nameQualifier } from '../agentName.ts';
+ import type { Agent, IssueStatus, Project } from '../../shared/types.ts';
+ import { rolePreset } from '../../shared/roles.ts';
+ import { shortPath } from '../format.ts';
+@@ -189,10 +190,12 @@ export function MentionPicker({ picks, query, active, loading, truncated, label
+             let body: ReactNode;
+             if (pick.kind === 'agent') {
+               const agent = agents?.find(a => a.id === pick.agent.id);
++              // Two agents with one name (ACH-D134): the paired Mac's says which Mac, in quiet words.
++              const where = agent ? nameQualifier(agent, agents ?? []) : null;
+               body = (
+                 <>
+                   <AgentAvatar agent={agent ?? { id: pick.agent.id }} className="size-3.5" />
+-                  <span className={`min-w-0 shrink truncate ${highlighted ? 'text-mention' : ''}`}><MatchText text={pick.agent.name} positions={pick.positions} active={searching} /></span>
++                  <span className={`min-w-0 shrink truncate ${highlighted ? 'text-mention' : ''}`}><MatchText text={pick.agent.name} positions={pick.positions} active={searching} />{where ? <span data-name-machine className="text-content/45"> · {where}</span> : null}</span>
+                   <span className="min-w-0 flex-1 truncate text-right text-[11px] text-content/40">{agentHint(agent, projects)}</span>
+                 </>
+               );
+diff --git a/web/panes/AgentPane.tsx b/web/panes/AgentPane.tsx
+index c5688aa..0d76fbb 100644
+--- a/web/panes/AgentPane.tsx
++++ b/web/panes/AgentPane.tsx
+@@ -1,5 +1,6 @@
+ import { useEffect, useMemo, useState } from 'react';
+ import { startProjectId } from '../../shared/agentProjects.ts';
++import { useNameQualifier } from '../agentName.ts';
+ import { AgentProjects } from './AgentProjects.tsx';
+ import { api } from '../api.ts';
+ import { ALL_PROJECTS } from '../projects.ts';
+@@ -19,6 +20,8 @@ import { AgentAvatar } from '../ui/Avatar.tsx';
+ /** One agent's session: transcript, inline approvals and the composer. */
+ export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneChrome }) {
+   const agent = useApp(s => s.snapshot?.agents.find(a => a.id === agentId));
++  // Another agent has its name (ACH-D134): a paired Mac's says which Mac.
++  const where = useNameQualifier(agent);
+   const project = useApp(s => s.snapshot?.projects.find(p => p.id === (agent ? startProjectId(agent) : undefined)));
+   const entries = useApp(s => s.entries[agentId]);
+   const allApprovals = useApp(s => s.snapshot?.approvals);
+@@ -48,7 +51,7 @@ export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneCh
+       title={
+         <span className="flex min-w-0 items-center gap-2">
+           <AgentAvatar agent={agent} className="size-3.5" />
+-          <span className="shrink-0 text-[13px] text-content">{agent.name}</span>
++          <span className="shrink-0 text-[13px] text-content">{agent.name}{where ? <span data-name-machine className="text-content/45"> · {where}</span> : null}</span>
+           {/* An agent with no project works across all of them; one on several shows "first + N", hover for
+               the list; a one-project agent's project is in the Overview. */}
+           {agent.projectIds === null ? <span className="shrink-0 text-[12px] font-normal text-content/45">{ALL_PROJECTS}</span>
+diff --git a/web/ui/MentionText.tsx b/web/ui/MentionText.tsx
+index 1258a16..100f314 100644
+--- a/web/ui/MentionText.tsx
++++ b/web/ui/MentionText.tsx
+@@ -3,6 +3,7 @@ import { findMentions, type MentionRef } from '../../shared/mentions.ts';
+ import { open, setProject } from '../layout.ts';
+ import { useApp } from '../store.ts';
+ import { AgentAvatar } from './Avatar.tsx';
++import { useNameQualifier } from '../agentName.ts';
+ import { ReferenceChip, withRefChips } from '../notes/RefChip.tsx';
+ import { useNotes } from '../notes/refsState.ts';
+ import { findIssueKeys } from '../../shared/issueKeys.ts';
+@@ -68,13 +69,16 @@ export function MentionText({ text, refs, agentId }: { text: string; refs?: Ment
+ function Chip({ mention, shown, agentId }: { mention: MentionRef; shown: string; agentId?: string }) {
+   const agent = useApp(s => (mention.kind === 'agent' ? s.snapshot?.agents.find(a => a.id === mention.id) : undefined));
+   const project = useApp(s => (mention.kind === 'project' ? s.snapshot?.projects.find(p => p.id === mention.id) : undefined));
++  // The agent it resolved to (by id) is a paired Mac's, and another agent has its name (ACH-D134).
++  const where = useNameQualifier(agent);
+   if (mention.kind === 'everyone') return <ReferenceChip kind="Audience" label={shown} static />;
+ 
+   let go: (() => void) | undefined;
+   let title: string;
+   if (mention.kind === 'agent') {
+     go = agent ? () => open({ kind: 'agent', agentId: agent.id }) : undefined;
+-    title = agent ? (agent.name === mention.name ? `Open ${agent.name}` : `Open ${agent.name} (was ${mention.name})`) : `${mention.name} was removed`;
++    const named = agent && where ? `${agent.name} · ${where}` : agent?.name;
++    title = agent ? (agent.name === mention.name ? `Open ${named}` : `Open ${named} (was ${mention.name})`) : `${mention.name} was removed`;
+   } else if (mention.kind === 'project') {
+     go = project ? () => setProject(project.id) : undefined;
+     title = project ? `Show ${project.name}` : `${mention.name} was removed`;
+@@ -83,7 +87,7 @@ function Chip({ mention, shown, agentId }: { mention: MentionRef; shown: string;
+     go = root ? () => open({ kind: 'file', root, path: mention.path.replace(/\/$/, '') }) : undefined;
+     title = go ? `Open ${mention.path}` : mention.path;
+   }
+-  return <ReferenceChip kind={mention.kind === 'agent' ? 'Agent' : mention.kind === 'project' ? 'Project' : 'File'} label={shown}
++  return <ReferenceChip kind={mention.kind === 'agent' ? 'Agent' : mention.kind === 'project' ? 'Project' : 'File'} label={where ? `${shown} · ${where}` : shown}
+     static={!go} replaced={!go} onOpen={go} glyph={agent ? <AgentAvatar agent={agent} animate={false} className="size-3" /> : undefined}
+     cardContent={<><div className="text-[11px] text-content/55">{mention.kind}</div><h3 className="mt-2 text-[13px] font-semibold">{title}</h3>{agent ? <p className="mt-1 text-[12px] text-content/55">{agent.role} · {agent.status}</p> : null}</>} />;
+ }
