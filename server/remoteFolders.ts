@@ -43,7 +43,7 @@ function inside(parent: string, child: string): boolean {
  * holding it.
  */
 function refusal(real: string, rules: FolderRules, home: string, allowHome: boolean): FolderRefusal | null {
-  if (!inside(home, real)) return refuse('folder-outside-home', 'Only folders in this Mac’s home folder can be used.');
+  if (!inside(home, real)) return refuse('folder-outside-home', 'Only folders inside the home folder can be used.');
   if (real === home) return allowHome ? null : refuse('folder-is-home', 'Choose a folder inside the home folder, not the home folder itself.');
   const parts = path.relative(home, real).split(path.sep);
   if (parts.some(part => part.startsWith('.'))) return refuse('folder-hidden', 'Hidden folders cannot be used.');
@@ -65,7 +65,7 @@ export function checkRemoteFolder(input: unknown, rules: FolderRules, allowHome 
   try {
     real = fs.realpathSync.native(input);
   } catch {
-    return refuse('folder-not-found', 'That folder does not exist on this Mac.');
+    return refuse('folder-not-found', 'That folder does not exist.');
   }
   let isDir = false;
   try { isDir = fs.statSync(real).isDirectory(); } catch { /* gone */ }

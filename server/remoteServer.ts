@@ -232,7 +232,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
     const refused = fields?.filter(field => !REMOTE_AGENT_FIELDS.includes(field)) ?? [];
     if (!fields || refused.length) {
-      res.status(403).json({ error: `Only an agent's model, effort and service tier can be changed from another Mac.${refused.length ? ` Not allowed: ${refused.slice(0, 5).join(', ')}.` : ''}` });
+      res.status(403).json({ error: `Only an agent's model, effort and service tier can be changed from a paired Mac.${refused.length ? ` Not allowed: ${refused.slice(0, 5).join(', ')}.` : ''}` });
       return;
     }
     next();
@@ -262,7 +262,8 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
     return Object.keys(body).filter(key => !allowed.includes(key));
   };
-  const notAllowed = (extra: string[]) => `Not allowed from another Mac: ${extra.slice(0, 5).join(', ')}.`;
+  // Worded for the Mac that shows it, not the one that sends it: never "this Mac" (the other Mac's page shows these as they are).
+  const notAllowed = (extra: string[]) => `Not accepted from a paired Mac: ${extra.slice(0, 5).join(', ')}.`;
 
   // A new agent: every field a local create takes, checked as a local create checks it; nothing else.
   app.post('/api/agents', async (req: Request, res: Response) => {
@@ -278,7 +279,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const raw = req.query.worktree;
     const cleanup = raw === undefined || raw === '' ? 'keep' : raw;
     if (cleanup !== 'keep' && cleanup !== 'remove' && cleanup !== 'discard') throw new HttpError(400, 'Unknown worktree option.');
-    if (manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on this Mac.');
+    if (manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own Mac.');
     await manager.remove(id, cleanup);
     res.status(204).end();
   });
