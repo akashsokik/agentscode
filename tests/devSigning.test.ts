@@ -6,7 +6,7 @@ import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations (as tests/notarize.test.ts)
 import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan } from '../scripts/dist-mac.mjs';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { acquire, parseSearchList, release, withKeychainInSearchList } from '../scripts/dev-keychain.mjs';
+import { acquire, breakLock, parseSearchList, release, withKeychainInSearchList } from '../scripts/dev-keychain.mjs';
 import { scriptEnv, tempDir } from './helpers.ts';
 
 // ACH-104 (ACH-D139): local builds signed with a stable self-signed "PodCode Dev" identity, so
@@ -274,6 +274,37 @@ test('a lock left by a process that is gone is taken over', () => {
   withKeychainInSearchList(KC, w.dir, () => {}, w.options(5));
   assert.deepEqual(w.state.list, ['/a/login.keychain-db']);
   assert.equal(fs.existsSync(path.join(w.dir, 'search-list.lock')), false);
+});
+
+test('a lock left without its pid (killed between making it and writing the pid) is taken over, never an error', () => {
+  for (const [why, make] of [
+    ['an empty lock directory', (lock: string) => fs.mkdirSync(lock, { recursive: true })],
+    ['an empty pid file', (lock: string) => { fs.mkdirSync(lock, { recursive: true }); fs.writeFileSync(path.join(lock, 'pid'), ''); }],
+    ['no pid file, something else in it', (lock: string) => { fs.mkdirSync(lock, { recursive: true }); fs.writeFileSync(path.join(lock, 'junk'), 'x'); }],
+  ] as const) {
+    const w = leaseWorld(['/a/login.keychain-db']);
+    make(path.join(w.dir, 'search-list.lock'));
+    w.state.live.add(6);
+    assert.doesNotThrow(() => withKeychainInSearchList(KC, w.dir, () => {}, w.options(6)), why);
+    assert.deepEqual(w.state.list, ['/a/login.keychain-db'], why);
+    assert.deepEqual(fs.readdirSync(w.dir).filter(n => n.startsWith('search-list.lock')), [], `${why}: no lock or leftover`);
+  }
+});
+
+test('two waiters taking over the same dead lock: the second leaves the first one\'s fresh lock alone', () => {
+  const dir = tempDir('devsign-break');
+  const lock = path.join(dir, 'search-list.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'pid'), '999996');
+  // W1 and W2 both judged holder 999996 dead. W1 breaks it and takes the lock.
+  breakLock(lock, 999996, 1);
+  assert.equal(fs.existsSync(lock), false);
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'pid'), '1');
+  // W2 acts on its stale judgement: W1's lock must stay, W1's.
+  breakLock(lock, 999996, 2);
+  assert.equal(fs.readFileSync(path.join(lock, 'pid'), 'utf8'), '1');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['search-list.lock'], 'nothing left aside');
 });
 
 test('dist:mac leases the keychain for a signed build and waits out SIGINT, SIGTERM and SIGHUP; the setup script uses the lease, no eval', () => {

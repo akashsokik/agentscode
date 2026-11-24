@@ -30,25 +30,62 @@ export function defaultAlive(pid) {
 }
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Runs `fn` holding the lock: a directory with the holder's pid, taken over when that process is gone. */
+const unique = pid => `${pid}-${process.hrtime.bigint().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** The pid in a lock directory; 0 when it has none (a lock from before this file, or one being removed). */
+function lockPid(lockDir) {
+  try { return Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8').trim()) || 0; } catch { return 0; }
+}
+
+/**
+ * Takes the lock in one step: a directory that already holds our pid is renamed into place, so a lock
+ * never exists without its pid (a crash mid-way leaves only a .new- directory, ignored). The rename
+ * fails while another lock is there.
+ */
+function takeLock(lock, pid) {
+  const fresh = `${lock}.new-${unique(pid)}`;
+  fs.mkdirSync(fresh);
+  fs.writeFileSync(path.join(fresh, 'pid'), String(pid));
+  try {
+    fs.renameSync(fresh, lock);
+    return true;
+  } catch (error) {
+    fs.rmSync(fresh, { recursive: true, force: true });
+    if (['EEXIST', 'ENOTEMPTY', 'EISDIR'].includes(error.code)) return false;
+    throw error;
+  }
+}
+
+/**
+ * Removes the lock if it still is the one judged dead (holder `judged`, 0 for none): it is first
+ * moved aside under a name of our own, which only one remover can do, then checked. If another waiter
+ * got there first and the lock is now a live one, it goes back where it was, untouched.
+ */
+export function breakLock(lock, judged, pid) {
+  const aside = `${lock}.dead-${unique(pid)}`;
+  try { fs.renameSync(lock, aside); } catch { return; } // someone else moved it first
+  if (lockPid(aside) === judged) { fs.rmSync(aside, { recursive: true, force: true }); return; }
+  try { fs.renameSync(aside, lock); } catch { fs.rmSync(aside, { recursive: true, force: true }); }
+}
+
+/** Gives the lock up, only if it is still ours (moved aside, checked, and put back if it is not). */
+function dropLock(lock, pid) {
+  const aside = `${lock}.drop-${unique(pid)}`;
+  try { fs.renameSync(lock, aside); } catch { return; }
+  if (lockPid(aside) === pid) fs.rmSync(aside, { recursive: true, force: true });
+  else try { fs.renameSync(aside, lock); } catch { fs.rmSync(aside, { recursive: true, force: true }); }
+}
+
+/** Runs `fn` holding the lock, taken over when its holder is gone (or, with no pid, after a second). */
 function withLock(dir, pid, alive, fn) {
   const lock = path.join(dir, 'search-list.lock');
   fs.mkdirSync(dir, { recursive: true });
-  for (let i = 0; ; i++) {
-    try {
-      fs.mkdirSync(lock);
-      fs.writeFileSync(path.join(lock, 'pid'), String(pid));
-      break;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const holder = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8').trim() || 0);
-      // A lock whose holder is gone, or that never got its pid (a crash between the two steps, after a while).
-      if ((holder && !alive(holder)) || (!holder && i > 40)) { fs.rmSync(lock, { recursive: true, force: true }); continue; }
-      if (i > 400) throw new Error(`The search-list lock ${lock} is held by ${holder}.`);
-      sleep(25);
-    }
+  for (let i = 0; !takeLock(lock, pid); i++) {
+    const holder = lockPid(lock);
+    if ((holder && !alive(holder)) || (!holder && i > 40)) { breakLock(lock, holder, pid); continue; }
+    if (i > 400) throw new Error(`The search-list lock ${lock} is held by ${holder || 'an unknown process'}.`);
+    sleep(25);
   }
-  try { return fn(); } finally { fs.rmSync(lock, { recursive: true, force: true }); }
+  try { return fn(); } finally { dropLock(lock, pid); }
 }
 
 function holders(dir, alive) {
