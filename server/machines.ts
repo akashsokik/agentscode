@@ -15,6 +15,7 @@ import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
 import { FOLDERS_PATH, HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
 import type { MachineRoute, MachineTarget } from './lanClient.ts';
 import type { ArchivedAgent } from '../shared/archive.ts';
+import type { PrPageData } from '../shared/prs.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 
 /**
@@ -203,6 +204,11 @@ const ROUTE_CAPABILITY: ReadonlyMap<string, RemoteCapability> = new Map<string, 
   ['POST /api/models/refresh', 'models:refresh'],
   // ACH-94.
   ['GET /api/archive/agents', 'archive'],
+  // ACH-97.
+  ['GET /api/github/prs', 'prs'],
+  ['GET /api/github/prs/detail', 'prs'],
+  ['GET /api/usage/:engine', 'usage'],
+  ['POST /api/usage/:engine/refresh', 'usage'],
 ]);
 
 /** The capability a request needs: by its route, and for an agent PATCH beyond the model picker's fields, `agents:edit`. */
@@ -874,6 +880,26 @@ export class Machines {
         await this.forward(conn, req, res, key, '/api/archive/agents');
       } catch (err) { answer(res, err); }
     });
+    // A machine's Pull requests and its engines' usage (ACH-97, ACH-D133): passed on to its own
+    // routes, which read them with its GitHub and engine logins; only the results come back.
+    const passOn = (key: string, target: (req: Request) => string) => async (req: Request, res: Response) => {
+      try {
+        const conn = this.conn(String(req.params.id));
+        const blocked = this.unavailable(conn) ?? this.lacks(conn, key, undefined);
+        if (blocked) throw blocked;
+        await this.forward(conn, req, res, key, target(req));
+      } catch (err) { answer(res, err); }
+    };
+    const only = (req: Request, keys: string[]) => {
+      const query = new URLSearchParams();
+      for (const key of keys) if (typeof req.query[key] === 'string') query.set(key, String(req.query[key]));
+      return query.size ? `?${query}` : '';
+    };
+    const engine = (req: Request) => encodeURIComponent(String(req.params.engine));
+    app.get('/api/machines/:id/prs', passOn('GET /api/github/prs', req => `/api/github/prs${only(req, ['refresh'])}`));
+    app.get('/api/machines/:id/prs/detail', passOn('GET /api/github/prs/detail', req => `/api/github/prs/detail${only(req, ['repo', 'number', 'refresh'])}`));
+    app.get('/api/machines/:id/usage/:engine', passOn('GET /api/usage/:engine', req => `/api/usage/${engine(req)}`));
+    app.post('/api/machines/:id/usage/:engine/refresh', passOn('POST /api/usage/:engine/refresh', req => `/api/usage/${engine(req)}/refresh`));
     // A machine's folder picker (ACH-92): passed on to its GET /api/remote/folders; its paths, folders only.
     app.get('/api/machines/:id/folders', async (req, res) => {
       try {
@@ -1037,6 +1063,11 @@ export class Machines {
   /** A machine's answer with its ids namespaced as the page knows them. */
   private translate(key: string, data: unknown, conn: Connection): unknown {
     if (!data || typeof data !== 'object') return data;
+    // Its PRs: the agent and the projects each one names, as the page knows them here.
+    if (key === 'GET /api/github/prs' && Array.isArray((data as PrPageData).pullRequests)) {
+      const page = data as PrPageData;
+      return { ...page, pullRequests: page.pullRequests.map(pr => ({ ...namespaceIds(pr, conn.id), projects: (pr.projects ?? []).map(p => ({ ...p, id: remoteId(conn.id, p.id) })) })) };
+    }
     if (key === 'GET /api/archive/agents' && Array.isArray(data)) {
       return (data as ArchivedAgent[]).map(entry => ({ ...namespaceIds(entry, conn.id), id: remoteId(conn.id, entry.id), machine: conn.ref() }));
     }

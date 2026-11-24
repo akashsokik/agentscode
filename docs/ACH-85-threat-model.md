@@ -268,6 +268,24 @@ brought back from another Mac, and restoring does not exist on this Mac either. 
 entries are left out. **Accepted:** a stolen token learns the names and branches of removed agents;
 the live agents and their folders were already visible to it.
 
+### 11. A paired device reads Pull requests and usage meters with this Mac's logins (ACH-97, ACH-D133)
+
+The user decided that a paired Mac may use this Mac's GitHub login and engine usage meters. A device
+token can now make this Mac run `gh` (read only: the projects' PRs and one PR's files and commits)
+and read the engines' subscription usage with their logins.
+
+- **What leaves this Mac:** the results only: PR titles, authors, branches, bodies, checks, reviews,
+  files and commits for the projects' repositories, and usage percentages and reset times. The gh
+  token, the engines' keychain entries and OAuth tokens never do. An error is the line this Mac's
+  own page shows: PodCode's wording, or gh's or the engine's own message (gh's cut to 300
+  characters), which name no credential.
+- **Read only:** no route that writes to GitHub exists, so none is remote.
+- **Load:** the usage reader is the one this Mac's own windows use, with its cache, so a device
+  cannot make it read the logins more often than a refresh.
+- **Accepted:** a stolen token can read the PRs of every repository this Mac's projects use,
+  including private ones the GitHub login can see, and the engines' usage. Revoking the device ends
+  that at once (section 3).
+
 ## Git on the remote API's behalf
 
 A remote client triggers git in agent worktrees (Changes status and diff, Work). Linked worktrees

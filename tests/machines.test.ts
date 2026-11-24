@@ -20,6 +20,9 @@ import { RemoteAccess } from '../server/remoteAccess.ts';
 import { createRemoteServer } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
+import type { UsageTracker } from '../server/usage.ts';
+import type { PrDetail, PrPageData, PullRequest } from '../shared/prs.ts';
+import type { EngineUsage } from '../shared/types.ts';
 import { USER_HEADER, UserKey } from '../server/userAuth.ts';
 import { isRemoteId, splitRemoteId, type MachineView } from '../shared/machines.ts';
 import { pairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, type RemoteFolderListing } from '../shared/remote.ts';
@@ -47,7 +50,7 @@ async function waitFor<T>(what: string, check: () => T | Promise<T>, ms = 6000):
   }
 }
 
-async function startMini(port = 0) {
+async function startMini(port = 0, options: { usage?: UsageTracker } = {}) {
   const dir = tempDir('mini');
   const store = new Store(path.join(dir, '.podcode'));
   store.load();
@@ -79,7 +82,7 @@ async function startMini(port = 0) {
   const access = new RemoteAccess(path.join(dir, '.podcode'));
   access.load();
   // Its home for the folder rules (ACH-92) is its temporary folder, which holds the project.
-  const remote = createRemoteServer({ manager, hub, terminals, access, folders: { home: dir, dataDir: path.join(dir, '.podcode') } }, MINI);
+  const remote = createRemoteServer({ manager, hub, terminals, access, folders: { home: dir, dataDir: path.join(dir, '.podcode') }, ...(options.usage ? { usage: options.usage } : {}) }, MINI);
   const seen: http.IncomingHttpHeaders[] = [];
   remote.http.on('request', (req: http.IncomingMessage) => seen.push(req.headers));
   remote.http.on('upgrade', (req: http.IncomingMessage) => seen.push(req.headers));
@@ -587,6 +590,57 @@ test('a machine\'s archive of removed agents is listed here, namespaced, without
     });
     assert.equal(revoked.status, 502);
     assert.equal((await laptop.machine()).state, 'revoked');
+  } finally {
+    await laptop.close();
+    await mini.close();
+  }
+});
+
+test('a machine\'s Pull requests and engine usage are read here, as results, through its own logins (ACH-97)', async () => {
+  // Its gh and usage readers are stand-ins: only what they return may come back.
+  const asked: string[] = [];
+  const pr = { id: 'okikorg/app#7', repo: 'okikorg/app', number: 7, title: 'Add it', url: 'https://github.com/okikorg/app/pull/7', state: 'open', author: 'a', authorIsBot: false, agentId: 'agent-1', branch: 'feat/x', updatedAt: '', body: '', checks: [], checksSummary: { total: 0, passed: 0, failed: 0, pending: 0 }, reviews: [], reviewDecision: null, projects: [{ id: 'project-1', name: 'app' }] } as PullRequest;
+  const detail = { id: 'okikorg/app#7', files: [{ path: 'a.ts', additions: 1, deletions: 0 }] } as unknown as PrDetail;
+  const meter: EngineUsage = { windows: [{ usedPercent: 42, minutes: 300 }], updatedAt: 1 };
+  const usage = { has: (engine: string) => engine === 'claude', usage: async (engine: string, force = false) => { asked.push(`usage ${engine}${force ? ' refresh' : ''}`); return meter; } } as unknown as UsageTracker;
+  const mini = await startMini(0, { usage });
+  (mini.manager as unknown as { prs: unknown }).prs = {
+    list: async (refresh = false): Promise<PrPageData> => { asked.push(`prs${refresh ? ' refresh' : ''}`); return { pullRequests: [pr], skipped: [], fetchedAt: 1 }; },
+    detail: async (repo: string, number: number): Promise<PrDetail> => { asked.push(`detail ${repo}#${number}`); return detail; },
+  };
+  const laptop = await startLaptop(() => ({ host: '127.0.0.1', port: mini.port }));
+  try {
+    const id = ((await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView).id;
+    const view = await waitFor('connected', async () => ((await laptop.machine()).state === 'connected' ? laptop.machine() : null));
+    assert.ok(view.capabilities?.includes('prs') && view.capabilities.includes('usage'));
+
+    const list = await laptop.call('GET', `/api/machines/${id}/prs?refresh=1&other=x`);
+    assert.equal(list.status, 200, list.text);
+    const got = (list.data as PrPageData).pullRequests[0];
+    assert.equal(got.id, 'okikorg/app#7');
+    assert.equal(got.agentId, `${id}--agent-1`, 'its agent, as this Mac knows it');
+    assert.deepEqual(got.projects, [{ id: `${id}--project-1`, name: 'app' }], 'its project, as this Mac knows it');
+    const shown = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=okikorg/app&number=7`);
+    assert.equal(shown.status, 200, shown.text);
+    assert.deepEqual(shown.data, detail);
+    assert.deepEqual((await laptop.call('GET', `/api/machines/${id}/usage/claude`)).data, meter);
+    assert.equal((await laptop.call('POST', `/api/machines/${id}/usage/claude/refresh`)).status, 200);
+    assert.equal((await laptop.call('GET', `/api/machines/${id}/usage/codex`)).status, 404, 'its own 404: no usage for that engine there');
+    assert.deepEqual(asked, ['prs refresh', 'detail okikorg/app#7', 'usage claude', 'usage claude refresh']);
+    // Only the device token went with them; never this Mac's user key.
+    for (const headers of mini.seen) assert.equal(headers[USER_HEADER], undefined);
+
+    assert.equal((await laptop.call('GET', '/api/machines/mach_00000000/prs')).data.code, 'machine-gone');
+    // A machine from before ACH-97: refused here, without asking it.
+    const conn = (laptop.machines as unknown as { conns: Map<string, { capabilities: string[] | null }> }).conns.get(id)!;
+    conn.capabilities = (conn.capabilities ?? []).filter(c => c !== 'prs' && c !== 'usage');
+    const before = asked.length;
+    for (const [method, url] of [['GET', `/api/machines/${id}/prs`], ['GET', `/api/machines/${id}/prs/detail?repo=okikorg/app&number=7`], ['GET', `/api/machines/${id}/usage/claude`], ['POST', `/api/machines/${id}/usage/claude/refresh`]] as const) {
+      const old = await laptop.call(method, url);
+      assert.equal(old.status, 409, url);
+      assert.equal(old.data.code, 'not-supported', url);
+    }
+    assert.equal(asked.length, before);
   } finally {
     await laptop.close();
     await mini.close();

@@ -27,11 +27,14 @@ export const REMOTE_API_VERSION = 1;
  * it, only model, effort and service tier), rename and remove projects, delete walkthroughs, clean
  * up worktrees and branches, refresh the model lists.
  * ACH-94 (ACH-D128): list its removed agents' archive (`archive`).
+ * ACH-97 (ACH-D133): its Pull requests, read with its GitHub login (`prs`), and its engines'
+ * subscription usage (`usage`); results only, never the credentials they were read with.
  */
 export const REMOTE_CAPABILITIES = [
   'agents:create', 'agents:delete', 'projects:add', 'folders',
   'agents:edit', 'projects:edit', 'walkthroughs:delete', 'work:cleanup', 'models:refresh',
   'archive',
+  'prs', 'usage',
 ] as const;
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 
