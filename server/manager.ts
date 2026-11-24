@@ -60,6 +60,7 @@ import {
 import { AgentHomes, capMemory, MEMORY_TEXT_LIMIT, MEMORY_WHY_LIMIT, SOUL_LIMIT, workspacePath } from './agentHome.ts';
 import { Attachments } from './attachments.ts';
 import { ScopedRunner, type ExecutionContext } from './agents/scoped.ts';
+import { PromptQueues, type PendingPrompt } from './promptQueues.ts';
 import { Channels } from './comms/channels.ts';
 import { Mailbox, type SideAnswer } from './comms/mailbox.ts';
 import {
@@ -253,6 +254,8 @@ export class AgentManager {
   /** Credentials of side answers in flight, each for the agent it answers for; they reach only SUPER_SIDE_COMMS. */
   private sideTokens = new Map<string, string>();
   private shuttingDown = false;
+  /** The user's prompts waiting behind each agent's turn, kept across a restart (ACH-106). */
+  readonly queues: PromptQueues;
 
   /** The desktop app's browser, for agents' browser_* tools (server/browserBridge.ts). */
   readonly browser: BrowserBridge;
@@ -267,6 +270,7 @@ export class AgentManager {
     this.hub = hub;
     this.engines = engines;
     this.worktreesRoot = options.worktreesRoot ?? path.join(store.dataDir, 'worktrees');
+    this.queues = new PromptQueues(path.join(store.dataDir, 'queued-prompts.json'));
     this.attachments = new Attachments(path.join(store.dataDir, 'attachments'));
     this.channelAttachments = new Attachments(path.join(store.dataDir, 'channel-attachments'));
     this.homes = new AgentHomes(path.join(store.dataDir, 'agents'));
@@ -379,6 +383,8 @@ export class AgentManager {
 
   /** Nothing is running after a restart; settle agents that were mid-turn. */
   init(): void {
+    // The prompts that waited behind a turn when PodCode last stopped, and the turn that ran (ACH-106).
+    const saved = this.queues.load();
     this.mailbox.recover();
     this.channels.recover();
     for (const agent of this.store.agents.values()) {
@@ -399,8 +405,12 @@ export class AgentManager {
       } catch (err) {
         console.error(`[agents] could not prepare ${agent.home}:`, (err as Error).message);
       }
-      if (agent.status === 'working' || agent.status === 'waiting') {
-        this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: 'PodCode restarted while this turn was running. Send a message to pick it back up.' });
+      // A turn that was running when PodCode stopped is cut, never run again: the state says so
+      // after a crash, the saved queue after a clean quit (which settles the state first).
+      const waiting = saved.get(agent.id) ?? [];
+      if (agent.status === 'working' || agent.status === 'waiting' || waiting.some(p => p.state === 'running')) {
+        const next = waiting.some(p => p.state === 'queued') ? ' The messages queued behind it run next.' : ' Send a message to pick it back up.';
+        this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: `PodCode restarted; this turn was cut.${next}` });
         agent.status = 'idle';
       }
       agent.activity = '';
@@ -427,11 +437,34 @@ export class AgentManager {
       console.error('[refs] seeding failed:', (err as Error).message);
     }
     this.store.save();
+    // The user's prompts that were waiting run again, in order, once; then the mail that outlived the restart.
+    this.replayQueued(saved);
     // Mail that outlived a restart (see Mailbox.recover) goes now.
     setImmediate(() => this.mailbox.drainAll());
     // The SuperAgent's minute: updates that waited for it to be idle, and agents stuck too long.
     this.superTimer = setInterval(() => this.superTick(), 60_000);
     this.superTimer.unref?.();
+  }
+
+  /**
+   * The prompts that were queued when PodCode stopped, sent again in their order, once each
+   * (ACH-106). A cut turn's prompt is not among them: it is marked in the transcript instead.
+   * Their user entries are already in the transcript; an image whose file is gone is left out.
+   */
+  private replayQueued(saved: Map<string, PendingPrompt[]>): void {
+    for (const [agentId, list] of saved) {
+      const agent = this.store.agents.get(agentId);
+      const waiting = agent ? list.filter(p => p.state === 'queued') : [];
+      this.queues.set(agentId, waiting);
+      if (!agent || !waiting.length) continue;
+      const runner = this.runnerFor(agent);
+      for (const pending of waiting) {
+        const images = pending.images.filter(image => fs.existsSync(image.path)).map(image => ({ path: image.path, mediaType: image.attachment.mediaType }));
+        runner.send(pending.prompt, pending.task, images.length ? images : undefined);
+      }
+      agent.queued = runner.queuedUserTasks + this.mailbox.pending(agentId);
+      this.emitAgent(agent);
+    }
   }
 
   private refreshProjects(): void {
@@ -639,6 +672,8 @@ export class AgentManager {
 
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
+    // What waits and what runs now is what the next start replays and marks cut (ACH-106).
+    this.queues.freeze();
     this.watcher.stop();
     if (this.superTimer) clearInterval(this.superTimer);
     this.mailbox.shutdown();
@@ -912,6 +947,7 @@ export class AgentManager {
 
   async remove(id: string, cleanup: WorktreeCleanup = 'keep'): Promise<void> {
     const agent = this.agent(id);
+    this.queues.clear(id);
     this.mailbox.stop(id);
     this.tokens.delete(id);
     this.cancelApprovals(id, 'The agent was removed.');
@@ -1028,6 +1064,8 @@ export class AgentManager {
     agent.lastActiveAt = Date.now();
     const files: RunnerImage[] = images.map(i => ({ path: i.path, mediaType: i.attachment.mediaType }));
     ensurePushGuard(); // a guard file an agent changed is put back before any turn (and logged)
+    // Kept on disk until its turn ends, so a restart keeps it (ACH-106).
+    this.queues.add(id, { entryId, prompt, task: { ...task, entryId }, images, state: 'queued', at: Date.now() });
     runner.send(prompt, { ...task, entryId }, files.length ? files : undefined);
     agent.queued = runner.queuedUserTasks + this.mailbox.pending(id);
     this.emitAgent(agent);
@@ -1502,6 +1540,9 @@ export class AgentManager {
       hooks: this.hooksFor(id),
       retired: () => { this.tokens.delete(id); this.processCost.delete(id); },
       cancelled: (task, reason) => {
+        // Closing for a restart: a prompt the next start runs is waiting, not cancelled (ACH-106).
+        if (this.shuttingDown && this.queues.has(id, task?.entryId)) return;
+        if (task?.entryId) this.queues.cancelled(id, task.entryId);
         this.addEntry(id, { id: randomUUID(), kind: 'system', text: `Queued message cancelled: ${reason}` });
         this.channels.cancelled(id, task, reason);
       },
@@ -2678,6 +2719,8 @@ export class AgentManager {
       },
       touched: (paths) => this.noteWhereabouts(agentId, paths),
       turnStart: (task) => {
+        // From now on a restart cuts this prompt's turn rather than running it again (ACH-106).
+        if (task?.entryId) this.queues.started(agentId, task.entryId);
         const agent = live();
         if (!agent) return;
         // Mark where the turn really begins and which prompt it runs; see TurnMarker.
@@ -3141,6 +3184,8 @@ export class AgentManager {
 
   private onTurnEnd(agentId: string, result: TurnResult): void {
     this.producedCache.invalidate(agentId);
+    // Its prompt is done (or failed or was stopped): a restart no longer replays or cuts it.
+    this.queues.ended(agentId);
     const agent = this.store.agents.get(agentId);
     if (!agent) return;
     // The turn may have switched branches; ask git again.
