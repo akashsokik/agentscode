@@ -12,6 +12,7 @@ import type { WorktreeCleanup } from '../shared/types.ts';
 import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT } from './config.ts';
 import { HttpError } from './errors.ts';
 import { BRIDGE_HEADER, bridgeTokenMatches } from './browserBridge.ts';
+import { remoteBrowserTabs } from '../shared/remoteBrowser.ts';
 import type { AgentManager } from './manager.ts';
 import type { CleanupRequest, WorkTarget } from '../shared/work.ts';
 import { listProjectFiles } from './fileList.ts';
@@ -478,6 +479,11 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
     res.status(204).end();
   });
 
+  // Agents' browser tabs as a paired Mac may see them (ACH-96): never the SuperAgent's or the user's own.
+  app.get('/api/browser/tabs', (_req, res) => {
+    res.json(remoteBrowserTabs(manager.browser.tabList(), manager.snapshot().agents));
+  });
+
   // Shells for the terminal panel, one project folder each. Their bytes go over /ws/terminal/<id>.
   app.get('/api/terminals', (_req, res) => {
     res.json(view.terminals());
@@ -640,6 +646,8 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
       hub.send(ws, { type: 'snapshot', data: view.snapshot() });
       hub.send(ws, { type: 'terminals', terminals: view.terminals() });
       hub.send(ws, { type: 'build', id: readBuildId(dist) });
+      // Paired machines' agents' browser tabs (ACH-96); this Mac's own tabs the page has from main.
+      for (const event of options.machines?.browserTabEvents() ?? []) hub.send(ws, event);
     });
   });
   // Keep idle sockets from being dropped by proxies and sleeping laptops.

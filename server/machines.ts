@@ -9,7 +9,7 @@ import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTO
 import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
 import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
-import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
+import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteBrowserTab, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
 import { checkBindAddress, hostFor } from './remoteAddress.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_ROUTES } from './remoteRoutes.ts';
 import { FOLDERS_PATH, HELLO_PATH, PAIR_PATH, PROVE_PATH } from './remoteServer.ts';
@@ -18,6 +18,7 @@ import type { ArchivedAgent } from '../shared/archive.ts';
 import type { PrPageData } from '../shared/prs.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 import { friendlyMachineName } from '../shared/machineName.ts';
+import type { BrowserTabState } from '../shared/browser.ts';
 
 /**
  * The laptop side of remote access (ACH-88, docs/ACH-88-client-api.md): the machines this PodCode
@@ -279,6 +280,8 @@ class Connection {
   conversations = new Map<string, Conversation>();
   messages: PeerMessage[] = [];
   terminals: TerminalInfo[] = [];
+  /** Its agents' browser tabs, as it last listed them (ACH-96), ids namespaced. */
+  browserTabs: BrowserTabState[] = [];
   readonly relays = new Set<WebSocket>();
   readonly agent = new http.Agent({ keepAlive: true, maxSockets: 8 });
   private ws: WebSocket | null = null;
@@ -440,6 +443,10 @@ class Connection {
     }
   }
 
+  browserTabsEvent(opened?: string): ServerEvent {
+    return { type: 'browserTabs', machineId: this.id, tabs: this.browserTabs, ...(opened && this.browserTabs.some(tab => tab.id === opened) ? { opened } : {}) };
+  }
+
   /** Approvals and terminals only make sense while connected. */
   private dropLive(): void {
     const approvals = [...this.approvals.values()];
@@ -525,6 +532,10 @@ class Connection {
       case 'terminals':
         this.terminals = event.terminals;
         return this.owner.broadcastTerminals();
+      case 'browserTabs':
+        // Kept while it is away, so its tabs say why they do not show; dropped when it is removed here.
+        this.browserTabs = (Array.isArray(event.tabs) ? event.tabs : []).filter(tab => tab && typeof tab.id === 'string').map(tab => remoteBrowserTab(tab, m));
+        return this.owner.broadcast(this.browserTabsEvent(event.opened ? ns(event.opened) : undefined));
       case 'models':
         this.models = event.models;
         return this.owner.changed();
@@ -658,6 +669,11 @@ export class Machines {
       conversations: [...local.conversations, ...conns.flatMap(c => [...c.conversations.values()].map(x => remoteConversation(x, c.id)))],
       machines: this.list(),
     };
+  }
+
+  /** Each paired machine's browser tabs, for a window that just connected (ACH-96). */
+  browserTabEvents(): ServerEvent[] {
+    return [...this.conns.values()].filter(c => c.browserTabs.length).map(c => c.browserTabsEvent());
   }
 
   terminals(local: TerminalInfo[]): TerminalInfo[] {
@@ -854,6 +870,7 @@ export class Machines {
     this.store.remove(id);
     this.broadcastSnapshot();
     this.broadcastTerminals();
+    if (conn.browserTabs.length) this.broadcast({ type: 'browserTabs', machineId: id, tabs: [] });
     this.changed();
   }
 

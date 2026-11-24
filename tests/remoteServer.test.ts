@@ -211,6 +211,8 @@ test('every WebSocket needs the device token in a header or its subprotocol, nev
     assert.equal(viaProtocol.ws.protocol, REMOTE_PROTOCOL);
     assert.equal((await viaProtocol.next()).type, 'snapshot');
     assert.deepEqual(await viaProtocol.next(), { type: 'terminals', terminals: [] });
+    // Then the agents' browser tabs it may see (ACH-96): none here.
+    assert.deepEqual(await viaProtocol.next(), { type: 'browserTabs', tabs: [] });
 
     // The feed carries only REMOTE_EVENTS: the profile (user.md), the SuperAgent's state, app
     // settings and any later full snapshot stay on this Mac. Events arrive in order, so refs
@@ -223,6 +225,7 @@ test('every WebSocket needs the device token in a header or its subprotocol, nev
     h.hub.broadcast({ type: 'refs' });
     assert.deepEqual(await viaProtocol.next(), { type: 'refs' });
     assert.equal(await viaHeader.next().then(e => e.type), 'terminals');
+    assert.equal(await viaHeader.next().then(e => e.type), 'browserTabs');
     assert.deepEqual(await viaHeader.next(), { type: 'refs' }, 'the other device\'s socket the same');
     assert.deepEqual([...viaProtocol.events, ...viaHeader.events], [], 'nothing else queued');
     viaHeader.ws.close();

@@ -1,5 +1,6 @@
 import { ALL_ASK_FIRST, type AskFirst, type SuperAutonomy } from './autonomy.ts';
 import type { AvatarLook } from './avatar.ts';
+import type { BrowserTabState } from './browser.ts';
 import type { MentionHint, MentionRef } from './mentions.ts';
 import type { MachineRef, MachineView } from './machines.ts';
 // Types shared by the server (Node, type-stripped) and the web client (Vite).
@@ -1003,6 +1004,13 @@ export type ServerEvent =
   | { type: 'models'; models: Record<EngineKind, EngineModels> }
   /** Every open terminal, sent on connect and whenever one opens or ends. */
   | { type: 'terminals'; terminals: TerminalInfo[] }
+  /**
+   * A Mac's agents' browser tabs a paired device may see (ACH-96): every one, after any change.
+   * `opened`: the tab an agent just opened, to show beside as this Mac does. A paired Mac's reach
+   * this Mac's windows with `machineId` and namespaced ids; this Mac's own windows never get its
+   * own list (they have the native tabs).
+   */
+  | { type: 'browserTabs'; tabs: BrowserTabState[]; opened?: string; machineId?: string }
   /** Paired machines changed: one added, renamed, removed, or its state changed (ACH-88). */
   | { type: 'machines'; machines: MachineView[] };
 

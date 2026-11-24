@@ -257,6 +257,11 @@ export interface BrowserTabState {
   driving: boolean;
   /** The user took the tab over: agent input stays paused until the agent opens it again. */
   paused: boolean;
+  /**
+   * Who took it over when that was a paired Mac (ACH-96): its name, as this Mac lists the device
+   * ("M3 laptop"); null or absent when the person at this Mac did. Never sent to a paired Mac.
+   */
+  takenBy?: string | null;
   /** Set when the last load failed: what to show instead of the page. */
   failure: string | null;
 }

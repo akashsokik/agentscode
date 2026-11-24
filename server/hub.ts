@@ -40,6 +40,16 @@ export class Hub implements Broadcaster {
     }
   }
 
+  /** To paired devices only, never this Mac's own windows, through each device's view (ACH-96: its tab list). */
+  broadcastRemote(event: ServerEvent): void {
+    const payload = JSON.stringify(event);
+    for (const [ws, view] of this.clients) {
+      if (!view || ws.readyState !== ws.OPEN) continue;
+      const seen = view(event);
+      if (seen) ws.send(seen === event ? payload : JSON.stringify(seen));
+    }
+  }
+
   /** To this Mac's own windows only, never to a paired device: what a paired machine sent (ACH-88). */
   broadcastLocal(event: ServerEvent): void {
     const payload = JSON.stringify(event);

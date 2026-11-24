@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { BrowserTabState } from '../shared/browser.ts';
 
 // The server's side of the browser bridge (protocol v1, agreed with the Electron side in
 // electron/browser.ts). Agents' browser_* tools become requests to the desktop app's main process,
@@ -8,6 +9,9 @@ import path from 'node:path';
 // parentPort when main started this server, or a token-checked socket at /browser-bridge when main
 // attached to a server it did not start. Until main says hello, the browser is unavailable; main may
 // say it before this side listens, so the server asks with a ping once it does.
+//
+// Version 2 (ACH-96): after each hello main sends every tab ('browser:tabs'), then each tab that
+// opens, changes or closes ('browser:event'), so this side knows agents' tabs for a paired Mac.
 
 /** app_screenshot captures PodCode's own window (electron/appShot.ts), not a browser tab; it rides the same bridge. */
 export const BROWSER_OPS = ['open', 'list', 'close', 'snapshot', 'screenshot', 'console', 'click', 'type', 'press', 'eval', 'app_screenshot'] as const;
@@ -17,12 +21,22 @@ export type BrowserOp = (typeof BROWSER_OPS)[number];
 export const BROWSER_WRITE_OPS: readonly BrowserOp[] = ['click', 'type', 'press', 'eval', 'close'];
 
 export const BROWSER_UNAVAILABLE = 'The browser needs the PodCode desktop app.';
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 export const BRIDGE_TOKEN_FILE = 'browser-bridge.token';
 export const BRIDGE_HEADER = 'x-podcode-bridge';
 
 export interface BridgeTransport {
   send(message: object): void;
+}
+
+/** What changed in main's tabs: `opened` is a tab an agent (or a page's new window) just opened. */
+export interface TabsChange {
+  opened?: string;
+}
+
+function isTab(value: unknown): value is BrowserTabState {
+  const tab = value as Partial<BrowserTabState> | null;
+  return Boolean(tab && typeof tab === 'object' && typeof tab.id === 'string' && tab.id && (tab.agentId === null || typeof tab.agentId === 'string'));
 }
 
 interface Pending {
@@ -36,6 +50,9 @@ export class BrowserBridge {
   private transport: BridgeTransport | null = null;
   private ready = false;
   private readonly pending = new Map<string, Pending>();
+  /** Main's tabs as it last said (bridge v2); empty while main is away. */
+  private readonly tabs = new Map<string, BrowserTabState>();
+  private readonly tabListeners = new Set<(change: TabsChange) => void>();
 
   private readonly timeoutMs: number;
 
@@ -57,7 +74,30 @@ export class BrowserBridge {
       this.drop(transport, 'The desktop app closed the browser connection. Try again.');
       this.transport = null;
       this.ready = false;
+      if (this.tabs.size) {
+        this.tabs.clear();
+        this.tabsChanged({});
+      }
     };
+  }
+
+  /** Every tab main has now. */
+  tabList(): BrowserTabState[] {
+    return [...this.tabs.values()];
+  }
+
+  tab(id: string): BrowserTabState | undefined {
+    return this.tabs.get(id);
+  }
+
+  /** Called after main's tabs change (ACH-96: the list a paired Mac sees). */
+  onTabs(listener: (change: TabsChange) => void): () => void {
+    this.tabListeners.add(listener);
+    return () => { this.tabListeners.delete(listener); };
+  }
+
+  private tabsChanged(change: TabsChange): void {
+    for (const listener of this.tabListeners) listener(change);
   }
 
   /** A message from main: hello, or the answer to a request. Anything else is ignored. */
@@ -67,6 +107,25 @@ export class BrowserBridge {
     if (message.type === 'browser:hello') {
       // Any hello means main is there (agreed with electron/bridge.ts); the version is for later changes.
       this.ready = true;
+      return;
+    }
+    if (message.type === 'browser:tabs') {
+      const list = (raw as { tabs?: unknown }).tabs;
+      if (!Array.isArray(list)) return;
+      this.tabs.clear();
+      for (const tab of list) if (isTab(tab)) this.tabs.set(tab.id, tab);
+      this.tabsChanged({});
+      return;
+    }
+    if (message.type === 'browser:event') {
+      const event = (raw as { event?: { type?: unknown; tab?: unknown; id?: unknown } }).event;
+      if (!event || typeof event !== 'object') return;
+      if ((event.type === 'state' || event.type === 'opened') && isTab(event.tab)) {
+        this.tabs.set(event.tab.id, event.tab);
+        this.tabsChanged(event.type === 'opened' ? { opened: event.tab.id } : {});
+      } else if (event.type === 'closed' && typeof event.id === 'string' && this.tabs.delete(event.id)) {
+        this.tabsChanged({});
+      }
       return;
     }
     if (message.type !== 'browser:response' || typeof message.id !== 'string') return;

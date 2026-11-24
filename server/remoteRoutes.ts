@@ -87,6 +87,8 @@ export const REMOTE_ROUTES: readonly string[] = [
   'GET /api/github/prs/detail',
   'GET /api/usage/:engine',
   'POST /api/usage/:engine/refresh',
+  // Agents' browser tabs, never the SuperAgent's or the user's own (ACH-96, ACH-D131, ACH-D140).
+  'GET /api/browser/tabs',
   // Notes and decisions, read only.
   'GET /api/refs',
   'GET /api/refs/search',
@@ -179,6 +181,8 @@ export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEve
   'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
   'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs',
   'memory', 'dream', 'soulProposal',
+  // ACH-96: only ever sent filtered (remoteBrowserTabs), and only to paired devices (Hub.broadcastRemote).
+  'browserTabs',
 ]);
 
 /**

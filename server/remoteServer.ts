@@ -19,6 +19,8 @@ import { hostFor } from './remoteAddress.ts';
 import { checkRemoteFolder, listRemoteFolders, type FolderRules } from './remoteFolders.ts';
 import { normalizeDir } from './projects.ts';
 import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from './remoteRoutes.ts';
+import { remoteBrowserTabs, remoteTabAllowed } from '../shared/remoteBrowser.ts';
+import type { ServerEvent } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -418,10 +420,18 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event)));
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot()) }));
       hub.send(ws, { type: 'terminals', terminals: terminals.list() });
+      hub.send(ws, browserTabs());
     });
   });
 
   const stopRevokes = access.onRevoke(id => connections.closeDevice(id, terminals));
+  // Agents' browser tabs (ACH-96): the whole list after any change, to paired devices only.
+  const browserTabs = (opened?: string): ServerEvent => {
+    const agents = manager.snapshot().agents;
+    const tab = opened ? manager.browser.tab(opened) : undefined;
+    return { type: 'browserTabs', tabs: remoteBrowserTabs(manager.browser.tabList(), agents), ...(tab && remoteTabAllowed(tab, agents) === 'ok' ? { opened } : {}) };
+  };
+  const stopTabs = manager.browser.onTabs(change => hub.broadcastRemote(browserTabs(change.opened)));
   const ping = setInterval(() => {
     for (const ws of [...feed.clients, ...terminalWss.clients]) ws.ping();
   }, 30_000);
@@ -444,6 +454,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       closed ??= new Promise<void>(resolve => {
         clearInterval(ping);
         stopRevokes();
+        stopTabs();
         for (const id of connections.devices()) connections.closeDevice(id, terminals);
         for (const ws of [...feed.clients, ...terminalWss.clients]) ws.terminate();
         feed.close();

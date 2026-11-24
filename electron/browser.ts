@@ -138,7 +138,18 @@ export class BrowserHost {
     return undefined;
   }
 
+  /** Who else hears of tabs opening, changing and closing: the server, over the bridge (ACH-96). */
+  private tabListeners = new Set<(event: Extract<BrowserEvent, { type: 'opened' | 'state' | 'closed' }>) => void>();
+
+  onTabEvent(listener: (event: Extract<BrowserEvent, { type: 'opened' | 'state' | 'closed' }>) => void): () => void {
+    this.tabListeners.add(listener);
+    return () => { this.tabListeners.delete(listener); };
+  }
+
   private send(event: BrowserEvent): void {
+    if (event.type === 'opened' || event.type === 'state' || event.type === 'closed') {
+      for (const listener of this.tabListeners) listener(event);
+    }
     const win = this.options.window();
     if (win && !win.isDestroyed()) win.webContents.send('browser:event', event);
   }
