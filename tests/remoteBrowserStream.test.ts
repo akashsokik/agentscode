@@ -137,7 +137,7 @@ test('through the laptop: the page\'s view is relayed both ways; an older PodCod
     main.tabs([tabState('b1', mini.agent.id)]);
     const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
     await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
-    const page = (id: string) => open(`ws://127.0.0.1:${laptop.port}/ws/browser/${id}`, { [USER_HEADER]: laptop.key.token });
+    const page = (id: string) => open(`ws://127.0.0.1:${laptop.port}/ws/browser/${id}`, { [USER_HEADER]: laptop.key.token }).then(o => { if (o.ws) laptop.sockets.add(o.ws); return o; });
 
     const viewer = await page(`${view.id}--b1`);
     assert.ok(viewer.ws);

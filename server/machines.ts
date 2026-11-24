@@ -285,6 +285,8 @@ class Connection {
   terminals: TerminalInfo[] = [];
   /** Its agents' browser tabs, as it last listed them (ACH-96), ids namespaced. */
   browserTabs: BrowserTabState[] = [];
+  /** Its list came at least once (an empty one too): a window that connects is told it, so its next tab opens beside. */
+  browserTabsListed = false;
   readonly relays = new Set<WebSocket>();
   readonly agent = new http.Agent({ keepAlive: true, maxSockets: 8 });
   private ws: WebSocket | null = null;
@@ -538,6 +540,7 @@ class Connection {
       case 'browserTabs':
         // Kept while it is away, so its tabs say why they do not show; dropped when it is removed here.
         this.browserTabs = (Array.isArray(event.tabs) ? event.tabs : []).filter(tab => tab && typeof tab.id === 'string').map(tab => remoteBrowserTab(tab, m));
+        this.browserTabsListed = true;
         return this.owner.broadcast(this.browserTabsEvent(event.opened ? ns(event.opened) : undefined));
       case 'models':
         this.models = event.models;
@@ -676,7 +679,7 @@ export class Machines {
 
   /** Each paired machine's browser tabs, for a window that just connected (ACH-96). */
   browserTabEvents(): ServerEvent[] {
-    return [...this.conns.values()].filter(c => c.browserTabs.length).map(c => c.browserTabsEvent());
+    return [...this.conns.values()].filter(c => c.browserTabsListed).map(c => c.browserTabsEvent());
   }
 
   terminals(local: TerminalInfo[]): TerminalInfo[] {

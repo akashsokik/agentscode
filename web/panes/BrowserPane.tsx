@@ -248,22 +248,38 @@ function RemoteBrowserPane({ id, url, chrome, machineId }: Props & { machineId: 
   }, [id, away]);
 
   const nav = (op: 'back' | 'forward' | 'reload' | 'stop') => sendRemoteInput(id, { t: 'nav', op });
-  /** A point on the page in the frame's pixels: the image is letterboxed at the top of the body. */
-  const at = (clientX: number, clientY: number): { x: number; y: number } | null => {
+  /** A point on the page in the frame's pixels (the image is letterboxed at the top of the body); `clamp` keeps one outside it on its edge. */
+  const at = (clientX: number, clientY: number, clamp = false): { x: number; y: number } | null => {
     const img = image.current;
     if (!img || !img.naturalWidth || !img.naturalHeight) return null;
     const r = img.getBoundingClientRect();
     const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
     const left = r.left + (r.width - img.naturalWidth * scale) / 2;
-    const x = (clientX - left) / scale;
-    const y = (clientY - r.top) / scale;
+    let x = (clientX - left) / scale;
+    let y = (clientY - r.top) / scale;
+    if (clamp) {
+      x = Math.min(Math.max(x, 0), img.naturalWidth - 1);
+      y = Math.min(Math.max(y, 0), img.naturalHeight - 1);
+    }
     return x >= 0 && y >= 0 && x < img.naturalWidth && y < img.naturalHeight ? { x: Math.round(x), y: Math.round(y) } : null;
   };
-  const mouse = (kind: 'down' | 'up', e: ReactMouseEvent) => {
+  /**
+   * A press on the page, and its release wherever it happens (outside the pane too), so the button
+   * is never left down on that Mac.
+   */
+  const press = (e: ReactMouseEvent) => {
     const p = at(e.clientX, e.clientY);
     if (!p) return;
-    if (kind === 'down') body.current?.focus();
-    sendRemoteInput(id, { t: 'mouse', kind, ...p, button: BUTTONS[e.button] ?? 'none', clicks: Math.min(Math.max(e.detail, 1), 3), mods: mods(e) });
+    body.current?.focus();
+    const button = BUTTONS[e.button] ?? 'none';
+    const clicks = Math.min(Math.max(e.detail, 1), 3);
+    sendRemoteInput(id, { t: 'mouse', kind: 'down', ...p, button, clicks, mods: mods(e) });
+    const release = (up: MouseEvent) => {
+      if (up.button !== e.button) return;
+      window.removeEventListener('mouseup', release, true);
+      sendRemoteInput(id, { t: 'mouse', kind: 'up', ...(at(up.clientX, up.clientY, true) ?? p), button, clicks, mods: mods(up) });
+    };
+    window.addEventListener('mouseup', release, true);
   };
   // Moves go at most once a frame.
   const move = (e: ReactMouseEvent) => {
@@ -286,8 +302,7 @@ function RemoteBrowserPane({ id, url, chrome, machineId }: Props & { machineId: 
   };
   const input = driving ? {
     tabIndex: 0,
-    onMouseDown: (e: ReactMouseEvent) => mouse('down', e),
-    onMouseUp: (e: ReactMouseEvent) => mouse('up', e),
+    onMouseDown: press,
     onMouseMove: move,
     onContextMenu: (e: ReactMouseEvent) => e.preventDefault(),
     onWheel: (e: ReactWheelEvent) => {

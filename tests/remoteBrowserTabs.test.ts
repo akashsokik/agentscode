@@ -112,10 +112,18 @@ test('a paired Mac\'s tabs reach this Mac\'s windows namespaced, a new window ge
   const laptop = await startLaptop(mini.port);
   try {
     const main = fakeMain(mini.manager.browser);
-    main.tabs([tabState('b1', mini.agent.id), tabState('b3', mini.sup.id)]);
-    const page = await pageFeed(laptop.port, laptop.key);
+    main.tabs([]);
+    const page = await pageFeed(laptop.port, laptop.key, laptop.sockets);
     const view = (await laptop.call('POST', '/api/machines', { link: mini.link() })).data as MachineView;
     await waitFor('connected', async () => (await laptop.machine()).state === 'connected');
+    await waitFor('the mini\'s empty list', () => page.events.find(e => e.type === 'browserTabs'));
+    // A window that connects while the mini has no tab still hears it, so the mini's first tab opens beside there.
+    const reloaded = await pageFeed(laptop.port, laptop.key, laptop.sockets);
+    const empty = await waitFor('an empty list for a window that connects', () => reloaded.events.find(e => e.type === 'browserTabs'));
+    assert.deepEqual(empty.type === 'browserTabs' && [empty.machineId, empty.tabs], [view.id, []]);
+    reloaded.ws.close();
+    page.events.length = 0;
+    main.tabs([tabState('b1', mini.agent.id), tabState('b3', mini.sup.id)]);
     assert.ok(((await laptop.machine()).capabilities ?? []).includes('browser'));
     const listed = await waitFor('the mini\'s tabs here', () => page.events.find(e => e.type === 'browserTabs'));
     assert.ok(listed.type === 'browserTabs');
@@ -127,7 +135,7 @@ test('a paired Mac\'s tabs reach this Mac\'s windows namespaced, a new window ge
     const opened = await waitFor('the new tab', () => page.events.find(e => e.type === 'browserTabs'));
     assert.equal(opened.type === 'browserTabs' && opened.opened, `${view.id}--b2`);
 
-    const later = await pageFeed(laptop.port, laptop.key);
+    const later = await pageFeed(laptop.port, laptop.key, laptop.sockets);
     const onConnect = await waitFor('the list for a window that connects', () => later.events.find(e => e.type === 'browserTabs'));
     assert.deepEqual(onConnect.type === 'browserTabs' && onConnect.tabs.map(t => t.id), [`${view.id}--b1`, `${view.id}--b2`]);
     assert.equal(onConnect.type === 'browserTabs' && onConnect.opened, undefined, 'nothing pops open on connect');

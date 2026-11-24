@@ -28,8 +28,8 @@ each rule's break caught first).
 
 Where the build differs from the demo:
 
-1. **Screen 07, new: the Mac mini's own window** while the M3 laptop drives one of its agents'
-   tabs. The driver bar reads "M3 laptop took over this tab", with Hand back. That Hand back ends
+1. **Screen 07, new: the Mac mini's own window** (its own agents, no paired Mac) while the M3
+   laptop drives one of its agents' tabs. The driver bar reads "M3 laptop took over this tab", with Hand back. That Hand back ends
    remote control. The threat model asks for this (design doc section 4, rule 4), but next.patch did
    not draw it. It is the existing bar's text with no new part. The page area is empty in the
    capture because in the app the page is main's native view, which a plain browser does not draw.
@@ -42,6 +42,10 @@ Where the build differs from the demo:
    button stays Take over and a toast says who has it.
 5. **Cmd keys are not sent** while you drive (the Mac mini drops them too). They stay with this
    Mac's shortcuts. A `<select>` menu does not show in the stream; its keys still work.
+6. **"Slow link: a screenshot every 2 s"** keeps the approved words, but it shows only when the
+   screencast goes quiet while the page changes, so the screenshots carry the page. A still page
+   stays live. A slow link on its own just lowers the frame rate (frames wait for the viewers) and
+   does not show it.
 
 | # | Screen | Dark | Light |
 |---|---|---|---|

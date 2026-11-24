@@ -65,6 +65,7 @@ export const SCENARIOS = [
   // Not in next.patch (the build adds it; docs/ACH-85-threat-model.md section 12): this Mac's own
   // window while a paired Mac drives one of its agents' tabs. Only the build has it.
   { id: 'host-window', build: true, brief: 'This Mac\'s own window while the M3 laptop drives Ada\'s tab: the driver bar says who took it over, with Hand back',
+    setup: () => { mock.snapshot = { host: true }; },
     layout: layout([ADA_TAB, ADA_BROWSER], 't-ada-browser'),
     native: [{ id: LOCAL_TAB, url: 'http://localhost:5173/settings', title: 'Settings', agentId: 'ada', driving: false, paused: true, takenBy: 'M3 laptop', canGoBack: false, canGoForward: false, loading: false, errors: 0, failure: null }] },
 ];

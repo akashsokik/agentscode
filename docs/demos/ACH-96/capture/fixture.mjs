@@ -40,7 +40,12 @@ const machine = state => ({
   models: { claude: models, codex: other, orcacode: other }, engines: ENGINES, capabilities: [...REMOTE_CAPABILITIES],
 });
 
-export function snapshot({ state = 'connected' } = {}) {
+/** `host`: the Mac mini's own window (screen 07): its own agents, no paired Mac. */
+export function snapshot({ state = 'connected', host = false } = {}) {
+  if (host) {
+    const own = snapshot({ state });
+    return { ...own, agents: own.agents.filter(a => !a.machine), projects: [], machines: [] };
+  }
   return {
     agents: [
       agent('ada', 'Ada', 'dev', { lastActiveAt: NOW - 2 * HOUR }),

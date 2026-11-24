@@ -377,6 +377,8 @@ export class BrowserHost {
     this.casts.get(id)?.off();
     this.casts.delete(id);
     this.geometry.delete(id);
+    this.held.delete(id);
+    this.inputChains.delete(id);
     clearTimeout(tab.drivingTimer);
     tab.cdp.detach();
     const parent = this.parent(false);
@@ -406,6 +408,7 @@ export class BrowserHost {
     // The person here took it, or handed it back: either way no paired Mac drives it now.
     if (tab.takenBy !== null) {
       tab.takenBy = null;
+      this.held.delete(tab.id);
       void tab.cdp.command('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
     }
     this.emit(tab);
@@ -589,6 +592,8 @@ export class BrowserHost {
   private noticeListeners = new Set<(tabId: string, text: string) => void>();
   /** Mouse buttons a paired Mac holds down on each tab, so a move while held drags. */
   private held = new Map<string, number>();
+  /** Each tab's remote input, one after another: a click never overtakes the keys typed before it. */
+  private inputChains = new Map<string, Promise<unknown>>();
 
   onFrame(listener: (tabId: string, bytes: Buffer) => void): () => void {
     this.frameListeners.add(listener);
@@ -642,7 +647,13 @@ export class BrowserHost {
         }
         return null;
       }
-      case 'input': return this.remoteInput(tab, args.input);
+      case 'input': {
+        const next = (this.inputChains.get(tab.id) ?? Promise.resolve()).then(() => this.remoteInput(tab, args.input));
+        const settled = next.catch(() => {});
+        this.inputChains.set(tab.id, settled);
+        void settled.then(() => { if (this.inputChains.get(tab.id) === settled) this.inputChains.delete(tab.id); });
+        return next;
+      }
       default:
         throw new BrowserError('Unknown stream operation.');
     }
@@ -714,6 +725,7 @@ export class BrowserHost {
     if (by && tab.paused && tab.takenBy === null) throw new BrowserError('Someone at that Mac has this tab now. Wait for them to hand it back.');
     tab.paused = by !== null;
     tab.takenBy = by;
+    this.held.delete(tab.id);
     void tab.cdp.command('Page.setInterceptFileChooserDialog', { enabled: by !== null }).catch(() => {});
     if (!by && !tab.shown) tab.view.setBounds({ x: 0, y: 0, ...DEFAULT_SIZE });
     this.emit(tab);
@@ -728,6 +740,7 @@ export class BrowserHost {
       if (tab.takenBy !== null) this.remoteControl(tab, null);
     }
     this.geometry.clear();
+    this.held.clear();
   }
 
   /** Input from the paired Mac that took the tab over; checked again here, and only CDP input and navigation. */

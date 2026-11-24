@@ -137,17 +137,21 @@ export async function startLaptop(miniPort: number) {
     return { status: res.status, data: data as any, text };
   };
   const machine = async (): Promise<MachineView> => ((await call('GET', '/api/machines')).data as MachineView[])[0];
+  /** Every page socket a test opened, ended on close: an upgraded socket would hold the server's close open. */
+  const sockets = new Set<WebSocket>();
   const close = async () => {
+    for (const ws of sockets) ws.terminate();
     machines.close();
     terminals.closeAll();
     await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
   };
-  return { dir, manager, hub, machines, key, port, call, machine, close };
+  return { dir, manager, hub, machines, key, port, call, machine, close, sockets };
 }
 
-/** A laptop page's event feed. */
-export async function pageFeed(port: number, key: UserKey) {
+/** A laptop page's event feed (ended by the laptop's close). */
+export async function pageFeed(port: number, key: UserKey, sockets?: Set<WebSocket>) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { [USER_HEADER]: key.token } });
+  sockets?.add(ws);
   const events: ServerEvent[] = [];
   ws.on('message', data => events.push(JSON.parse(String(data)) as ServerEvent));
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
