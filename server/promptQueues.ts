@@ -144,6 +144,8 @@ export class PromptQueues {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       // The user's own words: readable by this user only.
       fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+      // `mode` applies only when the file is created: a .tmp left by a crash keeps its own.
+      fs.chmodSync(tmp, 0o600);
       fs.renameSync(tmp, this.file);
     } catch (err) {
       this.log(`[queues] could not save ${path.basename(this.file)}: ${(err as Error).message}`);

@@ -157,3 +157,16 @@ test('a stop, a finished turn and a removed agent leave nothing to replay; a mis
   assert.equal(new PromptQueues(queueFile(dataDir)).load().size, 0);
   void root;
 });
+
+test('a .tmp left by a crash with wider permissions still ends up readable by this user only', () => {
+  const dir = tempDir('queue-tmp');
+  const file = path.join(dir, 'queued-prompts.json');
+  fs.writeFileSync(`${file}.tmp`, 'left over', { mode: 0o644 });
+  assert.equal((fs.statSync(`${file}.tmp`).mode & 0o777).toString(8), '644');
+  const queues = new PromptQueues(file);
+  queues.load();
+  queues.add('a1', { entryId: 'e1', prompt: 'do it', task: { summary: 'do it', source: 'user', entryId: 'e1' }, images: [], state: 'queued', at: 1 });
+  assert.equal((fs.statSync(file).mode & 0o777).toString(8), '600');
+  assert.ok(!fs.existsSync(`${file}.tmp`));
+});
+
