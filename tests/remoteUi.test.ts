@@ -153,12 +153,12 @@ test('wiring: the host never gates pairing on the permission; the laptop gates A
   }
 });
 
-test('a machine\'s agent: its own models, no refused menu actions, and a machine can be renamed here', () => {
+test('a machine\'s agent: its own models, dreams and settings still on that Mac, and a machine can be renamed here', () => {
   const store = read('web/remote/machinesStore.ts');
   assert.match(store, /s\.snapshot\?\.machines\?\.find\(m => m\.id === agent\.machine\?\.id\)\?\.models\?\.\[agent\.engine\]/, 'its machine\'s model lists (docs/ACH-88-client-api.md)');
   for (const file of ['web/panes/Composer.tsx', 'web/ui/UsageFooter.tsx']) assert.match(read(file), /useAgentModels\(agent\)/, file);
   assert.match(read('web/store.ts'), /case 'machines':\n\s+return \{ \.\.\.snapshot, machines: event\.machines \};/, 'the machines event keeps the list live');
   const sidebar = read('web/sidebar/Sidebar.tsx');
-  assert.match(sidebar, /\{agent\.machine \? null : <>\n\s+<DreamNowMenuRow/, 'dreams, settings and remove are not offered for a machine\'s agent (403 remote-not-allowed)');
+  assert.match(sidebar, /\{agent\.machine \? null : <>\n\s+<DreamNowMenuRow/, 'dreams and settings are not offered for a machine\'s agent yet (ACH-93, ACH-95); Remove is, since ACH-92');
   assert.match(read('web/remote/MachinesSettings.tsx'), /api\.renameMachine\(m\.id, name\)/);
 });

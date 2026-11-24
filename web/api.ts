@@ -40,8 +40,8 @@ import type {
 } from '../shared/types.ts';
 import type { ComposerCommand, ProjectFileList } from '../shared/composer.ts';
 import type { MentionHint } from '../shared/mentions.ts';
-import type { LocalNetworkStatus, RemotePairing, RemoteStatus } from '../shared/remote.ts';
-import type { AddMachineRequest, MachineView } from '../shared/machines.ts';
+import type { LocalNetworkStatus, RemoteFolderListing, RemotePairing, RemoteStatus } from '../shared/remote.ts';
+import type { AddMachineRequest, MachineAddProjectRequest, MachineView } from '../shared/machines.ts';
 import type { RefDetail, RefSearchHit, RefsIndex } from '../shared/refs.ts';
 import type { PrDetail, PrPageData } from '../shared/prs.ts';
 import type { CleanupRequest, CleanupResult, WorkChanges, WorkDiff, WorkTarget, WorkView } from '../shared/work.ts';
@@ -135,7 +135,8 @@ export const api = {
   decisionIssues: (id: string) => request<{ id: string; issues: { issueId: string; key: string; title: string }[] }>('GET', `/api/refs/${encodeURIComponent(id)}/issues`),
   searchRefs: (q: string, code?: string) => request<{ hits: RefSearchHit[] }>('GET', `/api/refs/search?q=${encodeURIComponent(q)}${code ? `&code=${encodeURIComponent(code)}` : ''}`),
 
-  createAgent: (input: CreateAgentRequest) => request<Agent>('POST', '/api/agents', input),
+  /** With `machineId`, the agent is made on that paired Mac, with its projects' namespaced ids (ACH-92). */
+  createAgent: (input: CreateAgentRequest & { machineId?: string }) => request<Agent>('POST', '/api/agents', input),
   updateAgent: (id: string, patch: AgentPatch) => request<Agent>('PATCH', `/api/agents/${id}`, patch),
   removeAgent: (id: string, worktree: WorktreeCleanup = 'keep') => request<void>('DELETE', `/api/agents/${id}?worktree=${worktree}`),
   entries: (id: string) => request<Entry[]>('GET', `/api/agents/${id}/entries`),
@@ -204,7 +205,8 @@ export const api = {
   attachToChannel: (id: string, image: Blob, name: string) => upload(`/api/channels/${id}/attachments`, image, name),
   channelSeen: (id: string) => request<{ ok: true }>('POST', `/api/channels/${id}/seen`),
 
-  addProject: (input: { path: string; name?: string; create?: boolean }) => request<Project>('POST', '/api/projects', input),
+  /** With `machineId`, a folder that already exists in that paired Mac's home (ACH-92); it is never created there. */
+  addProject: (input: { path: string; name?: string; create?: boolean } | MachineAddProjectRequest) => request<Project>('POST', '/api/projects', input),
   renameProject: (id: string, name: string) => request<Project>('PATCH', `/api/projects/${id}`, { name }),
   removeProject: (id: string) => request<void>('DELETE', `/api/projects/${id}`),
 
@@ -248,4 +250,6 @@ export const api = {
   addMachine: (body: AddMachineRequest) => request<MachineView>('POST', '/api/machines', body),
   removeMachine: (id: string) => request<void>('DELETE', `/api/machines/${encodeURIComponent(id)}`),
   reconnectMachine: (id: string) => request<MachineView>('POST', `/api/machines/${encodeURIComponent(id)}/reconnect`),
+  /** The folders (never files) in one folder of a paired Mac's home; its home when `path` is left out (ACH-92). */
+  machineFolders: (id: string, path?: string) => request<RemoteFolderListing>('GET', `/api/machines/${encodeURIComponent(id)}/folders${path ? `?${new URLSearchParams({ path })}` : ''}`),
 };

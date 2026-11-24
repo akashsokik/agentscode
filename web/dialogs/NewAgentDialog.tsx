@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ENGINES, type AgentRole, type Autonomy, type EngineKind } from '../../shared/types.ts';
+import { ENGINES, type AgentRole, type Autonomy, type EngineInfo, type EngineKind, type Project } from '../../shared/types.ts';
 import { ROLES, rolePreset } from '../../shared/roles.ts';
 import { engineProblem } from '../../shared/engines.ts';
 import { api } from '../api.ts';
@@ -18,17 +18,37 @@ import { AvatarGlyph } from '../ui/Avatar.tsx';
 import { agentLook, freshLook, type AvatarLook } from '../../shared/avatar.ts';
 import { beyondOneFolder, choiceValue, initialChoice, type ProjectsChoice } from '../projectPicker.ts';
 import { ProjectsPicker } from './ProjectsPicker.tsx';
+import { Computer } from '../mono/icons.tsx';
+import { canDo, MACHINE_WORDS, machineOf, targetHint, type MachineView } from '../remote/machines.ts';
+import { useMachines } from '../remote/machinesStore.ts';
 
 const NAMES = AGENT_NAMES;
+/** The Machine row's value for this Mac; a paired Mac's is its id. */
+const THIS_MAC = 'this-mac';
 
-/** `projectId` null opens with No project chosen; undefined starts from the first project. */
-export function NewAgentDialog({ projectId, onClose, onAddProject }: { projectId?: string | null; onClose: () => void; onAddProject: () => void }) {
+/** A Mac's own projects: this Mac's (no `machine`), or a paired Mac's, by their tag (ACH-88). */
+const projectsOn = (all: readonly Project[], machineId: string | null) => all.filter(p => machineOf(p) === machineId);
+
+/**
+ * `projectId` null opens with No project chosen; undefined starts from the first project.
+ * `machineId` opens it on that paired Mac (ACH-92); a project id from a paired Mac picks that Mac too.
+ */
+export function NewAgentDialog({ projectId, machineId, onClose, onAddProject }: { projectId?: string | null; machineId?: string; onClose: () => void; onAddProject: (machineId?: string) => void }) {
   const snapshot = useApp(s => s.snapshot);
-  const projects = snapshot?.projects ?? [];
-  const engines = snapshot?.engines;
+  const allProjects = snapshot?.projects ?? [];
+  // Where it runs (ACH-92, ACH-D128): this Mac, or a paired Mac, with that Mac's projects, engines
+  // and models; everything else is as for this Mac.
+  const machines = useMachines();
+  const [target, setTarget] = useState(() => machineOf(allProjects.find(p => p.id === projectId) ?? {}) ?? machineId ?? THIS_MAC);
+  const machine: MachineView | undefined = machines.find(m => m.id === target);
+  const projects = useMemo(() => projectsOn(allProjects, machine?.id ?? null), [allProjects, machine?.id]);
+  // A paired Mac's engines, while known; until then nothing is claimed about them.
+  const enginesThere = machine ? machine.engines : null;
+  const engineInfo = (kind: EngineKind): EngineInfo | undefined => (machine ? enginesThere?.[kind] : snapshot?.engines[kind]);
+  const enginesKnown = !machine || enginesThere !== null;
   const taken = useMemo(() => new Set((snapshot?.agents ?? []).map(a => a.name.toLowerCase())), [snapshot?.agents]);
   const [name, setName] = useState(() => NAMES.find(n => !taken.has(n.toLowerCase())) ?? '');
-  const [engine, setEngine] = useState<EngineKind>(() => ENGINES.find(kind => engines?.[kind].available) ?? 'claude');
+  const [engine, setEngine] = useState<EngineKind>(() => ENGINES.find(kind => engineInfo(kind)?.available) ?? 'claude');
   // The look it will have: a free one, which Shuffle rerolls; Agent Settings changes it later.
   const allAgents = useApp(s => s.snapshot?.agents);
   const takenLooks = useMemo(() => (allAgents ?? []).map(a => agentLook(a)), [allAgents]);
@@ -46,15 +66,39 @@ export function NewAgentDialog({ projectId, onClose, onAddProject }: { projectId
   const [task, setTask] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const models = snapshot?.models[engine];
+  const models = machine ? machine.models?.[engine] : snapshot?.models[engine];
   const projectIds = choiceValue(choice);
   const noProject = projectIds === null;
   // The start folder: the worktree, if any, is a branch of it; the others are used in place.
   const selectedProject = projects.find(p => p.id === projectIds?.[0]);
   const others = (projectIds ?? []).slice(1).flatMap(id => projects.filter(p => p.id === id));
   const efforts = (model ? models?.models.find(m => m.value === model)?.efforts : undefined) ?? models?.efforts ?? [];
-  const problem = engineProblem(engine, engines?.[engine], beyondOneFolder(choice));
+  const engineIssue = enginesKnown ? engineProblem(engine, engineInfo(engine), beyondOneFolder(choice)) : null;
+  // A paired Mac that can't take it now says why, where the engine's problem goes.
+  const problem = !machine ? engineIssue
+    : machine.state !== 'connected' ? `${machine.name} is ${MACHINE_WORDS[machine.state] ?? machine.state}. Create agent works again once it is back.`
+    : !canDo(machine, 'agents:create') ? `${machine.name} needs a newer PodCode to make agents from here.`
+    : engineIssue?.replace('on this machine', `on ${machine.name}`) ?? null;
   const engineReady = !problem;
+  const engineWhere = (() => {
+    const info = engineInfo(engine);
+    if (!machine) return info?.available ? `${info.path} (v${info.version})` : 'Not installed on this machine.';
+    if (!enginesKnown) return `On ${machine.name}.`;
+    return info?.available ? `${info.path} (v${info.version}) on ${machine.name}` : `Not installed on ${machine.name}.`;
+  })();
+
+  // Another Mac: All projects stays All projects there; Choose starts from its first project. Then
+  // its engines and its models.
+  const pickTarget = (next: string) => {
+    const there = machines.find(m => m.id === next);
+    const first = projectsOn(allProjects, there?.id ?? null)[0]?.id;
+    setTarget(next);
+    setChoice({ mode: choice.mode, ids: first ? [first] : [] });
+    const list = there ? there.engines : snapshot?.engines;
+    if (list && !list[engine]?.available) setEngine(ENGINES.find(kind => list[kind]?.available) ?? engine);
+    setModel('');
+    setEffort('');
+  };
 
   useEffect(() => { setModel(''); setEffort(''); }, [engine]);
   useEffect(() => { if (!selectedProject?.isGit) setWorktree(false); }, [selectedProject?.isGit]);
@@ -72,6 +116,7 @@ export function NewAgentDialog({ projectId, onClose, onAddProject }: { projectId
       // null is All projects; Create is disabled while Choose has nothing picked (undefined).
       name: name.trim(), engine, projectIds: projectIds === undefined ? [] : projectIds, role, instructions, autonomy, model, effort, avatar: look,
       worktree: !noProject && worktree, branch: (!noProject && worktree && branch.trim()) || undefined, useMcp: engine === 'claude' && useMcp, task: task.trim() || undefined,
+      ...(machine ? { machineId: machine.id } : {}),
     }));
     setBusy(false);
     if (agent) {
@@ -110,6 +155,24 @@ export function NewAgentDialog({ projectId, onClose, onAddProject }: { projectId
           <Row label="Avatar" description="A look no other agent has. Change it any time in its settings.">
             <SecondaryButton onClick={() => setLook(freshLook(takenLooks))}>Shuffle</SecondaryButton>
           </Row>
+          {machines.length ? (
+            <Row label="Machine" description="Where it runs. The projects, engines and models below are that Mac's.">
+              <Select
+                label="Machine"
+                value={target}
+                menuWidth={320}
+                onChange={pickTarget}
+                options={[
+                  { value: THIS_MAC, label: 'This Mac', icon: <Computer className="size-4" strokeWidth={1.75} /> },
+                  // One that can't take a new agent now stays listed, with why, and can't be picked.
+                  ...machines.map(m => {
+                    const hint = targetHint(m);
+                    return { value: m.id, label: m.name, icon: <Computer className="size-4" strokeWidth={1.75} />, hint: hint ?? undefined, disabled: Boolean(hint) && m.id !== target };
+                  }),
+                ]}
+              />
+            </Row>
+          ) : null}
           <div className="border-b border-content/5 px-4 py-3.5">
             <ProjectsPicker
               choice={choice}
@@ -117,11 +180,12 @@ export function NewAgentDialog({ projectId, onClose, onAddProject }: { projectId
               projects={projects}
               agents={allAgents ?? []}
               engine={engine}
-              onAddProject={() => { onClose(); onAddProject(); }}
+              onAddProject={() => { onClose(); onAddProject(machine?.id); }}
+              addLabel={machine ? `Add project on ${machine.name}…` : undefined}
             />
           </div>
-          <Row label="Engine" description={engines?.[engine].available ? `${engines[engine].path} (v${engines[engine].version})` : 'Not installed on this machine.'}>
-            <Select label="Engine" value={engine} onChange={value => setEngine(value as EngineKind)} options={ENGINES.map(kind => ({ value: kind, icon: <EngineIcon engine={kind} className="size-4" />, label: engines?.[kind].available ? ENGINE_LABEL[kind] : `${ENGINE_LABEL[kind]} (not installed)` }))} />
+          <Row label="Engine" description={engineWhere}>
+            <Select label="Engine" value={engine} onChange={value => setEngine(value as EngineKind)} options={ENGINES.map(kind => ({ value: kind, icon: <EngineIcon engine={kind} className="size-4" />, label: !enginesKnown || engineInfo(kind)?.available ? ENGINE_LABEL[kind] : `${ENGINE_LABEL[kind]} (not installed)` }))} />
           </Row>
           <Row label="Role" description={role === 'lead' ? 'Leads can delegate tasks and track reports.' : undefined}>
             <Select label="Role" value={role} options={ROLES.map(r => ({ value: r.id, label: r.name }))} onChange={pickRole} />

@@ -31,14 +31,14 @@ import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRai
 import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
-import { machineOf, type MachineState } from '../remote/machines.ts';
+import { canDo, MACHINE_WORDS, machineOf } from '../remote/machines.ts';
 import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
 
 export interface SidebarActions {
-  /** null preselects No project; undefined starts from the current project. */
-  newAgent: (projectId?: string | null) => void;
+  /** null preselects No project; undefined starts from the current project. `machineId` makes it on that paired Mac (ACH-92). */
+  newAgent: (projectId?: string | null, machineId?: string) => void;
   addProject: () => void;
   settings: () => void;
   /** About you: what every agent knows about the user (user.md). */
@@ -60,6 +60,11 @@ function AgentMenu({ agent, anchor, actions, onClose }: { agent: Agent; anchor: 
   const tab = layout.tabs.find(t => t.content.kind === 'agent' && t.content.agentId === agent.id);
   const busy = agent.status === 'working' || agent.status === 'waiting';
   const run = (action: () => void) => () => { onClose(); action(); };
+  // A machine's agent is removed from here like one on this Mac (ACH-92, ACH-D128), with the same
+  // confirm, while that Mac can do it; never its SuperAgent.
+  const machine = useMachines().find(m => m.id === agent.machine?.id);
+  const removable = !agent.machine || (machine !== undefined && canDo(machine, 'agents:delete') && agent.role !== 'super');
+  const removeRow = <MenuRow icon={Trash2} danger title="Remove agent…" hint="Stops it and deletes its transcript." onSelect={run(() => actions.removeAgent(agent.id))} />;
   return (
     <SidebarMenu anchor={anchor} onClose={onClose}>
       <MenuLabel>{agent.name}</MenuLabel>
@@ -68,13 +73,12 @@ function AgentMenu({ agent, anchor, actions, onClose }: { agent: Agent; anchor: 
       <MenuDivider />
       {busy ? <MenuRow icon={Square} title="Stop" hint="Interrupt the current turn." onSelect={run(() => void attempt(() => api.stop(agent.id)))} /> : null}
       <MenuRow icon={RotateCcw} title="New session" hint="Clear the conversation context." disabled={busy} onSelect={run(() => void attempt(() => api.newSession(agent.id)))} />
-      {/* A machine's agent (ACH-88): dreams, its settings and removing it are done on that Mac, which refuses them from here. */}
+      {/* A machine's agent (ACH-88): its dreams and settings are still done on that Mac. */}
       {agent.machine ? null : <>
         <DreamNowMenuRow agent={agent} run={run} />
         <MenuRow icon={Settings} title="Agent settings" onSelect={run(() => actions.agentSettings(agent.id))} />
-        <MenuDivider />
-        <MenuRow icon={Trash2} danger title="Remove agent…" hint="Stops it and deletes its transcript." onSelect={run(() => actions.removeAgent(agent.id))} />
       </>}
+      {removable ? <><MenuDivider />{removeRow}</> : null}
     </SidebarMenu>
   );
 }
@@ -380,9 +384,6 @@ function useLocalAgents(): Agent[] | undefined {
   return useMemo(() => agents?.filter(a => !machineOf(a)), [agents]);
 }
 
-/** A paired machine's state in a word beside its section's title, when it is not connected. */
-const MACHINE_WORDS: Partial<Record<MachineState, string>> = { connecting: 'connecting', unreachable: 'unreachable', revoked: 'revoked', 'local-network-blocked': 'blocked', 'update-needed': 'update needed' };
-
 /**
  * Each paired machine's agents, in a section titled with the machine's name (ACH-88, option A). The
  * rows are the Agents rows (ACH-D66). While the machine is not connected its state is a quiet word
@@ -395,11 +396,15 @@ function MachineSections({ agentId, actions }: { agentId: string | null; actions
   const pendingIds = useMemo(() => new Set((approvals ?? []).map(a => a.agentId)), [approvals]);
   return <>{machines.map(machine => {
     const list = machineRailAgents((all ?? []).filter(a => machineOf(a) === machine.id));
-    if (!list.length) return null;
+    // Its + makes an agent there (ACH-92), as the Agents section's does here; so a machine that can
+    // has its section even before its first agent.
+    const canCreate = canDo(machine, 'agents:create');
+    if (!list.length && !canCreate) return null;
     const away = machine.state !== 'connected';
     const summary = agentsSummary(list, pendingIds);
     return (
-      <RailSection key={machine.id} id={`machine:${machine.id}`} title={machine.name} count={list.length} words={MACHINE_WORDS[machine.state]} mark={away ? undefined : <SummaryMark needs={summary.needsYou} working={summary.working} />}>
+      <RailSection key={machine.id} id={`machine:${machine.id}`} title={machine.name} count={list.length} words={MACHINE_WORDS[machine.state]} mark={away ? undefined : <SummaryMark needs={summary.needsYou} working={summary.working} />}
+        addLabel={canCreate ? `New agent on ${machine.name}` : undefined} onAdd={canCreate ? () => actions.newAgent(undefined, machine.id) : undefined}>
         {list.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} away={away} />)}
       </RailSection>
     );

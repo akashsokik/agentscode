@@ -85,7 +85,7 @@ window.RULES = {
     const at = d.querySelector('input[aria-label="Folder"]').value;
     if (at === ${JSON.stringify(MINI_HOME)} && /Up one folder/.test(d.innerText)) out.push('goes up from its home');
     const open = [...d.querySelectorAll('button')].find(b => b.textContent.trim() === 'Open this folder');
-    if (/is not shared/.test(d.innerText) && !open?.disabled) out.push('Open this folder enabled on a refused folder');
+    if (d.querySelector('p.text-danger') && !open?.disabled) out.push('Open this folder enabled on a refused folder');
     return out;
   },
   'a paired Mac\'s agent is removed like one here': () => {

@@ -1,21 +1,39 @@
-# ACH-92: create and delete agents on a paired Mac, from this Mac (demo)
+# ACH-92: create and delete agents on a paired Mac, from this Mac
 
 Part of ACH-84. Under ACH-D128 (full parity, which replaced ACH-D127), an agent on a paired Mac is
-made and removed from this Mac like one here. This is the demo for the user's OK; web/ is not
-changed until then.
+made and removed from this Mac like one here. The user approved the demo as shown (ACH-D136, demo
+commit 8939019, f954eea after the rebase): the remote agent's menu adds only Remove agent… in this
+slice, and the full menu comes with ACH-93 and ACH-95.
 
-Branch `feat/ACH-92-remote-create-delete-ui`, on Hal's contract commit ad30f18
-(`feat/ACH-92-remote-create-delete`): shared/remote.ts, shared/machines.ts and
-docs/ACH-88-client-api.md.
+Branch `feat/ACH-92-remote-create-delete-ui`, rebased onto Hal's `feat/ACH-92-remote-create-delete`
+at 9d844f4. The demo was drawn on his contract (ad30f18); the build follows his server commit
+85cdda0: shared/remote.ts, shared/machines.ts and docs/ACH-88-client-api.md.
+
+## The build
+
+The demo's patch (`next.patch`) is now in web/, with what Hal's server commit settled:
+- `MachineView.engines` and `capabilities` (null until its first hello, [] from an older PodCode)
+  are the contract's, so New agent reads `machine.engines`.
+- A refused folder comes back as a `RemoteFolderError` code. Two of the other Mac's messages say
+  "this Mac", which here is the other one: `folderError` names it ("Only folders in Office Mac
+  mini’s home folder can be used.", "That folder does not exist on Office Mac mini."). The rest are
+  shown as it words them.
+- A refused Open this folder shows in the dialog's error line, where the folder list's errors go,
+  not as a toast.
+
+Tests: tests/remoteCreateUi.test.ts (which Macs are offered and why, the folder wording, and the
+wiring of New agent, Add project, the sidebar and the confirm), and tests/remoteUi.test.ts's menu
+test reworded. The app's screenshots are in `app/`, from a plain vite build of the branch, with the
+same scenarios and rules as the demo.
 
 ## How the demo is made
 
 These are screenshots of the real app, not a drawing. The ACH-86 demo was hand-written HTML; this
 one uses the ACH-88 harness instead, because almost every screen is an existing component:
 
-- `next.patch` is the web/ change this demo proposes. `capture/build.mjs` applies it to the app as
-  committed (`git archive HEAD`) in a temporary folder and runs a vite build. Once the demo is
-  approved, the build applies the same patch to web/.
+- `next.patch` is the web/ change the demo proposed. `capture/build.mjs` applies it to ad30f18, the
+  commit the demo was drawn on (`git archive`), in a temporary folder and runs a vite build. The
+  approved change is now in web/.
 - `capture/app.mjs` serves that build through Chrome's request interception and answers `/api`
   from `capture/fixture.mjs`. A stand-in WebSocket hands over the snapshot, and the events a real
   server sends after a create (`project`, `agent`) or when a Mac goes away (`machines`).
@@ -35,7 +53,7 @@ No new component. Each change is a prop or a row on an existing one:
 | Add project (`web/dialogs/AddProjectDialog.tsx`) | The same dialog: the path field (type a path and press Enter), the folder list, Up one folder, Display name, Open this folder, the error line | A `machineId` prop. The list comes from `GET /api/machines/:id/folders` (`RemoteFolderListing`). It starts at that Mac's home, never goes above it, shows folders only (no code-project marks: the listing has none), and says when it is `truncated`. A refused folder shows the server's reason in the existing error line, and Open this folder waits. There is no Create this folder in this slice (Dee: it can come in ACH-93). |
 | Sidebar (`web/sidebar/Sidebar.tsx`) | `RailSection` and its `+` (`onAdd`), `AgentRailRow` (one 30px line, ACH-D66), `AgentMenu` with `MenuRow` | The Mac's section gets the `+` that the Agents section has: "New agent on <machine>", only while that Mac is connected and can do it. The section shows even before that Mac's first agent. Its agents' menu gets **Remove agent…**, the local row, while that Mac has `agents:delete`. It is never shown for that Mac's SuperAgent. |
 | Remove (`web/dialogs/RemoveAgentDialog.tsx`) | Unchanged: the same confirm, the worktree `Segmented` Keep (the default), Remove, Discard | Nothing. |
-| `web/api.ts`, `web/remote/machines.ts`, `web/App.tsx` | | `createAgent` and `addProject` take `machineId`; `machineFolders`; `canDo`, `targetHint`, `machineEngines`; `MACHINE_WORDS` moved from Sidebar.tsx; the dialogs carry the machine. |
+| `web/api.ts`, `web/remote/machines.ts`, `web/App.tsx` | | `createAgent` and `addProject` take `machineId`; `machineFolders`; `canDo`, `targetHint`, `folderError`; `MACHINE_WORDS` moved from Sidebar.tsx; the dialogs carry the machine. |
 
 Two wording choices, both to match what is here today:
 - the menu row is "Remove agent…", the local one, rather than "Delete", because it opens the same
@@ -55,7 +73,8 @@ agent… in its agents' menu) move with the rows.
 
 ## Screens
 
-Each screen has a dark and a light PNG at 2480x1680 (1240x840 at 2x).
+Each screen has a dark and a light PNG at 2480x1680 (1240x840 at 2x): the demo here, the app in
+`app/` under the same names. The app's screen 11 shows the Mac mini's own words for `folder-library`.
 
 | # | Screen | Dark | Light |
 |---|---|---|---|
@@ -71,22 +90,19 @@ Each screen has a dark and a light PNG at 2480x1680 (1240x840 at 2x).
 | 10 | The Mac mini goes away with New agent open: the footer says so, Create agent waits, its section dims and loses its `+` | `10-error-unreachable-dark.png` | `10-error-unreachable-light.png` |
 | 11 | A folder the Mac mini refuses (`~/Library`): its reason, and Open this folder waits | `11-error-folder-refused-dark.png` | `11-error-folder-refused-light.png` |
 
-## Open with Hal (none blocks the demo)
-
-- **`engines` on MachineView.** The other Mac's `snapshot.engines`, beside `models`, for the
-  Engine row and its "Not installed on <machine>" problem. The demo reads `machine.engines`, and
-  treats null as unknown: no claim either way.
-- **Error codes.** The refused folder (the demo uses `folder-refused` and shows the server's message
-  as is), and a create or delete while that Mac is away or too old.
-
 ## Rebuild and check
 
 From the repo root, with node_modules, and Chrome headless on port 9392 (or set `CDP_PORT`):
 
 ```
+# The app (app/): the branch as it is
+npx vite build --outDir /tmp/ach92-app-dist --emptyOutDir
+node docs/demos/ACH-92/capture/shots.mjs /tmp/ach92-app-dist docs/demos/ACH-92/app    # 22 PNGs
+node docs/demos/ACH-92/capture/check.mjs /tmp/ach92-app-dist                          # the rules
+
+# The demo as approved: ad30f18 with next.patch
 node docs/demos/ACH-92/capture/build.mjs /tmp/ach92-demo-dist
-node docs/demos/ACH-92/capture/shots.mjs /tmp/ach92-demo-dist    # the 22 PNGs
-node docs/demos/ACH-92/capture/check.mjs /tmp/ach92-demo-dist    # the rules
+node docs/demos/ACH-92/capture/shots.mjs /tmp/ach92-demo-dist
 ```
 
 `check.mjs` first breaks each rule and confirms it is caught (ALL-N16), then runs every rule on all

@@ -17,7 +17,7 @@ const MODES: { value: ProjectsMode; label: string }[] = [
   { value: 'choose', label: 'Choose' },
 ];
 
-export function ProjectsPicker({ choice, onChange, projects, agents, engine, onAddProject, note }: {
+export function ProjectsPicker({ choice, onChange, projects, agents, engine, onAddProject, addLabel = 'Add project…', note }: {
   choice: ProjectsChoice;
   onChange: (next: ProjectsChoice) => void;
   projects: readonly Project[];
@@ -25,6 +25,8 @@ export function ProjectsPicker({ choice, onChange, projects, agents, engine, onA
   agents: readonly Pick<Agent, 'projectIds'>[];
   engine: EngineKind;
   onAddProject?: () => void;
+  /** The last row's words: "Add project on Mac mini…" for a paired Mac's projects (ACH-92). */
+  addLabel?: string;
   /** Under the list, for settings: when changes apply. */
   note?: string;
 }) {
@@ -153,7 +155,7 @@ export function ProjectsPicker({ choice, onChange, projects, agents, engine, onA
                   className={`flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-[7px] text-[12.5px] ${at === shown.length ? 'bg-selection text-content' : 'text-content/55'}`}
                 >
                   <Plus aria-hidden className="size-3.5 shrink-0" strokeWidth={1.75} />
-                  Add project…
+                  <span className="min-w-0 truncate">{addLabel}</span>
                 </div>
               ) : null}
             </div>

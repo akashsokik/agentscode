@@ -58,8 +58,8 @@ const otherModels = { defaultLabel: 'Default', defaultEffort: null, models: [], 
 const ENGINES_HERE = { claude: { available: true, path: '/usr/local/bin/claude', version: '2.1.3' }, codex: { available: true, path: '/usr/local/bin/codex', version: '0.58.0' }, orcacode: { available: true, path: '/usr/local/bin/orcacode', version: '1.4.0', addDir: true } };
 const ENGINES_MINI = { claude: { available: true, path: '/opt/homebrew/bin/claude', version: '2.1.3' }, codex: { available: true, path: '/opt/homebrew/bin/codex', version: '0.58.0' }, orcacode: { available: false, path: null, version: null } };
 
-// MachineView (shared/machines.ts), as the snapshot and the machines event carry it. `engines` is
-// what this demo asks Hal to add (the other Mac's snapshot.engines), beside `models`.
+// MachineView (shared/machines.ts), as the snapshot and the machines event carry it, with the other
+// Mac's engines and capabilities (Hal's 85cdda0).
 const machine = (id, name, state, extra = {}) => ({
   id, name, host: '100.101.7.42', port: 4330, state, message: null, machine: name, deviceId: 'dev_7c1e', apiVersion: 1,
   server: { version: '0.3.3', commit: 'ad30f18', build: null }, addedAt: NOW - 3 * DAY, connectedAt: state === 'connected' ? NOW - HOUR : null,
@@ -71,7 +71,7 @@ export const MACHINES = {
   /** The Mac mini, connected; an iMac on a PodCode from before ACH-92; a Mac mini that is away. */
   three: [
     mini('connected'),
-    machine('mach_2b3c4d5e', 'Studio iMac', 'connected', { host: '100.77.3.9', capabilities: undefined, server: { version: '0.3.2', commit: null, build: null } }),
+    machine('mach_2b3c4d5e', 'Studio iMac', 'connected', { host: '100.77.3.9', capabilities: [], server: { version: '0.3.2', commit: null, build: null } }),
     machine('mach_3c4d5e6f', 'Den Mac mini', 'unreachable', { host: '192.168.1.23', lastSeenAt: Date.UTC(2026, 10, 24, 9, 40) }),
   ],
   connected: [mini('connected')],
@@ -119,10 +119,12 @@ const FOLDERS = {
 };
 /** A folder the Mac mini refuses (docs/ACH-85-remote-api.md: hidden, ~/Library, outside the home). */
 export const REFUSED = `${MINI_HOME}/Library`;
+/** Its answers as server/remoteFolders.ts words them (RemoteFolderError). */
 export function folders(path) {
   const at = path || MINI_HOME;
   if (FOLDERS[at]) return { status: 200, data: FOLDERS[at] };
-  return { status: 400, data: { error: `${at.replace(MINI_HOME, '~')} is not shared with other Macs. Pick a folder in the home folder that is not hidden or in Library.`, code: 'folder-refused' } };
+  if (at === REFUSED) return { status: 400, data: { error: 'The Library folder cannot be used.', code: 'folder-library' } };
+  return { status: 404, data: { error: 'That folder does not exist on this Mac.', code: 'folder-not-found' } };
 }
 
 // This Mac's own folders, for the local Add project (GET /api/fs).

@@ -2,8 +2,8 @@
 // what Settings > Machines, the sidebar and the composer read. A machine's agents and projects carry
 // `machine: { id, name }` and namespaced ids; the page calls the usual routes with them.
 import type { Agent } from '../../shared/types.ts';
-import type { AddMachineError, MachineView } from '../../shared/machines.ts';
-import { parsePairingLink } from '../../shared/remote.ts';
+import type { AddMachineError, MachineState, MachineView } from '../../shared/machines.ts';
+import { parsePairingLink, type RemoteCapability, type RemoteFolderError } from '../../shared/remote.ts';
 import { LOCAL_NETWORK_BLOCKED, type Tone } from './remoteText.ts';
 
 export type { AddMachineRequest, MachineState, MachineView } from '../../shared/machines.ts';
@@ -65,6 +65,39 @@ export function addError(code: string | undefined, message: string): { text: str
     case 'pairing-refused': return { text: 'The link was used, expired or replaced. Make a new one on the other Mac.', blocked: false };
     case 'unreachable': return { text: 'No answer at that address. Check that PodCode is open on the other Mac and that both are on the same network or tailnet.', blocked: false };
     default: return { text: message, blocked: false };
+  }
+}
+
+/** A machine's state in a quiet word, when it is not connected: beside its sidebar section's title, and beside it as a New agent target. */
+export const MACHINE_WORDS: Partial<Record<MachineState, string>> = { connecting: 'connecting', unreachable: 'unreachable', revoked: 'revoked', 'local-network-blocked': 'blocked', 'update-needed': 'update needed' };
+
+/**
+ * Whether this Mac may offer an action on that machine now (ACH-92): it is connected and its hello
+ * listed the capability. A PodCode from before ACH-92 lists none and would answer 404.
+ */
+export function canDo(m: Pick<MachineView, 'state' | 'capabilities'>, capability: RemoteCapability): boolean {
+  return m.state === 'connected' && Boolean(m.capabilities?.includes(capability));
+}
+
+/**
+ * Why a machine can't be picked as where a new agent runs, in a quiet word for the Machine list: its
+ * state when it is not connected, "update needed" when its PodCode is too old to make agents from
+ * here. null when it can be picked.
+ */
+export function targetHint(m: Pick<MachineView, 'state' | 'capabilities'>): string | null {
+  if (m.state !== 'connected') return MACHINE_WORDS[m.state] ?? m.state;
+  return canDo(m, 'agents:create') ? null : 'update needed';
+}
+
+/**
+ * Why a paired Mac refused a folder (RemoteFolderError), in words for this Mac: its own message
+ * says "this Mac", which here is the other one, so those name it. The rest are its words.
+ */
+export function folderError(code: string | undefined, message: string, machineName: string): string {
+  switch (code as RemoteFolderError | undefined) {
+    case 'folder-outside-home': return `Only folders in ${machineName}’s home folder can be used.`;
+    case 'folder-not-found': return `That folder does not exist on ${machineName}.`;
+    default: return message;
   }
 }
 

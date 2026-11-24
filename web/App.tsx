@@ -467,8 +467,8 @@ function Toasts() {
 }
 
 type Dialog =
-  | { kind: 'newAgent'; projectId?: string | null }
-  | { kind: 'addProject'; thenNewAgent?: boolean }
+  | { kind: 'newAgent'; projectId?: string | null; machineId?: string }
+  | { kind: 'addProject'; thenNewAgent?: boolean; machineId?: string }
   | { kind: 'profile' }
   | { kind: 'agentSettings' | 'removeAgent'; agentId: string }
   | { kind: 'newChannel' }
@@ -549,7 +549,7 @@ export function App() {
   settingsWasOpen.current = settingsOpen;
 
   const actions: SidebarActions = {
-    newAgent: projectId => setDialog({ kind: 'newAgent', projectId }),
+    newAgent: (projectId, machineId) => setDialog({ kind: 'newAgent', projectId, machineId }),
     addProject: () => setDialog({ kind: 'addProject' }),
     settings: () => openSettings(),
     profile: () => setDialog({ kind: 'profile' }),
@@ -636,11 +636,12 @@ export function App() {
         </div>
         </div>
       </div>
-      {dialog?.kind === 'newAgent' ? <NewAgentDialog projectId={dialog.projectId} onClose={() => setDialog(null)} onAddProject={() => setDialog({ kind: 'addProject', thenNewAgent: true })} /> : null}
+      {dialog?.kind === 'newAgent' ? <NewAgentDialog projectId={dialog.projectId} machineId={dialog.machineId} onClose={() => setDialog(null)} onAddProject={machineId => setDialog({ kind: 'addProject', thenNewAgent: true, machineId })} /> : null}
       {dialog?.kind === 'addProject' ? (
         <AddProjectDialog
+          machineId={dialog.machineId}
           onClose={() => setDialog(d => (d?.kind === 'addProject' ? null : d))}
-          onAdded={projectId => { if (dialog.thenNewAgent) setTimeout(() => setDialog({ kind: 'newAgent', projectId })); }}
+          onAdded={projectId => { if (dialog.thenNewAgent) setTimeout(() => setDialog({ kind: 'newAgent', projectId, machineId: dialog.machineId })); }}
         />
       ) : null}
       {dialog?.kind === 'profile' ? <ProfileDialog onClose={() => setDialog(null)} /> : null}
