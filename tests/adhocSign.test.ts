@@ -10,8 +10,10 @@ import test from 'node:test';
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; build: { mac: { identity?: unknown; hardenedRuntime?: boolean; entitlements?: string } } };
 
-test('npm run dist:mac ad-hoc signs the app as itself', () => {
-  assert.match(pkg.scripts['dist:mac'], /electron-builder --mac .*-c\.mac\.identity=-(\s|$)/, 'identity "-": electron-builder 26 signs ad-hoc with the bundle\'s own identifier');
+test('npm run dist:mac ad-hoc signs the app as itself when the "PodCode Dev" identity is not set up (ACH-104)', () => {
+  assert.equal(pkg.scripts['dist:mac'], 'npm run build:desktop && node scripts/dist-mac.mjs');
+  // identity "-": electron-builder 26 signs ad-hoc with the bundle's own identifier.
+  assert.match(read('scripts/dist-mac.mjs'), /return \{ kind: 'adhoc', args: \['-c\.mac\.identity=-'\], warning: ADHOC_WARNING \};/);
 });
 
 test('the release workflow keeps its own signing: Developer ID when it has the certificate, ad-hoc otherwise', () => {

@@ -200,6 +200,12 @@ npm run desktop    # build and open it straight from the source tree
 npm run dist:mac   # release/PodCode-mac-<arch>.dmg and .zip (also dist:win, dist:linux on those platforms)
 ```
 
+On a Mac, run `npm run setup:dev-signing` once first. It makes a self-signed "PodCode Dev" signing
+identity, which `dist:mac` then signs every local build with, so macOS privacy grants (Full Disk
+Access, Screen Recording, Local Network) carry over from one build to the next. Without it, builds
+are signed ad hoc and lose those grants each time; the build says so loudly. See
+[docs/dev-signing.md](docs/dev-signing.md).
+
 ## Using it
 
 1. **Add a project.** Any folder on your machine, from the sidebar footer or the empty state.
