@@ -195,9 +195,18 @@ on <machine name>. Use PodCode on that Mac."
 
 The refused routes include:
 
-- reconfiguring an agent (other than its model, effort and service tier);
-- work cleanup and walkthrough delete;
-- renaming or removing a project.
+- channels (create, change, remove) and the archive of removed agents;
+- the SuperAgent's own routes, the profile, app settings, storage, pairing and devices.
+
+Since ACH-93 (ACH-D128, ACH-D129, ACH-D132), changing any of an agent's settings, renaming and
+removing a project, deleting a walkthrough and work cleanup are passed on like any machine request,
+by their namespaced ids. A models refresh for a machine is `POST /api/models/refresh` with
+`{ machineId }`; without it, it refreshes this Mac's lists as before. Offer each only where
+`machines[].capabilities` lists it: `agents:edit` (an agent change beyond model, effort and service
+tier), `projects:edit`, `walkthroughs:delete`, `work:cleanup` and `models:refresh`. Against a
+machine without it this Mac answers 409 `not-supported` itself; a model, effort or service tier
+change still works there. On a machine's SuperAgent only model, effort and service tier change; the
+rest is 403 `super-not-allowed` from that Mac.
 
 An agent's memory, dreams and soul proposal are passed on since ACH-100 (ACH-D130), and its
 `memory`, `dream` and `soulProposal` events reach this Mac's page with the agent's id namespaced

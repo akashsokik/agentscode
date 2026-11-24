@@ -9,6 +9,7 @@ import { RemoteAccess } from '../server/remoteAccess.ts';
 import { RemoteControl } from '../server/remoteControl.ts';
 import { LOCAL_ONLY_ROUTES, REMOTE_EVENTS, REMOTE_OWN_ROUTES, REMOTE_ROUTES, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from '../server/remoteRoutes.ts';
 import type { DreamRecord } from '../shared/types.ts';
+import { REMOTE_AGENT_FIELDS, REMOTE_SUPER_FIELDS } from '../shared/remote.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { createRemoteServer } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
@@ -132,4 +133,17 @@ test('memory, dreams and soul proposals are remote (ACH-100, ACH-D130); a dream 
   assert.doesNotMatch(JSON.stringify(sent), /London/);
   assert.deepEqual(remoteEvent({ type: 'memory', agentId: 'a1', entries: [] }), { type: 'memory', agentId: 'a1', entries: [] });
   assert.deepEqual(remoteEvent({ type: 'soulProposal', agentId: 'a1', proposal: null }), { type: 'soulProposal', agentId: 'a1', proposal: null });
+});
+
+test('ACH-93: every local agent setting, project rename and remove, walkthrough delete, cleanup and models refresh are remote; the SuperAgent, profile, settings, pairing and devices stay here', () => {
+  for (const route of ['PATCH /api/agents/:id', 'PATCH /api/projects/:id', 'DELETE /api/projects/:id', 'DELETE /api/agents/:id/walkthroughs/:wid', 'POST /api/work/cleanup', 'POST /api/models/refresh']) {
+    assert.ok(REMOTE_ROUTES.includes(route), route);
+    assert.equal(LOCAL_ONLY_ROUTES[route], undefined, route);
+  }
+  for (const route of [
+    'GET /api/super', 'POST /api/super', 'POST /api/super/asks/:askId', 'GET /api/profile', 'POST /api/profile', 'PATCH /api/settings',
+    'GET /api/remote', 'PATCH /api/remote', 'POST /api/remote/pairing', 'GET /api/remote/devices', 'DELETE /api/remote/devices/:id',
+  ]) assert.ok(LOCAL_ONLY_ROUTES[route], route);
+  assert.deepEqual([...REMOTE_AGENT_FIELDS].sort(), ['autonomy', 'avatar', 'dreaming', 'effort', 'instructions', 'model', 'name', 'projectIds', 'role', 'serviceTier']);
+  assert.deepEqual([...REMOTE_SUPER_FIELDS], ['model', 'effort', 'serviceTier']);
 });

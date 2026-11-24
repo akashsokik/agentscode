@@ -7,7 +7,7 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildId } from '../shared/buildInfo.ts';
-import { REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_PROJECT_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteAddProjectRequest, type RemoteCreateAgentRequest, type RemoteHello, type RemotePairResponse, type RemoteRefusal, type RemoteServerBuild } from '../shared/remote.ts';
+import { REMOTE_AGENT_FIELDS, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_CREATE_FIELDS, REMOTE_PROJECT_FIELDS, REMOTE_PROJECT_PATCH_FIELDS, REMOTE_SUPER_FIELDS, REMOTE_PROTOCOL, REMOTE_TOKEN_PROTOCOL_PREFIX, type RemoteAddProjectRequest, type RemoteCreateAgentRequest, type RemoteHello, type RemotePairResponse, type RemoteRefusal, type RemoteServerBuild } from '../shared/remote.ts';
 import { apiError, apiRoutes, mountRoute } from './app.ts';
 import { readBuildInfo } from './buildStamp.ts';
 import { DATA_DIR, ROOT_DIR } from './config.ts';
@@ -18,7 +18,7 @@ import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
 import { hostFor } from './remoteAddress.ts';
 import { checkRemoteFolder, listRemoteFolders, type FolderRules } from './remoteFolders.ts';
 import { normalizeDir } from './projects.ts';
-import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, REMOTE_AGENT_FIELDS, routeKey } from './remoteRoutes.ts';
+import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from './remoteRoutes.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -226,13 +226,39 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     }
     res.json({ proof });
   });
-  // An agent's model, effort and service tier only: nothing that changes what it may do (REMOTE_AGENT_FIELDS).
+  // An agent's settings: every field a local PATCH takes, checked by the shared route as locally
+  // (ACH-93, ACH-D129); on the SuperAgent only what the composer's picker changes.
   app.patch('/api/agents/:id', (req: Request, res: Response, next: NextFunction) => {
     const body: unknown = req.body;
     const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
-    const refused = fields?.filter(field => !REMOTE_AGENT_FIELDS.includes(field)) ?? [];
-    if (!fields || refused.length) {
-      res.status(403).json({ error: `Only an agent's model, effort and service tier can be changed from a paired Mac.${refused.length ? ` Not allowed: ${refused.slice(0, 5).join(', ')}.` : ''}` });
+    if (!fields) {
+      res.status(400).json({ error: 'Send the change as a JSON object.' });
+      return;
+    }
+    const refused = fields.filter(field => !(REMOTE_AGENT_FIELDS as readonly string[]).includes(field));
+    if (refused.length) {
+      res.status(403).json({ error: `Not accepted from a paired Mac: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
+      return;
+    }
+    const isSuper = manager.snapshot().agents.some(agent => agent.id === req.params.id && agent.role === 'super');
+    const beyond = fields.filter(field => !(REMOTE_SUPER_FIELDS as readonly string[]).includes(field));
+    if (isSuper && beyond.length) {
+      res.status(403).json({ error: `The SuperAgent's ${beyond.slice(0, 5).join(', ')} can only be changed on its own Mac.`, code: 'super-not-allowed' });
+      return;
+    }
+    next();
+  });
+  // A project's new name, and nothing else (ACH-93).
+  app.patch('/api/projects/:id', (req: Request, res: Response, next: NextFunction) => {
+    const body: unknown = req.body;
+    const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
+    if (!fields) {
+      res.status(400).json({ error: 'Send the change as a JSON object.' });
+      return;
+    }
+    const refused = fields.filter(field => !REMOTE_PROJECT_PATCH_FIELDS.includes(field));
+    if (refused.length) {
+      res.status(403).json({ error: `Not accepted from a paired Mac: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
       return;
     }
     next();

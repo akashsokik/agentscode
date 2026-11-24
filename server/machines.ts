@@ -5,7 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import WebSocket from 'ws';
 import { REMOTE_NOT_ALLOWED, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
-import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTOCOL, type RemoteCapability, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
+import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTOCOL, REMOTE_SUPER_FIELDS, type RemoteCapability, type RemoteHello, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
 import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
 import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
@@ -183,15 +183,33 @@ const STABLE_MS = 10_000;
 const RAW_UPLOADS = new Set(['POST /api/agents/:id/attachments', 'POST /api/channels/:id/attachments']);
 /** Query keys that hold the id of the request's target (`?agent=`, `?project=`, `?ids=a,b`). */
 const QUERY_ID_KEYS: ReadonlySet<string> = new Set(['agent', 'project', 'ids']);
-/** Routes whose body may name the machine as `machineId` (ACH-92): a new agent or project has no id of that machine's yet. */
-const MACHINE_ID_ROUTES: ReadonlySet<string> = new Set(['POST /api/agents', 'POST /api/projects']);
+/**
+ * Routes whose body may name the machine as `machineId`: a new agent or project has no id of that
+ * machine's yet (ACH-92), and a models refresh names nothing else (ACH-93).
+ */
+const MACHINE_ID_ROUTES: ReadonlySet<string> = new Set(['POST /api/agents', 'POST /api/projects', 'POST /api/models/refresh']);
 /** Routes a machine has only from ACH-92 on, by the capability its hello lists. */
 const ROUTE_CAPABILITY: ReadonlyMap<string, RemoteCapability> = new Map<string, RemoteCapability>([
   ['POST /api/agents', 'agents:create'],
   ['DELETE /api/agents/:id', 'agents:delete'],
   ['POST /api/projects', 'projects:add'],
   [`GET ${FOLDERS_PATH}`, 'folders'],
+  // ACH-93.
+  ['PATCH /api/projects/:id', 'projects:edit'],
+  ['DELETE /api/projects/:id', 'projects:edit'],
+  ['DELETE /api/agents/:id/walkthroughs/:wid', 'walkthroughs:delete'],
+  ['POST /api/work/cleanup', 'work:cleanup'],
+  ['POST /api/models/refresh', 'models:refresh'],
 ]);
+
+/** The capability a request needs: by its route, and for an agent PATCH beyond the model picker's fields, `agents:edit`. */
+function neededCapability(key: string, body: unknown): RemoteCapability | undefined {
+  if (key === 'PATCH /api/agents/:id') {
+    const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
+    return fields.some(field => !(REMOTE_SUPER_FIELDS as readonly string[]).includes(field)) ? 'agents:edit' : undefined;
+  }
+  return ROUTE_CAPABILITY.get(key);
+}
 
 /** A body without its `machineId`, which only chose the machine and is not the other Mac's field. */
 function withoutMachineId(body: unknown): unknown {
@@ -848,7 +866,7 @@ export class Machines {
       try {
         const conn = this.conn(String(req.params.id));
         const key = `GET ${FOLDERS_PATH}`;
-        const blocked = this.unavailable(conn) ?? this.lacks(conn, key);
+        const blocked = this.unavailable(conn) ?? this.lacks(conn, key, undefined);
         if (blocked) throw blocked;
         const folder = req.query.path;
         if (folder !== undefined && typeof folder !== 'string') {
@@ -929,14 +947,14 @@ export class Machines {
     const conn = this.conns.get(machineId);
     if (!conn) return this.refuse(res, new MachineError(404, 'machine-gone', 'That machine is no longer paired here.'));
     if (!remote) return this.refuse(res, new MachineError(403, REMOTE_NOT_ALLOWED, `That can't be done from here on ${conn.name}'s agents and projects. Use PodCode on ${conn.name}.`));
-    const blocked = this.unavailable(conn) ?? this.lacks(conn, key);
+    const blocked = this.unavailable(conn) ?? this.lacks(conn, key, req.body);
     if (blocked) return this.refuse(res, blocked);
     await this.forward(conn, req, res, key);
   }
 
-  /** A route the machine's PodCode does not have yet (ACH-92): refused here, rather than its 404 read as "not found". */
-  private lacks(conn: Connection, key: string): MachineError | null {
-    const capability = ROUTE_CAPABILITY.get(key);
+  /** A route the machine's PodCode does not have yet (ACH-92, ACH-93): refused here, rather than its 404 or 403 read as "not found" or "not allowed". */
+  private lacks(conn: Connection, key: string, body: unknown): MachineError | null {
+    const capability = neededCapability(key, body);
     if (!capability) return null;
     if (conn.capabilities === null) return new MachineError(502, 'machine-unreachable', `${conn.name} has not answered yet. Try again in a moment.`);
     if (!conn.capabilities.includes(capability)) return new MachineError(409, 'not-supported', `${conn.name} runs an older PodCode that cannot do this from another Mac. Update PodCode there.`);
@@ -1009,7 +1027,7 @@ export class Machines {
     const withId = (data as { id?: unknown }).id;
     if (typeof withId === 'string') {
       if (key === 'PATCH /api/agents/:id' || key === 'POST /api/agents') return remoteAgent(data as Agent, conn.ref());
-      if (key === 'POST /api/projects') return remoteProject(data as Project, conn.ref());
+      if (key === 'POST /api/projects' || key === 'PATCH /api/projects/:id') return remoteProject(data as Project, conn.ref());
       if (key === 'POST /api/terminals') return remoteTerminal(data as TerminalInfo, conn.ref());
       if (key === 'POST /api/conversations/:id/stop') return remoteConversation(data as Conversation, conn.id);
     }

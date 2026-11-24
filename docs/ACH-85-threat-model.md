@@ -57,10 +57,9 @@ Mitigations:
   valid token. A test walks every route of the local app and fails if one is not classified.
 - Admin actions are local-only: remote-access settings, pairing codes, the device list and revoke.
   A paired device can never create a pairing code, so it can never pair another device.
-- A device can change an agent's model, effort and service tier, and nothing else
-  (`REMOTE_AGENT_FIELDS`). The tier is a cost choice, not a permission. It
-  can never raise an agent's autonomy, change its role, instructions or projects, or create or
-  remove agents.
+- As built in ACH-85, a device could change an agent's model, effort and service tier, and
+  nothing else. The user has since widened this to full parity with a local agent (ACH-D128,
+  ACH-D129): sections 7 to 9 say what a device can do now and what it still cannot.
 - Terminals are shared: a device sees and can type into the user's own shells on the Mac mini, not
   only the ones it opened. This adds nothing to what a token already grants (a shell), but the user
   should know it.
@@ -202,8 +201,7 @@ make the agent side reachable without the terminal:
   a first task, which run with this Mac's engine logins and spend on them. Revoking the device ends
   its access at once (section 3). Agents it already created stay until someone removes them on this
   Mac or from another paired Mac; revoking does not remove them.
-- **Changing an existing agent** stays model, effort and service tier for now (`REMOTE_AGENT_FIELDS`).
-  Wider changes, as ACH-D129 allows, come with ACH-93.
+- **Changing an existing agent** is section 9 (ACH-93).
 
 ### 8. A paired device reads and edits an agent's memory, dreams and soul (ACH-100, ACH-D130)
 
@@ -225,6 +223,39 @@ undoes its user.md changes here, as a local undo does; the device just never see
 remove what a dream added to user.md. Revoking the device ends that at once (section 3); what it
 already changed stays (an accepted soul proposal keeps a backup of the old soul.md in the agent's
 history).
+
+### 9. A paired device changes agents and projects, cleans up and refreshes models (ACH-93, ACH-D128, ACH-D129, ACH-D132)
+
+The user chose full parity with a local agent for changing settings (ACH-D129) and for destructive
+cleanup (ACH-D132). A device token can now:
+
+- **Change any setting of an agent** a local PATCH changes (`REMOTE_AGENT_FIELDS`, kept equal to
+  `AgentPatch` by its type): name, avatar, projects, role, instructions, dreaming, model, effort,
+  service tier, and autonomy, including `full`, which bypasses permission prompts. The local
+  checks apply unchanged (known autonomy and role, never `super`, existing projects). Any other
+  key, `__proto__` included, is 403. A worktree is chosen at create only, as locally.
+- **Rename a project, or remove it from the list.** Removing never deletes its folder, and a project
+  an agent starts in is refused (409), as locally.
+- **Delete a walkthrough.**
+- **Clean up worktrees and branches** (`POST /api/work/cleanup`), with the local semantics: only
+  what is on the project's cleanup list when the request arrives, rechecked then; a folder with
+  uncommitted or ignored files only when it is listed again in `forceFolders` (the second yes the
+  page asks for); never the default branch, `backup/*`, a branch still checked out, the project's
+  own folder or a worktree another tool made.
+- **Refresh the model lists**, which runs the engine CLIs on this Mac.
+
+**Where it stops:** the SuperAgent's settings beyond model, effort and service tier (403
+`super-not-allowed`), its setup, asks, issues and routines; the profile (user.md); app settings;
+pairing, devices and revoke; storage; channels and the archive. All stay local only.
+
+**Accepted:**
+- **Bypass through a token (ACH-D129).** A stolen token can set any agent, existing or new, to
+  `full` autonomy and give it instructions of its own. The user accepted this over a host toggle.
+- **Destructive cleanup (ACH-D132).** A stolen token can remove the worktrees on the cleanup list
+  (those no live agent works in), including their uncommitted work, by sending a folder in both
+  `folders` and `forceFolders`. It can also delete merged branches and walkthroughs. The confirm step is the page's; the server cannot tell a
+  person's second yes from a script's.
+- Revoking the device ends all of this at once (section 3). What it already changed stays.
 
 ## Git on the remote API's behalf
 

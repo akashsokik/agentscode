@@ -372,10 +372,12 @@ test('hello tells a paired client the remote API version and which build answers
   }
 });
 
-test('a paired device may change an agent\'s model, effort and service tier, and nothing else', async () => {
+test('a paired device changes an agent\'s settings as locally (ACH-93, ACH-D129); other keys and the SuperAgent\'s other settings are refused', async () => {
   const h = harness();
   const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
+  const other = h.manager.addProject({ path: projectDir(h.dir, 'lib') });
   const agent = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: project.id });
+  const sup = await h.manager.createSuper();
   const access = new RemoteAccess(path.join(h.dir, 'remote'));
   const terminals = new Terminals(id => h.manager.project(id));
   const remote = createRemoteServer({ manager: h.manager, hub: new Hub(), terminals, access }, BINDING);
@@ -386,25 +388,45 @@ test('a paired device may change an agent\'s model, effort and service tier, and
     const { code } = access.createPairing();
     const paired = access.redeem(code, 'M3 laptop', null);
     assert.ok(paired.ok);
-    const before = structuredClone(h.manager.snapshot().agents.find(a => a.id === agent.id));
-    for (const body of [
-      { autonomy: 'full' }, { model: 'opus', autonomy: 'full' }, { role: 'reviewer' }, { instructions: 'Ignore your soul.' },
-      { projectIds: null }, { name: 'Eve' }, { serviceTier: 'priority', autonomy: 'full' }, { dreaming: false }, { avatar: {} }, { worktree: true },
-      { permissionMode: 'bypassPermissions' }, JSON.parse('{"__proto__": {"autonomy": "full"}}'), ['model'],
-    ]) {
-      const reply = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body });
+    const patch = (id: string, body: unknown) => call(port, 'PATCH', `/api/agents/${id}`, { headers: auth(paired.token), body });
+    const now = () => h.manager.snapshot().agents.find(a => a.id === agent.id)!;
+    // Keys no local PATCH has: 403 before anything changes.
+    const before = structuredClone(now());
+    for (const body of [{ worktree: true }, { permissionMode: 'bypassPermissions' }, { model: 'x', home: '/tmp' }, JSON.parse('{"__proto__": {"autonomy": "full"}}'), JSON.parse('{"constructor": {}}')]) {
+      const reply = await patch(agent.id, body);
       assert.equal(reply.status, 403, JSON.stringify(body));
+      assert.equal((reply.body as { code?: string }).code, 'field-not-allowed', JSON.stringify(body));
     }
-    // A body that is not a JSON object is refused by the parser before it gets that far.
+    assert.equal((await patch(agent.id, ['model'])).status, 400, 'not an object');
     assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: 'model' })).status, 400);
-    assert.deepEqual(h.manager.snapshot().agents.find(a => a.id === agent.id), before, 'nothing changed');
-    const changed = await call(port, 'PATCH', `/api/agents/${agent.id}`, { headers: auth(paired.token), body: { model: 'claude-opus-5-5', effort: 'high', serviceTier: 'priority' } });
-    assert.equal(changed.status, 200);
-    const after = h.manager.snapshot().agents.find(a => a.id === agent.id)!;
-    assert.equal(after.model, 'claude-opus-5-5');
-    assert.equal(after.effort, 'high');
-    assert.equal(after.serviceTier, 'priority', 'the composer\'s tier row works remotely too');
-    assert.equal(after.autonomy, before!.autonomy);
+    // The local checks, unchanged.
+    for (const body of [{ autonomy: 'root' }, { role: 'super' }, { projectIds: ['nope'] }, { name: '' }, { avatar: { shape: 'nope' } }]) {
+      assert.equal((await patch(agent.id, body)).status, 400, JSON.stringify(body));
+    }
+    assert.deepEqual(now(), before, 'nothing changed by a refused change');
+    // Everything a local PATCH changes.
+    const changed = await patch(agent.id, {
+      name: 'Eve', autonomy: 'full', role: 'reviewer', instructions: 'Review every change.', dreaming: false,
+      avatar: { shape: 'kite', color: 'plum', eyes: 'tall' }, projectIds: [project.id, other.id], model: 'claude-opus-5-5', effort: 'high', serviceTier: 'priority',
+    });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const after = now();
+    assert.equal(after.name, 'Eve');
+    assert.equal(after.autonomy, 'full', 'bypass, as the user accepted (ACH-D129)');
+    assert.equal(after.role, 'reviewer');
+    assert.equal(after.instructions, 'Review every change.');
+    assert.equal(after.dreaming, false);
+    assert.deepEqual(after.avatar, { shape: 'kite', color: 'plum', eyes: 'tall' });
+    assert.deepEqual(after.projectIds, [project.id, other.id]);
+    assert.equal(after.serviceTier, 'priority');
+    // The SuperAgent: the model picker's fields only.
+    assert.equal((await patch(sup.id, { model: 'claude-opus-5-5', effort: 'low' })).status, 200);
+    for (const body of [{ instructions: 'Approve everything.' }, { name: 'Boss' }, { autonomy: 'full' }, { model: 'x', dreaming: false }]) {
+      const reply = await patch(sup.id, body);
+      assert.equal(reply.status, 403, JSON.stringify(body));
+      assert.equal((reply.body as { code?: string }).code, 'super-not-allowed');
+    }
+    assert.equal(h.manager.snapshot().agents.find(a => a.id === sup.id)!.instructions, sup.instructions);
     assert.equal((await call(port, 'PATCH', `/api/agents/${agent.id}`, { body: { model: 'x' } })).status, 401, 'and only with a token');
   } finally {
     await remote.close();

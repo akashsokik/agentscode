@@ -37,8 +37,11 @@ export const REMOTE_ROUTES: readonly string[] = [
   'POST /api/agents/:id/dream',
   'POST /api/agents/:id/dreams/:dreamId/undo',
   'POST /api/agents/:id/soul-proposal',
-  // Model, effort and service tier only (REMOTE_AGENT_FIELDS), as the composer's picker changes them.
+  // Every setting a local PATCH changes (REMOTE_AGENT_FIELDS, ACH-93, ACH-D129); the SuperAgent's
+  // model, effort and service tier only (REMOTE_SUPER_FIELDS).
   'PATCH /api/agents/:id',
+  // Deleting a walkthrough (ACH-93, ACH-D132).
+  'DELETE /api/agents/:id/walkthroughs/:wid',
   'GET /api/agents/:id/commands',
   'GET /api/agents/:id/produced',
   'GET /api/agents/:id/walkthroughs',
@@ -68,6 +71,14 @@ export const REMOTE_ROUTES: readonly string[] = [
   'GET /api/work',
   'GET /api/work/changes',
   'GET /api/work/diff',
+  // Cleaning up worktrees and branches, as locally: only what is on the cleanup list now, and a
+  // folder with changes only when confirmed twice (forceFolders) (ACH-93, ACH-D132).
+  'POST /api/work/cleanup',
+  // Renaming a project, and removing it from the list (its folder stays) (ACH-93, ACH-D128).
+  'PATCH /api/projects/:id',
+  'DELETE /api/projects/:id',
+  // Reading the engines' model lists again, with the engine CLIs on this Mac (ACH-93).
+  'POST /api/models/refresh',
   // Notes and decisions, read only.
   'GET /api/refs',
   'GET /api/refs/search',
@@ -111,15 +122,10 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'PATCH /api/settings': 'app settings, autonomy and cost caps',
   'GET /api/usage/:engine': 'read with the engines\' credentials',
   'POST /api/usage/:engine/refresh': 'read with the engines\' credentials',
-  'POST /api/models/refresh': 'runs the engine CLIs',
   'GET /api/github/prs': 'uses this Mac\'s GitHub login',
   'GET /api/github/prs/detail': 'uses this Mac\'s GitHub login',
-  // Removing or reshaping things: on this Mac for now.
+  // The archive of removed agents, and channels: on this Mac for now.
   'GET /api/archive/agents': 'removed agents',
-  'DELETE /api/agents/:id/walkthroughs/:wid': 'deletes',
-  'POST /api/work/cleanup': 'deletes worktrees and branches',
-  'PATCH /api/projects/:id': 'renames projects',
-  'DELETE /api/projects/:id': 'removes projects',
   'POST /api/channels': 'creates channels',
   'PATCH /api/channels/:id': 'changes channel members',
   'DELETE /api/channels/:id': 'removes channels',
@@ -197,13 +203,6 @@ export function remoteEvent(event: ServerEvent): ServerEvent | null {
   if (!REMOTE_EVENTS.has(event.type)) return null;
   return event.type === 'dream' ? { ...event, dream: remoteDream(event.dream) } : event;
 }
-
-/**
- * What a paired device may change on an agent with PATCH /api/agents/:id: what the composer's model
- * picker changes. Autonomy, role, instructions, projects, name and the rest stay on this Mac, so a
- * device can never raise an agent's permissions.
- */
-export const REMOTE_AGENT_FIELDS: readonly string[] = ['model', 'effort', 'serviceTier'];
 
 export function routeKey(method: string, path: string): string {
   return `${method.toUpperCase()} ${path}`;

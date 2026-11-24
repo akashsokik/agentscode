@@ -244,6 +244,20 @@ are the local ones, with one difference: a dream record (in the dreams list, the
 `dream` event) comes without `profile`, the ops it made on user.md. The profile stays on this Mac
 (ACH-85), and so do `GET /api/dream-stats` (every agent's numbers) and the `/api/profile` routes.
 
+## Changing agents and projects, cleanup and models (ACH-93, ACH-D128, ACH-D129, ACH-D132)
+
+| Route | What a device may send | What it gets |
+| --- | --- | --- |
+| `PATCH /api/agents/:id` | Exactly the fields of a local PATCH, `REMOTE_AGENT_FIELDS` (shared/remote.ts, equal to `AgentPatch`'s keys): `name`, `autonomy`, `model`, `effort`, `serviceTier`, `role`, `instructions`, `dreaming`, `avatar`, `projectIds` (this Mac's ids). Any other key is 403 `field-not-allowed`. On the SuperAgent only `REMOTE_SUPER_FIELDS` (`model`, `effort`, `serviceTier`); anything else is 403 `super-not-allowed`. | The agent, as locally, with the local 400s. Before ACH-93 this route took only model, effort and service tier. |
+| `PATCH /api/projects/:id` | `{ name }` only (any other key 403 `field-not-allowed`). | The project. |
+| `DELETE /api/projects/:id` | Nothing. | 204. Its folder stays. 409 while an agent starts in it. |
+| `DELETE /api/agents/:id/walkthroughs/:wid` | Nothing. | 204. |
+| `POST /api/work/cleanup` | `CleanupRequest` (shared/work.ts): `projectId`, `folders`, `branches`, `forceFolders`. | `CleanupResult`: what was removed and what was skipped and why, with the local rules (section 9 of the threat model). |
+| `POST /api/models/refresh` | Nothing. | The model lists, and a `models` event on the feed. |
+
+Hello's `capabilities` adds `agents:edit`, `projects:edit`, `walkthroughs:delete`, `work:cleanup`
+and `models:refresh`.
+
 ## Local-only routes
 
 Every other route is local only. `LOCAL_ONLY_ROUTES` in server/remoteRoutes.ts lists each one with
@@ -254,7 +268,7 @@ the reason. The groups are:
 | Required by ACH-85 | Remote settings, pairing codes, devices and revoke (`/api/remote*`); the login code (`GET /login`); storage and storage cleanup (`/api/storage*`, including the Finder reveal) |
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
-| Creating, reshaping and deleting | Every agent change but model, effort and service tier (autonomy, role, instructions, projects, name, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project rename and remove, channel create, patch and delete. Agent create and delete and adding a project are remote since ACH-92, through the narrow handlers above. |
+| Reshaping and deleting | The archive of removed agents, and channel create, patch and delete. Agent create, change and delete, project add, rename and remove, walkthrough delete, cleanup and models refresh are remote since ACH-92 and ACH-93 (sections above). |
 | The user on this Mac | Dream stats across every agent, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.

@@ -1,7 +1,7 @@
 // Remote access (ACH-85, docs/ACH-85-remote-api.md): what the Settings page reads, and the
 // pairing link and socket protocols a paired PodCode uses to reach this one.
 
-import type { CreateAgentRequest, Settings, Snapshot } from './types.ts';
+import type { AgentPatch, CreateAgentRequest, Settings, Snapshot } from './types.ts';
 
 /** App settings without the SuperAgent's (its wake-ups, budget, autonomy, ask-first, pause). */
 export type RemoteSettings = Omit<Settings, Extract<keyof Settings, `super${string}`>>;
@@ -23,8 +23,14 @@ export const REMOTE_API_VERSION = 1;
  * What this PodCode's remote API can do beyond version 1's base, listed in hello as `capabilities`,
  * so a client can offer an action only where the other Mac has it (an older one answers 404).
  * ACH-92 (ACH-D127): create and delete agents, add a project by path, pick a folder.
+ * ACH-93 (ACH-D128, ACH-D129, ACH-D132): change any of an agent's settings (`agents:edit`; before
+ * it, only model, effort and service tier), rename and remove projects, delete walkthroughs, clean
+ * up worktrees and branches, refresh the model lists.
  */
-export const REMOTE_CAPABILITIES = ['agents:create', 'agents:delete', 'projects:add', 'folders'] as const;
+export const REMOTE_CAPABILITIES = [
+  'agents:create', 'agents:delete', 'projects:add', 'folders',
+  'agents:edit', 'projects:edit', 'walkthroughs:delete', 'work:cleanup', 'models:refresh',
+] as const;
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 
 /**
@@ -44,6 +50,27 @@ export const REMOTE_CREATE_FIELDS = Object.keys(CREATE_KEYS) as readonly (keyof 
 
 /** The body of a remote create: the host's own project ids, null for all of its projects. */
 export type RemoteCreateAgentRequest = CreateAgentRequest;
+
+/**
+ * PATCH /api/agents/:id on the remote listener takes what a local PATCH takes, every field (ACH-93,
+ * ACH-D128, ACH-D129): name, autonomy, role, instructions, avatar, projects, dreaming, model, effort
+ * and service tier, checked as locally. Exactly the keys of AgentPatch; any other key is 403
+ * `field-not-allowed`. A worktree is chosen at create only, here as locally.
+ */
+const PATCH_KEYS: Record<keyof AgentPatch, true> = {
+  name: true, autonomy: true, model: true, effort: true, serviceTier: true, role: true, instructions: true,
+  dreaming: true, avatar: true, projectIds: true,
+};
+export const REMOTE_AGENT_FIELDS = Object.keys(PATCH_KEYS) as readonly (keyof AgentPatch)[];
+
+/**
+ * The SuperAgent's settings a paired device may change: what the composer's picker changes, and no
+ * more. Anything else on it is 403 `super-not-allowed`; it is set up on its own Mac.
+ */
+export const REMOTE_SUPER_FIELDS: readonly (keyof AgentPatch)[] = ['model', 'effort', 'serviceTier'];
+
+/** PATCH /api/projects/:id on the remote listener: a new name only, as locally (ACH-93). */
+export const REMOTE_PROJECT_PATCH_FIELDS: readonly string[] = ['name'];
 
 /**
  * Why the remote listener refused one of the ACH-92 requests, as `code` beside `error`:
