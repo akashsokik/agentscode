@@ -12,7 +12,7 @@ import type { WorktreeCleanup } from '../shared/types.ts';
 import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT } from './config.ts';
 import { HttpError } from './errors.ts';
 import { BRIDGE_HEADER, bridgeTokenMatches } from './browserBridge.ts';
-import { remoteBrowserTabs } from '../shared/remoteBrowser.ts';
+import { remoteBrowserTabs, STREAM } from '../shared/remoteBrowser.ts';
 import type { AgentManager } from './manager.ts';
 import type { CleanupRequest, WorkTarget } from '../shared/work.ts';
 import { listProjectFiles } from './fileList.ts';
@@ -606,6 +606,8 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
   const wss = new WebSocketServer({ noServer: true });
   // A terminal socket carries keystrokes into a shell, so it gets the same localhost guard.
   const terminalWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
+  // A paired Mac's agent tab (ACH-96): the page sends only small JSON input.
+  const browserWss = new WebSocketServer({ noServer: true, maxPayload: STREAM.maxPayload });
   // The desktop app's main process, when it attached to a server it did not start (server/browserBridge.ts).
   const bridgeWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
@@ -620,7 +622,12 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
         const transport = { send: (message: object) => ws.send(JSON.stringify(message)) };
         const detach = manager.browser.connect(transport);
         transport.send({ type: 'browser:ping' }); // main says hello on open too; this covers a race
-        ws.on('message', data => {
+        ws.on('message', (data, isBinary) => {
+          // A screencast frame for a paired Mac's view of a tab (ACH-96) comes as one binary message.
+          if (isBinary) {
+            manager.browser.receiveBinary(Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data), transport);
+            return;
+          }
           try { manager.browser.receive(JSON.parse(String(data)), transport); } catch { /* not JSON: ignore */ }
         });
         ws.on('close', detach);
@@ -628,9 +635,16 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
       return;
     }
     const terminalId = /^\/ws\/terminal\/([\w-]{1,64})$/.exec(pathname)?.[1];
+    // Only a paired machine's tab: this Mac's own tabs are native views (electron/browser.ts).
+    const browserTabId = /^\/ws\/browser\/([\w-]{1,80})$/.exec(pathname)?.[1];
+    const remoteTab = browserTabId && isRemoteId(browserTabId) && options.machines ? browserTabId : null;
     // The app's sockets carry its whole state and terminals' keystrokes: the user's key too.
-    if ((pathname !== '/ws' && !terminalId) || !isLocalHost(req.headers.host) || !isLocalOrigin(req.headers.origin) || !auth.allows(req.headers)) {
+    if ((pathname !== '/ws' && !terminalId && !remoteTab) || !isLocalHost(req.headers.host) || !isLocalOrigin(req.headers.origin) || !auth.allows(req.headers)) {
       socket.destroy();
+      return;
+    }
+    if (remoteTab) {
+      browserWss.handleUpgrade(req, socket, head, ws => { void options.machines!.attachBrowser(remoteTab, ws); });
       return;
     }
     if (terminalId) {
@@ -652,15 +666,16 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
   });
   // Keep idle sockets from being dropped by proxies and sleeping laptops.
   const ping = setInterval(() => {
-    for (const ws of [...wss.clients, ...terminalWss.clients]) ws.ping();
+    for (const ws of [...wss.clients, ...terminalWss.clients, ...browserWss.clients]) ws.ping();
   }, 30_000);
   ping.unref();
   server.on('close', () => {
     clearInterval(ping);
     terminals.closeAll();
-    for (const ws of [...wss.clients, ...terminalWss.clients, ...bridgeWss.clients]) ws.terminate();
+    for (const ws of [...wss.clients, ...terminalWss.clients, ...browserWss.clients, ...bridgeWss.clients]) ws.terminate();
     wss.close();
     terminalWss.close();
+    browserWss.close();
     bridgeWss.close();
   });
   return server;

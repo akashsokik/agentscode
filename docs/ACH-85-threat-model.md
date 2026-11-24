@@ -34,6 +34,7 @@ ACH-85 adds a second, separate listener:
 | Device tokens | Each one is the shell above, until revoked. |
 | Pairing codes | Each one becomes a device token once redeemed. |
 | The local user key (`x-podcode-user`) and the browser-bridge token | They guard the local listener. They must never be accepted on, or reachable from, the remote listener. |
+| Signed-in web sessions in the browser tabs | Shared by every PodCode browser tab. A device watching an agent's tab sees them, and one that took it over acts as them (section 12, ACH-D131). |
 
 ## Attackers
 
@@ -288,6 +289,67 @@ and read the engines' subscription usage with their logins.
 - **Accepted:** a stolen token can read the PRs of every repository this Mac's projects use,
   including private ones the GitHub login can see, and the engines' usage. Revoking the device ends
   that at once (section 3).
+
+### 12. A paired device watches and drives agents' browser tabs (ACH-96, ACH-D131, ACH-D140)
+
+The user decided that a paired Mac may view and control this Mac's agents' live browser tabs. A
+device token can now stream an agent's tab and, after Take over, act in it. All of this Mac's
+browser tabs share one session (`persist:agentscode-browser`), so an agent's tab may be signed in
+to anything the person here signed in to in any PodCode tab. Streaming a tab shows those
+signed-in pages; driving it acts as those logins. D131 accepted that, and the pane says so while
+you drive ("Signed-in sessions on Mac mini are visible here.", ACH-D140).
+
+Design and measurements: docs/ACH-96-remote-browser.md. Code: server/browserStreams.ts (the rules
+below), server/remoteServer.ts (`/ws/browser/:tabId`), electron/browser.ts (`BrowserHost.stream`),
+server/machines.ts (`attachBrowser`, the laptop's relay).
+
+- **What can be streamed.** Only a tab an agent opened, of an agent this Mac has, that is not the
+  SuperAgent (`remoteTabAllowed`, shared/remoteBrowser.ts). One rule serves the tab list
+  (`GET /api/browser/tabs`), the feed (`browserTabs`, sent to paired devices only) and the socket.
+  The person here's own tabs are 403 `not-an-agent-tab` and the SuperAgent's are 403
+  `super-not-allowed`, before the socket opens, so a guessed tab id gets nothing. Main refuses a
+  tab with no agent again (it cannot tell the SuperAgent, so the server is the check for that).
+  Who took a tab over (this Mac's name for the device) is never sent to a device.
+- **Watching is read only, on the server.** A socket opens watching. Its input is dropped, and
+  only counted, until its device sends Take over. Take over pauses the agent exactly as the local
+  Take over does (its write ops fail with "The user took over this tab"), and only one device, or
+  the person here, holds a tab at a time. Main checks again that a device holds the tab before it
+  dispatches any input. Hand back, from that device or from the person here, ends it. This Mac's
+  own window shows "M3 laptop took over this tab" in the tab's driver bar, with Hand back.
+- **What input can do.** Mouse, wheel and keys through CDP (`Input.dispatch*`), typed text
+  (`Input.insertText`, at most 2,000 characters a message), and navigate, back, forward, reload
+  and stop through BrowserHost, where `blockedReason` applies (http and https only, never
+  PodCode's own port). Not remote: eval, DevTools, opening the page in the default browser, the
+  app's screenshot and the clipboard. A key with Cmd is never sent, and neither are Ctrl app
+  shortcuts or Ctrl+C, V and X (`blockedRemoteKey`): a key the page leaves unhandled goes on to
+  the app's menus and PodCode's own shortcuts on an unattended Mac (Cmd+Q, Cmd+W). No CDP
+  editor command is ever named. A file chooser is intercepted while a device drives, so no dialog
+  opens here, and the viewer is told. A download lands in ~/Downloads here, as locally, and the
+  viewer is told its name.
+- **Revoke and disconnects.** Revoking the device hands its tabs back first, then ends its
+  sockets (`closeDevice`), so the agent is never left paused for a device that no longer exists. A
+  device with no socket left on a tab it drives hands it back after 60 s. Turning remote access
+  off hands every tab back. When main connects to a new server, it hands back every tab a device
+  had taken over, since no stream survives. On the laptop, a 401 marks the machine revoked and
+  closes the page's view with 4404, as terminals do; an older PodCode, whose hello lacks
+  `browser`, is never asked (4409).
+- **Limits.** At most 2 viewer sockets per tab per device and 4 per device (429). A viewer's
+  message is at most 4 KB, and the socket's `maxPayload` is 64 KB. Frames are capped at
+  1600x1200, JPEG quality 65, about 15 fps with one frame in flight, and acked only while every
+  viewer has less than 256 KB waiting, so a slow link lowers the frame rate instead of growing
+  memory. With no frame for 2 s, a screenshot every 2 s, sent only when it changed.
+- **No traces.** Frames, screenshots, typed text and URLs are never logged or written to disk on
+  either Mac. A stream keeps its last frame in memory only, for a viewer that joins a still page.
+- **Unchanged.** `/browser-bridge` stays local only; its token never reaches the remote listener.
+  The stream ops ride the bridge from the server to main, and an agent's tool call can never
+  reach them.
+- **Accepted (residual risk).** A driving device acts as every login in the shared session, on any
+  http or https site, and can reach this Mac's localhost services through the tab (only PodCode's
+  own port is blocked). A stolen token can watch agents' tabs, and drive one when nobody here holds
+  it. This adds no reach beyond what a paired device already has through agents (ACH-D128): it can
+  ask an agent to open and use the same pages, and it has a shell (section 1). Per-agent sessions
+  would narrow the first point, but they would break agents that rely on the person's logins, so
+  they are out of scope. Revoking the device ends all of it at once.
 
 ## Git on the remote API's behalf
 

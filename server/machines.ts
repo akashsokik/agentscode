@@ -19,6 +19,7 @@ import type { PrPageData } from '../shared/prs.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
 import { friendlyMachineName } from '../shared/machineName.ts';
 import type { BrowserTabState } from '../shared/browser.ts';
+import { STREAM } from '../shared/remoteBrowser.ts';
 
 /**
  * The laptop side of remote access (ACH-88, docs/ACH-88-client-api.md): the machines this PodCode
@@ -81,6 +82,8 @@ export interface MachinesDeps {
 export const RELAY_HIGH_WATER = 1024 * 1024;
 /** Reading resumes once the waiting bytes drop below this. */
 export const RELAY_LOW_WATER = 256 * 1024;
+/** For a browser tab's frames (ACH-96): a few frames, not a megabyte, before the machine is held back. */
+export const BROWSER_RELAY_HIGH_WATER = 512 * 1024;
 
 function frameSize(data: WebSocket.RawData): number {
   if (Array.isArray(data)) return data.reduce((total, part) => total + part.length, 0);
@@ -1185,6 +1188,71 @@ export class Machines {
     client.on('close', () => {
       conn.relays.delete(client);
       if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
+    });
+    client.on('error', () => client.terminate());
+  }
+
+  // ---- browser tabs ---------------------------------------------------------------
+
+  /**
+   * Relay a page's view of a machine's agent tab (ACH-96) to /ws/browser/:tabId there, both ways,
+   * as terminals are: the page's input as JSON, the machine's frames as binary. Only where the
+   * machine's hello lists `browser`; an older PodCode is never asked. The machine decides what may
+   * be watched and driven; this side only passes it on.
+   */
+  async attachBrowser(id: string, client: WebSocket): Promise<void> {
+    const split = splitRemoteId(id);
+    const conn = split && this.conns.get(split.machineId);
+    if (!split || !conn || conn.state !== 'connected') {
+      client.close(4404, 'That Mac is not reachable.');
+      return;
+    }
+    if (!conn.capabilities?.includes('browser')) {
+      client.close(4409, `${friendlyMachineName(conn.name)} runs an older PodCode that cannot show its browser here.`);
+      return;
+    }
+    const token = await this.store.token(conn.id);
+    let target: MachineTarget | null = null;
+    if (token) {
+      try { target = await this.target(conn); } catch { target = null; }
+    }
+    if (!token || !target) {
+      client.close(4404, 'That Mac is not reachable.');
+      return;
+    }
+    const to = target;
+    const upstream = new WebSocket(`ws://${wsHost(to.host)}:${to.port}/ws/browser/${encodeURIComponent(split.id)}`, [REMOTE_PROTOCOL], {
+      headers: { Host: hostFor(conn.host, conn.port), Authorization: `Bearer ${token}` },
+      createConnection: () => connectTo(to),
+      handshakeTimeout: this.timings.connectTimeoutMs,
+      // Frames: one JPEG of at most 1600x1200 each.
+      maxPayload: 8 * 1024 * 1024,
+    });
+    conn.relays.add(client);
+    holdUntilOpen(client, upstream, STREAM.maxPayload);
+    relayFrames(client, upstream);
+    // A slow page pushes back early, so the machine stops acking frames instead of queueing them.
+    relayFrames(upstream, client, BROWSER_RELAY_HIGH_WATER, STREAM.viewerBuffer / 4);
+    upstream.on('unexpected-response', (request, response) => {
+      const status = response.statusCode ?? 0;
+      response.resume();
+      request.destroy();
+      if (status === 401) conn.revoked();
+      const code = status === 403 ? 4403 : status === 429 ? 4429 : status === 503 ? 4503 : 4404;
+      const reason = status === 403 ? 'That tab does not show on other Macs.' : status === 429 ? 'Too many views of that Mac\u2019s tabs are open.' : status === 503 ? 'That Mac\u2019s browser is not running.' : 'That tab is not reachable.';
+      if (client.readyState === WebSocket.OPEN) client.close(code, reason);
+    });
+    upstream.on('close', (code, reason) => {
+      const passed = code === 1000 || code === 1001 || (code >= 3000 && code <= 4999) ? code : 1011;
+      if (client.readyState === WebSocket.OPEN) client.close(passed, reason.toString('utf8').slice(0, 100));
+    });
+    upstream.on('error', () => {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, 'That Mac closed the tab\u2019s stream.');
+    });
+    client.on('close', code => {
+      conn.relays.delete(client);
+      if (upstream.readyState === WebSocket.OPEN) upstream.close(code === 1000 ? 1000 : 1001);
+      else if (upstream.readyState === WebSocket.CONNECTING) upstream.terminate();
     });
     client.on('error', () => client.terminate());
   }

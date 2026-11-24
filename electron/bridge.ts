@@ -6,7 +6,11 @@
  *
  * Version 2 (ACH-96): after each hello main sends {type:'browser:tabs', tabs}, every tab it has,
  * then {type:'browser:event', event} as a tab opens, changes or closes, so the server can list
- * agents' tabs to a paired Mac.
+ * agents' tabs to a paired Mac. For a paired Mac's view of an agent's tab (ACH-96) the server sends
+ * {type:'browser:stream', id, op, tabId, args} and main answers as for requests; main sends each
+ * screencast frame as {type:'browser:frame', tabId, data} (on the socket transport, one binary
+ * message: packFrame) and notes for the viewers as {type:'browser:notice', tabId, text}. A server
+ * that connects anew has no viewers, so main hands back every tab a paired Mac had taken over.
  *
  * Two transports carry the same JSON:
  * - the utility process main started: its postMessage and process.parentPort;
@@ -21,6 +25,7 @@ import type { UtilityProcess } from 'electron';
 import WebSocket from 'ws';
 import type { BrowserEvent, BrowserTabState } from '../shared/browser.ts';
 import { BrowserError, type BrowserHost } from './browser.ts';
+import { packFrame } from '../server/browserBridge.ts';
 
 export const BRIDGE_VERSION = 2;
 const RECONNECT_MS = 3000;
@@ -28,12 +33,15 @@ const RECONNECT_MS = 3000;
 type Inbound =
   | { type: 'browser:request'; id: string; agentId: string; op: string; args?: Record<string, unknown> }
   | { type: 'browser:agent-removed'; agentId: string }
+  | { type: 'browser:stream'; id: string; op: string; tabId: string; args?: Record<string, unknown> }
   | { type: 'browser:ping' };
 
 export type Outbound =
   | { type: 'browser:hello'; version: number }
   | { type: 'browser:tabs'; tabs: BrowserTabState[] }
   | { type: 'browser:event'; event: Extract<BrowserEvent, { type: 'opened' | 'state' | 'closed' }> }
+  | { type: 'browser:frame'; tabId: string; data: Uint8Array }
+  | { type: 'browser:notice'; tabId: string; text: string }
   | { type: 'browser:response'; id: string; ok: true; result: unknown }
   | { type: 'browser:response'; id: string; ok: false; error: string };
 
@@ -52,6 +60,8 @@ export class BrowserBridge {
   private appShot: ((args: Record<string, unknown>) => Promise<unknown>) | null = null;
   /** Sends to the server on the transport in use, for what main says unasked. */
   private push: ((message: Outbound) => void) | null = null;
+  /** Sends a frame on the transport in use: as is over parentPort, packed as one binary message on a socket. */
+  private pushFrame: ((tabId: string, bytes: Buffer) => void) | null = null;
 
   /** How app_screenshot captures the app's windows; set by main once it can. */
   onAppShot(capture: (args: Record<string, unknown>) => Promise<unknown>): void {
@@ -63,6 +73,12 @@ export class BrowserBridge {
     this.port = port;
     host.onTabEvent(event => {
       try { this.push?.({ type: 'browser:event', event }); } catch { /* the server is going away; it asks again on its next start */ }
+    });
+    host.onFrame((tabId, bytes) => {
+      try { this.pushFrame?.(tabId, bytes); } catch { /* as above */ }
+    });
+    host.onNotice((tabId, text) => {
+      try { this.push?.({ type: 'browser:notice', tabId, text }); } catch { /* as above */ }
     });
   }
 
@@ -82,6 +98,16 @@ export class BrowserBridge {
     }
     if (message.type === 'browser:agent-removed') {
       if (typeof message.agentId === 'string') this.host.agentRemoved(message.agentId);
+      return;
+    }
+    if (message.type === 'browser:stream') {
+      if (typeof message.id !== 'string' || typeof message.op !== 'string') return;
+      const { id } = message;
+      const args = message.args && typeof message.args === 'object' ? message.args : {};
+      this.host.stream(message.op, message.tabId, args).then(
+        result => reply({ type: 'browser:response', id, ok: true, result }),
+        (err: unknown) => reply({ type: 'browser:response', id, ok: false, error: err instanceof BrowserError ? err.message : 'The browser could not do that.' }),
+      );
       return;
     }
     if (message.type !== 'browser:request' || typeof message.id !== 'string' || typeof message.agentId !== 'string' || typeof message.op !== 'string') return;
@@ -105,6 +131,8 @@ export class BrowserBridge {
     this.stopSocket();
     const reply = (message: Outbound) => server.postMessage(message);
     this.push = reply;
+    this.pushFrame = (tabId, bytes) => server.postMessage({ type: 'browser:frame', tabId, data: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
+    this.host.releaseRemote();
     server.on('message', message => this.handle(message, reply));
     this.hello(reply);
   }
@@ -141,6 +169,10 @@ export class BrowserBridge {
     };
     socket.on('open', () => {
       this.push = reply;
+      this.pushFrame = (tabId, bytes) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(packFrame(tabId, bytes), { binary: true });
+      };
+      this.host.releaseRemote();
       this.hello(reply);
     });
     socket.on('message', data => {
@@ -154,7 +186,10 @@ export class BrowserBridge {
       // 'close' follows and schedules the retry
     });
     socket.on('close', () => {
-      if (this.push === reply) this.push = null;
+      if (this.push === reply) {
+        this.push = null;
+        this.pushFrame = null;
+      }
       if (this.socket === socket) this.socket = null;
       if (this.wantSocket && !this.retry) this.retry = setTimeout(() => this.connect(), RECONNECT_MS);
     });

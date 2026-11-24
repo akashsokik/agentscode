@@ -166,8 +166,8 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/issues/:issueId/decisions': 'the SuperAgent\'s issues',
 };
 
-/** WebSocket paths: the event feed and terminals; the desktop app's browser bridge never. */
-export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id'];
+/** WebSocket paths: the event feed, terminals and agents' browser tabs (ACH-96); the desktop app's browser bridge never. */
+export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id', '/ws/browser/:tabId'];
 export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
 
 /**

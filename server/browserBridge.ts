@@ -12,6 +12,11 @@ import type { BrowserTabState } from '../shared/browser.ts';
 //
 // Version 2 (ACH-96): after each hello main sends every tab ('browser:tabs'), then each tab that
 // opens, changes or closes ('browser:event'), so this side knows agents' tabs for a paired Mac.
+// For a paired Mac's view of a tab (server/browserStreams.ts), this side asks
+// {type:'browser:stream', id, op, tabId, args} (start, stop, ack, shot, input, control, viewport)
+// and main answers as for requests; main sends each screencast frame as {type:'browser:frame',
+// tabId, data} (bytes; over the socket transport a binary message, packFrame) and a note for the
+// viewers as {type:'browser:notice', tabId, text}. Agents' tool calls never reach these ops.
 
 /** app_screenshot captures PodCode's own window (electron/appShot.ts), not a browser tab; it rides the same bridge. */
 export const BROWSER_OPS = ['open', 'list', 'close', 'snapshot', 'screenshot', 'console', 'click', 'type', 'press', 'eval', 'app_screenshot'] as const;
@@ -27,6 +32,33 @@ export const BRIDGE_HEADER = 'x-podcode-bridge';
 
 export interface BridgeTransport {
   send(message: object): void;
+}
+
+/** Ops on a tab's stream for a paired Mac (ACH-96); never an agent's browser op. */
+export const STREAM_OPS = ['start', 'stop', 'ack', 'shot', 'input', 'control', 'viewport'] as const;
+export type StreamOp = (typeof STREAM_OPS)[number];
+
+/**
+ * A frame as one binary message on the socket transport: a 4-byte length, a JSON header naming the
+ * tab, then the JPEG.
+ */
+export function packFrame(tabId: string, bytes: Uint8Array): Buffer {
+  const header = Buffer.from(JSON.stringify({ tabId }), 'utf8');
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(header.length);
+  return Buffer.concat([length, header, bytes]);
+}
+
+export function unpackFrame(buf: Buffer): { tabId: string; bytes: Buffer } | null {
+  if (buf.length < 4) return null;
+  const length = buf.readUInt32BE(0);
+  if (length > 1024 || buf.length < 4 + length) return null;
+  try {
+    const header = JSON.parse(buf.subarray(4, 4 + length).toString('utf8')) as { tabId?: unknown };
+    return typeof header.tabId === 'string' ? { tabId: header.tabId, bytes: buf.subarray(4 + length) } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** What changed in main's tabs: `opened` is a tab an agent (or a page's new window) just opened. */
@@ -53,6 +85,8 @@ export class BrowserBridge {
   /** Main's tabs as it last said (bridge v2); empty while main is away. */
   private readonly tabs = new Map<string, BrowserTabState>();
   private readonly tabListeners = new Set<(change: TabsChange) => void>();
+  private readonly frameListeners = new Set<(tabId: string, bytes: Buffer) => void>();
+  private readonly noticeListeners = new Set<(tabId: string, text: string) => void>();
 
   private readonly timeoutMs: number;
 
@@ -100,6 +134,29 @@ export class BrowserBridge {
     for (const listener of this.tabListeners) listener(change);
   }
 
+  /** Screencast frames from main (ACH-96). */
+  onFrame(listener: (tabId: string, bytes: Buffer) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => { this.frameListeners.delete(listener); };
+  }
+
+  onNotice(listener: (tabId: string, text: string) => void): () => void {
+    this.noticeListeners.add(listener);
+    return () => { this.noticeListeners.delete(listener); };
+  }
+
+  /** A binary message on the socket transport: a frame (packFrame). */
+  receiveBinary(data: Buffer, from: BridgeTransport | null = this.transport): void {
+    if (from !== this.transport) return;
+    const frame = unpackFrame(data);
+    if (frame) for (const listener of this.frameListeners) listener(frame.tabId, frame.bytes);
+  }
+
+  /** Ask main to do one op on a tab's stream for a paired Mac. */
+  stream(op: StreamOp, tabId: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    return this.ask({ type: 'browser:stream', op, tabId, args });
+  }
+
   /** A message from main: hello, or the answer to a request. Anything else is ignored. */
   receive(raw: unknown, from: BridgeTransport | null = this.transport): void {
     if (!raw || typeof raw !== 'object' || from !== this.transport) return;
@@ -128,6 +185,19 @@ export class BrowserBridge {
       }
       return;
     }
+    if (message.type === 'browser:frame') {
+      const { tabId, data } = raw as { tabId?: unknown; data?: unknown };
+      if (typeof tabId !== 'string' || !(data instanceof Uint8Array)) return;
+      // parentPort hands over a Uint8Array: wrap it, no copy.
+      const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      for (const listener of this.frameListeners) listener(tabId, bytes);
+      return;
+    }
+    if (message.type === 'browser:notice') {
+      const { tabId, text } = raw as { tabId?: unknown; text?: unknown };
+      if (typeof tabId === 'string' && typeof text === 'string') for (const listener of this.noticeListeners) listener(tabId, text.slice(0, 300));
+      return;
+    }
     if (message.type !== 'browser:response' || typeof message.id !== 'string') return;
     const waiting = this.pending.get(message.id);
     if (!waiting) return;
@@ -139,6 +209,10 @@ export class BrowserBridge {
 
   /** Ask main to do one browser op for an agent. Main's error text is written for the agent and passes through. */
   request(agentId: string, op: BrowserOp, args: Record<string, unknown>): Promise<unknown> {
+    return this.ask({ type: 'browser:request', agentId, op, args });
+  }
+
+  private ask(envelope: Record<string, unknown>): Promise<unknown> {
     const transport = this.transport;
     if (!this.ready || !transport) return Promise.reject(new Error(BROWSER_UNAVAILABLE));
     const id = randomUUID();
@@ -150,7 +224,7 @@ export class BrowserBridge {
       timer.unref?.();
       this.pending.set(id, { resolve, reject, timer, transport });
       try {
-        transport.send({ type: 'browser:request', id, agentId, op, args });
+        transport.send({ ...envelope, id });
       } catch (error) {
         this.pending.delete(id);
         clearTimeout(timer);
