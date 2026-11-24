@@ -29,6 +29,7 @@ import { pairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, type RemoteFolder
 import type { Agent, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { ArchivedAgent } from '../shared/archive.ts';
 import { FakeDreamEngine, FakeRunner, gitEnv, projectDir, tempDir } from './helpers.ts';
+import { friendlyMachineName } from '../shared/machineName.ts';
 
 // ACH-88 end to end, in one process: a real ACH-85 remote listener (the "Mac mini") on 127.0.0.1,
 // reached with the Host its Tailscale address would have, and a real laptop server with Machines.
@@ -232,7 +233,7 @@ test('pair with a machine; its agents show here namespaced, and actions on them 
       const refused = await laptop.call(method, url);
       assert.equal(refused.status, 403, `${method} ${url}`);
       assert.equal(refused.data.code, 'remote-not-allowed');
-      assert.match(refused.data.error, new RegExp(view.name));
+      assert.ok(refused.data.error.includes(friendlyMachineName(view.name)), 'named as the sidebar names it (ACH-99)');
       assert.equal(mini.seen.length, before, 'the mini was not asked');
     }
     // This Mac's own agents still go to this Mac.

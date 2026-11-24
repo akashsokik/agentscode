@@ -17,6 +17,7 @@ import type { MachineRoute, MachineTarget } from './lanClient.ts';
 import type { ArchivedAgent } from '../shared/archive.ts';
 import type { PrPageData } from '../shared/prs.ts';
 import { deviceProof, tokenSecretHash } from './remoteAccess.ts';
+import { friendlyMachineName } from '../shared/machineName.ts';
 
 /**
  * The laptop side of remote access (ACH-88, docs/ACH-88-client-api.md): the machines this PodCode
@@ -694,7 +695,7 @@ export class Machines {
 
   /** A failed connection as a state: a blocked LAN only when the host is on the LAN and the check does not say granted. */
   async classify(err: NodeJS.ErrnoException, machine: { host: string; port: number; name?: string }): Promise<{ state: 'unreachable' | 'local-network-blocked'; message: string }> {
-    const who = machine.name ?? hostFor(machine.host, machine.port);
+    const who = machine.name ? friendlyMachineName(machine.name) : hostFor(machine.host, machine.port);
     const code = err?.code ?? '';
     if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
       const check = checkBindAddress(machine.host);
@@ -985,7 +986,7 @@ export class Machines {
     const machineId = [...machineIds][0];
     const conn = this.conns.get(machineId);
     if (!conn) return this.refuse(res, new MachineError(404, 'machine-gone', 'That machine is no longer paired here.'));
-    if (!remote) return this.refuse(res, new MachineError(403, REMOTE_NOT_ALLOWED, `That can't be done from here on ${conn.name}'s agents and projects. Use PodCode on ${conn.name}.`));
+    if (!remote) return this.refuse(res, new MachineError(403, REMOTE_NOT_ALLOWED, `That can't be done from here on ${friendlyMachineName(conn.name)}'s agents and projects. Use PodCode on ${friendlyMachineName(conn.name)}.`));
     const blocked = this.unavailable(conn) ?? this.lacks(conn, key, req.body);
     if (blocked) return this.refuse(res, blocked);
     await this.forward(conn, req, res, key);
@@ -1001,10 +1002,10 @@ export class Machines {
   }
 
   private unavailable(conn: Connection): MachineError | null {
-    if (conn.state === 'revoked') return new MachineError(502, 'machine-revoked', conn.message ?? `${conn.name} no longer accepts this Mac.`);
-    if (conn.state === 'update-needed') return new MachineError(502, 'update-needed', conn.message ?? `${conn.name} needs an update.`);
+    if (conn.state === 'revoked') return new MachineError(502, 'machine-revoked', conn.message ?? `${friendlyMachineName(conn.name)} no longer accepts this Mac.`);
+    if (conn.state === 'update-needed') return new MachineError(502, 'update-needed', conn.message ?? `${friendlyMachineName(conn.name)} needs an update.`);
     if (conn.state === 'local-network-blocked') return new MachineError(502, 'local-network-blocked', conn.message ?? 'macOS is blocking the local network.');
-    if (conn.state === 'unreachable') return new MachineError(502, 'machine-unreachable', conn.message ?? `${conn.name} cannot be reached.`);
+    if (conn.state === 'unreachable') return new MachineError(502, 'machine-unreachable', conn.message ?? `${friendlyMachineName(conn.name)} cannot be reached.`);
     return null;
   }
 
