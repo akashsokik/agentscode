@@ -6,7 +6,7 @@
 // namespaced, `<machineId>--<id>`, and the page calls the usual routes with that id
 // (/api/agents/<id>/messages and so on); the server forwards them to the right machine.
 
-import type { RemoteServerBuild } from './remote.ts';
+import type { RemoteCapability, RemoteCreateAgentRequest, RemoteServerBuild } from './remote.ts';
 import type { EngineKind, EngineModels } from './types.ts';
 
 /**
@@ -57,6 +57,23 @@ export interface MachineView {
   agents: number;
   /** Its engines' model lists, for the composer's picker on its agents; null until connected once. */
   models: Record<EngineKind, EngineModels> | null;
+  /** What it can do beyond the base (ACH-92): offer New agent, Delete and Add project only where listed. Absent or empty: none yet known. */
+  capabilities?: RemoteCapability[];
+}
+
+/**
+ * POST /api/agents on this Mac, for an agent on another Mac (ACH-92, ACH-D127): `machineId` names the
+ * machine, and `projectIds` are its projects' namespaced ids. Only these fields; the rest are that
+ * Mac's defaults. The answer is the new agent, namespaced. Delete: DELETE /api/agents/<namespaced id>
+ * (`?worktree=keep`, the default, or `remove`; never `discard` from here).
+ */
+export type MachineCreateAgentRequest = Omit<RemoteCreateAgentRequest, 'projectIds'> & { machineId: string; projectIds: string[] };
+
+/** POST /api/projects on this Mac with `machineId`: a folder that already exists in that Mac's home. */
+export interface MachineAddProjectRequest {
+  machineId: string;
+  path: string;
+  name?: string;
 }
 
 /** POST /api/machines. */

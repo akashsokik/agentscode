@@ -1,7 +1,8 @@
 // Remote access (ACH-85, docs/ACH-85-remote-api.md): what the Settings page reads, and the
 // pairing link and socket protocols a paired PodCode uses to reach this one.
 
-import type { Settings, Snapshot } from './types.ts';
+import type { AvatarLook } from './avatar.ts';
+import type { EngineKind, Settings, Snapshot } from './types.ts';
 
 /** App settings without the SuperAgent's (its wake-ups, budget, autonomy, ask-first, pause). */
 export type RemoteSettings = Omit<Settings, Extract<keyof Settings, `super${string}`>>;
@@ -18,6 +19,51 @@ export type RemoteSnapshot = Omit<Snapshot, 'profile' | 'super' | 'settings'> & 
  * builds that cannot talk; it goes up when a remote route or event changes incompatibly.
  */
 export const REMOTE_API_VERSION = 1;
+
+/**
+ * What this PodCode's remote API can do beyond version 1's base, listed in hello as `capabilities`,
+ * so a client can offer an action only where the other Mac has it (an older one answers 404).
+ * ACH-92 (ACH-D127): create and delete agents, add a project by path, pick a folder.
+ */
+export const REMOTE_CAPABILITIES = ['agents:create', 'agents:delete', 'projects:add', 'folders'] as const;
+export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
+
+/**
+ * POST /api/agents on the remote listener: only these fields (anything else is 403). Everything
+ * else is the host's default for a new agent: the Developer role, its access ("edits"), its
+ * instructions, no worktree, no MCP servers of the user's.
+ */
+export const REMOTE_CREATE_FIELDS = ['name', 'engine', 'projectIds', 'model', 'effort', 'serviceTier', 'avatar'] as const;
+
+export interface RemoteCreateAgentRequest {
+  name: string;
+  engine: EngineKind;
+  /** One or more of the host's own project ids (at least one; the first is its start folder). */
+  projectIds: string[];
+  model?: string;
+  effort?: string;
+  serviceTier?: string;
+  avatar?: AvatarLook;
+}
+
+/** POST /api/projects on the remote listener: an existing folder in the host user's home, never created. */
+export interface RemoteAddProjectRequest {
+  path: string;
+  name?: string;
+}
+
+/** GET /api/remote/folders?path=: the folders (never files) in one folder of the host user's home. */
+export interface RemoteFolderListing {
+  /** The folder listed, resolved (real path). */
+  path: string;
+  /** Its parent while that is still in the home folder; null at the home folder. */
+  parent: string | null;
+  dirs: { name: string; path: string }[];
+  /** More folders than the listing holds (REMOTE_FOLDERS_MAX). */
+  truncated: boolean;
+}
+
+export const REMOTE_FOLDERS_MAX = 500;
 
 /** The WebSocket subprotocol a remote client offers; the server answers with it, never with the token. */
 export const REMOTE_PROTOCOL = 'podcode.v1';
@@ -105,6 +151,8 @@ export interface RemotePairResponse {
 export interface RemoteHello {
   device: RemoteDeviceInfo;
   machine: string;
+  /** What it can do beyond the base (REMOTE_CAPABILITIES); absent on a PodCode from before ACH-92. */
+  capabilities?: RemoteCapability[];
   /** As in RemotePairResponse. */
   instanceId: string;
   platform: string;

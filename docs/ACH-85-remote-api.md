@@ -213,6 +213,23 @@ bodies and answers.
 All git these routes run goes through `readGit` (server/work.ts, ALL-N15). The remote API adds no
 git of its own.
 
+## Creating and deleting agents, adding a project (ACH-92, ACH-D127)
+
+A paired device may create and delete agents on this Mac, and add one of this Mac's folders as a
+project, so the other Mac's agents work like local ones (ACH-D122). Each route needs the device
+token like every other, and each has its own handler on the remote listener, narrower than the
+local one:
+
+| Route | What a device may send | What it gets |
+| --- | --- | --- |
+| `POST /api/agents` | Only `REMOTE_CREATE_FIELDS` (shared/remote.ts): `name`, `engine`, `projectIds` (at least one, each an existing project here), `model`, `effort`, `serviceTier`, `avatar`. Any other field (autonomy, role, instructions, worktree, useMcp, a first task…) is 403. | 201, the agent. The rest is this Mac's default for a new agent: Developer, its access (`edits`), its instructions, no worktree, no MCP servers of the user's. |
+| `DELETE /api/agents/:id` | `?worktree=keep` (the default) or `remove`. `discard` is 403, and so is removing the SuperAgent. | 204. |
+| `POST /api/projects` | `{ path, name? }` only (`create` is 403). `path` is absolute and already a folder. Its real path (symlinks resolved) must be inside this Mac user's home, not the home itself, not hidden (no part starting with `.`), not `~/Library`, and not PodCode's data folder. | 201, the project. Never creates a folder. |
+| `GET /api/remote/folders?path=` | A folder inside the home (the home itself when left out); the same real-path rules. | `RemoteFolderListing`: folder names and paths only, never files; hidden folders, `~/Library` and the data folder left out; at most `REMOTE_FOLDERS_MAX` (500), `truncated` past that. |
+
+Hello's `capabilities` lists `agents:create`, `agents:delete`, `projects:add` and `folders`. A
+PodCode from before ACH-92 has none of these routes (404) and no `capabilities`.
+
 ## Local-only routes
 
 Every other route is local only. `LOCAL_ONLY_ROUTES` in server/remoteRoutes.ts lists each one with
@@ -223,7 +240,7 @@ the reason. The groups are:
 | Required by ACH-85 | Remote settings, pairing codes, devices and revoke (`/api/remote*`); the login code (`GET /login`); storage and storage cleanup (`/api/storage*`, including the Finder reveal) |
 | Agents' own credentials on this Mac | `POST /api/comms`, `/api/push-guard/*`, `GET /api/health` |
 | Disk, settings and credentials | `/api/fs`, `/api/fs/mkdir`, `PATCH /api/settings`, `/api/usage/*`, `POST /api/models/refresh`, `/api/github/prs*` |
-| Creating, reshaping and deleting | Agent create and delete, every agent change but model, effort and service tier (autonomy, role, instructions, projects, name, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project and channel create, patch and delete |
+| Creating, reshaping and deleting | Every agent change but model, effort and service tier (autonomy, role, instructions, projects, name, avatar, dreaming), the archive, walkthrough delete, `POST /api/work/cleanup`, project rename and remove, channel create, patch and delete. Agent create and delete and adding a project are remote since ACH-92, through the narrow handlers above. |
 | The user on this Mac | Memory, dreams, the soul proposal, the profile (user.md), the SuperAgent (setup, asks, issues, routines, undo), and the issue links (`/api/refs/:id/issues`, `/api/notes/:id/issues`, `/api/issues/:issueId/decisions`), which return issue keys and titles |
 
 The desktop app's browser bridge socket (`/browser-bridge`) is local only too.

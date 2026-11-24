@@ -203,6 +203,21 @@ The refused routes include:
 The routes are the ACH-85 classification: `REMOTE_ROUTES` and `LOCAL_ONLY_ROUTES` in
 server/remoteRoutes.ts.
 
+### Creating and deleting agents there, adding its projects (ACH-92, ACH-D127)
+
+Offer these only when `machines[].capabilities` lists them. An older PodCode answers 404.
+
+| Do | Call on this Mac | Answer |
+| --- | --- | --- |
+| New agent on a machine | `POST /api/agents` with `MachineCreateAgentRequest` (shared/machines.ts): `machineId`, `name`, `engine`, `projectIds` (that machine's projects' namespaced ids, at least one), and optionally `model`, `effort`, `serviceTier`, `avatar`. | 201, the new agent, namespaced. It also arrives on the feed like any of that machine's agents. Any other field is 403 from the other Mac. |
+| Delete one of its agents | `DELETE /api/agents/<namespaced id>`, with `?worktree=keep` (the default) or `remove`. | 204. `discard` and removing its SuperAgent are 403. |
+| Add one of its folders as a project | `POST /api/projects` with `MachineAddProjectRequest`: `machineId`, `path` (a real folder in that Mac's home), `name?`. | 201, the project, namespaced. A path outside its home, hidden, in `~/Library` or in its data folder is 400. |
+| Pick that folder | `GET /api/machines/:id/folders?path=`, local only, passed on to its `GET /api/remote/folders`. | `RemoteFolderListing` with that Mac's paths; folders only. |
+
+`machineId` (or a namespaced id among `projectIds`) is what sends a create or a project add to that
+machine. Without one, the same routes act on this Mac as before. The server removes `machineId` and
+the id prefixes before passing the request on.
+
 ## Local Network permission (laptop only)
 
 - **The check:** the Machines page calls `GET /api/remote/local-network` (ACH-85, `?fresh=1` to
