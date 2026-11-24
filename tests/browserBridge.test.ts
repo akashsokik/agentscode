@@ -5,7 +5,7 @@ import test from 'node:test';
 import { BROWSER_UNAVAILABLE, BrowserBridge, attachParentPort, bridgeTokenMatches, writeBridgeToken, type BridgeTransport } from '../server/browserBridge.ts';
 import { browserSummary } from '../server/agents/describe.ts';
 import { browserScreenshot, presentTool } from '../web/toolPresentation.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import { harness, projectDir, settle, tempDir, waitFor } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
 /** A stand-in for the desktop app's main process: records requests, answers when told. */
@@ -224,12 +224,13 @@ test('the bridge socket takes main only: right token, no Origin; then requests f
     });
     await new Promise(resolve => ws.on('open', resolve));
     ws.send(JSON.stringify({ type: 'browser:hello', version: 1 }));
-    await settle();
+    // Over a real socket: wait for the hello to land and the ping to arrive, however long that takes.
+    await waitFor(() => h.manager.browser.available && pings.length > 0, 'the bridge to take the hello and ping');
     assert.equal(h.manager.browser.available, true);
     assert.equal(pings.length, 1, 'the server pings a new socket');
     assert.deepEqual(await h.manager.browser.request('a', 'list', {}), { tabs: [{ tab_id: 't1' }] });
     ws.close();
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await waitFor(() => !h.manager.browser.available, 'the browser to go once the socket closes');
     assert.equal(h.manager.browser.available, false, 'closing the socket takes the browser away');
   } finally {
     server.close();

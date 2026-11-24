@@ -31,6 +31,21 @@ export async function settle(rounds = 6): Promise<void> {
   for (let i = 0; i < rounds; i++) await tick();
 }
 
+/**
+ * Wait until `check` holds, polling, for a condition that settles on its own time (a socket, a
+ * child process). Fails naming `what` after `timeoutMs`, which is a ceiling for a loaded machine,
+ * never the expected wait: tests must not depend on a fixed sleep (ACH-108).
+ */
+export async function waitFor<T>(check: () => T | Promise<T>, what: string, timeoutMs = 20_000, intervalMs = 10): Promise<NonNullable<T>> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await check();
+    if (value) return value as NonNullable<T>;
+    if (Date.now() > until) throw new Error(`Timed out after ${timeoutMs} ms waiting for ${what}.`);
+    await new Promise(resolve => setTimeout(resolve, intervalMs));
+  }
+}
+
 /** A provider stand-in: one turn at a time, completed by the test. */
 export class FakeRunner implements Runner {
   ctx: RunnerContext;

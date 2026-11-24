@@ -12,7 +12,7 @@ import type { ApprovalRequest, RunnerHooks, TurnResult } from '../server/agents/
 import {
   normalizeTool, ORCACODE_COMMS_NOTE, ORCACODE_MAX_STEPS, orcacodeArgs, orcacodeMcpConfig, OrcacodeRunner, orcacodeUsage,
 } from '../server/agents/orcacode.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import { harness, projectDir, settle, tempDir, waitFor } from './helpers.ts';
 import { helpListsAddDir, orcacodeAddDir } from '../server/config.ts';
 import { engineProblem, ORCACODE_MIN_VERSION, ORCACODE_NO_ADD_DIR, orcacodeModelValue, splitOrcacodeModel, versionBelow } from '../shared/engines.ts';
 
@@ -279,7 +279,7 @@ test('an orcacode too old for the headless flags fails with an update hint, not 
     hooks: { session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, closed: () => {}, turnEnd: r => { results.push(r); }, approval: async () => ({ allow: false }) },
   });
   runner.send('Hi');
-  for (let i = 0; i < 300 && runner.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  await waitFor(() => !runner.busy && results.length > 0, 'the old orcacode\'s turn to end');
   assert.equal(results[0].ok, false);
   assert.match(results[0].error ?? '', /does not know --prompt-file.*orcacode update/);
 });
@@ -503,14 +503,14 @@ test('the runner passes every project folder that exists, read again each turn',
   });
   const added = () => { const args = fs.readFileSync(log, 'utf8').split('\n'); return args.flatMap((a, i) => (a === '--add-dir' ? [args[i + 1]] : [])); };
   runner.send('Hi');
-  for (let i = 0; i < 1500 && runner.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  await waitFor(() => !runner.busy, 'the orcacode turn to end');
   assert.deepEqual(added(), [web], 'a folder that is not there is left out');
   // A project added since: the next turn reaches it.
   const api = path.join(dir, 'api');
   fs.mkdirSync(api);
   folders.push(api);
   runner.send('Again');
-  for (let i = 0; i < 1500 && runner.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  await waitFor(() => !runner.busy, 'the orcacode turn to end');
   assert.deepEqual(added(), [web, api]);
   assert.equal(results.length, 2);
 });
@@ -529,7 +529,7 @@ test('an orcacode that rejects --add-dir ends the turn with the All-projects mes
     hooks: { session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, closed: () => {}, turnEnd: r => { results.push(r); }, approval: async () => ({ allow: false }) },
   });
   runner.send('Hi');
-  for (let i = 0; i < 1500 && runner.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  await waitFor(() => !runner.busy, 'the orcacode turn to end');
   assert.equal(results.length, 1);
   assert.equal(results[0].ok, false);
   assert.equal(results[0].error, ORCACODE_NO_ADD_DIR);
