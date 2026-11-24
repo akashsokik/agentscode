@@ -15,7 +15,7 @@ import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_COOKIE, USER_HEADER, UserKey } from '../server/userAuth.ts';
 import fs from 'node:fs';
-import { harness, projectDir, tempDir } from './helpers.ts';
+import { harness, projectDir, tempDir, waitFor } from './helpers.ts';
 
 // ACH-85: the remote listener's own auth path. It is bound here to 127.0.0.1 on a free port, and
 // requests carry the Host a paired device would send to the Mac mini's Tailscale address, so no
@@ -83,12 +83,22 @@ function call(port: number, method: string, url: string, options: { host?: strin
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
-/** Open a socket; resolves with it once open, or with the HTTP status it was refused with. */
-function connect(port: number, url: string, options: { host?: string; origin?: string; protocols?: string[]; headers?: Record<string, string> } = {}): Promise<{ ws?: WebSocket; status?: number; events: ServerEvent[]; next: () => Promise<ServerEvent> }> {
+/**
+ * Open a socket; resolves with it once open, or with the HTTP status it was refused with. Only the
+ * /ws feed is JSON: a terminal socket's frames are the shell's own bytes (`\e[?1034h` and all) and
+ * its control messages, kept as raw text in `output()` (ACH-111).
+ */
+function connect(port: number, url: string, options: { host?: string; origin?: string; protocols?: string[]; headers?: Record<string, string> } = {}): Promise<{ ws?: WebSocket; status?: number; events: ServerEvent[]; next: () => Promise<ServerEvent>; output: () => string; type: (text: string) => void }> {
   const ws = new WebSocket(`ws://127.0.0.1:${port}${url}`, options.protocols ?? [], { headers: { Host: options.host ?? HOST, ...options.headers }, ...(options.origin ? { origin: options.origin } : {}) });
+  const feed = new URL(url, 'http://x').pathname === '/ws';
   const events: ServerEvent[] = [];
   const waiters: ((event: ServerEvent) => void)[] = [];
-  ws.on('message', data => {
+  let raw = '';
+  ws.on('message', (data, isBinary) => {
+    if (!feed) {
+      raw += isBinary ? Buffer.from(data as Buffer).toString('utf8') : String(data);
+      return;
+    }
     const event = JSON.parse(String(data)) as ServerEvent;
     const waiter = waiters.shift();
     if (waiter) waiter(event);
@@ -100,9 +110,11 @@ function connect(port: number, url: string, options: { host?: string; origin?: s
     const timer = setTimeout(() => reject(new Error('No event arrived.')), 3000);
     waiters.push(event => { clearTimeout(timer); resolve(event); });
   });
+  const output = () => raw;
+  const type = (text: string) => ws.send(Buffer.from(text, 'utf8'), { binary: true });
   return new Promise((resolve, reject) => {
-    ws.once('open', () => resolve({ ws, events, next }));
-    ws.once('unexpected-response', (_req, res) => { resolve({ status: res.statusCode, events, next }); res.resume(); ws.terminate(); });
+    ws.once('open', () => resolve({ ws, events, next, output, type }));
+    ws.once('unexpected-response', (_req, res) => { resolve({ status: res.statusCode, events, next, output, type }); res.resume(); ws.terminate(); });
     ws.once('error', err => reject(err));
   });
 }
@@ -310,6 +322,10 @@ test('revoking a device closes its sockets and kept-alive connection and ends it
     const localSocket = await connect(h.port, `/ws/terminal/${local.id}`, { headers: auth(laptop.token) });
     const phoneFeed = await connect(h.port, '/ws', { headers: auth(phone.token) });
     assert.ok(feed.ws && ownSocket.ws && localSocket.ws && phoneFeed.ws);
+    // The device's own terminal really runs a shell: its answer arrives among whatever the shell
+    // prints first (such as `\e[?1034h`), however long that takes under load.
+    ownSocket.type('echo ach111-$((40+2))\n');
+    await waitFor(() => ownSocket.output().includes('ach111-42'), 'the device\'s terminal to answer');
 
     assert.equal(h.access.revoke(laptop.id), true);
     await Promise.all([closed(feed.ws), closed(ownSocket.ws), closed(localSocket.ws), keptClosed]);
@@ -434,5 +450,28 @@ test('a paired device changes an agent\'s settings as locally (ACH-93, ACH-D129)
   } finally {
     await remote.close();
     terminals.closeAll();
+  }
+});
+
+test('the test socket helper keeps a terminal\'s shell bytes raw; only the /ws feed is JSON (ACH-111)', async () => {
+  const h = await boot();
+  try {
+    const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
+    const { token } = h.pair();
+    const created = await call(h.port, 'POST', '/api/terminals', { headers: auth(token), body: { projectId: project.id } });
+    const terminal = await connect(h.port, `/ws/terminal/${(created.body as { id: string }).id}`, { headers: auth(token) });
+    assert.ok(terminal.ws);
+    // What a shell prints before its prompt on some Macs, then ordinary output: neither is JSON.
+    // The shell expands these: the typed line never contains "raw-25 {" or a real escape byte.
+    terminal.type("printf '\\033[?1034h%s {\\n' raw-$((5*5))\n");
+    await waitFor(() => terminal.output().includes('raw-25 {'), 'the shell\'s raw bytes');
+    assert.ok(terminal.output().includes('\u001b[?1034h'), 'the escape arrives as it is');
+    assert.equal(terminal.events.length, 0, 'nothing on a terminal socket is read as an event');
+    const feed = await connect(h.port, '/ws', { headers: auth(token) });
+    assert.equal((await feed.next()).type, 'snapshot', 'the feed is still JSON');
+    terminal.ws.close();
+    feed.ws?.close();
+  } finally {
+    await h.close();
   }
 });

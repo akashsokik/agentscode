@@ -58,27 +58,58 @@ function takeLock(lock, pid) {
 /**
  * Removes the lock if it still is the one judged dead (holder `judged`, 0 for none): it is first
  * moved aside under a name of our own, which only one remover can do, then checked. If another waiter
- * got there first and the lock is now a live one, it goes back where it was, untouched.
+ * got there first and the lock is now a live one, it goes back where it was, untouched. If it cannot
+ * go back (the lock was taken meanwhile), it stays aside with its pid, never deleted: it is a live
+ * holder's, and the next waiter removes it once that holder is gone (sweepLeftovers, ACH-111).
  */
 export function breakLock(lock, judged, pid) {
   const aside = `${lock}.dead-${unique(pid)}`;
   try { fs.renameSync(lock, aside); } catch { return; } // someone else moved it first
   if (lockPid(aside) === judged) { fs.rmSync(aside, { recursive: true, force: true }); return; }
-  try { fs.renameSync(aside, lock); } catch { fs.rmSync(aside, { recursive: true, force: true }); }
+  try { fs.renameSync(aside, lock); } catch { /* left aside for its holder's pid to decide */ }
 }
 
-/** Gives the lock up, only if it is still ours (moved aside, checked, and put back if it is not). */
-function dropLock(lock, pid) {
+/** Gives the lock up, only if it is still ours (moved aside, checked, and put back if it is not, or left aside as breakLock does). */
+export function dropLock(lock, pid) {
   const aside = `${lock}.drop-${unique(pid)}`;
   try { fs.renameSync(lock, aside); } catch { return; }
   if (lockPid(aside) === pid) fs.rmSync(aside, { recursive: true, force: true });
-  else try { fs.renameSync(aside, lock); } catch { fs.rmSync(aside, { recursive: true, force: true }); }
+  else try { fs.renameSync(aside, lock); } catch { /* left aside for its holder's pid to decide */ }
+}
+
+/** How long a leftover with no pid (still being written, or from before pids) is left alone. */
+const NO_PID_GRACE_MS = 60_000;
+
+/**
+ * Leftovers of earlier lock moves beside the lock: a `.new-` lock never put in place (a crash while
+ * taking it), and a `.dead-` or `.drop-` one that could not go back. Each holds the pid it was made
+ * for: removed once that process is gone, kept while it lives. One with no pid yet may be a `.new-`
+ * lock another waiter is still writing, so it is removed only once older than NO_PID_GRACE_MS.
+ */
+export function sweepLeftovers(lock, alive, now = Date.now()) {
+  const dir = path.dirname(lock);
+  const prefix = `${path.basename(lock)}.`;
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const name of names) {
+    if (!name.startsWith(prefix) || !/^(new|dead|drop)-/.test(name.slice(prefix.length))) continue;
+    const leftover = path.join(dir, name);
+    const holder = lockPid(leftover);
+    if (holder && alive(holder)) continue;
+    if (!holder) {
+      let age = 0;
+      try { age = now - fs.statSync(leftover).mtimeMs; } catch { continue; }
+      if (age < NO_PID_GRACE_MS) continue;
+    }
+    fs.rmSync(leftover, { recursive: true, force: true });
+  }
 }
 
 /** Runs `fn` holding the lock, taken over when its holder is gone (or, with no pid, after a second). */
 function withLock(dir, pid, alive, fn) {
   const lock = path.join(dir, 'search-list.lock');
   fs.mkdirSync(dir, { recursive: true });
+  sweepLeftovers(lock, alive);
   for (let i = 0; !takeLock(lock, pid); i++) {
     const holder = lockPid(lock);
     if ((holder && !alive(holder)) || (!holder && i > 40)) { breakLock(lock, holder, pid); continue; }

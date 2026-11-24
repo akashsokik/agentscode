@@ -6,7 +6,7 @@ import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations (as tests/notarize.test.ts)
 import { ADHOC_WARNING, chooseSigning, DEV_IDENTITY, devSigningPaths, macBuildPlan } from '../scripts/dist-mac.mjs';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { acquire, breakLock, parseSearchList, release, withKeychainInSearchList } from '../scripts/dev-keychain.mjs';
+import { acquire, breakLock, dropLock, parseSearchList, release, sweepLeftovers, withKeychainInSearchList } from '../scripts/dev-keychain.mjs';
 import { scriptEnv, tempDir } from './helpers.ts';
 
 // ACH-104 (ACH-D139): local builds signed with a stable self-signed "PodCode Dev" identity, so
@@ -305,6 +305,56 @@ test('two waiters taking over the same dead lock: the second leaves the first on
   breakLock(lock, 999996, 2);
   assert.equal(fs.readFileSync(path.join(lock, 'pid'), 'utf8'), '1');
   assert.deepEqual(fs.readdirSync(dir).sort(), ['search-list.lock'], 'nothing left aside');
+});
+
+/** Runs `fn` with the lock's put-back rename failing, as when another waiter took the lock meanwhile. */
+function withPutBackFailing(fn: () => void) {
+  const real = fs.renameSync;
+  fs.renameSync = ((from: fs.PathLike, to: fs.PathLike) => {
+    if (/\.(dead|drop)-/.test(String(from))) throw Object.assign(new Error('ENOTEMPTY: the lock was taken meanwhile'), { code: 'ENOTEMPTY' });
+    return real(from, to);
+  }) as typeof fs.renameSync;
+  try { fn(); } finally { fs.renameSync = real; }
+}
+
+test('a lock that cannot go back stays aside with its pid, never deleted, and the next waiter removes it once its holder is gone (ACH-111)', () => {
+  for (const [label, act] of [
+    ['breakLock with a stale judgement', (lock: string) => breakLock(lock, 999996, 2)],
+    ['dropLock of a lock that is not ours', (lock: string) => dropLock(lock, 2)],
+  ] as const) {
+    const dir = tempDir('devsign-aside');
+    const lock = path.join(dir, 'search-list.lock');
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, 'pid'), '4242'); // a live holder's lock, not the judged one and not ours
+    withPutBackFailing(() => act(lock));
+    const aside = fs.readdirSync(dir).filter(n => /^search-list\.lock\.(dead|drop)-/.test(n));
+    assert.equal(aside.length, 1, `${label}: left aside`);
+    assert.equal(fs.readFileSync(path.join(dir, aside[0], 'pid'), 'utf8'), '4242', `${label}: with its pid, untouched`);
+    // The next waiter: kept while 4242 lives, removed once it is gone.
+    sweepLeftovers(lock, (pid: number) => pid === 4242);
+    assert.equal(fs.existsSync(path.join(dir, aside[0])), true, `${label}: kept while its holder lives`);
+    sweepLeftovers(lock, () => false);
+    assert.equal(fs.existsSync(path.join(dir, aside[0])), false, `${label}: removed once its holder is gone`);
+  }
+});
+
+test('a waiter sweeps leftovers by pid: dead ones go, live ones stay, one with no pid only once it is old (ACH-111)', () => {
+  const w = leaseWorld(['/a/login.keychain-db']);
+  w.state.live.add(6);
+  w.state.live.add(7);
+  const leftover = (name: string, pid?: number, ageMs = 0) => {
+    const at = path.join(w.dir, name);
+    fs.mkdirSync(at, { recursive: true });
+    if (pid) fs.writeFileSync(path.join(at, 'pid'), String(pid));
+    if (ageMs) { const when = new Date(Date.now() - ageMs); fs.utimesSync(at, when, when); }
+  };
+  leftover('search-list.lock.dead-a', 999995); // its holder is gone
+  leftover('search-list.lock.drop-b', 7); // its holder lives
+  leftover('search-list.lock.new-c', undefined, 120_000); // no pid, two minutes old: a crash long ago
+  leftover('search-list.lock.new-d'); // no pid yet, just made: another waiter may be writing it
+  leftover('search-list.lock-unrelated', 999995); // not a lock leftover
+  withKeychainInSearchList(KC, w.dir, () => {}, w.options(6));
+  assert.deepEqual(fs.readdirSync(w.dir).filter(n => n.startsWith('search-list.lock')).sort(), ['search-list.lock-unrelated', 'search-list.lock.drop-b', 'search-list.lock.new-d']);
 });
 
 test('dist:mac leases the keychain for a signed build and waits out SIGINT, SIGTERM and SIGHUP; the setup script uses the lease, no eval', () => {
