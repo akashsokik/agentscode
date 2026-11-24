@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react';
 import { normalizeAddress, type BrowserEvent, type BrowserTabState, type DesktopBrowser } from '../shared/browser.ts';
 import { addTab, dropBrowserTab, focusPane, getLayout, open, openToSide, subscribeLayout, updateBrowserTab } from './layout.ts';
 import { runShortcut } from './shortcuts.ts';
+import { isRemoteId } from '../shared/machines.ts';
 
 const native = (window as unknown as { podcodeDesktop?: { browser?: DesktopBrowser } }).podcodeDesktop?.browser;
 
@@ -68,9 +69,10 @@ function paneShowing(id: string): string | undefined {
   return tab ? layout.panes.find(p => p.tabId === tab.id)?.id : undefined;
 }
 
+/** This Mac's browser tabs in the layout; a paired Mac's (ACH-96, web/remoteBrowser.ts) are not main's. */
 function browserIds(): Set<string> {
   const ids = new Set<string>();
-  for (const tab of getLayout().tabs) if (tab.content.kind === 'browser') ids.add(tab.content.id);
+  for (const tab of getLayout().tabs) if (tab.content.kind === 'browser' && !isRemoteId(tab.content.id)) ids.add(tab.content.id);
   return ids;
 }
 

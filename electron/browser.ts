@@ -12,6 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { BrowserWindow, session, shell, WebContentsView, type Input, type Session } from 'electron';
 import { blockedReason, normalizeAddress, type BrowserEvent, type BrowserTabState, type ConsoleEntry } from '../shared/browser.ts';
+import { friendlyMachineName } from '../shared/machineName.ts';
+import { frameToCss, INPUT_TYPES, jpegSize, parseViewerMessage, remoteKeyEvent, STREAM, type FrameGeometry } from '../shared/remoteBrowser.ts';
 import { BrowserError } from './browserError.ts';
 import { Cdp } from './cdp.ts';
 
@@ -44,6 +46,8 @@ interface Tab {
   drivingUntil: number;
   drivingTimer?: NodeJS.Timeout;
   paused: boolean;
+  /** The paired Mac that took it over (ACH-96), by the name this Mac lists it under; null when the person here did. */
+  takenBy: string | null;
   /** When an agent last used the tab, to pick its most recent one. */
   usedAt: number;
   cdp: Cdp;
@@ -115,8 +119,12 @@ export class BrowserHost {
       this.configured = true;
       s.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
       s.setPermissionCheckHandler(() => false);
-      s.on('will-download', (_event, item) => {
-        item.setSavePath(freePath(path.join(os.homedir(), 'Downloads'), path.basename(item.getFilename()) || 'download'));
+      s.on('will-download', (_event, item, contents) => {
+        const file = freePath(path.join(os.homedir(), 'Downloads'), path.basename(item.getFilename()) || 'download');
+        item.setSavePath(file);
+        // A paired Mac watching the tab learns where it went (ACH-96); it stays on this Mac.
+        const tab = contents ? this.byContents(contents.id) : undefined;
+        if (tab && this.casts.has(tab.id)) this.notice(tab.id, `Saved ${path.basename(file)} to Downloads on ${friendlyMachineName(os.hostname())}.`);
       });
       s.webRequest.onErrorOccurred(details => {
         // Cancelled loads and cache-only misses (preload hints, back-forward reads) are not page faults.
@@ -138,7 +146,18 @@ export class BrowserHost {
     return undefined;
   }
 
+  /** Who else hears of tabs opening, changing and closing: the server, over the bridge (ACH-96). */
+  private tabListeners = new Set<(event: Extract<BrowserEvent, { type: 'opened' | 'state' | 'closed' }>) => void>();
+
+  onTabEvent(listener: (event: Extract<BrowserEvent, { type: 'opened' | 'state' | 'closed' }>) => void): () => void {
+    this.tabListeners.add(listener);
+    return () => { this.tabListeners.delete(listener); };
+  }
+
   private send(event: BrowserEvent): void {
+    if (event.type === 'opened' || event.type === 'state' || event.type === 'closed') {
+      for (const listener of this.tabListeners) listener(event);
+    }
     const win = this.options.window();
     if (win && !win.isDestroyed()) win.webContents.send('browser:event', event);
   }
@@ -157,6 +176,7 @@ export class BrowserHost {
       agentId: tab.agentId,
       driving: tab.drivingUntil > Date.now(),
       paused: tab.paused,
+      takenBy: tab.takenBy,
       failure: tab.failure,
     };
   }
@@ -181,7 +201,7 @@ export class BrowserHost {
     });
     view.setBounds({ x: 0, y: 0, ...DEFAULT_SIZE });
     view.setVisible(false);
-    const tab: Tab = { id, view, agentId, console: [], seq: 0, errors: 0, failure: null, status: null, shown: false, drivingUntil: 0, paused: false, usedAt: Date.now(), cdp: new Cdp(view.webContents) };
+    const tab: Tab = { id, view, agentId, console: [], seq: 0, errors: 0, failure: null, status: null, shown: false, drivingUntil: 0, paused: false, takenBy: null, usedAt: Date.now(), cdp: new Cdp(view.webContents) };
     const wc = view.webContents;
     const guard = (event: { preventDefault: () => void }, url: string) => {
       const reason = blockedReason(url, this.options.appPort);
@@ -354,6 +374,11 @@ export class BrowserHost {
     const tab = this.tabs.get(id);
     if (!tab) return;
     this.tabs.delete(id);
+    this.casts.get(id)?.off();
+    this.casts.delete(id);
+    this.geometry.delete(id);
+    this.held.delete(id);
+    this.inputChains.delete(id);
     clearTimeout(tab.drivingTimer);
     tab.cdp.detach();
     const parent = this.parent(false);
@@ -380,6 +405,12 @@ export class BrowserHost {
   setPaused(id: string, paused: boolean): void {
     const tab = this.get(id);
     tab.paused = paused;
+    // The person here took it, or handed it back: either way no paired Mac drives it now.
+    if (tab.takenBy !== null) {
+      tab.takenBy = null;
+      this.held.delete(tab.id);
+      void tab.cdp.command('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
+    }
     this.emit(tab);
   }
 
@@ -550,6 +581,205 @@ export class BrowserHost {
       }
     };
     return withTimeout(run(), op === 'open' ? OPEN_TIMEOUT_MS : op === 'screenshot' ? SHOT_TIMEOUT_MS : OP_TIMEOUT_MS, `browser ${op}`);
+  }
+
+  // ---- A paired Mac's view of an agent's tab (ACH-96, server/browserStreams.ts) ----
+
+  private casts = new Map<string, { off: () => void; sessionId: number | null }>();
+  /** The last image sent for each streamed tab, to map a viewer's clicks to the page. */
+  private geometry = new Map<string, FrameGeometry>();
+  private frameListeners = new Set<(tabId: string, bytes: Buffer) => void>();
+  private noticeListeners = new Set<(tabId: string, text: string) => void>();
+  /** Mouse buttons a paired Mac holds down on each tab, so a move while held drags. */
+  private held = new Map<string, number>();
+  /** Each tab's remote input, one after another: a click never overtakes the keys typed before it. */
+  private inputChains = new Map<string, Promise<unknown>>();
+
+  onFrame(listener: (tabId: string, bytes: Buffer) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => { this.frameListeners.delete(listener); };
+  }
+
+  onNotice(listener: (tabId: string, text: string) => void): () => void {
+    this.noticeListeners.add(listener);
+    return () => { this.noticeListeners.delete(listener); };
+  }
+
+  private notice(tabId: string, text: string): void {
+    for (const listener of this.noticeListeners) listener(tabId, text);
+  }
+
+  /** Only an agent's tab streams; the server also keeps the SuperAgent's back, which main cannot tell. */
+  private streamTab(tabId: unknown): Tab {
+    if (typeof tabId !== 'string' || !tabId) throw new BrowserError('Name the tab.');
+    const tab = this.get(tabId);
+    if (!tab.agentId) throw new BrowserError('Only agents\u2019 tabs show on other Macs.');
+    return tab;
+  }
+
+  /** The stream ops the server asks for. Never an agent's: eval, devtools, opening outside and the app's screenshot are not here. */
+  async stream(op: string, tabId: unknown, args: Record<string, unknown>): Promise<unknown> {
+    const tab = this.streamTab(tabId);
+    const size = {
+      maxWidth: Math.round(Math.min(Math.max(Number(args.maxWidth) || STREAM.defaultWidth, 200), STREAM.maxWidth)),
+      maxHeight: Math.round(Math.min(Math.max(Number(args.maxHeight) || STREAM.defaultHeight, 150), STREAM.maxHeight)),
+    };
+    switch (op) {
+      case 'start': return this.startCast(tab, size);
+      case 'stop': return this.stopCast(tab);
+      case 'ack': {
+        const cast = this.casts.get(tab.id);
+        if (cast && cast.sessionId !== null) {
+          const sessionId = cast.sessionId;
+          cast.sessionId = null;
+          await tab.cdp.command('Page.screencastFrameAck', { sessionId }).catch(() => {});
+        }
+        return null;
+      }
+      case 'shot': return this.castShot(tab, size);
+      case 'control': return this.remoteControl(tab, args.takenBy);
+      case 'viewport': {
+        // The tab lays out to the driving Mac's pane while no pane here shows it.
+        if (tab.takenBy !== null && !tab.shown) {
+          const width = Math.round(Math.min(Math.max(Number(args.w) || DEFAULT_SIZE.width, 320), STREAM.maxWidth));
+          const height = Math.round(Math.min(Math.max(Number(args.h) || DEFAULT_SIZE.height, 240), STREAM.maxHeight));
+          tab.view.setBounds({ x: 0, y: 0, width, height });
+        }
+        return null;
+      }
+      case 'input': {
+        const next = (this.inputChains.get(tab.id) ?? Promise.resolve()).then(() => this.remoteInput(tab, args.input));
+        const settled = next.catch(() => {});
+        this.inputChains.set(tab.id, settled);
+        void settled.then(() => { if (this.inputChains.get(tab.id) === settled) this.inputChains.delete(tab.id); });
+        return next;
+      }
+      default:
+        throw new BrowserError('Unknown stream operation.');
+    }
+  }
+
+  private async startCast(tab: Tab, size: { maxWidth: number; maxHeight: number }): Promise<null> {
+    let cast = this.casts.get(tab.id);
+    if (cast) {
+      await tab.cdp.command('Page.stopScreencast').catch(() => {});
+    } else {
+      cast = { off: tab.cdp.onEvent((method, params) => this.castEvent(tab, method, params)), sessionId: null };
+      this.casts.set(tab.id, cast);
+    }
+    cast.sessionId = null;
+    await tab.cdp.command('Page.enable');
+    // One frame in flight, acked by the server at about 15 fps (docs/ACH-96-remote-browser.md, section 7).
+    await tab.cdp.command('Page.startScreencast', { format: 'jpeg', quality: STREAM.quality, ...size, everyNthFrame: 1, maxFramesInFlight: 1 });
+    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.invalidate();
+    return null;
+  }
+
+  private async stopCast(tab: Tab): Promise<null> {
+    const cast = this.casts.get(tab.id);
+    if (!cast) return null;
+    cast.off();
+    this.casts.delete(tab.id);
+    this.geometry.delete(tab.id);
+    await tab.cdp.command('Page.stopScreencast').catch(() => {});
+    return null;
+  }
+
+  private castEvent(tab: Tab, method: string, params: Record<string, unknown>): void {
+    const cast = this.casts.get(tab.id);
+    if (!cast) return;
+    if (method === 'Page.screencastFrame' && typeof params.data === 'string' && typeof params.sessionId === 'number') {
+      // Decoded once, here; never logged or written anywhere.
+      const bytes = Buffer.from(params.data, 'base64');
+      const size = jpegSize(bytes);
+      const meta = params.metadata as { deviceWidth?: number; deviceHeight?: number } | undefined;
+      if (size && meta?.deviceWidth && meta.deviceHeight) this.geometry.set(tab.id, { ...size, cssWidth: meta.deviceWidth, cssHeight: meta.deviceHeight });
+      cast.sessionId = params.sessionId;
+      for (const listener of this.frameListeners) listener(tab.id, bytes);
+    } else if (method === 'Page.fileChooserOpened' && tab.takenBy !== null) {
+      // Intercepted while a paired Mac drives: no dialog opens on this Mac, and no file is picked.
+      this.notice(tab.id, 'Choosing a file does not work from another Mac. Use that Mac, or hand back and ask the agent.');
+    }
+  }
+
+  /** The fallback: a JPEG of the viewport at most this size. */
+  private async castShot(tab: Tab, size: { maxWidth: number; maxHeight: number }): Promise<{ data: string } | null> {
+    const metrics = await tab.cdp.command<{ cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number } }>('Page.getLayoutMetrics');
+    const { result } = await tab.cdp.command<{ result: { value?: number } }>('Runtime.evaluate', { expression: 'devicePixelRatio', returnByValue: true });
+    const dpr = result.value && result.value > 0 ? result.value : 1;
+    const view = metrics.cssVisualViewport;
+    const scale = Math.min(1, size.maxWidth / (view.clientWidth * dpr), size.maxHeight / (view.clientHeight * dpr));
+    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.invalidate();
+    const shot = await withTimeout(tab.cdp.command<{ data: string }>('Page.captureScreenshot', {
+      format: 'jpeg', quality: STREAM.quality, clip: { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight, scale },
+    }), 1500, 'The screenshot').catch(() => null);
+    if (!shot) return null;
+    const got = jpegSize(Buffer.from(shot.data, 'base64'));
+    if (got) this.geometry.set(tab.id, { ...got, cssWidth: view.clientWidth, cssHeight: view.clientHeight });
+    return { data: shot.data };
+  }
+
+  /** Take over for a paired Mac (its name), or hand back (null): the agent pauses as for the local Take over. */
+  private remoteControl(tab: Tab, takenBy: unknown): null {
+    const by = typeof takenBy === 'string' && takenBy.trim() ? takenBy.trim().slice(0, 80) : null;
+    if (by && tab.paused && tab.takenBy === null) throw new BrowserError('Someone at that Mac has this tab now. Wait for them to hand it back.');
+    tab.paused = by !== null;
+    tab.takenBy = by;
+    this.held.delete(tab.id);
+    void tab.cdp.command('Page.setInterceptFileChooserDialog', { enabled: by !== null }).catch(() => {});
+    if (!by && !tab.shown) tab.view.setBounds({ x: 0, y: 0, ...DEFAULT_SIZE });
+    this.emit(tab);
+    return null;
+  }
+
+  /** A new server (main restarted it, or another attached): no paired Mac drives any tab now. */
+  releaseRemote(): void {
+    for (const tab of this.tabs.values()) {
+      this.casts.get(tab.id)?.off();
+      if (this.casts.delete(tab.id)) void tab.cdp.command('Page.stopScreencast').catch(() => {});
+      if (tab.takenBy !== null) this.remoteControl(tab, null);
+    }
+    this.geometry.clear();
+    this.held.clear();
+  }
+
+  /** Input from the paired Mac that took the tab over; checked again here, and only CDP input and navigation. */
+  private async remoteInput(tab: Tab, raw: unknown): Promise<null> {
+    if (!tab.paused || tab.takenBy === null) throw new BrowserError('Take over the tab first.');
+    const input = parseViewerMessage(JSON.stringify(raw ?? null));
+    if (!input || !INPUT_TYPES.has(input.t)) throw new BrowserError('That is not input for a tab.');
+    switch (input.t) {
+      case 'nav':
+        if (input.op === 'navigate') this.navigate(tab.id, input.url ?? '');
+        else this.history(tab.id, input.op);
+        return null;
+      case 'text':
+        await tab.cdp.focusEmulation();
+        await tab.cdp.command('Input.insertText', { text: input.text });
+        return null;
+      case 'key':
+        await tab.cdp.focusEmulation();
+        await tab.cdp.command('Input.dispatchKeyEvent', remoteKeyEvent(input));
+        return null;
+      case 'mouse':
+      case 'wheel': {
+        const frame = this.geometry.get(tab.id);
+        if (!frame) return null;
+        const { x, y } = frameToCss(input.x, input.y, frame);
+        if (input.t === 'wheel') {
+          await tab.cdp.command('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: input.dx, deltaY: input.dy });
+          return null;
+        }
+        const type = input.kind === 'move' ? 'mouseMoved' : input.kind === 'down' ? 'mousePressed' : 'mouseReleased';
+        const bit = ({ none: 0, left: 1, right: 2, middle: 4 } as const)[input.button];
+        const was = this.held.get(tab.id) ?? 0;
+        const buttons = input.kind === 'down' ? was | bit : input.kind === 'up' ? was & ~bit : was;
+        this.held.set(tab.id, buttons);
+        await tab.cdp.command('Input.dispatchMouseEvent', { type, x, y, button: input.kind === 'move' ? 'none' : input.button, buttons, clickCount: input.clicks, modifiers: input.mods });
+        return null;
+      }
+    }
+    return null;
   }
 
   agentRemoved(agentId: string): void {

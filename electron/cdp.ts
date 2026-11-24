@@ -41,6 +41,23 @@ export class Cdp {
     return this.wc.debugger.sendCommand(method, params) as Promise<T>;
   }
 
+  /** One CDP command, for a paired Mac's view of the tab (ACH-96, BrowserHost.stream). */
+  command<T = Record<string, unknown>>(method: string, params?: object): Promise<T> {
+    return this.send<T>(method, params);
+  }
+
+  /** This tab's CDP events while the listener is on. */
+  onEvent(listener: (method: string, params: Record<string, unknown>) => void): () => void {
+    const handler = (_event: unknown, method: string, params: Record<string, unknown>) => listener(method, params);
+    this.wc.debugger.on('message', handler);
+    return () => { this.wc.debugger.off('message', handler); };
+  }
+
+  /** Keys reach the page without the window's focus (as for an agent's typing). */
+  focusEmulation(): Promise<void> {
+    return this.prepareInput();
+  }
+
   forgetRefs(): void {
     this.refs.clear();
   }

@@ -4,13 +4,19 @@
  * the tab leaves the screen, and shows a still of it while a dialog or menu is open over it.
  * In a plain browser tab, localhost pages show in an iframe and anything else opens outside.
  */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CompositionEvent as ReactCompositionEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react';
 import { isLocalUrl, normalizeAddress, type BrowserTabState } from '../../shared/browser.ts';
 import { browserCall, coveredBy, HAS_NATIVE_BROWSER, onAddressFocus, primeBrowserTab, useBrowserTab } from '../browser.ts';
 import { useApp } from '../store.ts';
 import { ChevronLeft, ChevronRight, Code, ExternalLink, Globe, RefreshCw, X } from '../mono/icons.tsx';
 import { Empty, HeaderButton, TextButton } from '../ui/common.tsx';
 import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
+import { friendlyMachineName } from '../../shared/machineName.ts';
+import { useMachines } from '../remote/machinesStore.ts';
+import { sendRemoteInput, setRemoteDriving, sizeRemoteTab, useRemoteTab, watchRemoteTab } from '../remoteBrowser.ts';
+import { splitRemoteId, type MachineView } from '../../shared/machines.ts';
+import { MODS } from '../../shared/remoteBrowser.ts';
+import { canDo } from '../remote/machines.ts';
 
 interface Props {
   id: string;
@@ -30,7 +36,7 @@ function visibleRect(body: HTMLElement): DOMRect {
   return rect;
 }
 
-function AddressBar({ id, url, onSubmit }: { id: string; url: string; onSubmit: (value: string) => void }) {
+function AddressBar({ id, url, onSubmit, readOnly = false }: { id: string; url: string; onSubmit: (value: string) => void; /** A paired Mac's tab you are not driving. */ readOnly?: boolean }) {
   const [draft, setDraft] = useState(url);
   const [editing, setEditing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -65,6 +71,7 @@ function AddressBar({ id, url, onSubmit }: { id: string; url: string; onSubmit: 
         onBlur={() => setEditing(false)}
         onKeyDown={e => { if (e.key === 'Escape') { setDraft(url); setEditing(false); e.currentTarget.blur(); } }}
         spellCheck={false}
+        readOnly={readOnly}
         aria-label="Address"
         placeholder="Type an address, like localhost:3000"
         className="h-6 min-w-0 flex-1 rounded-md border border-transparent bg-content/5 px-2 font-mono text-[11.5px] font-normal text-content/80 outline-none placeholder:font-sans placeholder:text-content/35 focus:border-content/15 focus:bg-background-base"
@@ -73,17 +80,28 @@ function AddressBar({ id, url, onSubmit }: { id: string; url: string; onSubmit: 
   );
 }
 
-function DriverBar({ tab }: { tab: BrowserTabState }) {
+function DriverBar({ tab, place, note, noteFirst = false, onToggle }: {
+  tab: BrowserTabState;
+  /** A paired Mac's tab: that Mac's friendly name, so the bar reads "Ada on Mac mini" (ACH-96). */
+  place?: string;
+  /** Quiet words at the bar's end: the stream's state, or the signed-in notice while you drive. */
+  note?: ReactNode;
+  /** The note must show whole (the signed-in notice, ACH-D140): the sentence before it gives way. */
+  noteFirst?: boolean;
+  onToggle?: () => void;
+}) {
   const agent = useApp(s => s.snapshot?.agents.find(a => a.id === tab.agentId));
   if (!tab.agentId) return null;
   const name = agent?.name ?? 'An agent';
+  const who = place ? `${name} on ${place}` : name;
   return (
     <div className="flex h-7 shrink-0 items-center gap-2 border-b border-stroke px-3 font-sans text-[11.5px] text-content/55">
       <span className={`size-1.5 shrink-0 rounded-full ${tab.driving && !tab.paused ? 'bg-content/70' : 'bg-content/25'}`} />
       <span className="min-w-0 truncate">
-        {tab.paused ? `You have this tab. ${name} waits until you hand it back.` : tab.driving ? `${name} is using this tab` : `${name}'s tab`}
+        {tab.paused ? (tab.takenBy ? `${tab.takenBy} took over this tab` : `You have this tab. ${name} waits until you hand it back.`) : tab.driving ? `${who} is using this tab` : `${who}'s tab`}
       </span>
-      <TextButton className="ml-auto" onClick={() => void browserCall('pause', { id: tab.id, paused: !tab.paused })}>
+      {note ? <span data-browser-note className={noteFirst ? 'shrink-0 text-content/40' : 'min-w-0 shrink truncate text-content/40'}>{note}</span> : null}
+      <TextButton className="ml-auto" onClick={onToggle ?? (() => void browserCall('pause', { id: tab.id, paused: !tab.paused }))}>
         {tab.paused ? 'Hand back' : 'Take over'}
       </TextButton>
     </div>
@@ -177,7 +195,149 @@ function FallbackBody({ url, reloadKey }: { url: string; reloadKey: number }) {
   return <iframe key={reloadKey} src={url} title="Preview" className="min-h-0 w-full flex-1 border-0 bg-background-base" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-modals" />;
 }
 
-export function BrowserPane({ id, url, agentId, chrome }: Props) {
+/** A browser tab: this Mac's (a native view), or a paired Mac's agent's, drawn from that Mac's stream (ACH-96). */
+export function BrowserPane(props: Props) {
+  // By the tab's id, so a tab whose Mac or agent is gone here still says why it does not show.
+  const machineId = splitRemoteId(props.id)?.machineId;
+  return machineId ? <RemoteBrowserPane {...props} machineId={machineId} /> : <LocalBrowserPane {...props} />;
+}
+
+/** Why a paired Mac's tab cannot show now, in that Mac's state (ACH-88's words). */
+function awayEmpty(machine: MachineView | undefined, name: string): ReactNode {
+  if (!machine || machine.state === 'revoked') {
+    return <Empty icon={Globe} title={`${name} revoked this Mac`}>Its tabs stop showing here. Pair it again in Settings &gt; Machines.</Empty>;
+  }
+  // Connected, but its hello lacks `browser`: an older PodCode.
+  const state = machine.state === 'connected' ? 'update-needed' : machine.state;
+  return <Empty icon={Globe} title={`${name} is ${state === 'local-network-blocked' ? 'blocked by Local Network permission' : state === 'update-needed' ? 'on another PodCode' : 'unreachable'}`}>The tab stays open there. It shows here again when that Mac answers.</Empty>;
+}
+
+/** CDP's modifier bits for a page event (shared/remoteBrowser.ts MODS). */
+function mods(e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): number {
+  return (e.altKey ? MODS.alt : 0) | (e.ctrlKey ? MODS.ctrl : 0) | (e.metaKey ? MODS.meta : 0) | (e.shiftKey ? MODS.shift : 0);
+}
+
+const BUTTONS = ['left', 'middle', 'right'] as const;
+
+/**
+ * A paired Mac's agent tab (ACH-96 S9.3): the same pane, header and driver bar as this Mac's tabs.
+ * Its page is that Mac's frames, letterboxed; you watch until you take over, and only then do the
+ * address bar, back, forward and reload, and your mouse and keys reach it. DevTools, the error
+ * count and opening the page in your browser stay on that Mac. While you drive, the bar says
+ * signed-in sessions there show here. That Mac decides who drives: this pane only follows it.
+ */
+function RemoteBrowserPane({ id, url, chrome, machineId }: Props & { machineId: string }) {
+  const remote = useRemoteTab(id);
+  const machine = useMachines().find(m => m.id === machineId);
+  const place = machine ? friendlyMachineName(machine.name) : 'that Mac';
+  const tab = remote?.tab;
+  const driving = Boolean(tab?.paused);
+  const away = !machine || !canDo(machine, 'browser');
+  const body = useRef<HTMLDivElement>(null);
+  const image = useRef<HTMLImageElement>(null);
+  const moving = useRef<{ x: number; y: number; mods: number } | null>(null);
+
+  useEffect(() => (away ? undefined : watchRemoteTab(id)), [id, away]);
+  useEffect(() => {
+    const el = body.current;
+    if (away || !el) return;
+    const observer = new ResizeObserver(() => sizeRemoteTab(id, el.clientWidth, el.clientHeight));
+    observer.observe(el);
+    sizeRemoteTab(id, el.clientWidth, el.clientHeight);
+    return () => observer.disconnect();
+  }, [id, away]);
+
+  const nav = (op: 'back' | 'forward' | 'reload' | 'stop') => sendRemoteInput(id, { t: 'nav', op });
+  /** A point on the page in the frame's pixels (the image is letterboxed at the top of the body); `clamp` keeps one outside it on its edge. */
+  const at = (clientX: number, clientY: number, clamp = false): { x: number; y: number } | null => {
+    const img = image.current;
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+    const r = img.getBoundingClientRect();
+    const scale = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    const left = r.left + (r.width - img.naturalWidth * scale) / 2;
+    let x = (clientX - left) / scale;
+    let y = (clientY - r.top) / scale;
+    if (clamp) {
+      x = Math.min(Math.max(x, 0), img.naturalWidth - 1);
+      y = Math.min(Math.max(y, 0), img.naturalHeight - 1);
+    }
+    return x >= 0 && y >= 0 && x < img.naturalWidth && y < img.naturalHeight ? { x: Math.round(x), y: Math.round(y) } : null;
+  };
+  /**
+   * A press on the page, and its release wherever it happens (outside the pane too), so the button
+   * is never left down on that Mac.
+   */
+  const press = (e: ReactMouseEvent) => {
+    const p = at(e.clientX, e.clientY);
+    if (!p) return;
+    body.current?.focus();
+    const button = BUTTONS[e.button] ?? 'none';
+    const clicks = Math.min(Math.max(e.detail, 1), 3);
+    sendRemoteInput(id, { t: 'mouse', kind: 'down', ...p, button, clicks, mods: mods(e) });
+    const release = (up: MouseEvent) => {
+      if (up.button !== e.button) return;
+      window.removeEventListener('mouseup', release, true);
+      sendRemoteInput(id, { t: 'mouse', kind: 'up', ...(at(up.clientX, up.clientY, true) ?? p), button, clicks, mods: mods(up) });
+    };
+    window.addEventListener('mouseup', release, true);
+  };
+  // Moves go at most once a frame.
+  const move = (e: ReactMouseEvent) => {
+    const p = at(e.clientX, e.clientY);
+    if (!p) return;
+    const pending = moving.current;
+    moving.current = { ...p, mods: mods(e) };
+    if (pending) return;
+    requestAnimationFrame(() => {
+      const last = moving.current;
+      moving.current = null;
+      if (last) sendRemoteInput(id, { t: 'mouse', kind: 'move', x: last.x, y: last.y, button: 'none', clicks: 0, mods: last.mods });
+    });
+  };
+  const key = (kind: 'down' | 'up', e: ReactKeyboardEvent) => {
+    // Cmd stays with this Mac (its shortcuts); that Mac would drop it anyway. Typing being composed goes as text.
+    if (e.metaKey || e.nativeEvent.isComposing || e.key === 'Process' || e.key === 'Dead') return;
+    e.preventDefault();
+    sendRemoteInput(id, { t: 'key', kind, key: e.key, code: e.code, mods: mods(e) });
+  };
+  const input = driving ? {
+    tabIndex: 0,
+    onMouseDown: press,
+    onMouseMove: move,
+    onContextMenu: (e: ReactMouseEvent) => e.preventDefault(),
+    onWheel: (e: ReactWheelEvent) => {
+      const p = at(e.clientX, e.clientY);
+      const line = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
+      if (p) sendRemoteInput(id, { t: 'wheel', ...p, dx: Math.round(e.deltaX * line), dy: Math.round(e.deltaY * line) });
+    },
+    onKeyDown: (e: ReactKeyboardEvent) => key('down', e),
+    onKeyUp: (e: ReactKeyboardEvent) => key('up', e),
+    onCompositionEnd: (e: ReactCompositionEvent) => { if (e.data) sendRemoteInput(id, { t: 'text', text: e.data.slice(0, 2000) }); },
+  } : {};
+
+  const title = (
+    <div className="flex min-w-0 flex-1 items-center gap-0.5">
+      <HeaderButton icon={ChevronLeft} label="Back" disabled={!driving || !tab?.canGoBack} onClick={() => nav('back')} />
+      <HeaderButton icon={ChevronRight} label="Forward" disabled={!driving || !tab?.canGoForward} onClick={() => nav('forward')} />
+      <HeaderButton icon={tab?.loading ? X : RefreshCw} label={tab?.loading ? 'Stop' : 'Reload'} disabled={!driving} onClick={() => nav(tab?.loading ? 'stop' : 'reload')} />
+      <AddressBar id={id} url={tab?.url || url} onSubmit={value => { if (driving && value.trim()) sendRemoteInput(id, { t: 'nav', op: 'navigate', url: value.trim() }); }} readOnly={!driving} />
+    </div>
+  );
+  const note = driving ? `Signed-in sessions on ${place} are visible here.`
+    : remote?.stream === 'screenshots' ? 'Slow link: a screenshot every 2 s' : undefined;
+  return (
+    <PaneFrame chrome={chrome} title={title}>
+      {tab && !away ? <DriverBar tab={tab} place={place} note={note} noteFirst={driving} onToggle={() => setRemoteDriving(id, !tab.paused)} /> : null}
+      <div ref={body} {...input} className="relative min-h-0 flex-1 bg-background-base outline-none" data-remote-browser={remote?.stream ?? 'connecting'}>
+        {away ? awayEmpty(machine, place)
+          : remote?.frame ? <img ref={image} src={remote.frame} alt="" className="absolute inset-0 size-full object-contain object-top" draggable={false} />
+          : <Empty icon={Globe} title={`Connecting to ${place}`}>Its tab shows here as soon as the first frame comes.</Empty>}
+      </div>
+    </PaneFrame>
+  );
+}
+
+function LocalBrowserPane({ id, url, agentId, chrome }: Props) {
   const tab = useBrowserTab(id);
   const [fallbackUrl, setFallbackUrl] = useState(url);
   const [reloadKey, setReloadKey] = useState(0);

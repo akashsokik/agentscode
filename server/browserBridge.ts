@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { BrowserTabState } from '../shared/browser.ts';
 
 // The server's side of the browser bridge (protocol v1, agreed with the Electron side in
 // electron/browser.ts). Agents' browser_* tools become requests to the desktop app's main process,
@@ -8,6 +9,14 @@ import path from 'node:path';
 // parentPort when main started this server, or a token-checked socket at /browser-bridge when main
 // attached to a server it did not start. Until main says hello, the browser is unavailable; main may
 // say it before this side listens, so the server asks with a ping once it does.
+//
+// Version 2 (ACH-96): after each hello main sends every tab ('browser:tabs'), then each tab that
+// opens, changes or closes ('browser:event'), so this side knows agents' tabs for a paired Mac.
+// For a paired Mac's view of a tab (server/browserStreams.ts), this side asks
+// {type:'browser:stream', id, op, tabId, args} (start, stop, ack, shot, input, control, viewport)
+// and main answers as for requests; main sends each screencast frame as {type:'browser:frame',
+// tabId, data} (bytes; over the socket transport a binary message, packFrame) and a note for the
+// viewers as {type:'browser:notice', tabId, text}. Agents' tool calls never reach these ops.
 
 /** app_screenshot captures PodCode's own window (electron/appShot.ts), not a browser tab; it rides the same bridge. */
 export const BROWSER_OPS = ['open', 'list', 'close', 'snapshot', 'screenshot', 'console', 'click', 'type', 'press', 'eval', 'app_screenshot'] as const;
@@ -17,12 +26,49 @@ export type BrowserOp = (typeof BROWSER_OPS)[number];
 export const BROWSER_WRITE_OPS: readonly BrowserOp[] = ['click', 'type', 'press', 'eval', 'close'];
 
 export const BROWSER_UNAVAILABLE = 'The browser needs the PodCode desktop app.';
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 export const BRIDGE_TOKEN_FILE = 'browser-bridge.token';
 export const BRIDGE_HEADER = 'x-podcode-bridge';
 
 export interface BridgeTransport {
   send(message: object): void;
+}
+
+/** Ops on a tab's stream for a paired Mac (ACH-96); never an agent's browser op. */
+export const STREAM_OPS = ['start', 'stop', 'ack', 'shot', 'input', 'control', 'viewport'] as const;
+export type StreamOp = (typeof STREAM_OPS)[number];
+
+/**
+ * A frame as one binary message on the socket transport: a 4-byte length, a JSON header naming the
+ * tab, then the JPEG.
+ */
+export function packFrame(tabId: string, bytes: Uint8Array): Buffer {
+  const header = Buffer.from(JSON.stringify({ tabId }), 'utf8');
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(header.length);
+  return Buffer.concat([length, header, bytes]);
+}
+
+export function unpackFrame(buf: Buffer): { tabId: string; bytes: Buffer } | null {
+  if (buf.length < 4) return null;
+  const length = buf.readUInt32BE(0);
+  if (length > 1024 || buf.length < 4 + length) return null;
+  try {
+    const header = JSON.parse(buf.subarray(4, 4 + length).toString('utf8')) as { tabId?: unknown };
+    return typeof header.tabId === 'string' ? { tabId: header.tabId, bytes: buf.subarray(4 + length) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What changed in main's tabs: `opened` is a tab an agent (or a page's new window) just opened. */
+export interface TabsChange {
+  opened?: string;
+}
+
+function isTab(value: unknown): value is BrowserTabState {
+  const tab = value as Partial<BrowserTabState> | null;
+  return Boolean(tab && typeof tab === 'object' && typeof tab.id === 'string' && tab.id && (tab.agentId === null || typeof tab.agentId === 'string'));
 }
 
 interface Pending {
@@ -36,6 +82,11 @@ export class BrowserBridge {
   private transport: BridgeTransport | null = null;
   private ready = false;
   private readonly pending = new Map<string, Pending>();
+  /** Main's tabs as it last said (bridge v2); empty while main is away. */
+  private readonly tabs = new Map<string, BrowserTabState>();
+  private readonly tabListeners = new Set<(change: TabsChange) => void>();
+  private readonly frameListeners = new Set<(tabId: string, bytes: Buffer) => void>();
+  private readonly noticeListeners = new Set<(tabId: string, text: string) => void>();
 
   private readonly timeoutMs: number;
 
@@ -57,7 +108,53 @@ export class BrowserBridge {
       this.drop(transport, 'The desktop app closed the browser connection. Try again.');
       this.transport = null;
       this.ready = false;
+      if (this.tabs.size) {
+        this.tabs.clear();
+        this.tabsChanged({});
+      }
     };
+  }
+
+  /** Every tab main has now. */
+  tabList(): BrowserTabState[] {
+    return [...this.tabs.values()];
+  }
+
+  tab(id: string): BrowserTabState | undefined {
+    return this.tabs.get(id);
+  }
+
+  /** Called after main's tabs change (ACH-96: the list a paired Mac sees). */
+  onTabs(listener: (change: TabsChange) => void): () => void {
+    this.tabListeners.add(listener);
+    return () => { this.tabListeners.delete(listener); };
+  }
+
+  private tabsChanged(change: TabsChange): void {
+    for (const listener of this.tabListeners) listener(change);
+  }
+
+  /** Screencast frames from main (ACH-96). */
+  onFrame(listener: (tabId: string, bytes: Buffer) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => { this.frameListeners.delete(listener); };
+  }
+
+  onNotice(listener: (tabId: string, text: string) => void): () => void {
+    this.noticeListeners.add(listener);
+    return () => { this.noticeListeners.delete(listener); };
+  }
+
+  /** A binary message on the socket transport: a frame (packFrame). */
+  receiveBinary(data: Buffer, from: BridgeTransport | null = this.transport): void {
+    if (from !== this.transport) return;
+    const frame = unpackFrame(data);
+    if (frame) for (const listener of this.frameListeners) listener(frame.tabId, frame.bytes);
+  }
+
+  /** Ask main to do one op on a tab's stream for a paired Mac. */
+  stream(op: StreamOp, tabId: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    return this.ask({ type: 'browser:stream', op, tabId, args });
   }
 
   /** A message from main: hello, or the answer to a request. Anything else is ignored. */
@@ -67,6 +164,38 @@ export class BrowserBridge {
     if (message.type === 'browser:hello') {
       // Any hello means main is there (agreed with electron/bridge.ts); the version is for later changes.
       this.ready = true;
+      return;
+    }
+    if (message.type === 'browser:tabs') {
+      const list = (raw as { tabs?: unknown }).tabs;
+      if (!Array.isArray(list)) return;
+      this.tabs.clear();
+      for (const tab of list) if (isTab(tab)) this.tabs.set(tab.id, tab);
+      this.tabsChanged({});
+      return;
+    }
+    if (message.type === 'browser:event') {
+      const event = (raw as { event?: { type?: unknown; tab?: unknown; id?: unknown } }).event;
+      if (!event || typeof event !== 'object') return;
+      if ((event.type === 'state' || event.type === 'opened') && isTab(event.tab)) {
+        this.tabs.set(event.tab.id, event.tab);
+        this.tabsChanged(event.type === 'opened' ? { opened: event.tab.id } : {});
+      } else if (event.type === 'closed' && typeof event.id === 'string' && this.tabs.delete(event.id)) {
+        this.tabsChanged({});
+      }
+      return;
+    }
+    if (message.type === 'browser:frame') {
+      const { tabId, data } = raw as { tabId?: unknown; data?: unknown };
+      if (typeof tabId !== 'string' || !(data instanceof Uint8Array)) return;
+      // parentPort hands over a Uint8Array: wrap it, no copy.
+      const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+      for (const listener of this.frameListeners) listener(tabId, bytes);
+      return;
+    }
+    if (message.type === 'browser:notice') {
+      const { tabId, text } = raw as { tabId?: unknown; text?: unknown };
+      if (typeof tabId === 'string' && typeof text === 'string') for (const listener of this.noticeListeners) listener(tabId, text.slice(0, 300));
       return;
     }
     if (message.type !== 'browser:response' || typeof message.id !== 'string') return;
@@ -80,6 +209,10 @@ export class BrowserBridge {
 
   /** Ask main to do one browser op for an agent. Main's error text is written for the agent and passes through. */
   request(agentId: string, op: BrowserOp, args: Record<string, unknown>): Promise<unknown> {
+    return this.ask({ type: 'browser:request', agentId, op, args });
+  }
+
+  private ask(envelope: Record<string, unknown>): Promise<unknown> {
     const transport = this.transport;
     if (!this.ready || !transport) return Promise.reject(new Error(BROWSER_UNAVAILABLE));
     const id = randomUUID();
@@ -91,7 +224,7 @@ export class BrowserBridge {
       timer.unref?.();
       this.pending.set(id, { resolve, reject, timer, transport });
       try {
-        transport.send({ type: 'browser:request', id, agentId, op, args });
+        transport.send({ ...envelope, id });
       } catch (error) {
         this.pending.delete(id);
         clearTimeout(timer);

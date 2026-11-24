@@ -29,12 +29,16 @@ export const REMOTE_API_VERSION = 1;
  * ACH-94 (ACH-D128): list its removed agents' archive (`archive`).
  * ACH-97 (ACH-D133): its Pull requests, read with its GitHub login (`prs`), and its engines'
  * subscription usage (`usage`); results only, never the credentials they were read with.
+ * ACH-96 (ACH-D131, ACH-D140): its agents' live browser tabs (`browser`): the tab list, and each
+ * tab's stream at /ws/browser/:tabId, watched, or driven after Take over. Never its SuperAgent's
+ * tabs or its user's own.
  */
 export const REMOTE_CAPABILITIES = [
   'agents:create', 'agents:delete', 'projects:add', 'folders',
   'agents:edit', 'projects:edit', 'walkthroughs:delete', 'work:cleanup', 'models:refresh',
   'archive',
   'prs', 'usage',
+  'browser',
 ] as const;
 export type RemoteCapability = (typeof REMOTE_CAPABILITIES)[number];
 

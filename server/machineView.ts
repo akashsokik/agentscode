@@ -1,5 +1,6 @@
 import type { Agent, Approval, Conversation, Entry, PeerMessage, Project, TerminalInfo } from '../shared/types.ts';
 import { remoteId, type MachineRef } from '../shared/machines.ts';
+import type { BrowserTabState } from '../shared/browser.ts';
 
 /**
  * How a machine's objects look on this Mac (ACH-88, docs/ACH-88-client-api.md "Ids"): ids that
@@ -33,6 +34,11 @@ export function namespaceIds<T>(value: T, machineId: string): T {
 export const remoteAgent = (agent: Agent, machine: MachineRef): Agent => ({ ...namespaceIds(agent, machine.id), id: remoteId(machine.id, agent.id), machine });
 export const remoteProject = (project: Project, machine: MachineRef): Project => ({ ...namespaceIds(project, machine.id), id: remoteId(machine.id, project.id), machine });
 export const remoteTerminal = (terminal: TerminalInfo, machine: MachineRef): TerminalInfo => ({ ...namespaceIds(terminal, machine.id), id: remoteId(machine.id, terminal.id), machine });
+/** A machine's agent browser tab (ACH-96): its id and its agent's namespaced; who took it over there is not this Mac's to know. */
+export const remoteBrowserTab = (tab: BrowserTabState, machineId: string): BrowserTabState => {
+  const { takenBy: _takenBy, ...rest } = tab;
+  return { ...rest, id: remoteId(machineId, tab.id), agentId: tab.agentId ? remoteId(machineId, tab.agentId) : null };
+};
 export const remoteApproval = (approval: Approval, machineId: string): Approval => ({ ...namespaceIds(approval, machineId), id: remoteId(machineId, approval.id) });
 export const remoteConversation = (conversation: Conversation, machineId: string): Conversation => ({ ...namespaceIds(conversation, machineId), id: remoteId(machineId, conversation.id) });
 export const remoteEntry = (entry: Entry, machineId: string): Entry => namespaceIds(entry, machineId);

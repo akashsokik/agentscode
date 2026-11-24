@@ -19,6 +19,10 @@ import { hostFor } from './remoteAddress.ts';
 import { checkRemoteFolder, listRemoteFolders, type FolderRules } from './remoteFolders.ts';
 import { normalizeDir } from './projects.ts';
 import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from './remoteRoutes.ts';
+import { remoteBrowserTabs, remoteTabAllowed, STREAM } from '../shared/remoteBrowser.ts';
+import { friendlyMachineName } from '../shared/machineName.ts';
+import { BrowserStreams, bridgeStreamPort } from './browserStreams.ts';
+import type { ServerEvent } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -35,6 +39,8 @@ import { UsageTracker } from './usage.ts';
  *   stops a kept-alive connection too. Only the pairing exchange goes without, with its own code.
  * - It serves only REMOTE_ROUTES (server/remoteRoutes.ts). Any other route is not registered here,
  *   so it is 404 whatever the token. No CORS headers are ever sent.
+ * - Sockets: the feed (/ws), terminals (/ws/terminal/:id) and agents' browser tabs
+ *   (/ws/browser/:tabId, ACH-96, server/browserStreams.ts); never /browser-bridge.
  */
 
 export const PAIR_PATH = '/api/remote/pair';
@@ -388,18 +394,30 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   const pick = (protocols: Set<string>) => (protocols.has(REMOTE_PROTOCOL) ? REMOTE_PROTOCOL : false);
   const feed = new WebSocketServer({ noServer: true, handleProtocols: pick });
   const terminalWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024, handleProtocols: pick });
+  // A viewer sends only small JSON (STREAM.inputBytes each); anything over 64 KB closes it.
+  const browserWss = new WebSocketServer({ noServer: true, maxPayload: STREAM.maxPayload, handleProtocols: pick });
+  const streams = new BrowserStreams({
+    port: bridgeStreamPort(manager.browser),
+    tab: id => manager.browser.tab(id),
+    agents: () => manager.snapshot().agents,
+    available: () => manager.browser.available,
+  });
+  const stopFrames = manager.browser.onFrame((tabId, bytes) => streams.frame(tabId, bytes));
+  const stopNotices = manager.browser.onNotice((tabId, text) => streams.notice(tabId, text));
 
   server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => socket.destroy());
-    const refuse = (status: number) => {
+    const refuse = (status: number, body?: object) => {
+      const text = body ? JSON.stringify(body) : '';
       socket.once('finish', () => socket.destroy());
-      socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\n${body ? 'Content-Type: application/json\r\n' : ''}Content-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`);
     };
     // The query string is never read: a token there is no token.
     const { pathname } = new URL(req.url ?? '/', 'http://remote.invalid');
     const terminalId = /^\/ws\/terminal\/([\w-]{1,64})$/.exec(pathname)?.[1];
-    // The event feed and terminals only; never /browser-bridge or anything else.
-    if (pathname !== '/ws' && !terminalId) return refuse(404);
+    const browserTabId = /^\/ws\/browser\/([\w-]{1,64})$/.exec(pathname)?.[1];
+    // The event feed, terminals and agents' browser tabs only; never /browser-bridge or anything else.
+    if (pathname !== '/ws' && !terminalId && !browserTabId) return refuse(404);
     if (!hostOk(req.headers.host) || !originOk(req.headers.origin)) return refuse(403);
     const offered = offeredProtocols(req.headers['sec-websocket-protocol']);
     const inProtocol = offered.find(p => p.startsWith(REMOTE_TOKEN_PROTOCOL_PREFIX))?.slice(REMOTE_TOKEN_PROTOCOL_PREFIX.length) ?? null;
@@ -407,6 +425,17 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     if (inProtocol !== null && !offered.includes(REMOTE_PROTOCOL)) return refuse(400);
     const device = access.verify(bearerToken(req.headers.authorization) ?? inProtocol, peerOf(socket));
     if (!device) return refuse(401);
+    if (browserTabId) {
+      // Only an agent's tab, not the SuperAgent's, within the per-device limits: before the socket opens.
+      const refusal = streams.admit(browserTabId, device.id);
+      if (refusal) return refuse(refusal.status, { error: refusal.error, code: refusal.code });
+      browserWss.handleUpgrade(req, socket, head, ws => {
+        connections.trackWebSocket(device.id, ws);
+        ws.on('error', () => ws.terminate());
+        streams.attach(browserTabId, { id: device.id, name: friendlyMachineName(device.name) }, ws);
+      });
+      return;
+    }
     const wss = terminalId ? terminalWss : feed;
     wss.handleUpgrade(req, socket, head, ws => {
       connections.trackWebSocket(device.id, ws);
@@ -418,12 +447,27 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event)));
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot()) }));
       hub.send(ws, { type: 'terminals', terminals: terminals.list() });
+      hub.send(ws, browserTabs());
     });
   });
 
-  const stopRevokes = access.onRevoke(id => connections.closeDevice(id, terminals));
+  // A revoked device's tabs go back to their agents first, so closing its sockets starts no 60 s wait.
+  const stopRevokes = access.onRevoke(id => {
+    streams.deviceRevoked(id);
+    connections.closeDevice(id, terminals);
+  });
+  // Agents' browser tabs (ACH-96): the whole list after any change, to paired devices only.
+  const browserTabs = (opened?: string): ServerEvent => {
+    const agents = manager.snapshot().agents;
+    const tab = opened ? manager.browser.tab(opened) : undefined;
+    return { type: 'browserTabs', tabs: remoteBrowserTabs(manager.browser.tabList(), agents), ...(tab && remoteTabAllowed(tab, agents) === 'ok' ? { opened } : {}) };
+  };
+  const stopTabs = manager.browser.onTabs(change => {
+    streams.tabsChanged();
+    hub.broadcastRemote(browserTabs(change.opened));
+  });
   const ping = setInterval(() => {
-    for (const ws of [...feed.clients, ...terminalWss.clients]) ws.ping();
+    for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.ping();
   }, 30_000);
   ping.unref();
 
@@ -439,15 +483,23 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       server.listen({ host: binding.address, port: binding.port, exclusive: true });
     }),
     onError: listener => { server.on('error', listener); },
-    closeDevice: id => connections.closeDevice(id, terminals),
+    closeDevice: id => {
+      streams.deviceRevoked(id);
+      connections.closeDevice(id, terminals);
+    },
     close: () => {
       closed ??= new Promise<void>(resolve => {
         clearInterval(ping);
         stopRevokes();
+        stopTabs();
+        stopFrames();
+        stopNotices();
+        streams.closeAll();
         for (const id of connections.devices()) connections.closeDevice(id, terminals);
-        for (const ws of [...feed.clients, ...terminalWss.clients]) ws.terminate();
+        for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.terminate();
         feed.close();
         terminalWss.close();
+        browserWss.close();
         if (!server.listening) return resolve();
         server.close(() => resolve());
         server.closeAllConnections();

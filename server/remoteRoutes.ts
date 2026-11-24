@@ -87,6 +87,8 @@ export const REMOTE_ROUTES: readonly string[] = [
   'GET /api/github/prs/detail',
   'GET /api/usage/:engine',
   'POST /api/usage/:engine/refresh',
+  // Agents' browser tabs, never the SuperAgent's or the user's own (ACH-96, ACH-D131, ACH-D140).
+  'GET /api/browser/tabs',
   // Notes and decisions, read only.
   'GET /api/refs',
   'GET /api/refs/search',
@@ -164,8 +166,8 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/issues/:issueId/decisions': 'the SuperAgent\'s issues',
 };
 
-/** WebSocket paths: the event feed and terminals; the desktop app's browser bridge never. */
-export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id'];
+/** WebSocket paths: the event feed, terminals and agents' browser tabs (ACH-96); the desktop app's browser bridge never. */
+export const REMOTE_SOCKETS: readonly string[] = ['/ws', '/ws/terminal/:id', '/ws/browser/:tabId'];
 export const LOCAL_ONLY_SOCKETS: readonly string[] = ['/browser-bridge'];
 
 /**
@@ -179,6 +181,8 @@ export const REMOTE_EVENTS: ReadonlySet<ServerEvent['type']> = new Set<ServerEve
   'agent', 'agentRemoved', 'project', 'projectRemoved', 'entry', 'message', 'conversation',
   'channel', 'channelRemoved', 'post', 'approval', 'approvalResolved', 'terminals', 'models', 'refs',
   'memory', 'dream', 'soulProposal',
+  // ACH-96: only ever sent filtered (remoteBrowserTabs), and only to paired devices (Hub.broadcastRemote).
+  'browserTabs',
 ]);
 
 /**
