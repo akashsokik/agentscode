@@ -1,6 +1,6 @@
 // The demo's rules (ACH-98), on every scenario, dark and light: ACH-88's that apply here, and
 // ACH-D134's own. First each rule is broken on purpose and must be caught (ALL-N16); then every rule
-// must hold. The comparison screen (sidebar-literal, not proposed) is shot but not held to the rules.
+// must hold. Screen 06 (sidebar-literal, variant (a), drawn by hand) is shot but not held to the rules.
 // node docs/demos/ACH-98/capture/check.mjs <dist>   (Chrome headless on port 9398, or CDP_PORT)
 import path from 'node:path';
 import { openApp } from './app.mjs';
@@ -68,7 +68,7 @@ window.RULES = {
       const clash = count[base.toLowerCase()] > 1;
       if (mac && !clash) out.push(surface + ': "' + label + '" names a Mac with no clash');
       if (mac && mac !== MAC) out.push(surface + ': "' + label + '" is not the friendly name ' + MAC);
-      // In the sidebar a paired Mac's agents sit under its row, which names it: they stay plain.
+      // Variant (b), as the patch draws it: a paired Mac's agents sit under its row, which names it, and stay plain.
       if (surface === 'sidebar' && mac) out.push('sidebar: "' + label + '" repeats the Mac its row sits under');
       if (surface === 'header' && clash && remote && !mac) out.push('header: the Mac mini\'s ' + base + ' does not name its Mac');
       if (surface === 'header' && remote === false && mac) out.push('header: this Mac\'s ' + base + ' names a Mac');
@@ -132,7 +132,7 @@ for (const theme of ['dark', 'light']) {
       if (found.length) (fails[name] ??= []).push(`${s.id}: ${found.slice(0, 2).join('; ')}`);
     }
   }
-  console.log(`${theme}: ${held.length} screens (the comparison screen is not held to the rules)`);
+  console.log(`${theme}: ${held.length} screens (variant (a), drawn by hand, is not held to the rules)`);
   for (const name of names) {
     if (fails[name]) failed++;
     console.log(`  ${fails[name] ? 'FAIL' : 'holds'}  ${name}${fails[name] ? `\n      ${fails[name].slice(0, 4).join('\n      ')}` : ''}`);

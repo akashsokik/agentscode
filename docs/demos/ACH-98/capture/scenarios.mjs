@@ -13,10 +13,10 @@ export const SCENARIOS = [
     layout: agentLayout(['cy']) },
   { id: 'chip-hover', brief: 'The Mac mini Ada\'s chip, pointed at: the same hover card as any chip (ACH-D58)',
     layout: agentLayout(['cy']), act: async page => { await page.hover(CHIP_REMOTE_ADA, 1); await page.sleep(700); } },
-  { id: 'sidebar-header', brief: 'Both Adas open: the sidebar lists Ada under Agents and Ada under the Mac mini\'s row, which already names it; the Mac mini\'s tab and pane header say Ada · Mac mini',
+  { id: 'sidebar-header', brief: 'Variant (b). Both Adas open: the sidebar lists Ada under Agents and Ada under the Mac mini\'s row, which already names it; the Mac mini\'s tab and pane header say Ada · Mac mini',
     layout: agentLayout(['ada', MINI_ADA], 1) },
-  // For comparison only: D134 read literally, the words added to the nested row by hand. Not in the patch.
-  { id: 'sidebar-literal', compare: true, brief: 'For comparison, not proposed: "· Mac mini" on the nested row too repeats the row above it and cuts the name',
+  // Variant (a), the user's to pick against (b): D134 read literally, the words added to the nested row by hand. Not in the patch.
+  { id: 'sidebar-literal', compare: true, brief: 'Variant (a): "· Mac mini" on the nested row too repeats the row above it and cuts the name',
     layout: agentLayout([MINI_ADA]),
     act: async page => { await page.eval(`(row => row.querySelector('span.flex-1').insertAdjacentHTML('beforeend', '<span data-name-machine data-by-hand class="font-normal text-content/45"> · Mac mini</span>'))([...document.querySelectorAll('[data-machine-group] [data-agent-row]')].find(r => r.textContent.startsWith('Ada')))`); } },
   { id: 'no-clash', brief: 'No clash: this Mac has no Ada, so the Mac mini\'s Ada is plain in the picker, the sidebar and its header',

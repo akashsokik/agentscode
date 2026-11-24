@@ -33,18 +33,27 @@ One helper, `web/agentName.ts`, used where the name shows:
 | Mention chips (`ReferenceChip` via `MentionText`, web/ui/MentionText.tsx) | The chip, its glyph, and the same hover card as every chip (ACH-D58); it never shrinks or cuts its label (ACH-D97) | The label reads "@Ada · Mac mini" for the agent the mention resolved to, by id, when it was sent; the card says "Open Ada · Mac mini" |
 | Tabs (`describeTab`, web/App.tsx) | The tab | Its title is `agentDisplayName` |
 | Pane header (web/panes/AgentPane.tsx) | `PaneFrame`'s title | "· Mac mini" after the name, quiet |
-| Sidebar (`AgentRailRow`) | Unchanged | Nothing: see below |
+| Sidebar (`AgentRailRow`) | Unchanged in variant (b), drawn; variant (a) would add the words here | See the question below |
 
 No new component.
 
-### Choices for the user
+### A question for the user: the sidebar
 
-1. **The sidebar stays plain.** Under ACH-D135 a paired Mac's agents always sit under that Mac's
-   row, which already says "Mac mini". Read literally, D134 would add "· Mac mini" to the nested
-   row too. That repeats the row above it, and in the sidebar's width it cuts the name: "Ada ·
-   Mac m…". Screen 06 shows that for comparison only; the words were added to the row by hand, and
-   it is not in the patch.
-2. **"Mentioned in this message"** is not drawn anywhere on screen. It is the context the server
+D134 lists the sidebar, and its purpose is to tell apart agents that share a name. Under ACH-D135 a
+paired Mac's agents always sit under that Mac's row, which already says "Mac mini". So there are two
+readings, and the build waits for the user's pick:
+
+- **(a) The rule as written** (screen 06): the nested row reads "Ada · Mac mini" too. It repeats
+  the row above it, and in the sidebar's width it cuts the name to "Ada · Mac m…". The words were
+  added to that row by hand for the screenshot; they are not in the patch.
+- **(b) The machine row is the qualifier** (screen 05, and what the patch does): no suffix inside
+  a machine group; the suffix stays wherever rows are not grouped by machine (the picker, chips,
+  tabs and pane headers here, and Comms, Issues and channel members in the build). Dee leans to (b),
+  but it reinterprets the user's decision, so it is the user's call.
+
+### Two more notes
+
+1. **"Mentioned in this message"** is not drawn anywhere on screen. It is the context the server
    adds to the receiving agent's prompt (`mentionContext` in shared/mentions.ts, called by
    server/manager.ts and server/comms/channels.ts). For Cy's message on screen 03 it would read:
    - today:
@@ -58,8 +67,8 @@ No new component.
      - @Ada · Mac mini: the agent Ada on Mac mini (agent id mach_1a2b3c4d--ada, Developer, project agent-comms-harness at /Users/mini/Workspace/agent-comms-harness).
      ```
    That change is in shared/ and server/, which Hal owns.
-3. **Both Macs have a SuperAgent**, so the rule gives "SuperAgent" and "SuperAgent · Mac mini" in
-   the picker (screen 01).
+2. **Both Macs have a SuperAgent**, so the rule gives "SuperAgent" and "SuperAgent · Mac mini" in
+   the picker (screen 01). The sidebar never lists the paired Mac's SuperAgent (machineRailAgents).
 
 ## Screens
 
@@ -71,8 +80,8 @@ Each screen has a dark and a light PNG at 2480x1680 (1240x840 at 2x).
 | 02 | "@Ad": this Mac's Ada, and Ada · Mac mini | `02-picker-clash-dark.png` | `02-picker-clash-light.png` |
 | 03 | A sent message: @Ada, @Ada · Mac mini (each resolved by id when sent) and @Hal, plain | `03-message-chips-dark.png` | `03-message-chips-light.png` |
 | 04 | The Mac mini Ada's chip, pointed at: the same hover card as any chip | `04-chip-hover-dark.png` | `04-chip-hover-light.png` |
-| 05 | Both Adas open: the sidebar lists Ada under Agents and Ada under the Mac mini's row; the Mac mini's tab and pane header say Ada · Mac mini | `05-sidebar-header-dark.png` | `05-sidebar-header-light.png` |
-| 06 | For comparison, not proposed: "· Mac mini" on the nested row too | `06-sidebar-literal-dark.png` | `06-sidebar-literal-light.png` |
+| 05 | Variant (b): both Adas open; the sidebar lists Ada under Agents and Ada under the Mac mini's row, plain; the Mac mini's tab and pane header say Ada · Mac mini | `05-sidebar-header-dark.png` | `05-sidebar-header-light.png` |
+| 06 | Variant (a): "· Mac mini" on the nested row too (drawn by hand) | `06-sidebar-literal-dark.png` | `06-sidebar-literal-light.png` |
 | 07 | No clash: this Mac has no Ada, so the Mac mini's Ada is plain in the picker, the tab, the header and the sidebar. The message's first @Ada, whose agent is gone here, is greyed: chips resolve by id | `07-no-clash-dark.png` | `07-no-clash-light.png` |
 
 ## Rebuild and check
@@ -86,7 +95,8 @@ node docs/demos/ACH-98/capture/check.mjs /tmp/ach98-demo-dist    # the rules
 ```
 
 `check.mjs` first breaks each rule and confirms it is caught (ALL-N16). It then runs every rule on
-the six proposed screens, dark and light (the comparison screen is not held to them):
+the six screens of the patch, dark and light; screen 06, variant (a) drawn by hand, is not held to
+them:
 - from ACH-88: no shadows, no single-sided coloured border and no shortcut hints, on the picker,
   the chips and the agent rows; every sidebar agent row is one 30px line;
 - no name is cut off: picker names, sidebar rows and chip labels show whole, and chips never shrink
@@ -95,5 +105,5 @@ the six proposed screens, dark and light (the comparison screen is not held to t
   find which names clash, then checks every picker row, chip, tab, pane header and sidebar row:
   - a Mac is named only where the name clashes, and by its friendly name;
   - this Mac's agent stays plain, and the paired Mac's does not;
-  - sidebar rows stay plain;
+  - sidebar rows stay plain (variant (b), as the patch draws it);
   - the Mac's words are quiet.
