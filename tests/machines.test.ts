@@ -605,6 +605,7 @@ test('a machine\'s Pull requests and engine usage are read here, as results, thr
   const usage = { has: (engine: string) => engine === 'claude', usage: async (engine: string, force = false) => { asked.push(`usage ${engine}${force ? ' refresh' : ''}`); return meter; } } as unknown as UsageTracker;
   const mini = await startMini(0, { usage });
   (mini.manager as unknown as { prs: unknown }).prs = {
+    isProjectRepo: async (repo: string) => repo === 'okikorg/app',
     list: async (refresh = false): Promise<PrPageData> => { asked.push(`prs${refresh ? ' refresh' : ''}`); return { pullRequests: [pr], skipped: [], fetchedAt: 1 }; },
     detail: async (repo: string, number: number): Promise<PrDetail> => { asked.push(`detail ${repo}#${number}`); return detail; },
   };
@@ -623,6 +624,9 @@ test('a machine\'s Pull requests and engine usage are read here, as results, thr
     const shown = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=okikorg/app&number=7`);
     assert.equal(shown.status, 200, shown.text);
     assert.deepEqual(shown.data, detail);
+    const elsewhere = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=someone/else&number=7`);
+    assert.equal(elsewhere.status, 403, 'a repo that is none of its projects\'');
+    assert.equal(elsewhere.data.code, 'repo-not-allowed');
     assert.deepEqual((await laptop.call('GET', `/api/machines/${id}/usage/claude`)).data, meter);
     assert.equal((await laptop.call('POST', `/api/machines/${id}/usage/claude/refresh`)).status, 200);
     assert.equal((await laptop.call('GET', `/api/machines/${id}/usage/codex`)).status, 404, 'its own 404: no usage for that engine there');

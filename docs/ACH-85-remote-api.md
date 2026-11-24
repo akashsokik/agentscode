@@ -272,7 +272,7 @@ A paired device reads what this Mac reads with its own logins, and gets only the
 | Route | What it gets |
 | --- | --- |
 | `GET /api/github/prs?refresh=1` | `PrPageData` (shared/prs.ts): the projects' open and recently merged PRs, read with this Mac's `gh` login. |
-| `GET /api/github/prs/detail?repo=&number=&refresh=1` | `PrDetail`: one PR's files and commits. The same 400 as locally for a bad repo or number. |
+| `GET /api/github/prs/detail?repo=&number=&refresh=1` | `PrDetail`: one PR's files and commits. The same 400 as locally for a bad repo or number; 403 `repo-not-allowed` for a repo that is none of this Mac's projects' GitHub remotes (as the list maps them). |
 | `GET /api/usage/:engine` and `POST /api/usage/:engine/refresh` | `EngineUsage` (shared/types.ts): the subscription windows and an error line, read with the engine's own login. 404 for an engine without usage here. |
 
 All four are read only; nothing that writes to GitHub is remote (there is no such route). The gh

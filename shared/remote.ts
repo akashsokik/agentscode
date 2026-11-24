@@ -79,12 +79,13 @@ export const REMOTE_PROJECT_PATCH_FIELDS: readonly string[] = ['name'];
 
 /**
  * Why the remote listener refused one of the ACH-92 requests, as `code` beside `error`:
- * a field outside the allowlist (403), removing the SuperAgent (403), or a folder the device may
- * not name (RemoteFolderError: 400, or 404 for `folder-not-found`).
+ * a field outside the allowlist (403), removing the SuperAgent (403), a PR detail for a repo that
+ * is none of this Mac's projects' (403 `repo-not-allowed`, ACH-97), or a folder the device may not
+ * name (RemoteFolderError: 400, or 404 for `folder-not-found`).
  * Other failures (no such project, a worktree in a folder that is not git, a taken name) are the
  * local create's own 400s, `{ error }` only.
  */
-export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | RemoteFolderError;
+export type RemoteRefusal = 'field-not-allowed' | 'super-not-allowed' | 'repo-not-allowed' | RemoteFolderError;
 
 /** Why a folder was refused for a project or the folder picker (server/remoteFolders.ts). */
 export type RemoteFolderError =

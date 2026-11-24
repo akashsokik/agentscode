@@ -279,7 +279,10 @@ and read the engines' subscription usage with their logins.
   token, the engines' keychain entries and OAuth tokens never do. An error is the line this Mac's
   own page shows: PodCode's wording, or gh's or the engine's own message (gh's cut to 300
   characters), which name no credential.
-- **Read only:** no route that writes to GitHub exists, so none is remote.
+- **Read only, and only the projects' repositories:** no route that writes to GitHub exists, so
+  none is remote. A PR's detail is read only for a repo that is one of this Mac's projects' GitHub
+  remotes, by the same mapping the list uses; any other repo is 403 `repo-not-allowed` before gh
+  runs (and the service itself reads only PRs its list holds).
 - **Load:** the usage reader is the one this Mac's own windows use, with its cache, so a device
   cannot make it read the logins more often than a refresh.
 - **Accepted:** a stolen token can read the PRs of every repository this Mac's projects use,

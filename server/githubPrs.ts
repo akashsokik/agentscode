@@ -74,6 +74,17 @@ export class PullRequests {
     return read;
   }
 
+  /**
+   * Whether `repo` (owner/name) is the GitHub repo of one of the projects, by the same mapping the
+   * list reads them with (an existing folder, its GitHub remote). GitHub names ignore case. A paired
+   * device may read only these (ACH-97, ACH-D133).
+   */
+  async isProjectRepo(repo: string): Promise<boolean> {
+    const wanted = repo.toLowerCase();
+    const repos = await Promise.all([...this.source.projects()].filter(p => p.exists).map(p => this.source.repoOf(p).catch(() => null)));
+    return repos.some(own => own?.toLowerCase() === wanted);
+  }
+
   /** Cached for PRS_CACHE_MS; `refresh` reads GitHub again. Two calls at once share one read. */
   async list(refresh = false): Promise<PrPageData> {
     const age = this.cache ? this.now() - this.cache.fetchedAt : Infinity;
