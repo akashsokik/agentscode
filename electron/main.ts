@@ -15,6 +15,7 @@ import { LOCAL_NETWORK_SETTINGS_URL } from '../shared/machines.ts';
 import { LAN_MESSAGE } from '../server/lanProtocol.ts';
 import { LocalNetworkCheck } from '../server/localNetwork.ts';
 import { LanRelays } from './lanRelay.ts';
+import { PairingLinks, pairingLinkFromArgv } from './pairingLinks.ts';
 import { BrowserError, BrowserHost, type Rect } from './browser.ts';
 import { BrowserBridge } from './bridge.ts';
 import { checkForUpdates, installUpdate, onUpdateChange, startUpdater, updateSnapshot } from './updater.ts';
@@ -48,6 +49,11 @@ let server: UtilityProcess | null = null;
 const localNetwork = new LocalNetworkCheck();
 const lanRelays = new LanRelays({ probe: fresh => localNetwork.check(fresh) });
 let window: BrowserWindow | null = null;
+/**
+ * podcode:// pairing links opened from outside (ACH-90): checked, held until the window's page is
+ * ready, then handed to it over the preload bridge. Never logged: a link carries a pairing code.
+ */
+const pairingLinks = new PairingLinks();
 /** The SuperAgent's floating quick composer, made once the app is ready. */
 let quick: QuickWindow | null = null;
 let ready = false;
@@ -421,6 +427,7 @@ function showWindow(): void {
   window.once('ready-to-show', () => window?.show());
   window.on('closed', () => {
     window = null;
+    pairingLinks.detach();
   });
   // A localhost link (a dev server an agent mentions) opens in a browser tab beside; anything
   // else, and a Cmd-clicked localhost link, opens in the user's browser.
@@ -439,6 +446,12 @@ function showWindow(): void {
   contents.on('did-navigate', () => zoomKeys.pageGone(contents.id));
   contents.on('render-process-gone', () => zoomKeys.pageGone(contents.id));
   contents.on('destroyed', () => zoomKeys.pageGone(contents.id));
+  // Pairing links reach the page once it (and the preload listening for them) has loaded; a reload
+  // holds them until it is done.
+  contents.on('did-start-loading', () => pairingLinks.detach());
+  contents.on('did-finish-load', () => pairingLinks.attach(link => {
+    if (!contents.isDestroyed()) contents.send('pairing:link', link);
+  }));
   window.webContents.on('will-navigate', (event) => {
     if (new URL(event.url).origin === ORIGIN) return;
     event.preventDefault();
@@ -496,7 +509,17 @@ function serveUpdates(): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', showWindow);
+  // A pairing link opened while PodCode runs: macOS sends open-url (registered before ready, so a
+  // launch by the link is caught too); Windows and Linux start a second instance with it in argv.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (pairingLinks.receive(url)) showWindow();
+  });
+  app.on('second-instance', (_event, argv) => {
+    const link = pairingLinkFromArgv(argv);
+    if (link) pairingLinks.receive(link);
+    showWindow();
+  });
   app.on('activate', showWindow);
   app.on('window-all-closed', () => {
     // On macOS the agents keep working with the window closed, like other Mac apps.
@@ -519,6 +542,11 @@ if (!app.requestSingleInstanceLock()) {
   // Installing an update closes the windows before before-quit fires. The holder is macOS only.
   if (process.platform === 'darwin') nativeUpdater.on('before-quit-for-update', () => browser.shutdown());
   void app.whenReady().then(async () => {
+    // podcode:// opens PodCode (ACH-90). The bundle declares the scheme (package.json build.protocols);
+    // only the packaged app claims it, so running from source never takes it over.
+    if (app.isPackaged) app.setAsDefaultProtocolClient('podcode');
+    const launchLink = pairingLinkFromArgv(process.argv);
+    if (launchLink) pairingLinks.receive(launchLink);
     setMenu();
     serveUpdates();
     if (app.isPackaged) useLoginShellPath();

@@ -45,6 +45,14 @@
       "package.json"
     ],
     "asar": false,
+    "protocols": [
+      {
+        "name": "PodCode",
+        "schemes": [
+          "podcode"
+        ]
+      }
+    ],
     "npmRebuild": false,
     "publish": [
       {

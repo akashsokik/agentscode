@@ -113,6 +113,14 @@ export function isRemoteId(id: unknown): boolean {
 /** macOS System Settings > Privacy & Security > Local Network. */
 export const LOCAL_NETWORK_SETTINGS_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork';
 
+/**
+ * window.podcodeDesktop.onPairingLink, in the desktop app only (ACH-90): podcode:// pairing links
+ * opened from outside the app, already checked by main. Returns an unsubscribe.
+ */
+export interface DesktopPairing {
+  onPairingLink(callback: (link: string) => void): () => void;
+}
+
 /** window.podcodeDesktop.system, in the desktop app only (electron/preload.cts). */
 export interface DesktopSystem {
   /** Opens Local Network settings (macOS); resolves false where there is none. */

@@ -1,5 +1,6 @@
 import { StorageSettings } from './StorageSettings.tsx';
 import { MachinesSettings } from '../remote/MachinesSettings.tsx';
+import { clearPairingLink, usePairingLink } from '../remote/pairingLinks.ts';
 import { RemoteAccessSettings } from '../remote/RemoteAccessSettings.tsx';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ENGINES, type EngineKind, type Settings } from '../../shared/types.ts';
@@ -139,6 +140,9 @@ function SettingsSearch({ onReveal }: { onReveal: (result: SettingsSearchResult)
  * its row (RevealedSetting). No shortcut hints (ACH-D81).
  */
 export function SettingsPage({ section }: { section: AppSettingsSection }) {
+  // A podcode:// link opened from outside (ACH-90): Machines opens on Add a machine with it filled in.
+  const pairing = usePairingLink();
+  useEffect(() => { if (pairing.link && section === 'machines') clearPairingLink(); }, [pairing, section]);
   const settings = useApp(s => s.snapshot?.settings);
   const engines = useApp(s => s.snapshot?.engines);
   const models = useApp(s => s.snapshot?.models);
@@ -282,7 +286,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
             <div>
               {section === 'storage' ? <StorageSettings /> : null}
               {section === 'remote' ? <RemoteAccessSettings /> : null}
-              {section === 'machines' ? <MachinesSettings /> : null}
+              {section === 'machines' ? <MachinesSettings key={pairing.nonce} link={pairing.link ?? undefined} /> : null}
               {groups.map(g => <Group key={g.heading} title={g.heading}>{g.rows.map(row)}</Group>)}
             </div>
           </div>

@@ -63,7 +63,8 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
   // Ticks each second only while a machine waits to retry, for its "Trying again in N s".
   const now = useTick(machines.some(m => m.retryAt) ? 1000 : 60_000);
   const [problem, setProblem] = useState('');
-  const [adding, setAdding] = useState<Adding | null>(openedLink ? { step: 1, link: openedLink, name: '', error: '', blocked: false, busy: false } : null);
+  // A link opened from outside (ACH-90) that reads as a pairing link starts at step 2, filled in.
+  const [adding, setAdding] = useState<Adding | null>(openedLink ? { step: readLink(openedLink).ok ? 2 : 1, link: openedLink, name: '', error: '', blocked: false, busy: false } : null);
   const [removing, setRemoving] = useState<string | null>(null);
   // Renaming one machine in place: its id and the name being typed (PATCH /api/machines/:id, local only).
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);

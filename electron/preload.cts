@@ -4,13 +4,14 @@
  * - `browser`, the integrated browser's controls and events (web/browser.ts);
  * - `super`, the SuperAgent's menu bar item and system-wide shortcut (web/super.ts, electron/superTray.ts);
  * - `viewer`, so an open diagram or image viewer gets Cmd+Plus, Cmd+Minus and Cmd+0 (web/ui/ZoomViewer.tsx);
- * - `system`, the Machines page's Local Network settings button (ACH-88, ACH-D124).
+ * - `system`, the Machines page's Local Network settings button (ACH-88, ACH-D124);
+ * - `onPairingLink`, podcode:// pairing links opened from outside the app (ACH-90).
  * The page is the PodCode server's own UI on 127.0.0.1; main.ts answers only that origin, and
  * browser tabs run without any preload. CommonJS because sandboxed preload scripts cannot be ES
  * modules; tsc compiles this .cts to preload.cjs.
  */
 import type { DesktopBrowser } from '../shared/browser.ts';
-import type { DesktopSystem } from '../shared/machines.ts';
+import type { DesktopPairing, DesktopSystem } from '../shared/machines.ts';
 import type { DesktopQuick, DesktopSuper, SuperCommand } from '../shared/superAgent.ts';
 import type { DesktopUpdates, UpdateSnapshot } from '../shared/updates.ts';
 import type { DesktopViewer } from '../shared/viewerKeys.ts';
@@ -84,4 +85,23 @@ const system: DesktopSystem = {
   openLocalNetworkSettings: () => ipcRenderer.invoke('system:local-network-settings') as Promise<boolean>,
 };
 
-contextBridge.exposeInMainWorld('podcodeDesktop', { updates, browser, super: superAgent, quick, viewer, system });
+// A pairing link main hands over (ACH-90). Listening starts with the preload, before the page's
+// scripts: a link that arrives before the page subscribes waits here (the newest only).
+let pairingWaiting: string | null = null;
+let pairingHandler: ((link: string) => void) | null = null;
+ipcRenderer.on('pairing:link', (_event: unknown, link: unknown) => {
+  if (typeof link !== 'string') return;
+  if (pairingHandler) pairingHandler(link);
+  else pairingWaiting = link;
+});
+const onPairingLink: DesktopPairing['onPairingLink'] = callback => {
+  pairingHandler = callback;
+  const waiting = pairingWaiting;
+  pairingWaiting = null;
+  if (waiting) callback(waiting);
+  return () => {
+    if (pairingHandler === callback) pairingHandler = null;
+  };
+};
+
+contextBridge.exposeInMainWorld('podcodeDesktop', { updates, browser, super: superAgent, quick, viewer, system, onPairingLink });

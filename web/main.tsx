@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { IS_DESKTOP_APP } from './platform.ts';
 import { connect } from './store.ts';
+// podcode:// pairing links the desktop app hands over (ACH-90): listening from the start.
+import './remote/pairingLinks.ts';
 import './theme.ts';
 import './styles.css';
 
