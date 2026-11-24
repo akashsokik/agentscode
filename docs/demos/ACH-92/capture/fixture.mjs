@@ -124,7 +124,7 @@ export function folders(path) {
   const at = path || MINI_HOME;
   if (FOLDERS[at]) return { status: 200, data: FOLDERS[at] };
   if (at === REFUSED) return { status: 400, data: { error: 'The Library folder cannot be used.', code: 'folder-library' } };
-  return { status: 404, data: { error: 'That folder does not exist on this Mac.', code: 'folder-not-found' } };
+  return { status: 404, data: { error: 'That folder does not exist.', code: 'folder-not-found' } };
 }
 
 // This Mac's own folders, for the local Add project (GET /api/fs).

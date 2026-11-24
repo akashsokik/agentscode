@@ -32,9 +32,9 @@ test('a paired Mac is offered for a new agent only while it is connected and can
   assert.equal(MACHINE_WORDS.connected, undefined, 'no word while connected');
 });
 
-test('a paired Mac\'s folder refusal names that Mac where its message says "this Mac"', () => {
-  assert.equal(folderError('folder-outside-home', 'Only folders in this Mac’s home folder can be used.', 'Office Mac mini'), 'Only folders in Office Mac mini’s home folder can be used.');
-  assert.equal(folderError('folder-not-found', 'That folder does not exist on this Mac.', 'Office Mac mini'), 'That folder does not exist on Office Mac mini.');
+test('a paired Mac\'s folder refusal names that Mac where it is about where the folder is', () => {
+  assert.equal(folderError('folder-outside-home', 'Only folders inside the home folder can be used.', 'Office Mac mini'), 'Only folders in Office Mac mini’s home folder can be used.');
+  assert.equal(folderError('folder-not-found', 'That folder does not exist.', 'Office Mac mini'), 'That folder does not exist on Office Mac mini.');
   assert.equal(folderError('folder-library', 'The Library folder cannot be used.', 'Office Mac mini'), 'The Library folder cannot be used.', 'the rest are its own words');
   assert.equal(folderError(undefined, 'Network error', 'Office Mac mini'), 'Network error');
 });

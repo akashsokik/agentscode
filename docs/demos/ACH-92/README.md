@@ -6,7 +6,7 @@ commit 8939019, f954eea after the rebase): the remote agent's menu adds only Rem
 slice, and the full menu comes with ACH-93 and ACH-95.
 
 Branch `feat/ACH-92-remote-create-delete-ui`, rebased onto Hal's `feat/ACH-92-remote-create-delete`
-at 9d844f4. The demo was drawn on his contract (ad30f18); the build follows his server commit
+at be10cc6. The demo was drawn on his contract (ad30f18); the build follows his server commit
 85cdda0: shared/remote.ts, shared/machines.ts and docs/ACH-88-client-api.md.
 
 ## The build
@@ -14,10 +14,10 @@ at 9d844f4. The demo was drawn on his contract (ad30f18); the build follows his 
 The demo's patch (`next.patch`) is now in web/, with what Hal's server commit settled:
 - `MachineView.engines` and `capabilities` (null until its first hello, [] from an older PodCode)
   are the contract's, so New agent reads `machine.engines`.
-- A refused folder comes back as a `RemoteFolderError` code. Two of the other Mac's messages say
-  "this Mac", which here is the other one: `folderError` names it ("Only folders in Office Mac
-  mini’s home folder can be used.", "That folder does not exist on Office Mac mini."). The rest are
-  shown as it words them.
+- A refused folder comes back as a `RemoteFolderError` code, in the other Mac's neutral words
+  (Hal's be10cc6). For the two about where the folder is, `folderError` names the Mac ("Only
+  folders in Office Mac mini’s home folder can be used.", "That folder does not exist on Office
+  Mac mini."); the rest are shown as it words them.
 - A refused Open this folder shows in the dialog's error line, where the folder list's errors go,
   not as a toast.
 

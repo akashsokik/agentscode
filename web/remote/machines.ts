@@ -90,8 +90,9 @@ export function targetHint(m: Pick<MachineView, 'state' | 'capabilities'>): stri
 }
 
 /**
- * Why a paired Mac refused a folder (RemoteFolderError), in words for this Mac: its own message
- * says "this Mac", which here is the other one, so those name it. The rest are its words.
+ * Why a paired Mac refused a folder (RemoteFolderError), in words for this Mac: its messages are
+ * neutral ("the home folder"), and the two that are about where the folder is name the Mac here.
+ * The rest are its words.
  */
 export function folderError(code: string | undefined, message: string, machineName: string): string {
   switch (code as RemoteFolderError | undefined) {
