@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { friendlyMachineName } from '../shared/machineName.ts';
+import { MACHINE_ROW_WORDS, MACHINE_WORDS, machineRowTitle } from '../web/remote/machines.ts';
 import { getLayout, isRailSection, RAIL_SECTIONS, setSectionFolded, setSectionFull } from '../web/layout.ts';
 
 // ACH-99: the sidebar's four sections (ACH-D135), fold and focus (ACH-D137), friendly machine names.
@@ -71,7 +72,7 @@ test('Machines: every paired machine, even with no agents, folding on its own, i
   const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));
   assert.match(group, /const key: RailSectionKey = `machine:\$\{machine\.id\}`/);
   assert.match(group, /friendlyMachineName\(machine\.name\)/);
-  assert.match(group, /MACHINE_WORDS\[machine\.state\]/, 'not connected, its state in quiet words');
+  assert.match(group, /MACHINE_ROW_WORDS\[machine\.state\]/, 'not connected, its state in a short quiet word (ACH-109)');
   assert.match(group, /<div className="flex flex-col gap-px pl-4">\{agents\.map\(agent => <AgentRailRow key=\{agent\.id\} agent=\{agent\} selected=\{agent\.id === agentId\} actions=\{actions\} away=\{away\} \/>\)\}/);
   const section = sidebar.slice(sidebar.indexOf('function MachinesSection'), sidebar.indexOf('type RailMode'));
   assert.match(section, /useMachines\(\)/);
@@ -91,12 +92,42 @@ test('the friendly name is the one shown wherever a machine is named', () => {
   assert.doesNotMatch(read('web/dialogs/AddProjectDialog.tsx'), /[^(]machine\.name[^)]/);
 });
 
-test('a long machine name truncates and never pushes the state, mark, count or chevron out (ACH-D97)', () => {
+test('a long machine name truncates to a floor, then the state word gives way; the mark, count and chevron are never pushed out (ACH-D97, ACH-109)', () => {
   assert.equal(friendlyMachineName('Akashs-Very-Long-Studio-Mac-mini-2024.local'), 'Akashs Very Long Studio Mac mini 2024');
   const sidebar = read('web/sidebar/Sidebar.tsx');
   const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));
-  assert.match(group, /<span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">\{name\}<\/span>/, 'the name gives way');
-  assert.match(group, /<span data-machine-words className="shrink-0 /, 'the state words keep their width');
+  assert.match(group, /<span className="min-w-\[3\.5rem\] flex-1 truncate text-sm font-medium leading-tight">\{name\}<\/span>/, 'the name gives way first, down to a floor');
+  assert.match(group, /<span data-machine-words className="min-w-0 truncate /, 'then the state word');
   assert.match(group, /<span className="flex shrink-0 items-center gap-1">\s*\{folded && !away \? <SummaryMark/, 'the mark, count and chevron keep theirs');
   assert.match(group, /<Computer className=\{cx\('size-4 shrink-0'/);
+});
+
+test('the Machines row: short state words, the full sentence in its tooltip (ACH-109, ACH-D142)', () => {
+  assert.equal(MACHINE_ROW_WORDS.connected, undefined, 'no word while connected');
+  assert.deepEqual(MACHINE_ROW_WORDS, { connecting: 'connecting', unreachable: 'offline', revoked: 'revoked', 'local-network-blocked': 'blocked', 'update-needed': 'update' });
+  // Sentences elsewhere (New agent's hint, its Machine list) keep the full words.
+  assert.equal(MACHINE_WORDS.unreachable, 'unreachable');
+  assert.equal(MACHINE_WORDS['update-needed'], 'update needed');
+  assert.equal(machineRowTitle('Mac mini', { state: 'connected', message: null }), 'Mac mini');
+  assert.equal(machineRowTitle('Mac mini', { state: 'unreachable', message: null }), 'Mac mini is unreachable');
+  assert.equal(machineRowTitle('Mac mini', { state: 'update-needed', message: 'It runs PodCode 0.3.2.' }), 'Mac mini needs an update. It runs PodCode 0.3.2', 'one full stop: the row adds what a click does');
+  assert.equal(machineRowTitle('Mac mini', { state: 'local-network-blocked', message: null }), 'Mac mini is blocked by macOS Local Network');
+  assert.equal(machineRowTitle('Mac mini', { state: 'revoked', message: null }), 'Mac mini no longer accepts this Mac');
+  assert.equal(machineRowTitle('Mac mini', { state: 'connecting', message: null }), 'Mac mini is connecting');
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));
+  assert.match(group, /title=\{`\$\{machineRowTitle\(name, machine\)\}\. Click to /);
+  assert.doesNotMatch(group, /MACHINE_WORDS\[/, 'the row never shows the long words');
+});
+
+test('the top items read SuperAgent, Issues, Pull requests, Comms, in the full rail and the collapsed one (ACH-110, ACH-D143)', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  const inOrder = (from: string, to: string, marks: string[]) => {
+    const part = sidebar.slice(sidebar.indexOf(from), sidebar.indexOf(to, sidebar.indexOf(from)));
+    const at = marks.map(m => part.indexOf(m));
+    assert.ok(at.every(i => i >= 0), `all four in ${from}: ${marks.filter((_, i) => at[i] < 0).join(', ')}`);
+    assert.deepEqual([...at].sort((a, b) => a - b), at, `${from}: ${marks.join(', ')}`);
+  };
+  inOrder('function NavRail', 'Channels, Agents, Projects, Machines (ACH-D135)', ['label="SuperAgent" hint={SHORTCUT_KEYS.superQuick}', '<IssuesAction />', '<PullRequestsAction />', 'label="Comms"']);
+  inOrder('function CompactRail', 'groups.map(', ["'SuperAgent'} badge={superWaiting}", '<IssuesIcon />', '<PullRequestsIcon />', "'Comms'} active={commsOpen}"]);
 });
