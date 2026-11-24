@@ -45,8 +45,14 @@ export interface Pane {
 }
 
 /** The navigation column's lists, each of which folds. */
-/** A paired machine's section is `machine:<id>` (ACH-88). */
-export type RailSectionKey = 'channels' | 'agents' | 'projects' | `machine:${string}`;
+/** A paired machine's own fold inside Machines is `machine:<id>` (ACH-88, ACH-D135). */
+export type RailSectionKey = 'channels' | 'agents' | 'projects' | 'machines' | `machine:${string}`;
+/** The four peer sections, in their order (ACH-D135); any one can fill the list area (ACH-D137). */
+export const RAIL_SECTIONS = ['channels', 'agents', 'projects', 'machines'] as const;
+export type RailSectionId = (typeof RAIL_SECTIONS)[number];
+export function isRailSection(value: unknown): value is RailSectionId {
+  return (RAIL_SECTIONS as readonly unknown[]).includes(value);
+}
 
 export interface Layout {
   tabs: Tab[];
@@ -68,6 +74,8 @@ export interface Layout {
   workspace?: boolean;
   /** Navigation sections the user folded away; one not listed is open. */
   folded?: Partial<Record<RailSectionKey, boolean>>;
+  /** The section that fills the navigation list, the others folded at its foot (ACH-D137); none when unset. */
+  fullSection?: RailSectionId | null;
   /** Column widths the user dragged to, in px; a column without one uses its default. */
   widths?: Partial<Record<ColumnKey, number>>;
   /** Right-panel tabs the user hid: one list for every panel (ACH-D92, ACH-D102); unset, the ACH-D103 defaults. */
@@ -187,6 +195,8 @@ function initial(): Layout {
       }
       delete restored.panelTabs;
     }
+    // A full section this build does not know falls back to every section shown (ACH-D137).
+    if (restored.fullSection !== undefined && !isRailSection(restored.fullSection)) delete restored.fullSection;
     // A hidden tab opened on purpose shows until another is picked, never after a restart (ACH-76).
     delete restored.panelReveal;
     // Settings are never open at start, and a section this build lacks falls back to Appearance.
@@ -568,7 +578,18 @@ export function setSectionFolded(key: RailSectionKey, folded: boolean): void {
   const next = { ...layout.folded };
   if (folded) next[key] = true;
   else delete next[key];
-  set({ ...layout, folded: next });
+  // Folding the section that fills the list gives the list back to every section (ACH-D137).
+  const full = folded && layout.fullSection === key ? { fullSection: null } : {};
+  set({ ...layout, folded: next, ...full });
+}
+/**
+ * One section fills the navigation list, the others folded to their headers at its foot; null shows
+ * every section again (ACH-D137). The full section opens if it was folded; the others keep their own folds.
+ */
+export function setSectionFull(section: RailSectionId | null): void {
+  const folded = { ...layout.folded };
+  if (section) delete folded[section];
+  set({ ...layout, folded, fullSection: section });
 }
 export function setProject(projectId: string): void { if (layout.projectId !== projectId) set({ ...layout, projectId }); }
 /** The right-panel tabs hidden on every panel that has them (ACH-D102): the user's choice, even an empty one. */

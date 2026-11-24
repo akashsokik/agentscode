@@ -4,7 +4,7 @@ import { rolePreset } from '../../shared/roles.ts';
 import { api, type Root } from '../api.ts';
 import { modelLabel, relativeTime, shortPath } from '../format.ts';
 import { compactAgo } from '../panelList.ts';
-import { closeSettings, closeTab, focusedAgentId, focusedChannelId, focusedKind, open, openToSide, setProject, setRail, setSectionFolded, setWorkspaceColumn, setSettingsSection, setSidebarView, useLayout, type Layout, type RailSectionKey } from '../layout.ts';
+import { closeSettings, closeTab, focusedAgentId, focusedChannelId, focusedKind, open, openSettings, openToSide, RAIL_SECTIONS, setProject, setRail, setSectionFolded, setSectionFull, setWorkspaceColumn, setSettingsSection, setSidebarView, useLayout, type Layout, type RailSectionId, type RailSectionKey } from '../layout.ts';
 import { ChangesView } from '../right/RightPanel.tsx';
 import { attempt, useApp } from '../store.ts';
 import { whereabouts } from '../whereabouts.ts';
@@ -20,7 +20,7 @@ import { showTerminal } from '../terminal/actions.ts';
 import { openCount, usePrs, usePrsData } from '../prs/prsData.ts';
 import { openIssueCount } from './navCounts.ts';
 import { cx, Empty, HeaderButton, Loading, MenuDivider, MenuLabel, MenuRow, StatusLabel } from '../ui/common.tsx';
-import { ArrowDownCircle, ArrowLeft, Bot, Computer, Wifi, ChevronDown, Clock, ChevronRight, ChevronsUpDown, File, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, CircleDashed, Info, MessageMultiple, Palette, MoreHorizontal, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, SplitColumns, Square, StickyNote, Terminal, Trash2, X, type IconComponent } from '../mono/icons.tsx';
+import { ArrowDownCircle, ArrowLeft, Bot, Computer, Maximize2, Minimize2, Wifi, ChevronDown, Clock, ChevronRight, ChevronsUpDown, File, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, CircleDashed, Info, MessageMultiple, Palette, MoreHorizontal, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, SplitColumns, Square, StickyNote, Terminal, Trash2, X, type IconComponent } from '../mono/icons.tsx';
 import { Popover } from '../mono/Popover.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Select } from '../mono/settings.tsx';
@@ -32,6 +32,8 @@ import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
 import { canDo, MACHINE_WORDS, machineOf } from '../remote/machines.ts';
+import { friendlyMachineName } from '../../shared/machineName.ts';
+import type { MachineView } from '../../shared/machines.ts';
 import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
@@ -385,44 +387,98 @@ function useLocalAgents(): Agent[] | undefined {
 }
 
 /**
- * Each paired machine's agents, in a section titled with the machine's name (ACH-88, option A). The
- * rows are the Agents rows (ACH-D66). While the machine is not connected its state is a quiet word
- * beside the title (never a mark, ACH-D99), and its rows dim and lose their time.
+ * One paired machine inside Machines (ACH-D135, ACH-D137): a one-line row with the friendly name, its
+ * state as quiet words when not connected (never a mark, ACH-D99), its agent count and a chevron, and
+ * its agents nested under it as Agents rows (ACH-D66). It folds on its own (`machine:<id>`); folded and
+ * connected, it still says whether one of its agents needs you or works. Away, its rows dim and lose their time.
  */
-function MachineSections({ agentId, actions }: { agentId: string | null; actions: SidebarActions }) {
-  const all = useApp(s => s.snapshot?.agents);
-  const machines = useMachines();
-  const approvals = useApp(s => s.snapshot?.approvals);
-  const pendingIds = useMemo(() => new Set((approvals ?? []).map(a => a.agentId)), [approvals]);
-  return <>{machines.map(machine => {
-    const list = machineRailAgents((all ?? []).filter(a => machineOf(a) === machine.id));
-    // Its + makes an agent there (ACH-92), as the Agents section's does here; so a machine that can
-    // has its section even before its first agent.
-    const canCreate = canDo(machine, 'agents:create');
-    if (!list.length && !canCreate) return null;
-    const away = machine.state !== 'connected';
-    const summary = agentsSummary(list, pendingIds);
-    return (
-      <RailSection key={machine.id} id={`machine:${machine.id}`} title={machine.name} count={list.length} words={MACHINE_WORDS[machine.state]} mark={away ? undefined : <SummaryMark needs={summary.needsYou} working={summary.working} />}
-        addLabel={canCreate ? `New agent on ${machine.name}` : undefined} onAdd={canCreate ? () => actions.newAgent(undefined, machine.id) : undefined}>
-        {list.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} away={away} />)}
-      </RailSection>
-    );
-  })}</>;
-}
-
-function RailSection({ id, title, count, words, mark, addLabel, onAdd, children }: { id: RailSectionKey; title: string; count: number; /** A quiet word after the count, such as a machine's state. */ words?: string; mark?: ReactNode; addLabel?: string; onAdd?: () => void; children: ReactNode }) {
-  const folded = Boolean(useLayout().folded?.[id]);
+function MachineGroup({ machine, agents, agentId, pendingIds, actions }: { machine: MachineView; agents: Agent[]; agentId: string | null; pendingIds: ReadonlySet<string>; actions: SidebarActions }) {
+  const key: RailSectionKey = `machine:${machine.id}`;
+  const folded = Boolean(useLayout().folded?.[key]);
+  const away = machine.state !== 'connected';
+  const name = friendlyMachineName(machine.name);
+  const words = MACHINE_WORDS[machine.state];
+  const summary = agentsSummary(agents, pendingIds);
+  // Its + makes an agent there (ACH-92), shown while that Mac can take one; the same quiet ghost button as a section's.
+  const canCreate = canDo(machine, 'agents:create');
   const Chevron = folded ? ChevronRight : ChevronDown;
   return (
-    <section aria-label={title} className="mb-2 shrink-0">
+    <div role="group" aria-label={name} data-machine-group className="flex flex-col gap-px">
+      <div className="group/machine flex min-w-0 items-center gap-0.5">
+      <button
+        type="button"
+        aria-expanded={!folded}
+        onClick={() => setSectionFolded(key, !folded)}
+        title={`${name}${machine.message ? `. ${machine.message}` : ''}. Click to ${folded ? 'show' : 'hide'} its agents.`}
+        data-machine-row
+        className={cx(railSlotRow(), 'flex-1', away ? 'text-content/40 hover:bg-content/5 hover:text-content' : 'text-content/70 hover:bg-content/5 hover:text-content')}
+      >
+        <Computer className={cx('size-4 shrink-0', away ? 'opacity-45' : 'opacity-70')} strokeWidth={1.75} />
+        <span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">{name}</span>
+        {words ? <span data-machine-words className="shrink-0 text-[11px] text-content/35">{words}</span> : null}
+        <span className="flex shrink-0 items-center gap-1">
+          {folded && !away ? <SummaryMark needs={summary.needsYou} working={summary.working} /> : null}
+          {agents.length ? <span className="text-[11px] tabular-nums text-content/30">{agents.length}</span> : null}
+          <Chevron className="size-2.5 shrink-0 opacity-50" strokeWidth={2} />
+        </span>
+      </button>
+      {canCreate ? (
+        <button
+          type="button"
+          data-machine-add
+          title={`New agent on ${name}`}
+          aria-label={`New agent on ${name}`}
+          onClick={() => actions.newAgent(undefined, machine.id)}
+          className="grid size-5 shrink-0 place-items-center rounded-md text-content/50 opacity-0 transition-[color,background-color,opacity] duration-150 hover:bg-content/8 hover:text-content focus-visible:opacity-100 group-hover/machine:opacity-100"
+        >
+          <Plus className="size-3.5" strokeWidth={1.75} />
+        </button>
+      ) : null}
+      </div>
+      {folded ? null : <div className="flex flex-col gap-px pl-4">{agents.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} away={away} />)}</div>}
+    </div>
+  );
+}
+
+/**
+ * Machines (ACH-D135): every paired machine, with its agents nested under it, even before it has
+ * any. Folded, it says whether an agent on a connected machine needs you or works; + pairs a machine.
+ */
+function MachinesSection({ mode, agentId, pendingIds, actions }: { mode: RailMode; agentId: string | null; pendingIds: ReadonlySet<string>; actions: SidebarActions }) {
+  const all = useApp(s => s.snapshot?.agents);
+  const machines = useMachines();
+  const groups = useMemo(() => machines.map(machine => ({ machine, agents: machineRailAgents((all ?? []).filter(a => machineOf(a) === machine.id)) })), [machines, all]);
+  const summary = agentsSummary(groups.filter(g => g.machine.state === 'connected').flatMap(g => g.agents), pendingIds);
+  return (
+    <RailSection id="machines" mode={mode} title="Machines" count={machines.length} mark={<SummaryMark needs={summary.needsYou} working={summary.working} />} addLabel="Add a machine" onAdd={() => openSettings('machines')}>
+      {groups.map(({ machine, agents }) => <MachineGroup key={machine.id} machine={machine} agents={agents} agentId={agentId} pendingIds={pendingIds} actions={actions} />)}
+    </RailSection>
+  );
+}
+
+/**
+ * How a section sits in the list (ACH-D137): `list` among the others; `full` filling the list, its own
+ * scroller, with the button that gives the list back; `foot` folded at the full section's foot, where
+ * its title or its button makes it the full one.
+ */
+type RailMode = 'list' | 'full' | 'foot';
+
+function RailSection({ id, title, count, words, mark, addLabel, onAdd, mode, children }: { id: RailSectionKey; title: string; count: number; /** A quiet word after the count, such as a machine's state. */ words?: string; mark?: ReactNode; addLabel?: string; onAdd?: () => void; /** One of the four peer sections (ACH-D137): how it sits in the list; others fold only. */ mode?: RailMode; children: ReactNode }) {
+  const saved = Boolean(useLayout().folded?.[id]);
+  const folded = mode === 'foot' || (mode !== 'full' && saved);
+  const peer = mode && (id as RailSectionId);
+  // At the foot, the title makes this section the full one; otherwise it folds, and folding the full one gives the list back (layout.ts).
+  const toggle = mode === 'foot' && peer ? () => setSectionFull(peer) : () => setSectionFolded(id, !folded);
+  const Chevron = folded ? ChevronRight : ChevronDown;
+  return (
+    <section aria-label={title} data-rail-mode={mode} className={mode === 'full' ? 'flex min-h-0 flex-1 flex-col' : mode === 'foot' ? 'shrink-0' : 'mb-2 shrink-0'}>
       <div className="group/section flex items-center gap-1 px-3 pb-1.5 pt-1">
         <h2 className="flex min-w-0 flex-1">
           <button
             type="button"
             aria-expanded={!folded}
-            onClick={() => setSectionFolded(id, !folded)}
-            title={folded ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
+            onClick={toggle}
+            title={mode === 'foot' ? `Show only ${title.toLowerCase()}` : folded ? `Show ${title.toLowerCase()}` : `Hide ${title.toLowerCase()}`}
             className="-ml-0.5 flex h-5 min-w-0 items-center gap-1.5 rounded px-1 text-xs font-normal leading-5 text-content/50 transition-colors duration-150 hover:text-content"
           >
             {/* The chevron keeps its place so titles never shift; it shows when pointed at, and stays while folded. */}
@@ -438,8 +494,22 @@ function RailSection({ id, title, count, words, mark, addLabel, onAdd, children 
             <Plus className="size-3.5" strokeWidth={1.75} />
           </button>
         ) : null}
+        {/* The same quiet ghost button as +: shows only this section, or (full) every section again (ACH-D137). */}
+        {peer ? (
+          <button
+            type="button"
+            data-rail-expand
+            title={mode === 'full' ? 'Show all sections' : `Show only ${title.toLowerCase()}`}
+            aria-label={mode === 'full' ? 'Show all sections' : `Show only ${title.toLowerCase()}`}
+            aria-pressed={mode === 'full'}
+            onClick={() => setSectionFull(mode === 'full' ? null : peer)}
+            className={cx('grid size-5 shrink-0 place-items-center rounded-md transition-[color,background-color,opacity] duration-150 hover:bg-content/8 hover:text-content focus-visible:opacity-100', mode === 'full' ? 'bg-content/8 text-content' : 'text-content/50 opacity-0 group-hover/section:opacity-100')}
+          >
+            {mode === 'full' ? <Minimize2 className="size-3.5" strokeWidth={1.75} /> : <Maximize2 className="size-3.5" strokeWidth={1.75} />}
+          </button>
+        ) : null}
       </div>
-      {folded ? null : <div className="flex flex-col gap-px px-2">{children}</div>}
+      {folded ? null : <div className={cx('flex flex-col gap-px px-2', mode === 'full' && 'min-h-0 flex-1 overflow-y-auto overscroll-none pb-2')}>{children}</div>}
     </section>
   );
 }
@@ -667,6 +737,43 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
   const channelsWaiting = (agents ?? []).some(a => a.currentTask?.channelId && a.status === 'waiting');
   const channelsWorking = (agents ?? []).some(a => a.currentTask?.channelId && a.status === 'working');
   const settingsOpen = Boolean(layout.settingsOpen);
+  const full = layout.fullSection ?? null;
+  const section = (key: RailSectionId, mode: RailMode): ReactNode => {
+    switch (key) {
+      case 'channels':
+        return (
+          <RailSection
+            key={key}
+            id="channels"
+            mode={mode}
+            title="Channels"
+            count={sorted.length}
+            mark={channelsWaiting ? <NeedsYouDot /> : channelsWorking ? <StatusMark state="pending" className="size-3.5" /> : sorted.some(c => c.unread) ? <UnreadDot /> : null}
+            addLabel="New channel"
+            onAdd={actions.newChannel}
+          >
+            {sorted.map(channel => <ChannelRailRow key={channel.id} channel={channel} selected={channel.id === channelId} actions={actions} />)}
+          </RailSection>
+        );
+      case 'agents':
+        // Agents with no project, which work across all of them; a project's agents are in its workspace column.
+        return (
+          <RailSection key={key} id="agents" mode={mode} title="Agents" count={listed.length} mark={<SummaryMark needs={listedSummary.needsYou} working={listedSummary.working} />} addLabel="New agent with no project" onAdd={() => actions.newAgent(null)}>
+            {listed.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} />)}
+          </RailSection>
+        );
+      case 'projects':
+        return (
+          <RailSection key={key} id="projects" mode={mode} title="Projects" count={projects?.length ?? 0} mark={<SummaryMark needs={projectSummary.needsYou} working={projectSummary.working} />} addLabel="Add project" onAdd={actions.addProject}>
+            {(projects ?? []).map(project => (
+              <ProjectRailRow key={project.id} project={project} agents={(agents ?? []).filter(a => Boolean(a.projectIds?.includes(project.id)))} pendingIds={pendingIds} selected={project.id === projectId} actions={actions} />
+            ))}
+          </RailSection>
+        );
+      case 'machines':
+        return <MachinesSection key={key} mode={mode} agentId={agentId} pendingIds={pendingIds} actions={actions} />;
+    }
+  };
   return (
     <nav aria-label="PodCode" style={{ width: column.width }} className="sidebar-glass relative flex shrink-0 flex-col border-r border-stroke font-sans">
       {/* In the desktop app the traffic lights take the brand's place, as in MonoCode. */}
@@ -710,28 +817,15 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
           {superWaiting ? <span className="shrink-0 text-[11px] tabular-nums text-content/40" title={`${superWaiting} waiting for you`}>{superWaiting}</span> : null}
         </RailAction>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none pb-2">
-        <RailSection
-          id="channels"
-          title="Channels"
-          count={sorted.length}
-          mark={channelsWaiting ? <NeedsYouDot /> : channelsWorking ? <StatusMark state="pending" className="size-3.5" /> : sorted.some(c => c.unread) ? <UnreadDot /> : null}
-          addLabel="New channel"
-          onAdd={actions.newChannel}
-        >
-          {sorted.map(channel => <ChannelRailRow key={channel.id} channel={channel} selected={channel.id === channelId} actions={actions} />)}
-        </RailSection>
-        {/* Agents with no project, which work across all of them; a project's agents are in its workspace column. */}
-        <RailSection id="agents" title="Agents" count={listed.length} mark={<SummaryMark needs={listedSummary.needsYou} working={listedSummary.working} />} addLabel="New agent with no project" onAdd={() => actions.newAgent(null)}>
-          {listed.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} />)}
-        </RailSection>
-        <MachineSections agentId={agentId} actions={actions} />
-        <RailSection id="projects" title="Projects" count={projects?.length ?? 0} mark={<SummaryMark needs={projectSummary.needsYou} working={projectSummary.working} />} addLabel="Add project" onAdd={actions.addProject}>
-          {(projects ?? []).map(project => (
-            <ProjectRailRow key={project.id} project={project} agents={(agents ?? []).filter(a => Boolean(a.projectIds?.includes(project.id)))} pendingIds={pendingIds} selected={project.id === projectId} actions={actions} />
-          ))}
-        </RailSection>
-      </div>
+      {/* Channels, Agents, Projects, Machines (ACH-D135). One may fill the list, the others folded at its foot (ACH-D137). */}
+      {full ? (
+        <>
+          <div className="flex min-h-0 flex-1 flex-col">{section(full, 'full')}</div>
+          <div data-rail-foot className="flex shrink-0 flex-col border-t border-content/5 pb-1 pt-1.5">{RAIL_SECTIONS.filter(key => key !== full).map(key => section(key, 'foot'))}</div>
+        </>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-none pb-2">{RAIL_SECTIONS.map(key => section(key, 'list'))}</div>
+      )}
       <SidebarUpdateFooter />
       {/* One row at the foot: About you with what waits there, then Settings and Collapse as icons. */}
       <div className="flex shrink-0 items-center gap-0.5 px-2 pb-2 pt-1.5">

@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import { friendlyMachineName } from '../shared/machineName.ts';
+import { getLayout, isRailSection, RAIL_SECTIONS, setSectionFolded, setSectionFull } from '../web/layout.ts';
+
+// ACH-99: the sidebar's four sections (ACH-D135), fold and focus (ACH-D137), friendly machine names.
+
+const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+test('a machine shows by a friendly name: no ".local", hyphens as spaces; a name the user gave shows as written', () => {
+  assert.equal(friendlyMachineName('Akashs-Mac-mini.local'), 'Akashs Mac mini');
+  assert.equal(friendlyMachineName('MacBook-Pro--2.LOCAL'), 'MacBook Pro 2');
+  assert.equal(friendlyMachineName('  studio.local '), 'studio');
+  assert.equal(friendlyMachineName('Mac-mini.local (192.168.0.76)'), 'Mac mini (192.168.0.76)', 'the address the server adds on a repeat stays');
+  assert.equal(friendlyMachineName('Mac mini'), 'Mac mini');
+  assert.equal(friendlyMachineName('build-box'), 'build-box', 'a rename keeps its hyphens');
+  assert.equal(friendlyMachineName('.local'), '.local', 'never empty');
+  assert.equal(friendlyMachineName('local'), 'local');
+});
+
+test('the four sections, in order; only those can fill the list', () => {
+  assert.deepEqual([...RAIL_SECTIONS], ['channels', 'agents', 'projects', 'machines']);
+  for (const key of RAIL_SECTIONS) assert.ok(isRailSection(key));
+  for (const key of ['machine:mach_1', 'workspace', '', null, undefined, 3]) assert.equal(isRailSection(key), false, String(key));
+});
+
+test('fold and focus: one section fills, another takes its place, folding it or Show all gives the list back', () => {
+  setSectionFolded('machines', true);
+  setSectionFull('machines');
+  assert.equal(getLayout().fullSection, 'machines');
+  assert.equal(getLayout().folded?.machines, undefined, 'the full section is open');
+
+  setSectionFull('channels');
+  assert.equal(getLayout().fullSection, 'channels', 'a foot header makes its section the full one');
+
+  setSectionFolded('agents', true);
+  assert.equal(getLayout().fullSection, 'channels', 'folding another leaves the full one');
+  setSectionFolded('channels', true);
+  assert.equal(getLayout().fullSection, null, 'folding the full one gives the list back');
+  assert.equal(getLayout().folded?.channels, true);
+
+  setSectionFull('projects');
+  setSectionFull(null);
+  assert.equal(getLayout().fullSection, null, 'Show all sections');
+  setSectionFolded('channels', false);
+  setSectionFolded('agents', false);
+});
+
+test('a saved full section that is not one of the four is dropped on load', () => {
+  assert.match(read('web/layout.ts'), /restored\.fullSection !== undefined && !isRailSection\(restored\.fullSection\)\) delete restored\.fullSection/);
+});
+
+test('the sidebar: sections in ACH-D135 order, the full one alone in its scroller, the others folded at its foot', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  assert.match(sidebar, /<div className="flex min-h-0 flex-1 flex-col">\{section\(full, 'full'\)\}<\/div>/);
+  assert.match(sidebar, /RAIL_SECTIONS\.filter\(key => key !== full\)\.map\(key => section\(key, 'foot'\)\)/);
+  assert.match(sidebar, /overscroll-none pb-2">\{RAIL_SECTIONS\.map\(key => section\(key, 'list'\)\)\}/);
+  assert.doesNotMatch(sidebar, /MachineSections/, 'machines are no longer one section each');
+  // The expand control is a ghost button like +, shown on hover; full, it stays and says Show all sections.
+  assert.match(sidebar, /data-rail-expand/);
+  assert.match(sidebar, /mode === 'full' \? 'Show all sections' : `Show only \$\{title\.toLowerCase\(\)\}`/);
+  assert.match(sidebar, /'text-content\/50 opacity-0 group-hover\/section:opacity-100'/);
+  // No shadows, no single-sided accents (ACH UI rules).
+  const added = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function SummaryMark'));
+  assert.doesNotMatch(added, /shadow|border-l-|border-r-/);
+});
+
+test('Machines: every paired machine, even with no agents, folding on its own, its agents nested as Agents rows', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));
+  assert.match(group, /const key: RailSectionKey = `machine:\$\{machine\.id\}`/);
+  assert.match(group, /friendlyMachineName\(machine\.name\)/);
+  assert.match(group, /MACHINE_WORDS\[machine\.state\]/, 'not connected, its state in quiet words');
+  assert.match(group, /<div className="flex flex-col gap-px pl-4">\{agents\.map\(agent => <AgentRailRow key=\{agent\.id\} agent=\{agent\} selected=\{agent\.id === agentId\} actions=\{actions\} away=\{away\} \/>\)\}/);
+  const section = sidebar.slice(sidebar.indexOf('function MachinesSection'), sidebar.indexOf('type RailMode'));
+  assert.match(section, /useMachines\(\)/);
+  assert.doesNotMatch(section, /filter\(g => g\.agents\.length\)|if \(!list\.length\)/, 'a machine with no agents still shows');
+  assert.match(section, /addLabel="Add a machine" onAdd=\{\(\) => openSettings\('machines'\)\}/);
+});
+
+test('the friendly name is the one shown wherever a machine is named', () => {
+  assert.doesNotMatch(read('web/panes/Composer.tsx'), /on \$\{machine\.name\}/);
+  const settings = read('web/remote/MachinesSettings.tsx');
+  assert.match(settings, /\) : friendlyMachineName\(m\.name\)\}/);
+  assert.match(settings, /title=\{`Remove \$\{friendlyMachineName\(m\.name\)\}\?`\}/);
+});

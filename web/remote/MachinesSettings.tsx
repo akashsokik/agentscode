@@ -24,6 +24,7 @@ import { addError, machineLine, readLink } from './machines.ts';
 import { useMachines } from './machinesStore.ts';
 import { EmptyLine, FormFoot, InlineConfirm, OpenSystemSettings, useTick } from './parts.tsx';
 import { LAN_NOTE, permissionLine, WAITS_FOR_PERMISSION } from './remoteText.ts';
+import { friendlyMachineName } from '../../shared/machineName.ts';
 
 /** The laptop's Local Network row (ACH-D124). */
 export function LocalNetworkRow({ state }: { state: LocalNetworkState }) {
@@ -158,11 +159,11 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
               <Row
                 label={renaming?.id === m.id ? (
                   <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); const name = renaming.name.trim(); setRenaming(null); if (name && name !== m.name) void api.renameMachine(m.id, name).catch(err => setProblem((err as Error).message)); }}>
-                    <div className="w-48"><input aria-label={`Rename ${m.name}`} autoFocus value={renaming.name} onChange={e => setRenaming({ id: m.id, name: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }} className={INPUT} /></div>
+                    <div className="w-48"><input aria-label={`Rename ${friendlyMachineName(m.name)}`} autoFocus value={renaming.name} onChange={e => setRenaming({ id: m.id, name: e.target.value })} onKeyDown={e => { if (e.key === 'Escape') setRenaming(null); }} className={INPUT} /></div>
                     <SecondaryButton type="submit">Save</SecondaryButton>
                     <SecondaryButton onClick={() => setRenaming(null)}>Cancel</SecondaryButton>
                   </form>
-                ) : m.name}
+                ) : friendlyMachineName(m.name)}
                 description={line.text}
                 tone={line.tone}
               >
@@ -172,12 +173,12 @@ export function MachinesSettings({ link: openedLink }: { link?: string } = {}) {
                   </SecondaryButton>
                 ) : null}
                 {line.action === 'open-settings' ? <OpenSystemSettings /> : null}
-                {renaming?.id === m.id ? null : <SecondaryButton onClick={() => setRenaming({ id: m.id, name: m.name })}>Rename</SecondaryButton>}
+                {renaming?.id === m.id ? null : <SecondaryButton onClick={() => setRenaming({ id: m.id, name: friendlyMachineName(m.name) })}>Rename</SecondaryButton>}
                 <SecondaryButton disabled={m.state === 'connecting'} onClick={() => setRemoving(removing === m.id ? null : m.id)} aria-expanded={removing === m.id}>Remove</SecondaryButton>
               </Row>
               {removing === m.id ? (
                 <InlineConfirm
-                  title={`Remove ${m.name}?`}
+                  title={`Remove ${friendlyMachineName(m.name)}?`}
                   actions={<>
                     <SecondaryButton danger onClick={() => { setRemoving(null); void api.removeMachine(m.id).catch(e => setProblem((e as Error).message)); }}>Remove</SecondaryButton>
                     <SecondaryButton onClick={() => setRemoving(null)}>Cancel</SecondaryButton>

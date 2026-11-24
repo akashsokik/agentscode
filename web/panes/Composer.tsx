@@ -45,6 +45,7 @@ import { imageFiles, MAX_IMAGES, pastedImages } from '../attachments.ts';
 import { AttachmentChip } from './ImageViews.tsx';
 import { useComposerImages } from './useComposerImages.ts';
 import { registerDraftStore } from '../draftStore.ts';
+import { friendlyMachineName } from '../../shared/machineName.ts';
 
 const drafts = new Map<string, string>();
 // Counted as unsent text, and kept across a reload in this tab (web/draftStore.ts).
@@ -326,8 +327,8 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
   // Where it works, in a word: its project's name, or its own workspace when it has no project.
   const local = where ? project?.name ?? (agent.projectIds === null ? 'Own workspace' : '') : '';
   // On a paired machine its project is that Mac's, so the word names the Mac too; the path is the tooltip.
-  const place = machine ? `${local || project?.name || 'Its workspace'} on ${machine.name}` : local;
-  const placeTitle = machine && where ? `${where} on ${machine.name}` : where;
+  const place = machine ? `${local || project?.name || 'Its workspace'} on ${friendlyMachineName(machine.name)}` : local;
+  const placeTitle = machine && where ? `${where} on ${friendlyMachineName(machine.name)}` : where;
   return (
     <div data-composer className="@container/composer relative mx-auto w-full max-w-3xl shrink-0 p-1.5 pt-0">
       {question ? <div className="px-1.5 pb-1.5"><QuestionPrompt approval={question} /></div> : null}
