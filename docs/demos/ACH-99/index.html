@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ACH-99 Sidebar sections: demo</title>
+<script>
+  if (new URLSearchParams(location.search).get('theme') === 'light') document.documentElement.classList.add('theme-light');
+</script>
+<link rel="stylesheet" href="app.css">
+<style>
+  html, body { position: static; height: auto; overflow: auto; user-select: text; }
+  body { padding: 28px 32px 96px; }
+  .stage { width: max-content; }
+  #screens { display: flex; flex-wrap: wrap; column-gap: 32px; }
+</style>
+</head>
+<body class="font-sans text-content">
+  <header class="flex max-w-[1880px] items-baseline gap-3">
+    <h1 class="text-[20px] font-semibold leading-tight">ACH-99 Sidebar: Channels, Agents, Projects, Machines</h1>
+    <span class="text-[13px] text-content/45">Demo only. Three options, four states each. For the user to pick before the build (ACH-D135).</span>
+  </header>
+  <p class="mt-2 max-w-[960px] text-[13px] leading-relaxed text-content/60">
+    Four peer sections in this order; paired Macs and their agents live under Machines, never mixed into Agents.
+    Every section folds to its header and remembers it; any section can take the whole sidebar and come back.
+    Machines show a friendly name (no ".local"); each machine folds on its own. Rows are PodCode&rsquo;s own sidebar
+    rows: one line, one quiet mark at the right. Flat, no shadows, no single-sided accents.
+  </p>
+  <main id="screens"></main>
+  <script src="assets.js"></script>
+  <script src="demo.js"></script>
+</body>
+</html>
