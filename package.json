@@ -21,7 +21,7 @@
     "start": "vite build && node server/index.ts",
     "build:desktop": "node scripts/prepare-pty.mjs && vite build --outDir out/dist && tsc -p tsconfig.desktop.json",
     "desktop": "npm run build:desktop && electron .",
-    "dist:mac": "npm run build:desktop && electron-builder --mac --publish never",
+    "dist:mac": "npm run build:desktop && electron-builder --mac --publish never -c.mac.identity=-",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.server.json && tsc --noEmit -p tsconfig.desktop.json",
     "test": "node --import ./tests/isolate.ts --test tests/*.test.ts",
     "dist:win": "npm run build:desktop && electron-builder --win --x64 --publish never",
