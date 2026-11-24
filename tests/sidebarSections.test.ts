@@ -85,3 +85,13 @@ test('the friendly name is the one shown wherever a machine is named', () => {
   assert.match(settings, /\) : friendlyMachineName\(m\.name\)\}/);
   assert.match(settings, /title=\{`Remove \$\{friendlyMachineName\(m\.name\)\}\?`\}/);
 });
+
+test('a long machine name truncates and never pushes the state, mark, count or chevron out (ACH-D97)', () => {
+  assert.equal(friendlyMachineName('Akashs-Very-Long-Studio-Mac-mini-2024.local'), 'Akashs Very Long Studio Mac mini 2024');
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));
+  assert.match(group, /<span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">\{name\}<\/span>/, 'the name gives way');
+  assert.match(group, /<span data-machine-words className="shrink-0 /, 'the state words keep their width');
+  assert.match(group, /<span className="flex shrink-0 items-center gap-1">\s*\{folded && !away \? <SummaryMark/, 'the mark, count and chevron keep theirs');
+  assert.match(group, /<Computer className=\{cx\('size-4 shrink-0'/);
+});
