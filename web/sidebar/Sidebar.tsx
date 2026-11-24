@@ -31,7 +31,7 @@ import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRai
 import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
-import { canDo, MACHINE_WORDS, machineOf, removableHere } from '../remote/machines.ts';
+import { canDo, MACHINE_ROW_WORDS, machineOf, machineRowTitle, removableHere } from '../remote/machines.ts';
 import { friendlyMachineName } from '../../shared/machineName.ts';
 import type { MachineView } from '../../shared/machines.ts';
 import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
@@ -394,7 +394,8 @@ function MachineGroup({ machine, agents, agentId, pendingIds, actions }: { machi
   const folded = Boolean(useLayout().folded?.[key]);
   const away = machine.state !== 'connected';
   const name = friendlyMachineName(machine.name);
-  const words = MACHINE_WORDS[machine.state];
+  // Short words here; the full sentence is the tooltip (ACH-109).
+  const words = MACHINE_ROW_WORDS[machine.state];
   const summary = agentsSummary(agents, pendingIds);
   // Its + makes an agent there (ACH-92), shown while that Mac can take one; the same quiet ghost button as a section's.
   const canCreate = canDo(machine, 'agents:create');
@@ -406,13 +407,14 @@ function MachineGroup({ machine, agents, agentId, pendingIds, actions }: { machi
         type="button"
         aria-expanded={!folded}
         onClick={() => setSectionFolded(key, !folded)}
-        title={`${name}${machine.message ? `. ${machine.message}` : ''}. Click to ${folded ? 'show' : 'hide'} its agents.`}
+        title={`${machineRowTitle(name, machine)}. Click to ${folded ? 'show' : 'hide'} its agents.`}
         data-machine-row
         className={cx(railSlotRow(), 'flex-1', away ? 'text-content/40 hover:bg-content/5 hover:text-content' : 'text-content/70 hover:bg-content/5 hover:text-content')}
       >
         <Computer className={cx('size-4 shrink-0', away ? 'opacity-45' : 'opacity-70')} strokeWidth={1.75} />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">{name}</span>
-        {words ? <span data-machine-words className="shrink-0 text-[11px] text-content/35">{words}</span> : null}
+        {/* The name grows into what is left but keeps a floor (about "Mac m..."); only then does the word give way, so neither disappears (ACH-109, ACH-D142). */}
+        <span className="min-w-[3.5rem] flex-1 truncate text-sm font-medium leading-tight">{name}</span>
+        {words ? <span data-machine-words className="min-w-0 truncate text-[11px] text-content/35">{words}</span> : null}
         <span className="flex shrink-0 items-center gap-1">
           {folded && !away ? <SummaryMark needs={summary.needsYou} working={summary.working} /> : null}
           {agents.length ? <span className="text-[11px] tabular-nums text-content/30">{agents.length}</span> : null}

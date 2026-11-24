@@ -68,8 +68,34 @@ export function addError(code: string | undefined, message: string): { text: str
   }
 }
 
-/** A machine's state in a quiet word, when it is not connected: beside its sidebar section's title, and beside it as a New agent target. */
+/** A machine's state in a quiet word, when it is not connected: in sentences about it, and beside it as a New agent target. */
 export const MACHINE_WORDS: Partial<Record<MachineState, string>> = { connecting: 'connecting', unreachable: 'unreachable', revoked: 'revoked', 'local-network-blocked': 'blocked', 'update-needed': 'update needed' };
+
+/**
+ * The same, as short as it can be, for the Machines row in the sidebar (ACH-109, ACH-D142): the row
+ * keeps the Mac's name before its state, so the word is short; the full sentence is the row's
+ * tooltip (machineRowTitle) and the pane's.
+ */
+export const MACHINE_ROW_WORDS: Partial<Record<MachineState, string>> = { ...MACHINE_WORDS, unreachable: 'offline', 'update-needed': 'update' };
+
+const STATE_SENTENCES: Record<MachineState, string> = {
+  connected: 'is connected',
+  connecting: 'is connecting',
+  unreachable: 'is unreachable',
+  revoked: 'no longer accepts this Mac',
+  'local-network-blocked': 'is blocked by macOS Local Network',
+  'update-needed': 'needs an update',
+};
+
+/**
+ * The Machines row's tooltip, with no closing full stop (the row adds what a click does): the Mac's
+ * name, and when it is not connected its state in full, with the server's reason when there is one.
+ */
+export function machineRowTitle(name: string, m: Pick<MachineView, 'state' | 'message'>): string {
+  if (m.state === 'connected') return name;
+  const reason = m.message?.trim().replace(/\.+$/, '');
+  return `${name} ${STATE_SENTENCES[m.state] ?? `is ${m.state}`}${reason ? `. ${reason}` : ''}`;
+}
 
 /**
  * Whether this Mac may offer an action on that machine now (ACH-92): it is connected and its hello
