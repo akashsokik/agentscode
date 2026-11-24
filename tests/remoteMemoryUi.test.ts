@@ -8,12 +8,13 @@ import { baselineMissing } from '../web/dreams.ts';
 
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('the sidebar offers Dream now and Agent settings for a machine\'s agent, but not for its SuperAgent', () => {
+test('the sidebar offers Dream now and Agent settings for every agent, a machine\'s too; Dream now hides itself for its SuperAgent', () => {
   const sidebar = read('web/sidebar/Sidebar.tsx');
   const menu = sidebar.slice(sidebar.indexOf('function AgentMenu'), sidebar.indexOf('function ProjectMenu'));
-  assert.match(menu, /\{agent\.machine && agent\.role === 'super' \? null : <>\n\s+<DreamNowMenuRow agent=\{agent\} run=\{run\} \/>\n\s+<MenuRow icon=\{Settings\} title="Agent settings"/);
+  assert.match(menu, /\n\s+<DreamNowMenuRow agent=\{agent\} run=\{run\} \/>\n\s+<MenuRow icon=\{Settings\} title="Agent settings"/);
+  assert.doesNotMatch(menu, /agent\.machine && agent\.role === 'super'|agent\.machine \? null : <>\n\s+<DreamNowMenuRow/, 'no remote-only branch around them');
+  assert.match(read('web/ui/DreamNowMenuRow.tsx'), /if \(!memoryHere\(agent\)\) return null;/);
 });
-
 test('every memory, dream and soul call uses the agent\'s own id, so a machine\'s agent goes through the proxy', () => {
   const api = read('web/api.ts');
   for (const route of ['/memory`', '/memory/${entryId}`', '/dreams`', '/dream`', '/dreams/${dreamId}/undo`', '/soul-proposal`']) {

@@ -159,6 +159,6 @@ test('a machine\'s agent: its own models, dreams and settings still on that Mac,
   for (const file of ['web/panes/Composer.tsx', 'web/ui/UsageFooter.tsx']) assert.match(read(file), /useAgentModels\(agent\)/, file);
   assert.match(read('web/store.ts'), /case 'machines':\n\s+return \{ \.\.\.snapshot, machines: event\.machines \};/, 'the machines event keeps the list live');
   const sidebar = read('web/sidebar/Sidebar.tsx');
-  assert.match(sidebar, /\{agent\.machine && agent\.role === 'super' \? null : <>\n\s+<DreamNowMenuRow agent=\{agent\} run=\{run\} \/>\n\s+<MenuRow icon=\{Settings\} title="Agent settings"/, 'Dream now and settings for a machine\'s agent as for one here (ACH-95, ACH-D130); never its SuperAgent (ACH-93); Remove since ACH-92');
+  assert.match(sidebar, /\n\s+<DreamNowMenuRow agent=\{agent\} run=\{run\} \/>\n\s+<MenuRow icon=\{Settings\} title="Agent settings"/, 'Dream now and settings for every agent, a machine\'s too (ACH-95, ACH-D130); Dream now hides itself for its SuperAgent (memoryHere); Remove since ACH-92');
   assert.match(read('web/remote/MachinesSettings.tsx'), /api\.renameMachine\(m\.id, name\)/);
 });
