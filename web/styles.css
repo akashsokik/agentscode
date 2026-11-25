@@ -664,37 +664,85 @@ html.theme-light .segmented-active {
   outline: 1px solid color-mix(in srgb, var(--color-content) 7%, transparent);
 }
 
+/* Shimmer (web/mono/Shimmer.tsx): the text at 40%, and a soft band of full colour sweeping across
+   it. The band is a copy of the text seen through a moving window with soft edges (a mask): the
+   window slides one way and the copy inside slides back by as much, so the letters stay put and only
+   the band moves. Both slides are transforms, which the compositor runs on its own; the earlier
+   background-position sweep repainted on the main thread every frame (ACH-69). The band's path is
+   that sweep's: a 250% wide gradient from 100% to 0% puts its centre at -25% of the width at the
+   start and 125% at the end, so a window as wide as the text goes from -75% to 75%. The band is
+   2 * --spread wide, which on a long label is wider than the label: its mask gets a box of its own,
+   reaching --spread past the window on each side. */
 .shimmer-text {
-  background-image:
-    linear-gradient(
-      90deg,
-      transparent calc(50% - var(--spread)),
-      var(--color-content) calc(50%),
-      transparent calc(50% + var(--spread))
-    ),
-    linear-gradient(
-      hsl(
-        var(--theme-hue) var(--theme-saturation) var(--content-lightness) / 0.4
-      ),
-      hsl(
-        var(--theme-hue) var(--theme-saturation) var(--content-lightness) / 0.4
-      )
-    );
-  background-size:
-    250% 100%,
-    auto;
-  background-repeat: no-repeat, padding-box;
-  background-clip: text;
-  -webkit-background-clip: text;
-  color: transparent;
-  animation: shimmer-text var(--shimmer-duration, 2s) linear infinite;
+  /* Ten sweeps to a loop, each linear and jumping back to the start: one loop end (which wakes the
+     main thread) per ten sweeps. */
+  --shimmer-sweeps: linear(0, 1 10%, 0 10%, 1 20%, 0 20%, 1 30%, 0 30%, 1 40%, 0 40%, 1 50%, 0 50%, 1 60%, 0 60%, 1 70%, 0 70%, 1 80%, 0 80%, 1 90%, 0 90%, 1 100%);
+  color: hsl(
+    var(--theme-hue) var(--theme-saturation) var(--content-lightness) / 0.4
+  );
 }
-@keyframes shimmer-text {
+/* The window travels past the text's ends: clipped there, so it never widens what scrolls (a
+   truncated label's overflow: hidden, from the utilities layer, takes over). */
+@layer components {
+  .shimmer-text {
+    overflow: clip;
+  }
+}
+.shimmer-sweep {
+  position: absolute;
+  inset: 0;
+  /* The copy truncates as the label does: text-overflow passes down (it is not inherited). */
+  text-overflow: inherit;
+  pointer-events: none;
+  user-select: none;
+  animation: shimmer-window calc(var(--shimmer-duration, 2s) * 10) var(--shimmer-sweeps) infinite;
+}
+.shimmer-band {
+  position: absolute;
+  text-overflow: inherit;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--spread));
+  right: calc(-1 * var(--spread));
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent calc(50% - var(--spread)),
+    #000 50%,
+    transparent calc(50% + var(--spread))
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent calc(50% - var(--spread)),
+    #000 50%,
+    transparent calc(50% + var(--spread))
+  );
+}
+.shimmer-copy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--spread);
+  right: var(--spread);
+  overflow: hidden;
+  white-space: inherit;
+  text-overflow: inherit;
+  color: var(--color-content);
+  animation: shimmer-letters calc(var(--shimmer-duration, 2s) * 10) var(--shimmer-sweeps) infinite;
+}
+@keyframes shimmer-window {
   from {
-    background-position: 100% center;
+    transform: translateX(-75%);
   }
   to {
-    background-position: 0% center;
+    transform: translateX(75%);
+  }
+}
+@keyframes shimmer-letters {
+  from {
+    transform: translateX(75%);
+  }
+  to {
+    transform: translateX(-75%);
   }
 }
 /* RevealHeight: grows a block open from nothing, pushing what follows down,

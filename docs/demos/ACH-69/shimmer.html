@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ACH-69: the working shimmer, before and after</title>
+<style>
+/* The theme variables the shimmer reads (web/styles.css). */
+:root { --theme-hue: 240; --theme-saturation: 0%; }
+.dark { --content-lightness: 92%; background: #171717; }
+.light { --content-lightness: 18%; background: #f7f7f7; }
+.dark, .light { --color-content: hsl(var(--theme-hue) var(--theme-saturation) var(--content-lightness)); color: var(--color-content); padding: 20px 24px; border-radius: 10px; }
+body { margin: 0; padding: 28px; font: 14px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; background: #0e0e0e; color: #bbb; }
+h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; color: #ddd; }
+p.note { margin: 0 0 20px; color: #888; max-width: 60rem; line-height: 1.5; }
+.grid { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: 14px 28px; align-items: center; }
+.head { font-size: 12px; color: inherit; opacity: .55; }
+.relative { position: relative; } .inline-block { display: inline-block; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .min-w-0 { min-width: 0; }
+.narrow { width: 150px; display: flex; }
+.zoom { zoom: 3; }
+.themes { display: flex; flex-direction: column; gap: 18px; }
+/* ---- before (main a87f908): a background sweep clipped to the text ---- */
+.old .shimmer-text {
+  background-image:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - var(--spread)),
+      var(--color-content) calc(50%),
+      transparent calc(50% + var(--spread))
+    ),
+    linear-gradient(
+      hsl(
+        var(--theme-hue) var(--theme-saturation) var(--content-lightness) / 0.4
+      ),
+      hsl(
+        var(--theme-hue) var(--theme-saturation) var(--content-lightness) / 0.4
+      )
+    );
+  background-size:
+    250% 100%,
+    auto;
+  background-repeat: no-repeat, padding-box;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: old-shimmer-text var(--shimmer-duration, 2s) linear infinite;
+}
+@keyframes old-shimmer-text {
+  from {
+    background-position: 100% center;
+  }
+  to {
+    background-position: 0% center;
+  }
+}
+
+/* ---- after (feat/ACH-69-renderer-cpu): a copy of the text through a moving window ---- */
+/* Shimmer (web/mono/Shimmer.tsx): the text at 40%, and a soft band of full colour sweeping across
+   it. The band is a copy of the text seen through a moving window with soft edges (a mask): the
+   window slides one way and the copy inside slides back by as much, so the letters stay put and only
+   the band moves. Both slides are transforms, which the compositor runs on its own; the earlier
+   background-position sweep repainted on the main thread every frame (ACH-69). The band's path is
+   that sweep's: a 250% wide gradient from 100% to 0% puts its centre at -25% of the width at the
+   start and 125% at the end, so a window as wide as the text goes from -75% to 75%. The band is
+   2 * --spread wide, which on a long label is wider than the label: its mask gets a box of its own,
+   reaching --spread past the window on each side. */
+.new .shimmer-text {
+  /* Ten sweeps to a loop, each linear and jumping back to the start: one loop end (which wakes the
+     main thread) per ten sweeps. */
+  --shimmer-sweeps: linear(0, 1 10%, 0 10%, 1 20%, 0 20%, 1 30%, 0 30%, 1 40%, 0 40%, 1 50%, 0 50%, 1 60%, 0 60%, 1 70%, 0 70%, 1 80%, 0 80%, 1 90%, 0 90%, 1 100%);
+  color: hsl(
+    var(--theme-hue) var(--theme-saturation) var(--content-lightness) / 0.4
+  );
+}
+/* The window travels past the text's ends: clipped there, so it never widens what scrolls (a
+   truncated label's overflow: hidden, from the utilities layer, takes over). */
+@layer components {
+  .new .shimmer-text {
+    overflow: clip;
+  }
+}
+.new .shimmer-sweep {
+  position: absolute;
+  inset: 0;
+  /* The copy truncates as the label does: text-overflow passes down (it is not inherited). */
+  text-overflow: inherit;
+  pointer-events: none;
+  user-select: none;
+  animation: shimmer-window calc(var(--shimmer-duration, 2s) * 10) var(--shimmer-sweeps) infinite;
+}
+.new .shimmer-band {
+  position: absolute;
+  text-overflow: inherit;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--spread));
+  right: calc(-1 * var(--spread));
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent calc(50% - var(--spread)),
+    #000 50%,
+    transparent calc(50% + var(--spread))
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent calc(50% - var(--spread)),
+    #000 50%,
+    transparent calc(50% + var(--spread))
+  );
+}
+.new .shimmer-copy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--spread);
+  right: var(--spread);
+  overflow: hidden;
+  white-space: inherit;
+  text-overflow: inherit;
+  color: var(--color-content);
+  animation: shimmer-letters calc(var(--shimmer-duration, 2s) * 10) var(--shimmer-sweeps) infinite;
+}
+@keyframes shimmer-window {
+  from {
+    transform: translateX(-75%);
+  }
+  to {
+    transform: translateX(75%);
+  }
+}
+@keyframes shimmer-letters {
+  from {
+    transform: translateX(75%);
+  }
+  to {
+    transform: translateX(-75%);
+  }
+}
+</style>
+<h1>The working shimmer: before (left) and after (right)</h1>
+<p class="note">Both run live, with the CSS copied from web/styles.css on main and on the branch. The after version moves on the compositor rather than repainting every frame. That cut the renderer's idle CPU with three working agents from about 25% to 6% in the scripted test. In still frames the band sits in the same place and has the same brightness. The highlighted letters can come out slightly heavier at their edges. The zoomed rows (3x) make that visible.</p>
+<div class="themes">
+<div class="dark grid"><span class="head">Dark theme</span><span class="head">Before</span><span class="head">After</span><span>Working clock (1 s)</span><div class="old"><div class=""><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s</span></div></div><div class="new"><div class=""><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">working for 3m 5s</span></span></span></span></div></div><span>Loading line (1.6 s)</span><div class="old"><div class=""><span class="shimmer-text relative inline-block " style="--spread:16px;--shimmer-duration:1.6s">Loading…</span></div></div><div class="new"><div class=""><span class="shimmer-text relative inline-block " style="--spread:16px;--shimmer-duration:1.6s">Loading…<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">Loading…</span></span></span></span></div></div><span>Truncated tool line</span><div class="old"><div class="narrow"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package</span></div></div><div class="new"><div class="narrow"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">Running npm test -- --test-reporter=spec on every package</span></span></span></span></div></div><span>Working clock, 3x</span><div class="old"><div class="zoom"><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s</span></div></div><div class="new"><div class="zoom"><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">working for 3m 5s</span></span></span></span></div></div><span>Truncated, 3x</span><div class="old"><div class="narrow zoom"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package</span></div></div><div class="new"><div class="narrow zoom"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">Running npm test -- --test-reporter=spec on every package</span></span></span></span></div></div></div>
+<div class="light grid"><span class="head">Light theme</span><span class="head">Before</span><span class="head">After</span><span>Working clock (1 s)</span><div class="old"><div class=""><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s</span></div></div><div class="new"><div class=""><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">working for 3m 5s</span></span></span></span></div></div><span>Loading line (1.6 s)</span><div class="old"><div class=""><span class="shimmer-text relative inline-block " style="--spread:16px;--shimmer-duration:1.6s">Loading…</span></div></div><div class="new"><div class=""><span class="shimmer-text relative inline-block " style="--spread:16px;--shimmer-duration:1.6s">Loading…<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">Loading…</span></span></span></span></div></div><span>Truncated tool line</span><div class="old"><div class="narrow"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package</span></div></div><div class="new"><div class="narrow"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">Running npm test -- --test-reporter=spec on every package</span></span></span></span></div></div><span>Working clock, 3x</span><div class="old"><div class="zoom"><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s</span></div></div><div class="new"><div class="zoom"><span class="shimmer-text relative inline-block " style="--spread:34px;--shimmer-duration:1s">working for 3m 5s<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">working for 3m 5s</span></span></span></span></div></div><span>Truncated, 3x</span><div class="old"><div class="narrow zoom"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package</span></div></div><div class="new"><div class="narrow zoom"><span class="shimmer-text relative inline-block min-w-0 truncate" style="--spread:114px;--shimmer-duration:1.6s">Running npm test -- --test-reporter=spec on every package<span aria-hidden class="shimmer-sweep"><span class="shimmer-band"><span class="shimmer-copy">Running npm test -- --test-reporter=spec on every package</span></span></span></span></div></div></div>
+
+</div>
