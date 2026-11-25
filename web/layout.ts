@@ -44,14 +44,34 @@ export interface Pane {
   tabId: string | null;
 }
 
-/** The navigation column's lists, each of which folds. */
-/** A paired machine's own fold inside Machines is `machine:<id>` (ACH-88, ACH-D135). */
-export type RailSectionKey = 'channels' | 'agents' | 'projects' | 'machines' | `machine:${string}`;
-/** The four peer sections, in their order (ACH-D135); any one can fill the list area (ACH-D137). */
-export const RAIL_SECTIONS = ['channels', 'agents', 'projects', 'machines'] as const;
+/**
+ * The navigation column's four sections, in their order (ACH-D150). They work as an accordion
+ * (ACH-D149): one is open at a time, the one last opened (Agents the first time).
+ */
+export const RAIL_SECTIONS = ['agents', 'projects', 'channels', 'machines'] as const;
 export type RailSectionId = (typeof RAIL_SECTIONS)[number];
+export const DEFAULT_RAIL_SECTION: RailSectionId = 'agents';
 export function isRailSection(value: unknown): value is RailSectionId {
   return (RAIL_SECTIONS as readonly unknown[]).includes(value);
+}
+/** A paired machine's own fold inside Machines (ACH-88, ACH-D135): machines still fold one by one. */
+export type MachineFoldKey = `machine:${string}`;
+/** Kept for older names: the folds the layout stores are the machines' now. */
+export type RailSectionKey = MachineFoldKey;
+const isMachineFold = (key: string): key is MachineFoldKey => key.startsWith('machine:');
+
+/**
+ * A layout saved before the accordion (ACH-D137 and earlier), as this build reads it: a full section
+ * that build kept becomes the open one; else the first section in today's order that was not folded,
+ * else Agents. Section folds go (one is open, the rest are folded, by the accordion); machine folds stay.
+ */
+export function migrateRailSections(saved: { openSection?: unknown; fullSection?: unknown; folded?: Record<string, boolean | undefined> }): { openSection: RailSectionId; folded: Partial<Record<MachineFoldKey, boolean>> } {
+  const folded: Partial<Record<MachineFoldKey, boolean>> = {};
+  for (const [key, value] of Object.entries(saved.folded ?? {})) if (isMachineFold(key) && value) folded[key] = true;
+  const openSection = isRailSection(saved.openSection) ? saved.openSection
+    : isRailSection(saved.fullSection) ? saved.fullSection
+    : RAIL_SECTIONS.find(key => !saved.folded?.[key]) ?? DEFAULT_RAIL_SECTION;
+  return { openSection, folded };
 }
 
 export interface Layout {
@@ -72,10 +92,10 @@ export interface Layout {
    * ACH-D80). Settings cover it for a while without changing this (ACH-D77).
    */
   workspace?: boolean;
-  /** Navigation sections the user folded away; one not listed is open. */
-  folded?: Partial<Record<RailSectionKey, boolean>>;
-  /** The section that fills the navigation list, the others folded at its foot (ACH-D137); none when unset. */
-  fullSection?: RailSectionId | null;
+  /** Paired machines folded inside Machines (`machine:<id>`); one not listed is open. */
+  folded?: Partial<Record<MachineFoldKey, boolean>>;
+  /** The navigation section that is open, the others folded to their headers (ACH-D149); Agents when unset. */
+  openSection?: RailSectionId;
   /** Column widths the user dragged to, in px; a column without one uses its default. */
   widths?: Partial<Record<ColumnKey, number>>;
   /** Right-panel tabs the user hid: one list for every panel (ACH-D92, ACH-D102); unset, the ACH-D103 defaults. */
@@ -195,8 +215,9 @@ function initial(): Layout {
       }
       delete restored.panelTabs;
     }
-    // A full section this build does not know falls back to every section shown (ACH-D137).
-    if (restored.fullSection !== undefined && !isRailSection(restored.fullSection)) delete restored.fullSection;
+    // Sections from before the accordion (ACH-D137's full section and folds) as one open section (ACH-D149).
+    Object.assign(restored, migrateRailSections(restored as Parameters<typeof migrateRailSections>[0]));
+    delete (restored as { fullSection?: unknown }).fullSection;
     // A hidden tab opened on purpose shows until another is picked, never after a restart (ACH-76).
     delete restored.panelReveal;
     // Settings are never open at start, and a section this build lacks falls back to Appearance.
@@ -574,22 +595,21 @@ export function setColumnWidth(key: ColumnKey, width: number | undefined): void 
   else widths[key] = width;
   set({ ...layout, widths });
 }
-export function setSectionFolded(key: RailSectionKey, folded: boolean): void {
+/** Folds or opens one paired machine inside Machines; the others keep theirs. */
+export function setSectionFolded(key: MachineFoldKey, folded: boolean): void {
   const next = { ...layout.folded };
   if (folded) next[key] = true;
   else delete next[key];
-  // Folding the section that fills the list gives the list back to every section (ACH-D137).
-  const full = folded && layout.fullSection === key ? { fullSection: null } : {};
-  set({ ...layout, folded: next, ...full });
+  set({ ...layout, folded: next });
 }
-/**
- * One section fills the navigation list, the others folded to their headers at its foot; null shows
- * every section again (ACH-D137). The full section opens if it was folded; the others keep their own folds.
- */
-export function setSectionFull(section: RailSectionId | null): void {
-  const folded = { ...layout.folded };
-  if (section) delete folded[section];
-  set({ ...layout, folded, fullSection: section });
+/** The open navigation section (ACH-D149): the one last opened, Agents the first time. */
+export function openRailSection(current: Pick<Layout, 'openSection'> = layout): RailSectionId {
+  return isRailSection(current.openSection) ? current.openSection : DEFAULT_RAIL_SECTION;
+}
+/** Opens a navigation section and folds the others; opening the open one changes nothing (ACH-D149). */
+export function setOpenSection(section: RailSectionId): void {
+  if (layout.openSection === section) return;
+  set({ ...layout, openSection: section });
 }
 export function setProject(projectId: string): void { if (layout.projectId !== projectId) set({ ...layout, projectId }); }
 /** The right-panel tabs hidden on every panel that has them (ACH-D102): the user's choice, even an empty one. */

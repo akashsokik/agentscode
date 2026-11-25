@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { friendlyMachineName } from '../shared/machineName.ts';
 import { MACHINE_ROW_WORDS, MACHINE_WORDS, machineRowTitle } from '../web/remote/machines.ts';
-import { getLayout, isRailSection, RAIL_SECTIONS, setSectionFolded, setSectionFull } from '../web/layout.ts';
+import { DEFAULT_RAIL_SECTION, getLayout, isRailSection, migrateRailSections, openRailSection, RAIL_SECTIONS, setOpenSection, setSectionFolded } from '../web/layout.ts';
 
-// ACH-99: the sidebar's four sections (ACH-D135), fold and focus (ACH-D137), friendly machine names.
+// ACH-99: the sidebar's four sections (ACH-D135), friendly machine names. ACH-115: they work as an
+// accordion, one open at a time (ACH-D149), in the order Agents, Projects, Channels, Machines (ACH-D150).
 
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -20,51 +21,79 @@ test('a machine shows by a friendly name: no ".local", hyphens as spaces; a name
   assert.equal(friendlyMachineName('local'), 'local');
 });
 
-test('the four sections, in order; only those can fill the list', () => {
-  assert.deepEqual([...RAIL_SECTIONS], ['channels', 'agents', 'projects', 'machines']);
+test('the four sections, in the order Agents, Projects, Channels, Machines (ACH-D150)', () => {
+  assert.deepEqual([...RAIL_SECTIONS], ['agents', 'projects', 'channels', 'machines']);
+  assert.equal(DEFAULT_RAIL_SECTION, 'agents');
   for (const key of RAIL_SECTIONS) assert.ok(isRailSection(key));
   for (const key of ['machine:mach_1', 'workspace', '', null, undefined, 3]) assert.equal(isRailSection(key), false, String(key));
 });
 
-test('fold and focus: one section fills, another takes its place, folding it or Show all gives the list back', () => {
-  setSectionFolded('machines', true);
-  setSectionFull('machines');
-  assert.equal(getLayout().fullSection, 'machines');
-  assert.equal(getLayout().folded?.machines, undefined, 'the full section is open');
-
-  setSectionFull('channels');
-  assert.equal(getLayout().fullSection, 'channels', 'a foot header makes its section the full one');
-
-  setSectionFolded('agents', true);
-  assert.equal(getLayout().fullSection, 'channels', 'folding another leaves the full one');
-  setSectionFolded('channels', true);
-  assert.equal(getLayout().fullSection, null, 'folding the full one gives the list back');
-  assert.equal(getLayout().folded?.channels, true);
-
-  setSectionFull('projects');
-  setSectionFull(null);
-  assert.equal(getLayout().fullSection, null, 'Show all sections');
-  setSectionFolded('channels', false);
-  setSectionFolded('agents', false);
+test('exactly one section is open: Agents the first time, then the one last opened; opening the open one changes nothing', () => {
+  assert.equal(openRailSection({}), 'agents', 'nothing saved: Agents');
+  assert.equal(openRailSection({ openSection: 'nope' as never }), 'agents', 'a value this build does not know: Agents');
+  setOpenSection('machines');
+  assert.equal(openRailSection(getLayout()), 'machines');
+  const before = getLayout();
+  setOpenSection('machines');
+  assert.equal(getLayout(), before, 'clicking the open header leaves the layout as it is (and keeps it open)');
+  setOpenSection('channels');
+  assert.equal(openRailSection(getLayout()), 'channels', 'one open: the last one opened');
+  setOpenSection('agents');
 });
 
-test('a saved full section that is not one of the four is dropped on load', () => {
-  assert.match(read('web/layout.ts'), /restored\.fullSection !== undefined && !isRailSection\(restored\.fullSection\)\) delete restored\.fullSection/);
+test('the open section is saved with the layout, and machines still fold one by one', () => {
+  // The layout is saved whole (settingsOpen and panelReveal aside), so openSection comes back after a restart.
+  assert.match(read('web/layout.ts'), /localStorage\.setItem\(STORAGE_KEY, JSON\.stringify\(\{ \.\.\.layout, settingsOpen: undefined, panelReveal: undefined \}\)\)/);
+  assert.deepEqual(migrateRailSections({ openSection: 'projects', folded: {} }), { openSection: 'projects', folded: {} }, 'a saved open section comes back');
+  setSectionFolded('machine:mach_1', true);
+  assert.equal(getLayout().folded?.['machine:mach_1'], true);
+  setOpenSection('projects');
+  assert.equal(getLayout().folded?.['machine:mach_1'], true, 'opening a section leaves machine folds alone');
+  setSectionFolded('machine:mach_1', false);
+  assert.equal(getLayout().folded?.['machine:mach_1'], undefined);
+  setOpenSection('agents');
 });
 
-test('the sidebar: sections in ACH-D135 order, the full one alone in its scroller, the others folded at its foot', () => {
+test('a layout saved before the accordion migrates safely', () => {
+  // ACH-D137's full section becomes the open one; section folds go, machine folds stay.
+  assert.deepEqual(migrateRailSections({ fullSection: 'machines', folded: { channels: true, 'machine:mach_1': true } }), { openSection: 'machines', folded: { 'machine:mach_1': true } });
+  // No full section: the first section in today's order that was not folded.
+  assert.deepEqual(migrateRailSections({ folded: { agents: true, channels: true } }), { openSection: 'projects', folded: {} });
+  assert.equal(migrateRailSections({ folded: {} }).openSection, 'agents', 'everything was open: Agents');
+  assert.equal(migrateRailSections({ folded: { agents: true, projects: true, channels: true, machines: true } }).openSection, 'agents', 'everything was folded: Agents');
+  assert.equal(migrateRailSections({}).openSection, 'agents');
+  // Values this build does not know are dropped, never trusted.
+  assert.deepEqual(migrateRailSections({ openSection: 'workspace', fullSection: 'x', folded: { 'machine:a': false, junk: true } as Record<string, boolean> }), { openSection: 'agents', folded: {} });
+  // Loading runs it, and the old field is not kept.
+  const layout = read('web/layout.ts');
+  assert.match(layout, /Object\.assign\(restored, migrateRailSections\(restored as Parameters<typeof migrateRailSections>\[0\]\)\);\n\s+delete \(restored as \{ fullSection\?: unknown \}\)\.fullSection;/);
+  assert.doesNotMatch(layout, /setSectionFull|fullSection\?: RailSectionId/);
+});
+
+test('the sidebar: four sections as an accordion, opened by a header click, no expand button, + opens its section', () => {
   const sidebar = read('web/sidebar/Sidebar.tsx');
-  assert.match(sidebar, /<div className="flex min-h-0 flex-1 flex-col">\{section\(full, 'full'\)\}<\/div>/);
-  assert.match(sidebar, /RAIL_SECTIONS\.filter\(key => key !== full\)\.map\(key => section\(key, 'foot'\)\)/);
-  assert.match(sidebar, /overscroll-none pb-2">\{RAIL_SECTIONS\.map\(key => section\(key, 'list'\)\)\}/);
-  assert.doesNotMatch(sidebar, /MachineSections/, 'machines are no longer one section each');
-  // The expand control is a ghost button like +, shown on hover; full, it stays and says Show all sections.
-  assert.match(sidebar, /data-rail-expand/);
-  assert.match(sidebar, /mode === 'full' \? 'Show all sections' : `Show only \$\{title\.toLowerCase\(\)\}`/);
-  assert.match(sidebar, /'text-content\/50 opacity-0 group-hover\/section:opacity-100'/);
+  assert.match(sidebar, /<div data-rail-sections className="flex min-h-0 flex-1 flex-col pb-1">\{RAIL_SECTIONS\.map\(section\)\}<\/div>/);
+  assert.match(sidebar, /const openSection = openRailSection\(layout\);\n\s+const section = \(key: RailSectionId\): ReactNode => \{\n\s+const isOpen = key === openSection;/);
+  const rail = sidebar.slice(sidebar.indexOf('function RailSection('), sidebar.indexOf('function SummaryMark'));
+  assert.match(rail, /onClick=\{\(\) => setOpenSection\(id\)\}/, 'a header click opens its section');
+  assert.match(rail, /onClick=\{\(\) => \{ onAdd\(\); setOpenSection\(id\); \}\}/, '+ acts, then opens its section');
+  assert.match(rail, /className=\{open \? 'flex min-h-0 flex-1 flex-col' : 'shrink-0'\}/, 'the open one fills the room left');
+  assert.match(rail, /\{open \? <div className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto overscroll-none px-2 pb-2">\{children\}<\/div> : null\}/, 'and scrolls on its own; folded ones show only their header');
+  assert.match(rail, /\{!open && mark \? /, 'a folded header keeps its one mark');
+  assert.doesNotMatch(sidebar, /data-rail-expand|setSectionFull|Show all sections|Show only|Maximize2|Minimize2|RailMode/, 'no expand button left');
   // No shadows, no single-sided accents (ACH UI rules).
+  assert.doesNotMatch(rail, /shadow|border-l-|border-r-/);
   const added = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function SummaryMark'));
   assert.doesNotMatch(added, /shadow|border-l-|border-r-/);
+  assert.doesNotMatch(sidebar, /MachineSections/, 'machines are not one section each');
+});
+
+test('the collapsed rail lists agents, projects, then channels, as the full column does (ACH-D150)', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  const rail = sidebar.slice(sidebar.indexOf('function CompactRail'));
+  const at = ['<AgentRailIcon', '<ProjectRailIcon', '<ChannelRailIcon'].map(m => rail.indexOf(m));
+  assert.ok(at.every(i => i >= 0));
+  assert.deepEqual([...at].sort((x, y) => x - y), at);
 });
 
 test('Machines: every paired machine, even with no agents, folding on its own, its agents nested as Agents rows', () => {
@@ -74,7 +103,7 @@ test('Machines: every paired machine, even with no agents, folding on its own, i
   assert.match(group, /friendlyMachineName\(machine\.name\)/);
   assert.match(group, /MACHINE_ROW_WORDS\[machine\.state\]/, 'not connected, its state in a short quiet word (ACH-109)');
   assert.match(group, /<div className="flex flex-col gap-px pl-4">\{agents\.map\(agent => <AgentRailRow key=\{agent\.id\} agent=\{agent\} selected=\{agent\.id === agentId\} actions=\{actions\} away=\{away\} \/>\)\}/);
-  const section = sidebar.slice(sidebar.indexOf('function MachinesSection'), sidebar.indexOf('type RailMode'));
+  const section = sidebar.slice(sidebar.indexOf('function MachinesSection'), sidebar.indexOf('function RailSection('));
   assert.match(section, /useMachines\(\)/);
   assert.doesNotMatch(section, /filter\(g => g\.agents\.length\)|if \(!list\.length\)/, 'a machine with no agents still shows');
   assert.match(section, /addLabel="Add a machine" onAdd=\{\(\) => openSettings\('machines'\)\}/);
@@ -128,6 +157,6 @@ test('the top items read SuperAgent, Issues, Pull requests, Comms, in the full r
     assert.ok(at.every(i => i >= 0), `all four in ${from}: ${marks.filter((_, i) => at[i] < 0).join(', ')}`);
     assert.deepEqual([...at].sort((a, b) => a - b), at, `${from}: ${marks.join(', ')}`);
   };
-  inOrder('function NavRail', 'Channels, Agents, Projects, Machines (ACH-D135)', ['label="SuperAgent" hint={SHORTCUT_KEYS.superQuick}', '<IssuesAction />', '<PullRequestsAction />', 'label="Comms"']);
+  inOrder('function NavRail', 'Agents, Projects, Channels, Machines (ACH-D150)', ['label="SuperAgent" hint={SHORTCUT_KEYS.superQuick}', '<IssuesAction />', '<PullRequestsAction />', 'label="Comms"']);
   inOrder('function CompactRail', 'groups.map(', ["'SuperAgent'} badge={superWaiting}", '<IssuesIcon />', '<PullRequestsIcon />', "'Comms'} active={commsOpen}"]);
 });
