@@ -43,6 +43,16 @@ html.desktop-app [data-window-drag] :is(button, a, input, select, textarea, [rol
 }
 
 @theme {
+  /* Tailwind's spin utility (StatusMark's pending mark), as one loop of 60 turns in 60 s rather
+     than one turn a second: the same motion and speed (ACH-D73), but Chrome wakes the main thread
+     at each loop's end even for an animation the compositor runs, and a working view shows a
+     dozen spinners (ACH-69). */
+  --animate-spin: spin-turns 60s linear infinite;
+  @keyframes spin-turns {
+    to {
+      transform: rotate(21600deg);
+    }
+  }
   /* Preserve descenders in compact labels, including two 10px lines in a 30px tab. */
   --leading-label: 1.4;
   --color-background-base: hsl(
@@ -1882,12 +1892,12 @@ html.layout-inset.theme-light .dialog-scrim {
 }
 /* An occasional blink, out of step between avatars. */
 .avatar-live .avatar-eye {
-  animation: avatar-blink 7s infinite;
+  animation: avatar-blink 70s infinite;
   animation-delay: var(--avatar-delay, 0s);
 }
 /* Working: the pills glance side to side, slowly. */
 .avatar-live[data-avatar-mood='busy'] .avatar-eyes {
-  animation: avatar-glance 4.8s ease-in-out infinite;
+  animation: avatar-glance 48s ease-in-out infinite;
   animation-delay: var(--avatar-delay, 0s);
 }
 /* Waiting on you: the pills move up, attentive. */
@@ -1902,14 +1912,164 @@ html.layout-inset.theme-light .dialog-scrim {
   animation: none;
   transform: scaleY(0.28);
 }
+/* Ten blinks (7 s apart) and ten glances (4.8 s apart) to a loop: the same motion as one to a
+   loop, but a loop's end wakes the main thread even for an animation the compositor runs (ACH-69). */
 @keyframes avatar-blink {
-  0%, 95%, 100% { transform: scaleY(1); }
-  97% { transform: scaleY(0.12); }
+  0% {
+    transform: scaleY(1);
+  }
+  9.5%, 10% {
+    transform: scaleY(1);
+  }
+  9.7% {
+    transform: scaleY(0.12);
+  }
+  19.5%, 20% {
+    transform: scaleY(1);
+  }
+  19.7% {
+    transform: scaleY(0.12);
+  }
+  29.5%, 30% {
+    transform: scaleY(1);
+  }
+  29.7% {
+    transform: scaleY(0.12);
+  }
+  39.5%, 40% {
+    transform: scaleY(1);
+  }
+  39.7% {
+    transform: scaleY(0.12);
+  }
+  49.5%, 50% {
+    transform: scaleY(1);
+  }
+  49.7% {
+    transform: scaleY(0.12);
+  }
+  59.5%, 60% {
+    transform: scaleY(1);
+  }
+  59.7% {
+    transform: scaleY(0.12);
+  }
+  69.5%, 70% {
+    transform: scaleY(1);
+  }
+  69.7% {
+    transform: scaleY(0.12);
+  }
+  79.5%, 80% {
+    transform: scaleY(1);
+  }
+  79.7% {
+    transform: scaleY(0.12);
+  }
+  89.5%, 90% {
+    transform: scaleY(1);
+  }
+  89.7% {
+    transform: scaleY(0.12);
+  }
+  99.5%, 100% {
+    transform: scaleY(1);
+  }
+  99.7% {
+    transform: scaleY(0.12);
+  }
 }
 @keyframes avatar-glance {
-  0%, 18%, 100% { transform: translateX(0); }
-  30%, 46% { transform: translateX(-1.4px); }
-  62%, 80% { transform: translateX(1.4px); }
+  0%, 1.8%, 10% {
+    transform: translateX(0);
+  }
+  3%, 4.6% {
+    transform: translateX(-1.4px);
+  }
+  6.2%, 8% {
+    transform: translateX(1.4px);
+  }
+  10%, 11.8%, 20% {
+    transform: translateX(0);
+  }
+  13%, 14.6% {
+    transform: translateX(-1.4px);
+  }
+  16.2%, 18% {
+    transform: translateX(1.4px);
+  }
+  20%, 21.8%, 30% {
+    transform: translateX(0);
+  }
+  23%, 24.6% {
+    transform: translateX(-1.4px);
+  }
+  26.2%, 28% {
+    transform: translateX(1.4px);
+  }
+  30%, 31.8%, 40% {
+    transform: translateX(0);
+  }
+  33%, 34.6% {
+    transform: translateX(-1.4px);
+  }
+  36.2%, 38% {
+    transform: translateX(1.4px);
+  }
+  40%, 41.8%, 50% {
+    transform: translateX(0);
+  }
+  43%, 44.6% {
+    transform: translateX(-1.4px);
+  }
+  46.2%, 48% {
+    transform: translateX(1.4px);
+  }
+  50%, 51.8%, 60% {
+    transform: translateX(0);
+  }
+  53%, 54.6% {
+    transform: translateX(-1.4px);
+  }
+  56.2%, 58% {
+    transform: translateX(1.4px);
+  }
+  60%, 61.8%, 70% {
+    transform: translateX(0);
+  }
+  63%, 64.6% {
+    transform: translateX(-1.4px);
+  }
+  66.2%, 68% {
+    transform: translateX(1.4px);
+  }
+  70%, 71.8%, 80% {
+    transform: translateX(0);
+  }
+  73%, 74.6% {
+    transform: translateX(-1.4px);
+  }
+  76.2%, 78% {
+    transform: translateX(1.4px);
+  }
+  80%, 81.8%, 90% {
+    transform: translateX(0);
+  }
+  83%, 84.6% {
+    transform: translateX(-1.4px);
+  }
+  86.2%, 88% {
+    transform: translateX(1.4px);
+  }
+  90%, 91.8%, 100% {
+    transform: translateX(0);
+  }
+  93%, 94.6% {
+    transform: translateX(-1.4px);
+  }
+  96.2%, 98% {
+    transform: translateX(1.4px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .avatar-live .avatar-eye,
