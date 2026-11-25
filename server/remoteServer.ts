@@ -13,6 +13,7 @@ import { apiError, apiRoutes, mountRoute } from './app.ts';
 import { readBuildInfo } from './buildStamp.ts';
 import { DATA_DIR, ROOT_DIR } from './config.ts';
 import { HttpError } from './errors.ts';
+import { isDetailRepo } from './github.ts';
 import type { Hub } from './hub.ts';
 import type { AgentManager } from './manager.ts';
 import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
@@ -420,10 +421,10 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     res.json(remoteDream(manager.undoDream(String(req.params.id), String(req.params.dreamId))));
   });
   // A PR's files and commits only for a repo of this Mac's projects, as the list maps them (ACH-97,
-  // ACH-D133). A malformed repo goes on to the shared route's own 400.
+  // ACH-D133). A malformed repo, a '.' or '..' part included (ACH-102), goes on to the shared route's own 400.
   app.get('/api/github/prs/detail', async (req: Request, res: Response, next: NextFunction) => {
     const repo = typeof req.query.repo === 'string' ? req.query.repo : '';
-    if (/^[\w.-]+\/[\w.-]+$/.test(repo) && !(await manager.prs.isProjectRepo(repo))) {
+    if (isDetailRepo(repo) && !(await manager.prs.isProjectRepo(repo))) {
       return refuse(res, 403, 'repo-not-allowed', 'Only the pull requests of the projects\u2019 own repositories can be read from a paired machine.');
     }
     next();

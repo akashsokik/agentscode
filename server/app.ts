@@ -11,6 +11,7 @@ import type { Hub } from './hub.ts';
 import type { WorktreeCleanup } from '../shared/types.ts';
 import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT } from './config.ts';
 import { HttpError } from './errors.ts';
+import { isDetailRepo } from './github.ts';
 import { BRIDGE_HEADER, bridgeTokenMatches } from './browserBridge.ts';
 import { remoteBrowserTabs, STREAM } from '../shared/remoteBrowser.ts';
 import type { AgentManager } from './manager.ts';
@@ -419,7 +420,8 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   app.get('/api/github/prs/detail', async (req, res) => {
     const repo = query(req, 'repo') ?? '';
     const number = Number(query(req, 'number'));
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isInteger(number) || number < 1) throw new HttpError(400, 'Give a repo (owner/name) and a pull request number.');
+    // Neither part may start with '.', so never '.' or '..' (ACH-102).
+    if (!isDetailRepo(repo) || !Number.isInteger(number) || number < 1) throw new HttpError(400, 'Give a repo (owner/name) and a pull request number.');
     res.json(await manager.prs.detail(repo, number, query(req, 'refresh') === '1'));
   });
   app.get('/api/dream-stats', (_req, res) => {

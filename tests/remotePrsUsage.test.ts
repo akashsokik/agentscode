@@ -109,8 +109,13 @@ test('a paired device reads PRs and usage as results; bad detail params are 400 
     assert.equal(detail.status, 200);
     assert.deepEqual(detail.body, DETAIL);
     for (const bad of ['repo=okikorg&number=7', 'repo=a/b/c&number=7', 'repo=okikorg/app&number=0', 'number=7']) assert.equal((await call(port, 'GET', `/api/github/prs/detail?${bad}`, token)).status, 400, bad);
-    // Only a repo of this Mac's projects (ACH-D133): any other is 403 before gh is asked.
-    for (const other of ['someone/else', 'okikorg/gone']) {
+    // A part that is exactly '.' or '..' is a bad repo too: 400, never 403 or a gh call (ACH-102).
+    for (const dotted of ['../x', 'x/..', './x', 'x/.', '..%2F..%2Fx']) {
+      const refused = await call(port, 'GET', `/api/github/prs/detail?repo=${dotted.includes('%') ? dotted : encodeURIComponent(dotted)}&number=7`, token);
+      assert.equal(refused.status, 400, dotted);
+    }
+    // Only a repo of this Mac's projects (ACH-D133): any other is 403 before gh is asked, a ".github" one too.
+    for (const other of ['someone/else', 'okikorg/gone', 'okikorg/.github']) {
       const refused = await call(port, 'GET', `/api/github/prs/detail?repo=${other}&number=7`, token);
       assert.equal(refused.status, 403, other);
       assert.equal(refused.body.code, 'repo-not-allowed', other);

@@ -57,13 +57,27 @@ export async function runGh(args: string[], exec: Exec = realExec, bin = 'gh'): 
   }
 }
 
-/** owner/name from a git remote URL on github.com (https or ssh), or null. */
+/** owner/name from a git remote URL on github.com (https or ssh), or null; never one with a '.' or '..' part (ACH-102). */
 export function repoFromRemote(url: string): string | null {
   const m = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url.trim());
-  return m ? `${m[1]}/${m[2]}` : null;
+  return m && REPO.test(`${m[1]}/${m[2]}`) ? `${m[1]}/${m[2]}` : null;
 }
 
-const REPO = /^[\w.-]+\/[\w.-]+$/;
+/**
+ * owner/name as gh takes it: GitHub's characters in each part, and no part that is '.' or '..',
+ * which a URL path reads as a folder step (ACH-102). A name such as ".github" stays valid here, so
+ * the project's PR list still reads.
+ */
+const REPO = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
+
+/**
+ * A repo a PR detail request may name (ACH-102, from Kai's ACH-97 review): owner/name as gh takes it,
+ * never with a part that is exactly '.' or '..'. A leading dot is fine, so a real "org/.github" repo
+ * opens. The local route and a paired machine's request both check it before anything else.
+ */
+export function isDetailRepo(value: unknown): value is string {
+  return typeof value === 'string' && REPO.test(value);
+}
 const REF = /^[\w./-]{1,200}$/;
 
 function safeRef(value: string | undefined, what: string): string | undefined {

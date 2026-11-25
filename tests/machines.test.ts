@@ -631,6 +631,9 @@ test('a machine\'s Pull requests and engine usage are read here, as results, thr
     const elsewhere = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=someone/else&number=7`);
     assert.equal(elsewhere.status, 403, 'a repo that is none of its projects\'');
     assert.equal(elsewhere.data.code, 'repo-not-allowed');
+    // A '..' part is that machine's 400, passed back as it is (ACH-102).
+    const dotted = await laptop.call('GET', `/api/machines/${id}/prs/detail?repo=${encodeURIComponent('../app')}&number=7`);
+    assert.equal(dotted.status, 400, dotted.text);
     assert.deepEqual((await laptop.call('GET', `/api/machines/${id}/usage/claude`)).data, meter);
     assert.equal((await laptop.call('POST', `/api/machines/${id}/usage/claude/refresh`)).status, 200);
     assert.equal((await laptop.call('GET', `/api/machines/${id}/usage/codex`)).status, 404, 'its own 404: no usage for that engine there');
