@@ -44,7 +44,7 @@ test('every shape has bounds, and fitting brings each toward one size, centred, 
   assert.equal(avatarFitTransform('tile'), `translate(16 16) scale(${avatarFit('tile').scale}) translate(-15.95 -16)`);
 });
 
-test('the Agents row: the fitted avatar, bold only when unread, no dot, one slot of StatusMark or time, rows of 30px', () => {
+test('the Agents row: the fitted avatar, bold only when unread, no dot, one slot of StatusMark or time, rows of 32px', () => {
   const src = fs.readFileSync(new URL('../web/sidebar/Sidebar.tsx', import.meta.url), 'utf8');
   const row = src.slice(src.indexOf('function AgentRailRow('), src.indexOf('function ChannelRailRow('));
   assert.match(row, /<AgentAvatar agent=\{agent\} fit className="size-5" \/>/);
@@ -53,7 +53,7 @@ test('the Agents row: the fitted avatar, bold only when unread, no dot, one slot
   assert.match(row, /\{slot\.state \? <StatusMark state=\{slot\.state\} label=\{slot\.words\}/);
   assert.match(row, /compactAgo\(agent\.lastActiveAt, now\)/);
   assert.match(row, /flex h-5 w-6 shrink-0 items-center justify-end/, 'one fixed slot, right-aligned');
-  assert.match(src, /'flex h-\[30px\] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left/, 'every sidebar row a touch tighter');
+  assert.match(src, /'flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left/, 'every sidebar row 32px, as MonoCode\'s (ACH-116, ACH-D151)');
 });
 
 test('the slot never moves: the row keeps one padding in every state, and the slot only goes invisible under the ... button (ACH-52)', () => {

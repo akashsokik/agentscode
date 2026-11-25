@@ -354,7 +354,7 @@ function RailAction({ icon: Icon, mark, label, hint, active = false, settings = 
       type="button"
       onClick={onClick}
       aria-current={active ? 'page' : undefined}
-      className={cx('relative flex w-full items-center gap-2 rounded-md px-2 text-left', settings ? 'py-1.5' : 'h-8 transition-colors duration-150', active ? 'bg-selection text-content' : settings ? 'text-content/50 hover:bg-content/5 hover:text-content' : 'text-content/75 hover:bg-content/10 hover:text-content')}
+      className={cx('relative flex w-full items-center gap-2 rounded-md px-2 text-left', settings ? 'py-1.5' : 'h-8 transition-colors duration-150', active ? 'bg-selection text-content' : settings ? 'text-content/50 hover:bg-content/5 hover:text-content' : 'text-content/50 hover:bg-content/10 hover:text-content')}
     >
       {mark ?? <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />}
       <span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">{label}</span>
@@ -465,7 +465,7 @@ function RailSection({ id, open, title, count, mark, addLabel, onAdd, children }
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section aria-label={title} data-open={open || undefined} className={open ? 'flex min-h-0 flex-1 flex-col' : 'shrink-0'}>
-      <div className="group/section flex items-center gap-1 px-3 pb-1.5 pt-1">
+      <div className="group/section flex h-7 items-center gap-1 px-3">
         <h2 className="flex min-w-0 flex-1">
           <button
             type="button"
@@ -473,7 +473,7 @@ function RailSection({ id, open, title, count, mark, addLabel, onAdd, children }
             aria-expanded={open}
             onClick={() => setOpenSection(id)}
             title={open ? title : `Open ${title.toLowerCase()}`}
-            className="-ml-0.5 flex h-5 min-w-0 flex-1 items-center gap-1.5 rounded px-1 text-xs font-normal leading-5 text-content/50 transition-colors duration-150 hover:text-content"
+            className="-ml-0.5 flex h-5 min-w-0 flex-1 items-center gap-1.5 rounded px-1 text-xs font-medium leading-5 text-content/50 transition-colors duration-150 hover:text-content"
           >
             {/* The chevron keeps its place so titles never shift; folded it points right, open it shows when pointed at. */}
             <Chevron className={cx('-ml-0.5 size-2.5 shrink-0 transition-opacity duration-150', open ? 'opacity-0 group-hover/section:opacity-70 group-focus-within/section:opacity-70' : 'opacity-70')} strokeWidth={2} />
@@ -502,7 +502,7 @@ function SummaryMark({ needs, working }: { needs: number; working: boolean }) {
 /** A rail row makes room at its end only for a status mark, or for the ... button while hovered (MonoCode's group-hover:pr-6). */
 function railRow(reserve: boolean): string {
   return cx(
-    'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-[background-color,color,padding] duration-150 group-hover:pr-7 group-focus-within:pr-7',
+    'flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-[background-color,color,padding] duration-150 group-hover:pr-7 group-focus-within:pr-7',
     reserve && 'pr-7',
   );
 }
@@ -514,11 +514,11 @@ function railRow(reserve: boolean): string {
  * kept a clicked row 20px narrower after the pointer left, which shifted its slot left (ACH-52).
  */
 function railSlotRow(): string {
-  return 'flex h-[30px] w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-colors duration-150';
+  return 'flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-colors duration-150';
 }
 
 function railRowState(selected: boolean): string {
-  return selected ? 'bg-selection-strong text-content' : 'text-content/65 hover:bg-content/5 hover:text-content';
+  return selected ? 'bg-content/10 text-content' : 'text-content/65 hover:bg-content/5';
 }
 
 /** The ... at the end of a rail row: shows on hover or focus, and stays while its menu is open. */
@@ -799,7 +799,7 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
         </RailAction>
       </div>
       {/* Agents, Projects, Channels, Machines (ACH-D150), one open at a time (ACH-D149). */}
-      <div data-rail-sections className="flex min-h-0 flex-1 flex-col pb-1">{RAIL_SECTIONS.map(section)}</div>
+      <div data-rail-sections className="flex min-h-0 flex-1 flex-col pb-1 pt-1">{RAIL_SECTIONS.map(section)}</div>
       <SidebarUpdateFooter />
       {/* One row at the foot: About you with what waits there, then Settings and Collapse as icons. */}
       <div className="flex shrink-0 items-center gap-0.5 px-2 pb-2 pt-1.5">

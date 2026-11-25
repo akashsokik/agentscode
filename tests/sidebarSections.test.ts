@@ -72,7 +72,7 @@ test('a layout saved before the accordion migrates safely', () => {
 
 test('the sidebar: four sections as an accordion, opened by a header click, no expand button, + opens its section', () => {
   const sidebar = read('web/sidebar/Sidebar.tsx');
-  assert.match(sidebar, /<div data-rail-sections className="flex min-h-0 flex-1 flex-col pb-1">\{RAIL_SECTIONS\.map\(section\)\}<\/div>/);
+  assert.match(sidebar, /<div data-rail-sections className="flex min-h-0 flex-1 flex-col pb-1 pt-1">\{RAIL_SECTIONS\.map\(section\)\}<\/div>/);
   assert.match(sidebar, /const openSection = openRailSection\(layout\);\n\s+const section = \(key: RailSectionId\): ReactNode => \{\n\s+const isOpen = key === openSection;/);
   const rail = sidebar.slice(sidebar.indexOf('function RailSection('), sidebar.indexOf('function SummaryMark'));
   assert.match(rail, /onClick=\{\(\) => setOpenSection\(id\)\}/, 'a header click opens its section');

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ACH-116 Sidebar look pass: demo</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 28px 32px 80px; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; background: #f6f6f5; color: #1c1c1c; }
+  body.dark { background: #111; color: #e8e8e8; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 18px; max-width: 980px; opacity: .7; }
+  .bar { display: flex; gap: 8px; margin-bottom: 20px; }
+  .bar button { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: rgba(127,127,127,.18); }
+  .grid { display: grid; grid-template-columns: repeat(4, 220px); gap: 28px; align-items: start; }
+  .col h2 { font-size: 14px; margin: 0 0 2px; }
+  .col .sub { font-size: 12px; opacity: .6; min-height: 54px; margin-bottom: 8px; }
+  .col img { display: block; width: 200px; border-radius: 8px; border: 1px solid rgba(127,127,127,.25); margin-bottom: 18px; }
+  .screen { font-size: 11px; opacity: .5; margin: 0 0 4px; }
+</style>
+</head>
+<body>
+  <h1>ACH-116 Sidebar look pass</h1>
+  <p class="lead">Demo only; web/ is unchanged. Each column is the real app (main a87f908) at the default 200 px sidebar: today, then each option as a patch to web/sidebar/Sidebar.tsx (options/*.patch). Agents open with Cy selected and Bo pointed at; then Machines open with Dee selected and Hal pointed at. README.md lists every change with its MonoCode file and line.</p>
+  <div class="bar"><button data-theme="dark">Dark</button><button data-theme="light">Light</button></div>
+  <div class="grid" id="grid"></div>
+<script>
+  const VARIANTS = [
+    { id: 'today', title: 'Today', sub: 'main a87f908 as it runs.' },
+    { id: 'a', title: 'A. MonoCode values', sub: 'MonoCode’s row, header, gap and hover and selected values; layout as today.' },
+    { id: 'b', title: 'B. Headers in place', sub: 'A, and the folded headers follow the open list instead of resting at the foot.' },
+    { id: 'c', title: 'C. Quiet', sub: 'B, with no shortcut hints in the rail, and each header\u2019s count and mark together at its right end.' },
+  ];
+  const SCREENS = [{ id: 'agents', label: 'Agents open' }, { id: 'machines', label: 'Machines open' }];
+  const params = new URLSearchParams(location.search);
+  let theme = ['dark', 'light'].includes(params.get('theme')) ? params.get('theme') : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  function render() {
+    document.body.classList.toggle('dark', theme === 'dark');
+    for (const b of document.querySelectorAll('[data-theme]')) b.setAttribute('aria-pressed', String(b.dataset.theme === theme));
+    document.getElementById('grid').innerHTML = VARIANTS.map(v => `<div class="col"><h2>${v.title}</h2><div class="sub">${v.sub}</div>${
+      SCREENS.map(s => `<div class="screen">${s.label}</div><img alt="${v.title}, ${s.label}, ${theme}" src="${v.id}-${s.id}-${theme}.png">`).join('')}</div>`).join('');
+  }
+  for (const b of document.querySelectorAll('[data-theme]')) b.addEventListener('click', () => { theme = b.dataset.theme; render(); });
+  render();
+</script>
+</body>
+</html>
