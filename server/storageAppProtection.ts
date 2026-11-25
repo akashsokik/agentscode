@@ -22,6 +22,16 @@ function physicalPath(file: string): string | undefined {
   } catch { return; }
 }
 
+/**
+ * The folder that holds the first node_modules on `file`'s path, if any: the project whose own
+ * Electron runs PodCode in development (`<project>/node_modules/electron/dist/Electron.app`), or
+ * whose dependencies hold the running binary (ACH-71).
+ */
+function dependencyOwner(file: string): string | undefined {
+  const at = file.indexOf(`${path.sep}node_modules${path.sep}`);
+  return at > 0 ? file.slice(0, at) : undefined;
+}
+
 // Electron itself ships a .app under node_modules on macOS.
 const dependencyDirs = new Set(['node_modules', '.pnpm-store', 'bower_components', '.venv']);
 
@@ -44,6 +54,9 @@ export function storageAppProtection(desktopExecutable?: string) {
   const bundle = executable?.match(/^(.+?\.app)\/Contents\//i)?.[1];
   const folder = bundle ? path.dirname(bundle) : desktopExecutable && executable && path.dirname(executable);
   const hostingRoot = folder && enclosingCheckout(folder);
+  // Run from a project's node_modules: that project is the app's source and build output, with or
+  // without a .git marker (a source export), so it is protected whole (ACH-71).
+  const project = executable && dependencyOwner(executable);
   let source = folder && buildRoot(folder);
   if (bundle && process.platform === 'darwin') {
     // The restart script records local build provenance on the installed copy only.
@@ -57,7 +70,7 @@ export function storageAppProtection(desktopExecutable?: string) {
   const packaged = new Map<string, boolean>();
   return async (candidate: string, root: string): Promise<string | undefined> => {
     if ((folder && overlaps(folder, candidate)) || (hostingRoot && overlaps(hostingRoot, candidate))
-        || (source && overlaps(source, candidate))) {
+        || (source && overlaps(source, candidate)) || (project && overlaps(project, candidate))) {
       return 'The running PodCode app and its build folder are protected.';
     }
     if (source) return;

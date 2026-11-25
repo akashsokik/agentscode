@@ -9,6 +9,7 @@ import type { Express, Request, Response } from 'express';
 import { gitEnv } from './isolate.ts';
 import { cleanupStorage, emptyStorageBackups, listStorageCleanupCandidates, type StorageCleanupDeps } from '../server/storageCleanup.ts';
 import { registerStorageCleanupRoutes } from '../server/storageCleanupRoutes.ts';
+import { storageAppProtection } from '../server/storageAppProtection.ts';
 
 type Owner = ReturnType<StorageCleanupDeps['agents']> extends Iterable<infer T> ? T : never;
 function write(file: string, text = 'payload'): void {
@@ -579,6 +580,31 @@ for (const mode of ['headless', 'installed without provenance'] as const) {
     assert.deepEqual(result.skipped, []);
   });
 }
+
+test('Electron run from a project\'s node_modules protects that whole project, .git or not; another project stays eligible (ACH-71)', async t => {
+  const f = fixture(t), workspace = f.workspace(f.owner());
+  // A source export with no .git: PodCode in development, from its own Electron.
+  const project = path.join(workspace, 'podcode-src');
+  const built = f.output(project, 'out');
+  const deps = path.join(project, 'node_modules');
+  const helper = path.join(deps, 'electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper');
+  write(helper);
+  const other = f.output(path.join(workspace, 'other-app'));
+  const before = (await listStorageCleanupCandidates(f.deps)).map(c => path.join(f.dataDir, c.relPath)).sort();
+  assert.deepEqual(before, [built, deps, other].sort(), 'all three, with nothing running from here');
+  const ids = (await listStorageCleanupCandidates(f.deps)).filter(c => [built, deps].includes(path.join(f.dataDir, c.relPath))).map(c => c.id);
+  // A helper process of that Electron, as the server runs in development.
+  f.deps.desktopExecutable = helper;
+  assert.deepEqual((await listStorageCleanupCandidates(f.deps)).map(c => path.join(f.dataDir, c.relPath)), [other]);
+  const result = await cleanupStorage(ids, f.deps);
+  assert.equal(result.skipped.length, 2);
+  assert.ok(result.skipped.every(item => /running PodCode app/.test(item.reason)));
+  assert.ok(fs.existsSync(built) && fs.existsSync(helper));
+  // Called directly too (ACH-N62): the project, what is in it and what holds it; never its neighbour.
+  const protect = storageAppProtection(helper);
+  for (const inside of [project, built, deps, workspace]) assert.match((await protect(inside, workspace)) ?? '', /running PodCode app/, inside);
+  assert.equal(await protect(other, workspace), undefined);
+});
 
 test('a nested checkout hosting the running app leaves its sibling eligible', async t => {
   const f = fixture(t);
