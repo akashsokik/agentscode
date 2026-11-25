@@ -6,13 +6,13 @@ import { GhError, ghArgs, isDetailRepo, repoFromRemote } from '../server/github.
 import { OPEN_AUTH } from '../server/userAuth.ts';
 import { harness, projectDir } from './helpers.ts';
 
-// ACH-102 (from Kai's ACH-97 review): a PR detail's repo never has a part that starts with '.', so
-// never '.' or '..'; gh never takes a '.' or '..' part at all.
+// ACH-102 (from Kai's ACH-97 review): a PR detail's repo, and anything gh takes, never has a part
+// that is exactly '.' or '..'. A leading dot is fine: "org/.github" is a real repo.
 
-const DOTTED = ['../x', 'x/..', './x', 'x/.', '../..', '.okikorg/app', 'okikorg/.app', '..', '.'];
+const DOTTED = ['../x', 'x/..', './x', 'x/.', '../..', '..', '.'];
 
-test('the detail\'s repo: owner/name in GitHub\'s characters, neither part starting with \'.\'', () => {
-  for (const good of ['okikorg/app', 'OkikOrg/App', 'o-r/r_s', 'a.b/c.d', 'me/app.js', 'me/app..old']) assert.equal(isDetailRepo(good), true, good);
+test('the detail\'s repo: owner/name in GitHub\'s characters, no part exactly \'.\' or \'..\'', () => {
+  for (const good of ['okikorg/app', 'OkikOrg/App', 'o-r/r_s', 'a.b/c.d', 'me/app.js', 'me/app..old', 'okikorg/.github', 'me/...x', 'me/..x']) assert.equal(isDetailRepo(good), true, good);
   for (const bad of [...DOTTED, 'okikorg', 'a/b/c', '', 'a b/c', 'a/b;rm', '/x', 'x/']) assert.equal(isDetailRepo(bad), false, bad);
   for (const notText of [undefined, null, 7, ['a/b']]) assert.equal(isDetailRepo(notText), false);
 });
@@ -46,8 +46,8 @@ test('GET /api/github/prs/detail on this machine: a dotted repo is 400 before gh
       assert.match(((await res.json()) as { error: string }).error, /Give a repo \(owner\/name\)/);
     }
     assert.deepEqual(calls, [], 'gh was never asked');
-    // A well-formed repo goes on as before: here, not a PR the list holds.
-    assert.equal((await fetch(`http://127.0.0.1:${port}/api/github/prs/detail?repo=me/web&number=7`)).status, 404);
+    // A well-formed repo goes on as before (here, not a PR the list holds), a ".github" one too.
+    for (const repo of ['me/web', 'okikorg/.github']) assert.equal((await fetch(`http://127.0.0.1:${port}/api/github/prs/detail?repo=${encodeURIComponent(repo)}&number=7`)).status, 404, repo);
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
   }

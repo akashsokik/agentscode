@@ -71,12 +71,12 @@ export function repoFromRemote(url: string): string | null {
 const REPO = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
 
 /**
- * A repo a PR detail request may name (ACH-102, from Kai's ACH-97 review): owner/name in GitHub's
- * characters, with neither part starting with '.', so never '.', '..' or a hidden-looking name. The
- * local route and a paired machine's request both check it before anything else.
+ * A repo a PR detail request may name (ACH-102, from Kai's ACH-97 review): owner/name as gh takes it,
+ * never with a part that is exactly '.' or '..'. A leading dot is fine, so a real "org/.github" repo
+ * opens. The local route and a paired machine's request both check it before anything else.
  */
 export function isDetailRepo(value: unknown): value is string {
-  return typeof value === 'string' && /^(?!\.)[\w.-]+\/(?!\.)[\w.-]+$/.test(value);
+  return typeof value === 'string' && REPO.test(value);
 }
 const REF = /^[\w./-]{1,200}$/;
 
