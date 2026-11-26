@@ -14,7 +14,8 @@ test('ACH-57: StatusMark is the sole working spinner; no copied glyph, frame loo
   const failures: string[] = [];
   for (const file of sources(web.pathname)) {
     const name = path.relative(web.pathname, file);
-    const source = fs.readFileSync(file, 'utf8');
+    // styles.css's theme token --animate-spin times StatusMark's own spin (ACH-69): not another spinner.
+    const source = fs.readFileSync(file, 'utf8').replace(/--animate-spin:/g, '');
     if (['ui/StatusMark.tsx', 'ui/statusMarks.ts', 'mono/icons.tsx'].includes(name)) continue;
     const variants = /TerminalSpinner|DotSpinner|WorkingDot|tile-spinner|zen-tool-spin|zen-spin|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]|\banimate-(?:spin|pulse)\b|\b(?:Loader|LoaderCircle|Loading\w*Icon)\b|(?:function|const)\s+\w*Spinner\b/;
     if (variants.test(source)) failures.push(name);

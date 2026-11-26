@@ -31,6 +31,12 @@ function ShimmerComponent({
       }
     >
       {children}
+      {/* The band: a copy of the text in full colour through a moving window (styles.css, ACH-69). */}
+      <span aria-hidden className="shimmer-sweep">
+        <span className="shimmer-band">
+          <span className="shimmer-copy">{children}</span>
+        </span>
+      </span>
     </Component>
   );
 }
