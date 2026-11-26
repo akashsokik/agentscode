@@ -7,7 +7,11 @@
 #   scripts/restart-desktop.sh --force      restart now even so, saying what it cuts
 #   scripts/restart-desktop.sh --when-idle  wait until no agent is mid-turn, no message is queued and
 #                                           no build runs (two checks in a row, 30s apart; up to 4
-#                                           hours), then restart
+#                                           hours), then restart; on giving up nothing changes (exit 1).
+#                                           An agent whose turn only waits for your answer to a
+#                                           question, with nothing else running, does not hold it up
+#                                           (ACH-117): that turn stops with the "PodCode restarted"
+#                                           note, and the agent can ask again
 #
 # A restart never cuts work silently (ACH-103): a turn it stops ends with a "PodCode restarted" note
 # in that agent's transcript, peer mail waits and is delivered after the restart, but prompts queued
@@ -36,8 +40,9 @@
 # Exit status: 0 restarted (or up with only its window late), 1 not restarted (nothing changed, or
 # rolled back to the previous app), 2 a rollback was attempted but did not finish.
 #
-# For tests, PODCODE_APP, PODCODE_PREV, PODCODE_NEW_BUILD, PODCODE_PORT, PODCODE_LOCK and PODCODE_TICK
-# (seconds per wait step, default 1) override the defaults; the AGENTSCODE_* names still work.
+# For tests, PODCODE_APP, PODCODE_PREV, PODCODE_NEW_BUILD, PODCODE_PORT, PODCODE_LOCK, PODCODE_TICK
+# (seconds per wait step, default 1) and PODCODE_IDLE_CHECKS (--when-idle's checks before it gives
+# up, default 480) override the defaults; the AGENTSCODE_* names still work.
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BID=com.agentscode.app
 APP=${PODCODE_APP:-${AGENTSCODE_APP:-/Applications/PodCode.app}}
@@ -51,12 +56,14 @@ LOCK=${PODCODE_LOCK:-${AGENTSCODE_LOCK:-/tmp/podcode-restart-waiter.lock}}
 # The lock an AgentsCode-era copy of this script takes; a live waiter holding it counts too.
 LEGACY_LOCK=${PODCODE_LEGACY_LOCK:-/tmp/agentscode-restart-waiter.lock}
 TICK=${PODCODE_TICK:-${AGENTSCODE_TICK:-1}}
+CHECKS=${PODCODE_IDLE_CHECKS:-${AGENTSCODE_IDLE_CHECKS:-480}}
 # Read once above; nothing this script starts (the app it opens above all) may inherit them, or
 # every agent and terminal in that app would carry these real paths (server/envHygiene.ts lists
 # the same names).
 unset PODCODE_APP AGENTSCODE_APP PODCODE_PREV AGENTSCODE_PREV PODCODE_NEW_BUILD \
    AGENTSCODE_NEW_BUILD PODCODE_PORT AGENTSCODE_PORT PODCODE_LOCK AGENTSCODE_LOCK \
-   PODCODE_LEGACY_LOCK AGENTSCODE_LEGACY_LOCK PODCODE_TICK AGENTSCODE_TICK PODCODE_INSTALL_DIR \
+   PODCODE_LEGACY_LOCK AGENTSCODE_LEGACY_LOCK PODCODE_TICK AGENTSCODE_TICK PODCODE_IDLE_CHECKS \
+   AGENTSCODE_IDLE_CHECKS PODCODE_INSTALL_DIR \
    AGENTSCODE_INSTALL_DIR PODCODE_VERSION AGENTSCODE_VERSION PODCODE_NO_OPEN AGENTSCODE_NO_OPEN
 
 say() { echo "$(date '+%H:%M:%S') $*"; }
@@ -113,6 +120,17 @@ process.stdin.on('data', d => { raw += d; }).on('end', () => {
   try { const h = JSON.parse(raw); console.log(typeof h.queued === 'number' ? h.queued : -1); } catch { console.log(-1); }
 });
 " 2>/dev/null || echo -1
+}
+# Of the busy agents, those whose turn only waits for the user's answer to a question, with nothing
+# else running: /api/health's askingUser (ACH-117). 0 when unknown (an app from before it), so every
+# busy agent still counts then.
+asking_user() {
+  curl -s --max-time 5 "http://127.0.0.1:$PORT/api/health" | node -e "
+let raw = '';
+process.stdin.on('data', d => { raw += d; }).on('end', () => {
+  try { const h = JSON.parse(raw); console.log(Number.isInteger(h.askingUser) && h.askingUser > 0 ? h.askingUser : 0); } catch { console.log(0); }
+});
+" 2>/dev/null || echo 0
 }
 # The new app's window signed in to its server: /api/health says window:true (server/userAuth.ts).
 window_signed_in() { curl -s --max-time 3 "http://127.0.0.1:$PORT/api/health" | grep -q '"window":true'; }
@@ -257,14 +275,33 @@ if [ "$1" != "--when-idle" ]; then
   restart; exit $?
 fi
 idle=0
-for _ in $(seq 1 480); do
+for _ in $(seq 1 "$CHECKS"); do
   busy=$(busy_agents)
+  asking=$(asking_user)
   queued=$(queued_messages)
   if building; then build=1; else build=0; fi
-  say "busy=$busy queued=$queued building=$build"
+  # An agent only waiting for the user's answer to a question is not working (ACH-117). The counts
+  # are read apart, so asking is capped at busy, and an unknown busy (-1) stays unknown.
+  working=$busy
+  if [ "$busy" -gt 0 ] 2>/dev/null; then
+    [ "$asking" -le "$busy" ] 2>/dev/null || asking=$busy
+    working=$((busy - asking))
+  else
+    asking=0
+  fi
+  say "busy=$working asking=$asking queued=$queued building=$build"
   # Queued counts unless unknown (-1, an app from before it reported them): idle means nothing waits either.
-  if [ "$busy" = "0" ] && { [ "$queued" = "0" ] || [ "$queued" = "-1" ]; } && [ "$build" = "0" ]; then idle=$((idle + 1)); else idle=0; fi
-  if [ "$idle" -ge 2 ]; then say "No agent mid-turn and no build running: restarting."; restart; exit $?; fi
+  if [ "$working" = "0" ] && { [ "$queued" = "0" ] || [ "$queued" = "-1" ]; } && [ "$build" = "0" ]; then idle=$((idle + 1)); else idle=0; fi
+  if [ "$idle" -ge 2 ]; then
+    if [ "$asking" -gt 0 ]; then
+      say "No agent mid-turn and no build running; $asking agent(s) only waiting for your answer to a question: restarting. Their turns stop with a PodCode restarted note; they can ask again."
+    else
+      say "No agent mid-turn and no build running: restarting."
+    fi
+    restart; exit $?
+  fi
   wait_ticks 30
 done
-say "Gave up after 4 hours: agents stayed busy or messages stayed queued. The new build is in $NEW; restart by hand."
+if [ "$CHECKS" = 480 ]; then waited='4 hours'; else waited="$CHECKS checks"; fi
+say "Gave up after $waited: agents stayed busy or messages stayed queued. Nothing changed. The new build is in $NEW; restart by hand."
+exit 1

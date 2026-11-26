@@ -9,7 +9,7 @@
 // MCP's TOKEN, TOOLS_URL, EXECUTIVE, EYES) are not on this list.
 
 /** The overrides restart-desktop.sh and install.sh read, by their name after the prefix. */
-export const SCRIPT_OVERRIDES = ['APP', 'PREV', 'NEW_BUILD', 'PORT', 'LOCK', 'LEGACY_LOCK', 'TICK', 'INSTALL_DIR', 'VERSION', 'NO_OPEN'] as const;
+export const SCRIPT_OVERRIDES = ['APP', 'PREV', 'NEW_BUILD', 'PORT', 'LOCK', 'LEGACY_LOCK', 'TICK', 'IDLE_CHECKS', 'INSTALL_DIR', 'VERSION', 'NO_OPEN'] as const;
 
 /** Every environment name to drop: each override under both prefixes. */
 export const SCRIPT_OVERRIDE_NAMES: readonly string[] = SCRIPT_OVERRIDES.flatMap(name => [`PODCODE_${name}`, `AGENTSCODE_${name}`]);

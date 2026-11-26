@@ -156,7 +156,7 @@ test('--when-idle restarts after two idle checks in a row', MAC_ONLY, async () =
   try {
     const { code, out } = await w.run('--when-idle');
     assert.equal(code, 0, out);
-    assert.equal((out.match(/busy=0 queued=0 building=0/g) ?? []).length, 2);
+    assert.equal((out.match(/busy=0 asking=0 queued=0 building=0/g) ?? []).length, 2);
     assert.match(out, /No agent mid-turn and no build running: restarting/);
     assert.equal(w.installed(), 'new');
   } finally { w.cleanup(); }
@@ -336,8 +336,57 @@ test('--when-idle waits for queued messages too, not just mid-turn agents (ACH-1
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":0,"window":true}');
     const { code, out } = await running;
     assert.equal(code, 0, out);
-    assert.match(out, /busy=0 queued=1 building=0/);
-    assert.ok(out.indexOf('busy=0 queued=1') < out.indexOf('restarting'), 'no restart while a message was queued');
+    assert.match(out, /busy=0 asking=0 queued=1 building=0/);
+    assert.ok(out.indexOf('busy=0 asking=0 queued=1') < out.indexOf('restarting'), 'no restart while a message was queued');
     assert.equal(w.installed(), 'new');
   } finally { w.cleanup(); }
+});
+
+test('--when-idle that gives up changes nothing and exits 1, as the header says (ACH-117)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":1,"askingUser":0,"queued":0,"window":true}');
+    Object.assign(w.env, { PODCODE_IDLE_CHECKS: '3' });
+    const { code, out } = await w.run('--when-idle');
+    assert.equal(code, 1, out);
+    assert.equal((out.match(/busy=1 asking=0 queued=0 building=0/g) ?? []).length, 3);
+    assert.match(out, /Gave up after 3 checks: agents stayed busy or messages stayed queued\. Nothing changed\./);
+    assert.equal(w.installed(), 'old');
+    assert.equal(fs.existsSync(w.opened), false, 'nothing was opened');
+  } finally { w.cleanup(); }
+});
+
+test('--when-idle does not wait for an agent that only waits on the user\'s answer to a question; real work still holds it (ACH-117)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    Object.assign(w.env, { PODCODE_IDLE_CHECKS: '3' });
+    // One busy agent that is only asking the user: idle, so the restart goes ahead and says so.
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":1,"askingUser":1,"queued":0,"window":true}');
+    const asked = await w.run('--when-idle');
+    assert.equal(asked.code, 0, asked.out);
+    assert.equal((asked.out.match(/busy=0 asking=1 queued=0 building=0/g) ?? []).length, 2);
+    assert.match(asked.out, /1 agent\(s\) only waiting for your answer to a question: restarting\. Their turns stop with a PodCode restarted note/);
+    assert.equal(w.installed(), 'new');
+  } finally { w.cleanup(); }
+
+  // Two busy, one of them only asking: the other is working, so it waits, and gives up (exit 1).
+  const v = world('exits');
+  try {
+    Object.assign(v.env, { PODCODE_IDLE_CHECKS: '2' });
+    fs.writeFileSync(path.join(v.dir, 'health'), '{"ok":true,"busyAgents":2,"askingUser":1,"queued":0,"window":true}');
+    const working = await v.run('--when-idle');
+    assert.equal(working.code, 1, working.out);
+    assert.match(working.out, /busy=1 asking=1 queued=0 building=0/);
+    assert.equal(v.installed(), 'old');
+    // An app from before askingUser: every busy agent counts, as before.
+    fs.writeFileSync(path.join(v.dir, 'health'), '{"ok":true,"busyAgents":1,"queued":0,"window":true}');
+    const older = await v.run('--when-idle');
+    assert.equal(older.code, 1, older.out);
+    assert.match(older.out, /busy=1 asking=0 queued=0 building=0/);
+    // A count that claims more askers than busy agents is capped: never a negative "busy".
+    fs.writeFileSync(path.join(v.dir, 'health'), '{"ok":true,"busyAgents":1,"askingUser":5,"queued":0,"window":true}');
+    const capped = await v.run('--when-idle');
+    assert.match(capped.out, /busy=0 asking=1 queued=0 building=0/);
+    assert.equal(capped.code, 0, capped.out);
+  } finally { v.cleanup(); }
 });

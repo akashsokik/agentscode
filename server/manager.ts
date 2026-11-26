@@ -1042,6 +1042,37 @@ export class AgentManager {
    * can mention a paired Mac's agent (ACH-98); set where the server starts, null without machines.
    */
   pairedMentions: (() => { agents: Agent[]; projects: Project[] }) | null = null;
+
+  /** Each agent's tool calls that started and have not answered yet in its current turn: entry id to tool name (ACH-117). */
+  private toolsInFlight = new Map<string, Map<string, string>>();
+
+  private noteTool(agentId: string, id: string | undefined, tool: { name: string; status: string }): void {
+    if (!id) return;
+    const calls = this.toolsInFlight.get(agentId) ?? new Map<string, string>();
+    if (tool.status === 'running') calls.set(id, tool.name);
+    else calls.delete(id);
+    if (calls.size) this.toolsInFlight.set(agentId, calls);
+    else this.toolsInFlight.delete(agentId);
+  }
+
+  /**
+   * The agents whose turn only waits for the user's answer to a question (ACH-117): waiting, every
+   * request it has open is a question, and no tool call is in flight but those questions' own. An
+   * agent with a permission or plan request open, or any other tool still running (a command, a
+   * sub-agent), is not one: it is doing or about to do real work. For scripts/restart-desktop.sh
+   * --when-idle, which then does not wait for the user to come back.
+   */
+  onlyAskingUser(): string[] {
+    const open = new Map<string, Approval[]>();
+    for (const { approval } of this.approvals.values()) open.set(approval.agentId, [...(open.get(approval.agentId) ?? []), approval]);
+    return [...this.store.agents.values()].filter(agent => {
+      if (agent.status !== 'waiting') return false;
+      const asks = open.get(agent.id) ?? [];
+      if (!asks.length || asks.some(a => a.type !== 'question')) return false;
+      const askTools = new Set(asks.map(a => a.toolName));
+      return [...(this.toolsInFlight.get(agent.id)?.values() ?? [])].every(name => askTools.has(name));
+    }).map(agent => agent.id);
+  }
   /** A paired Mac's agents' mail (ACH-112); set with pairedMentions (linkMachines, server/pairedMail.ts), null without machines. */
   pairedMail: PairedMail | null = null;
 
@@ -2896,6 +2927,7 @@ export class AgentManager {
         this.emitAgent(agent);
       },
       entry: (draft) => {
+        if (draft.kind === 'tool' && draft.tool) this.noteTool(agentId, draft.id, draft.tool);
         if (live()) this.addEntry(agentId, draft);
       },
       activity: (text) => {
@@ -2926,7 +2958,7 @@ export class AgentManager {
         this.seedWhereabouts(agent);
         this.emitAgent(agent);
       },
-      turnEnd: (result) => this.onTurnEnd(agentId, result),
+      turnEnd: (result) => { this.toolsInFlight.delete(agentId); this.onTurnEnd(agentId, result); },
       context: (reading) => {
         const agent = live();
         if (!agent) return;
@@ -2965,6 +2997,7 @@ export class AgentManager {
           this.channels.needsUser(agentId, approval.title);
         }),
       closed: (error) => {
+        this.toolsInFlight.delete(agentId);
         this.runners.delete(agentId);
         this.tokens.delete(agentId);
         this.channels.sessionClosed(agentId, error);
