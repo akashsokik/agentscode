@@ -745,6 +745,17 @@ html.theme-light .segmented-active {
     transform: translateX(-75%);
   }
 }
+/* Reduced motion (ACH-118): no band and no animation; the label rests at its 40%, as the working
+   spinner and the avatars stop. */
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-sweep {
+    display: none;
+    animation: none;
+  }
+  .shimmer-copy {
+    animation: none;
+  }
+}
 /* RevealHeight: grows a block open from nothing, pushing what follows down,
    and folds it away again. The grid row animates rather than a height, so
    the block keeps its natural size; it only clips while it moves. */
