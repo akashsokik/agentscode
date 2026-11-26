@@ -73,3 +73,16 @@ test('askingUser: only a turn waiting on a question with nothing else running; a
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });
+
+test('removing an agent forgets its tool calls in flight (ACH-117, Kai)', async () => {
+  const h = harness();
+  const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
+  const oz = await h.manager.create({ name: 'Oz', engine: 'claude', projectIds: [project.id] });
+  h.manager.send(oz.id, 'Run the tests.');
+  h.runner(oz.id).ctx.hooks.entry({ id: 'bash-1', kind: 'tool', text: '', tool: { name: 'Bash', summary: 'npm test', status: 'running' } });
+  const inFlight = (h.manager as unknown as { toolsInFlight: Map<string, Map<string, string>> }).toolsInFlight;
+  assert.deepEqual([...(inFlight.get(oz.id)?.values() ?? [])], ['Bash']);
+  await h.manager.remove(oz.id);
+  assert.equal(inFlight.has(oz.id), false);
+  assert.deepEqual(h.manager.onlyAskingUser(), []);
+});

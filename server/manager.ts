@@ -962,6 +962,7 @@ export class AgentManager {
     this.dreamer.abort(id);
     await this.runners.get(id)?.dispose();
     this.runners.delete(id);
+    this.toolsInFlight.delete(id);
     this.clearIdleTimer(id);
     // If removal fails (e.g. uncommitted changes without "discard"), the agent stays.
     if (cleanup !== 'keep' && agent.worktree) await removeWorktree(agent.worktree, cleanup === 'discard');
