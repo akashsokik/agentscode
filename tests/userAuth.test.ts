@@ -73,9 +73,9 @@ test('every /api route needs the key but the open few; with it, none is refused 
     }
     // Health tells a script only that the server answers, how many agents are busy and how many of
     // those only wait for the user's answer to a question (ACH-117), how many messages wait behind
-    // their turns (ACH-103), and whether a window has signed in this run (the key hand-off worked;
-    // Rhea M2). The walk above used the key.
-    assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { ok: true, busyAgents: 0, askingUser: 0, queued: 0, window: true });
+    // their turns (ACH-103), how many are held for the SuperAgent by its own limits (ACH-119), and
+    // whether a window has signed in this run (the key hand-off worked; Rhea M2). The walk above used the key.
+    assert.deepEqual(await (await fetch(`${base}/api/health`)).json(), { ok: true, busyAgents: 0, askingUser: 0, queued: 0, held: 0, window: true });
     // Agents' tool calls keep their own check (a Bearer comms token), never the user's key.
     const comms = await fetch(`${base}/api/comms`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer nope' }, body: JSON.stringify({ tool: 'list_agents', args: {} }) });
     assert.notEqual(comms.headers.get('www-authenticate'), 'PodCode-User', 'judged by its own Bearer check');

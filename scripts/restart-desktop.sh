@@ -11,7 +11,9 @@
 #                                           An agent whose turn only waits for your answer to a
 #                                           question, with nothing else running, does not hold it up
 #                                           (ACH-117): that turn stops with the "PodCode restarted"
-#                                           note, and the agent can ask again
+#                                           note, and the agent can ask again. Nor does mail held for
+#                                           the SuperAgent by its own limits (ACH-119): it is stored
+#                                           and goes when they allow, restart or not
 #
 # A restart never cuts work silently (ACH-103): a turn it stops ends with a "PodCode restarted" note
 # in that agent's transcript, peer mail waits and is delivered after the restart, but prompts queued
@@ -120,6 +122,17 @@ process.stdin.on('data', d => { raw += d; }).on('end', () => {
   try { const h = JSON.parse(raw); console.log(typeof h.queued === 'number' ? h.queued : -1); } catch { console.log(-1); }
 });
 " 2>/dev/null || echo -1
+}
+# Mail held for the SuperAgent by its own limits (wake-ups off, quiet hours, a budget): /api/health's
+# held (ACH-119). The app leaves it out of queued: it is stored, survives a restart and can wait for
+# hours, so it never holds a restart. Shown in the log only; 0 when unknown (an app from before it).
+held_messages() {
+  curl -s --max-time 5 "http://127.0.0.1:$PORT/api/health" | node -e "
+let raw = '';
+process.stdin.on('data', d => { raw += d; }).on('end', () => {
+  try { const h = JSON.parse(raw); console.log(Number.isInteger(h.held) && h.held > 0 ? h.held : 0); } catch { console.log(0); }
+});
+" 2>/dev/null || echo 0
 }
 # Of the busy agents, those whose turn only waits for the user's answer to a question, with nothing
 # else running: /api/health's askingUser (ACH-117). 0 when unknown (an app from before it), so every
@@ -279,6 +292,7 @@ for _ in $(seq 1 "$CHECKS"); do
   busy=$(busy_agents)
   asking=$(asking_user)
   queued=$(queued_messages)
+  held=$(held_messages)
   if building; then build=1; else build=0; fi
   # An agent only waiting for the user's answer to a question is not working (ACH-117). The counts
   # are read apart, so asking is capped at busy, and an unknown busy (-1) stays unknown.
@@ -289,7 +303,7 @@ for _ in $(seq 1 "$CHECKS"); do
   else
     asking=0
   fi
-  say "busy=$working asking=$asking queued=$queued building=$build"
+  say "busy=$working asking=$asking queued=$queued building=$build held=$held"
   # Queued counts unless unknown (-1, an app from before it reported them): idle means nothing waits either.
   if [ "$working" = "0" ] && { [ "$queued" = "0" ] || [ "$queued" = "-1" ]; } && [ "$build" = "0" ]; then idle=$((idle + 1)); else idle=0; fi
   if [ "$idle" -ge 2 ]; then

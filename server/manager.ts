@@ -2789,6 +2789,21 @@ export class AgentManager {
     return count ? { count, reason } : null;
   }
 
+  /**
+   * What waits now, for /api/health (ACH-103, ACH-119). `held` is mail to the SuperAgent that its own
+   * limits hold (wake-ups off, quiet hours, a budget used, paused): it stays queued in the store, so
+   * it survives a restart and may wait for hours; nothing a restart cuts. `queued` is the rest:
+   * prompts and mail waiting behind agents' turns, which scripts/restart-desktop.sh waits for.
+   */
+  queueCounts(): { queued: number; held: number } {
+    // Counted now, as each agent's `queued` is (prompts behind its turn and mail waiting for it): the
+    // stored field is only refreshed when a turn or a message changes, not when PodCode starts.
+    let total = 0;
+    for (const id of this.store.agents.keys()) total += (this.runners.get(id)?.queuedUserTasks ?? 0) + this.mailbox.pending(id);
+    const held = Math.min(this.heldMail()?.count ?? 0, total);
+    return { queued: total - held, held };
+  }
+
   /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user. */
   private superTick(): void {
     // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.

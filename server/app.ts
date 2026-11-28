@@ -121,16 +121,19 @@ export function createApp(
   app.use(express.json({ limit: '2mb' }));
 
   // For scripts (scripts/restart-desktop.sh): that the server answers, how many agents are busy and how many
-  // messages wait behind their turns (a restart drops those, ACH-103); nothing else.
+  // messages wait behind their turns (a restart must not cut those, ACH-103); nothing else.
   app.get('/api/health', (_req, res) => {
     const agents = manager.snapshot().agents;
-    const queued = agents.reduce((n, a) => n + (a.queued > 0 ? a.queued : 0), 0);
+    // queued: prompts and mail waiting behind turns. held: mail to the SuperAgent its own limits hold
+    // (wake-ups off, quiet hours, a budget), left out of queued: it is stored and survives a restart,
+    // and could keep a waiter from ever restarting (ACH-119). An older script reads queued alone.
+    const { queued, held } = manager.queueCounts();
     // window: a window has used the key this run, so the hand-off worked (scripts/restart-desktop.sh waits for it).
     // askingUser: of the busy ones, those whose turn only waits for the user's answer to a question,
     // with nothing else running (ACH-117); busyAgents still counts them, as before.
     res.json({
       ok: true, busyAgents: agents.filter(a => a.status === 'working' || a.status === 'waiting').length,
-      askingUser: manager.onlyAskingUser().length, queued, window: auth.windowSignedIn?.() ?? false,
+      askingUser: manager.onlyAskingUser().length, queued, held, window: auth.windowSignedIn?.() ?? false,
     });
   });
   // The one-time sign-in link the server prints when no desktop app holds the key (npm run dev).

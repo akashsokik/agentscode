@@ -342,6 +342,35 @@ test('--when-idle waits for queued messages too, not just mid-turn agents (ACH-1
   } finally { w.cleanup(); }
 });
 
+test('--when-idle restarts while only mail held for the SuperAgent waits: it is stored and survives (ACH-119)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    // 2026-11-26: a report held by the SuperAgent's budget kept queued at 1 and the waiter gave up
+    // twice. The app now reports it as held, apart from queued.
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":0,"held":2,"window":true}');
+    const { code, out } = await w.run('--when-idle');
+    assert.equal(code, 0, out);
+    assert.equal((out.match(/busy=0 asking=0 queued=0 building=0 held=2/g) ?? []).length, 2, 'two idle checks, the held mail shown');
+    assert.match(out, /restarting/);
+    assert.equal(w.installed(), 'new');
+  } finally { w.cleanup(); }
+});
+
+test('--when-idle still waits while mail can be delivered, held mail or not (ACH-119)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":1,"held":2,"window":true}');
+    const running = w.run('--when-idle');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":0,"held":2,"window":true}');
+    const { code, out } = await running;
+    assert.equal(code, 0, out);
+    assert.match(out, /busy=0 asking=0 queued=1 building=0 held=2/);
+    assert.ok(out.indexOf('queued=1') < out.indexOf('restarting'), 'no restart while a message could be delivered');
+    assert.equal(w.installed(), 'new');
+  } finally { w.cleanup(); }
+});
+
 test('--when-idle that gives up changes nothing and exits 1, as the header says (ACH-117)', MAC_ONLY, async () => {
   const w = world('exits');
   try {
