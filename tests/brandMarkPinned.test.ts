@@ -1,6 +1,6 @@
-// PodCode's logo, pinned (ACH-D161, placements ACH-D63): option C (flat dots) from 32 px up and the
-// solid cells at 16 to 22 px, exactly as the approved ACH-124 demo drew them (1d30660,
-// tests/fixtures/logo.json). Pinned here: the in-app mark (BrandMark), every icon file and the
+// PodCode's logo, pinned (ACH-D164, placements ACH-D63): the solid cells at every size, exactly as the
+// approved ACH-124 demo drew them (1d30660, tests/fixtures/logo.json); the app icon is that demo's icon
+// with the solid cells for its dots (ACH-D164 replaced ACH-D161's dots from 32 px up). Pinned here: the in-app mark (BrandMark), every icon file and the
 // orca-site export (scripts/logo.ts makes them), the menu bar template and the notification icon. A
 // change to any of them is the user's decision: update the fixture and regenerate (node scripts/logo.ts --write).
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import { logoFiles } from '../scripts/logo.ts';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url));
 const pinned = JSON.parse(read('tests/fixtures/logo.json').toString()) as {
-  demo: { icon: string; tabDots: string; tabSolid: string; markDarkSolid: string; markLightSolid: string; markLightDots: string; traySolid: string; ink: { dark: string; light: string } };
+  demo: { icon: string; tabSolid: string; markDarkSolid: string; markLightSolid: string; traySolid: string; ink: { dark: string; light: string } };
   tray36: string;
 };
 const sha = (data: Buffer | Uint8Array) => crypto.createHash('sha256').update(data).digest('hex');
@@ -45,18 +45,22 @@ function pngImage(data: Buffer | Uint8Array, path: string): { header: string; ch
   }
   return { header, chunks: types.join(' '), pixels: sha(zlib.inflateSync(Buffer.concat(idat))) };
 }
-const KEEP = 'the logo is ACH-D161\'s; change it only with the user\'s OK, then update tests/fixtures/logo.json and run node scripts/logo.ts --write';
+const KEEP = 'the logo is ACH-D164\'s; change it only with the user\'s OK, then update tests/fixtures/logo.json and run node scripts/logo.ts --write';
 
-test('the logo is exactly the approved demo\'s artwork: C as dots, the solid cells at 16 to 22 px', () => {
+test('the logo is exactly the approved demo\'s artwork: the solid cells at every size (ACH-D164)', () => {
   const { demo } = pinned;
-  assert.equal(logoAppIcon(1024, 'dots'), demo.icon, `the app icon: ${KEEP}`);
-  assert.equal(logoTabIcon(16, 'dots'), demo.tabDots, 'the favicon from 32 px');
-  assert.equal(logoTabIcon(16, 'solid'), demo.tabSolid, 'the favicon at 16 px and the site\'s eyebrow');
-  assert.equal(logoMark(32, demo.ink.dark, 'solid'), demo.markDarkSolid, 'the in-app mark, dark');
-  assert.equal(logoMark(32, demo.ink.light, 'solid'), demo.markLightSolid, 'the in-app mark, light');
-  assert.equal(logoMark(36, '#000000', 'solid'), demo.traySolid, 'the menu bar template');
-  assert.equal(logoMark(64, demo.ink.light), demo.markLightDots.replace('width="32" height="32"', 'width="64" height="64"'), 'the notification icon: the dots in ink');
-  for (const svg of Object.values(demo).filter((v): v is string => typeof v === 'string')) assert.doesNotMatch(svg, /Gradient|filter|stroke|shadow|opacity/i, 'flat');
+  assert.equal(logoAppIcon(1024), demo.icon, `the app icon (the DMG and the Dock): ${KEEP}`);
+  assert.equal(logoTabIcon(16), demo.tabSolid, 'every favicon and the site\'s eyebrow');
+  assert.equal(logoMark(32, demo.ink.dark), demo.markDarkSolid, 'the in-app mark, dark');
+  assert.equal(logoMark(32, demo.ink.light), demo.markLightSolid, 'the in-app mark, light');
+  assert.equal(logoMark(36, '#000000'), demo.traySolid, 'the menu bar template');
+  assert.equal(logoMark(64, demo.ink.light), demo.markLightSolid.replace('width="32" height="32"', 'width="64" height="64"'), 'the notification icon: the solid cells in ink');
+  const cells = `<path d="${logoSolidPath()}" fill="#f5f5f5"/>`;
+  assert.ok(demo.icon.includes(cells) && demo.tabSolid.includes(cells), 'the icon and the favicon draw the same solid cells, in chalk');
+  for (const svg of Object.values(demo).filter((v): v is string => typeof v === 'string')) {
+    assert.doesNotMatch(svg, /Gradient|filter|stroke|shadow|opacity/i, 'flat');
+    assert.doesNotMatch(svg, /<circle/, 'no dots anywhere (ACH-D164)');
+  }
 });
 
 test('every icon file, and the orca-site export, is what scripts/logo.ts makes from the logo', () => {

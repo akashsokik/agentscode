@@ -2,30 +2,32 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { AVATAR_MASKS } from '../shared/avatarBots.ts';
-import { LOGO_MASK, logoCells, logoDots, logoStyleFor } from '../shared/logo.ts';
+import * as logo from '../shared/logo.ts';
+import { LOGO_MASK, logoCells } from '../shared/logo.ts';
 import { logoTemplatePixels } from '../electron/trayMark.ts';
 
 const file = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
 /** A PNG's width, height and colour type, from its IHDR chunk. */
 const png = (buffer: Buffer) => ({ width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20), colorType: buffer[25] });
 
-test('the logo is the SuperAgent\'s head from the avatars\' own mask: dots from 32 px, solid cells below (ACH-D161)', () => {
+test('the logo is the SuperAgent\'s head from the avatars\' own mask, solid cells at every size (ACH-D164)', () => {
   assert.equal(LOGO_MASK, AVATAR_MASKS.square, 'the Square, the SuperAgent\'s Block as a head (ACH-D159)');
   const cells = LOGO_MASK.join('').split('').filter(c => c === '#').length;
-  assert.equal(logoDots().length, cells, 'a dot for every cell of the mask');
-  assert.equal(logoCells().length, cells);
-  assert.ok(logoDots().every(([, , r]) => Math.abs(r - 0.4 * (32 / 9)) < 1e-9), 'every dot full and the same size: flat');
-  assert.equal(logoStyleFor(16), 'solid');
-  assert.equal(logoStyleFor(22), 'solid');
-  assert.equal(logoStyleFor(32), 'dots');
-  assert.equal(logoStyleFor(1024), 'dots');
+  assert.equal(logoCells().length, cells, 'a square for every cell of the mask');
+  // No dotted style is left to pick by size (ACH-D161's dots from 32 px up are gone).
+  for (const name of ['logoDots', 'logoStyleFor', 'LOGO_DOTS_FROM_PX']) assert.ok(!(name in logo), `${name} is gone`);
+  for (const px of [16, 22, 32, 64, 1024]) {
+    assert.doesNotMatch(logo.logoTabIcon(px) + logo.logoMark(px, '#000') + logo.logoAppIcon(px), /<circle/, `solid at ${px} px`);
+  }
 });
 
-test('the app icon and the favicons are the logo on the flat near-black tile (ACH-D63\'s placements, ACH-D161)', () => {
+test('the app icon and the favicons are the logo on the flat near-black tile (ACH-D63\'s placements, ACH-D164)', () => {
   const icon = file('build/icon.svg').toString().replace(/<!--[^]*?-->/g, '');
   const tab = file('public/favicon.svg').toString().replace(/<!--[^]*?-->/g, '');
-  assert.equal(icon.match(/<circle /g)?.length, logoDots().length, 'the app icon: the dots');
-  assert.match(tab, /<path d="(M[\d.]+ [\d.]+h[\d.]+v[\d.]+h-[\d.]+z)+" fill="#f5f5f5"\/>/, 'the favicon (tab size): the solid cells');
+  for (const [what, svg] of [['the app icon', icon], ['the favicon (tab size)', tab]]) {
+    assert.match(svg, /<path d="(M[\d.]+ [\d.]+h[\d.]+v[\d.]+h-[\d.]+z)+" fill="#f5f5f5"\/>/, `${what}: the solid cells`);
+    assert.doesNotMatch(svg, /<circle/, `${what}: no dots`);
+  }
   for (const [path, svg] of [['build/icon.svg', icon], ['public/favicon.svg', tab]]) {
     assert.match(svg, /<rect [^>]*rx="[\d.]+" fill="#0a0a0a"\/>/, `${path}: the near-black tile`);
     assert.match(svg, /fill="#f5f5f5"/, `${path}: the mark in chalk`);

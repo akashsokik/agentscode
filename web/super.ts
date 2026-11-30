@@ -12,7 +12,7 @@ import { openAsks, superLabel } from './superText.ts';
 import { LEAD_INK_LIGHT } from '../shared/avatar.ts';
 import { logoMark } from '../shared/logo.ts';
 
-/** PodCode's mark for notifications (ACH-D161): the logo's dots in ink (some platforms show the app icon instead). */
+/** PodCode's mark for notifications (ACH-D164): the logo's solid cells in ink (some platforms show the app icon instead). */
 const SUPER_ICON = `data:image/svg+xml,${encodeURIComponent(logoMark(64, LEAD_INK_LIGHT.body))}`;
 
 export { openAsks, superLabel };

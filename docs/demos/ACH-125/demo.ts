@@ -5,7 +5,12 @@
 // drawn from swapped. Nothing is drawn by hand: the old Block from shared/avatar.ts, the new head from
 // shared/logo.ts. Bundled by build.mjs into assets/demo.js; index.html shows it.
 import { AVATAR_PATH, avatarEyeTurn, AVATAR_PILL, SUPER_LOOK } from '../../../shared/avatar.ts';
-import { logoDots, logoSolidPath } from '../../../shared/logo.ts';
+import { LOGO_MASK, logoSolidPath } from '../../../shared/logo.ts';
+import { PITCH } from '../../../shared/avatarBots.ts';
+
+/** The logo head as flat dots (ACH-D161's style, which ACH-D164 retired from the logo): this demo's third option. */
+const logoDots = (): [number, number, number][] =>
+  LOGO_MASK.flatMap((row, j) => [...row].flatMap((c, i) => (c === '#' ? [[(i + 0.5) * PITCH, (j + 0.5) * PITCH, 0.4 * PITCH] as [number, number, number]] : [])));
 import { dotSize, HALFTONE_GAP, HALFTONE_LOOP, HALFTONE_REACH, HALFTONE_STILL_T } from '../../../web/halftone.ts';
 
 export type Shape = 'block' | 'solid' | 'dots';
