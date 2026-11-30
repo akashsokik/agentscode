@@ -26,8 +26,8 @@ export function inkParts(parts: readonly AvatarPart[]): AvatarPart[] {
  * An avatar drawn in colour, the SuperAgent included (ACH-D64): a bot head's colour discs (and its
  * lids') in its own colour over the ink discs; a mark's body in its colour with the near-black pills.
  * The SuperAgent's head then takes its violet back (the colour it had before ACH-43); everyone else
- * is drawn as avatarParts already draws them. Outside the app (the logo, the tray and notification
- * icons) the SuperAgent stays ink: those draw avatarParts directly. Pure, tested.
+ * is drawn as avatarParts already draws them. Drawn directly, without this, the SuperAgent is ink.
+ * PodCode's logo is not an avatar: it is shared/logo.ts (ACH-D161). Pure, tested.
  */
 export function colourParts(look: AvatarLook, parts: readonly AvatarPart[]): AvatarPart[] {
   const colour = AVATAR_FILL[look.color];

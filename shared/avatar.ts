@@ -1,7 +1,7 @@
 // Agent avatars. Every agent is a dot-matrix bot head (ACH-121, ACH-D158): one of twelve heads of our
 // own, chosen by its shape, lit the way Codync lights its bots, in its colour, with a face made of
-// gaps (shared/avatarBots.ts). The app's own marks (the logo, the tray and
-// the notification icon) stay the flat Block with two pill eyes, the style before (avatarParts' mark).
+// gaps (shared/avatarBots.ts). The style before, a flat Block with two pill eyes, stays as avatarParts'
+// `mark` (the gallery shows it). PodCode's logo is the SuperAgent's head too, in shared/logo.ts (ACH-D161).
 // Pure, shared by the server (validation, a new agent's look) and the app (drawing), so it is tested
 // directly.
 import { avatarBot, type AvatarLidSide } from './avatarBots.ts';
@@ -310,7 +310,7 @@ const EYE_LEAN_OF: Partial<Record<AvatarShape, number>> = { block: 4 };
 /**
  * The SuperAgent's ink (ACH-D60): its body in the theme's text colour, its eyes in the page colour,
  * so it reads on dark and light alike. In the app these are the theme tokens; a standalone SVG (the
- * gallery, a notification icon) has no theme, so avatarMarkup takes a pair of colours for them.
+ * gallery) has no theme, so avatarMarkup takes a pair of colours for them.
  */
 export const AVATAR_LEAD_INK = { body: 'var(--color-content)', eye: 'var(--color-background-base)' };
 /** The theme's text and page colours as plain values (web/styles.css), for SVG drawn outside the app. */
@@ -349,9 +349,9 @@ export function avatarEyeTransform(look: AvatarLook): string {
  * the lids in the face's gaps, which the CSS shows to blink or to look up or down. The SuperAgent's
  * colour discs are its ink, as its Block was (ACH-D60; colourParts gives it its violet).
  *
- * `mark` draws the style before instead, for the app's own marks (the logo, the tray and the
- * notification icon): a flat body and two pill eyes, which the moods move with CSS. `small` (under
- * 18px) draws those pills about a third bigger.
+ * `mark` draws the style before instead: a flat body and two pill eyes, which the moods move with
+ * CSS (the gallery shows it; the logo, which drew it until ACH-D161, is shared/logo.ts now). `small`
+ * (under 18px) draws those pills about a third bigger.
  */
 export function avatarParts(look: AvatarLook, _mood: AvatarMood, small: boolean, options: { mark?: boolean } = {}): AvatarPart[] {
   if (!options.mark) return botParts(look);
@@ -444,7 +444,7 @@ export function avatarMarkup(look: AvatarLook, mood: AvatarMood, size: number, o
   return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 32 32" class="avatar${live}" data-avatar-mood="${mood}" aria-hidden="true"${style}>${body}<g class="avatar-eyes"${gaze}><g transform="${avatarEyeTransform(look)}">${face}</g></g></svg>`;
 }
 
-/** One avatar as a still SVG fragment at (x, y), `size` px wide (the gallery; with `mark`, the notification icon). */
+/** One avatar as a still SVG fragment at (x, y), `size` px wide (the gallery; with `mark`, the style before). */
 export function avatarSvg(look: AvatarLook, mood: AvatarMood, x: number, y: number, size: number, ink?: { body: string; eye: string }, mark = false): string {
   return avatarMarkup(look, mood, size, { x, y, still: true, ink, mark });
 }
@@ -484,7 +484,7 @@ export function avatarGallery(): string {
       out.push(avatarSvg(SUPER_LOOK, mood, ox + 16 + i * 126, moodY + 48, 16, lead));
       out.push(`<text x="${ox + 62 + i * 126}" y="${moodY + 24}" fill="${text}" font-family="system-ui" font-size="12">${mood}</text>`);
     });
-    // The app's own mark, the flat Block (the logo, the tray, the notification icon).
+    // The style before, the flat Block with pill eyes (the logo until ACH-D161).
     out.push(avatarSvg(SUPER_LOOK, 'calm', ox + 560, moodY, 40, lead, true));
     out.push(`<text x="${ox + 560}" y="${moodY + 56}" fill="${text}" fill-opacity="0.55" font-family="system-ui" font-size="10">mark</text>`);
     return out.join('\n');
