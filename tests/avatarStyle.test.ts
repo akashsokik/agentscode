@@ -62,7 +62,8 @@ test('the switch sits in Appearance, kept like the theme; pickers keep colour; t
   assert.match(read('../web/ui/BrandMark.tsx'), /<path d=\{SOLID\} fill="var\(--color-content\)" \/>/, 'the logo is ink in both modes (ACH-D161: its solid cells)');
   assert.match(avatar, /avatarParts\(look, mood, isSmallAvatar\(classSize\(className\)\)\);/, 'every avatar a bot head (the logo is shared/logo.ts, ACH-D161)');
   assert.doesNotMatch(avatar, /\bink\?: boolean|alwaysInk|mark: /, 'no ink prop and no mark: nothing draws the old Block through AvatarGlyph (ACH-125)');
-  assert.match(avatar, /const parts = ink \? inkParts\(drawn\) : colourParts\(look, drawn\);/);
+  assert.match(avatar, /return ink \? inkParts\(drawn\) : colourParts\(look, drawn\);/, 'dots: ink or colour, as before');
+  assert.match(avatar, /avatarParts\(look, mood, false, \{ solid: \{ tile, tone: ink \? 'ink' : 'colour' \} \}\)/, 'solid (ACH-126): its fills already in the tone, so the same switch');
   assert.match(read('../web/dialogs/AvatarPicker.tsx'), /<AvatarGlyph colour look=\{look\}/, 'where a colour is chosen, it shows');
   assert.match(read('../web/work/workPresentation.ts'), /AVATAR_FILL\[agentLook/, 'the Work graph still takes each owner\'s colour');
 });

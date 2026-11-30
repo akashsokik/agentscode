@@ -34,9 +34,22 @@ export function logoCells(): [number, number, number][] {
   return LOGO_MASK.flatMap((row, j) => [...row].flatMap((c, i) => (c === '#' ? [[i * PITCH, j * PITCH, PITCH] as [number, number, number]] : [])));
 }
 
-/** The solid cells as one path, so neighbouring cells join without a seam. */
+/**
+ * Cells of the 9 x 9 grid as one path on the 32 grid: a square per cell, no rounding, so neighbours
+ * join without a seam. The logo's solid mark, and every avatar in the solid style (ACH-126).
+ */
+export function cellsPath(cells: readonly (readonly [number, number])[]): string {
+  return cells.map(([i, j]) => `M${n(i * PITCH)} ${n(j * PITCH)}h${n(PITCH)}v${n(PITCH)}h${n(-PITCH)}z`).join('');
+}
+
+/** A mask's cells marked `ch` ('#' the head, 'o' the face's gaps), as [column, row]. */
+export function maskCells(mask: readonly string[], ch = '#'): [number, number][] {
+  return mask.flatMap((row, j) => [...row].flatMap((c, i) => (c === ch ? [[i, j] as [number, number]] : [])));
+}
+
+/** The solid cells as one path, so neighbouring cells join without a seam: the Square's, drawn as every solid head is. */
 export function logoSolidPath(): string {
-  return logoCells().map(([x, y, s]) => `M${n(x)} ${n(y)}h${n(s)}v${n(s)}h${n(-s)}z`).join('');
+  return cellsPath(maskCells(LOGO_MASK));
 }
 
 /** The logo's inner SVG on the 32 grid, in one colour. */

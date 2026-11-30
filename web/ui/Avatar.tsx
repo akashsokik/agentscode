@@ -1,17 +1,19 @@
 /**
- * Agent avatars: dot-matrix bot heads (ACH-121, ACH-D158), one of twelve chosen by the agent's shape,
- * lit from the upper left, in its colour, the face made of gaps in the grid. Inline SVG on a 32px
- * grid. The face carries the mood (styles.css): an occasional blink (the gaps close), the eyes up
- * while it waits for you (the gaps' lower dots show), down when the last turn failed (the upper
- * ones). Working shows in the status marks beside it. The blink stops for reduced motion; the moods
- * stay, as they are not motion. Decorative: the agent's name always sits beside it.
+ * Agent avatars: bot heads (ACH-121, ACH-D158), one of twelve chosen by the agent's shape, the face
+ * made of gaps in the grid. Inline SVG on a 32px grid. Appearance > Avatars draws them in solid square
+ * cells, bare or on a dark or tinted tile (ACH-126, ACH-D163; Solid on the dark tile by default), or
+ * in dots lit from the upper left; in colour or in ink either way (ACH-D64). The face carries the
+ * mood (styles.css): an occasional blink (the gaps close), the eyes up while it waits for you (the
+ * gaps' lower cells show), down when the last turn failed (the upper ones). Working shows in the
+ * status marks beside it. The blink stops for reduced motion; the moods stay, as they are not motion.
+ * Decorative: the agent's name always sits beside it.
  *
  * PodCode's logo is not an avatar: web/ui/BrandMark.tsx draws it from shared/logo.ts (ACH-D161).
  */
 import type { Agent } from '../../shared/types.ts';
-import { useAvatarStyle } from '../avatarStyle.ts';
+import { useAvatarShape, useAvatarStyle, useAvatarTile } from '../avatarStyle.ts';
 import { colourParts, inkParts } from '../avatarStylePreference.ts';
-import { AVATAR_FILL, agentLook, avatarDelay, avatarMood, avatarParts, isSmallAvatar, type AvatarLook, type AvatarMood, type AvatarPart } from '../../shared/avatar.ts';
+import { AVATAR_FILL, AVATAR_TILE_BOX, agentLook, avatarDelay, avatarMood, avatarParts, isSmallAvatar, type AvatarLook, type AvatarMood, type AvatarPart } from '../../shared/avatar.ts';
 
 export { AVATAR_FILL };
 
@@ -43,11 +45,21 @@ export function AvatarGlyph({ look, mood = 'calm', seed = '', className = 'size-
   fit?: boolean;
 }) {
   // Appearance > Avatars (ACH-46, ACH-D64): every avatar follows it, the SuperAgent included: all
-  // in ink, or all in colour (the SuperAgent's head in its violet).
+  // in ink, or all in colour (the SuperAgent's head in its violet); in solid cells on its tile, or
+  // in dots (ACH-126, ACH-D163).
   const ink = useAvatarStyle() === 'ink' && !colour;
-  const drawn = avatarParts(look, mood, isSmallAvatar(classSize(className)));
-  const parts = ink ? inkParts(drawn) : colourParts(look, drawn);
+  const solid = useAvatarShape() === 'solid';
+  const tile = useAvatarTile();
+  const parts = solid
+    ? avatarParts(look, mood, false, { solid: { tile, tone: ink ? 'ink' : 'colour' } })
+    : dotParts(look, mood, className, ink);
   return <BotGlyph parts={parts} mood={mood} seed={seed} className={className} animate={animate} />;
+}
+
+/** A head in dots, in ink or in colour. */
+function dotParts(look: AvatarLook, mood: AvatarMood, className: string, ink: boolean): AvatarPart[] {
+  const drawn = avatarParts(look, mood, isSmallAvatar(classSize(className)));
+  return ink ? inkParts(drawn) : colourParts(look, drawn);
 }
 
 /** A lid: the dot that closes a gap in the face, an ink disc and a colour disc. */
@@ -60,12 +72,32 @@ function Lid({ part }: { part: Extract<AvatarPart, { kind: 'lid' }> }) {
   );
 }
 
+/** A lid in solid cells: the face's gaps on one side, closed. */
+function CellLid({ part }: { part: Extract<AvatarPart, { kind: 'cellLid' }> }) {
+  return <path d={part.d} fill={part.fill} />;
+}
+
 /**
- * A bot head: its ink discs, its colour discs, then the face's lids three ways: all of them for the
- * blink, the top ones for the tired face, the bottom ones for looking up (styles.css shows each).
+ * A bot head: the tile if it has one, its ink discs, its colour discs or its solid cells, then the
+ * face's lids three ways: all of them for the blink, the top ones for the tired face, the bottom ones
+ * for looking up (styles.css shows each). On a tile the head sits smaller in its middle.
  */
 function BotGlyph({ parts, mood, seed, className, animate }: { parts: AvatarPart[]; mood: AvatarMood; seed: string; className: string; animate: boolean }) {
-  const lids = parts.flatMap(part => (part.kind === 'lid' ? [part] : []));
+  const tile = parts.find(part => part.kind === 'tile');
+  const lids = parts.flatMap(part => (part.kind === 'lid' || part.kind === 'cellLid' ? [part] : []));
+  const lid = (part: (typeof lids)[number], i: number) => (part.kind === 'lid' ? <Lid key={i} part={part} /> : <CellLid key={i} part={part} />);
+  const head = (
+    <>
+      {parts.map((part, i) => {
+        if (part.kind === 'dots') return <path key={i} d={part.d} fill={part.fill} fillOpacity={part.opacity} />;
+        if (part.kind === 'cells') return <path key={i} d={part.d} fill={part.fill} />;
+        return null;
+      })}
+      <g className="avatar-blink">{lids.map(lid)}</g>
+      <g className="avatar-lids-top">{lids.map((part, i) => (part.side === 'top' ? lid(part, i) : null))}</g>
+      <g className="avatar-lids-bottom">{lids.map((part, i) => (part.side === 'bottom' ? lid(part, i) : null))}</g>
+    </>
+  );
   return (
     <svg
       viewBox="0 0 32 32"
@@ -75,10 +107,8 @@ function BotGlyph({ parts, mood, seed, className, animate }: { parts: AvatarPart
       className={`avatar avatar-bot shrink-0 select-none ${animate ? 'avatar-live' : ''} ${className}`}
       style={{ ['--avatar-delay' as string]: avatarDelay(seed) }}
     >
-      {parts.map((part, i) => (part.kind === 'dots' ? <path key={i} d={part.d} fill={part.fill} fillOpacity={part.opacity} /> : null))}
-      <g className="avatar-blink">{lids.map((part, i) => <Lid key={i} part={part} />)}</g>
-      <g className="avatar-lids-top">{lids.map((part, i) => (part.side === 'top' ? <Lid key={i} part={part} /> : null))}</g>
-      <g className="avatar-lids-bottom">{lids.map((part, i) => (part.side === 'bottom' ? <Lid key={i} part={part} /> : null))}</g>
+      {tile ? <rect width="32" height="32" rx={AVATAR_TILE_BOX.rx} fill={tile.fill} /> : null}
+      {tile ? <g transform={AVATAR_TILE_BOX.head}>{head}</g> : head}
     </svg>
   );
 }
