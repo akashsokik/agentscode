@@ -123,6 +123,7 @@ test('deciding is the default: decide and report in one line; ask_user only for 
   assert.match(ask, /It is only for two things: an ask-first step from your Autonomy section \(with for_action\), and one final OK on a finished look demo[^.]*\(with look_ok \{walkthrough_id\}\)/);
   assert.match(ask, decide);
   assert.match(ask, /batch it into one ask, never several in a row/);
+  assert.match(ask, /Only one question waits at a time: while one is open, any other ask is refused/, 'the guard\'s one-at-a-time rule, as the tool says it');
   assert.doesNotMatch(ask, /anything you are unsure the user wants/);
   await client.close();
 
