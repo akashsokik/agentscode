@@ -57,6 +57,8 @@ async function toTop() {
 const CLOSE = [
   { id: 'closeup-20', brief: 'The sidebar\'s agent rows at 20 px: Mo waiting (eyes up), Eli after a failed turn (eyes down), 4x', layout: one(agentTab('cy'), { openSection: 'agents' }), clip: '[data-agent-row]', pad: 4 },
   { id: 'closeup-20-ink', brief: 'The same rows with Appearance > Avatars: Ink, 4x', layout: one(agentTab('cy'), { openSection: 'agents' }), clip: '[data-agent-row]', pad: 4, avatars: 'ink' },
+  { id: 'closeup-blink', brief: 'The blink frame: the same rows with every face\'s gaps closed for a moment, 4x', layout: one(agentTab('cy'), { openSection: 'agents' }), clip: '[data-agent-row]', pad: 4,
+    after: async () => { await page.eval(`document.head.insertAdjacentHTML('beforeend', '<style>.avatar-bot .avatar-blink { opacity: 1 !important; }</style>')`); await page.sleep(200); } },
   { id: 'closeup-picker', brief: 'The avatar picker\'s twelve heads and eighteen colours, 4x', layout: one(agentTab('cy'), { openSection: 'agents' }), clip: '[role="radiogroup"][aria-label="Head"], [role="radiogroup"][aria-label="Colour"]', pad: 6,
     after: async () => { await page.eval(`document.querySelector('button[aria-label="Agent settings"]')?.click()`); await page.sleep(500); await page.eval(`document.querySelector('[role="radiogroup"][aria-label="Head"]')?.scrollIntoView({ block: 'center' })`); await page.sleep(300); } },
   { id: 'closeup-14', brief: 'The @ picker\'s rows at 14 px, 4x', layout: one(agentTab('cy'), { openSection: 'agents' }), clip: '[data-mention-picker]', pad: 2, after: async () => { await typeComposer(page, '@'); } },

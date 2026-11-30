@@ -26,6 +26,7 @@ so no avatar is caught mid-blink. The moods still show, since they are not motio
 | `agent-settings` | Agent settings: the avatar picker, with twelve heads and eighteen colours (violet is off for Cy: a violet Square is the SuperAgent's) |
 | `closeup-20` | 4x: the sidebar's rows at 20 px; Mo waiting (eyes up), Eli after a failed turn (eyes down) |
 | `closeup-20-ink` | 4x: the same rows with Appearance > Avatars set to Ink |
+| `closeup-blink` | 4x: the same rows in the blink frame, every face's gaps closed (the blink lasts about a quarter of a second, ten to a 70 s loop) |
 | `closeup-picker` | 4x: the picker's heads and colours |
 | `closeup-14` | 4x: the @ picker's rows at 14 px |
 | `closeup-crew` | 4x: the Home crew |
