@@ -100,9 +100,11 @@ test('awareness settings limit who can be messaged', () => {
   assert.deepEqual(same.mailbox.teammates('a'), []);
   assert.throws(() => same.mailbox.send('a', 'b', 'hi'), e => status(e) === 403);
 
-  const off = setup([agent('a'), agent('b')], { awareness: 'off' });
-  assert.deepEqual(off.mailbox.teammates('a'), []);
-  assert.throws(() => off.mailbox.send('a', 'b', 'hi'), e => status(e) === 403);
+  // Off hides only other projects' agents: a shared project always connects (ACH-122).
+  const off = setup([agent('a'), agent('b'), agent('c', { projectIds: ['p2'] })], { awareness: 'off' });
+  assert.deepEqual(off.mailbox.teammates('a').map(t => t.id), ['b']);
+  assert.equal(off.mailbox.send('a', 'b', 'hi').status, 'queued');
+  assert.throws(() => off.mailbox.send('a', 'c', 'hi'), e => status(e) === 403);
 
   const all = setup([agent('a'), agent('b', { projectIds: ['p2'] })], { awareness: 'all' });
   assert.equal(all.mailbox.teammates('a').length, 1);

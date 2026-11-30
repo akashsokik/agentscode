@@ -119,10 +119,10 @@ export class Mailbox {
   private visible(source: Agent, other: Agent): boolean {
     // An agent with no project works with everyone, whatever the awareness setting; the SuperAgent runs them all.
     if (isAllProjects(source) || isAllProjects(other) || source.role === 'super') return true;
-    const { awareness } = this.store.settings;
-    if (awareness === 'off') return false;
-    // Same project: they share at least one of their projects.
-    return awareness === 'all' || sharesProject(source, other);
+    // Agents that share a project always see each other, so a lead can reach its own team: awareness
+    // decides only about agents of other projects (ACH-122).
+    if (sharesProject(source, other)) return true;
+    return this.store.settings.awareness === 'all';
   }
 
   /** Can `from` start (or continue, with replyTo) a conversation with `to`? */
@@ -168,7 +168,7 @@ export class Mailbox {
 
   /** Team context prepended to a task when it actually starts, so queued work sees fresh data. */
   preparePrompt(id: string, text: string): string {
-    // With awareness off the list is empty, except for agents with no project, whom everyone sees.
+    // With awareness off the list has only the agent's own projects' teammates and agents with no project.
     if (!this.store.settings.autoTeamContext) return text;
     const teammates = this.teammates(id);
     if (!teammates.length) return text;
