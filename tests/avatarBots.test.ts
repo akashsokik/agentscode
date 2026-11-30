@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
-  AVATAR_COLORS, AVATAR_FILL, AVATAR_HEAD, AVATAR_HEADS, avatarMarkup, avatarParts, isSuperPair, moodLids, SUPER_LOOK,
+  agentLook, AVATAR_COLORS, AVATAR_FILL, AVATAR_HEAD, AVATAR_HEADS, avatarMarkup, avatarParts, isSuperPair, lookFromId, moodLids, SUPER_LOOK,
   type AvatarHead, type AvatarLook, type AvatarPart,
 } from '../shared/avatar.ts';
 import { AVATAR_MASKS, avatarBot, cellDot, OPACITY_STEP } from '../shared/avatarBots.ts';
@@ -132,6 +132,18 @@ test('no two agents look alike: the team\'s looks (2026-11-30) are all different
   const keys = [...team.map(([, l]) => `${AVATAR_HEAD[l.shape]}:${l.color}`), `${AVATAR_HEAD[SUPER_LOOK.shape]}:${SUPER_LOOK.color}`];
   assert.equal(new Set(keys).size, 17, 'seventeen heads and colours, all different');
   for (const [name, look] of team) assert.ok(!isSuperPair(look), `${name} is not the SuperAgent's look`);
+});
+
+test('no agent is drawn as the SuperAgent: a violet Bucket (from an id, or stored before) or an old Block draws as the Bucket in indigo', () => {
+  for (let i = 0; i < 5000; i++) {
+    const look = agentLook({ id: `agent-${i}-${(i * 7919).toString(36)}` });
+    assert.ok(!isSuperPair(look), `agent-${i}: ${look.shape} ${look.color}`);
+  }
+  assert.ok(Array.from({ length: 5000 }, (_, i) => lookFromId(`agent-${i}-${(i * 7919).toString(36)}`)).some(isSuperPair), 'ids do give that look, so the guard is needed');
+  assert.deepEqual(agentLook({ id: 'x', avatar: { shape: 'bucket', color: 'violet', eyes: 'tall' } }), { shape: 'bucket', color: 'indigo', eyes: 'tall' });
+  assert.deepEqual(agentLook({ id: 'x', avatar: { shape: 'block', color: 'teal', eyes: 'wide' } }), { shape: 'bucket', color: 'teal', eyes: 'wide' });
+  assert.deepEqual(agentLook({ id: 'x', avatar: { shape: 'bucket', color: 'teal', eyes: 'wide' } }), { shape: 'bucket', color: 'teal', eyes: 'wide' }, 'any other look is drawn as it is');
+  assert.deepEqual(agentLook({ id: 'x', role: 'super' }), SUPER_LOOK);
 });
 
 test('the eighteen colours stay apart: no two closer than 0.08 in OKLab', () => {

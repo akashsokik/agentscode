@@ -124,10 +124,16 @@ export function migrateLooks(agents: { id: string; avatar?: unknown }[]): Map<st
   return out;
 }
 
-/** What an agent looks like: its chosen look, the SuperAgent's fixed one, or the one from its id. */
+/**
+ * What an agent looks like: its chosen look, the SuperAgent's fixed one, or the one from its id. A
+ * look that would draw as the SuperAgent (a Bucket in violet, from its id or stored before the bot
+ * heads made it one, or an old Block) is drawn as the nearest one that is not: the Bucket, in indigo.
+ */
 export function agentLook(agent: { id: string; role?: string; avatar?: unknown }): AvatarLook {
   if (agent.role === 'super') return SUPER_LOOK;
-  return cleanLook(agent.avatar) ?? lookFromId(agent.id);
+  const look = cleanLook(agent.avatar) ?? lookFromId(agent.id);
+  if (!isSuperPair(look)) return look;
+  return { ...look, shape: look.shape === SUPER_LOOK.shape ? 'bucket' : look.shape, color: look.color === SUPER_LOOK.color ? 'indigo' : look.color };
 }
 
 /** Two looks read the same when they draw the same head in the same colour (the Block and the Bucket share one). */
