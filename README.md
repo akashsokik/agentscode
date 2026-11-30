@@ -26,7 +26,7 @@ By [Orca](https://orcapods.ai) · [podcode.orcapods.ai](https://podcode.orcapods
 
 <br />
 
-<img src="docs/screenshots/hero.webp" alt="PodCode: the SuperAgent hands API-1 testing to Kai and MOB-1 to Mia, citing decisions as chips, with the open issues by status in the right panel and three agents working" width="100%" />
+<img src="docs/screenshots/hero.webp" alt="PodCode: the SuperAgent hands the info banner to Sam and the docs search plan to Theo, with a deploy question for WEB-1 waiting for you, the open issues by status in the right panel and seven agents working" width="100%" />
 
 </div>
 
@@ -82,21 +82,21 @@ PodCode was called AgentsCode until 0.3.0. Your agents, projects and settings ca
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/comms.webp" alt="Comms: four delegations across the team, one opened from request to report to review, with each agent's live status in the Overview panel" /></td>
-    <td width="50%"><img src="docs/screenshots/agent.webp" alt="An agent session: Ada's task from the SuperAgent, her report citing a decision, and the Overview panel with her handoff, walkthrough and spend" /></td>
+    <td width="50%"><img src="docs/screenshots/comms.webp" alt="Comms: five conversations across the team, one opened from request to report to review, with the open issues in the right panel" /></td>
+    <td width="50%"><img src="docs/screenshots/agent.webp" alt="An agent session: Ada's task from the SuperAgent, her report citing a decision and her answer in #release, with the open issues in the right panel" /></td>
   </tr>
   <tr>
     <td align="center"><b>Comms</b>: every agent-to-agent conversation as a timeline</td>
     <td align="center"><b>Agent session</b>: transcript, composer and Overview</td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/screenshots/channel.webp" alt="A channel: #release with two posts, one thread open and six agents answering with their time and cost" /></td>
+    <td colspan="2"><img src="docs/screenshots/channel.webp" alt="A channel: #release with three posts, one thread open and six agents answering with their time and cost" /></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><b>Channels</b>: mention agents from any project, and their replies come back in the thread</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/superagent.webp" alt="Issues: the backlog by status with keys such as WEB-1, an issue open with its properties, and the SuperAgent's actions in the right panel" /></td>
+    <td width="50%"><img src="docs/screenshots/superagent.webp" alt="Issues: the backlog by status with keys such as WEB-1, the dark mode issue open with its properties, and the open issues in the right panel" /></td>
     <td width="50%"><img src="docs/screenshots/work.webp" alt="The Work graph: a project's commits and agent branches, with one commit's owner and changed files" /></td>
   </tr>
   <tr>
