@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ACH-125: Home's background gathers into the new logo head (demo)</title>
+<style>
+  body { margin: 0; padding: 24px 28px 48px; background: #0f0f0f; color: #e8e8e8; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  .lead { margin: 0 0 6px; max-width: 1200px; color: #a3a3a3; }
+  .meta { margin: 0 0 18px; color: #8a8a8a; font-size: 12px; }
+  .row { margin: 0 0 20px; }
+  .row h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1040px); gap: 16px; }
+  figure { margin: 0; }
+  figcaption { margin-top: 6px; font-size: 12px; color: #a3a3a3; }
+  .pane { position: relative; width: 1040px; height: 800px; overflow: hidden; border-radius: 10px; }
+  .pane canvas { position: absolute; inset: 0; }
+  .pane .home { position: absolute; left: 0; right: 0; top: 46%; text-align: center; }
+  .pane h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .pane p { margin: 4px 0 0; font-size: 13px; opacity: .55; }
+  .pane.dark { color: #ebebeb; }
+  .pane.light { color: #2e2e2e; }
+</style>
+</head>
+<body>
+  <h1>Home&rsquo;s background gathers into the new logo head (ACH-125)</h1>
+  <p class="lead">Demo only: the app still drifts the Block. The same halftone as today (ACH-D68), with the same drift, opacity, density, 14 px grid, 24 s loop and Reduce motion still frame, from web/halftone.ts and the component&rsquo;s own mask and draw. Only the shape the dots gather into changes, to the logo head from shared/logo.ts (ACH-D161). Shown at a real Home pane size (1040 x 800).</p>
+  <p class="meta"><span id="clock"></span> &middot; the head is <span id="size"></span> &middot; Reduce motion shows one still frame: the head, held (t = 12 s)</p>
+  <main id="grid"></main>
+  <script src="assets/demo.js"></script>
+</body>
+</html>
