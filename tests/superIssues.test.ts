@@ -174,11 +174,11 @@ test('the SuperAgent messages any agent whatever the team settings, but never on
   const listed = await t.call('list_agents', {}) as { name: string; canMessage: boolean }[];
   assert.ok(listed.filter(a => a.name === 'Ada' || a.name === 'Bo').every(a => a.canMessage), 'read-only, yet it can message everyone');
   await t.call('send_message', { to_agent_id: t.ada.id, text: 'Can you take the release notes?' });
-  // An agent the user stopped is off limits until the user gives it a task: it asks the user instead.
+  // An agent the user stopped is off limits until the user gives it a task: it mentions it, never asks (ALL-D15).
   await t.manager.stop(t.bo.id);
   assert.equal((await t.call('list_agents', {}) as { name: string; canMessage: boolean }[]).find(a => a.name === 'Bo')!.canMessage, false);
   await assert.rejects(t.call('send_message', { to_agent_id: t.bo.id, text: 'Pick this back up.' }), e => status(e) === 409);
-  await assert.rejects(t.call('new_session', { agent_id: 'Bo', why: 'Unstick him.' }), e => status(e) === 409 && /ask_user/.test((e as Error).message));
+  await assert.rejects(t.call('new_session', { agent_id: 'Bo', why: 'Unstick him.' }), e => status(e) === 409 && /do not restart it and do not ask about it; mention it in one line/.test((e as Error).message));
   assert.equal(t.store.agents.get(t.bo.id)!.turns, 0, 'no turn started');
   t.manager.send(t.bo.id, 'Carry on.');
   await settle();

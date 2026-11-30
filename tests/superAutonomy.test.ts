@@ -74,8 +74,8 @@ test('its instructions follow the level and switches, replace the old always-ask
   assert.match(full, /push check, which refuses a push that overwrites or deletes what the remote has/);
   assert.doesNotMatch(full, /PAUSED/);
   assert.doesNotMatch(autonomyInstructions('full', NONE, false), /Always ask first/, 'no ask-first line with every switch off');
-  assert.match(autonomyInstructions('standard', ALL_ASK_FIRST, false), /merge approved branches into local main.*\n.*Ask with ask_user before anything else of that kind \(push/);
-  assert.match(autonomyInstructions('ask', ALL_ASK_FIRST, false), /Ask the user with ask_user before every merge, restart, push/);
+  assert.match(autonomyInstructions('standard', ALL_ASK_FIRST, false), /merge approved branches into local main.*\n.*Anything else of that kind \(push[^\n]*is ask-first at this level: ask with ask_user and for_action \{kind, target, task\}/);
+  assert.match(autonomyInstructions('ask', ALL_ASK_FIRST, false), /every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action \{kind, target, task\}/);
   assert.match(autonomyInstructions('full', ALL_ASK_FIRST, true), /The user PAUSED you/);
   assert.equal(suggestedSoul(`You run the team: ${SOUL_LINE_FROM} You never edit.`), `You run the team: ${SOUL_LINE_TO} You never edit.`);
   assert.equal(suggestedSoul('Edited by hand already.'), 'Edited by hand already.');

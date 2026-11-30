@@ -1379,7 +1379,7 @@ export class AgentManager {
         const target = before.find(e => e.id === parsed.data.id);
         if (!target) throw new HttpError(404, 'No profile entry with that id.');
         // The profile is everyone's: an agent removes only what it saved itself; the rest is the user's call.
-        if (target.agentId !== agent.id) throw new HttpError(403, 'You can only forget profile entries you saved. Ask the user to change this one in PodCode (About you, in the sidebar).');
+        if (target.agentId !== agent.id) throw new HttpError(403, 'You can only forget profile entries you saved. The user changes this one in PodCode (About you, in the sidebar); mention it in one line if it matters.');
         const { entry, entries } = this.profile.forget(target.id);
         this.publishProfile();
         this.sawOwnProfile(agent, before, entries);
@@ -1905,7 +1905,7 @@ export class AgentManager {
     const rewrite = kind === 'force_push' && input.approved_ask_id ? null : forbiddenGit(`${input.task ?? ''}\n${input.undo ?? ''}`);
     if (kind === 'rewrite_history' || rewrite) throw new HttpError(403, `${rewrite ? `That asks for ${rewrite}. ` : ''}Rewriting or force-pushing shared history (main, tags, a pushed branch) is never allowed, at any Autonomy level. Find another way, such as a revert commit.`);
     // Costly work stays within the daily budget (ALL-D2), on Full too.
-    if (kind === 'costly' && !forUser && this.watcher.dailyHeld()) throw new HttpError(409, 'Today\'s budget is used. Costly work you start on your own waits for tomorrow, or ask the user.');
+    if (kind === 'costly' && !forUser && this.watcher.dailyHeld()) throw new HttpError(409, 'Today\'s budget is used. Costly work you start on your own waits for tomorrow: say so in one line, do not ask (ALL-D15). The user can raise the budget in Settings.');
     const target = this.teammate(input.agent);
     const subject = (input.target ?? input.branch ?? target.name).trim();
     // Its own new agents (made on its own) it may remove at any level; agents you made, it asks first.
@@ -2237,7 +2237,7 @@ export class AgentManager {
       const cap = this.store.settings.superMaxCreatesPerDay;
       // On Full it creates what the work needs; on Ask and Standard the daily cap holds.
       if (!forUser && this.store.settings.superAutonomy !== 'full' && this.superStore.createdSince(Date.now() - 86_400_000) >= cap) {
-        throw new HttpError(429, `You created ${cap} agents in the last day, the most the user allows (Settings, SuperAgent). Ask the user before creating more.`);
+        throw new HttpError(429, `You created ${cap} agents in the last day, the most the user allows (Settings, SuperAgent). Use the agents you have or wait, and say so in one line, without asking (ALL-D15); the user can raise the cap in Settings.`);
       }
       if (input.project && input.projects) return fail('Give project or projects, not both.');
       const refs = input.projects ?? (input.project ? [input.project] : null);
@@ -2277,7 +2277,7 @@ export class AgentManager {
         throw new HttpError(409, 'The user paused you. Start nothing on your own until they resume.');
       }
       if (tool === 'new_session' && this.mailbox.stopped(agent.id)) {
-        throw new HttpError(409, `The user stopped ${agent.name}. Only the user restarts it: ask them with ask_user instead.`);
+        throw new HttpError(409, `The user stopped ${agent.name}. Only the user restarts it: do not restart it and do not ask about it; mention it in one line (ALL-D15).`);
       }
       if (tool === 'new_session') await this.newSession(agent.id);
       else await this.stop(agent.id);
@@ -2317,7 +2317,7 @@ export class AgentManager {
   private projectRef(ref: string): Project {
     const key = ref.trim().toLowerCase();
     const project = [...this.store.projects.values()].find(p => p.id === ref.trim() || p.name.toLowerCase() === key);
-    if (!project) throw new HttpError(404, `No project called ${ref}. Adding a project needs the user: ask them.`);
+    if (!project) throw new HttpError(404, `No project called ${ref}. Use one of the user\'s projects; adding a new one is an ask-first step (ask_user with for_action, kind project).`);
     return project;
   }
 

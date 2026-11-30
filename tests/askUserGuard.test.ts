@@ -81,3 +81,15 @@ test('a look OK names a finished demo: a walkthrough with screens, by any agent;
   assert.equal(asked.detail, `Light and dark.\n\nThe look demo: walkthrough "Sidebar look" by Lux (${id}).`);
   assert.deepEqual(t.asks().map(a => a.lookOk), [{ walkthroughId: id, agentId: t.lux.id, title: 'Sidebar look' }], 'kept with the question, for the app to link');
 });
+
+test('no tool message or hint sends an agent to ask the user outside ALL-D15', () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  for (const file of ['server/manager.ts', 'server/agents/claude.ts', 'server/agents/runner.ts', 'server/comms/tools.ts', 'server/superAgent.ts']) {
+    const hits = fs.readFileSync(path.join(root, file), 'utf8').split('\n')
+      .filter(line => /\bask (the user|them)\b/i.test(line))
+      .filter(line => !/^\s*(\/\/|\*|\/\*\*)/.test(line)) // comments
+      .filter(line => !/for_action/.test(line)) // an ask-first step, asked the one allowed way
+      .filter(line => !/^\s*description: 'Ask the user, with 1 to 4 short options/.test(line)); // ask_user's own description
+    assert.deepEqual(hits, [], file);
+  }
+});

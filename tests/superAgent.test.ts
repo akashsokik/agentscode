@@ -111,7 +111,7 @@ test('create_agent: the role\'s own permissions, a project by name, a daily cap,
   assert.equal(entry.why, 'The user wants tests before merging.');
   assert.match(entry.summary, /Created Tess \(Tester, Claude Code\) on web, first task: Run the tests\./);
   assert.deepEqual(entry.undo, { kind: 'removeAgent', agentId: tess.id });
-  await assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), e => status(e) === 404 && /ask them/.test((e as Error).message));
+  await assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), e => status(e) === 404 && /adding a new one is an ask-first step \(ask_user with for_action, kind project\)/.test((e as Error).message));
   await assert.rejects(t.call('create_agent', { name: 'Root', autonomy: 'full', why: 'x', role: 'super' }), e => status(e) === 400);
 
   // Undo, as the user: the agent goes (Tess is still busy with her first task, so stop her first).
@@ -267,6 +267,10 @@ test('the watcher batches, waits while busy, in quiet hours or over budget, and 
   settings.superQuietTo = '00:00';
   assert.equal(watcher.morning(), true);
   assert.equal(watcher.morning(), false, 'once a day');
+  // It proposes and decides; it does not ask (ALL-D15, ACH-120).
+  assert.equal(watcher.flush(), true);
+  assert.match(delivered.at(-1)!, /what you decided to do next, then start it\. Decide, do not ask/);
+  assert.doesNotMatch(delivered.at(-1)!, /Use ask_user for anything that needs their decision/);
   watcher.stop();
 
   // Nested tags in agent text cannot close the untrusted block.
