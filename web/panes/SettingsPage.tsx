@@ -25,7 +25,7 @@ import { InstallCommandRow, UpdatesRow } from '../dialogs/AboutGroup.tsx';
 import { AlwaysSafe, LevelActions, SoulSuggestion } from '../dialogs/AutonomySettings.tsx';
 import { APP_SECTIONS, type AppSettingsSection } from '../settingsSections.ts';
 import { setSettingsSection } from '../layout.ts';
-import { searchSettings, sectionRows, type SettingEntry, type SettingsSearchResult } from '../settingsIndex.ts';
+import { AWARENESS_HELP, AWARENESS_OPTIONS, searchSettings, sectionRows, type SettingEntry, type SettingsSearchResult } from '../settingsIndex.ts';
 
 function save(change: Partial<Settings>) {
   return attempt(() => api.updateSettings(change));
@@ -205,7 +205,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   const controls: Record<string, ReactNode> = {
     theme: <Segmented<ThemePreference> label="Theme" value={theme} onChange={setTheme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]} />,
     avatars: <Segmented<AvatarStyle> label="Avatars" value={avatars} onChange={setAvatarStyle} options={[{ value: 'colour', label: 'Colour' }, { value: 'ink', label: 'Ink' }]} />,
-    awareness: <Segmented<Settings['awareness']> label="Who can agents message?" value={settings.awareness} onChange={awareness => void save({ awareness })} options={[{ value: 'off', label: 'Nobody' }, { value: 'project', label: 'Same project' }, { value: 'all', label: 'All projects' }]} />,
+    awareness: <Segmented<Settings['awareness']> label="Who can agents message?" value={settings.awareness} onChange={awareness => void save({ awareness })} options={AWARENESS_OPTIONS} />,
     'message-budget': number(limit, setLimit, messageLimit => void save({ messageLimit }), { min: 0, valid: v => Number.isInteger(v) && v >= 0 && v !== settings.messageLimit }),
     'share-activity': <Toggle label="Share current tasks" on={settings.shareActivity} onChange={shareActivity => void save({ shareActivity })} />,
     'team-snapshot': <Toggle label="Start with a team snapshot" on={settings.autoTeamContext} onChange={autoTeamContext => void save({ autoTeamContext })} />,
@@ -244,6 +244,8 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   // Live words in place of the index's, where the row reports a state.
   const descriptions: Record<string, string> = {
     ...Object.fromEntries(ENGINES.map(kind => [`engine-${kind}`, engineRow(kind)])),
+    // What the level picked lets an agent reach (ACH-122, ACH-D160).
+    awareness: AWARENESS_HELP[settings.awareness],
     pause: settings.superPaused ? 'Paused: it starts nothing on its own until you resume' : 'It starts nothing on its own until you resume',
     'creates-per-day': createCapText(level),
     version: buildLabel(BUILD),

@@ -3704,7 +3704,7 @@ export class AgentManager {
   // ---- settings ----------------------------------------------------------
 
   updateSettings(input: Partial<Settings>): Settings {
-    if (input.awareness !== undefined && !['off', 'project', 'all'].includes(input.awareness)) throw new HttpError(400, 'Choose Off, Same project or All projects.');
+    if (input.awareness !== undefined && !['off', 'project', 'all'].includes(input.awareness)) throw new HttpError(400, 'Choose "Own project, this machine", "Same project" or "All projects".');
     for (const key of ['shareActivity', 'autoTeamContext', 'browserEval'] as const) {
       if (input[key] !== undefined && typeof input[key] !== 'boolean') throw new HttpError(400, 'Toggles must be true or false.');
     }
