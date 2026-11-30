@@ -123,7 +123,10 @@ Generated from `git diff -U0 0820fc8 HEAD`. Each **Before** is the text as it wa
 - **After:** The user stopped ${agent.name}. Only the user restarts it: do not restart it and do not ask about it; mention it in one line (ALL-D15).
 
 - **Before:** No project called ${ref}. Adding a project needs the user: ask them.
-- **After:** No project called ${ref}. Use one of the user's projects; adding a new one is an ask-first step (ask_user with for_action, kind project).
+- **After:** const add = actionVerdict('project', this.store.settings.superAutonomy, this.store.settings.superAskFirst) === 'ask
+- **After:** adding a new one is an ask-first step at your Autonomy level (ask_user with for_action, kind project)
+- **After:** add a new one yourself with take_action (kind project) if the work needs it, and say so in one line
+- **After:** No project called ${ref}. Use one of the user's projects; ${add}.
 
 ## File refusals agents read (server/agents/claude.ts)
 

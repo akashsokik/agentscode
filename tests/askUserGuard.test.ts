@@ -93,3 +93,12 @@ test('no tool message or hint sends an agent to ask the user outside ALL-D15', (
     assert.deepEqual(hits, [], file);
   }
 });
+
+test('an unknown project: add it yourself where Autonomy allows; ask-first only where it says so', async () => {
+  const t = await team();
+  const unknown = () => t.call(t.sup.id, 'create_agent', { name: 'Nope', project: 'mobile', why: 'x' }).then(() => '', e => (e as Error).message);
+  t.h.manager.updateSettings({ superAutonomy: 'full' });
+  assert.match(await unknown(), /^No project called mobile\. Use one of the user's projects; add a new one yourself with take_action \(kind project\) if the work needs it, and say so in one line\.$/);
+  t.h.manager.updateSettings({ superAutonomy: 'ask' });
+  assert.match(await unknown(), /adding a new one is an ask-first step at your Autonomy level \(ask_user with for_action, kind project\)\.$/);
+});

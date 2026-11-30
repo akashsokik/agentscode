@@ -19,7 +19,9 @@
 // to cross-check and to name the askers. It never writes there and never prints a token. The host
 // names, IP addresses, email addresses and the user's account name are redacted (ACH-D16).
 //
-// Usage: node docs/audits/ACH-120/audit.mjs [--home <dir>] [--out <file>]
+// Usage: node docs/audits/ACH-120/audit.mjs [--home <dir>] [--out <file>] [--with-questions]
+// The questions themselves are left out unless --with-questions is given: this repository is public,
+// so write that copy outside it (--out).
 // The default output is audit.md beside this script. It exits 1 if an ask in the window has no class.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +31,7 @@ const args = process.argv.slice(2);
 const opt = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
 const HOME = opt('--home', path.join(os.homedir(), '.podcode'));
 const OUT = opt('--out', path.join(path.dirname(new URL(import.meta.url).pathname), 'audit.md'));
+const WITH_QUESTIONS = args.includes('--with-questions');
 // Local time, as the user reads their days.
 const FROM = new Date(2026, 10, 23).getTime();
 const TO = new Date(2026, 11, 1).getTime();
@@ -258,9 +261,9 @@ const lines = [
   '',
   '## Every ask',
   '',
-  '| Date (UTC) | Asker | Question (first 100 characters) | Class | Why |',
-  '|---|---|---|---|---|',
-  ...asks.map(a => `| ${date(a.ts)} | ${asker(a.agentId)}${a.status === 'error' ? ' (refused)' : ''} | ${trim(a.question, 100)} | ${a.cls}${NEEDED.has(a.cls) ? '' : ' (avoidable)'} | ${cell(a.why)} |`),
+  WITH_QUESTIONS ? '| Date (UTC) | Asker | Question (first 100 characters) | Class | Why |' : '| Date (UTC) | Asker | Class | Why |',
+  WITH_QUESTIONS ? '|---|---|---|---|---|' : '|---|---|---|---|',
+  ...asks.map(a => `| ${date(a.ts)} | ${asker(a.agentId)}${a.status === 'error' ? ' (refused)' : ''} | ${WITH_QUESTIONS ? `${trim(a.question, 100)} | ` : ''}${a.cls}${NEEDED.has(a.cls) ? '' : ' (avoidable)'} | ${cell(a.why)} |`),
   '',
 ];
 fs.writeFileSync(OUT, lines.join('\n'));

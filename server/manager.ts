@@ -2317,7 +2317,13 @@ export class AgentManager {
   private projectRef(ref: string): Project {
     const key = ref.trim().toLowerCase();
     const project = [...this.store.projects.values()].find(p => p.id === ref.trim() || p.name.toLowerCase() === key);
-    if (!project) throw new HttpError(404, `No project called ${ref}. Use one of the user\'s projects; adding a new one is an ask-first step (ask_user with for_action, kind project).`);
+    if (!project) {
+      // Adding one follows the Autonomy setting: ask-first only where it says so (ALL-D15).
+      const add = actionVerdict('project', this.store.settings.superAutonomy, this.store.settings.superAskFirst) === 'ask'
+        ? 'adding a new one is an ask-first step at your Autonomy level (ask_user with for_action, kind project)'
+        : 'add a new one yourself with take_action (kind project) if the work needs it, and say so in one line';
+      throw new HttpError(404, `No project called ${ref}. Use one of the user's projects; ${add}.`);
+    }
     return project;
   }
 

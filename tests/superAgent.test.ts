@@ -111,7 +111,7 @@ test('create_agent: the role\'s own permissions, a project by name, a daily cap,
   assert.equal(entry.why, 'The user wants tests before merging.');
   assert.match(entry.summary, /Created Tess \(Tester, Claude Code\) on web, first task: Run the tests\./);
   assert.deepEqual(entry.undo, { kind: 'removeAgent', agentId: tess.id });
-  await assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), e => status(e) === 404 && /adding a new one is an ask-first step \(ask_user with for_action, kind project\)/.test((e as Error).message));
+  await assert.rejects(t.call('create_agent', { name: 'Nope', project: 'mobile', why: 'x' }), e => status(e) === 404 && /^No project called mobile\. Use one of the user's projects; (adding a new one is an ask-first step at your Autonomy level \(ask_user with for_action, kind project\)|add a new one yourself with take_action \(kind project\))/.test((e as Error).message));
   await assert.rejects(t.call('create_agent', { name: 'Root', autonomy: 'full', why: 'x', role: 'super' }), e => status(e) === 400);
 
   // Undo, as the user: the agent goes (Tess is still busy with her first task, so stop her first).
