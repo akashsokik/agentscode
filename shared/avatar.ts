@@ -1,15 +1,18 @@
-// Agent avatars: a flat shape in one colour with two pill eyes, so agents tell apart at a glance
-// (the engine mark made them all look alike). Each shape is a simple geometric idea (a disc, a
-// pentagon, a pick, a tile...) with soft corners, its sides a little unequal, tilted; the eyes tilt
-// with the body. Pure, shared by the server (validation, a new agent's look) and the app (drawing),
-// so it is tested directly.
+// Agent avatars. Every agent is a dot-matrix bot head (ACH-121, ACH-D158): one of twelve heads of our
+// own, chosen by its shape, lit the way Codync lights its bots, in its colour, with a face made of
+// gaps (shared/avatarBots.ts). The app's own marks (the logo, the tray and
+// the notification icon) stay the flat Block with two pill eyes, the style before (avatarParts' mark).
+// Pure, shared by the server (validation, a new agent's look) and the app (drawing), so it is tested
+// directly.
+import { avatarBot, type AvatarLidSide } from './avatarBots.ts';
 
 /**
  * Every shape that can be drawn. The Block is the SuperAgent's (ACH-D60); the Cloud was, and stays
  * for agents that already have it. AGENT_SHAPES are the ones agents are given.
  */
 export const AVATAR_SHAPES = ['disc', 'pentagon', 'pick', 'tile', 'dome', 'bean', 'arch', 'almond', 'slice', 'bucket', 'kite', 'cloud', 'block'] as const;
-export const AVATAR_COLORS = ['teal', 'orange', 'indigo', 'violet', 'rose', 'amber', 'green', 'sky', 'coral', 'slate', 'olive', 'plum'] as const;
+/** Eighteen colours: the first twelve as before, and six added with the bot heads (ACH-D158). */
+export const AVATAR_COLORS = ['teal', 'orange', 'indigo', 'violet', 'rose', 'amber', 'green', 'sky', 'coral', 'slate', 'olive', 'plum', 'red', 'yellow', 'mint', 'cyan', 'magenta', 'pink'] as const;
 export const AVATAR_EYES = ['round', 'tall', 'wide'] as const;
 
 export type AvatarShape = (typeof AVATAR_SHAPES)[number];
@@ -21,6 +24,26 @@ export type AvatarEyes = (typeof AVATAR_EYES)[number];
  * Cloud (left out as before, so a look from an id never changes: lookFromId counts these).
  */
 export const AGENT_SHAPES: readonly AvatarShape[] = AVATAR_SHAPES.filter(shape => shape !== 'cloud' && shape !== 'block');
+
+/**
+ * The shapes a new agent can be given and the picker offers: the Cloud too, now that it draws its own
+ * head (Ears). lookFromId keeps to AGENT_SHAPES, so a look from an id never changes.
+ */
+export const CHOOSABLE_SHAPES: readonly AvatarShape[] = AVATAR_SHAPES.filter(shape => shape !== 'block');
+
+/**
+ * The twelve bot heads (ACH-D158), each drawn from one of the shapes so an agent keeps its silhouette.
+ * The Block (the SuperAgent's) and the Bucket share the Square.
+ */
+export const AVATAR_HEADS = ['round', 'wide', 'square', 'tall', 'capsule', 'dome', 'antenna', 'ears', 'visor', 'horned', 'peak', 'lean'] as const;
+export type AvatarHead = (typeof AVATAR_HEADS)[number];
+export const AVATAR_HEAD: Record<AvatarShape, AvatarHead> = {
+  disc: 'round', bean: 'wide', block: 'square', bucket: 'square', arch: 'tall', almond: 'capsule', dome: 'dome', pick: 'antenna', cloud: 'ears', tile: 'visor', kite: 'horned', pentagon: 'peak', slice: 'lean',
+};
+/** What each head is called, for the picker. */
+export const AVATAR_HEAD_NAMES: Record<AvatarHead, string> = {
+  round: 'Round', wide: 'Wide', square: 'Square', tall: 'Tall', capsule: 'Capsule', dome: 'Dome', antenna: 'Antenna', ears: 'Ears', visor: 'Visor', horned: 'Horned', peak: 'Peak', lean: 'Lean',
+};
 
 export interface AvatarLook {
   shape: AvatarShape;
@@ -54,13 +77,16 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
+/** The colours a look from an id is drawn from: the first twelve, so adding colours changes no one's. */
+export const ID_COLORS: readonly AvatarColor[] = AVATAR_COLORS.slice(0, 12);
+
 /** The look an agent has until one is chosen: from its id, so it never changes on its own. */
 export function lookFromId(id: string): AvatarLook {
   const h = hash(id);
   return {
     shape: AGENT_SHAPES[h % AGENT_SHAPES.length],
-    color: AVATAR_COLORS[Math.floor(h / AGENT_SHAPES.length) % AVATAR_COLORS.length],
-    eyes: AVATAR_EYES[Math.floor(h / (AGENT_SHAPES.length * AVATAR_COLORS.length)) % AVATAR_EYES.length],
+    color: ID_COLORS[Math.floor(h / AGENT_SHAPES.length) % ID_COLORS.length],
+    eyes: AVATAR_EYES[Math.floor(h / (AGENT_SHAPES.length * ID_COLORS.length)) % AVATAR_EYES.length],
   };
 }
 
@@ -104,22 +130,29 @@ export function agentLook(agent: { id: string; role?: string; avatar?: unknown }
   return cleanLook(agent.avatar) ?? lookFromId(agent.id);
 }
 
-const key = (look: AvatarLook) => `${look.shape}:${look.color}`;
-
-/** Whether a look is the SuperAgent's: its Block, in any colour, which no other agent may take. */
-export function isSuperPair(look: Pick<AvatarLook, 'shape' | 'color'>): boolean {
-  return look.shape === SUPER_LOOK.shape;
-}
+/** Two looks read the same when they draw the same head in the same colour (the Block and the Bucket share one). */
+const key = (look: Pick<AvatarLook, 'shape' | 'color'>) => `${AVATAR_HEAD[look.shape]}:${look.color}`;
 
 /**
- * A look for a new agent: random, avoiding a shape and colour pair another agent already has (and
- * the SuperAgent's) while any is free. `random` returns [0, 1), for tests.
+ * Whether a look is the SuperAgent's, which no other agent may take: its Block in any colour, and any
+ * shape that draws its head (the Square) in its violet, which would look just like it.
+ */
+export function isSuperPair(look: Pick<AvatarLook, 'shape' | 'color'>): boolean {
+  return look.shape === SUPER_LOOK.shape || key(look) === key(SUPER_LOOK);
+}
+
+/** The SuperAgent's own shape, which avatarParts draws in its ink (ACH-D60). */
+const isLeadShape = (look: Pick<AvatarLook, 'shape'>) => look.shape === SUPER_LOOK.shape;
+
+/**
+ * A look for a new agent: random, avoiding a head and colour another agent already has (and the
+ * SuperAgent's) while any is free. `random` returns [0, 1), for tests.
  */
 export function freshLook(taken: AvatarLook[], random: () => number = Math.random): AvatarLook {
   const used = new Set([...taken, SUPER_LOOK].map(key));
   const free: AvatarLook[] = [];
-  for (const shape of AGENT_SHAPES) {
-    for (const color of AVATAR_COLORS) if (!used.has(`${shape}:${color}`)) free.push({ shape, color, eyes: 'round' });
+  for (const shape of CHOOSABLE_SHAPES) {
+    for (const color of AVATAR_COLORS) if (!used.has(key({ shape, color })) && !isSuperPair({ shape, color })) free.push({ shape, color, eyes: 'round' });
   }
   const pick = <T,>(list: readonly T[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
   // Prefer the colours (then shapes) fewest agents have, so a team reads apart at a glance.
@@ -129,7 +162,7 @@ export function freshLook(taken: AvatarLook[], random: () => number = Math.rando
     return list.filter(l => uses(field, l[field]) === min);
   };
   const pool = free.length ? least(least(free, 'color'), 'shape') : [];
-  let base = pool.length ? pick(pool) : { shape: pick(AGENT_SHAPES), color: pick(AVATAR_COLORS), eyes: 'round' as AvatarEyes };
+  let base = pool.length ? pick(pool) : { shape: pick(CHOOSABLE_SHAPES), color: pick(AVATAR_COLORS), eyes: 'round' as AvatarEyes };
   // Every pair taken: a random one, but never the SuperAgent's.
   if (isSuperPair(base)) base = { ...base, color: AVATAR_COLORS.find(c => c !== SUPER_LOOK.color)! };
   return { ...base, eyes: pick(AVATAR_EYES) };
@@ -172,20 +205,30 @@ export function avatarMood(status: string | undefined): AvatarMood {
 // a clean shape with soft corners, tilted, and two tall near-black pill eyes set close together, high
 // and to one side, turned with the body. No mouth. Our own shapes.
 
-/** Rich, slightly muted fills that hold on the dark and the light theme. */
+/**
+ * The vivid palette (ACH-D158, the demo's "Vivid"): as much chroma as sRGB allows at a middle
+ * lightness, like Codync's. The six added hues sit in the gaps between the first twelve, placed so the
+ * nearest pair of all eighteen is still 0.086 apart in OKLab.
+ */
 export const AVATAR_FILL: Record<AvatarColor, string> = {
-  teal: '#2f9e8f',
-  orange: '#df7a36',
-  indigo: '#5b63d3',
-  violet: '#8b5cd6',
-  rose: '#d24b7f',
-  amber: '#d9a02f',
-  green: '#4a9f63',
-  sky: '#3b8dd0',
-  coral: '#d85c47',
-  slate: '#737c9c',
-  olive: '#93a23a',
-  plum: '#a6549c',
+  teal: '#02b5a2',
+  orange: '#ff852f',
+  indigo: '#686efe',
+  violet: '#a163ff',
+  rose: '#ff398f',
+  amber: '#f6b001',
+  green: '#02bb5c',
+  sky: '#0ba0ff',
+  coral: '#ff5d43',
+  slate: '#7c85a5',
+  olive: '#a4b703',
+  plum: '#db2bcd',
+  red: '#df045a',
+  yellow: '#fed806',
+  mint: '#0bef90',
+  cyan: '#07dddf',
+  magenta: '#c18dfe',
+  pink: '#ffa0da',
 };
 
 /** Twelve silhouettes on a 32-unit grid: polygons with rounded corners, already tilted. */
@@ -271,7 +314,11 @@ export const LEAD_INK_LIGHT = { body: '#2e2e2e', eye: '#f7f7f7' };
 export type AvatarPart =
   | { kind: 'body'; d: string; fill: string }
   /** A pill eye: a rounded rect (rx is half the width), before the pair is turned (avatarEyeTurn). */
-  | { kind: 'eye'; x: number; y: number; w: number; h: number; fill: string };
+  | { kind: 'eye'; x: number; y: number; w: number; h: number; fill: string }
+  /** A bot head's discs at one opacity: the ink under, or the colour on top. */
+  | { kind: 'dots'; layer: 'ink' | 'colour'; d: string; opacity: number; fill: string }
+  /** The dot that closes a gap in the face: an ink disc and a colour disc, hidden until a blink or a mood shows it. */
+  | { kind: 'lid'; side: AvatarLidSide; cx: number; cy: number; r: number; inkOpacity: number; opacity: number; ink: string; fill: string };
 
 /** Where a look's pair of eyes is centred. */
 function eyeCentre(look: AvatarLook): { x: number; y: number } {
@@ -292,20 +339,37 @@ export function avatarEyeTransform(look: AvatarLook): string {
 }
 
 /**
- * Everything one avatar draws: a flat body and two pill eyes. The moods move the pills with CSS
- * (glance, look up, tired dashes); none changes their shape. `small` (under 18px) draws the pills
- * about a third bigger.
+ * Everything one avatar draws: its bot head (ACH-D158), the ink discs, then the colour discs, then
+ * the lids in the face's gaps, which the CSS shows to blink or to look up or down. The SuperAgent's
+ * colour discs are its ink, as its Block was (ACH-D60; colourParts gives it its violet).
+ *
+ * `mark` draws the style before instead, for the app's own marks (the logo, the tray and the
+ * notification icon): a flat body and two pill eyes, which the moods move with CSS. `small` (under
+ * 18px) draws those pills about a third bigger.
  */
-export function avatarParts(look: AvatarLook, _mood: AvatarMood, small: boolean): AvatarPart[] {
+export function avatarParts(look: AvatarLook, _mood: AvatarMood, small: boolean, options: { mark?: boolean } = {}): AvatarPart[] {
+  if (!options.mark) return botParts(look);
   const w = +(AVATAR_PILL.w * (small ? 1.32 : 1)).toFixed(2);
   const h = +(AVATAR_PILL.h * (small ? 1.32 : 1)).toFixed(2);
   const gap = AVATAR_PILL.gap * (small ? 1.18 : 1);
   const { x: cx, y: cy } = eyeCentre(look);
-  const lead = isSuperPair(look);
+  const lead = isLeadShape(look);
   const parts: AvatarPart[] = [{ kind: 'body', d: AVATAR_PATH[look.shape], fill: lead ? AVATAR_LEAD_INK.body : AVATAR_FILL[look.color] }];
   const ink = lead ? AVATAR_LEAD_INK.eye : AVATAR_INK;
   for (const x of [cx - gap / 2, cx + gap / 2]) parts.push({ kind: 'eye', x: +(x - w / 2).toFixed(2), y: +(cy - h / 2).toFixed(2), w, h, fill: ink });
   return parts;
+}
+
+/** A look's bot head as parts (avatarParts without `mark`). */
+function botParts(look: AvatarLook): AvatarPart[] {
+  const head = avatarBot(AVATAR_HEAD[look.shape]);
+  const fill = isLeadShape(look) ? AVATAR_LEAD_INK.body : AVATAR_FILL[look.color];
+  const ink = AVATAR_LEAD_INK.body;
+  return [
+    ...head.ink.map(([opacity, d]): AvatarPart => ({ kind: 'dots', layer: 'ink', d, opacity, fill: ink })),
+    ...head.colour.map(([opacity, d]): AvatarPart => ({ kind: 'dots', layer: 'colour', d, opacity, fill })),
+    ...head.lids.map(([cx, cy, r, inkOpacity, opacity, side]): AvatarPart => ({ kind: 'lid', side, cx, cy, r, inkOpacity, opacity, ink, fill })),
+  ];
 }
 
 /** Whether a size in px gets the bigger pills. */
@@ -325,67 +389,98 @@ export function moodEyes(mood: AvatarMood): { dy: number; scaleY: number } {
   return { dy: 0, scaleY: 1 };
 }
 
+/** Which of a bot's lids a mood shows: none, the bottom ones (looking up), or the top ones (tired, looking down). */
+export function moodLids(mood: AvatarMood): AvatarLidSide | null {
+  if (mood === 'waiting') return 'bottom';
+  if (mood === 'down') return 'top';
+  return null;
+}
+
+/** A lid's two discs, as markup. */
+const lidMarkup = (p: Extract<AvatarPart, { kind: 'lid' }>) =>
+  `<g class="avatar-lid"><circle cx="${p.cx}" cy="${p.cy}" r="${p.r}" fill="${p.ink}" fill-opacity="${p.inkOpacity}"/>${p.opacity > 0 ? `<circle cx="${p.cx}" cy="${p.cy}" r="${p.r}" fill="${p.fill}" fill-opacity="${p.opacity}"/>` : ''}</g>`;
+
 /**
  * One avatar as SVG markup, the same structure the app's component renders (classes for the CSS
- * moods). `still` bakes the mood's resting pose in, for galleries and PNGs.
+ * moods). `still` bakes the mood's resting pose in, for galleries and PNGs. `mark` draws the flat
+ * Block style of the app's own marks (avatarParts).
  */
-export function avatarMarkup(look: AvatarLook, mood: AvatarMood, size: number, options: { x?: number; y?: number; seed?: string; live?: boolean; still?: boolean; ink?: { body: string; eye: string } } = {}): string {
-  // Outside the app there is no theme: the SuperAgent's ink is drawn in plain colours (dark on light unless told).
+export function avatarMarkup(look: AvatarLook, mood: AvatarMood, size: number, options: { x?: number; y?: number; seed?: string; live?: boolean; still?: boolean; ink?: { body: string; eye: string }; mark?: boolean } = {}): string {
+  // Outside the app there is no theme: the ink is drawn in plain colours (dark on light unless told).
   const ink = options.ink ?? LEAD_INK_LIGHT;
   const plain = (fill: string) => (fill === AVATAR_LEAD_INK.body ? ink.body : fill === AVATAR_LEAD_INK.eye ? ink.eye : fill);
-  const parts = avatarParts(look, mood, isSmallAvatar(size)).map(p => ({ ...p, fill: plain(p.fill) }));
+  const pos = options.x !== undefined ? ` x="${options.x}" y="${options.y ?? 0}"` : '';
+  const live = options.live ? ' avatar-live' : '';
+  const style = options.seed ? ` style="--avatar-delay:${avatarDelay(options.seed)}"` : '';
+  if (!options.mark) {
+    const parts = avatarParts(look, mood, isSmallAvatar(size)).map(p => (p.kind === 'lid' ? { ...p, ink: plain(p.ink), fill: plain(p.fill) } : { ...p, fill: plain(p.fill) }));
+    const dots = parts.flatMap(p => (p.kind === 'dots' ? [`<path d="${p.d}" fill="${p.fill}" fill-opacity="${p.opacity}"/>`] : [])).join('');
+    const lids = parts.flatMap(p => (p.kind === 'lid' ? [p] : []));
+    const shown = options.still ? moodLids(mood) : null;
+    const group = (cls: string, list: typeof lids) => `<g class="${cls}">${list.map(lidMarkup).join('')}</g>`;
+    // Still: only the lids the mood shows, drawn plainly. Live: the blink, top and bottom groups the CSS works.
+    const face = options.still
+      ? lids.filter(p => p.side === shown).map(lidMarkup).join('')
+      : group('avatar-blink', lids) + group('avatar-lids-top', lids.filter(p => p.side === 'top')) + group('avatar-lids-bottom', lids.filter(p => p.side === 'bottom'));
+    return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 32 32" class="avatar avatar-bot${live}" data-avatar-mood="${mood}" aria-hidden="true"${style}>${dots}${face}</svg>`;
+  }
+  const parts = avatarParts(look, mood, isSmallAvatar(size), { mark: true }).map(p => ({ ...p, fill: plain(p.fill) }));
   const m = options.still ? moodEyes(mood) : { dy: 0, scaleY: 1 };
-  const body = parts.filter(p => p.kind === 'body').map(p => `<path d="${(p as Extract<AvatarPart, { kind: 'body' }>).d}" fill="${(p as Extract<AvatarPart, { kind: 'body' }>).fill}"/>`).join('');
+  const body = parts.flatMap(p => (p.kind === 'body' ? [`<path d="${p.d}" fill="${p.fill}"/>`] : [])).join('');
   const face = parts.map(p => {
     if (p.kind !== 'eye') return '';
     const h = +(p.h * m.scaleY).toFixed(2);
     const y = +(p.y + (p.h - h) / 2).toFixed(2);
     return `<rect class="avatar-eye" x="${p.x}" y="${y}" width="${p.w}" height="${h}" rx="${+(Math.min(p.w, h) / 2).toFixed(2)}" fill="${p.fill}"/>`;
   }).join('');
-  const pos = options.x !== undefined ? ` x="${options.x}" y="${options.y ?? 0}"` : '';
-  const live = options.live ? ' avatar-live' : '';
   const gaze = options.still && m.dy ? ` transform="translate(0 ${m.dy})"` : '';
-  const style = options.seed ? ` style="--avatar-delay:${avatarDelay(options.seed)}"` : '';
   // The outer group is the one the moods move; the inner one turns the pair with its body.
   return `<svg${pos} width="${size}" height="${size}" viewBox="0 0 32 32" class="avatar${live}" data-avatar-mood="${mood}" aria-hidden="true"${style}>${body}<g class="avatar-eyes"${gaze}><g transform="${avatarEyeTransform(look)}">${face}</g></g></svg>`;
 }
 
-/** One avatar as a still SVG fragment at (x, y), `size` px wide (the gallery). */
-export function avatarSvg(look: AvatarLook, mood: AvatarMood, x: number, y: number, size: number, ink?: { body: string; eye: string }): string {
-  return avatarMarkup(look, mood, size, { x, y, still: true, ink });
+/** One avatar as a still SVG fragment at (x, y), `size` px wide (the gallery; with `mark`, the notification icon). */
+export function avatarSvg(look: AvatarLook, mood: AvatarMood, x: number, y: number, size: number, ink?: { body: string; eye: string }, mark = false): string {
+  return avatarMarkup(look, mood, size, { x, y, still: true, ink, mark });
 }
 
 /**
- * Every shape, colour, eye placement and mood on a dark and a light panel, at the sizes the app
- * uses: the reviewer's view of the whole set without running the app (tests/fixtures/avatar-gallery.svg).
+ * Every head (with the shapes that draw it), colour and mood on a dark and a light panel, at the
+ * sizes the app uses, and the app's mark: the reviewer's view of the whole set without running the
+ * app (tests/fixtures/avatar-gallery.svg).
  */
 export function avatarGallery(): string {
   const sizes = [14, 16, 18, 20, 24, 40];
   const moods: AvatarMood[] = ['calm', 'busy', 'waiting', 'down'];
-  const rows = AVATAR_SHAPES.length;
-  const height = 20 + rows * 50 + 10 + 44 + 110;
-  const panel = (ox: number, bg: string, ink: string) => {
-    // The SuperAgent's ink in this panel's theme.
+  const rows = AVATAR_HEADS.length;
+  const height = 20 + rows * 50 + 10 + 2 * 34 + 10 + 110;
+  const shapeOf = (head: AvatarHead) => AVATAR_SHAPES.find(shape => AVATAR_HEAD[shape] === head && shape !== SUPER_LOOK.shape)!;
+  const panel = (ox: number, bg: string, text: string) => {
+    // The ink in this panel's theme.
     const lead = bg === '#171717' ? LEAD_INK_DARK : LEAD_INK_LIGHT;
     const out = [`<rect x="${ox}" y="0" width="660" height="${height}" fill="${bg}"/>`];
-    AVATAR_SHAPES.forEach((shape, row) => {
+    AVATAR_HEADS.forEach((head, row) => {
       const y = 20 + row * 50;
-      out.push(`<text x="${ox + 16}" y="${y + 24}" fill="${ink}" font-family="system-ui" font-size="12">${AVATAR_SHAPE_NAMES[shape]}</text>`);
-      let x = ox + 110;
+      const from = AVATAR_SHAPES.filter(shape => AVATAR_HEAD[shape] === head).map(shape => AVATAR_SHAPE_NAMES[shape]).join(', ');
+      out.push(`<text x="${ox + 16}" y="${y + 18}" fill="${text}" font-family="system-ui" font-size="12">${AVATAR_HEAD_NAMES[head]}</text>`);
+      out.push(`<text x="${ox + 16}" y="${y + 33}" fill="${text}" fill-opacity="0.55" font-family="system-ui" font-size="10">${from}</text>`);
+      let x = ox + 130;
       for (const size of sizes) {
-        out.push(avatarSvg({ shape, color: AVATAR_COLORS[row % AVATAR_COLORS.length], eyes: 'round' }, 'calm', x, y + 20 - size / 2, size, lead));
+        out.push(avatarSvg({ shape: shapeOf(head), color: AVATAR_COLORS[row % AVATAR_COLORS.length], eyes: 'round' }, 'calm', x, y + 20 - size / 2, size, lead));
         x += size + 14;
       }
-      AVATAR_EYES.forEach((eyes, i) => out.push(avatarSvg({ shape, color: AVATAR_COLORS[(row + 3 + i) % AVATAR_COLORS.length], eyes }, 'calm', x + 10 + i * 48, y, 40, lead)));
+      [3, 7, 11].forEach((k, i) => out.push(avatarSvg({ shape: shapeOf(head), color: AVATAR_COLORS[(row + k) % AVATAR_COLORS.length], eyes: 'round' }, 'calm', x + 6 + i * 46, y, 40, lead)));
     });
     const colorsY = 20 + rows * 50 + 10;
-    AVATAR_COLORS.forEach((color, i) => out.push(avatarSvg({ shape: 'disc', color, eyes: 'round' }, 'calm', ox + 16 + i * 34, colorsY, 24, lead)));
-    const moodY = colorsY + 44;
+    AVATAR_COLORS.forEach((color, i) => out.push(avatarSvg({ shape: 'disc', color, eyes: 'round' }, 'calm', ox + 16 + (i % 9) * 34, colorsY + Math.floor(i / 9) * 34, 24, lead)));
+    const moodY = colorsY + 2 * 34 + 10;
     moods.forEach((mood, i) => {
       out.push(avatarSvg(SUPER_LOOK, mood, ox + 16 + i * 126, moodY, 40, lead));
       out.push(avatarSvg(SUPER_LOOK, mood, ox + 16 + i * 126, moodY + 48, 16, lead));
-      out.push(`<text x="${ox + 62 + i * 126}" y="${moodY + 24}" fill="${ink}" font-family="system-ui" font-size="12">${mood}</text>`);
+      out.push(`<text x="${ox + 62 + i * 126}" y="${moodY + 24}" fill="${text}" font-family="system-ui" font-size="12">${mood}</text>`);
     });
+    // The app's own mark, the flat Block (the logo, the tray, the notification icon).
+    out.push(avatarSvg(SUPER_LOOK, 'calm', ox + 560, moodY, 40, lead, true));
+    out.push(`<text x="${ox + 560}" y="${moodY + 56}" fill="${text}" fill-opacity="0.55" font-family="system-ui" font-size="10">mark</text>`);
     return out.join('\n');
   };
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="${height}" viewBox="0 0 1320 ${height}">\n${panel(0, '#171717', '#ebebeb')}\n${panel(660, '#f7f7f7', '#2e2e2e')}\n</svg>\n`;

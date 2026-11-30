@@ -1,25 +1,45 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  AGENT_SHAPES, agentLook, assignLooks, AVATAR_COLORS, AVATAR_EYE_AT, AVATAR_EYES, AVATAR_FILL, AVATAR_PATH, AVATAR_PILL, AVATAR_SHAPE_NAMES, AVATAR_SHAPES, AVATAR_TILT,
-  AVATAR_INK, AVATAR_LEAD_INK, avatarEyeTurn, avatarGallery, avatarMarkup, avatarMood, avatarParts, cleanLook, freshLook, isLook, isSmallAvatar, isSuperPair, LEGACY_SHAPES, LEAD_INK_DARK, LEAD_INK_LIGHT, lookFromId, migrateLooks, SUPER_LOOK,
+  AGENT_SHAPES, agentLook, assignLooks, AVATAR_COLORS, AVATAR_EYE_AT, AVATAR_EYES, AVATAR_FILL, AVATAR_HEAD, AVATAR_HEADS, AVATAR_PATH, AVATAR_PILL, AVATAR_SHAPE_NAMES, AVATAR_SHAPES, AVATAR_TILT,
+  AVATAR_INK, AVATAR_LEAD_INK, avatarEyeTurn, avatarGallery, avatarMarkup, avatarMood, avatarParts, CHOOSABLE_SHAPES, cleanLook, freshLook, ID_COLORS, isLook, isSmallAvatar, isSuperPair, LEGACY_SHAPES, LEAD_INK_DARK, LEAD_INK_LIGHT, lookFromId, migrateLooks, SUPER_LOOK,
   type AvatarLook, type AvatarShape,
 } from '../shared/avatar.ts';
 import { HttpError } from '../server/errors.ts';
 import { harness, projectDir } from './helpers.ts';
 
-test('the set: thirteen shapes (eleven for agents, the Block for the SuperAgent, the old Cloud) and twelve colours', () => {
+test('the set: thirteen shapes drawing twelve heads, eighteen colours; looks from ids keep to the first eleven shapes and twelve colours', () => {
   assert.equal(AVATAR_SHAPES.length, 13);
   assert.equal(AGENT_SHAPES.length, 11, 'the same eleven as before, so no look from an id changes');
-  assert.ok(!AGENT_SHAPES.includes('cloud') && !AGENT_SHAPES.includes('block'), 'agents are never given the Cloud or the Block');
+  assert.ok(!AGENT_SHAPES.includes('cloud') && !AGENT_SHAPES.includes('block'), 'a look from an id is never the Cloud or the Block');
+  assert.deepEqual([...CHOOSABLE_SHAPES], AVATAR_SHAPES.filter(s => s !== 'block'), 'a new agent and the picker may have any but the Block: the Cloud draws its own head (Ears)');
   assert.deepEqual(SUPER_LOOK, { shape: 'block', color: 'violet', eyes: 'round' });
-  assert.equal(AVATAR_COLORS.length, 12);
-  assert.ok(AVATAR_COLORS.includes('olive') && AVATAR_COLORS.includes('plum'));
+  assert.equal(AVATAR_COLORS.length, 18);
+  assert.deepEqual([...ID_COLORS], ['teal', 'orange', 'indigo', 'violet', 'rose', 'amber', 'green', 'sky', 'coral', 'slate', 'olive', 'plum'], 'the first twelve, as before');
+  assert.deepEqual(AVATAR_COLORS.slice(12), ['red', 'yellow', 'mint', 'cyan', 'magenta', 'pink'], 'six added with the bot heads (ACH-D158)');
+  assert.equal(AVATAR_HEADS.length, 12);
+  assert.deepEqual(new Set(Object.values(AVATAR_HEAD)), new Set(AVATAR_HEADS), 'every head is drawn from a shape');
+  assert.deepEqual(AVATAR_SHAPES.filter(s => AVATAR_HEAD[s] === AVATAR_HEAD.block), ['bucket', 'block'], 'only the Bucket shares a head, the SuperAgent\'s Square');
   for (const shape of AVATAR_SHAPES) {
     assert.ok(AVATAR_PATH[shape] && AVATAR_SHAPE_NAMES[shape] && AVATAR_EYE_AT[shape] && Number.isFinite(AVATAR_TILT[shape]), shape);
   }
   assert.equal(new Set(Object.values(AVATAR_PATH)).size, 13, 'every shape has its own outline');
-  assert.equal(new Set(Object.values(AVATAR_FILL)).size, 12, 'every colour is its own');
+  assert.equal(new Set(Object.values(AVATAR_FILL)).size, 18, 'every colour is its own');
+});
+
+test('a look from an id is the same as before the bot heads: the colours added do not move it', () => {
+  // Recorded on main 75b8c2f, before the colours grew to eighteen.
+  const before: Record<string, AvatarLook> = {
+    'a': { shape: 'almond', color: 'violet', eyes: 'wide' },
+    'agent-1': { shape: 'arch', color: 'indigo', eyes: 'round' },
+    'cdb59a7a-84f4-4111-8ab9-4ffd132b0586': { shape: 'bean', color: 'teal', eyes: 'tall' },
+    '38c33798-bd5e-493b-bdd6-c1fd811c37b3': { shape: 'kite', color: 'amber', eyes: 'round' },
+    'mach_1a2b3c4d--pip': { shape: 'kite', color: 'green', eyes: 'wide' },
+    'e12f2270-b1bf-4613-a24f-15c689e20ce8': { shape: 'tile', color: 'green', eyes: 'wide' },
+    'x9': { shape: 'almond', color: 'amber', eyes: 'tall' },
+    'removed-agent': { shape: 'tile', color: 'teal', eyes: 'round' },
+  };
+  for (const [id, look] of Object.entries(before)) assert.deepEqual(lookFromId(id), look, id);
 });
 
 test('a look comes from the id when none is stored: the same every time, valid, varied, never the Cloud', () => {
@@ -31,7 +51,7 @@ test('a look comes from the id when none is stored: the same every time, valid, 
     assert.notEqual(look.shape, 'cloud');
   }
   assert.equal(new Set(ids.map(id => lookFromId(id).shape)).size, AGENT_SHAPES.length, 'every agent shape turns up');
-  assert.equal(new Set(ids.map(id => lookFromId(id).color)).size, AVATAR_COLORS.length, 'every colour turns up');
+  assert.equal(new Set(ids.map(id => lookFromId(id).color)).size, ID_COLORS.length, 'every one of the first twelve colours turns up');
   assert.equal(new Set(ids.map(id => lookFromId(id).eyes)).size, AVATAR_EYES.length);
   // The fallback: no stored look, or one that cannot be read, is the look from the id.
   assert.deepEqual(agentLook({ id: 'x' }), lookFromId('x'));
@@ -71,32 +91,37 @@ test('a look stored under a first-set shape name moves to the nearest new shape,
   assert.deepEqual([...moved], [['old', { shape: 'bean', color: 'green', eyes: 'round' }], ['extra', { shape: 'disc', color: 'rose', eyes: 'tall' }]]);
 });
 
-test('a new agent gets a shape and colour no one else has while any is free', () => {
-  const taken = AGENT_SHAPES.flatMap(shape => AVATAR_COLORS.map(color => ({ shape, color, eyes: 'round' as const })))
+test('a new agent gets a head and colour no one else has while any is free', () => {
+  const taken = CHOOSABLE_SHAPES.flatMap(shape => AVATAR_COLORS.map(color => ({ shape, color, eyes: 'round' as const })))
     .filter(l => !(l.shape === 'bean' && l.color === 'green'));
   const look = freshLook(taken, () => 0.5);
   assert.equal(`${look.shape}:${look.color}`, 'bean:green', 'the only free pair');
+  // The Block and the Bucket draw the same head: a Bucket in a colour a Block has is taken too.
+  const onlySquare = freshLook(CHOOSABLE_SHAPES.filter(s => s !== 'bucket').flatMap(shape => AVATAR_COLORS.map(color => ({ shape, color, eyes: 'round' as const }))).concat([{ shape: 'block', color: 'teal', eyes: 'round' }]), () => 0.5);
+  assert.equal(onlySquare.shape, 'bucket');
+  assert.ok(onlySquare.color !== 'teal' && onlySquare.color !== SUPER_LOOK.color, 'not the Square in teal (taken by a Block) nor in violet (the SuperAgent\'s)');
   const all: AvatarLook[] = [...taken, { shape: 'bean', color: 'green', eyes: 'round' }];
   for (const r of [0, 0.3, 0.6, 0.85, 0.99]) {
     const full = freshLook(all, () => r);
     assert.ok(isLook(full), 'all taken: still a valid look');
-    assert.notEqual(full.shape, 'cloud', 'never the Cloud, even when every pair is taken');
-    assert.notEqual(freshLook([], () => r).shape, 'cloud');
+    assert.ok(!isSuperPair(full), 'never the SuperAgent\'s, even when every pair is taken');
+    assert.ok(!isSuperPair(freshLook([], () => r)));
   }
 });
 
-test('a team built one agent at a time never repeats a pair, and spreads colours then shapes', () => {
+test('a team built one agent at a time never repeats a head and colour, and spreads colours then heads', () => {
   let n = 0;
   const random = () => ((n++ * 0.6180339887) % 1);
   const team: AvatarLook[] = [];
-  for (let i = 0; i < AGENT_SHAPES.length * AVATAR_COLORS.length; i++) team.push(freshLook(team, random));
-  const pairs = new Set(team.map(l => `${l.shape}:${l.color}`));
-  assert.equal(pairs.size, 132, 'all 11 x 12 pairs are used before any repeats');
-  assert.ok(team.every(l => l.shape !== 'cloud' && !isSuperPair(l)));
-  // The first twelve agents each get their own colour, the first eleven their own shape.
-  assert.equal(new Set(team.slice(0, 12).map(l => l.color)).size, 12, 'fewest-used colour first');
-  assert.equal(new Set(team.slice(0, 11).map(l => l.shape)).size, 11, 'then fewest-used shape');
-  // The 133rd agent still gets a valid look.
+  const free = AVATAR_HEADS.length * AVATAR_COLORS.length - 1; // all but the SuperAgent's Square in violet
+  for (let i = 0; i < free; i++) team.push(freshLook(team, random));
+  const pairs = new Set(team.map(l => `${AVATAR_HEAD[l.shape]}:${l.color}`));
+  assert.equal(pairs.size, 215, 'all 12 x 18 heads and colours but the SuperAgent\'s are used before any repeats');
+  assert.ok(team.every(l => !isSuperPair(l)));
+  // The first eighteen agents each get their own colour, the first twelve their own head.
+  assert.equal(new Set(team.slice(0, 18).map(l => l.color)).size, 18, 'fewest-used colour first');
+  assert.equal(new Set(team.slice(0, 12).map(l => AVATAR_HEAD[l.shape])).size, 12, 'then fewest-used head');
+  // The next agent still gets a valid look.
   assert.ok(isLook(freshLook(team, random)));
 });
 
@@ -124,6 +149,8 @@ test('agents get a look when made; a change is validated, and the SuperAgent kee
   await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'star', color: 'coral', eyes: 'wide' } as never }), (e: unknown) => e instanceof HttpError && e.status === 400);
   await assert.rejects(h.manager.update(ada.id, { avatar: { ...SUPER_LOOK, eyes: 'round' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'no one else looks like the SuperAgent');
   await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'block', color: 'teal', eyes: 'wide' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'the Block is the SuperAgent\'s in any colour');
+  await assert.rejects(h.manager.update(ada.id, { avatar: { shape: 'bucket', color: 'violet', eyes: 'wide' } }), (e: unknown) => e instanceof HttpError && e.status === 400, 'the Bucket draws its head: not in its violet');
+  assert.deepEqual((await h.manager.update(ada.id, { avatar: { shape: 'bucket', color: 'mint', eyes: 'wide' } })).avatar, { shape: 'bucket', color: 'mint', eyes: 'wide' }, 'a colour added with the bot heads is a look');
   // The violet Cloud was the SuperAgent's before ACH-43; it is an ordinary (if unoffered) look now.
   const cloud = await h.manager.update(ada.id, { avatar: { shape: 'blob', color: 'violet', eyes: 'round' } as never });
   assert.deepEqual(cloud.avatar, { shape: 'cloud', color: 'violet', eyes: 'round' });
@@ -149,7 +176,7 @@ test('data saved by an older version loads: old shape names move over, colours s
   assert.deepEqual(after(ada.id), { shape: 'bean', color: 'green', eyes: 'tall' });
   assert.deepEqual(after(bo.id), { shape: 'cloud', color: 'teal', eyes: 'round' }, 'an old Cloud stays a Cloud in its own colour');
   assert.ok(isLook(after(cy.id)), 'an agent from before avatars gets a look');
-  assert.notEqual(after(cy.id)!.shape, 'cloud');
+  assert.ok(!isSuperPair(after(cy.id)!));
   assert.notEqual(`${after(cy.id)!.shape}:${after(cy.id)!.color}`, 'bean:green', 'and not one a migrated agent has');
 });
 
@@ -197,29 +224,32 @@ function inside(polygon: [number, number][], [px, py]: [number, number]): boolea
   return hit;
 }
 
-test('a face is flat: one solid body and two pill eyes, no shading, strokes or mouth, bigger pills when small', () => {
+// The mark: the flat Block style the app's own marks keep (the logo, the tray, the notification icon).
+const mark = { mark: true };
+
+test('a mark is flat: one solid body and two pill eyes, no shading, strokes or mouth, bigger pills when small', () => {
   const kinds = (parts: { kind: string }[]) => parts.map(p => p.kind);
   const look = { shape: 'disc', color: 'teal', eyes: 'round' } as const;
   for (const eyes of AVATAR_EYES) for (const mood of ['calm', 'busy', 'waiting', 'down'] as const) {
-    assert.deepEqual(kinds(avatarParts({ ...look, eyes }, mood, false)), ['body', 'eye', 'eye'], 'every mood keeps the pills; none draws anything else');
+    assert.deepEqual(kinds(avatarParts({ ...look, eyes }, mood, false, mark)), ['body', 'eye', 'eye'], 'every mood keeps the pills; none draws anything else');
   }
-  const body = avatarParts(look, 'calm', false)[0] as { fill: string };
+  const body = avatarParts(look, 'calm', false, mark)[0] as { fill: string };
   assert.equal(body.fill, AVATAR_FILL.teal, 'one solid colour');
-  const eye = avatarParts(look, 'calm', false)[1] as { w: number; h: number };
+  const eye = avatarParts(look, 'calm', false, mark)[1] as { w: number; h: number };
   assert.ok(eye.h > eye.w * 2, 'tall narrow pills');
   assert.equal(eye.w, AVATAR_PILL.w);
-  const small = avatarParts(look, 'calm', true)[1] as { w: number; h: number };
+  const small = avatarParts(look, 'calm', true, mark)[1] as { w: number; h: number };
   assert.ok(small.h >= eye.h * 1.3 && small.w >= eye.w * 1.3, 'bigger pills at 14 to 16px');
   assert.equal(isSmallAvatar(16), true);
   assert.equal(isSmallAvatar(18), false);
   for (const shape of AVATAR_SHAPES) for (const size of [16, 40]) {
-    const svg = avatarMarkup({ shape, color: 'plum', eyes: 'round' }, 'calm', size, { still: true });
+    const svg = avatarMarkup({ shape, color: 'plum', eyes: 'round' }, 'calm', size, { still: true, mark: true });
     assert.doesNotMatch(svg, /Gradient|filter|opacity|stroke|shadow/i, 'no gradients, strokes, shadows or highlights');
     assert.equal(svg.match(/<path /g)?.length, 1, 'one body');
     assert.equal(svg.match(/<rect /g)?.length, 2, 'two eyes');
     assert.equal(svg.match(/fill="#[0-9a-f]{6}"/g)?.length, 3, 'one fill for the body, the ink for each eye');
   }
-  assert.match(avatarMarkup(look, 'down', 40, { still: true }), /height="1\.79"/, 'tired pills flatten to dashes in a still frame (6.4 x 0.28)');
+  assert.match(avatarMarkup(look, 'down', 40, { still: true, mark: true }), /height="1\.79"/, 'tired pills flatten to dashes in a still frame (6.4 x 0.28)');
   for (const d of Object.values(AVATAR_PATH)) assert.match(d, /^M[\d. ]+(?:[CL][\d. -]+)+Z$/, 'plain move, line and curve commands on the 32 grid');
 });
 
@@ -242,7 +272,7 @@ test('the eyes sit inside the body for every shape, gaze and size', () => {
       const look = { shape, color: 'teal', eyes } as const;
       const turn = avatarEyeTurn(look);
       const a = (turn.deg * Math.PI) / 180;
-      for (const part of avatarParts(look, 'calm', small)) {
+      for (const part of avatarParts(look, 'calm', small, mark)) {
         if (part.kind !== 'eye') continue;
         // The pill's four corners and its two ends, turned as the app turns them.
         const corners: [number, number][] = [[part.x, part.y], [part.x + part.w, part.y], [part.x, part.y + part.h], [part.x + part.w, part.y + part.h], [part.x + part.w / 2, part.y], [part.x + part.w / 2, part.y + part.h]];
@@ -256,18 +286,18 @@ test('the eyes sit inside the body for every shape, gaze and size', () => {
   }
 });
 
-test('the gallery (every shape, colour, eye style and mood) matches tests/fixtures/avatar-gallery.svg', async () => {
+test('the gallery (every head, colour and mood, and the mark) matches tests/fixtures/avatar-gallery.svg', async () => {
   const fs = await import('node:fs');
   const file = new URL('./fixtures/avatar-gallery.svg', import.meta.url);
   const svg = avatarGallery();
   // Regenerate on purpose with UPDATE_AVATAR_GALLERY=1; otherwise a change to the set must be seen.
   if (process.env.UPDATE_AVATAR_GALLERY === '1' || !fs.existsSync(file)) fs.writeFileSync(file, svg);
   assert.equal(svg, fs.readFileSync(file, 'utf8'));
-  assert.equal(svg.match(/<path d="M[^"]*" fill="#/g)?.length, 2 * (13 * (6 + 3) + 12 + 4 * 2), 'both panels: every shape at 6 sizes and 3 eye styles, 12 colours, 4 moods at 40 and 16 px');
+  assert.equal((svg.match(/<svg /g)?.length ?? 0) - 1, 2 * (12 * (6 + 3) + 18 + 4 * 2 + 1), 'both panels: every head at 6 sizes and in 3 more colours, 18 colours, 4 moods at 40 and 16 px, the mark');
 });
 
-test('the SuperAgent is the ink Block (ACH-43, ACH-D60): text-colour body, page-colour eyes, a 4 degree eye lean', () => {
-  const parts = avatarParts(SUPER_LOOK, 'calm', false);
+test('the SuperAgent\'s mark is the ink Block (ACH-43, ACH-D60): text-colour body, page-colour eyes, a 4 degree eye lean', () => {
+  const parts = avatarParts(SUPER_LOOK, 'calm', false, mark);
   assert.deepEqual(parts.map(p => p.kind), ['body', 'eye', 'eye']);
   assert.equal(parts[0].fill, AVATAR_LEAD_INK.body, 'the body in the theme\'s text colour');
   assert.equal(AVATAR_LEAD_INK.body, 'var(--color-content)');
@@ -276,16 +306,18 @@ test('the SuperAgent is the ink Block (ACH-43, ACH-D60): text-colour body, page-
   assert.ok(Object.values(AVATAR_FILL).every(fill => !parts.some(p => p.fill === fill)), 'none of the team\'s colours');
   assert.equal(avatarEyeTurn(SUPER_LOOK).deg, 4, 'upright body, eyes leaning 4 degrees');
   // Every agent keeps its colour and near-black eyes.
-  const agent = avatarParts({ shape: 'disc', color: 'teal', eyes: 'round' }, 'calm', false);
+  const agent = avatarParts({ shape: 'disc', color: 'teal', eyes: 'round' }, 'calm', false, mark);
   assert.deepEqual(agent.map(p => p.fill), [AVATAR_FILL.teal, AVATAR_INK, AVATAR_INK]);
   // Small sizes still get the bigger pills; the moods only move them (styles.css).
-  const small = avatarParts(SUPER_LOOK, 'calm', true)[1] as { w: number };
+  const small = avatarParts(SUPER_LOOK, 'calm', true, mark)[1] as { w: number };
   assert.ok(small.w > AVATAR_PILL.w * 1.3);
-  // Outside the app (gallery, notification icon) the ink is plain colours: dark on light unless told.
-  const plain = avatarMarkup(SUPER_LOOK, 'calm', 64, { still: true });
+  // Outside the app (the notification icon) the ink is plain colours: dark on light unless told.
+  const plain = avatarMarkup(SUPER_LOOK, 'calm', 64, { still: true, mark: true });
   assert.doesNotMatch(plain, /var\(/);
   assert.match(plain, new RegExp(`<path d="${AVATAR_PATH.block}" fill="${LEAD_INK_LIGHT.body}"`));
   assert.equal(plain.match(new RegExp(`fill="${LEAD_INK_LIGHT.eye}"`, 'g'))?.length, 2);
-  assert.match(avatarMarkup(SUPER_LOOK, 'calm', 64, { still: true, ink: LEAD_INK_DARK }), new RegExp(`fill="${LEAD_INK_DARK.body}"`));
-  assert.ok(isSuperPair({ shape: 'block', color: 'teal' }) && !isSuperPair({ shape: 'cloud', color: 'violet' }), 'the Block in any colour is the SuperAgent\'s; the Cloud no longer is');
+  assert.match(avatarMarkup(SUPER_LOOK, 'calm', 64, { still: true, ink: LEAD_INK_DARK, mark: true }), new RegExp(`fill="${LEAD_INK_DARK.body}"`));
+  // The SuperAgent's look: the Block in any colour, and its head (the Square, which the Bucket draws too) in its violet.
+  assert.ok(isSuperPair({ shape: 'block', color: 'teal' }) && isSuperPair({ shape: 'bucket', color: 'violet' }));
+  assert.ok(!isSuperPair({ shape: 'bucket', color: 'teal' }) && !isSuperPair({ shape: 'cloud', color: 'violet' }), 'the Cloud was the SuperAgent\'s before ACH-43; it draws its own head now');
 });

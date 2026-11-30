@@ -2130,9 +2130,40 @@ html.layout-inset.theme-light .dialog-scrim {
     transform: translateX(1.4px);
   }
 }
+/* ---- bot heads (ACH-121, ACH-D158): the face is gaps; its lids show to blink or set the mood ---- */
+.avatar-bot .avatar-blink,
+.avatar-bot .avatar-lids-top,
+.avatar-bot .avatar-lids-bottom {
+  opacity: 0;
+}
+/* The same occasional blink as the pills had (ten to a 70 s loop, ACH-69): the gaps close a moment. */
+.avatar-live.avatar-bot .avatar-blink {
+  animation: avatar-lid-blink 70s infinite;
+  animation-delay: var(--avatar-delay, 0s);
+}
+/* Waiting on you: the gaps' lower dots show, so the eyes look up. Not motion: it stays under Reduce motion. */
+.avatar-bot[data-avatar-mood='waiting'] .avatar-lids-bottom {
+  opacity: 1;
+}
+/* The last turn failed: the upper dots show, eyes down and tired; no blinking. */
+.avatar-bot[data-avatar-mood='down'] .avatar-lids-top {
+  opacity: 1;
+}
+.avatar-live.avatar-bot[data-avatar-mood='down'] .avatar-blink {
+  animation: none;
+}
+@keyframes avatar-lid-blink {
+  0%, 9.5%, 9.9%, 19.5%, 19.9%, 29.5%, 29.9%, 39.5%, 39.9%, 49.5%, 49.9%, 59.5%, 59.9%, 69.5%, 69.9%, 79.5%, 79.9%, 89.5%, 89.9%, 99.5%, 99.9%, 100% {
+    opacity: 0;
+  }
+  9.6%, 9.8%, 19.6%, 19.8%, 29.6%, 29.8%, 39.6%, 39.8%, 49.6%, 49.8%, 59.6%, 59.8%, 69.6%, 69.8%, 79.6%, 79.8%, 89.6%, 89.8%, 99.6%, 99.8% {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .avatar-live .avatar-eye,
-  .avatar-live .avatar-eyes {
+  .avatar-live .avatar-eyes,
+  .avatar-live.avatar-bot .avatar-blink {
     animation: none;
   }
 }

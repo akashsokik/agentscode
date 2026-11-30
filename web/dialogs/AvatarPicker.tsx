@@ -1,14 +1,14 @@
 /**
- * Agent Settings > General > Avatar: pick a shape, a colour and eyes, or shuffle. Quiet rows of
- * small choices, no boxes; the chosen one carries the selection fill. Saved with the dialog.
+ * Agent Settings > General > Avatar: pick a head and a colour, or shuffle. Quiet rows of small
+ * choices, no boxes; the chosen one carries the selection fill. Saved with the dialog. A bot head's
+ * face is part of the head (ACH-D158), so there is no choice of eyes; a stored one is kept as it is.
  */
 import type { ReactNode } from 'react';
-import { AGENT_SHAPES, AVATAR_COLORS, AVATAR_EYES, AVATAR_SHAPE_NAMES, freshLook, isSuperPair, type AvatarLook } from '../../shared/avatar.ts';
+import { AVATAR_COLORS, AVATAR_HEAD, AVATAR_HEAD_NAMES, CHOOSABLE_SHAPES, freshLook, isSuperPair, type AvatarLook } from '../../shared/avatar.ts';
 import { AVATAR_FILL, AvatarGlyph } from '../ui/Avatar.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 
-const SHAPE_NAMES = AVATAR_SHAPE_NAMES;
-const EYE_NAMES: Record<AvatarLook['eyes'], string> = { round: 'Eyes where the shape puts them', tall: 'Eyes lower and left', wide: 'Eyes to the right' };
+const headName = (shape: AvatarLook['shape']) => AVATAR_HEAD_NAMES[AVATAR_HEAD[shape]];
 
 function Choice({ selected, label, onPick, disabled = false, children }: { selected: boolean; label: string; onPick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
@@ -34,24 +34,17 @@ export function AvatarPicker({ look, others, onChange }: { look: AvatarLook; oth
         <AvatarGlyph colour look={look} seed="preview" className="size-10" />
         <SecondaryButton onClick={() => onChange(freshLook(others))}>Shuffle</SecondaryButton>
       </div>
-      <div role="radiogroup" aria-label="Shape" className="flex flex-wrap gap-0.5">
-        {AGENT_SHAPES.map(shape => (
-          <Choice key={shape} label={isSuperPair({ shape, color: look.color }) ? `${SHAPE_NAMES[shape]} (the SuperAgent's in this colour)` : SHAPE_NAMES[shape]} disabled={isSuperPair({ shape, color: look.color })} selected={look.shape === shape} onPick={() => onChange({ ...look, shape })}>
+      <div role="radiogroup" aria-label="Head" className="flex flex-wrap gap-0.5">
+        {CHOOSABLE_SHAPES.map(shape => (
+          <Choice key={shape} label={isSuperPair({ shape, color: look.color }) ? `${headName(shape)} (the SuperAgent's in this colour)` : headName(shape)} disabled={isSuperPair({ shape, color: look.color })} selected={look.shape === shape} onPick={() => onChange({ ...look, shape })}>
             <AvatarGlyph colour look={{ ...look, shape }} animate={false} className="size-5" />
           </Choice>
         ))}
       </div>
       <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-0.5">
         {AVATAR_COLORS.map(color => (
-          <Choice key={color} label={isSuperPair({ shape: look.shape, color }) ? `${color[0].toUpperCase() + color.slice(1)} (the SuperAgent's in this shape)` : color[0].toUpperCase() + color.slice(1)} disabled={isSuperPair({ shape: look.shape, color })} selected={look.color === color} onPick={() => onChange({ ...look, color })}>
+          <Choice key={color} label={isSuperPair({ shape: look.shape, color }) ? `${color[0].toUpperCase() + color.slice(1)} (the SuperAgent's with this head)` : color[0].toUpperCase() + color.slice(1)} disabled={isSuperPair({ shape: look.shape, color })} selected={look.color === color} onPick={() => onChange({ ...look, color })}>
             <span aria-hidden className="size-4 rounded-full" style={{ background: AVATAR_FILL[color] }} />
-          </Choice>
-        ))}
-      </div>
-      <div role="radiogroup" aria-label="Eyes" className="flex flex-wrap gap-0.5">
-        {AVATAR_EYES.map(eyes => (
-          <Choice key={eyes} label={EYE_NAMES[eyes]} selected={look.eyes === eyes} onPick={() => onChange({ ...look, eyes })}>
-            <AvatarGlyph colour look={{ ...look, eyes }} animate={false} className="size-5" />
           </Choice>
         ))}
       </div>
