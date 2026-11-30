@@ -811,7 +811,7 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
     ...waited,
     ...backlog,
     '',
-    'Decide the next actions by the user\'s preferences: act on your own as your Autonomy section allows (take_action), and use ask_user only for what it says to ask first. If nothing needs doing, reply in one line.',
+    'Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action) or the final OK on a finished look demo (look_ok), batched into one ask. If nothing needs doing, reply in one line.',
   ].join('\n');
 }
 
@@ -862,7 +862,7 @@ export class SuperWatcher {
     const settings = this.host.settings();
     const now = new Date(this.now());
     if (!this.host.superId() || !settings.superWake || inQuietHours(settings, now) || !this.host.store.takeBrief(now)) return false;
-    this.note({ agentId: 'brief', key: `brief:${localDay(now)}`, text: 'Morning brief: tell the user in a few lines what happened since yesterday across the team, what is stuck, and what you propose next. Use ask_user for anything that needs their decision' });
+    this.note({ agentId: 'brief', key: `brief:${localDay(now)}`, text: 'Morning brief: tell the user in a few lines what happened since yesterday across the team, what is stuck, and what you decided to do next, then start it. Decide, do not ask: the user can override. Use ask_user only for an ask-first step or a look OK, batched into one ask.' });
     return true;
   }
 

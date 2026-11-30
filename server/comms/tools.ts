@@ -506,7 +506,7 @@ function registerSuperTools(server: McpServer, invoke: Invoke): void {
     inputSchema: updateChannelInput.shape,
   }, args => invoke('update_channel', args));
   server.registerTool('ask_user', {
-    description: 'Ask the user to decide something, with 1 to 4 short options they click (they may also type an answer). Use it for what your Autonomy section lists as ask-first, and for anything you are unsure the user wants. Returns at once; the answer arrives as a later turn. Ask one thing at a time and do not ask again while it is open. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.',
+    description: 'Ask the user, with 1 to 4 short options they click (they may also type an answer). It is only for two things: an ask-first step from your Autonomy section (with for_action), and one final OK on a finished look demo before it goes into an app (with look_ok {walkthrough_id}). Decide everything else yourself from the user\'s taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question: options, vague feedback (take the best reading and act), choices agents bring you, intermediate design steps, budget and restarts. If something truly needs the user, batch it into one ask, never several in a row. Returns at once; the answer arrives as a later turn; do not ask again while it is open. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.',
     inputSchema: askUserInput.shape,
   }, args => invoke('ask_user', args));
   server.registerTool('list_issues', {

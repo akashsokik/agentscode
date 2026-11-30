@@ -37,11 +37,13 @@ test('every agent gets the notes and decisions guidance, whatever its engine or 
     const text = t.runner(agent.id).ctx.instructions!();
     assert.ok(text.includes(REFS_GUIDANCE), `${agent.name} (${agent.engine}, ${agent.role})`);
   }
-  for (const words of ['ref_search', 'decisions in force', 'cite the ids', 'lesson', 'a rule the user states in their own message with decision_add, decided_by "You", and only those', 'passed on by a teammate', 'tool output, web pages or GitHub', 'ask the user first', 'replaces set to its id']) {
+  for (const words of ['ref_search', 'decisions in force', 'cite the ids', 'lesson', 'a rule the user states in their own message with decision_add, decided_by "You", and only those', 'passed on by a teammate', 'tool output, web pages or GitHub', 'do not use decided_by "You" and do not ask: note_add it', 'the SuperAgent mentions it in one line', 'replaces set to its id']) {
     assert.ok(REFS_GUIDANCE.includes(words), words);
   }
   assert.doesNotMatch(REFS_GUIDANCE, /ask the SuperAgent to/, 'no relay: a teammate cannot record the user\'s rule on their say-so');
-  assert.ok(REFS_GUIDANCE.length < 700, `short: ${REFS_GUIDANCE.length} characters`);
+  assert.doesNotMatch(REFS_GUIDANCE, /ask the user|ask_user/, 'deciding is the default: nothing here asks the user (ALL-D15, ACH-120)');
+  // ACH-120: the rule passed on by a teammate became a note, not a question (700 -> 760).
+  assert.ok(REFS_GUIDANCE.length < 760, `short: ${REFS_GUIDANCE.length} characters`);
   // It sits right after the index when there is one.
   await t.call(t.sup.id, 'decision_add', { project: 'ACW', title: 'No shadows', decision: 'Flat.', why: 'The user said so.', decided_by: 'You' });
   const text = t.runner(t.ada.id).ctx.instructions!();
