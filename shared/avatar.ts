@@ -334,9 +334,6 @@ export type AvatarPart =
   /** Solid: the cells that close the face's gaps on one side, hidden until a blink or a mood shows them. */
   | { kind: 'cellLid'; side: AvatarLidSide; d: string; fill: string };
 
-/** How an avatar is drawn (Appearance > Avatars, ACH-126, ACH-D163): the lit dots, or solid square cells. */
-export const AVATAR_FORMS = ['dots', 'solid'] as const;
-export type AvatarForm = (typeof AVATAR_FORMS)[number];
 /** What a solid head sits on: nothing, the logo's near-black tile, or that tile tinted with the agent's colour. */
 export const AVATAR_TILES = ['none', 'dark', 'tinted'] as const;
 export type AvatarTile = (typeof AVATAR_TILES)[number];
