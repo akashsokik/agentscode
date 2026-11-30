@@ -172,11 +172,11 @@ test('ask_user: the user clicks an answer, which reaches the SuperAgent as their
   const { asked } = await (async () => {
     t.manager.send(t.sup.id, 'Next?');
     await settle();
-    return await t.call('ask_user', { question: 'Merge feat/user-profile?', detail: '409 tests pass.', options: ['Merge it', 'Not now'], for_action: { kind: 'merge', target: 'feat/user-profile' } }) as { asked: { id: string } };
+    return await t.call('ask_user', { question: 'Merge feat/user-profile?', detail: '409 tests pass.', options: ['Merge it', 'Not now'], for_action: { kind: 'force_push', target: 'feat/user-profile' } }) as { asked: { id: string } };
   })();
   assert.equal(t.view().asks[0].question, 'Merge feat/user-profile?');
   // While it waits, nothing else is asked, the same question included (ALL-D15).
-  await assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'], for_action: { kind: 'merge', target: 'feat/user-profile' } }), e => status(e) === 400 && /one question at a time/.test((e as Error).message));
+  await assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'], for_action: { kind: 'force_push', target: 'feat/user-profile' } }), e => status(e) === 400 && /one question at a time/.test((e as Error).message));
   t.manager.answerSuper(asked.id, { answer: 'Merge it' });
   assert.equal(t.view().asks[0].answer, 'Merge it');
   assert.ok(t.store.readEntries(t.sup.id).some(e => e.kind === 'user' && e.text === 'Merge it'), 'only the user\'s own words are theirs');
@@ -188,8 +188,8 @@ test('ask_user: the user clicks an answer, which reaches the SuperAgent as their
   assert.match(answered.text, new RegExp(`record it with decision_add \\(decided_by "You", links \\["ask:${asked.id}"\\]\\); otherwise do not\\.`));
   assert.throws(() => t.manager.answerSuper(asked.id, { answer: 'again' }), e => status(e) === 409);
 
-  await t.call('ask_user', { question: 'Push main?', options: ['Yes'], for_action: { kind: 'push', target: 'main' } });
-  await assert.rejects(t.call('ask_user', { question: 'Deploy the site?', options: ['Yes'], for_action: { kind: 'deploy', target: 'site' } }), e => status(e) === 400 && /"Push main\?" is still waiting/.test((e as Error).message));
+  await t.call('ask_user', { question: 'Delete the old logs?', options: ['Yes'], for_action: { kind: 'delete_data', target: 'old logs' } });
+  await assert.rejects(t.call('ask_user', { question: 'Sign up for the CI service?', options: ['Yes'], for_action: { kind: 'outside_account', target: 'CI service' } }), e => status(e) === 400 && /"Delete the old logs\?" is still waiting/.test((e as Error).message));
   const open = t.view().asks.find(a => !a.answeredAt)!;
   t.manager.answerSuper(open.id, { dismiss: true });
   assert.equal(t.view().asks.find(a => a.id === open.id)!.dismissed, true);

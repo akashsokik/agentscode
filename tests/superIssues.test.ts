@@ -174,11 +174,11 @@ test('the SuperAgent messages any agent whatever the team settings, but never on
   const listed = await t.call('list_agents', {}) as { name: string; canMessage: boolean }[];
   assert.ok(listed.filter(a => a.name === 'Ada' || a.name === 'Bo').every(a => a.canMessage), 'read-only, yet it can message everyone');
   await t.call('send_message', { to_agent_id: t.ada.id, text: 'Can you take the release notes?' });
-  // An agent the user stopped is off limits until the user gives it a task: it mentions it, never asks (ALL-D15).
+  // An agent the user stopped is off limits without the user's yes (ask_user with stopped_agent, ACH-120).
   await t.manager.stop(t.bo.id);
   assert.equal((await t.call('list_agents', {}) as { name: string; canMessage: boolean }[]).find(a => a.name === 'Bo')!.canMessage, false);
   await assert.rejects(t.call('send_message', { to_agent_id: t.bo.id, text: 'Pick this back up.' }), e => status(e) === 409);
-  await assert.rejects(t.call('new_session', { agent_id: 'Bo', why: 'Unstick him.' }), e => status(e) === 409 && /do not restart it and do not ask about it; mention it in one line/.test((e as Error).message));
+  await assert.rejects(t.call('new_session', { agent_id: 'Bo', why: 'Unstick him.' }), e => status(e) === 409 && /The user stopped Bo, so restarting it needs their yes\. If the work needs it, ask once with ask_user and stopped_agent \{agent_id\}/.test((e as Error).message));
   assert.equal(t.store.agents.get(t.bo.id)!.turns, 0, 'no turn started');
   t.manager.send(t.bo.id, 'Carry on.');
   await settle();
@@ -446,7 +446,7 @@ test('an answer to its question is your turn: what it delegates there comes back
   t.manager.updateSettings({ superWake: false, superMaxWakesPerHour: 0, superDailyBudgetUsd: 1, ...quietNow() });
   new SuperStore(t.store.dataDir).addAutonomousCost(5);
   // It asks (an ask-first step, ALL-D15); you answer from the card. That answer is a turn you started.
-  const { asked } = await t.call('ask_user', { question: 'Push main?', options: ['Yes', 'No'], for_action: { kind: 'push', target: 'main' } }) as { asked: { id: string } };
+  const { asked } = await t.call('ask_user', { question: 'Delete the old backups?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: 'old backups' } }) as { asked: { id: string } };
   t.runner.complete();
   t.manager.answerSuper(asked.id, { answer: 'Yes' });
   await settle();

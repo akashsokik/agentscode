@@ -512,7 +512,7 @@ export class SuperStore {
     return this.read().asks.filter(isOpen);
   }
 
-  ask(input: { question: string; detail?: string; options: string[]; forAction?: SuperAsk['forAction']; lookOk?: SuperAsk['lookOk'] }, now = Date.now()): SuperAsk {
+  ask(input: { question: string; detail?: string; options: string[]; forAction?: SuperAsk['forAction']; lookOk?: SuperAsk['lookOk']; stoppedAgent?: SuperAsk['stoppedAgent'] }, now = Date.now()): SuperAsk {
     const stored = this.read();
     const open = stored.asks.filter(isOpen);
     if (open.length >= MAX_OPEN_ASKS) throw new HttpError(409, `${MAX_OPEN_ASKS} questions already wait for the user. Wait for answers before asking more.`);
@@ -523,9 +523,23 @@ export class SuperStore {
       options: [...new Set(input.options.map(o => o.trim()).filter(Boolean))], createdAt: now,
       ...(input.forAction ? { forAction: { ...input.forAction, target: input.forAction.target.trim() } } : {}),
       ...(input.lookOk ? { lookOk: input.lookOk } : {}),
+      ...(input.stoppedAgent ? { stoppedAgent: input.stoppedAgent } : {}),
     };
     this.write({ ...stored, asks: [ask, ...stored.asks] });
     return ask;
+  }
+
+  /**
+   * Open questions asked before `before` are put aside (dismissed, marked expired), so an old one
+   * never holds up a newer one (ACH-120). Returns them, for the decision log.
+   */
+  expireAsks(before: number, now = Date.now()): SuperAsk[] {
+    const stored = this.read();
+    const old = stored.asks.filter(a => isOpen(a) && a.createdAt < before);
+    if (!old.length) return [];
+    const ids = new Set(old.map(a => a.id));
+    this.write({ ...stored, asks: stored.asks.map(a => (ids.has(a.id) ? { ...a, dismissed: true, expired: true, answeredAt: now } : a)) });
+    return old;
   }
 
   /** The user answered (a click or their own words) or put it aside. */
@@ -812,7 +826,7 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
     ...waited,
     ...backlog,
     '',
-    'Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action) or the final OK on a finished look demo (look_ok), batched into one ask. If nothing needs doing, reply in one line.',
+    'Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask. If nothing needs doing, reply in one line.',
   ].join('\n');
 }
 

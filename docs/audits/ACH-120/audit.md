@@ -58,8 +58,8 @@ Host names, IP addresses, email addresses and the account name are redacted. The
 |---|---|---|---|
 | 2026-11-23 11:27 | SuperAgent | action | push to origin, an ask-first step, with for_action |
 | 2026-11-23 11:28 | SuperAgent | option (avoidable) | whether a warning shows on the row; decide from the approved demo |
-| 2026-11-23 11:37 | SuperAgent (refused) | vague (avoidable) | clarifying "looks unchanged"; refused by PodCode as a repeat, never shown |
-| 2026-11-23 11:37 | SuperAgent | vague (avoidable) | clarifying "looks unchanged"; make the best reading and act |
+| 2026-11-23 11:37 | SuperAgent (refused) | vague (avoidable) | clarifying vague feedback that a change did not show; refused by PodCode as a repeat, never shown |
+| 2026-11-23 11:37 | SuperAgent | vague (avoidable) | clarifying vague feedback that a change did not show; make the best reading and act |
 | 2026-11-23 11:38 | SuperAgent | vague (avoidable) | whether they want it bolder: the feedback already said so |
 | 2026-11-23 11:52 | SuperAgent | option (avoidable) | picking one of three Overview demos |
 | 2026-11-23 12:08 | SuperAgent | option (avoidable) | how far to take a chosen style |
@@ -110,11 +110,11 @@ Host names, IP addresses, email addresses and the account name are redacted. The
 | 2026-11-25 21:00 | Oz (refused) | action | the same outside-account step, asked directly by a lead; it errored |
 | 2026-11-26 09:43 | Oz | option (avoidable) | which contrast option ships, and as which PR; a lead asked directly |
 | 2026-11-26 10:25 | SuperAgent | look | final OK on the ACH-118 look, with a walkthrough |
-| 2026-11-26 12:06 | Oz | vague (avoidable) | clarifying "much bolder": make the best reading; a lead asked directly |
+| 2026-11-26 12:06 | Oz | vague (avoidable) | clarifying vague feedback asking for a stronger look: make the best reading; a lead asked directly |
 | 2026-11-26 12:11 | SuperAgent | budget (avoidable) | over the daily budget: work the user asked for runs on (ALL-D2) |
 | 2026-11-28 12:43 | SuperAgent | action | push a branch and open a PR, with for_action |
 | 2026-11-28 18:58 | SuperAgent | option (avoidable) | picking one of three redesign concepts |
 | 2026-11-28 19:03 | SuperAgent | vague (avoidable) | what to start from after a rejection; make the best reading |
 | 2026-11-28 23:26 | SuperAgent | design (avoidable) | which PodCode traits brain-dump takes, an intermediate step |
 | 2026-11-29 11:31 | SuperAgent | option (avoidable) | picking a font |
-| 2026-11-29 12:34 | SuperAgent | vague (avoidable) | clarifying "what don't you like" |
+| 2026-11-29 12:34 | SuperAgent | vague (avoidable) | clarifying what the user disliked |

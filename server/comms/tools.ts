@@ -59,7 +59,8 @@ export type CommsHandler = (tool: CommsTool | SuperTool | EyesTool, args: Record
 
 const text = z.string().trim().min(1).max(10_000);
 
-export const sendInput = z.object({ to_agent_id: z.string().min(1), text, expects_reply: z.boolean().default(true) });
+/** approved_ask_id: the SuperAgent's answered stopped_agent question, to message an agent the user stopped (ACH-120). */
+export const sendInput = z.object({ to_agent_id: z.string().min(1), text, expects_reply: z.boolean().default(true), approved_ask_id: z.string().trim().min(1).max(100).optional() });
 /** Something reusable learned while doing the work, saved as a project note. */
 export const LESSON_LIMIT = 1000;
 const lesson = z.string().trim().min(1).max(LESSON_LIMIT).optional();
@@ -134,7 +135,7 @@ export const updateAgentInput = z.object({
   effort: z.string().trim().max(12).optional(),
   why,
 });
-export const agentCommandInput = z.object({ agent_id: agentRef, why });
+export const agentCommandInput = z.object({ agent_id: agentRef, why, approved_ask_id: z.string().trim().min(1).max(100).optional() });
 export const createChannelInput = z.object({
   name: z.string().trim().min(1).max(60),
   topic: z.string().trim().max(500).optional(),
@@ -157,6 +158,8 @@ export const askUserInput = z.object({
   for_action: z.object({ kind: z.enum(['merge', 'restart', 'push', 'release', 'deploy', 'cleanup', 'project', 'costly', 'delete_data', 'outside_account', 'remove_user_agent', 'force_push', 'rewrite_history']), target: z.string().trim().min(1).max(200), task: z.string().trim().min(1).max(3000).optional() }).optional(),
   /** The one final OK on a finished look demo (ALL-D15): the walkthrough, with its screens, that shows it. */
   look_ok: z.object({ walkthrough_id: z.string().trim().min(1).max(100) }).strict().optional(),
+  /** Restarting an agent the user stopped (ACH-120): its id or name. A Yes lets new_session or send_message reach it once. */
+  stopped_agent: z.object({ agent_id: z.string().trim().min(1).max(100) }).strict().optional(),
 });
 const issueRef = z.string().trim().min(1).max(40);
 export const proposeRoutineInput = z.object({
@@ -508,7 +511,7 @@ function registerSuperTools(server: McpServer, invoke: Invoke): void {
     inputSchema: updateChannelInput.shape,
   }, args => invoke('update_channel', args));
   server.registerTool('ask_user', {
-    description: 'Ask the user, with 1 to 4 short options they click (they may also type an answer). It is only for two things: an ask-first step from your Autonomy section (with for_action), and one final OK on a finished look demo before it goes into an app (with look_ok {walkthrough_id}). Decide everything else yourself from the user\'s taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question: options, vague feedback (take the best reading and act), choices agents bring you, intermediate design steps, budget and restarts. If something truly needs the user, batch it into one ask, never several in a row. Only one question waits at a time: while one is open, any other ask is refused, so put everything that needs the user into that one. Returns at once; the answer arrives as a later turn. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.',
+    description: 'Ask the user, with 1 to 4 short options they click (they may also type an answer). It is only for three things: a step your Autonomy section makes ask-first (with for_action; a step it lets you take is refused here: do it with take_action), one final OK on a finished look demo before it goes into an app (with look_ok {walkthrough_id}), and restarting an agent the user stopped (with stopped_agent {agent_id}; after a Yes, new_session or send_message reaches it once with approved_ask_id). Decide everything else yourself from the user\'s taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question: options, vague feedback (take the best reading and act), choices agents bring you, intermediate design steps, budget and restarts. If something truly needs the user, batch it into one ask, never several in a row. Only one question waits at a time: while one is open, any other ask is refused, so put everything that needs the user into that one. A question unanswered for a day is put aside. Returns at once; the answer arrives as a later turn. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.',
     inputSchema: askUserInput.shape,
   }, args => invoke('ask_user', args));
   server.registerTool('list_issues', {

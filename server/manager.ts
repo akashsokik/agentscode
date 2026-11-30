@@ -200,6 +200,8 @@ function createEngineRunner(ctx: RunnerContext): Runner {
 /** Owns agents, projects and the runners behind them; every change is persisted and broadcast. */
 /** How long the user's yes to an ask-first step stays good: a day (ALL-D9). */
 const APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
+/** An open question waits at most this long; then it is put aside, so it never holds up a newer one (ACH-120). */
+const ASK_TTL_MS = 24 * 60 * 60 * 1000;
 /** How long a side answer may take before it is dropped and the question waits for the turn's end. */
 export const SIDE_ANSWER_MS = 3 * 60 * 1000;
 /** Side answers kept for the session's next turn; older ones are in the messages (read_messages). */
@@ -1505,6 +1507,15 @@ export class AgentManager {
       if (!parsed.success) throw new HttpError(400, 'Provide a recipient ID and 1 to 10,000 characters of text.');
       const gate = isSuper ? this.superHandoffGate(agent, parsed.data.text) : null;
       const remote = isRemoteId(parsed.data.to_agent_id);
+      // An agent the user stopped: the SuperAgent reaches it only with the user's yes (ACH-120).
+      const target = remote ? undefined : this.store.agents.get(parsed.data.to_agent_id);
+      if (parsed.data.approved_ask_id) {
+        if (!isSuper) throw new HttpError(403, 'Only the SuperAgent uses approved_ask_id.');
+        if (!target || !this.mailbox.stopped(target.id)) throw new HttpError(409, 'approved_ask_id is for an agent the user stopped, and this one is not stopped. Leave it out.');
+        this.useStoppedApproval(parsed.data.approved_ask_id, target, tool);
+      } else if (isSuper && target && this.mailbox.stopped(target.id)) {
+        throw new HttpError(409, stoppedHint(target));
+      }
       const hint = remote ? '' : this.decisionHintFor(parsed.data.to_agent_id, parsed.data.text);
       // The hint is extra: a message near the length limit goes without it.
       const text = hint && parsed.data.text.length + hint.length + 2 <= 10_000 ? `${parsed.data.text}\n\n${hint}` : parsed.data.text;
@@ -2044,6 +2055,26 @@ export class AgentManager {
 
   /** An agent the SuperAgent names by id or name; never itself, for commands that act on an agent. */
   /**
+   * The user's yes to restarting an agent they stopped (ask_user with stopped_agent, ACH-120): checked
+   * as take_action checks an approval (that agent, answered with the first option, unused, within a
+   * day), then used once: the stop is lifted, as when the user gives the agent a task.
+   */
+  private useStoppedApproval(askId: string, agent: Agent, tool: string): void {
+    const ask = this.superView().asks.find(a => a.id === askId);
+    const why = !ask ? 'there is no such question'
+      : !ask.stoppedAgent || ask.stoppedAgent.agentId !== agent.id ? `that question was not about restarting ${agent.name}`
+      : ask.answeredAt === undefined ? 'the user has not answered it yet'
+      : ask.dismissed || ask.answer !== ask.options[0] ? 'the user did not choose Yes'
+      : ask.consumedAt !== undefined ? 'that yes was used already'
+      : Date.now() - ask.answeredAt > APPROVAL_TTL_MS ? 'that yes is over a day old'
+      : null;
+    if (why) throw new HttpError(409, `Restarting ${agent.name}, whom the user stopped, needs their yes: ${why}. ${STOPPED_ASK}`);
+    this.superStore.consumeAsk(ask!.id, `${tool}:${agent.id}`);
+    this.mailbox.userTask(agent.id);
+    this.recordSuper({ tool, summary: `Restarted ${agent.name}, whom the user had stopped, with their yes (question ${ask!.id})`, why: 'The user answered Yes to restarting it.' });
+  }
+
+  /**
    * The walkthrough a look OK points at (ALL-D15), whichever agent made it: a finished look demo has
    * at least one screen (an image step). 404 when there is none with that id, 400 when it shows no screen.
    */
@@ -2114,13 +2145,26 @@ export class AgentManager {
     if (tool === 'ask_user') {
       const parsed = askUserInput.safeParse(args);
       if (!parsed.success) return fail('Ask one question of up to 300 characters, with 1 to 4 options of up to 80 characters each.');
-      const { for_action: forAction, look_ok: lookOk, ...question } = parsed.data;
-      // ALL-D15: the SuperAgent decides and reports; it asks only for an Autonomy ask-first step or the
-      // one final OK on a finished look demo, and only one question at a time.
-      if (!forAction && !lookOk) {
-        return fail('ALL-D15: decide this yourself and report what you chose in one line; the user can override. ask_user is only for an Autonomy ask-first step (for_action) or the one final OK on a finished look demo (look_ok with its walkthrough_id).');
+      const { for_action: forAction, look_ok: lookOk, stopped_agent: stoppedRef, ...question } = parsed.data;
+      // ALL-D15: the SuperAgent decides and reports. It asks only for a step its Autonomy setting makes
+      // ask-first, the one final OK on a finished look demo, or restarting an agent the user stopped;
+      // one question at a time, and a question waits at most a day.
+      const purposes = [forAction, lookOk, stoppedRef].filter(Boolean).length;
+      if (!purposes) {
+        return fail('ALL-D15: decide this yourself and report what you chose in one line; the user can override. ask_user is only for a step your Autonomy setting makes ask-first (for_action), the one final OK on a finished look demo (look_ok with its walkthrough_id), or restarting an agent the user stopped (stopped_agent).');
       }
-      if (forAction && lookOk) return fail('ALL-D15: one ask is either an ask-first step (for_action) or a look OK (look_ok), not both.');
+      if (purposes > 1) return fail('ALL-D15: one ask has one purpose: for_action, look_ok or stopped_agent, not more.');
+      if (forAction) {
+        const settings = this.store.settings;
+        const step = forAction.kind.replace('_', ' ');
+        const verdict = actionVerdict(forAction.kind as ActionKind, settings.superAutonomy, settings.superAskFirst);
+        if (verdict === 'never') return fail(`ALL-D15: ${step} is never allowed, at any Autonomy level; there is nothing to ask.`);
+        if (verdict === 'act') return fail(`ALL-D15: ${step} is not ask-first at your Autonomy level (${settings.superAutonomy}): do it with take_action, without asking, and report it in one line.`);
+      }
+      // A question unanswered for a day is put aside and logged, so it never holds up this one.
+      for (const old of this.superStore.expireAsks(Date.now() - ASK_TTL_MS)) {
+        this.recordSuper({ tool: 'ask_user', summary: `Put aside a question the user had not answered in a day: "${clip(old.question, 120)}"`, why: 'ALL-D15: a question waits at most a day, so it never holds up a newer one.' });
+      }
       const waiting = this.superStore.openAsks()[0];
       if (waiting) {
         return fail(`ALL-D15: one question at a time. "${clip(waiting.question, 120)}" is still waiting for the user; put what else they must decide into one ask after it is answered, and decide the rest yourself.`);
@@ -2135,16 +2179,26 @@ export class AgentManager {
         this.publishSuper();
         return { asked: ask, note: 'The user sees it in PodCode; their answer arrives as a later turn. Do not wait or ask again.' };
       }
+      if (stoppedRef) {
+        const stopped = this.teammate(stoppedRef.agent_id);
+        if (!this.mailbox.stopped(stopped.id)) return fail(`ALL-D15: ${stopped.name} is not stopped by the user; there is nothing to ask. Message or delegate to it as usual.`);
+        // PodCode writes the choices, so the yes is always first and plain.
+        const ask = this.superStore.ask({
+          question: question.question, ...(question.detail ? { detail: question.detail } : {}),
+          options: [clip(`Yes, restart ${stopped.name}`, 80), 'No'],
+          stoppedAgent: { agentId: stopped.id, name: stopped.name },
+        });
+        this.publishSuper();
+        return { asked: ask, note: `The user sees it in PodCode. After a Yes, call new_session or send_message for ${stopped.name} once with approved_ask_id "${ask.id}". Do not wait or ask again.` };
+      }
       // A step's approval: PodCode writes the choices, so the yes is always first and plain, and
       // the approval holds only for this task text (its hash), which the question shows.
-      const ask = forAction
-        ? this.superStore.ask({
-          question: question.question,
-          detail: [question.detail, forAction.task ? `The task, exactly:\n${forAction.task}` : ''].filter(Boolean).join('\n\n'),
-          options: [clip(`Yes, ${forAction.kind.replace('_', ' ')} ${forAction.target}`, 80), 'No'],
-          forAction: { kind: forAction.kind, target: forAction.target, taskHash: taskHash(forAction.task), ...(forAction.task ? { task: forAction.task } : {}) },
-        })
-        : this.superStore.ask(question);
+      const ask = this.superStore.ask({
+        question: question.question,
+        detail: [question.detail, forAction!.task ? `The task, exactly:\n${forAction!.task}` : ''].filter(Boolean).join('\n\n'),
+        options: [clip(`Yes, ${forAction!.kind.replace('_', ' ')} ${forAction!.target}`, 80), 'No'],
+        forAction: { kind: forAction!.kind, target: forAction!.target, taskHash: taskHash(forAction!.task), ...(forAction!.task ? { task: forAction!.task } : {}) },
+      });
       this.publishSuper();
       return { asked: ask, note: 'The user sees it in PodCode; their answer arrives as a later turn. Do not wait or ask again.' };
     }
@@ -2277,7 +2331,8 @@ export class AgentManager {
         throw new HttpError(409, 'The user paused you. Start nothing on your own until they resume.');
       }
       if (tool === 'new_session' && this.mailbox.stopped(agent.id)) {
-        throw new HttpError(409, `The user stopped ${agent.name}. Only the user restarts it, by giving it a task in PodCode: do not restart it and do not ask about it; mention it in one line (ALL-D15).`);
+        if (!parsed.data.approved_ask_id) throw new HttpError(409, stoppedHint(agent));
+        this.useStoppedApproval(parsed.data.approved_ask_id, agent, tool);
       }
       if (tool === 'new_session') await this.newSession(agent.id);
       else await this.stop(agent.id);
@@ -3714,4 +3769,12 @@ function pairedError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   const status = Number((err as { status?: unknown }).status);
   return new HttpError(status >= 400 && status < 500 ? status : 409, (err as Error).message || 'The other machine could not take that.');
+}
+
+/** How the SuperAgent restarts an agent the user stopped (ACH-120). */
+const STOPPED_ASK = 'If the work needs it, ask once with ask_user and stopped_agent {agent_id}, then call new_session or send_message again with approved_ask_id; otherwise mention it in one line (ALL-D15).';
+
+/** The refusal when the SuperAgent reaches for an agent the user stopped without their yes. */
+function stoppedHint(agent: Agent): string {
+  return `The user stopped ${agent.name}, so restarting it needs their yes. ${STOPPED_ASK}`;
 }

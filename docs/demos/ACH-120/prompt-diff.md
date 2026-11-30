@@ -1,9 +1,10 @@
 # ACH-120: decide by default (ALL-D15). Prompt texts, before and after
 
-ALL-D15 is the decision behind this change: the SuperAgent decides on its own and tells the user what it chose, and does not ask. `ask_user` is only for two things:
+ALL-D15 is the decision behind this change: the SuperAgent decides on its own and tells the user what it chose, and does not ask. `ask_user` is only for three things:
 
-- an ask-first step from Autonomy, with `for_action`;
-- one final OK on a finished look demo, with `look_ok {walkthrough_id}`.
+- a step the user's Autonomy setting makes ask-first, with `for_action`;
+- one final OK on a finished look demo, with `look_ok {walkthrough_id}`;
+- restarting an agent the user stopped, with `stopped_agent {agent_id}` (added after Kai's review).
 
 Everything else is decided from the user's taste, the decisions in force and web research, then reported in one line with no question. Leads and agents bring choices to the SuperAgent, never to the user.
 
@@ -11,17 +12,19 @@ This file lists every prompt string that ACH-120 changed, as the agent reads it.
 
 Three new shared texts carry the rule, so the role text and its tests use one wording. They live in `shared/roles.ts`:
 
-- **`ASK_USER_ONLY`**: "ask_user is only for an ask-first step from your Autonomy section (with for_action) and one final OK on a finished look demo (with look_ok {walkthrough_id})"
+- **`ASK_USER_ONLY`**: "ask_user is only for an ask-first step from your Autonomy section (with for_action), one final OK on a finished look demo (with look_ok {walkthrough_id}), and restarting an agent the user stopped (with stopped_agent {agent_id})"
 - **`DECIDE_DEFAULT`**: "Decide everything else yourself from the user's taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question; the user can override. That includes options, vague feedback (take the best reading and act), choices agents raise, design steps in between, budget and restarts. Batch what truly needs the user into one ask."
 - **`AGENT_DECIDE`**, for every role except the SuperAgent: "Decide choices within your task yourself, by the user's taste, the decisions in force and web research, and report what you chose in one line. Bring a choice beyond your task to the SuperAgent with send_message (or reply, when it asked you), never to the user, and never use AskUserQuestion for a choice."
 
 ## What enforces it
 
-- **The prompts** below. The SuperAgent's role, its update turns and morning brief, the Autonomy section, every other role and the shared notes guidance now say "decide and report in one line". Asking is named only for the two cases.
+- **The prompts** below. The SuperAgent's role, its update turns and morning brief, the Autonomy section, every other role and the shared notes guidance now say "decide and report in one line". Asking is named only for the three cases.
 - **The guard** in `server/manager.ts` (ask_user, `tests/askUserGuard.test.ts`):
-  - an ask with neither `for_action` nor `look_ok` is refused with 400 "ALL-D15: decide this yourself and report what you chose in one line ...";
-  - so is any ask while another question is still open;
-  - `look_ok` must name a walkthrough, by any agent, with at least one screen.
+  - an ask with none of `for_action`, `look_ok` and `stopped_agent` is refused with 400 "ALL-D15: decide this yourself and report what you chose in one line ...", and so is one with more than one;
+  - `for_action` passes only for a step the Autonomy setting makes ask-first (`actionVerdict` is `ask`): at Full with every switch on, that is delete data, outside accounts, removing user agents and force-push. A step it lets the SuperAgent take, such as a merge at Full, is refused with "do it with take_action, without asking";
+  - `look_ok` must name a walkthrough, by any agent, with at least one screen;
+  - `stopped_agent` must name an agent the user stopped. PodCode writes the choices ("Yes, restart <name>", "No"). After a Yes, one `new_session` or `send_message` to that agent with `approved_ask_id` goes through: checked like a take_action approval (that agent, the first option, unused, within a day), it lifts the stop and is logged in Decisions;
+  - while another question is open, any ask is refused. A question unanswered for a day is put aside first (dismissed, marked expired, logged in Decisions), so it never holds up a newer one.
 - **Tool errors** that used to send the SuperAgent to ask the user now tell it what to do instead. A source test keeps any new one from saying "ask the user" outside an ask-first step.
 
 ## Why: the audit
@@ -44,7 +47,7 @@ Only 15 were needed: 7 ask-first steps and 8 look OKs. There were 11 bursts of a
 > Decide the next actions by the user's preferences: act on your own as your Autonomy section allows (take_action), and use ask_user only for what it says to ask first. If nothing needs doing, reply in one line.
 
 **After**
-> Decide the next actions yourself, by the user's taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action) or the final OK on a finished look demo (look_ok), batched into one ask. If nothing needs doing, reply in one line.
+> Decide the next actions yourself, by the user's taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask. If nothing needs doing, reply in one line.
 
 ## 2. Morning brief (`server/superAgent.ts`, `SuperWatcher.morning`)
 
@@ -94,7 +97,7 @@ An existing soul.md is not touched. Settings still offers the old to new line as
 > An agent the user stopped is theirs to restart: ask the user with ask_user.
 
 **After**
-> An agent the user stopped is theirs to restart: do not restart it and do not ask about it; mention it in one line.
+> An agent the user stopped stays stopped without their yes: if the work needs it, ask once with ask_user and stopped_agent {agent_id}, then new_session or send_message with approved_ask_id; otherwise mention it in one line. (After Kai's review; the first version said "do not restart it and do not ask about it; mention it in one line.")
 
 ## 8. SuperAgent role: Autonomy and asking
 
@@ -102,7 +105,7 @@ An existing soul.md is not touched. Settings still offers the old to new line as
 > Your Autonomy section (from the user's Settings) says what you do without asking and what you ask first with ask_user (1 to 4 options). Merges, restarts, pushes, releases, deploys, cleanups, new projects, removals and outside changes go only through take_action, never delegate_task.
 
 **After**
-> Your Autonomy section (from the user's Settings) says what you do without asking and which steps are ask-first. ask_user is only for an ask-first step from your Autonomy section (with for_action) and one final OK on a finished look demo (with look_ok {walkthrough_id}). Decide everything else yourself from the user's taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question; the user can override. That includes options, vague feedback (take the best reading and act), choices agents raise, design steps in between, budget and restarts. Batch what truly needs the user into one ask. Leads and agents bring their choices to you: decide them and reply in one line. Merges, restarts, pushes, releases, deploys, cleanups, new projects, removals and outside changes go only through take_action, never delegate_task.
+> Your Autonomy section (from the user's Settings) says what you do without asking and which steps are ask-first. ask_user is only for an ask-first step from your Autonomy section (with for_action), one final OK on a finished look demo (with look_ok {walkthrough_id}), and restarting an agent the user stopped (with stopped_agent {agent_id}). Decide everything else yourself from the user's taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question; the user can override. That includes options, vague feedback (take the best reading and act), choices agents raise, design steps in between, budget and restarts. Batch what truly needs the user into one ask. Leads and agents bring their choices to you: decide them and reply in one line. Merges, restarts, pushes, releases, deploys, cleanups, new projects, removals and outside changes go only through take_action, never delegate_task.
 
 ## 9. SuperAgent role: last line
 
@@ -136,6 +139,12 @@ The basis for deciding now sits in item 8, so the first sentence of this line mo
 > Anything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.
 
 The ask-first switches line ("Always ask first, before: ... Use ask_user with for_action {kind, target, task}; ...") is unchanged.
+
+**At every level, before**
+> ... Never restart an agent the user stopped; stay within the daily budget ...
+
+**At every level, after**
+> ... Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget ...
 
 ## 12. Settings suggestion for the user's own soul.md (`shared/autonomy.ts`, `SOUL_LINE_TO`)
 
@@ -183,7 +192,7 @@ Settings shows this line to copy. It never edits soul.md.
 > Ask the user to decide something, with 1 to 4 short options they click (they may also type an answer). Use it for what your Autonomy section lists as ask-first, and for anything you are unsure the user wants. Returns at once; the answer arrives as a later turn. Ask one thing at a time and do not ask again while it is open. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.
 
 **After**
-> Ask the user, with 1 to 4 short options they click (they may also type an answer). It is only for two things: an ask-first step from your Autonomy section (with for_action), and one final OK on a finished look demo before it goes into an app (with look_ok {walkthrough_id}). Decide everything else yourself from the user's taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question: options, vague feedback (take the best reading and act), choices agents bring you, intermediate design steps, budget and restarts. If something truly needs the user, batch it into one ask, never several in a row. Only one question waits at a time: while one is open, any other ask is refused, so put everything that needs the user into that one. Returns at once; the answer arrives as a later turn. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.
+> Ask the user, with 1 to 4 short options they click (they may also type an answer). It is only for three things: a step your Autonomy section makes ask-first (with for_action; a step it lets you take is refused here: do it with take_action), one final OK on a finished look demo before it goes into an app (with look_ok {walkthrough_id}), and restarting an agent the user stopped (with stopped_agent {agent_id}; after a Yes, new_session or send_message reaches it once with approved_ask_id). Decide everything else yourself from the user's taste (user.md), the decisions in force and web research, then report what you chose in one line, with no question: options, vague feedback (take the best reading and act), choices agents bring you, intermediate design steps, budget and restarts. If something truly needs the user, batch it into one ask, never several in a row. Only one question waits at a time: while one is open, any other ask is refused, so put everything that needs the user into that one. A question unanswered for a day is put aside. Returns at once; the answer arrives as a later turn. When the answer is an approval or a rule worth keeping, record it with decision_add (decided_by "You", links ["ask:<question id>"]); not every answer is a decision.
 
 ---
 
@@ -203,7 +212,7 @@ These are the strings part B left for part A. A source test in `tests/askUserGua
 - **After:** You created ${cap} agents in the last day, the most the user allows (Settings, SuperAgent). Use the agents you have or wait, and say so in one line, without asking (ALL-D15); the user can raise the cap in Settings.
 
 - **Before:** The user stopped ${agent.name}. Only the user restarts it: ask them with ask_user instead.
-- **After:** The user stopped ${agent.name}. Only the user restarts it, by giving it a task in PodCode: do not restart it and do not ask about it; mention it in one line (ALL-D15).
+- **After:** The user stopped ${agent.name}, so restarting it needs their yes. If the work needs it, ask once with ask_user and stopped_agent {agent_id}, then call new_session or send_message again with approved_ask_id; otherwise mention it in one line (ALL-D15).
 
 - **Before:** No project called ${ref}. Adding a project needs the user: ask them.
 - **After, where Autonomy lets it add projects (Full):** No project called ${ref}. Use one of the user's projects; add a new one yourself with take_action (kind project) if the work needs it, and say so in one line.

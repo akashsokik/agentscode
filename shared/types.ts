@@ -258,6 +258,10 @@ export interface SuperAsk {
   forAction?: { kind: string; target: string; taskHash?: string; task?: string };
   /** The one final OK on a finished look demo (ALL-D15): the walkthrough that shows it, and whose it is. */
   lookOk?: { walkthroughId: string; agentId: string; title: string };
+  /** Restarting an agent the user stopped (ACH-120): a Yes lets new_session or send_message reach it once. */
+  stoppedAgent?: { agentId: string; name: string };
+  /** Put aside by PodCode after a day unanswered, so it no longer holds up newer questions (ACH-120). */
+  expired?: boolean;
   /** An approval is used once: when, and by which logged step. */
   consumedAt?: number;
   consumedBy?: string;

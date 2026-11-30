@@ -47,8 +47,8 @@ const CLASSES = ['action', 'look', 'option', 'vague', 'agent', 'design', 'budget
 const JUDGED = [
   ['38c33798', '2026-11-23T11:27', 'action', 'push to origin, an ask-first step, with for_action'],
   ['38c33798', '2026-11-23T11:28', 'option', 'whether a warning shows on the row; decide from the approved demo'],
-  ['38c33798', '2026-11-23T11:37#0', 'vague', 'clarifying "looks unchanged"; refused by PodCode as a repeat, never shown'],
-  ['38c33798', '2026-11-23T11:37#1', 'vague', 'clarifying "looks unchanged"; make the best reading and act'],
+  ['38c33798', '2026-11-23T11:37#0', 'vague', 'clarifying vague feedback that a change did not show; refused by PodCode as a repeat, never shown'],
+  ['38c33798', '2026-11-23T11:37#1', 'vague', 'clarifying vague feedback that a change did not show; make the best reading and act'],
   ['38c33798', '2026-11-23T11:38', 'vague', 'whether they want it bolder: the feedback already said so'],
   ['38c33798', '2026-11-23T11:52', 'option', 'picking one of three Overview demos'],
   ['38c33798', '2026-11-23T12:08', 'option', 'how far to take a chosen style'],
@@ -99,14 +99,14 @@ const JUDGED = [
   ['b51675eb', '2026-11-25T21:00', 'action', 'the same outside-account step, asked directly by a lead; it errored'],
   ['b51675eb', '2026-11-26T09:43', 'option', 'which contrast option ships, and as which PR; a lead asked directly'],
   ['38c33798', '2026-11-26T10:25', 'look', 'final OK on the ACH-118 look, with a walkthrough'],
-  ['b51675eb', '2026-11-26T12:06', 'vague', 'clarifying "much bolder": make the best reading; a lead asked directly'],
+  ['b51675eb', '2026-11-26T12:06', 'vague', 'clarifying vague feedback asking for a stronger look: make the best reading; a lead asked directly'],
   ['38c33798', '2026-11-26T12:11', 'budget', 'over the daily budget: work the user asked for runs on (ALL-D2)'],
   ['38c33798', '2026-11-28T12:43', 'action', 'push a branch and open a PR, with for_action'],
   ['38c33798', '2026-11-28T18:58', 'option', 'picking one of three redesign concepts'],
   ['38c33798', '2026-11-28T19:03', 'vague', 'what to start from after a rejection; make the best reading'],
   ['38c33798', '2026-11-28T23:26', 'design', 'which PodCode traits brain-dump takes, an intermediate step'],
   ['38c33798', '2026-11-29T11:31', 'option', 'picking a font'],
-  ['38c33798', '2026-11-29T12:34', 'vague', 'clarifying "what don\'t you like"'],
+  ['38c33798', '2026-11-29T12:34', 'vague', 'clarifying what the user disliked'],
 ];
 
 // ---------------------------------------------------------------- read

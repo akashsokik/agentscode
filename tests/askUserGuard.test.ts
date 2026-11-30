@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { harness, projectDir, settle } from './helpers.ts';
+import { SuperStore } from '../server/superAgent.ts';
 
 // ACH-120 (ALL-D15): the SuperAgent decides by default. ask_user takes only an Autonomy ask-first step
 // (for_action) or the one final OK on a finished look demo (look_ok with its walkthrough), and only
@@ -47,22 +48,22 @@ test('an ask with no ask-first step and no look demo is refused: decide and repo
 
 test('an ask-first step is asked, and while it waits no second question goes out, whatever its kind', async () => {
   const t = await team();
-  const { asked } = await t.call(t.sup.id, 'ask_user', { question: 'Push main?', options: ['Push', 'Not now'], for_action: { kind: 'push', target: 'main' } }) as { asked: { id: string; options: string[]; forAction?: unknown } };
+  const { asked } = await t.call(t.sup.id, 'ask_user', { question: 'Delete the old backups?', options: ['Delete', 'Not now'], for_action: { kind: 'delete_data', target: 'old backups' } }) as { asked: { id: string; options: string[]; forAction?: unknown } };
   assert.ok(asked.forAction);
-  assert.equal(asked.options[0], 'Yes, push main');
+  assert.equal(asked.options[0], 'Yes, delete data old backups');
   const id = await t.demo();
   for (const args of [
-    { question: 'Deploy?', options: ['Yes'], for_action: { kind: 'deploy', target: 'site' } },
+    { question: 'Sign up for the CI service?', options: ['Yes'], for_action: { kind: 'outside_account', target: 'CI service' } },
     { question: 'Does the sidebar look right?', options: ['Ship it', 'Change it'], look_ok: { walkthrough_id: id } },
   ]) {
-    await assert.rejects(t.call(t.sup.id, 'ask_user', args), e => status(e) === 400 && /^ALL-D15: one question at a time\. "Push main\?" is still waiting for the user/.test((e as Error).message));
+    await assert.rejects(t.call(t.sup.id, 'ask_user', args), e => status(e) === 400 && /^ALL-D15: one question at a time\. "Delete the old backups\?" is still waiting for the user/.test((e as Error).message));
   }
   assert.equal(t.asks().length, 1);
   // Answered (or put aside), the next one may go.
-  t.h.manager.answerSuper(asked.id, { answer: 'Push' });
+  t.h.manager.answerSuper(asked.id, { answer: 'Delete' });
   const next = await t.call(t.sup.id, 'ask_user', { question: 'Does the sidebar look right?', options: ['Ship it', 'Change it'], look_ok: { walkthrough_id: id } }) as { asked: { id: string } };
   t.h.manager.answerSuper(next.asked.id, { dismiss: true });
-  await t.call(t.sup.id, 'ask_user', { question: 'Deploy?', options: ['Yes'], for_action: { kind: 'deploy', target: 'site' } });
+  await t.call(t.sup.id, 'ask_user', { question: 'Sign up for the CI service?', options: ['Yes'], for_action: { kind: 'outside_account', target: 'CI service' } });
   assert.equal(t.asks().filter(a => !a.answeredAt).length, 1);
 });
 
@@ -71,7 +72,7 @@ test('a look OK names a finished demo: a walkthrough with screens, by any agent;
   await assert.rejects(t.call(t.sup.id, 'ask_user', { question: 'Looks right?', options: ['Ship it'], look_ok: { walkthrough_id: '20261130-deadbeef' } }), e => status(e) === 404 && /No walkthrough 20261130-deadbeef/.test((e as Error).message));
   const words = await t.demo(false);
   await assert.rejects(t.call(t.sup.id, 'ask_user', { question: 'Looks right?', options: ['Ship it'], look_ok: { walkthrough_id: words } }), e => status(e) === 400 && /has no image step/.test((e as Error).message));
-  await assert.rejects(t.call(t.sup.id, 'ask_user', { question: 'Looks right?', options: ['Ship it'], look_ok: { walkthrough_id: words }, for_action: { kind: 'merge', target: 'feat/x' } }), e => status(e) === 400 && /not both/.test((e as Error).message));
+  await assert.rejects(t.call(t.sup.id, 'ask_user', { question: 'Looks right?', options: ['Ship it'], look_ok: { walkthrough_id: words }, for_action: { kind: 'merge', target: 'feat/x' } }), e => status(e) === 400 && /one ask has one purpose/.test((e as Error).message));
   assert.deepEqual(t.asks(), []);
 
   const id = await t.demo();
@@ -101,4 +102,84 @@ test('an unknown project: add it yourself where Autonomy allows; ask-first only 
   assert.match(await unknown(), /^No project called mobile\. Use one of the user's projects; add a new one yourself with take_action \(kind project\) if the work needs it, and say so in one line\.$/);
   t.h.manager.updateSettings({ superAutonomy: 'ask' });
   assert.match(await unknown(), /adding a new one is an ask-first step at your Autonomy level \(ask_user with for_action, kind project\)\.$/);
+});
+
+test('for_action only for a step the Autonomy setting makes ask-first: one it lets the SuperAgent take is refused (Kai, ACH-120)', async () => {
+  const t = await team();
+  const ask = (kind: string, target: string) => t.call(t.sup.id, 'ask_user', { question: `${kind} ${target}?`, options: ['Yes'], for_action: { kind, target } });
+  const settle1 = async (p: Promise<unknown>) => p.then(r => { const id = (r as { asked: { id: string } }).asked.id; t.h.manager.answerSuper(id, { dismiss: true }); return 'asked'; }, e => (e as Error).message);
+  // Full, every ask-first switch on (the default): merge, push, deploy and restart are act-level.
+  for (const kind of ['merge', 'push', 'deploy', 'restart', 'cleanup', 'project', 'costly']) {
+    assert.match(await settle1(ask(kind, 'x')), new RegExp(`^ALL-D15: ${kind} is not ask-first at your Autonomy level \\(full\\): do it with take_action, without asking`), kind);
+  }
+  assert.match(await settle1(ask('rewrite_history', 'main')), /^ALL-D15: rewrite history is never allowed, at any Autonomy level/);
+  for (const kind of ['delete_data', 'outside_account', 'remove_user_agent', 'force_push']) assert.equal(await settle1(ask(kind, 'x')), 'asked', kind);
+  // A switch turned off makes its kind act-level at Full; Standard asks for push but not merge; Ask asks for all.
+  t.h.manager.updateSettings({ superAskFirst: { deleteData: false, outsideAccounts: true, removeUserAgents: true, forcePush: true } });
+  assert.match(await settle1(ask('delete_data', 'x')), /delete data is not ask-first at your Autonomy level \(full\)/);
+  t.h.manager.updateSettings({ superAutonomy: 'standard' });
+  assert.equal(await settle1(ask('push', 'main')), 'asked');
+  assert.match(await settle1(ask('merge', 'feat/x')), /merge is not ask-first at your Autonomy level \(standard\)/);
+  t.h.manager.updateSettings({ superAutonomy: 'ask' });
+  assert.equal(await settle1(ask('merge', 'feat/x')), 'asked');
+});
+
+test('a question unanswered for a day is put aside and logged; it never holds up a newer one (Kai, ACH-120)', async () => {
+  const t = await team();
+  const store = new SuperStore(t.h.store.dataDir);
+  const stale = store.ask({ question: 'Which colour?', options: ['Blue', 'Red'] }, Date.now() - 25 * 3_600_000);
+  const fresh = store.ask({ question: 'Anything else?', options: ['No'] }, Date.now() - 23 * 3_600_000);
+  // A question under a day old still holds the next one.
+  await assert.rejects(t.call(t.sup.id, 'ask_user', { question: 'Delete the old backups?', options: ['Yes'], for_action: { kind: 'delete_data', target: 'old backups' } }), e => /"Anything else\?" is still waiting/.test((e as Error).message));
+  const view = () => t.h.manager.superView();
+  const old = view().asks.find(a => a.id === stale.id)!;
+  assert.equal(old.dismissed, true, 'the day-old one was put aside on that ask');
+  assert.equal(old.expired, true);
+  assert.ok(view().log.some(a => a.tool === 'ask_user' && a.summary === 'Put aside a question the user had not answered in a day: "Which colour?"'), 'and logged in Decisions');
+  // Once the fresher one is a day old too, a new ask goes straight through.
+  store.answer(fresh.id, null);
+  const look = view().asks.find(a => a.id === fresh.id)!;
+  assert.equal(look.expired, undefined, 'answered or dismissed by the user is not expired');
+  const { asked } = await t.call(t.sup.id, 'ask_user', { question: 'Delete the old backups?', options: ['Yes'], for_action: { kind: 'delete_data', target: 'old backups' } }) as { asked: { id: string } };
+  assert.ok(asked.id);
+});
+
+test('restarting an agent the user stopped: asked with stopped_agent, then one new_session or send_message with the yes (Kai, ACH-120)', async () => {
+  const t = await team();
+  const sup = (tool: string, args: Record<string, unknown>) => t.call(t.sup.id, tool, args);
+  const msg = (e: unknown) => (e as Error).message;
+  // Not stopped: nothing to ask.
+  await assert.rejects(sup('ask_user', { question: 'Restart Lux?', options: ['Yes'], stopped_agent: { agent_id: 'Lux' } }), e => /Lux is not stopped by the user; there is nothing to ask/.test(msg(e)));
+  await t.h.manager.stop(t.lux.id);
+  // Without a yes, both ways in are refused with how to ask.
+  await assert.rejects(sup('new_session', { agent_id: 'Lux', why: 'Pick the work up again.' }), e => status(e) === 409 && /^The user stopped Lux, so restarting it needs their yes\. If the work needs it, ask once with ask_user and stopped_agent \{agent_id\}/.test(msg(e)));
+  await assert.rejects(sup('send_message', { to_agent_id: t.lux.id, text: 'Carry on.' }), e => status(e) === 409 && /^The user stopped Lux/.test(msg(e)));
+
+  const ask = async () => (await sup('ask_user', { question: 'Restart Lux for the sidebar demo?', options: ['Sure'], stopped_agent: { agent_id: 'Lux' } }) as { asked: { id: string; options: string[]; stoppedAgent: unknown } }).asked;
+  const first = await ask();
+  assert.deepEqual(first.options, ['Yes, restart Lux', 'No'], 'PodCode writes the choices');
+  assert.deepEqual(first.stoppedAgent, { agentId: t.lux.id, name: 'Lux' });
+  await assert.rejects(sup('new_session', { agent_id: 'Lux', why: 'x', approved_ask_id: first.id }), e => /the user has not answered it yet/.test(msg(e)));
+  t.h.manager.answerSuper(first.id, { answer: 'No' });
+  await assert.rejects(sup('new_session', { agent_id: 'Lux', why: 'x', approved_ask_id: first.id }), e => /the user did not choose Yes/.test(msg(e)));
+
+  // A yes: one new_session, which lifts the stop; the same yes never works twice.
+  const second = await ask();
+  t.h.manager.answerSuper(second.id, { answer: 'Yes, restart Lux' });
+  assert.deepEqual(await sup('new_session', { agent_id: 'Lux', why: 'The user said yes.', approved_ask_id: second.id }), { done: true, agent: 'Lux' });
+  assert.equal(t.h.manager.superView().asks.find(a => a.id === second.id)!.consumedBy, `new_session:${t.lux.id}`);
+  assert.ok(t.h.manager.superView().log.some(a => a.summary.startsWith('Restarted Lux, whom the user had stopped, with their yes')));
+  await t.h.manager.stop(t.lux.id);
+  await assert.rejects(sup('new_session', { agent_id: 'Lux', why: 'x', approved_ask_id: second.id }), e => /that yes was used already/.test(msg(e)));
+
+  // Or one send_message with it; only the SuperAgent's own asks approve anything, and only for that agent.
+  const third = await ask();
+  t.h.manager.answerSuper(third.id, { answer: 'Yes, restart Lux' });
+  const kim = await t.h.manager.create({ name: 'Kim', engine: 'claude', projectIds: null });
+  t.h.manager.send(kim.id, 'Help out.');
+  await settle();
+  await assert.rejects(t.call(kim.id, 'send_message', { to_agent_id: t.lux.id, text: 'Hi.', approved_ask_id: third.id }), e => status(e) === 403 && /Only the SuperAgent uses approved_ask_id/.test(msg(e)));
+  const sent = await sup('send_message', { to_agent_id: t.lux.id, text: 'Carry on with the demo.', approved_ask_id: third.id }) as { toAgentId: string; status: string };
+  assert.equal(sent.toAgentId, t.lux.id);
+  await assert.rejects(sup('send_message', { to_agent_id: t.lux.id, text: 'Again.', approved_ask_id: third.id }), e => /approved_ask_id is for an agent the user stopped, and this one is not stopped/.test(msg(e)));
 });
