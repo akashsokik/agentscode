@@ -14,7 +14,7 @@ import { BUILD } from '../buildInfo.ts';
 import { IS_MAC } from '../platform.ts';
 import { attempt, useApp } from '../store.ts';
 import { setTheme, useTheme, type ThemePreference } from '../theme.ts';
-import { setAvatarStyle, useAvatarStyle, type AvatarStyle } from '../avatarStyle.ts';
+import { setAvatarShape, setAvatarStyle, setAvatarTile, useAvatarShape, useAvatarStyle, useAvatarTile, type AvatarShape, type AvatarStyle, type AvatarTile } from '../avatarStyle.ts';
 import { useDesktopUpdate } from '../sidebar/SidebarUpdate.tsx';
 import { INPUT } from '../ui/common.tsx';
 import { ExternalLink, RefreshCw, Search, X } from '../mono/icons.tsx';
@@ -151,6 +151,8 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   const update = useDesktopUpdate();
   const theme = useTheme();
   const avatars = useAvatarStyle();
+  const avatarShape = useAvatarShape();
+  const avatarTile = useAvatarTile();
   const [limit, setLimit] = useState(String(settings?.messageLimit ?? 12));
   const [wakes, setWakes] = useState(String(settings?.superMaxWakesPerHour ?? 6));
   const [budget, setBudget] = useState(String(settings?.superDailyBudgetUsd ?? 10));
@@ -204,7 +206,14 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   ]);
   const controls: Record<string, ReactNode> = {
     theme: <Segmented<ThemePreference> label="Theme" value={theme} onChange={setTheme} options={[{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }]} />,
-    avatars: <Segmented<AvatarStyle> label="Avatars" value={avatars} onChange={setAvatarStyle} options={[{ value: 'colour', label: 'Colour' }, { value: 'ink', label: 'Ink' }]} />,
+    // One row, three choices (ACH-126, ACH-D163): Colour or Ink, Dots or Solid cells, and the tile.
+    avatars: (
+      <span className="flex items-center gap-2">
+        <Segmented<AvatarStyle> label="Avatars" value={avatars} onChange={setAvatarStyle} options={[{ value: 'colour', label: 'Colour' }, { value: 'ink', label: 'Ink' }]} />
+        <Segmented<AvatarShape> label="Avatar shape" value={avatarShape} onChange={setAvatarShape} options={[{ value: 'dots', label: 'Dots' }, { value: 'solid', label: 'Solid' }]} />
+        <Segmented<AvatarTile> label="Avatar tile" value={avatarTile} onChange={setAvatarTile} options={[{ value: 'none', label: 'No tile' }, { value: 'dark', label: 'Dark' }, { value: 'tinted', label: 'Tinted' }]} />
+      </span>
+    ),
     awareness: <Segmented<Settings['awareness']> label="Who can agents message?" value={settings.awareness} onChange={awareness => void save({ awareness })} options={AWARENESS_OPTIONS} />,
     'message-budget': number(limit, setLimit, messageLimit => void save({ messageLimit }), { min: 0, valid: v => Number.isInteger(v) && v >= 0 && v !== settings.messageLimit }),
     'share-activity': <Toggle label="Share current tasks" on={settings.shareActivity} onChange={shareActivity => void save({ shareActivity })} />,

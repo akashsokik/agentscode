@@ -67,3 +67,28 @@ test('the three parts are kept apart in this browser, followed across windows; a
   // Colour | Ink still reads as before.
   assert.equal(parseAvatarStyle(null), 'colour');
 });
+
+test('Settings > Appearance > Look > Avatars: Colour | Ink, Dots | Solid and No tile | Dark | Tinted in the one row', async () => {
+  const fs = await import('node:fs');
+  const page = fs.readFileSync(new URL('../web/panes/SettingsPage.tsx', import.meta.url), 'utf8');
+  const { SETTINGS_INDEX, searchSettings, sectionRows } = await import('../web/settingsIndex.ts');
+  // The three choices sit together in the avatars control, each saved through web/avatarStyle.ts.
+  const row = /avatars: \(\n\s*<span className="flex items-center gap-2">\n([\s\S]*?)\n\s*<\/span>\n\s*\),/.exec(page)?.[1] ?? '';
+  const choices = [...row.matchAll(/<Segmented<(\w+)> label="([^"]+)" value=\{(\w+)\} onChange=\{(\w+)\} options=\{(\[[^\]]+\])\} \/>/g)].map(m => m.slice(1));
+  assert.deepEqual(choices.map(c => c.slice(0, 4)), [
+    ['AvatarStyle', 'Avatars', 'avatars', 'setAvatarStyle'],
+    ['AvatarShape', 'Avatar shape', 'avatarShape', 'setAvatarShape'],
+    ['AvatarTile', 'Avatar tile', 'avatarTile', 'setAvatarTile'],
+  ]);
+  const labels = (options: string) => [...options.matchAll(/value: '(\w+)', label: '([^']+)'/g)].map(m => `${m[1]}=${m[2]}`);
+  assert.deepEqual(choices.map(c => labels(c[4])), [['colour=Colour', 'ink=Ink'], ['dots=Dots', 'solid=Solid'], ['none=No tile', 'dark=Dark', 'tinted=Tinted']]);
+  assert.match(page, /const avatarShape = useAvatarShape\(\);\n\s*const avatarTile = useAvatarTile\(\);/, 'the stored choices, followed live');
+  // No new row or section: Appearance is still Theme and Avatars under Look.
+  assert.deepEqual(sectionRows('appearance').map(g => [g.group, g.rows.map(r => r.id)]), [['Look', ['theme', 'avatars']]]);
+  const avatars = SETTINGS_INDEX.find(e => e.id === 'avatars')!;
+  assert.equal(avatars.description, 'Its own colour or the text colour; dots or solid cells; with or without a tile');
+  // Search finds the row by its new words.
+  for (const word of ['dots', 'solid', 'tile', 'tinted', 'ink']) {
+    assert.ok(searchSettings(word, 50).some(r => r.settingId === 'avatars'), word);
+  }
+});
