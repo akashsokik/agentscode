@@ -1,5 +1,5 @@
-// The Avatars setting (Appearance: Colour or Ink, ACH-46, ACH-D64), as values: no DOM, so it is
-// tested directly (web/avatarStyle.ts stores it, web/ui/Avatar.tsx draws it).
+// The Avatars setting (Appearance: Colour or Ink, ACH-46, ACH-D64; Dots or Solid and the tile, ACH-126),
+// as values: no DOM, so it is tested directly (web/avatarStyle.ts stores it, web/ui/Avatar.tsx draws it).
 import { AVATAR_FILL, AVATAR_INK, AVATAR_LEAD_INK, type AvatarLook, type AvatarPart } from '../shared/avatar.ts';
 
 export type AvatarStyle = 'colour' | 'ink';
@@ -7,6 +7,26 @@ export type AvatarStyle = 'colour' | 'ink';
 /** The stored choice: anything unknown (or nothing yet) is Colour, the default. Pure, tested. */
 export function parseAvatarStyle(value: string | null): AvatarStyle {
   return value === 'ink' ? 'ink' : 'colour';
+}
+
+/** How a bot head's cells are drawn (ACH-126, ACH-D163): the dot-matrix discs, or solid square cells. */
+export type AvatarShape = 'dots' | 'solid';
+
+/** What sits behind an avatar (ACH-126, ACH-D163): nothing, a dark tile, or a tile tinted in its colour. */
+export type AvatarTile = 'none' | 'dark' | 'tinted';
+
+/** The defaults (ACH-D163): Solid on a Dark tile, for everyone who has not picked, existing users too. */
+export const DEFAULT_AVATAR_SHAPE: AvatarShape = 'solid';
+export const DEFAULT_AVATAR_TILE: AvatarTile = 'dark';
+
+/** The stored shape: anything unknown (or nothing yet) is Solid. Pure, tested. */
+export function parseAvatarShape(value: unknown): AvatarShape {
+  return value === 'dots' || value === 'solid' ? value : DEFAULT_AVATAR_SHAPE;
+}
+
+/** The stored tile: anything unknown (or nothing yet) is Dark. Pure, tested. */
+export function parseAvatarTile(value: unknown): AvatarTile {
+  return value === 'none' || value === 'dark' || value === 'tinted' ? value : DEFAULT_AVATAR_TILE;
 }
 
 /**
