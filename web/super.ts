@@ -9,10 +9,11 @@ import { api } from './api.ts';
 import { open, showPanelForSuperOnce } from './layout.ts';
 import { attempt, getState, useApp } from './store.ts';
 import { openAsks, superLabel } from './superText.ts';
-import { avatarSvg, SUPER_LOOK } from '../shared/avatar.ts';
+import { LEAD_INK_LIGHT } from '../shared/avatar.ts';
+import { logoMark } from '../shared/logo.ts';
 
-/** The SuperAgent's avatar for notifications (some platforms show the app icon instead). */
-const SUPER_ICON = `data:image/svg+xml,${encodeURIComponent(avatarSvg(SUPER_LOOK, 'calm', 0, 0, 64, undefined, true).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+/** PodCode's mark for notifications (ACH-D161): the logo's dots in ink (some platforms show the app icon instead). */
+const SUPER_ICON = `data:image/svg+xml,${encodeURIComponent(logoMark(64, LEAD_INK_LIGHT.body))}`;
 
 export { openAsks, superLabel };
 

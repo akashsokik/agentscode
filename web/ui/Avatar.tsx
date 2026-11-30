@@ -37,7 +37,7 @@ export function AvatarGlyph({ look, mood = 'calm', seed = '', className = 'size-
   animate?: boolean;
   /** Always in colour, whatever the Avatars setting: where a colour is being chosen (the avatar picker). */
   colour?: boolean;
-  /** The app's logo (BrandMark, ACH-D63): always in ink, whatever the Avatars setting, and the flat Block with pill eyes, not a bot head. */
+  /** Always in ink, whatever the Avatars setting, and the flat Block with pill eyes, not a bot head: the style the logo had before ACH-D161 (BrandMark now draws shared/logo.ts). */
   ink?: boolean;
   /** Every shape at one visual size, centred: for a column of rows (the sidebar's Agents, ACH-49). Bot heads share one 9 x 9 grid already, so only the mark uses it. */
   fit?: boolean;

@@ -165,10 +165,11 @@ test('every avatar in the app draws a bot head through AvatarGlyph; the logo, tr
   assert.match(glyph, /if \(!alwaysInk\) return <BotGlyph parts=\{parts\} mood=\{mood\} seed=\{seed\} className=\{className\} animate=\{animate\} \/>;/);
   assert.match(glyph, /className=\{`avatar avatar-bot shrink-0 select-none \$\{animate \? 'avatar-live' : ''\} \$\{className\}`\}/);
   assert.match(glyph, /<g className="avatar-blink">/);
-  assert.match(read('../web/ui/BrandMark.tsx'), /<AvatarGlyph look=\{SUPER_LOOK\} ink /, 'the logo (ACH-D63)');
-  assert.match(read('../electron/trayMark.ts'), /avatarParts\(SUPER_LOOK, 'calm', true, \{ mark: true \}\)\.flatMap\(p => \(p\.kind === 'eye'/, 'the tray');
-  assert.equal(avatarParts(SUPER_LOOK, 'calm', true, { mark: true }).filter((p: AvatarPart) => p.kind === 'eye').length, 2, 'the tray still gets its two pills');
-  assert.match(read('../web/super.ts'), /avatarSvg\(SUPER_LOOK, 'calm', 0, 0, 64, undefined, true\)/, 'the notification icon');
+  // The logo, the tray and the notification icon draw PodCode's logo (shared/logo.ts, ACH-D161), not an avatar.
+  assert.match(read('../web/ui/BrandMark.tsx'), /logoSolidPath\(\)/, 'the logo');
+  assert.match(read('../electron/trayMark.ts'), /logoCells\(\)/, 'the tray');
+  assert.equal(avatarParts(SUPER_LOOK, 'calm', true, { mark: true }).filter((p: AvatarPart) => p.kind === 'eye').length, 2, 'the mark (the style before, the gallery draws it) keeps its two pills');
+  assert.match(read('../web/super.ts'), /logoMark\(64, LEAD_INK_LIGHT\.body\)/, 'the notification icon');
   // The picker: a head and a colour (eighteen), no eyes (the face is the head's).
   const picker = read('../web/dialogs/AvatarPicker.tsx');
   assert.match(picker, /aria-label="Head"[\s\S]*CHOOSABLE_SHAPES\.map/);

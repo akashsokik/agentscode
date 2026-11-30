@@ -59,7 +59,7 @@ test('the switch sits in Appearance, kept like the theme; pickers keep colour; t
   assert.match(read('../web/avatarStyle.ts'), /const KEY = 'podcode:avatars';/, 'stored in this browser, like the theme');
   const avatar = read('../web/ui/Avatar.tsx');
   assert.match(avatar, /const ink = alwaysInk \|\| \(useAvatarStyle\(\) === 'ink' && !colour\);/);
-  assert.match(read('../web/ui/BrandMark.tsx'), /<AvatarGlyph look=\{SUPER_LOOK\} ink /, 'the logo stays the ink Block in both modes');
+  assert.match(read('../web/ui/BrandMark.tsx'), /<path d=\{SOLID\} fill="var\(--color-content\)" \/>/, 'the logo is ink in both modes (ACH-D161: its solid cells)');
   assert.match(avatar, /avatarParts\(look, mood, isSmallAvatar\(classSize\(className\)\), \{ mark: alwaysInk \}\)/, 'the logo is the mark; every other avatar a bot head');
   assert.match(avatar, /const parts = ink \? inkParts\(drawn\) : colourParts\(look, drawn\);/);
   assert.match(read('../web/dialogs/AvatarPicker.tsx'), /<AvatarGlyph colour look=\{look\}/, 'where a colour is chosen, it shows');

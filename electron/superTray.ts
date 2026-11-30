@@ -7,7 +7,7 @@
 import { globalShortcut, ipcMain, Menu, nativeImage, Tray, type BrowserWindow, type IpcMainEvent, type MenuItemConstructorOptions } from 'electron';
 import { SUPER_GLOBAL_ACCELERATOR, type SuperCommand, type SuperTrayState } from '../shared/superAgent.ts';
 import type { QuickWindow } from './quickWindow.ts';
-import { blockTemplatePixels } from './trayMark.ts';
+import { logoTemplatePixels } from './trayMark.ts';
 
 interface Options {
   window: () => BrowserWindow | null;
@@ -20,12 +20,12 @@ interface Options {
 }
 
 /**
- * The menu bar icon: PodCode's mark, the SuperAgent's Block (electron/trayMark.ts, ACH-D63), as a
+ * The menu bar icon: PodCode's mark, the logo's solid cells (electron/trayMark.ts, ACH-D161), as a
  * template image macOS tints for the menu bar.
  */
 function trayIcon(): Electron.NativeImage {
   const size = 36; // 18pt at 2x
-  const image = nativeImage.createFromBitmap(blockTemplatePixels(size), { width: size, height: size, scaleFactor: 2 });
+  const image = nativeImage.createFromBitmap(logoTemplatePixels(size), { width: size, height: size, scaleFactor: 2 });
   image.setTemplateImage(true);
   return image;
 }
