@@ -203,7 +203,7 @@ These are the strings part B left for part A. A source test in `tests/askUserGua
 - **After:** You created ${cap} agents in the last day, the most the user allows (Settings, SuperAgent). Use the agents you have or wait, and say so in one line, without asking (ALL-D15); the user can raise the cap in Settings.
 
 - **Before:** The user stopped ${agent.name}. Only the user restarts it: ask them with ask_user instead.
-- **After:** The user stopped ${agent.name}. Only the user restarts it: do not restart it and do not ask about it; mention it in one line (ALL-D15).
+- **After:** The user stopped ${agent.name}. Only the user restarts it, by giving it a task in PodCode: do not restart it and do not ask about it; mention it in one line (ALL-D15).
 
 - **Before:** No project called ${ref}. Adding a project needs the user: ask them.
 - **After, where Autonomy lets it add projects (Full):** No project called ${ref}. Use one of the user's projects; add a new one yourself with take_action (kind project) if the work needs it, and say so in one line.
@@ -221,7 +221,7 @@ The unknown-project hint follows the Autonomy level (`actionVerdict`): at Full t
 
 **`list_issues` description (`server/comms/tools.ts`), the needs_you status**
 
-Its last sentence, "Needs you is what to ask the user about.", became "Needs you is what waits for the user: an ask-first step or a look OK, asked once (ALL-D15); decide the rest."
+Its last sentence, "Needs you is what to ask the user about.", became "Needs you is what waits on the user: batch it into a status line, don't ask one by one; only an ask-first step or a look OK goes through ask_user (ALL-D15)."
 
 **`look_ok` in the schema**
 

@@ -2277,7 +2277,7 @@ export class AgentManager {
         throw new HttpError(409, 'The user paused you. Start nothing on your own until they resume.');
       }
       if (tool === 'new_session' && this.mailbox.stopped(agent.id)) {
-        throw new HttpError(409, `The user stopped ${agent.name}. Only the user restarts it: do not restart it and do not ask about it; mention it in one line (ALL-D15).`);
+        throw new HttpError(409, `The user stopped ${agent.name}. Only the user restarts it, by giving it a task in PodCode: do not restart it and do not ask about it; mention it in one line (ALL-D15).`);
       }
       if (tool === 'new_session') await this.newSession(agent.id);
       else await this.stop(agent.id);
