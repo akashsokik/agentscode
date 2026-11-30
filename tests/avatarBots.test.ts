@@ -162,4 +162,8 @@ test('every avatar in the app draws a bot head through AvatarGlyph; the logo, tr
   assert.match(picker, /aria-label="Head"[\s\S]*CHOOSABLE_SHAPES\.map/);
   assert.match(picker, /AVATAR_COLORS\.map\(color =>/);
   assert.doesNotMatch(picker, /aria-label="Eyes"/);
+  // The Home crew sits side by side: overlapping dot grids would merge.
+  const home = read('../web/panes/HomePane.tsx');
+  assert.equal(home.match(/className="mx-px size-(\[34px\]|10)"/g)?.length, 3);
+  assert.doesNotMatch(home, /-mx-\[3px\]/);
 });

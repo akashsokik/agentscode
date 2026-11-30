@@ -77,14 +77,17 @@ export function HomePane({ chrome, actions }: { chrome: PaneChrome; actions: Sid
   );
 }
 
-/** The team's avatars as the hero, the SuperAgent among them; before there is a team, the SuperAgent alone. */
+/**
+ * The team's avatars as the hero, the SuperAgent among them; before there is a team, the SuperAgent
+ * alone. Side by side, a pixel apart: overlapping dot grids would merge (ACH-D158, as the demo showed).
+ */
 function Crew({ agents }: { agents: Agent[] }) {
   const at = Math.floor(agents.length / 2);
   return (
     <div aria-hidden className="flex items-end justify-center">
-      {agents.slice(0, at).map(agent => <AgentAvatar key={agent.id} agent={agent} className="-mx-[3px] size-[34px]" />)}
-      <AvatarGlyph look={SUPER_LOOK} seed="super" className="-mx-[3px] size-10" />
-      {agents.slice(at).map(agent => <AgentAvatar key={agent.id} agent={agent} className="-mx-[3px] size-[34px]" />)}
+      {agents.slice(0, at).map(agent => <AgentAvatar key={agent.id} agent={agent} className="mx-px size-[34px]" />)}
+      <AvatarGlyph look={SUPER_LOOK} seed="super" className="mx-px size-10" />
+      {agents.slice(at).map(agent => <AgentAvatar key={agent.id} agent={agent} className="mx-px size-[34px]" />)}
     </div>
   );
 }
