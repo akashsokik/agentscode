@@ -10,6 +10,7 @@
  *
  * PodCode's logo is not an avatar: web/ui/BrandMark.tsx draws it from shared/logo.ts (ACH-D161).
  */
+import { useId } from 'react';
 import type { Agent } from '../../shared/types.ts';
 import { useAvatarShape, useAvatarStyle, useAvatarTile } from '../avatarStyle.ts';
 import { colourParts, inkParts } from '../avatarStylePreference.ts';
@@ -107,9 +108,25 @@ function BotGlyph({ parts, mood, seed, className, animate }: { parts: AvatarPart
       className={`avatar avatar-bot shrink-0 select-none ${animate ? 'avatar-live' : ''} ${className}`}
       style={{ ['--avatar-delay' as string]: avatarDelay(seed) }}
     >
-      {tile ? <rect width="32" height="32" rx={AVATAR_TILE_BOX.rx} fill={tile.fill} /> : null}
+      {tile ? <TileBack tile={tile} /> : null}
       {tile ? <g transform={AVATAR_TILE_BOX.head}>{head}</g> : head}
     </svg>
+  );
+}
+
+/**
+ * The tile under a solid head: flat (Dark), or the Tinted tile's texture (ACH-127, ACH-D165) clipped to
+ * its rounded square, over its flat fill in case the image is not drawn.
+ */
+function TileBack({ tile }: { tile: Extract<AvatarPart, { kind: 'tile' }> }) {
+  const clip = `avatar-tile-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
+  if (!tile.texture) return <rect width="32" height="32" rx={tile.rx} fill={tile.fill} />;
+  return (
+    <>
+      <clipPath id={clip}><rect width="32" height="32" rx={tile.rx} /></clipPath>
+      <rect width="32" height="32" rx={tile.rx} fill={tile.fill} />
+      <image href={tile.texture} width="32" height="32" preserveAspectRatio="none" clipPath={`url(#${clip})`} />
+    </>
   );
 }
 

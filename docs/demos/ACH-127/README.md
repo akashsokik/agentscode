@@ -51,3 +51,18 @@ node docs/demos/ACH-127/png.mjs
 ```
 
 `png.mjs` uses Lux's PNG writer and bitmap font (feat/ACH-127-tinted-effect, d12a394).
+
+## In the app (feat/ACH-127-tile-build, ACH-D165)
+
+- `shared/avatarTileTextureData.ts` holds the approved tile's brown at 48 x 48 (6.9 KB, 9 KB as base64).
+  `node docs/demos/ACH-127/texture.mjs` writes it from `tile.mjs`.
+- `shared/avatarTileTexture.ts` turns the hue in OKLab to the agent's colour and builds a PNG data URL,
+  once per colour. It uses stored deflate blocks, so it needs no canvas or zlib, and it gives the same
+  bytes in the app and in Node.
+- The Tinted tile part carries that texture and the reference's corner (4). `AvatarGlyph` draws it as an
+  image clipped to the rounded tile, over the flat mix it had before. Dark and No tile are unchanged.
+  So are the heads: on a tile they stay the logo's chalk, `#f5f5f5`.
+- `png/build-before-after-dark.png` and `-light.png` (`node docs/demos/ACH-127/build.mjs`) show the app's
+  Tinted tile before and after. They are drawn from `avatarParts` and the shipped texture, which is
+  scaled bilinearly as the browser scales it. They show the whole team at 34 / 40 px and at 20 px, with
+  chalk and colour heads.

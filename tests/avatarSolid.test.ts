@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { tintedTileUrl } from '../shared/avatarTileTexture.ts';
 import {
   AVATAR_FILL, AVATAR_HEAD, AVATAR_HEADS, AVATAR_LEAD_INK, AVATAR_SHAPES, AVATAR_TILE_BOX, AVATAR_TILES, avatarParts, mixHex, moodLids, solidHead, SUPER_LOOK,
   type AvatarLook, type AvatarPart, type AvatarTile, type AvatarTone,
@@ -133,7 +134,10 @@ test('AvatarGlyph draws Solid on the Dark tile by default, follows the shape, ti
     assert.match(bare, /<path d="M[^"]*" fill="var\(--color-content\)"/);
     store.setAvatarTile('tinted');
     store.setAvatarStyle('colour');
-    assert.match(draw(ada), /<rect width="32" height="32" rx="7" fill="#513c07">/);
+    // Tinted: the user's textured tile in Ada's hue, clipped to the reference's corner, over the flat mix (ACH-127).
+    const tinted = draw(ada);
+    assert.match(tinted, /<clipPath id="(avatar-tile-[A-Za-z0-9_-]+)"><rect width="32" height="32" rx="4"><\/rect><\/clipPath><rect width="32" height="32" rx="4" fill="#513c07"><\/rect><image href="data:image\/png;base64,[A-Za-z0-9+/=]+" width="32" height="32" preserveAspectRatio="none" clip-path="url\(#\1\)"><\/image>/);
+    assert.ok(tinted.includes(tintedTileUrl(AVATAR_FILL.amber)), 'the amber texture');
 
     // Dots: today's lit discs, as before.
     store.setAvatarShape('dots');

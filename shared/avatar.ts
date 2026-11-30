@@ -7,6 +7,7 @@
 // directly.
 import { AVATAR_MASKS, avatarBot, lidSide, type AvatarLidSide } from './avatarBots.ts';
 import { cellsPath, LOGO_CHALK, LOGO_TILE, maskCells } from './logo.ts';
+import { TINTED_TILE_RX, tintedTileUrl } from './avatarTileTexture.ts';
 
 /**
  * Every shape that can be drawn. The Block is the SuperAgent's (ACH-D60); the Cloud was, and stays
@@ -327,8 +328,12 @@ export type AvatarPart =
   | { kind: 'dots'; layer: 'ink' | 'colour'; d: string; opacity: number; fill: string }
   /** The dot that closes a gap in the face: an ink disc and a colour disc, hidden until a blink or a mood shows it. */
   | { kind: 'lid'; side: AvatarLidSide; cx: number; cy: number; r: number; inkOpacity: number; opacity: number; ink: string; fill: string }
-  /** Solid: the tile behind the head (AVATAR_TILE_BOX), which then sits smaller in its middle. */
-  | { kind: 'tile'; fill: string }
+  /**
+   * Solid: the tile behind the head, which then sits smaller in its middle (AVATAR_TILE_BOX). Its
+   * corner radius on the 32 grid; on the Tinted tile, the texture (a PNG data URL) over the flat fill
+   * (ACH-127, ACH-D165).
+   */
+  | { kind: 'tile'; fill: string; rx: number; texture?: string }
   /** Solid: the head's cells, a square each, as one path. */
   | { kind: 'cells'; d: string; fill: string }
   /** Solid: the cells that close the face's gaps on one side, hidden until a blink or a mood shows them. */
@@ -428,7 +433,7 @@ function botParts(look: AvatarLook): AvatarPart[] {
 
 /**
  * A look's head in solid cells (ACH-126, ACH-D163), as the first ACH-126 demo drew it: the tile if
- * any (the logo's near-black, or that mixed with 30% of the agent's colour), the cells, then a lid
+ * any (the logo's near-black, or the user's textured tile in the agent's hue, ACH-127), the cells, then a lid
  * per side of the face's gaps, all flat. In colour the cells are the agent's colour, the SuperAgent's
  * its violet; in ink they are the theme's text colour bare and the logo's chalk on a tile.
  */
@@ -436,7 +441,11 @@ function solidParts(look: AvatarLook, tile: AvatarTile, tone: AvatarTone): Avata
   const colour = AVATAR_FILL[look.color];
   const fill = tone === 'colour' ? colour : tile === 'none' ? AVATAR_LEAD_INK.body : LOGO_CHALK;
   const head = solidHead(AVATAR_HEAD[look.shape]);
-  const parts: AvatarPart[] = tile === 'none' ? [] : [{ kind: 'tile', fill: tile === 'dark' ? LOGO_TILE : mixHex(colour, LOGO_TILE, AVATAR_TILE_TINT) }];
+  // The Dark tile is the logo's, flat. The Tinted one is the user's textured tile in the agent's hue,
+  // with the reference's corner, over the flat mix it had before (ACH-127, ACH-D165).
+  const parts: AvatarPart[] = tile === 'none' ? []
+    : tile === 'dark' ? [{ kind: 'tile', fill: LOGO_TILE, rx: AVATAR_TILE_BOX.rx }]
+    : [{ kind: 'tile', fill: mixHex(colour, LOGO_TILE, AVATAR_TILE_TINT), rx: TINTED_TILE_RX, texture: tintedTileUrl(colour) }];
   parts.push({ kind: 'cells', d: head.cells, fill });
   for (const [side, d] of head.lids) parts.push({ kind: 'cellLid', side, d, fill });
   return parts;
