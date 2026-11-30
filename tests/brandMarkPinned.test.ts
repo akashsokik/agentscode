@@ -9,9 +9,10 @@ import fs from 'node:fs';
 import test from 'node:test';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { AVATAR_PATH, AVATAR_PILL, avatarEyeTurn, LEAD_INK_LIGHT, SUPER_LOOK } from '../shared/avatar.ts';
+import { LEAD_INK_LIGHT } from '../shared/avatar.ts';
 import { logoAppIcon, logoMark, logoSolidPath, logoTabIcon } from '../shared/logo.ts';
 import { logoTemplatePixels } from '../electron/trayMark.ts';
+import { HALFTONE_MARK } from '../web/halftone.ts';
 import { logoFiles } from '../scripts/logo.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -19,7 +20,6 @@ const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta
 const pinned = JSON.parse(read('tests/fixtures/logo.json').toString()) as {
   demo: { icon: string; tabDots: string; tabSolid: string; markDarkSolid: string; markLightSolid: string; markLightDots: string; traySolid: string; ink: { dark: string; light: string } };
   tray36: string;
-  block: { path: string; eyeTurn: { deg: number; x: number; y: number }; pill: { w: number; h: number; gap: number } };
 };
 const sha = (data: Buffer | Uint8Array) => crypto.createHash('sha256').update(data).digest('hex');
 
@@ -94,14 +94,11 @@ test('the in-app mark renders as the solid cells in the theme\'s text colour, st
   }
 });
 
-test('the menu bar template and the notification icon are the logo; the Home background keeps the old Block\'s shape', () => {
+test('the menu bar template, the notification icon and Home\'s background are the logo', () => {
   assert.match(read('electron/superTray.ts').toString(), /const size = 36;[\s\S]*logoTemplatePixels\(size\)/, 'the tray draws the template at 36 px');
   assert.equal(sha(logoTemplatePixels(36)), pinned.tray36, `the menu bar icon: ${KEEP}`);
   assert.match(read('web/super.ts').toString(), /const SUPER_ICON = `data:image\/svg\+xml,\$\{encodeURIComponent\(logoMark\(64, LEAD_INK_LIGHT\.body\)\)\}`;/, 'the notification icon draws the logo');
   assert.equal(LEAD_INK_LIGHT.body, pinned.demo.ink.light);
-  // The Block's outline, its eye turn and the pills: the Home background's Block drift (ACH-D68) and
-  // the avatar gallery's mark still draw these.
-  assert.equal(AVATAR_PATH.block, pinned.block.path);
-  assert.deepEqual(avatarEyeTurn(SUPER_LOOK), pinned.block.eyeTurn);
-  assert.deepEqual(AVATAR_PILL, pinned.block.pill);
+  // Home's halftone gathers into the logo head's solid cells (ACH-D162), the demo's artwork; no longer the Block.
+  assert.ok(pinned.demo.tabSolid.includes(`<path d="${HALFTONE_MARK}"`), 'the halftone\'s mark is the approved solid cells');
 });

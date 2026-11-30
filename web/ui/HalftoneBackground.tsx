@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { AVATAR_PATH, avatarEyeTurn, AVATAR_PILL, SUPER_LOOK } from '../../shared/avatar.ts';
-import { dotSize, HALFTONE_GAP, HALFTONE_REACH, runHalftone } from '../halftone.ts';
+import { dotSize, HALFTONE_GAP, HALFTONE_MARK, HALFTONE_REACH, markPlacement, runHalftone } from '../halftone.ts';
 
 /**
  * Home's halftone background (ACH-50, ACH-D68): faint dots in the theme's text colour across the top
- * of the pane that drift, gather into the Block at the top right, and dissolve (web/halftone.ts).
+ * of the pane that drift, gather into PodCode's logo head at the top right (ACH-D162), and dissolve
+ * (web/halftone.ts).
  * Flat: one colour at low opacity, no gradient, shadow or glow. Decorative and behind the content;
  * it stops while the page is hidden and is one still frame under prefers-reduced-motion.
  */
@@ -20,7 +20,7 @@ export function HalftoneBackground() {
     let colour = '';
     let colourAt = -Infinity;
 
-    /** The Block, in dot cells at the top right, its pill eyes cut out as on the logo. */
+    /** The logo head, in dot cells at the top right; its face's gaps are holes in the path. */
     const buildMask = () => {
       cols = Math.ceil(width / HALFTONE_GAP);
       rows = Math.ceil((height * HALFTONE_REACH) / HALFTONE_GAP);
@@ -28,20 +28,10 @@ export function HalftoneBackground() {
       if (!cols || !rows || typeof OffscreenCanvas === 'undefined') return;
       const off = new OffscreenCanvas(cols, rows).getContext('2d');
       if (!off) return;
-      const size = Math.min(rows * 0.9, cols * 0.3);
-      off.translate(cols * 0.8 - size / 2, rows * 0.02);
+      const { x, y, size } = markPlacement(cols, rows);
+      off.translate(x, y);
       off.scale(size / 32, size / 32);
-      off.fill(new Path2D(AVATAR_PATH[SUPER_LOOK.shape]));
-      off.globalCompositeOperation = 'destination-out';
-      const turn = avatarEyeTurn(SUPER_LOOK);
-      off.translate(turn.x, turn.y);
-      off.rotate((turn.deg * Math.PI) / 180);
-      off.translate(-turn.x, -turn.y);
-      for (const x of [turn.x - AVATAR_PILL.gap / 2, turn.x + AVATAR_PILL.gap / 2]) {
-        off.beginPath();
-        off.roundRect(x - AVATAR_PILL.w / 2, turn.y - AVATAR_PILL.h / 2, AVATAR_PILL.w, AVATAR_PILL.h, AVATAR_PILL.w / 2);
-        off.fill();
-      }
+      off.fill(new Path2D(HALFTONE_MARK));
       const data = off.getImageData(0, 0, cols, rows).data;
       for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3] / 255;
     };
