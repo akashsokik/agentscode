@@ -1,6 +1,8 @@
 # ACH-125: Home's background gathers into the new logo head (demo)
 
-Demo only: the app still drifts the old Block. Base: main 5750d64.
+Approved as solid (ACH-D162), and built in the same branch: `web/halftone.ts` and
+`web/ui/HalftoneBackground.tsx`. `before-after/` shows Home in the real app before and after. The
+demo was made on main 5750d64.
 
 Home's halftone background (ACH-D68) is a faint field of dots that drifts. Every 24 seconds it
 gathers into the logo at the top right, holds, and dissolves. ACH-124 changed the logo to the
@@ -40,13 +42,16 @@ same resolution as a 22 px icon, so ACH-D161's rule for that size applies: use t
   - `today-reduce-motion-*` and `new-solid-reduce-motion-*`: the frame the page draws itself with
     Reduce motion on. It is the held frame, as in the app.
 
-## When it is approved
+## In the app (after approval)
 
-In `web/ui/HalftoneBackground.tsx`, the mask fills `new Path2D(logoSolidPath())` instead of the Block
-and its cut-out pills; the face's gaps are holes in that path already. The comments in
-`web/halftone.ts` that say "the Block" change with it. The old Block's geometry pin in
-`tests/brandMarkPinned.test.ts` exists for this background, so it then goes, and a test pins the mask
-to the logo's solid cells.
+`web/halftone.ts` holds the mark (`HALFTONE_MARK`, the logo's solid cells) and where it sits
+(`markPlacement`, unchanged). `web/ui/HalftoneBackground.tsx` fills the mask from them; the face's gaps
+are holes in the path, so the pill cut-out is gone. `tests/halftone.test.ts` pins the shape and checks
+that on a real Home pane the eyes leave bare dot cells. The old Block's geometry pin in
+`tests/brandMarkPinned.test.ts` existed for this background, so it went.
+
+`before-after/home-dark.png` and `home-light.png` show Home in vite builds of main bb89469 and this
+branch, at the still frame Reduce motion shows. `raw/` holds each side, and `capture.mjs` retakes them.
 
 ## Rebuild
 
