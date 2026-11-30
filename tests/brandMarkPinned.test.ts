@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import test from 'node:test';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { AVATAR_PATH, AVATAR_PILL, avatarEyeTurn, LEAD_INK_LIGHT, SUPER_LOOK } from '../shared/avatar.ts';
 import { logoAppIcon, logoMark, logoSolidPath, logoTabIcon } from '../shared/logo.ts';
@@ -21,6 +22,29 @@ const pinned = JSON.parse(read('tests/fixtures/logo.json').toString()) as {
   block: { path: string; eyeTurn: { deg: number; x: number; y: number }; pill: { w: number; h: number; gap: number } };
 };
 const sha = (data: Buffer | Uint8Array) => crypto.createHash('sha256').update(data).digest('hex');
+
+/**
+ * A PNG as what it shows: its header (size, depth, colour type) and its pixels, the IDAT data
+ * inflated. zlib's compressed bytes differ between builds (Homebrew's Node links the system's zlib
+ * 1.2.12, others bundle 1.3), so a file's hash is not stable across machines; the pixels are.
+ */
+function pngImage(data: Buffer | Uint8Array, path: string): { header: string; chunks: string; pixels: string } {
+  const buf = Buffer.from(data);
+  assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${path} is a PNG`);
+  const types: string[] = [];
+  const idat: Buffer[] = [];
+  let header = '';
+  for (let at = 8; at < buf.length;) {
+    const length = buf.readUInt32BE(at);
+    const type = buf.toString('ascii', at + 4, at + 8);
+    const body = buf.subarray(at + 8, at + 8 + length);
+    if (type === 'IHDR') header = body.toString('hex');
+    if (type === 'IDAT') idat.push(body);
+    if (types.at(-1) !== type) types.push(type);
+    at += 12 + length;
+  }
+  return { header, chunks: types.join(' '), pixels: sha(zlib.inflateSync(Buffer.concat(idat))) };
+}
 const KEEP = 'the logo is ACH-D161\'s; change it only with the user\'s OK, then update tests/fixtures/logo.json and run node scripts/logo.ts --write';
 
 test('the logo is exactly the approved demo\'s artwork: C as dots, the solid cells at 16 to 22 px', () => {
@@ -38,7 +62,9 @@ test('the logo is exactly the approved demo\'s artwork: C as dots, the solid cel
 test('every icon file, and the orca-site export, is what scripts/logo.ts makes from the logo', () => {
   for (const [path, data] of Object.entries(logoFiles())) {
     assert.ok(fs.existsSync(new URL(`../${path}`, import.meta.url)), `${path} is written`);
-    assert.equal(sha(read(path)), sha(Buffer.from(data)), `${path}: ${KEEP}`);
+    // An SVG byte for byte; a PNG by its header and pixels, which any zlib inflates the same.
+    if (path.endsWith('.png')) assert.deepEqual(pngImage(read(path), path), pngImage(Buffer.from(data), path), `${path}: ${KEEP}`);
+    else assert.equal(sha(read(path)), sha(Buffer.from(data)), `${path}: ${KEEP}`);
   }
   // The site's PodCode page takes the same files as the app.
   assert.equal(read('docs/exports/orca-site/podcode/favicon.svg').toString(), read('public/favicon.svg').toString(), 'the site\'s favicon and eyebrow: the solid cells');
