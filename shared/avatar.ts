@@ -1,10 +1,12 @@
-// Agent avatars. Every agent is a dot-matrix bot head (ACH-121, ACH-D158): one of twelve heads of our
-// own, chosen by its shape, lit the way Codync lights its bots, in its colour, with a face made of
-// gaps (shared/avatarBots.ts). The style before, a flat Block with two pill eyes, stays as avatarParts'
-// `mark` (the gallery shows it). PodCode's logo is the SuperAgent's head too, in shared/logo.ts (ACH-D161).
+// Agent avatars. Every agent is a bot head (ACH-121, ACH-D158): one of twelve heads of our own, chosen
+// by its shape, with a face made of gaps (shared/avatarBots.ts). It is drawn in dots, lit the way
+// Codync lights its bots, or solid, in square cells as the logo's solid mark is, bare or on a tile
+// (ACH-126, ACH-D163). The style before, a flat Block with two pill eyes, stays as avatarParts' `mark`
+// (the gallery shows it). PodCode's logo is the SuperAgent's head too, in shared/logo.ts (ACH-D161).
 // Pure, shared by the server (validation, a new agent's look) and the app (drawing), so it is tested
 // directly.
-import { avatarBot, type AvatarLidSide } from './avatarBots.ts';
+import { AVATAR_MASKS, avatarBot, lidSide, type AvatarLidSide } from './avatarBots.ts';
+import { cellsPath, LOGO_CHALK, LOGO_TILE, maskCells } from './logo.ts';
 
 /**
  * Every shape that can be drawn. The Block is the SuperAgent's (ACH-D60); the Cloud was, and stays
@@ -324,7 +326,49 @@ export type AvatarPart =
   /** A bot head's discs at one opacity: the ink under, or the colour on top. */
   | { kind: 'dots'; layer: 'ink' | 'colour'; d: string; opacity: number; fill: string }
   /** The dot that closes a gap in the face: an ink disc and a colour disc, hidden until a blink or a mood shows it. */
-  | { kind: 'lid'; side: AvatarLidSide; cx: number; cy: number; r: number; inkOpacity: number; opacity: number; ink: string; fill: string };
+  | { kind: 'lid'; side: AvatarLidSide; cx: number; cy: number; r: number; inkOpacity: number; opacity: number; ink: string; fill: string }
+  /** Solid: the tile behind the head (AVATAR_TILE_BOX), which then sits smaller in its middle. */
+  | { kind: 'tile'; fill: string }
+  /** Solid: the head's cells, a square each, as one path. */
+  | { kind: 'cells'; d: string; fill: string }
+  /** Solid: the cells that close the face's gaps on one side, hidden until a blink or a mood shows them. */
+  | { kind: 'cellLid'; side: AvatarLidSide; d: string; fill: string };
+
+/** What a solid head sits on: nothing, the logo's near-black tile, or that tile tinted with the agent's colour. */
+export const AVATAR_TILES = ['none', 'dark', 'tinted'] as const;
+export type AvatarTile = (typeof AVATAR_TILES)[number];
+/** Colour (each agent's own) or Ink (the text colour, or chalk on a tile), as the Avatars setting says (ACH-D64). */
+export type AvatarTone = 'colour' | 'ink';
+
+/**
+ * The tile on the 32 grid, as the logo's tab tile is on its 16 (shared/logo.ts): its corner radius,
+ * and the head drawn 24 wide in its middle.
+ */
+export const AVATAR_TILE_BOX = { rx: 7, head: 'translate(4 4) scale(0.75)' } as const;
+/** How much of the agent's colour the tinted tile takes: a flat mix with the dark tile, no transparency. */
+export const AVATAR_TILE_TINT = 0.3;
+
+/** `a` mixed into `b` by `t` (0 is b, 1 is a), two #rrggbb colours. */
+export function mixHex(a: string, b: string, t: number): string {
+  const channel = (hex: string, k: number) => parseInt(hex.slice(k, k + 2), 16);
+  return `#${[1, 3, 5].map(k => Math.round(channel(a, k) * t + channel(b, k) * (1 - t)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A head in solid cells: the cells as one path, and the face's gaps as one path per side. */
+const solidHeads = new Map<AvatarHead, { cells: string; lids: [AvatarLidSide, string][] }>();
+export function solidHead(head: AvatarHead): { cells: string; lids: [AvatarLidSide, string][] } {
+  const known = solidHeads.get(head);
+  if (known) return known;
+  const mask = AVATAR_MASKS[head];
+  const sides: Record<AvatarLidSide, [number, number][]> = { top: [], bottom: [], slot: [] };
+  for (const [i, j] of maskCells(mask, 'o')) sides[lidSide(mask, i, j)].push([i, j]);
+  const built = {
+    cells: cellsPath(maskCells(mask)),
+    lids: (Object.keys(sides) as AvatarLidSide[]).filter(side => sides[side].length).map((side): [AvatarLidSide, string] => [side, cellsPath(sides[side])]),
+  };
+  solidHeads.set(head, built);
+  return built;
+}
 
 /** Where a look's pair of eyes is centred. */
 function eyeCentre(look: AvatarLook): { x: number; y: number } {
@@ -349,11 +393,15 @@ export function avatarEyeTransform(look: AvatarLook): string {
  * the lids in the face's gaps, which the CSS shows to blink or to look up or down. The SuperAgent's
  * colour discs are its ink, as its Block was (ACH-D60; colourParts gives it its violet).
  *
+ * `solid` draws the same head in square cells instead (ACH-126, ACH-D163), its fills already in the
+ * tone asked for (solidParts), so colourParts and inkParts are not for it.
+ *
  * `mark` draws the style before instead: a flat body and two pill eyes, which the moods move with
  * CSS (the gallery shows it; the logo, which drew it until ACH-D161, is shared/logo.ts now). `small`
  * (under 18px) draws those pills about a third bigger.
  */
-export function avatarParts(look: AvatarLook, _mood: AvatarMood, small: boolean, options: { mark?: boolean } = {}): AvatarPart[] {
+export function avatarParts(look: AvatarLook, _mood: AvatarMood, small: boolean, options: { mark?: boolean; solid?: { tile: AvatarTile; tone: AvatarTone } } = {}): AvatarPart[] {
+  if (options.solid) return solidParts(look, options.solid.tile, options.solid.tone);
   if (!options.mark) return botParts(look);
   const w = +(AVATAR_PILL.w * (small ? 1.32 : 1)).toFixed(2);
   const h = +(AVATAR_PILL.h * (small ? 1.32 : 1)).toFixed(2);
@@ -376,6 +424,22 @@ function botParts(look: AvatarLook): AvatarPart[] {
     ...head.colour.map(([opacity, d]): AvatarPart => ({ kind: 'dots', layer: 'colour', d, opacity, fill })),
     ...head.lids.map(([cx, cy, r, inkOpacity, opacity, side]): AvatarPart => ({ kind: 'lid', side, cx, cy, r, inkOpacity, opacity, ink, fill })),
   ];
+}
+
+/**
+ * A look's head in solid cells (ACH-126, ACH-D163), as the first ACH-126 demo drew it: the tile if
+ * any (the logo's near-black, or that mixed with 30% of the agent's colour), the cells, then a lid
+ * per side of the face's gaps, all flat. In colour the cells are the agent's colour, the SuperAgent's
+ * its violet; in ink they are the theme's text colour bare and the logo's chalk on a tile.
+ */
+function solidParts(look: AvatarLook, tile: AvatarTile, tone: AvatarTone): AvatarPart[] {
+  const colour = AVATAR_FILL[look.color];
+  const fill = tone === 'colour' ? colour : tile === 'none' ? AVATAR_LEAD_INK.body : LOGO_CHALK;
+  const head = solidHead(AVATAR_HEAD[look.shape]);
+  const parts: AvatarPart[] = tile === 'none' ? [] : [{ kind: 'tile', fill: tile === 'dark' ? LOGO_TILE : mixHex(colour, LOGO_TILE, AVATAR_TILE_TINT) }];
+  parts.push({ kind: 'cells', d: head.cells, fill });
+  for (const [side, d] of head.lids) parts.push({ kind: 'cellLid', side, d, fill });
+  return parts;
 }
 
 /** Whether a size in px gets the bigger pills. */

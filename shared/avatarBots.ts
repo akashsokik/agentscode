@@ -164,7 +164,7 @@ export interface AvatarBotHead {
 }
 
 /** Which part of the face a gap is: the top or bottom of a two-tall eye, or the visor's slot. */
-function side(mask: readonly string[], i: number, j: number): AvatarLidSide {
+export function lidSide(mask: readonly string[], i: number, j: number): AvatarLidSide {
   if (mask[j - 1]?.[i] === 'o') return 'bottom';
   if (mask[j + 1]?.[i] === 'o') return 'top';
   return 'slot';
@@ -178,7 +178,7 @@ function build(mask: readonly string[]): AvatarBotHead {
     if (c === '.') return;
     const [r, base, lit] = cellDot(i, j);
     const cx = (i + 0.5) * PITCH, cy = (j + 0.5) * PITCH, rr = r * PITCH;
-    if (c === 'o') { lids.push([+num(cx), +num(cy), +num(rr), +step(base).toFixed(2), +step(lit).toFixed(2), side(mask, i, j)]); return; }
+    if (c === 'o') { lids.push([+num(cx), +num(cy), +num(rr), +step(base).toFixed(2), +step(lit).toFixed(2), lidSide(mask, i, j)]); return; }
     const b = +step(base).toFixed(2), l = +step(lit).toFixed(2);
     ink.set(b, (ink.get(b) ?? '') + circle(cx, cy, rr));
     if (l > 0) colour.set(l, (colour.get(l) ?? '') + circle(cx, cy, rr));
