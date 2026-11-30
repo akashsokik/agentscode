@@ -17,6 +17,8 @@ waiting (eyes up) and Eli's last turn failed (eyes down).
   the turn line at 22 px, the overview header at 25 px and the team rows.
 - `closeup-{sidebar,crew,header}-{before,after}-*.png`: the same places at 4x. `-after-ink` is the
   after with Appearance > Avatars set to Ink.
+- `closeup-picker-{before,after}-*.png`: Agent settings' avatar picker at 4x, with twelve heads and
+  eighteen colours. It is always in colour, and the chosen head keeps its highlight.
 
 Rebuild:
 

@@ -2,7 +2,7 @@
 // default), from vite builds with the ACH-121 fixture (docs/demos/ACH-121/capture). Each screen in dark
 // and light: Home (the sidebar at 20 px, the crew at 34 px, the SuperAgent at 40), Cy's transcript with
 // the overview open (the tab at 14 px, the turn lines at 22, the overview header at 25), and 4x close-ups
-// of the sidebar rows, the crew and the overview header; the close-ups also after in Ink. Reduce motion
+// of the sidebar rows, the crew, the overview header and the avatar picker; the close-ups also after in Ink. Reduce motion
 // is on, so no face is caught mid-blink. Chrome headless on CDP_PORT (default 9431); no PodCode server.
 //   (main)   npx vite build --outDir /tmp/ach126-before-dist --emptyOutDir
 //   (branch) npx vite build --outDir /tmp/ach126-after-dist --emptyOutDir
@@ -31,6 +31,9 @@ const CLOSE = [
   { id: 'sidebar', layout: CY, clip: '[data-agent-row]', pad: 4 },
   { id: 'crew', layout: HOME, after: toHome, clip: 'svg.size-10, svg.size-\\[34px\\]', pad: 6 },
   { id: 'header', layout: CY, clip: '[data-overview-sheet] header', pad: 6 },
+  // Agent settings: the avatar picker's chosen look (40 px), twelve heads and eighteen colours (always in colour).
+  { id: 'picker', layout: CY, clip: '[role="radiogroup"][aria-label="Head"], [role="radiogroup"][aria-label="Colour"]', pad: 6,
+    after: async page => { await page.eval(`document.querySelector('button[aria-label="Agent settings"]')?.click()`); await page.sleep(500); await page.eval(`document.querySelector('[role="radiogroup"][aria-label="Head"]')?.scrollIntoView({ block: 'center' })`); await page.sleep(300); } },
 ];
 
 const files = [];
