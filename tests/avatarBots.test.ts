@@ -162,7 +162,7 @@ test('the eighteen colours stay apart: no two closer than 0.08 in OKLab', () => 
 
 test('every avatar in the app draws a bot head through AvatarGlyph; the logo, tray and notification icon draw PodCode\'s logo (shared/logo.ts)', () => {
   const glyph = read('../web/ui/Avatar.tsx');
-  assert.match(glyph, /if \(!alwaysInk\) return <BotGlyph parts=\{parts\} mood=\{mood\} seed=\{seed\} className=\{className\} animate=\{animate\} \/>;/);
+  assert.match(glyph, /return <BotGlyph parts=\{parts\} mood=\{mood\} seed=\{seed\} className=\{className\} animate=\{animate\} \/>;/);
   assert.match(glyph, /className=\{`avatar avatar-bot shrink-0 select-none \$\{animate \? 'avatar-live' : ''\} \$\{className\}`\}/);
   assert.match(glyph, /<g className="avatar-blink">/);
   // The logo, the tray and the notification icon draw PodCode's logo (shared/logo.ts, ACH-D161), not an avatar.

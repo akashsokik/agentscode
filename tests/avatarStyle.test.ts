@@ -58,9 +58,10 @@ test('the switch sits in Appearance, kept like the theme; pickers keep colour; t
   assert.match(settings, /<Segmented<AvatarStyle> label="Avatars" value=\{avatars\} onChange=\{setAvatarStyle\} options=\{\[\{ value: 'colour', label: 'Colour' \}, \{ value: 'ink', label: 'Ink' \}\]\}/);
   assert.match(read('../web/avatarStyle.ts'), /const KEY = 'podcode:avatars';/, 'stored in this browser, like the theme');
   const avatar = read('../web/ui/Avatar.tsx');
-  assert.match(avatar, /const ink = alwaysInk \|\| \(useAvatarStyle\(\) === 'ink' && !colour\);/);
+  assert.match(avatar, /const ink = useAvatarStyle\(\) === 'ink' && !colour;/);
   assert.match(read('../web/ui/BrandMark.tsx'), /<path d=\{SOLID\} fill="var\(--color-content\)" \/>/, 'the logo is ink in both modes (ACH-D161: its solid cells)');
-  assert.match(avatar, /avatarParts\(look, mood, isSmallAvatar\(classSize\(className\)\), \{ mark: alwaysInk \}\)/, 'the logo is the mark; every other avatar a bot head');
+  assert.match(avatar, /avatarParts\(look, mood, isSmallAvatar\(classSize\(className\)\)\);/, 'every avatar a bot head (the logo is shared/logo.ts, ACH-D161)');
+  assert.doesNotMatch(avatar, /\bink\?: boolean|alwaysInk|mark: /, 'no ink prop and no mark: nothing draws the old Block through AvatarGlyph (ACH-125)');
   assert.match(avatar, /const parts = ink \? inkParts\(drawn\) : colourParts\(look, drawn\);/);
   assert.match(read('../web/dialogs/AvatarPicker.tsx'), /<AvatarGlyph colour look=\{look\}/, 'where a colour is chosen, it shows');
   assert.match(read('../web/work/workPresentation.ts'), /AVATAR_FILL\[agentLook/, 'the Work graph still takes each owner\'s colour');

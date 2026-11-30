@@ -6,13 +6,12 @@
  * ones). Working shows in the status marks beside it. The blink stops for reduced motion; the moods
  * stay, as they are not motion. Decorative: the agent's name always sits beside it.
  *
- * The app's logo keeps the flat Block with two pill eyes (`ink`, ACH-D63).
+ * PodCode's logo is not an avatar: web/ui/BrandMark.tsx draws it from shared/logo.ts (ACH-D161).
  */
 import type { Agent } from '../../shared/types.ts';
 import { useAvatarStyle } from '../avatarStyle.ts';
 import { colourParts, inkParts } from '../avatarStylePreference.ts';
-import { avatarFitTransform } from './avatarFit.ts';
-import { AVATAR_FILL, agentLook, avatarDelay, avatarEyeTransform, avatarMood, avatarParts, isSmallAvatar, type AvatarLook, type AvatarMood, type AvatarPart } from '../../shared/avatar.ts';
+import { AVATAR_FILL, agentLook, avatarDelay, avatarMood, avatarParts, isSmallAvatar, type AvatarLook, type AvatarMood, type AvatarPart } from '../../shared/avatar.ts';
 
 export { AVATAR_FILL };
 
@@ -28,7 +27,7 @@ export function classSize(className: string): number {
   return px ? Number(px[1]) : 16;
 }
 
-export function AvatarGlyph({ look, mood = 'calm', seed = '', className = 'size-4', animate = true, colour = false, ink: alwaysInk = false, fit = false }: {
+export function AvatarGlyph({ look, mood = 'calm', seed = '', className = 'size-4', animate = true, colour = false }: {
   look: AvatarLook;
   mood?: AvatarMood;
   /** Spreads blinks out between avatars (the agent id). */
@@ -37,37 +36,18 @@ export function AvatarGlyph({ look, mood = 'calm', seed = '', className = 'size-
   animate?: boolean;
   /** Always in colour, whatever the Avatars setting: where a colour is being chosen (the avatar picker). */
   colour?: boolean;
-  /** Always in ink, whatever the Avatars setting, and the flat Block with pill eyes, not a bot head: the style the logo had before ACH-D161 (BrandMark now draws shared/logo.ts). */
-  ink?: boolean;
-  /** Every shape at one visual size, centred: for a column of rows (the sidebar's Agents, ACH-49). Bot heads share one 9 x 9 grid already, so only the mark uses it. */
+  /**
+   * Every shape at one visual size, for a column of rows (the sidebar's Agents, ACH-49). Bot heads all
+   * sit on one 9 x 9 grid, so there is nothing to fit; it is kept so its callers need not change.
+   */
   fit?: boolean;
 }) {
   // Appearance > Avatars (ACH-46, ACH-D64): every avatar follows it, the SuperAgent included: all
-  // in ink, or all in colour (the SuperAgent's Block in its violet, with the usual dark pills).
-  const ink = alwaysInk || (useAvatarStyle() === 'ink' && !colour);
-  const drawn = avatarParts(look, mood, isSmallAvatar(classSize(className)), { mark: alwaysInk });
+  // in ink, or all in colour (the SuperAgent's head in its violet).
+  const ink = useAvatarStyle() === 'ink' && !colour;
+  const drawn = avatarParts(look, mood, isSmallAvatar(classSize(className)));
   const parts = ink ? inkParts(drawn) : colourParts(look, drawn);
-  if (!alwaysInk) return <BotGlyph parts={parts} mood={mood} seed={seed} className={className} animate={animate} />;
-  return (
-    <svg
-      viewBox="0 0 32 32"
-      aria-hidden
-      focusable="false"
-      data-avatar-mood={mood}
-      className={`avatar shrink-0 select-none ${animate ? 'avatar-live' : ''} ${className}`}
-      style={{ ['--avatar-delay' as string]: avatarDelay(seed) }}
-    >
-      <g transform={fit ? avatarFitTransform(look.shape) : undefined}>
-        {parts.map((part, i) => (part.kind === 'body' ? <path key={i} d={part.d} fill={part.fill} /> : null))}
-        {/* The pills move as one (glance, look up) in the outer group; the inner one turns them with the body. Each blinks or flattens to a dash on its own. */}
-        <g className="avatar-eyes">
-          <g transform={avatarEyeTransform(look)}>
-            {parts.map((part, i) => (part.kind === 'eye' ? <rect key={i} className="avatar-eye" x={part.x} y={part.y} width={part.w} height={part.h} rx={part.w / 2} fill={part.fill} /> : null))}
-          </g>
-        </g>
-      </g>
-    </svg>
-  );
+  return <BotGlyph parts={parts} mood={mood} seed={seed} className={className} animate={animate} />;
 }
 
 /** A lid: the dot that closes a gap in the face, an ink disc and a colour disc. */
