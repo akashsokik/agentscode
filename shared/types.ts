@@ -821,7 +821,10 @@ export interface ApprovalDecision {
 export interface Settings {
   /** Messages per collaboration chain; 0 means unlimited. */
   messageLimit: number;
-  /** Which teammates an agent can see and message. */
+  /**
+   * Which teammates an agent can see and message. 'off' keeps its stored name but Settings shows it
+   * as "Own project, this machine": teammates on the agent's own projects here (ACH-122, ACH-D160).
+   */
   awareness: 'off' | 'project' | 'all';
   /** Share each agent's current task and activity with teammates. */
   shareActivity: boolean;

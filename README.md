@@ -422,9 +422,9 @@ agent it delegates to. Open it from **SuperAgent** in the sidebar.
 
 - **Appearance**: Dark, Light or System, and how agents are drawn: each in its own colour, or all in
   ink.
-- **Messaging**: who agents can message (nobody, same project, all projects), the message budget,
-  whether `list_agents` shares current tasks, whether tasks start with a team snapshot, and whether
-  agents may run their own scripts in their browser tabs.
+- **Messaging**: who agents can message (own project on this machine, same project, all projects),
+  the message budget, whether `list_agents` shares current tasks, whether tasks start with a team
+  snapshot, and whether agents may run their own scripts in their browser tabs.
 - **Engines**: which CLIs were found, with each one's version and path, and **Refresh models**.
 - **Autonomy** and **Limits**: what the SuperAgent may do without asking, and the limits above.
 - **About**: the version and build, updates, and the release notes.
@@ -533,8 +533,9 @@ its own commands (`create_agent`, `update_agent`, `new_session`, `stop_agent`, `
 - Identity comes from a per-process token: each agent process gets its own credential, and the MCP
   server is passed per process, so your global Claude Code and Codex configuration is never edited.
 
-Settings control who agents can see (nobody, same project, all projects), whether current tasks are
-shared, whether each task starts with a team snapshot, and the message budget.
+Settings control who agents can see (own project on this machine, same project, all projects),
+whether current tasks are shared, whether each task starts with a team snapshot, and the message
+budget.
 
 </details>
 

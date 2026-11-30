@@ -15,7 +15,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 const L = await import('../web/layout.ts');
 const { settingsEscape, settingsShortcut, shortcutFor } = await import('../web/shortcutMap.ts');
 const { APP_SECTION_IDS, APP_SECTIONS, appSection, isAppSection, sectionForKey, sectionGroups } = await import('../web/settingsSections.ts');
-const { SETTINGS_INDEX, searchSettings, sectionRows } = await import('../web/settingsIndex.ts');
+const { AWARENESS_HELP, AWARENESS_OPTIONS, SETTINGS_INDEX, searchSettings, sectionRows } = await import('../web/settingsIndex.ts');
 
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -255,6 +255,36 @@ test('Search settings: rows then whole sections, as MonoCode lists them; every w
   assert.ok(searchSettings('a').length <= 8, 'at most eight, as MonoCode');
   assert.deepEqual(searchSettings('zzz'), []);
   assert.deepEqual(searchSettings('   '), [], 'blank is no search');
+});
+
+test('ACH-123: awareness "off" reads "Own project, this machine" (ACH-D160); the stored values stay', () => {
+  // The values a saved setting holds are unchanged, so existing settings keep working.
+  assert.deepEqual(AWARENESS_OPTIONS.map(o => o.value), ['off', 'project', 'all']);
+  assert.deepEqual(AWARENESS_OPTIONS.map(o => o.label), ['Own project, this machine', 'Same project', 'All projects']);
+  // Each level has its own line, saying what ACH-122 made it do: 'off' still reaches the own projects' teammates here.
+  assert.deepEqual(Object.keys(AWARENESS_HELP).sort(), ['all', 'off', 'project']);
+  assert.match(AWARENESS_HELP.off, /^Teammates on their own projects, on this machine only;/);
+  assert.match(AWARENESS_HELP.project, /other machines/);
+  assert.match(AWARENESS_HELP.all, /^Every agent/);
+  const words = [...AWARENESS_OPTIONS.map(o => o.label), ...Object.values(AWARENESS_HELP)];
+  for (const text of words) {
+    assert.ok(!text.includes('\n'), 'one line');
+    assert.doesNotMatch(text, /\bnobody\b/i, 'off no longer means nobody (ACH-122)');
+    assert.doesNotMatch(text, /\bMacs?\b/, 'machine, not Mac (ACH-D146)');
+  }
+  // The page draws these: the options, and the picked level's line in place of the index's.
+  const page = read('web/panes/SettingsPage.tsx');
+  assert.match(page, /options=\{AWARENESS_OPTIONS\}/);
+  assert.match(page, /awareness: AWARENESS_HELP\[settings\.awareness\]/);
+  assert.doesNotMatch(page, /'Nobody'/);
+  // Search finds the row by its new words, and by the old setting's name.
+  const ids = (q: string) => searchSettings(q, 50).filter(r => r.settingId).map(r => r.settingId);
+  assert.ok(ids('own project').includes('awareness'));
+  assert.ok(ids('this machine').includes('awareness'));
+  assert.ok(ids('awareness').includes('awareness'));
+  assert.ok(!ids('nobody').includes('awareness'));
+  // The server's refusal names the levels as Settings does.
+  assert.match(read('server/manager.ts'), /Choose "Own project, this machine", "Same project" or "All projects"\./);
 });
 
 test('ACH-D83: Settings in MonoCode\'s own UI', () => {

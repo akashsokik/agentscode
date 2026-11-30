@@ -1,7 +1,7 @@
 // Every row on the Settings page (ACH-D82), as plain data: which section and group it sits in, its
 // title and its one-line description. The page draws its rows from here and adds each control;
 // "Search settings" matches against the same words, so a row and its search hit never disagree.
-import { ENGINE_LABELS, ENGINES } from '../shared/types.ts';
+import { ENGINE_LABELS, ENGINES, type Settings } from '../shared/types.ts';
 import { APP_SECTIONS, type AppSettingsSection } from './settingsSections.ts';
 
 export interface SettingEntry {
@@ -17,11 +17,30 @@ export interface SettingEntry {
   keywords?: string;
 }
 
+/**
+ * The awareness levels as Settings shows them (ACH-D160). The stored values stay 'off', 'project' and
+ * 'all', so a saved setting still works. Since ACH-122 'off' no longer means nobody: agents still reach
+ * teammates on their own projects on this machine (server/comms/mailbox.ts visible()), and only 'off'
+ * hides the paired machines' agents (sees()).
+ */
+export const AWARENESS_OPTIONS: { value: Settings['awareness']; label: string }[] = [
+  { value: 'off', label: 'Own project, this machine' },
+  { value: 'project', label: 'Same project' },
+  { value: 'all', label: 'All projects' },
+];
+
+/** The awareness row's line under its title, for the level picked: who an agent can reach there. */
+export const AWARENESS_HELP: Record<Settings['awareness'], string> = {
+  off: 'Teammates on their own projects, on this machine only; replies and shared channels always get through',
+  project: "Teammates on their own projects, plus your other machines' agents; replies and shared channels always get through",
+  all: 'Every agent, here and on your other machines; replies and shared channels always get through',
+};
+
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'theme', section: 'appearance', group: 'Look', title: 'Theme', description: 'Dark, light, or follow the system', keywords: 'dark light system mode colours' },
   { id: 'avatars', section: 'appearance', group: 'Look', title: 'Avatars', description: 'Each agent in its own colour, or all in the text colour', keywords: 'ink colour icons' },
 
-  { id: 'awareness', section: 'messaging', group: 'Who can message', title: 'Agents can message', description: 'Replies, and members of a shared channel, always get through', keywords: 'awareness nobody same project all projects communication' },
+  { id: 'awareness', section: 'messaging', group: 'Who can message', title: 'Agents can message', description: 'Replies, and members of a shared channel, always get through', keywords: 'awareness off own project this machine same project all projects paired machines communication' },
   { id: 'message-budget', section: 'messaging', group: 'Who can message', title: 'Message budget', description: 'Messages per collaboration, replies included; 0 means no limit', keywords: 'limit hand-offs' },
   { id: 'share-activity', section: 'messaging', group: 'What agents see', title: 'Share current tasks', description: "list_agents shows each agent's task and activity" },
   { id: 'team-snapshot', section: 'messaging', group: 'What agents see', title: 'Start with a team snapshot', description: 'Agents see who is working on what before they begin', keywords: 'context' },
