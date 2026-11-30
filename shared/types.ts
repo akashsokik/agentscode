@@ -256,6 +256,8 @@ export interface SuperAsk {
   dismissed?: boolean;
   /** The step it asks to approve (take_action kind and target): its first option is the yes. */
   forAction?: { kind: string; target: string; taskHash?: string; task?: string };
+  /** The one final OK on a finished look demo (ALL-D15): the walkthrough that shows it, and whose it is. */
+  lookOk?: { walkthroughId: string; agentId: string; title: string };
   /** An approval is used once: when, and by which logged step. */
   consumedAt?: number;
   consumedBy?: string;

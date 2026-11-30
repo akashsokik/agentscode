@@ -101,7 +101,7 @@ test('a reply can carry a lesson too, linked to the message it answers', async (
 
 test('the user\'s answer to ask_user tells the SuperAgent how to record it as a decision, and records nothing by itself', async () => {
   const t = await team();
-  const { asked } = await t.call('ask_user', { question: 'Merge feat/project-notes?', options: ['Merge it', 'Not now'] }) as { asked: { id: string } };
+  const { asked } = await t.call('ask_user', { question: 'Merge feat/project-notes?', options: ['Merge it', 'Not now'], for_action: { kind: 'merge', target: 'feat/project-notes' } }) as { asked: { id: string } };
   t.manager.answerSuper(asked.id, { answer: 'Merge it' });
   t.runner.complete();
   await settle();

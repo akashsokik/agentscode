@@ -2043,6 +2043,26 @@ export class AgentManager {
   private reservedAsks = new Set<string>();
 
   /** An agent the SuperAgent names by id or name; never itself, for commands that act on an agent. */
+  /**
+   * The walkthrough a look OK points at (ALL-D15), whichever agent made it: a finished look demo has
+   * at least one screen (an image step). 404 when there is none with that id, 400 when it shows no screen.
+   */
+  private lookDemo(id: string): { walkthroughId: string; agentId: string; agentName: string; title: string } {
+    for (const agent of this.store.agents.values()) {
+      let found: ReturnType<typeof readWalkthrough>;
+      try {
+        found = readWalkthrough(this.walkthroughDir(agent.id), id);
+      } catch {
+        continue;
+      }
+      if (!found.steps.some(step => step.kind === 'image' && step.image)) {
+        throw new HttpError(400, `ALL-D15: a look OK needs the finished demo's screens; walkthrough ${id} has no image step. Add the screens, then ask once.`);
+      }
+      return { walkthroughId: id, agentId: agent.id, agentName: agent.name, title: found.title };
+    }
+    throw new HttpError(404, `No walkthrough ${id}. Publish the finished look demo with create_walkthrough (image steps), then ask with its id.`);
+  }
+
   private teammate(ref: unknown): Agent {
     const key = String(ref ?? '').trim();
     const agent = this.store.agents.get(key) ?? [...this.store.agents.values()].find(a => a.name.toLowerCase() === key.toLowerCase());
@@ -2094,7 +2114,27 @@ export class AgentManager {
     if (tool === 'ask_user') {
       const parsed = askUserInput.safeParse(args);
       if (!parsed.success) return fail('Ask one question of up to 300 characters, with 1 to 4 options of up to 80 characters each.');
-      const { for_action: forAction, ...question } = parsed.data;
+      const { for_action: forAction, look_ok: lookOk, ...question } = parsed.data;
+      // ALL-D15: the SuperAgent decides and reports; it asks only for an Autonomy ask-first step or the
+      // one final OK on a finished look demo, and only one question at a time.
+      if (!forAction && !lookOk) {
+        return fail('ALL-D15: decide this yourself and report what you chose in one line; the user can override. ask_user is only for an Autonomy ask-first step (for_action) or the one final OK on a finished look demo (look_ok with its walkthrough_id).');
+      }
+      if (forAction && lookOk) return fail('ALL-D15: one ask is either an ask-first step (for_action) or a look OK (look_ok), not both.');
+      const waiting = this.superStore.openAsks()[0];
+      if (waiting) {
+        return fail(`ALL-D15: one question at a time. "${clip(waiting.question, 120)}" is still waiting for the user; put what else they must decide into one ask after it is answered, and decide the rest yourself.`);
+      }
+      const demo = lookOk ? this.lookDemo(lookOk.walkthrough_id) : undefined;
+      if (demo) {
+        const ask = this.superStore.ask({
+          ...question,
+          detail: [question.detail, `The look demo: walkthrough "${demo.title}" by ${demo.agentName} (${demo.walkthroughId}).`].filter(Boolean).join('\n\n'),
+          lookOk: { walkthroughId: demo.walkthroughId, agentId: demo.agentId, title: demo.title },
+        });
+        this.publishSuper();
+        return { asked: ask, note: 'The user sees it in PodCode; their answer arrives as a later turn. Do not wait or ask again.' };
+      }
       // A step's approval: PodCode writes the choices, so the yes is always first and plain, and
       // the approval holds only for this task text (its hash), which the question shows.
       const ask = forAction

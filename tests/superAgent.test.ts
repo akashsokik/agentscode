@@ -166,16 +166,17 @@ test('channels: create and change members, each undoable; delegating works thoug
   assert.equal(t.view().log[0].undo, undefined);
 });
 
-test('ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; at most a few wait at once', async () => {
+test('ask_user: the user clicks an answer, which reaches the SuperAgent as their own message; one waits at a time (ALL-D15)', async () => {
   const t = await team();
   t.runner.complete();
   const { asked } = await (async () => {
     t.manager.send(t.sup.id, 'Next?');
     await settle();
-    return await t.call('ask_user', { question: 'Merge feat/user-profile?', detail: '409 tests pass.', options: ['Merge it', 'Not now'] }) as { asked: { id: string } };
+    return await t.call('ask_user', { question: 'Merge feat/user-profile?', detail: '409 tests pass.', options: ['Merge it', 'Not now'], for_action: { kind: 'merge', target: 'feat/user-profile' } }) as { asked: { id: string } };
   })();
   assert.equal(t.view().asks[0].question, 'Merge feat/user-profile?');
-  await assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'] }), e => status(e) === 409);
+  // While it waits, nothing else is asked, the same question included (ALL-D15).
+  await assert.rejects(t.call('ask_user', { question: 'Merge feat/user-profile?', options: ['Yes'], for_action: { kind: 'merge', target: 'feat/user-profile' } }), e => status(e) === 400 && /one question at a time/.test((e as Error).message));
   t.manager.answerSuper(asked.id, { answer: 'Merge it' });
   assert.equal(t.view().asks[0].answer, 'Merge it');
   assert.ok(t.store.readEntries(t.sup.id).some(e => e.kind === 'user' && e.text === 'Merge it'), 'only the user\'s own words are theirs');
@@ -187,11 +188,15 @@ test('ask_user: the user clicks an answer, which reaches the SuperAgent as their
   assert.match(answered.text, new RegExp(`record it with decision_add \\(decided_by "You", links \\["ask:${asked.id}"\\]\\); otherwise do not\\.`));
   assert.throws(() => t.manager.answerSuper(asked.id, { answer: 'again' }), e => status(e) === 409);
 
-  for (let i = 0; i < MAX_OPEN_ASKS; i++) await t.call('ask_user', { question: `Question ${i}?`, options: ['Yes'] });
-  await assert.rejects(t.call('ask_user', { question: 'One more?', options: ['Yes'] }), e => status(e) === 409);
+  await t.call('ask_user', { question: 'Push main?', options: ['Yes'], for_action: { kind: 'push', target: 'main' } });
+  await assert.rejects(t.call('ask_user', { question: 'Deploy the site?', options: ['Yes'], for_action: { kind: 'deploy', target: 'site' } }), e => status(e) === 400 && /"Push main\?" is still waiting/.test((e as Error).message));
   const open = t.view().asks.find(a => !a.answeredAt)!;
   t.manager.answerSuper(open.id, { dismiss: true });
   assert.equal(t.view().asks.find(a => a.id === open.id)!.dismissed, true);
+  // The store keeps its own cap underneath, for asks from anywhere else.
+  const store = new SuperStore(t.store.dataDir);
+  for (let i = 0; i < MAX_OPEN_ASKS; i++) store.ask({ question: `Question ${i}?`, options: ['Yes'] });
+  assert.throws(() => store.ask({ question: 'One more?', options: ['Yes'] }), e => status(e) === 409);
 });
 
 test('read_transcript shows any agent\'s latest entries', async () => {

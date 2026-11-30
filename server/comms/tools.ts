@@ -155,6 +155,8 @@ export const askUserInput = z.object({
   options: z.array(z.string().trim().min(1).max(80)).min(1).max(4),
   /** The take_action step this asks to approve; the first option is the yes. Needed for ask-first steps. */
   for_action: z.object({ kind: z.enum(['merge', 'restart', 'push', 'release', 'deploy', 'cleanup', 'project', 'costly', 'delete_data', 'outside_account', 'remove_user_agent', 'force_push', 'rewrite_history']), target: z.string().trim().min(1).max(200), task: z.string().trim().min(1).max(3000).optional() }).optional(),
+  /** The one final OK on a finished look demo (ALL-D15): the walkthrough, with its screens, that shows it. */
+  look_ok: z.object({ walkthrough_id: z.string().trim().min(1).max(100) }).strict().optional(),
 });
 const issueRef = z.string().trim().min(1).max(40);
 export const proposeRoutineInput = z.object({

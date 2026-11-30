@@ -445,8 +445,8 @@ test('an answer to its question is your turn: what it delegates there comes back
   const t = await team();
   t.manager.updateSettings({ superWake: false, superMaxWakesPerHour: 0, superDailyBudgetUsd: 1, ...quietNow() });
   new SuperStore(t.store.dataDir).addAutonomousCost(5);
-  // It asks; you answer from the card. That answer is a turn you started.
-  const { asked } = await t.call('ask_user', { question: 'Let your own work finish past the cap?', options: ['Yes', 'No'] }) as { asked: { id: string } };
+  // It asks (an ask-first step, ALL-D15); you answer from the card. That answer is a turn you started.
+  const { asked } = await t.call('ask_user', { question: 'Push main?', options: ['Yes', 'No'], for_action: { kind: 'push', target: 'main' } }) as { asked: { id: string } };
   t.runner.complete();
   t.manager.answerSuper(asked.id, { answer: 'Yes' });
   await settle();

@@ -106,7 +106,7 @@ test('end to end against the server: each target, and answering a question from 
 
   // The SuperAgent asks; the window answers.
   const runner = h.runner(toSuper.agentId);
-  const { asked } = await h.manager.commsTool(runner.ctx.commsToken!, 'ask_user', { question: 'Merge Ada\'s branch?', options: ['Merge it', 'Not yet'] }) as { asked: { id: string } };
+  const { asked } = await h.manager.commsTool(runner.ctx.commsToken!, 'ask_user', { question: 'Merge Ada\'s branch?', options: ['Merge it', 'Not yet'], for_action: { kind: 'merge', target: 'feat/ada' } }) as { asked: { id: string } };
   await answerQuick(api, asked.id, 'Not yet');
   assert.equal(h.manager.superView().asks.find(a => a.id === asked.id)!.answer, 'Not yet');
   assert.ok(h.store.readEntries(toSuper.agentId).some(e => e.kind === 'user' && e.text === 'Not yet'));

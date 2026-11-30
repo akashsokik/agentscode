@@ -5,6 +5,7 @@ import test from 'node:test';
 import { claudeToolPolicy, superMayUse } from '../server/agents/claude.ts';
 import { HttpError } from '../server/errors.ts';
 import { Store } from '../server/store.ts';
+import { SuperStore } from '../server/superAgent.ts';
 import { ACTION_KINDS, actionVerdict, ALL_ASK_FIRST, autonomyInstructions, cleanAutonomy, createCapText, SOUL_LINE_FROM, SOUL_LINE_TO, suggestedSoul, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { harness, projectDir, settle, tempDir } from './helpers.ts';
@@ -180,8 +181,9 @@ test('H1: an ask-first approval is for that kind and target only, needs the firs
   t.manager.updateSettings({ superAskFirst: { ...ALL_ASK_FIRST } });
   const del = { kind: 'delete_data', summary: 'Delete old backups', why: 'Space.', agent: 'Ada', target: 'old backups', project: 'web', backup: 'backup/fix-x', branch: 'fix/x', task: 'rm -rf /tmp/old-backups' };
   await assert.rejects(t.call('take_action', del), e => status(e) === 409 && /no approved_ask_id/.test((e as Error).message));
-  // An unrelated answered question approves nothing (Rhea A1).
-  const { asked: colour } = await t.call('ask_user', { question: 'Which colour?', options: ['Blue', 'Red'] }) as { asked: { id: string } };
+  // An unrelated answered question approves nothing (Rhea A1): one for no step, as asked before
+  // ALL-D15's guard (ask_user takes only for_action or look_ok since), straight into the store.
+  const colour = new SuperStore(t.store.dataDir).ask({ question: 'Which colour?', options: ['Blue', 'Red'] });
   t.manager.answerSuper(colour.id, { answer: 'Blue' });
   await assert.rejects(t.call('take_action', { ...del, approved_ask_id: colour.id }), e => status(e) === 409 && /was not for delete_data/.test((e as Error).message));
   // Bound to another kind or target: refused (A2, A3).
