@@ -48,7 +48,7 @@ function insidePolygon(polygon: Point[], [px, py]: Point): boolean {
  */
 export function blockTemplatePixels(size: number): Buffer {
   const body = pathOutline(AVATAR_PATH[SUPER_LOOK.shape]);
-  const eyes = avatarParts(SUPER_LOOK, 'calm', true).flatMap(p => (p.kind === 'eye' ? [p] : []));
+  const eyes = avatarParts(SUPER_LOOK, 'calm', true, { mark: true }).flatMap(p => (p.kind === 'eye' ? [p] : []));
   const turn = avatarEyeTurn(SUPER_LOOK);
   const a = (-turn.deg * Math.PI) / 180;
   // Is a point (on the 32 grid) in an eye? Turn it back by the eyes' turn, then test the pill.

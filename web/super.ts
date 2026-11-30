@@ -12,7 +12,7 @@ import { openAsks, superLabel } from './superText.ts';
 import { avatarSvg, SUPER_LOOK } from '../shared/avatar.ts';
 
 /** The SuperAgent's avatar for notifications (some platforms show the app icon instead). */
-const SUPER_ICON = `data:image/svg+xml,${encodeURIComponent(avatarSvg(SUPER_LOOK, 'calm', 0, 0, 64).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+const SUPER_ICON = `data:image/svg+xml,${encodeURIComponent(avatarSvg(SUPER_LOOK, 'calm', 0, 0, 64, undefined, true).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
 
 export { openAsks, superLabel };
 
