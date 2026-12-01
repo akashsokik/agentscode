@@ -360,3 +360,14 @@ test('H2: the developer holding a parent that is split is told, once, with the s
   await settle();
   assert.equal(t.runner(t.ada.id).sent.filter(s => /was split into/.test(s.text)).length, 1);
 });
+
+test('readyIssues\' reviewTaken filter: a review the caller says is taken is never offered, the rest are', async () => {
+  const t = await team();
+  const x = await t.submitted('Taken elsewhere');
+  const y = await t.submitted('Free to review');
+  const store = storeOf(t);
+  const scope = () => true;
+  const offered = (taken?: (i: SuperIssue) => boolean) => store.readyIssues(scope, [], { agentId: t.rhea.id, role: 'reviewer', reviews: true, ...(taken ? { reviewTaken: taken } : {}) }).ready.map(i => i.key);
+  assert.deepEqual(offered().filter(k => k === x.key || k === y.key).sort(), [x.key, y.key].sort(), 'both wait for a reviewer');
+  assert.deepEqual(offered(i => i.id === x.id).filter(k => k === x.key || k === y.key), [y.key], 'the taken one is left out');
+});
