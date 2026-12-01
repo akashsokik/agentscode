@@ -7,16 +7,18 @@ import { isOpenIssue, openBlockers } from '../../shared/issues.ts';
 import type { Agent, SuperIssue, SuperState } from '../../shared/types.ts';
 
 /**
- * What ACH-133 (fail, retry, cancel and progress posts; Lux) adds to the data. The line and the rows
- * read each field when it is there, and only then: a feature check on the data, not a flag.
- * - `issue.failure: { reason: string; at: number }`: the owner failed the issue, and why. It is set
- *   while the issue counts as failed, and cleared by a retry.
- * - `issue.lastProgressAt: number`: the time of its last progress post.
+ * What ACH-133 (Lux; feat/ACH-133-claim-hardening, 00bef25) adds to the data, read where it is there
+ * and only then: a feature check on the data, not a flag.
+ * - `issue.failed: { at: number; agentId: string; reason: string }`: its claimant failed it. The issue
+ *   is needs_you while it is set; back to todo is a retry and clears it.
+ * - Progress posts: comments in the issue's activity, with a `ref` of "progress:…". The last activity
+ *   counts them, so "stalled" needs no field of its own (lastProgress).
+ * Still to come, not in 00bef25:
  * - `superState.issueActions: ('retry' | 'release' | 'cancel')[]`: the row actions the server serves, at
  *   `POST /api/super/issues/:id/retry`, `…/release` and `…/cancel` (web/api.ts issueAction).
- * Before ACH-133 none is there: "failed" counts zero, so it is hidden, and rows offer no action.
+ * Without them, "failed" counts zero, so it is hidden, and rows offer no action.
  */
-export interface Ach133Issue { failure?: { reason: string; at: number }; lastProgressAt?: number }
+export interface Ach133Issue { failed?: { at: number; agentId: string; reason: string } }
 export type IssueAction = 'retry' | 'release' | 'cancel';
 export const ISSUE_ACTIONS: readonly IssueAction[] = ['retry', 'release', 'cancel'];
 
@@ -37,20 +39,18 @@ export const STALL_LEASE_MS = 5 * 60_000;
 export const STALL_IDLE_MS = 20 * 60_000;
 const HOUR_MS = 60 * 60_000;
 
-/** Failed, with why (ACH-133's `failure`); undefined before ACH-133. */
-export function failureOf(g: SuperIssue): { reason: string; at: number } | undefined {
-  const failure = (g as SuperIssue & Ach133Issue).failure;
-  return failure && typeof failure.at === 'number' ? failure : undefined;
+/** Failed, with who and why (ACH-133's `failed`); undefined before ACH-133. */
+export function failedOf(g: SuperIssue): { at: number; agentId: string; reason: string } | undefined {
+  const failed = (g as SuperIssue & Ach133Issue).failed;
+  return failed && typeof failed.at === 'number' ? failed : undefined;
 }
 
 /**
- * When the issue last moved. From ACH-133 that is its last progress post (`lastProgressAt`). Until
- * then it is the issue's last activity (its newest activity event: a comment, a status change, the
- * claim itself), else its last update. A lease renewal is not activity and does not count.
+ * When the issue last moved: its newest activity event (a progress post, a comment, a status change,
+ * the claim itself), else its last update. ACH-133's progress posts are activity comments, so they
+ * count once it lands; until then the last activity stands in. A lease renewal is not activity.
  */
 export function lastProgress(g: SuperIssue): number {
-  const posted = (g as SuperIssue & Ach133Issue).lastProgressAt;
-  if (typeof posted === 'number') return posted;
   return g.activity?.at(-1)?.at ?? g.updatedAt;
 }
 
@@ -64,10 +64,10 @@ export function overviewMatch(kind: OverviewKind, g: SuperIssue, issues: readonl
   switch (kind) {
     case 'doneToday': return g.status === 'done' && typeof g.doneAt === 'number' && new Date(g.doneAt).toDateString() === new Date(now).toDateString();
     case 'lastHour': return g.status === 'done' && typeof g.doneAt === 'number' && now - g.doneAt <= HOUR_MS;
-    case 'running': return g.status === 'in_progress' && !isStalled(g, now) && !failureOf(g);
-    case 'stalled': return isStalled(g, now) && !failureOf(g);
-    case 'failed': return Boolean(failureOf(g)) && isOpenIssue(g);
-    case 'blocked': return isOpenIssue(g) && !failureOf(g) && openBlockers(issues, g).length > 0;
+    case 'running': return g.status === 'in_progress' && !isStalled(g, now) && !failedOf(g);
+    case 'stalled': return isStalled(g, now) && !failedOf(g);
+    case 'failed': return Boolean(failedOf(g)) && isOpenIssue(g);
+    case 'blocked': return isOpenIssue(g) && !failedOf(g) && openBlockers(issues, g).length > 0;
   }
 }
 
@@ -102,7 +102,7 @@ export const issueActionsOf = (state: SuperState | undefined): unknown => (state
 
 /** What a row offers: Retry and Release when stalled or failed, Cancel while it runs; only actions the server serves. */
 export function rowOffers(g: SuperIssue, now: number, served: unknown): IssueAction[] {
-  const wanted: IssueAction[] = failureOf(g) || isStalled(g, now) ? ['retry', 'release'] : g.status === 'in_progress' ? ['cancel'] : [];
+  const wanted: IssueAction[] = failedOf(g) || isStalled(g, now) ? ['retry', 'release'] : g.status === 'in_progress' ? ['cancel'] : [];
   const supported = servedActions(served);
   return wanted.filter(a => supported.includes(a));
 }

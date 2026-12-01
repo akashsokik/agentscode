@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { IssueEvent, SuperIssue } from '../shared/types.ts';
 import {
-  failureOf, isStalled, lastProgress, LAST_HOUR, OVERVIEW, overviewCounts, overviewMatch, overviewPicked, rowOffers, runningHolders, servedActions,
+  failedOf, isStalled, lastProgress, LAST_HOUR, OVERVIEW, overviewCounts, overviewMatch, overviewPicked, rowOffers, runningHolders, servedActions,
   STALL_IDLE_MS, STALL_LEASE_MS, type OverviewKind,
 } from '../web/issues/boardOverview.ts';
 
@@ -47,11 +47,11 @@ const before = (): SuperIssue[] => [
 // that is done since (not counted), and a stalled claim that failed (failed, not stalled).
 const after = (): SuperIssue[] => [
   ...before().filter(g => g.id !== 's1'),
-  issue('s1', 'in_progress', { ...claimed('kai', 2, 2), failure: { reason: 'Lost its worktree', at: NOW - MIN } }),
-  issue('f1', 'todo', { failure: { reason: 'Tests fail on CI', at: NOW - 15 * MIN } }),
-  issue('f2', 'todo', { failure: { reason: 'Needs a decision', at: NOW - 15 * MIN }, relations: [] }),
+  issue('s1', 'in_progress', { ...claimed('kai', 2, 2), failed: { at: NOW - MIN, agentId: 'kai', reason: 'Lost its worktree' } }),
+  issue('f1', 'needs_you', { failed: { at: NOW - 15 * MIN, agentId: 'ada', reason: 'Tests fail on CI' } }),
+  issue('f2', 'needs_you', { failed: { at: NOW - 15 * MIN, agentId: 'bo', reason: 'Needs a decision' } }),
   issue('a2', 'todo', { relations: [{ type: 'blocks', issueId: 'f2' }] }),
-  issue('f3', 'done', { doneAt: NOW - 3 * 60 * MIN, failure: { reason: 'Old', at: NOW - 4 * 60 * MIN } }),
+  issue('f3', 'done', { doneAt: NOW - 3 * 60 * MIN, failed: { at: NOW - 4 * 60 * MIN, agentId: 'bo', reason: 'Old' } }),
 ];
 const ids = (items: readonly SuperIssue[]) => items.map(g => g.id).sort();
 const counts = (issues: readonly SuperIssue[]) => Object.fromEntries(overviewCounts(issues, NOW).map(o => [o.kind, ids(o.items)]));
@@ -59,7 +59,7 @@ const counts = (issues: readonly SuperIssue[]) => Object.fromEntries(overviewCou
 test('the counts per state from a mixed board, in order; before ACH-133 "failed" is zero, so hidden', () => {
   assert.deepEqual(overviewCounts(before(), NOW).map(o => `${o.items.length} ${o.label}`), ['2 done', '2 running', '2 stalled', '1 blocked']);
   assert.deepEqual(counts(before()), { doneToday: ['d1', 'd2'], running: ['r1', 'r2'], stalled: ['s1', 's2'], blocked: ['b1'] });
-  // With ACH-133's `failure`: failed counts open issues only, and a failed issue is neither stalled nor blocked.
+  // With ACH-133's `failed`: failed counts open issues only, and a failed issue is neither stalled nor blocked.
   assert.deepEqual(counts(after()), { doneToday: ['d1', 'd2', 'f3'], running: ['r1', 'r2'], stalled: ['s2'], failed: ['f1', 'f2', 's1'], blocked: ['b1'] });
   assert.deepEqual(overviewCounts(after(), NOW).map(o => o.label), ['done', 'running', 'stalled', 'failed', 'blocked']);
   // Running, stalled, failed and blocked never share an issue, so they add up.
@@ -67,8 +67,8 @@ test('the counts per state from a mixed board, in order; before ACH-133 "failed"
     const kinds = (['running', 'stalled', 'failed', 'blocked'] as const).filter(k => overviewMatch(k, g, after(), NOW));
     assert.ok(kinds.length <= 1, `${g.id}: ${kinds.join(', ')}`);
   }
-  // A malformed `failure` (no time) is not one.
-  assert.equal(failureOf(issue('x', 'todo', { failure: { reason: 'no time' } })), undefined);
+  // A malformed `failed` (no time) is not one.
+  assert.equal(failedOf(issue('x', 'needs_you', { failed: { reason: 'no time' } })), undefined);
 });
 
 test('zero counts are hidden; with nothing to count there is no line', () => {
@@ -116,11 +116,13 @@ test('stalled at its edges: a lease ending within 5 minutes, or 20 minutes with 
   const idle = (last: number, extra: Record<string, unknown> = {}) => issue('i', 'in_progress', { agentId: 'a', claim: { agentId: 'a', claimedAt: NOW - 60 * MIN, leaseUntil: NOW + 25 * MIN }, activity: [event(last)], ...extra });
   assert.equal(isStalled(idle(NOW - 20 * MIN), NOW), true, 'no progress for exactly 20 minutes');
   assert.equal(isStalled(idle(NOW - 20 * MIN + 1), NOW), false, 'a moment less');
-  // Until ACH-133, progress is the last activity, else the last update; its progress posts win once there.
+  // Progress is the last activity, else the last update. ACH-133's progress posts are activity comments
+  // (ref "progress:…"), so one resets the 20 minutes.
   assert.equal(lastProgress(issue('u', 'in_progress', { updatedAt: NOW - 7 * MIN })), NOW - 7 * MIN);
   assert.equal(lastProgress(idle(NOW - 9 * MIN)), NOW - 9 * MIN);
-  assert.equal(isStalled(idle(NOW - MIN, { lastProgressAt: NOW - 20 * MIN }), NOW), true, 'ACH-133 progress post 20 minutes back');
-  assert.equal(isStalled(idle(NOW - 40 * MIN, { lastProgressAt: NOW - MIN }), NOW), false, 'ACH-133 progress post a minute back');
+  const posted = (at: number): IssueEvent => ({ at, by: { kind: 'agent', id: 'a' }, kind: 'comment', text: 'Halfway.', ref: `progress:${at}:1` });
+  assert.equal(isStalled(idle(NOW - 40 * MIN, { activity: [event(NOW - 40 * MIN, 'claim'), posted(NOW - MIN)] }), NOW), false, 'a progress post a minute back');
+  assert.equal(isStalled(idle(NOW - 40 * MIN, { activity: [event(NOW - 40 * MIN, 'claim'), posted(NOW - 20 * MIN)] }), NOW), true, 'the last progress post 20 minutes back');
   // Only a claim in progress stalls: not an assignment, not a claim in review.
   assert.equal(isStalled(issue('as', 'in_progress', { agentId: 'a', updatedAt: NOW - 60 * MIN }), NOW), false);
   assert.equal(isStalled({ ...lease(NOW + MIN), status: 'in_review' }, NOW), false);
@@ -210,5 +212,5 @@ test('one shared component on both views, of the existing parts; the row actions
   assert.match(read('web/api.ts'), /issueAction: \(issueId: string, action: 'retry' \| 'release' \| 'cancel'\) => request<SuperState>\('POST', `\/api\/super\/issues\/\$\{issueId\}\/\$\{action\}`/);
   // The fields expected from ACH-133 are named where Lux can match them.
   const rules = read('web/issues/boardOverview.ts');
-  for (const field of ['`issue.failure: { reason: string; at: number }`', '`issue.lastProgressAt: number`', '`superState.issueActions: (\'retry\' | \'release\' | \'cancel\')[]`', '`POST /api/super/issues/:id/retry`']) assert.ok(rules.includes(field), field);
+  for (const field of ['`issue.failed: { at: number; agentId: string; reason: string }`', 'a `ref` of "progress:…"', '`superState.issueActions: (\'retry\' | \'release\' | \'cancel\')[]`', '`POST /api/super/issues/:id/retry`']) assert.ok(rules.includes(field), field);
 });
