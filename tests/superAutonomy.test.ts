@@ -186,8 +186,15 @@ test('the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) wit
   await t.manager.update(t.rhea.id, { role: 'reviewer' });
   assert.equal(t.store.agents.get(t.rhea.id)!.roleSetBy, undefined, 'the user\'s role again');
   sendBack();
+  // A review under way has no verdict: an earlier pass in the log (naming the branch and the full SHA)
+  // does not count while the issue is back in review (the verdict check on its own).
+  await as(ada, 'submit_issue', { issue_id: issue.key });
+  await as(rhea, 'claim_issue', { issue_id: issue.key });
+  assert.equal(store.issue(issue.id).review?.verdict, undefined);
+  assert.ok(store.issue(issue.id).activity.some(e => e.kind === 'comment' && e.text?.startsWith('Review passed') && e.text.includes(t.sha) && e.text.includes('fix/x')), 'an earlier full pass is in the log');
+  await refused('a review under way, with an earlier pass in the log');
   // Allowed: a reviewer the user made passes the branch at the full SHA it is at now.
-  await reviewed('passed', `Reviewed fix/x at ${t.sha}: the empty case is handled, tests pass.`);
+  await as(rhea, 'review_issue', { issue_id: issue.key, verdict: 'passed', findings: `Reviewed fix/x at ${t.sha}: the empty case is handled, tests pass.` });
   assert.equal(t.store.messages.some(m => m.delegation?.kind === 'review'), false, 'no review was delegated');
   assert.equal((await ownCall('take_action', merge(t)) as { verdict: string }).verdict, 'act');
   // Stale: new commits after the pass. The old commit is refused (the branch moved), and so is the new

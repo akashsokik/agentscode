@@ -338,6 +338,8 @@ export class SuperStore {
       }
       if (old.review?.verdict) throw new HttpError(409, `${old.key} passed review by ${check.nameOf(old.review.agentId)}; it waits to be merged.`);
       if (old.review) throw new HttpError(409, `${old.key}'s review is claimed by ${check.nameOf(old.review.agentId)}.`);
+      // No one reviews its own work, even after its claim was freed or its role changed (ACH-131).
+      if (builtBy(old, agentId)) throw new HttpError(409, `${old.key} was yours to build; another reviewer reviews it.`);
       const next: SuperIssue = {
         ...old, review: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now,
         activity: [...old.activity, { at: now, by: { kind: 'agent', id: agentId }, kind: 'claim', to: agentId, text: 'review' }],
@@ -1073,6 +1075,15 @@ function withValidClaim(issue: SuperIssue): SuperIssue {
   const b = out.batch as Partial<NonNullable<SuperIssue['batch']>> | undefined;
   if (b !== undefined && !(b && typeof b.id === 'string' && typeof b.leadId === 'string')) { const { batch: _dropped, ...rest } = out; out = rest; }
   return out;
+}
+
+/**
+ * Whether an agent ever held this issue as its implementer (ACH-131): it claimed it (a review claim
+ * does not count), was given it, or has it now. Such an agent may not claim the issue's review.
+ */
+function builtBy(issue: SuperIssue, agentId: string): boolean {
+  if (issue.agentId === agentId) return true;
+  return issue.activity.some(e => (e.kind === 'claim' && e.to === agentId && e.text !== 'review') || (e.kind === 'assignee' && (e.to === agentId || e.from === agentId)));
 }
 
 /** An issue by its id or its key (ACH-25, any case; ACH-025 is ACH-25), in `issues`. */
