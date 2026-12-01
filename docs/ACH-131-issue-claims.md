@@ -1,0 +1,119 @@
+# ACH-131: agents claim issues in parallel, with dependencies
+
+The goal: idle agents claim the next ready issue themselves, safely and in parallel, without
+waiting for the SuperAgent to hand each one out. This is our own design on PodCode's Issues; talkto.sh's
+swarms are the direction only. Decisions: ACH-D166, ALL-D1 (a reviewer before the user), ALL-D15.
+
+## Data model (stable: the UI demo builds on it)
+
+`SuperIssue` (shared/types.ts) gains one optional field:
+
+```ts
+claim?: { agentId: string; claimedAt: number; leaseUntil: number };
+```
+
+- A claim always comes with `agentId` set to the same agent; `status` is `in_progress` (being worked)
+  or `in_review` (submitted). Freeing a claim clears both `claim` and `agentId`.
+- Two new `IssueEvent` kinds go in the activity, so the SuperAgent and the user see them:
+  - `claim`: `by` is the agent, `to` its id. A renewal by the owner adds no event.
+  - `release`: `by` is the agent, or `podcode` when PodCode frees it. `from` is the agent's id, and
+    `text` is why: released, lease expired, stopped, removed, reassigned, or the agent no longer
+    exists.
+
+  A claim also logs the usual `status` change (todo to in_progress). A release from in_progress logs
+  in_progress to todo.
+- issues.json keeps `claim` as it is. The old-format copy in super.json, for older builds, drops it,
+  as it does any field it does not know. A malformed `claim` read from disk is removed, not the issue.
+
+## Ready
+
+An issue is ready when all of these hold:
+- its `status` is `todo`;
+- it has no `claim`, and no `agentId` and no `forUser` (assigned to no one);
+- every issue that blocks it is `done` or `canceled`.
+
+Direction of "blocks" (server/superAgent.ts `relationsFrom`, web/issues/view/issueViewModel.ts
+`OWN`/`THEIRS`): issue X storing `{ type: 'blocks', issueId: Y }` means **X blocks Y**, and Y shows it
+as "Blocked by X". So the blockers of I are the issues whose `relations` hold `{ type: 'blocks',
+issueId: I.id }`.
+- A blocker that is gone counts as cleared. The store keeps only the latest 50 closed issues, so a
+  done blocker can be pruned, and a removed one blocks nothing.
+- When a blocker becomes done or canceled, its dependents become ready at once. Ready is computed on
+  every read, never stored.
+
+## Tools (every agent, server/comms/tools.ts COMMS_TOOLS)
+
+| Tool | Input | Does |
+|---|---|---|
+| `list_ready_issues` | `labels?` (all must match), `limit?` (1 to 50, default 20) | Ready issues in the caller's scope, by priority (urgent, high, normal, low, none), then backlog order. Each issue comes without its activity, with its blockers' keys. |
+| `claim_issue` | `issue_id` (id or key) | Atomic. When the issue is ready and in scope, it sets `claim`, `agentId` and `in_progress`, and logs `claim`. When the owner calls it again, it renews the lease. Otherwise it refuses: 409 with who holds it or what blocks it, or 403 when out of scope. |
+| `release_issue` | `issue_id`, `note?` | The owner only. Back to `todo`, the claim and `agentId` cleared, and `release` logged with the note. |
+| `submit_issue` | `issue_id`, `note?` | The owner only, from `in_progress`. Moves it to `in_review`, keeps the claim, and logs the note as a comment. |
+
+Done comes only from the existing paths: the SuperAgent's `complete_issue` or `update_issue`, a
+merge (server/issueLinks.ts), or the user. A `done` or `canceled` issue drops its claim. The review
+gate of ALL-D1 is unchanged: the owner still sends the work to a reviewer (report, then delegate a
+review), and nothing here marks an issue done.
+
+The SuperAgent's own commands stay as they are, and it does not claim: it hands out issues.
+
+**Atomicity.** Every MCP call reaches PodCode's one server process (`manager.commsTool`). The store
+reads, checks and writes in one synchronous call with no await in between, so two claims can never
+interleave. Exactly one of two racing agents wins, and the other gets 409 naming the winner.
+
+## Lease
+
+- 30 minutes from the claim (`leaseUntil`).
+- **Renewed** while the owner works: at the start and end of each of its turns, on its activity
+  updates (at most once a minute, so issues.json is not rewritten on every line), and when the owner
+  calls `claim_issue` again. An owner mid-turn is never expired, even past `leaseUntil`.
+- **Expired** (only `in_progress` claims, with the owner not mid-turn and `now > leaseUntil`):
+  freed back to `todo`. This happens lazily on `list_ready_issues` and `claim_issue`, and in the
+  SuperAgent's minute tick, which runs whether or not there is a SuperAgent.
+- **In review** a claim does not expire: the review can take longer than a lease, and the owner fixes
+  what the reviewer finds.
+- **Stop or removal:** a stop (the user's Stop, or the SuperAgent's `stop_agent`) or removing the
+  agent frees its claims at once. An `in_progress` claim goes back to `todo`. An `in_review` claim
+  keeps its status and loses only the claim and assignee.
+- **Boot:** claims by agents that no longer exist are freed. Others keep their lease. The restart
+  cut their turns, so they expire after 30 minutes unless the owner picks the work back up.
+- The clock is injectable (`now`) in the store, for tests.
+
+## Scope
+
+- An agent sees and claims only issues in its own projects (`worksOn`).
+- An all-projects agent sees and claims everything.
+- Issues with no project can be claimed only by all-projects agents.
+- The SuperAgent cannot claim.
+
+## The SuperAgent
+
+- Its direct assignment counts as a claim. `update_issue` or `add_issue` with an assignee, or
+  `delegate_task` with an issue, sets `agentId`, so the issue is not ready and nobody else can claim
+  it. The assigned agent may claim it itself, which makes the claim formal and starts a lease.
+- It can still reassign. Giving the issue to another agent, or to the user, ends the old claim, and
+  `release` (reassigned) is logged. `list_issues` shows `claim` on each issue, and the activity shows
+  every claim and release.
+
+## The flow
+
+```mermaid
+stateDiagram-v2
+  [*] --> todo
+  todo --> in_progress: claim_issue (ready, in scope)
+  in_progress --> todo: release_issue, lease expired, stop, removal
+  in_progress --> in_review: submit_issue (claim kept)
+  in_review --> done: review passed, then complete_issue, a merge or the user
+  in_review --> in_progress: the reviewer sends it back (update_issue)
+  done --> [*]
+```
+
+## Tests (tests/issueClaims.test.ts)
+
+- Two agents race for one claim through `commsTool`, the path MCP calls take, and exactly one wins.
+- A blocker finishing makes its dependent ready and claimable.
+- A lease expires with an injected clock, and an owner mid-turn is not expired.
+- A stop or a removal frees the claim.
+- Claims survive a shutdown and recover on the same store. A boot frees claims by agents that are
+  gone.
+- Project scoping, including issues with no project.
