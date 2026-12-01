@@ -28,6 +28,8 @@ import { FilterChips, FilterMenu } from '../issues/IssueFilters.tsx';
 import { activeFilters, localDay, matchesFilters, type IssueFilters, type IssueNames, type IssueProperty } from '../issues/issuesView.ts';
 import { WhoAvatar } from '../notes/parts.tsx';
 import { blockedWords, claimWords, openBlockers } from '../issues/issueClaims.ts';
+import { BoardOverview, useOverviewPick } from '../issues/BoardOverview.tsx';
+import { issueActionsOf, ownerAtWork, rowOffers, type IssueAction } from '../issues/boardOverview.ts';
 
 /** Open questions above the composer; empty, it takes no room. */
 export function SuperInbox() {
@@ -351,13 +353,17 @@ export function IssuesView() {
   const kept = (issues ?? []).filter(g => matchesFilters(g, filters, today));
   const { counts, open: sections, done } = issueGroups(kept, filter, query);
   const ordered = sections.flatMap(s => s.items);
+  // The board overview (ACH-134, ACH-D168): a picked count lists exactly its issues, in place of the sections.
+  const overview = useOverviewPick(issues, agents, now);
+  const picked = overview.picked;
   // The backlog's own order, for moving: positions are among all open issues, not a search's.
+  // A picked count is not the backlog's order, so its rows do not move.
   const backlog = (issues ?? []).filter(isOpenIssue).sort((a, b) => a.order - b.order);
-  const moves = issueMoves(sections, backlog);
+  const moves = picked ? new Map<string, { up: number | null; down: number | null }>() : issueMoves(sections, backlog);
   const root = useRef<HTMLDivElement>(null);
   const doneShown = filter === 'done' || showDone || Boolean(query.trim());
   // The rows on screen, in order: where focus goes when one is removed.
-  const shownIds = [...ordered, ...(doneShown ? done : [])].map(g => g.id);
+  const shownIds = (picked ? picked.items : [...ordered, ...(doneShown ? done : [])]).map(g => g.id);
   // The issue on the Issues page (or in its own tab), in front: its row shows as selected.
   const shown = shownIssueId(useLayout());
   const item = (issue: SuperIssue) => (
@@ -384,6 +390,7 @@ export function IssuesView() {
           <ListFilter className="size-3.5" strokeWidth={1.75} />
         </button>
       </PanelToolbar>
+      <BoardOverview issues={issues ?? []} agents={agents ?? []} now={now} value={overview.kind} onChange={overview.pick} />
       <FilterChips filters={filters} names={names} onChange={setFilters} onEdit={(property, el) => setFilterMenu({ anchor: el, start: property, opener: document.activeElement })} />
       {filterMenu ? (
         <FilterMenu key={filterMenu.start ?? 'all'} anchor={filterMenu.anchor} start={filterMenu.start} issues={issues ?? []} filters={filters} onChange={setFilters} names={names} today={today} onClose={closeFilter} />
@@ -397,23 +404,30 @@ export function IssuesView() {
         </Composer>
       ) : null}
       <PanelList label="Issues">
-        {filter === 'open' && !ordered.length && !query.trim() ? (
-          <PanelEmpty icon={<CircleDot strokeWidth={1.5} />} title="No open issues" action={<DetailButton onClick={() => setAdding(true)}>Add issue</DetailButton>}>The SuperAgent works through issues top down, giving each to a free agent.</PanelEmpty>
-        ) : null}
-        {sections.map(s => (
-          <section key={s.key} aria-label={s.label}>
-            <PanelSection label={s.label} count={s.items.length} />
-            {s.items.map(item)}
+        {picked ? (
+          <section aria-label={picked.heading}>
+            <PanelSection label={picked.heading} count={picked.items.length} />
+            {picked.items.map(item)}
           </section>
-        ))}
-        {done.length ? (
-          <section aria-label="Done">
-            {filter === 'done' ? <PanelSection label="Done" count={done.length} /> : <PanelSection label="Done" count={done.length} folded={!doneShown} onToggle={() => setShowDone(v => !v)} />}
-            {doneShown ? done.map(item) : null}
-          </section>
-        ) : null}
-        {query.trim() && !ordered.length && !done.length ? <PanelEmpty icon={<SearchIcon strokeWidth={1.5} />} title={`No issues about "${query.trim()}"`} /> : null}
-        {filter === 'done' && !done.length && !query.trim() ? <PanelEmpty icon={<CheckCircle strokeWidth={1.5} />} title="No done issues yet">Issues the SuperAgent or you mark done show here, newest first.</PanelEmpty> : null}
+        ) : <>
+          {filter === 'open' && !ordered.length && !query.trim() ? (
+            <PanelEmpty icon={<CircleDot strokeWidth={1.5} />} title="No open issues" action={<DetailButton onClick={() => setAdding(true)}>Add issue</DetailButton>}>The SuperAgent works through issues top down, giving each to a free agent.</PanelEmpty>
+          ) : null}
+          {sections.map(s => (
+            <section key={s.key} aria-label={s.label}>
+              <PanelSection label={s.label} count={s.items.length} />
+              {s.items.map(item)}
+            </section>
+          ))}
+          {done.length ? (
+            <section aria-label="Done">
+              {filter === 'done' ? <PanelSection label="Done" count={done.length} /> : <PanelSection label="Done" count={done.length} folded={!doneShown} onToggle={() => setShowDone(v => !v)} />}
+              {doneShown ? done.map(item) : null}
+            </section>
+          ) : null}
+          {query.trim() && !ordered.length && !done.length ? <PanelEmpty icon={<SearchIcon strokeWidth={1.5} />} title={`No issues about "${query.trim()}"`} /> : null}
+        </>}
+        {!picked && filter === 'done' && !done.length && !query.trim() ? <PanelEmpty icon={<CheckCircle strokeWidth={1.5} />} title="No done issues yet">Issues the SuperAgent or you mark done show here, newest first.</PanelEmpty> : null}
       </PanelList>
     </div>
   );
@@ -432,6 +446,12 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
   // so here they are words in the row's label (its aria-label and tooltip), not hover cards.
   const claimText = claimer ? claimWords(issue, claimer.name, now) : null;
   const blockText = blockedWords(blockers);
+  // ACH-134 (ACH-D168): Retry on a failed issue, Release on a stalled claim, Cancel on a running one,
+  // each only once the server serves its route (the snapshot's `issueActions`; none before it).
+  const served = useApp(s => issueActionsOf(s.snapshot?.super));
+  // An owner at work (a turn running, not stuck) is never stalled: its row offers Cancel, not Release.
+  const ownerWorking = useApp(s => Boolean(claim && ownerAtWork(s.snapshot?.agents.find(a => a.id === claim.agentId), now)));
+  const offers = rowOffers(issue, now, served, new Set(ownerWorking && claim ? [claim.agentId] : []));
   const [editing, setEditing] = useState(false);
   // Edit renames: the title, one line. The description (Markdown, many lines) is edited in the issue view.
   const [title, setTitle] = useState(issue.title);
@@ -471,6 +491,7 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
   // Removed: say so, and where the undo is (the removal is in Decisions with Undo, ACH-D50).
   const removeNow = async () => { if (await run(() => api.removeIssue(issue.id))) { onRemoved(); toast(`Removed ${issue.key}. Undo it in Decisions.`, 'info'); } };
   const remove = <RowAction label={`Confirm removing ${named}`} busy={busy} onClick={() => void removeNow()}><span className="text-danger">Remove?</span></RowAction>;
+  const act = (action: IssueAction) => { if (!busy) void run(() => api.issueAction(issue.id, action)).then(ok => { if (ok) onSettled(); }); };
   return (
     <PanelRow
       id={issue.id}
@@ -491,6 +512,9 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
       )}
       actions={confirming ? remove : (
         <>
+          {offers.includes('retry') ? <RowAction label={`Retry ${named}: back to Todo`} busy={busy} onClick={() => act('retry')}>Retry</RowAction> : null}
+          {offers.includes('release') ? <RowAction label={`Release ${named}: back to Todo, for any agent`} busy={busy} onClick={() => act('release')}>Release</RowAction> : null}
+          {offers.includes('cancel') ? <RowAction label={`Cancel ${named}`} busy={busy} onClick={() => act('cancel')}>Cancel</RowAction> : null}
           {!done ? <RowIcon icon={ChevronUp} label={`Move ${named} up`} disabled={moves.up === null} busy={busy} onClick={() => moveTo(moves.up)} /> : null}
           {!done ? <RowIcon icon={ChevronDown} label={`Move ${named} down`} disabled={moves.down === null} busy={busy} onClick={() => moveTo(moves.down)} /> : null}
           <RowIcon icon={Pencil} label={`Edit the title of ${named}`} busy={busy} onClick={edit} />
