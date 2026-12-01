@@ -5,7 +5,7 @@ import { relativeTime } from '../format.ts';
 import { open } from '../layout.ts';
 import { Check, Copy, Route } from '../mono/icons.tsx';
 import { HoverCard, useHoverCard } from '../ui/HoverCard.tsx';
-import { blockedNote, claimHover, claimSince, openBlockers } from './issueClaims.ts';
+import { blockedNote, blockedWords, claimHover, claimSince, claimWords, openBlockers } from './issueClaims.ts';
 import { isMenuKey } from '../panelList.ts';
 import { WhoAvatar } from '../notes/parts.tsx';
 import { useApp } from '../store.ts';
@@ -46,6 +46,9 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
   const blockers = openBlockers(all ?? [], issue);
   const since = claimSince(issue, now);
   const hover = claimer ? claimHover(issue, claimer.name, now) : null;
+  // The same words in the card's label, for screen readers.
+  const claimText = claimer ? claimWords(issue, claimer.name, now) : null;
+  const blockText = blockedWords(blockers);
   const claimCard = useHoverCard();
   const blockCard = useHoverCard();
   const [claimAt, setClaimAt] = useState<HTMLElement | null>(null);
@@ -60,7 +63,7 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
         id={issue.id}
         active={active}
         onSelect={select}
-        label={`${issue.key} ${ISSUE_STATUS_LABEL[issue.status]}: ${issue.title}${who ? `, with ${who}` : ''}${project ? `, ${project.name}` : ''}`}
+        label={`${issue.key} ${ISSUE_STATUS_LABEL[issue.status]}: ${issue.title}${claimText ? `, ${claimText}` : who ? `, with ${who}` : ''}${blockText ? `, ${blockText}` : ''}${project ? `, ${project.name}` : ''}`}
         title={issue.title}
         top={(
           <>
