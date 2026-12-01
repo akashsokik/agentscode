@@ -395,6 +395,27 @@ test('the SuperAgent\'s update turn marks an issue left in review with nobody on
   assert.doesNotMatch(updatePrompt([], [], 0, [issue('todo')]), /unowned/);
 });
 
+test('no one reviews its own work: an agent that once held an issue cannot claim its review, even after its claim was freed and its role changed', async () => {
+  const t = await team();
+  const x = t.add('Add rate limits', t.web.id);
+  // Bo builds a while, then lets it go.
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  await t.call(t.bo, 'release_issue', { issue_id: x.key, note: 'Ada knows this code better.' });
+  assert.equal(t.issue(x.id).claim, undefined);
+  // The user makes Bo a reviewer; Ada takes the issue and submits it.
+  await t.manager.update(t.bo.id, { role: 'reviewer' });
+  const rhea = await t.manager.create({ name: 'Rhea', engine: 'claude', projectId: t.web.id, role: 'reviewer' });
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).status, 'in_review');
+  const bo = await t.work(t.bo);
+  await assert.rejects(t.manager.commsTool(bo, 'claim_issue', { issue_id: x.key }), e => status(e) === 409 && /was yours to build/.test((e as Error).message), 'Bo built it');
+  assert.equal(t.issue(x.id).review, undefined, 'no review claim was written');
+  // Another reviewer the user made takes it.
+  await t.manager.commsTool(await t.work(rhea), 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).review?.agentId, rhea.id);
+});
+
 test('each claim tool is registered once, with one description that no prompt text repeats', async () => {
   const t = await team();
   const sup = await t.manager.createSuper();
