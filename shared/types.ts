@@ -622,6 +622,11 @@ export interface Project {
   isGit: boolean;
   /** Short permanent code for its notes and decisions (ACH in ACH-D7); assigned once, kept on rename. */
   code?: string;
+  /**
+   * The agent the user picked to lead this project (ACH-138, ALL-D18): it splits the work into
+   * issues and hears its workers. None: the SuperAgent stands in. Only the user sets it.
+   */
+  leadId?: string;
 }
 
 // ---- agent-to-agent communication -------------------------------------------

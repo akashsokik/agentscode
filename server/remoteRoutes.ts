@@ -155,6 +155,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/super': 'the SuperAgent',
   'POST /api/super': 'sets up the SuperAgent',
   'POST /api/super/asks/:askId': 'answers the SuperAgent as the user',
+  'PATCH /api/projects/:id/lead': 'a project\'s lead: the user\'s pick, on this Mac only (ACH-138, ALL-D18)',
   'POST /api/super/issues': 'issues',
   'PATCH /api/super/issues/:issueId': 'issues',
   'DELETE /api/super/issues/:issueId': 'issues',

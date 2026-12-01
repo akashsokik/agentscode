@@ -524,6 +524,11 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   app.patch('/api/projects/:id', (req, res) => {
     res.json(manager.renameProject(param(req, 'id'), req.body ?? {}));
   });
+  // A project's lead (ACH-138, ALL-D18): the user's pick alone, on this Mac only (LOCAL_ONLY_ROUTES).
+  // Not on PATCH above, which a paired device may call to rename.
+  app.patch('/api/projects/:id/lead', (req, res) => {
+    res.json(manager.setProjectLead(param(req, 'id'), (req.body ?? {}).leadId, { kind: 'user' }));
+  });
   app.delete('/api/projects/:id', (req, res) => {
     manager.removeProject(param(req, 'id'));
     terminals.closeProject(param(req, 'id'));

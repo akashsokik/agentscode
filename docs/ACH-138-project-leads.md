@@ -26,13 +26,14 @@ the field and keeps it on disk.
 
 Only the user, and only on this Mac.
 
-- **The route:** `PUT /api/projects/:id/lead` with `{ leadId: string | null }`; `null` clears it. It
+- **The route:** `PATCH /api/projects/:id/lead` with `{ leadId: string | null }`; `null` clears it. It
   answers with the project. It is behind the user's key like every app route (an agent's comms token
   gets 401) and is listed in `LOCAL_ONLY_ROUTES` (server/remoteRoutes.ts), so the remote listener
   never registers it.
-- **Why not `PATCH /api/projects/:id`:** that route renames a project and is on the paired-device
-  surface (`REMOTE_ROUTES`). A lead set there could be set from a paired device. `renameProject`
-  keeps reading only `name`, so a `leadId` sent to PATCH changes nothing.
+- **Why its own path, not `PATCH /api/projects/:id`:** that route renames a project and is on the
+  paired-device surface (`REMOTE_ROUTES`). A lead set there could be set from a paired device.
+  `renameProject` keeps reading only `name`, so a `leadId` sent to it changes nothing. (The app's
+  route helper serves GET, POST, PATCH and DELETE, so the verb is PATCH on the `/lead` path.)
 - **One writer:** `manager.setProjectLead(projectId, leadId, by)` is the only code that writes
   `leadId` from a request. It takes who is asking, as the issue operations do (`retryIssue`), and
   refuses anyone but the user with 403: "Only the user picks a project's lead."
@@ -59,6 +60,10 @@ Only the user, and only on this Mac.
   lead is cleared, would move all of that silently.
 - Being the lead of a project is its own fact, read from the project (`leadId`), and gives exactly
   three things: batch create there, the project's updates, and the lead section of the prompt.
+- Everything else follows the role, unchanged: `delegate_task` stays with the Lead role and the
+  SuperAgent, and claim prompts go to developers, testers and reviewers the user made. So a
+  developer the user picks as lead is still prompted to claim, and cannot delegate; the user gives it
+  the Lead role as well if they want a lead that only coordinates.
 
 **Batch create (`create_issues`), the one gate that changes** (server/manager.ts `createIssues`,
 where `agent.role !== 'lead'` stood alone):
@@ -118,12 +123,13 @@ lead:
 - **Removed:** `remove` (the user, or the SuperAgent's undo of a create) clears every project it led.
 - **Leaves the project:** a change to its projects (`setProjects`) that takes the project away.
 - **The project is removed:** the setting goes with it.
-- **Boot:** a `leadId` naming an agent that is gone, or one that no longer works on the project, is
-  cleared when the manager starts.
+- **Start:** a `leadId` naming an agent that is gone, or one that no longer works on the project, is
+  cleared when the manager starts (`init`).
 
-All four go through `reconcileLeads`, which tells the SuperAgent once per project (`watcher.note`, key
-`lead-cleared:<projectId>`): "Dee led agent-comms-harness and was removed. It has no lead now, so you
-stand in: its issue updates come to you. Only the user picks a lead."
+Removal, leaving and the start go through `reconcileLeads`, which tells the SuperAgent once per
+project (`watcher.note`, key `lead-cleared:<projectId>`): "Dee led agent-comms-harness and was
+removed. agent-comms-harness has no lead now, so you stand in: its issue updates come to you. Only the
+user picks a lead."
 
 **Decided: a Stop does not clear the lead; the SuperAgent stands in while it lasts.**
 - PodCode has no "stopped for good" other than removal. A Stop (the user's, or `stop_agent`) holds
@@ -156,16 +162,19 @@ Before and after are quoted in full in the slice 2 report. The changes:
      picks a lead.
 2. **The Lead role text** (shared/roles.ts): one sentence on the chain: workers report to their
    project's lead, a lead reports to the SuperAgent.
-3. **The SuperAgent's role text** (shared/roles.ts, the monitoring paragraph) and **its update turn**
-   (server/superAgent.ts `updatePrompt`, the closing paragraph): leads split and follow their
-   projects and report a rollup; it stands in where there is none; it never picks a lead.
+3. **The SuperAgent's role text** (shared/roles.ts, after the monitoring paragraph) and **its update
+   turn** (server/superAgent.ts `updatePrompt`, the closing paragraph): leads split and follow their
+   projects and report a rollup; it stands in where there is none; only the user picks a lead. The role
+   text has a size budget (tests/superPrompt.test.ts), so it gains one sentence of 161 characters with
+   no decision id (role 5240 to 5402, a fresh whole prompt 13065 to 13227, budgets raised to 5460 and
+   13270); the leads section carries the rest, only when a project has a lead.
 4. **The `batch_finished` turn** (`wakeForBatch`): "report to whoever asked for the work" becomes the
    rollup to the SuperAgent.
 
 ## For the app (not built here)
 
 - Read `project.leadId` from the snapshot and `project` events.
-- Set or clear with `PUT /api/projects/:id/lead` and `{ leadId }` or `{ leadId: null }`; the answer is
+- Set or clear with `PATCH /api/projects/:id/lead` and `{ leadId }` or `{ leadId: null }`; the answer is
   the project, and a `project` event follows.
 - Offer only agents that work on the project and are not the SuperAgent; the server refuses the rest
   with 400 and a sentence the app can show.
@@ -175,19 +184,25 @@ Before and after are quoted in full in the slice 2 report. The changes:
 
 - shared/types.ts: `Project.leadId`.
 - server/app.ts, server/remoteRoutes.ts: the route and its local-only line.
-- server/manager.ts: new `setProjectLead`, `leadFor`, `reconcileLeads`, `leadsText`; small edits in
-  `commsTool` (the refusal), `createIssues` (the gate), `issueFeed` and `wakeForBatch` (routing and the
-  rollup), `remove`, `update`, `removeProject`, `stop` and the constructor (one call each), and
-  `promptContext` (one field).
+- server/manager.ts: new `setProjectLead`, `leadFor`, `reportWentTo`, `reconcileLeads`,
+  `noteLeadStopped`, `leadsText`; small edits in `commsTool` (the refusal), `createIssues` (the gate),
+  `issueFeed` and `wakeForBatch` (routing and the rollup), `feedLine` (a report), `remove`, `update`,
+  `stop` and `init` (one call each), and `promptContext` (one field). `removeProject` needs nothing:
+  the setting goes with the project.
 - server/agents/runner.ts: the `leads` section.
 - shared/roles.ts, server/superAgent.ts (`updatePrompt`'s closing paragraph only): the texts.
+- tests/superPrompt.test.ts: the role text's budget, with the measured sizes.
 
 ## Tests (tests/projectLeads.test.ts)
 
 - The user sets and clears a lead over HTTP; it is saved and comes back from a new store.
 - The SuperAgent or an agent setting it gets 403 (`setProjectLead` by them, and `set_project_lead`
   through `commsTool`); an agent's comms token on the route gets 401; the route is local only.
-- An invalid lead is refused: an agent not on the project, the SuperAgent, an unknown agent.
+- An invalid lead is refused: an agent not on the project, the SuperAgent, an unknown agent or
+  project, a malformed id.
+- A report logged on an issue is told to the project's lead, not when it was sent to the lead itself,
+  and makes no feed line where there is no lead.
+- The prompts: the leads section for the lead, its workers and the SuperAgent, and each fixed wording.
 - With a lead, a worker's update and `batch_finished` reach the lead and not the SuperAgent; with no
   lead they reach the SuperAgent; an issue in no project goes to the SuperAgent.
 - A removed lead clears `leadId` and falls back to the SuperAgent, which is told once; the same when
