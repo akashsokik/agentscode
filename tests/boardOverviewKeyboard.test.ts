@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import type { SuperIssue } from '../shared/types.ts';
-import { tempDir } from './helpers.ts';
+import { devtoolsTab, tempDir } from './helpers.ts';
 
 // ACH-134 (Kai's MINOR): the board overview's keyboard paths, in a real browser, so npm test catches a
 // regression. The component tests here render with react-dom/server, which has no focus or keys, and a DOM
@@ -75,11 +75,11 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
   const child = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   let cdp: WebSocket | undefined;
   try {
-    const active = path.join(profile, 'DevToolsActivePort');
-    for (let n = 0; !existsSync(active) && n < 200; n++) await new Promise(r => setTimeout(r, 50));
-    assert.ok(existsSync(active), 'Chromium debugging endpoint started');
-    const port = readFileSync(active, 'utf8').split('\n')[0];
-    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json() as { webSocketDebuggerUrl: string };
+    // Time limits are deadlines, and generous: on a loaded machine (the full suite running beside this file)
+    // Chrome, vite's first bundle and each render take seconds, not milliseconds. They are ceilings for that
+    // load, never the expected wait.
+    // Waits for Chrome's DevTools port and opens a tab (tests/helpers.ts devtoolsTab: never a half-written port, ALL-N28).
+    const target = { webSocketDebuggerUrl: await devtoolsTab(profile) };
     cdp = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise<void>((resolve, reject) => { cdp!.once('open', resolve); cdp!.once('error', reject); });
     let id = 0;
@@ -91,20 +91,26 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
       pending.delete(msg.id);
       if (msg.error) waiter.reject(new Error(JSON.stringify(msg.error))); else waiter.resolve(msg.result);
     });
+    // A command the browser never answers fails, naming it, rather than hanging the run.
     const command = (method: string, params = {}): Promise<any> => new Promise((resolve, reject) => {
-      const request = ++id; pending.set(request, { resolve, reject }); cdp!.send(JSON.stringify({ id: request, method, params }));
+      const request = ++id;
+      const timer = setTimeout(() => { pending.delete(request); reject(new Error(`No answer to ${method} within 30 s`)); }, 30_000);
+      pending.set(request, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
+      cdp!.send(JSON.stringify({ id: request, method, params }));
     });
     const evaluate = async (expression: string) => {
       const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
       if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
       return result.result.value;
     };
-    const waitFor = async (expression: string, what: string) => {
-      for (let n = 0; n < 400; n++) {
+    const waitFor = async (expression: string, what: string, timeoutMs = 30_000) => {
+      const started = Date.now();
+      while (Date.now() - started < timeoutMs) {
         try { if (await evaluate(expression)) return; } catch { /* the page is still loading */ }
         await new Promise(r => setTimeout(r, 25));
       }
-      throw new Error(`Timed out waiting for ${what}`);
+      const state = await evaluate(`location.search + ' ' + document.readyState + ' focus=' + (document.activeElement?.dataset?.overview ?? document.activeElement?.tagName)`).catch(() => 'no page');
+      throw new Error(`Timed out after ${Date.now() - started} ms waiting for ${what} (${state})`);
     };
     // A key as the keyboard sends it: Tab moves focus, Enter presses the focused button.
     const CODES: Record<string, number> = { Tab: 9, Enter: 13, Escape: 27 };
@@ -121,8 +127,8 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
      * assertion to show. The page answers a key a moment later (a render, the card opening on focus), so
      * each check waits on its own condition, never a fixed sleep (ACH-139).
      */
-    const settle = async <T>(read: () => Promise<T>, expected: T): Promise<T> => {
-      for (let n = 0; n < 300; n++) {
+    const settle = async <T>(read: () => Promise<T>, expected: T, timeoutMs = 10_000): Promise<T> => {
+      for (const until = Date.now() + timeoutMs; Date.now() < until;) {
         const value = await read();
         if (value === expected) return value;
         await new Promise(r => setTimeout(r, 10));
@@ -141,7 +147,8 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
       // The page being left is marked, so the wait below is met by the new page, never the old one.
       await evaluate('window.__left = true').catch(() => undefined);
       await command('Page.navigate', { url: `${base}/?case=${which}` });
-      await waitFor(`!window.__left && document.readyState === 'complete' && document.querySelector('[data-board-overview] [data-overview="doneToday"]') !== null`, `the ${which} board`);
+      // The first page also waits for vite to bundle react for the browser (a fresh cache each run): 60 s.
+      await waitFor(`!window.__left && document.readyState === 'complete' && document.querySelector('[data-board-overview] [data-overview="doneToday"]') !== null`, `the ${which} board`, 60_000);
       await evaluate(`document.getElementById('before').focus()`);
       await press('Tab');
       // The card opens a moment after "done" takes focus, as on screen: the next key waits for it, as a person would.
