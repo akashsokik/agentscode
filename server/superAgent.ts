@@ -1378,6 +1378,7 @@ export interface WatcherHost {
   /** Whether a message is still queued (held mail the next update reports). */
   mailQueued?(messageId: string): boolean;
   store: SuperStore;
+  pendingChanged?(events: SuperEvent[]): void;
   /** Start the update turn: the prompt it reads, and the events behind it (for the transcript's line). */
   deliver(prompt: string, events: SuperEvent[]): void;
   now?(): number;
@@ -1395,6 +1396,11 @@ export class SuperWatcher {
 
   constructor(host: WatcherHost) { this.host = host; }
 
+  restore(events: SuperEvent[]): void {
+    this.pending = events.slice(-100);
+    if (this.pending.length) this.schedule();
+  }
+
   private now(): number { return this.host.now?.() ?? Date.now(); }
 
   /** Something happened to an agent. The SuperAgent's own doings are never news to it. */
@@ -1402,6 +1408,7 @@ export class SuperWatcher {
     const superId = this.host.superId();
     if (!superId || event.agentId === superId) return;
     this.pending = [...this.pending.filter(e => e.key !== event.key), { ...event, at: this.now() }].slice(-100);
+    this.host.pendingChanged?.(this.pending);
     this.schedule();
   }
 
@@ -1479,6 +1486,7 @@ export class SuperWatcher {
     this.heldMail.clear();
     this.host.store.noteWake(this.now());
     this.host.deliver(updatePrompt(events, this.host.store.openAsks(), this.now(), this.host.store.issues(), held), events);
+    this.host.pendingChanged?.(this.pending);
     return true;
   }
 
