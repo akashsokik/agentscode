@@ -496,7 +496,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: claimIssueInput.shape,
   }, args => invoke('claim_issue', args));
   server.registerTool('release_issue', {
-    description: 'Give back an issue you claimed: it goes back to todo with nobody on it, for another agent. note: why, kept in its activity.',
+    description: 'Give back an issue you claimed: it goes back to todo with nobody on it, for another agent. A reviewer gives back a review it claimed (no verdict yet) the same way: the issue stays in review for another reviewer. note: why, kept in its activity.',
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('release_issue', args));
   server.registerTool('submit_issue', {

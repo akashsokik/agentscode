@@ -2737,6 +2737,17 @@ export class AgentManager {
     this.mailbox.cancelForDevice(deviceId);
   }
 
+  /**
+   * Whether this submission's review was already given to a named reviewer with delegate_task (ACH-147),
+   * by a lead or the SuperAgent: that reviewer reports on it, so no idle reviewer is offered it too.
+   * Only handoffs since the issue last went into review count: a resubmission waits for a review again.
+   */
+  private reviewDelegated(issue: SuperIssue): boolean {
+    const submitted = issue.activity.reduce((at, e) => (e.kind === 'status' && e.to === 'in_review' ? e.at : at), 0);
+    return issue.activity.some(e => e.at >= submitted && Boolean(e.ref?.startsWith('delegation:'))
+      && this.store.messages.find(m => m.id === e.ref!.slice('delegation:'.length))?.delegation?.kind === 'review');
+  }
+
   private logReportOnIssue(agentId: string, requestId: string, report: { outcome: string; summary: string }, sent: PeerMessage): PeerMessage {
     const issue = this.store.messages.find(m => m.id === requestId)?.delegation?.issue;
     if (!issue) return sent;
@@ -2773,7 +2784,7 @@ export class AgentManager {
       const parsed = listReadyIssuesInput.safeParse(args);
       if (!parsed.success) throw new HttpError(400, 'Optionally give labels (up to 10) and a limit from 1 to 50.');
       this.expireClaims(now);
-      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
+      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
       return {
         issues: ready.slice(0, parsed.data.limit).map(brief), more: Math.max(0, ready.length - parsed.data.limit), blocked,
         note: ready.length ? 'Most urgent first. Take one with claim_issue.' : 'Nothing is ready for you now.',
@@ -2852,7 +2863,7 @@ export class AgentManager {
     // Released, it may be ready for an idle agent; submitted, for an idle reviewer (ACH-131, ALL-D17).
     this.scheduleClaimPrompts();
     return tool === 'release_issue'
-      ? { released: brief(issue), note: 'It is back in the queue for another agent.' }
+      ? { released: brief(issue), note: issue.status === 'in_review' && issue.claim?.agentId !== agent.id ? 'The review is given back: the issue stays in review for another reviewer.' : 'It is back in the queue for another agent.' }
       : { submitted: brief(issue), note: 'It is in review and still yours. A free reviewer claims the review (ALL-D1); it is done only after the review passes and it is merged. If the review fails, it comes back to you with the findings.' };
   }
 
@@ -3223,7 +3234,7 @@ export class AgentManager {
     // for an issue of a project it leads. It may still claim one by hand (claim_issue).
     const leads = (issue: SuperIssue) => Boolean(issue.projectId) && this.store.projects.get(issue.projectId!)?.leadId === agent.id;
     const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent)) && !leads(issue);
-    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
+    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
     if (!ready.length) return false;
     // The issues as they are now (an issue sent back and submitted again counts as new).
     const seen = ready.map(i => `${i.id}:${i.updatedAt}`).sort().join(',');

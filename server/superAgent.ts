@@ -308,14 +308,15 @@ export class SuperStore {
    * What `who` may take now, in `inScope` and with all of `labels`: reviews waiting for a reviewer
    * (when `who.reviews`), then the ready todo issues its role fits (issueRoleFits), each group by
    * priority, then backlog order. `blocked`: fitting todo issues held back by a blocker.
+   * `reviewTaken`: reviews already given to someone another way (ACH-147), so they are not offered.
    */
-  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = [], who: { agentId?: string; role?: AgentRole; reviews?: boolean } = {}): { ready: SuperIssue[]; blocked: number } {
+  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = [], who: { agentId?: string; role?: AgentRole; reviews?: boolean; reviewTaken?: (issue: SuperIssue) => boolean } = {}): { ready: SuperIssue[]; blocked: number } {
     const issues = this.read().issues;
     const want = labels.map(l => l.toLowerCase());
     const byPriority = (a: SuperIssue, b: SuperIssue) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order;
     const wanted = (i: SuperIssue) => inScope(i) && want.every(l => i.labels.includes(l));
     // Never a review of an issue this agent built: claimIssue would refuse it (builtBy, ACH-131).
-    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && !(who.agentId && builtBy(i, who.agentId)) && wanted(i)).sort(byPriority) : [];
+    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && !(who.agentId && builtBy(i, who.agentId)) && !who.reviewTaken?.(i) && wanted(i)).sort(byPriority) : [];
     const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && issueRoleFits(who.role, i) && wanted(i));
     const ready = free.filter(i => !openBlockers(issues, i).length).sort(byPriority);
     return { ready: [...reviews, ...ready], blocked: free.length - ready.length };
@@ -375,6 +376,8 @@ export class SuperStore {
   /**
    * Lets a claim go (ACH-133), the one operation for release_issue and the Board's Release.
    * - The agent holding the claim: back to todo (from in progress or review), nobody on it.
+   * - The reviewer holding a review with no verdict yet: the review given back (ACH-147). The issue
+   *   stays in review, its developer's claim kept, waiting for another reviewer.
    * - The user or the SuperAgent: the claim freed, whoever holds it (in progress back to todo; in review
    *   keeps its status, with nobody on it), and a review under way let go. Nothing to free is refused.
    */
@@ -383,8 +386,14 @@ export class SuperStore {
     const old = findIssue(stored.issues, ref);
     let next: SuperIssue;
     if (by.kind === 'agent') {
-      requireClaim(old, by.id);
-      next = released(old, clip1000(note) || 'released', by, now, true);
+      const myReview = old.status === 'in_review' && old.review?.agentId === by.id && !old.review.verdict;
+      if (myReview) {
+        next = { ...old, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'release', from: by.id, text: `review ${clip1000(note) || 'released'}` }] };
+        delete next.review;
+      } else {
+        requireClaim(old, by.id);
+        next = released(old, clip1000(note) || 'released', by, now, true);
+      }
     } else {
       const reviewing = old.status === 'in_review' && old.review && !old.review.verdict ? old.review : undefined;
       if (!old.claim && !reviewing) throw new HttpError(409, `${old.key} has no claim or review under way to release.`);
