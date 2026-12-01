@@ -3,7 +3,7 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { scriptEnv, tempDir } from './helpers.ts';
+import { scriptEnv, tempDir, waitFor } from './helpers.ts';
 
 const SCRIPT = path.join(import.meta.dirname, '..', 'scripts', 'restart-desktop.sh');
 /** The script drives a Mac app (ditto, osascript, open, a .app bundle), so it is tested only on macOS; CI checks run on Linux. */
@@ -66,9 +66,17 @@ function world(quit: 'exits' | 'hangs' | 'holds') {
     PODCODE_LEGACY_LOCK: path.join(dir, 'legacy-lock'),
     AGENTSCODE_TICK: '0.01',
   };
-  const run = (...args: string[]) => new Promise<{ code: number; out: string }>(resolve => {
-    execFile('/bin/sh', [SCRIPT, ...args], { env, timeout: 30_000 }, (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, out: `${stdout}${stderr}` }));
-  });
+  // The script's run, awaited for its exit code and output; `output()` is what it has said so far, so a
+  // test can wait for the script to reach a step before changing the fake app (ACH-139, as ACH-108).
+  const run = (...args: string[]) => {
+    let said = '';
+    const done = new Promise<{ code: number; out: string }>(resolve => {
+      const child = execFile('/bin/sh', [SCRIPT, ...args], { env, timeout: 30_000 }, (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, out: `${stdout}${stderr}` }));
+      child.stdout?.on('data', chunk => { said += chunk; });
+      child.stderr?.on('data', chunk => { said += chunk; });
+    });
+    return Object.assign(done, { output: () => said });
+  };
   const pid = () => Number(fs.readFileSync(pidFile, 'utf8'));
   const isAlive = (p: number) => { try { process.kill(p, 0); return true; } catch { return false; } };
   const installed = () => fs.readFileSync(path.join(app, 'build.txt'), 'utf8');
@@ -332,7 +340,8 @@ test('--when-idle waits for queued messages too, not just mid-turn agents (ACH-1
   try {
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":1,"window":true}');
     const running = w.run('--when-idle');
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Only once the waiter has seen the queued message does it drain: a fixed wait raced its first check (ACH-139).
+    await waitFor(() => running.output().includes('busy=0 asking=0 queued=1 building=0'), 'the waiter to see the queued message');
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":0,"window":true}');
     const { code, out } = await running;
     assert.equal(code, 0, out);
@@ -361,7 +370,8 @@ test('--when-idle still waits while mail can be delivered, held mail or not (ACH
   try {
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":1,"held":2,"window":true}');
     const running = w.run('--when-idle');
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    // Only once the waiter has seen the deliverable message does it drain (ACH-139: no fixed wait).
+    await waitFor(() => running.output().includes('busy=0 asking=0 queued=1 building=0 held=2'), 'the waiter to see the deliverable message');
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":0,"held":2,"window":true}');
     const { code, out } = await running;
     assert.equal(code, 0, out);
