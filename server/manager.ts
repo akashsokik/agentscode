@@ -368,7 +368,7 @@ export class AgentManager {
       settings: () => this.store.settings,
       mailQueued: messageId => this.store.messages.some(m => m.id === messageId && m.status === 'queued'),
       store: this.superStore,
-      pendingChanged: events => { this.store.superPending = events; this.store.flush(); },
+      pendingChanged: events => { this.store.superPending = events; this.store.save(); },
       deliver: (prompt, events) => this.wakeSuper(prompt, `Update: ${events.map(e => e.text).join('; ')}`),
     });
     this.createRunner = options.createRunner ?? (ctx => createEngineRunner(ctx));

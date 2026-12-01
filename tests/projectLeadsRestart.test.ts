@@ -200,3 +200,26 @@ test('handover pending before a real restart reaches the next SuperAgent update 
   assert.equal(pendingNotes(again.manager).filter(n => n.key === key).length, 0);
   await again.manager.shutdown();
 });
+
+
+test('a burst of watcher notes is saved in one debounced state write', async t => {
+  const h = harness();
+  await h.manager.createSuper();
+  h.store.flush();
+  const flush = t.mock.method(h.store, 'flush');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const watcher = (h.manager as unknown as { watcher: { note(event: { agentId: string; key: string; text: string }): void } }).watcher;
+    for (let i = 0; i < 20; i++) watcher.note({ agentId: 'worker', key: `burst:${i}`, text: `Update ${i}` });
+    assert.equal(flush.mock.callCount(), 0, 'no immediate writes');
+    t.mock.timers.tick(149);
+    assert.equal(flush.mock.callCount(), 0);
+    t.mock.timers.tick(1);
+    assert.equal(flush.mock.callCount(), 1);
+    const saved = JSON.parse(fs.readFileSync(path.join(h.store.dataDir, 'state.json'), 'utf8')) as { superPending: { key: string }[] };
+    assert.equal(saved.superPending.filter(n => n.key.startsWith('burst:')).length, 20);
+  } finally {
+    t.mock.timers.reset();
+    await h.manager.shutdown();
+  }
+});
