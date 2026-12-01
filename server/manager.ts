@@ -2796,6 +2796,16 @@ export class AgentManager {
     try {
       const now = this.claimClock();
       for (const issue of this.superStore.issues()) {
+        // The SuperAgent's assignment made a claim (ACH-147, M1): the agent is told it holds the issue, once.
+        issue.activity.forEach((e, n) => {
+          if (e.kind !== 'claim' || e.text !== 'assigned' || !e.to) return;
+          const key = `${issue.id}:${n}`;
+          if (this.splitNoticed.has(key)) return;
+          this.splitNoticed.add(key);
+          // A handoff (delegate_task) already carries the task: no second message for it.
+          const handedOff = issue.activity.some(x => x.at === e.at && x.ref?.startsWith('delegation:'));
+          if (!handedOff && now - e.at < 60 * 60_000 && issue.claim?.agentId === e.to) this.noticeAssigned(issue, e.to);
+        });
         if (issue.status === 'in_review' && !issue.review) {
           const handoff = this.openReviewHandoff(issue);
           if (handoff && this.store.agents.has(handoff.agentId)) {
@@ -2821,6 +2831,15 @@ export class AgentManager {
    * with the sub-issues to read before taking one, since their briefs may carry limits the parent's
    * did not (ACH-143's "no real prompt" lived only on the sub-issue).
    */
+  /** Tells an agent the SuperAgent's assignment made an issue its claim (ACH-147, M1), as its next turn. */
+  private noticeAssigned(issue: SuperIssue, agentId: string): void {
+    const dev = this.store.agents.get(agentId);
+    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was assigned to ${dev.name}; it holds the claim now.` });
+    this.runnerFor(dev).send(`PodCode (ACH-147): the SuperAgent gave you ${issue.key} "${clip(issue.title, 100)}", and it is yours now: you hold its claim (${issue.status.replace('_', ' ')}). Work it on a branch named after ${issue.key}, citing the key in every commit, and submit_issue when it is ready; release_issue if you cannot take it.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
+  }
+
   private noticeSplit(issue: SuperIssue, agentId: string, why: string): void {
     const dev = this.store.agents.get(agentId);
     if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;

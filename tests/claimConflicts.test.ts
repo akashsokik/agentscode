@@ -248,9 +248,16 @@ test('#5 the ACH-143 sequence (claim, cancel, reopen, submit, release, moved bac
   now = await step('released', () => t.call(t.ada, 'release_issue', { issue_id: x.key, note: 'Covered elsewhere.' }));
   assert.equal(now.status, 'todo');
   assert.equal(now.agentId, undefined);
-  // The SuperAgent (here, the user's update) puts it back in review: nobody on it, waiting for a reviewer.
-  now = await step('back in review', () => t.manager.updateIssue(x.id, { status: 'in_review' }));
-  assert.equal(now.claim, undefined);
+  // The SuperAgent cannot put it back in review with nobody holding it (M1, the SuperAgent's decision)...
+  const sup = await t.manager.createSuper();
+  t.manager.send(sup.id, 'Watch.');
+  await settle();
+  const supCall = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(t.runner(sup.id).ctx.commsToken!, tool, args);
+  await assert.rejects(supCall('update_issue', { issue_id: x.key, status: 'in_review', why: 'x' }), e => status(e) === 409 && /no one holding it/.test((e as Error).message));
+  assert.equal(t.issue(x.id).status, 'todo');
+  // ...only with its developer named, whose claim it becomes.
+  now = await step('back in review', () => supCall('update_issue', { issue_id: x.key, assignee: t.ada.id, status: 'in_review', why: 'Ada built it.' }));
+  assert.equal(now.claim?.agentId, t.ada.id);
   assert.equal(now.review, undefined);
   // A lead hands the review to Rex: he holds it, so Rhea is not offered it as well.
   now = await step('review delegated', () => t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'x', issue: x.key }));
@@ -294,10 +301,27 @@ test('M1: the SuperAgent cannot put an issue nobody holds into review; its assig
   assert.equal(t.issue(x.id).status, 'todo');
   // With its developer named, it may: the assignment is her claim.
   await t.manager.commsTool(supToken, 'update_issue', { issue_id: x.key, assignee: t.ada.id, status: 'in_review', why: 'She built it.' });
-  const now = t.issue(x.id);
+  let now = t.issue(x.id);
   assert.equal(now.status, 'in_review');
   assert.equal(now.claim?.agentId, t.ada.id);
   consistent(now, 'M1');
+  // An assignee plus in_progress: the claim is Ada's, and she is told, once.
+  t.manager.addIssue({ text: 'Give this to Ada', projectId: t.web.id });
+  const y = storeOf(t).issues().find(i => i.text === 'Give this to Ada')!;
+  await t.manager.commsTool(supToken, 'update_issue', { issue_id: y.key, assignee: t.ada.id, status: 'in_progress', why: 'Her area.' });
+  now = t.issue(y.id);
+  assert.equal(now.claim?.agentId, t.ada.id);
+  // Her turns run one at a time: the notice for X (assigned above) comes first, then Y's.
+  for (let i = 0; i < 3; i++) if (t.runner(t.ada.id).busy) await t.idle(t.ada);
+  const told = t.runner(t.ada.id).sent.filter(s => s.text.includes(`the SuperAgent gave you ${y.key}`));
+  assert.equal(told.length, 1, 'Ada is told she holds it');
+  assert.match(told[0].text, /you hold its claim \(in progress\)/);
+  // A delegate_task handoff carries the task itself: no second message on top of it.
+  t.manager.addIssue({ text: 'Handed to Ada', projectId: t.web.id });
+  const z = storeOf(t).issues().find(i => i.text === 'Handed to Ada')!;
+  await t.manager.commsTool(supToken, 'delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Build it.', acceptance_criteria: 'x', issue: z.key });
+  await settle();
+  assert.equal(t.runner(t.ada.id).sent.filter(s => s.text.includes(`the SuperAgent gave you ${z.key}`)).length, 0);
 });
 
 test('M3: an issue let pass is offered once, not again for each status flip; a new submission is offered again', async () => {
@@ -370,4 +394,30 @@ test('readyIssues\' reviewTaken filter: a review the caller says is taken is nev
   const offered = (taken?: (i: SuperIssue) => boolean) => store.readyIssues(scope, [], { agentId: t.rhea.id, role: 'reviewer', reviews: true, ...(taken ? { reviewTaken: taken } : {}) }).ready.map(i => i.key);
   assert.deepEqual(offered().filter(k => k === x.key || k === y.key).sort(), [x.key, y.key].sort(), 'both wait for a reviewer');
   assert.deepEqual(offered(i => i.id === x.id).filter(k => k === x.key || k === y.key), [y.key], 'the taken one is left out');
+});
+
+test('H3, the exact order the SuperAgent named: claim, delegate the review, submit, release, flip to in_review: not offered to anyone else', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  t.manager.send(sup.id, 'Watch.');
+  await settle();
+  const supCall = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(t.runner(sup.id).ctx.commsToken!, tool, args);
+  t.manager.addIssue({ text: 'ACH-143 replay', projectId: t.web.id });
+  const x = storeOf(t).issues().find(i => i.text === 'ACH-143 replay')!;
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'x', issue: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  await t.call(t.ada, 'release_issue', { issue_id: x.key, note: 'Covered elsewhere.' });
+  assert.equal(t.issue(x.id).status, 'todo');
+  // The SuperAgent flips it back to review (naming its developer, as M1 requires).
+  await supCall('update_issue', { issue_id: x.key, assignee: t.ada.id, status: 'in_review', why: 'Back to review.' });
+  const now = t.issue(x.id);
+  assert.equal(now.review?.agentId, t.rex.id, 'Rex, who was handed it, holds the review');
+  consistent(now, 'replay');
+  // Not offered to Rhea, through list_ready_issues or an idle prompt.
+  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
+  await t.idle(t.rhea);
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.rhea.id)).filter(p => named(p.text) === x.key).length, 0);
 });
