@@ -249,7 +249,8 @@ is already open, not ready and shown, and the reason is in the status change's t
 
 **The Board's row actions (ACH-134).** `POST /api/super/issues/:id/retry`, `/release` and `/cancel`
 (server/app.ts, `manager.issueAction`) are thin routes over the same store operations, done as the
-user. `superView().issueActions` lists them, so the Board offers only what the server serves.
+user. They sit behind the user's key like every app route (an agent's comms token is refused) and
+are local only (server/remoteRoutes.ts), so no agent and no paired machine calls them. `superView().issueActions` lists them, so the Board offers only what the server serves.
 - `retry`: a failed issue goes back to todo (the failure cleared); a claim in progress is freed back
   to todo for another agent. Anything else is refused (409).
 - `release`: a claim is freed (in progress back to todo; in review keeps its status), or a review
@@ -357,4 +358,7 @@ stateDiagram-v2
     issue is refused with 403 and writes nothing;
   - batch_finished fires exactly once and wakes the idle lead once;
   - the feed reaches the lead and the SuperAgent, never echoes to its author, and wakes nobody.
-  - the Board's row actions: retry (failed, and a stalled claim), release, cancel over HTTP, and their refusals.
+  - the Board's row actions: retry (failed, and a stalled claim), release, cancel over HTTP, and their refusals;
+    each one's effect and log (retried, the claim and assignee freed, the blocked issue told);
+  - they are the user's: without the user's key (an agent's comms token included) each is refused with
+    401, they are local only (never on a paired machine's surface), and a done issue has none to offer.
