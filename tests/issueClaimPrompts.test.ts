@@ -181,6 +181,26 @@ test('a reviewer the user made picks up a submitted issue; a failed review goes 
   assert.equal(t.issue(x.id).review, undefined);
 });
 
+test('an idle reviewer is never prompted to review an issue it built (ACH-131): the prompt follows list_ready_issues', async () => {
+  const t = await team();
+  const x = t.add('Add rate limits');
+  // Bo builds X a while and lets it go; the user then makes Bo a reviewer. Ada builds and submits X.
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  await t.call(t.bo, 'release_issue', { issue_id: x.key });
+  await t.manager.update(t.bo.id, { role: 'reviewer' });
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).status, 'in_review');
+  // Bo goes idle: nothing is ready for him (he built X), so no claim prompt.
+  await t.idle(t.bo);
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.bo.id)).filter(p => named(p.text) === x.key).length, 0, 'Bo is not prompted for X');
+  // Rhea goes idle: she is prompted to review X.
+  await t.idle(t.rhea);
+  assert.equal(named(claimPrompts(t.runner(t.rhea.id))[0].text), x.key);
+});
+
 test('a reviewer the SuperAgent made is not prompted and cannot claim reviews', async () => {
   const t = await team();
   t.store.agents.get(t.rhea.id)!.createdBy = 'super';
@@ -355,12 +375,27 @@ test('the budget burst rule: after a restart with 5 idle developers and 5 ready 
     restarted.updateIssue(first.id, { priority: 'high' });
     await settle();
     assert.equal(running(), 2, 'up to the cap, no further');
+    // The rest follow one by one as turns end: a tick starts at most one, never past two in flight,
+    // until every developer has been offered work.
+    const offered = (d: Agent) => (runners.get(d.id) ?? []).some(r => claimPrompts(r).length > 0);
+    for (let n = 0; n < 10 && !devs.every(offered); n++) {
+      const busy = devs.find(d => runners.get(d.id)?.at(-1)?.busy);
+      if (busy) runners.get(busy.id)!.at(-1)!.complete();
+      await settle();
+      assert.ok(running() <= 2, 'never past two, a turn-end pass included');
+      const before = started();
+      tick({ manager: restarted });
+      await settle();
+      assert.ok(started() - before <= 1, 'a tick starts at most one');
+      assert.ok(running() <= 2, 'never past two');
+    }
+    assert.ok(devs.every(offered), 'every developer was offered work in the end');
   } finally {
     await restarted.shutdown();
   }
 });
 
-test('an agent handling a message from a paired machine is never prompted to claim, at turn end or on the tick (ACH-D145)', async () => {
+test('an agent handling a message from a paired machine is never prompted to claim, at turn end, on the tick or on a change-driven pass (ACH-D145)', async () => {
   const t = await team();
   // Ada idle with nothing ready yet (the others stay in their turns, so only she could be prompted).
   await t.idle(t.ada);
@@ -377,9 +412,37 @@ test('an agent handling a message from a paired machine is never prompted to cla
   assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'not at turn end');
   for (let n = 0; n < 3; n++) { tick(t); await settle(); }
   assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'not on the tick');
+  // A change to the issues runs a pass of its own (no tick, no turn end): still none.
+  t.manager.updateIssue(x.id, { priority: 'high' });
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'not on a change-driven pass');
   // Her own next turn (the user's) lifts it: after that, she may be prompted again.
   t.manager.send(t.ada.id, 'Back to your own work.');
   await settle();
   await t.idle(t.ada);
   assert.equal(named(claimPrompts(t.runner(t.ada.id))[0]?.text ?? ''), x.key);
+});
+
+test('paired-machine mail waiting in an agent\'s queue holds its claim prompt too: not at the end of the turn before it, nor after it on a change or the tick (ACH-D145)', async () => {
+  // Everyone is mid-turn (team()), so only Bo could be prompted here.
+  const t = await team();
+  const mailbox = (t.manager as unknown as { mailbox: { fromPeer(deviceId: string, input: Record<string, unknown>): { id: string; remote?: unknown } } }).mailbox;
+  const mail = mailbox.fromPeer('dev_paired1', { id: 'c-2', fromAgentId: 'rex', fromName: 'Rex', toAgentId: t.bo.id, text: 'Look at my build when you can.', expectsReply: false });
+  assert.ok(mail.remote);
+  await settle();
+  assert.notEqual(t.runner(t.bo.id).sent.at(-1)?.task?.messageId, mail.id, 'queued behind his own turn');
+  // Work becomes ready while it waits (a change-driven pass, Bo busy).
+  const x = t.add('Ready while paired mail waits');
+  await settle();
+  // His own turn ends: the paired mail is his next turn, not a claim prompt.
+  await t.idle(t.bo);
+  assert.equal(t.runner(t.bo.id).sent.at(-1)?.task?.messageId, mail.id, 'the paired mail goes next');
+  assert.equal(claimPrompts(t.runner(t.bo.id)).length, 0, 'not at the end of the turn before it');
+  // The paired turn ends; then a change and ticks: still none.
+  await t.idle(t.bo);
+  t.manager.updateIssue(x.id, { priority: 'high' });
+  await settle();
+  for (let n = 0; n < 3; n++) { tick(t); await settle(); }
+  assert.equal(claimPrompts(t.runner(t.bo.id)).length, 0, 'nor after it, on a change or the tick');
+  assert.equal(t.issue(x.id).status, 'todo', 'still ready: the assertion is not met by someone else taking it');
 });

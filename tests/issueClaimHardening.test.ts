@@ -261,21 +261,19 @@ test('the Board\'s row actions (ACH-134): retry, release and cancel, served and 
   assert.equal(t.issue(x.id).activity.at(-1)!.text, 'retried');
   assert.deepEqual(t.issue(x.id).activity.at(-1)!.by, { kind: 'user' });
   assert.deepEqual(await t.ready(t.bo), [x.key]);
-  // Retry a claim in progress (a stalled one): freed back to todo, by the user; its claimant has lost it.
+  // Retry is for a failed issue only: a claim in progress (a stalled one) is refused, untouched.
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
-  t.manager.issueAction(x.id, 'retry');
-  assert.equal(t.issue(x.id).status, 'todo');
-  assert.equal(t.issue(x.id).claim, undefined);
-  assert.deepEqual(t.issue(x.id).activity.at(-1), { at: t.clock.now, by: { kind: 'user' }, kind: 'release', from: t.ada.id, text: 'retried by the user' });
-  await assert.rejects(t.call(t.ada, 'post_progress', { issue_id: x.key, note: 'More.' }), e => /^claim_lost:/.test(message(e)));
-  // Release: the claim and the assignee freed, in progress back to todo.
-  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
-  assert.equal(t.issue(x.id).agentId, t.bo.id);
+  assert.throws(() => t.manager.issueAction(x.id, 'retry'), e => status(e) === 409 && /has not failed, so there is nothing to retry/.test(message(e)));
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
+  // Release frees it instead: the claim and the assignee freed, in progress back to todo, logged by
+  // the user; its claimant has lost it.
+  assert.equal(t.issue(x.id).agentId, t.ada.id);
   t.manager.issueAction(x.id, 'release');
   assert.equal(t.issue(x.id).claim, undefined);
   assert.equal(t.issue(x.id).agentId, undefined);
   assert.equal(t.issue(x.id).status, 'todo');
-  assert.equal(t.issue(x.id).activity.at(-1)!.text, 'released by the user');
+  assert.deepEqual(t.issue(x.id).activity.at(-1), { at: t.clock.now, by: { kind: 'user' }, kind: 'release', from: t.ada.id, text: 'released by the user' });
+  await assert.rejects(t.call(t.ada, 'post_progress', { issue_id: x.key, note: 'More.' }), e => /^claim_lost:/.test(message(e)));
   // Nothing to retry or release on a plain todo: refused.
   assert.throws(() => t.manager.issueAction(x.id, 'retry'), e => status(e) === 409);
   assert.throws(() => t.manager.issueAction(x.id, 'release'), e => status(e) === 409);

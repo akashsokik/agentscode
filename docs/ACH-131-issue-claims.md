@@ -251,15 +251,15 @@ is already open, not ready and shown, and the reason is in the status change's t
 (server/app.ts, `manager.issueAction`) are thin routes, done as the user. Each calls the store
 operation the claim tools use, never a raw status change, so the claim rules, who may clear a
 failure, and the activity entries live in one place (server/superAgent.ts):
-- `retryIssue`: the user or the SuperAgent only (an agent is refused, 403).
+- `retryIssue`: the user or the SuperAgent only (an agent is refused, 403), and a failed issue only.
 - `releaseIssue` (release_issue): an agent needs its own claim; the user or the SuperAgent frees any.
 - `cancelIssue` (cancel_issue): an agent needs its own claim; the user or the SuperAgent cancels any
   open issue. The claim's release is logged, so its old owner gets claim_lost (canceled).
 - `updateIssue` refuses an agent any change that clears a failure (403), on every path.
 They sit behind the user's key like every app route (an agent's comms token is refused) and are
 local only (server/remoteRoutes.ts), so no agent and no paired machine calls them. `superView().issueActions` lists them, so the Board offers only what the server serves.
-- `retry`: a failed issue goes back to todo (the failure cleared); a claim in progress is freed back
-  to todo for another agent. Anything else is refused (409).
+- `retry`: a failed issue goes back to todo (the failure cleared, "retried" logged; failing freed its
+  claim already). Anything not failed is refused (409); a stalled claim is freed with Release.
 - `release`: a claim is freed (in progress back to todo; in review keeps its status), or a review
   under way is let go. With nothing to release, it is refused (409); a failed issue has no claim
   left, so it offers Retry.
@@ -344,9 +344,11 @@ stateDiagram-v2
   - work appearing (two new issues, a blocker finishing) wakes one fitting idle agent per issue, nobody
     twice;
   - the budget burst rule: after a restart with 5 idle developers and 5 ready issues, at most 2 run at
-    once and a tick starts one;
-  - an agent handling a message from a paired machine is never prompted, at turn end or on the tick,
-    until its own next turn (ACH-D145);
+    once and a tick starts one; a change-driven pass fills only up to the cap; the rest follow one by
+    one as turns end, until every developer has been offered work;
+  - an agent handling a message from a paired machine is never prompted, at turn end, on the tick or on
+    a change-driven pass, until its own next turn (ACH-D145); nor is one whose queue holds paired mail,
+    at the end of the turn before it or after it;
   - the merge gate (tests/superAutonomy.test.ts) refuses:
     - a fail;
     - a pass without the full SHA, or without the branch;

@@ -8,7 +8,7 @@ export { openBlockers };
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
-import { inQuietHours, validQuietTime } from '../shared/superAgent.ts';
+import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
 
 export { inQuietHours, validQuietTime };
 
@@ -37,7 +37,7 @@ export const WAKE_DEBOUNCE_MS = 15_000;
 /** At most this many lines per update; the rest are counted. */
 const UPDATE_LINES = 20;
 /** A turn running this long, or a wait for the user this long, counts as stuck. */
-export const STUCK_WORKING_MS = 45 * 60_000;
+export { STUCK_WORKING_MS }; // shared with the app's Board (shared/superAgent.ts)
 export const STUCK_WAITING_MS = 20 * 60_000;
 
 const FILE = 'super.json';
@@ -314,7 +314,8 @@ export class SuperStore {
     const want = labels.map(l => l.toLowerCase());
     const byPriority = (a: SuperIssue, b: SuperIssue) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order;
     const wanted = (i: SuperIssue) => inScope(i) && want.every(l => i.labels.includes(l));
-    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && wanted(i)).sort(byPriority) : [];
+    // Never a review of an issue this agent built: claimIssue would refuse it (builtBy, ACH-131).
+    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && !(who.agentId && builtBy(i, who.agentId)) && wanted(i)).sort(byPriority) : [];
     const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && issueRoleFits(who.role, i) && wanted(i));
     const ready = free.filter(i => !openBlockers(issues, i).length).sort(byPriority);
     return { ready: [...reviews, ...ready], blocked: free.length - ready.length };
@@ -399,20 +400,17 @@ export class SuperStore {
   }
 
   /**
-   * Retries it (ACH-133), the user's or the SuperAgent's alone (the Board's Retry): a failed issue back to
-   * todo, the failure cleared and "retried" logged (updateIssue, as update_issue does); or a claim in
-   * progress freed back to todo, for another agent. An agent never retries, so its failure stays on the
-   * user's needs_you list until the user or the SuperAgent clears it.
+   * Retries a failed issue (ACH-133), the user's or the SuperAgent's alone (the Board's Retry): back to
+   * todo, the failure cleared and "retried" logged (updateIssue, as update_issue does). Failing freed
+   * its claim already. Anything not failed is refused: a stalled claim is freed with releaseIssue. An
+   * agent never retries, so its failure stays on the user's needs_you list until the user or the
+   * SuperAgent clears it.
    */
   retryIssue(ref: string, by: ClaimActor, now = Date.now()): SuperIssue {
     if (by.kind === 'agent') throw new HttpError(403, 'Only the user or the SuperAgent retries an issue.');
-    const stored = this.read();
-    const old = findIssue(stored.issues, ref);
-    if (old.failed) return this.updateIssue(old.id, { status: 'todo' }, now, by);
-    if (!(old.claim && old.status === 'in_progress')) throw new HttpError(409, `${old.key} is neither failed nor claimed in progress, so there is nothing to retry.`);
-    const next = released(old, `retried by ${actorName(by)}`, by, now, false);
-    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
-    return next;
+    const old = findIssue(this.read().issues, ref);
+    if (!old.failed) throw new HttpError(409, `${old.key} has not failed, so there is nothing to retry. A stalled claim is freed with release.`);
+    return this.updateIssue(old.id, { status: 'todo' }, now, by);
   }
 
   /** The owner hands its work to review: in_review, the claim kept; done comes only from the review's paths (ALL-D1). */

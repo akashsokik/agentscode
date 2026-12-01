@@ -12,6 +12,7 @@ import { DetailButton } from '../ui/PanelList.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { DisplayMenu, FilterChips, FilterMenu } from './IssueFilters.tsx';
 import { IssueCard, IssueInboxDetail } from './IssueInbox.tsx';
+import { BoardOverview, useOverviewPick } from './BoardOverview.tsx';
 import { restoreFocus } from './issueParts.tsx';
 import { propertyKey } from './view/issueViewModel.ts';
 import type { PropertySidebarHandle } from './view/PropertySidebar.tsx';
@@ -60,8 +61,11 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
     project: id => projects?.find(p => p.id === id)?.name,
   }), [agents, projects]);
   const page = issuesPage(issues, { view, filters, query, display }, names, today);
+  // The board overview (ACH-134, ACH-D168): a picked count lists exactly its issues, under its heading.
+  const overview = useOverviewPick(issues, agents, now);
+  const groups = overview.picked ? [{ key: `overview-${overview.picked.kind}`, label: overview.picked.heading, items: overview.picked.items, closed: false }] : page.groups;
   // The list in order, for the keyboard and for the first-issue fallback, as Comms does.
-  const listed = page.groups.flatMap(g => g.items);
+  const listed = groups.flatMap(g => g.items);
   const listedIds = listed.map(g => g.id);
   const asked = issueId ? issues?.find(g => g.id === issueId) : undefined;
   // The issue the detail shows stays put while it is listed (ACH-23): a live update that reorders
@@ -98,9 +102,9 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   };
   useEffect(() => { if (issueId && issueId !== movedTo.current) setPeek(false); }, [issueId]);
   // When the shown issue leaves the list on its own (removed, canceled out of the view), select its
-  // neighbour; when the card that had focus left, focus its neighbour. Not when the view, filters or
-  // search changed: that is the user narrowing the list.
-  const listKey = JSON.stringify([view, filters, query, display]);
+  // neighbour; when the card that had focus left, focus its neighbour. Not when the view, filters,
+  // search or overview count changed: that is the user narrowing the list.
+  const listKey = JSON.stringify([view, filters, query, display, overview.kind]);
   const before = useRef<{ ids: string[]; key: string } | null>(null);
   useLayoutEffect(() => {
     const prev = before.current;
@@ -117,14 +121,16 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listedIds.join(' '), listKey]);
   useLayoutEffect(() => { lastShown.current = selected?.id; });
-  // A new view, filter or search starts the list at its top, as MonoCode's inbox does.
+  // A new view, filter, search or overview count starts the list at its top, as MonoCode's inbox does.
   useEffect(() => {
     const scroller = root.current?.querySelector('ul[aria-label="Issues"]')?.parentElement;
     if (scroller) scroller.scrollTop = 0;
-  }, [view, filters, query]);
+  }, [view, filters, query, overview.kind]);
   // An issue asked for (from the right panel, say): make sure its card shows, then focus it.
   useEffect(() => {
     if (!asked) return;
+    // A picked overview count that leaves the issue out lets go, so its card shows.
+    if (overview.picked && !overview.picked.items.some(g => g.id === asked.id)) overview.pick(null);
     const change = revealIssue(asked, { view, filters, query, display }, today);
     if (change?.view) setView(change.view);
     if (change?.filters) setFilters(change.filters);
@@ -189,7 +195,7 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
     </>
   );
 
-  const empty = !page.shown
+  const empty = overview.picked ? undefined : !page.shown
     ? (filtering && page.inView ? 'No issues match. Clear the search or the filters to see more.' : EMPTY_VIEW[view])
     : undefined;
 
@@ -213,6 +219,7 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
               {/* Counts only where they need you (Mine), as the Pull requests rail: four labels fit the rail's width then. */}
               <InboxFilterTabs label="View" options={ISSUE_VIEWS.map(v => ({ value: v.view, label: v.label, count: v.view === 'mine' ? page.counts.mine : undefined, attention: v.view === 'mine' }))} value={view} onChange={setView} fit />
               <InboxSearch value={query} onChange={setQuery} placeholder="Filter issues" />
+              <BoardOverview issues={issues} agents={agents ?? []} now={now} value={overview.kind} onChange={overview.pick} />
               <FilterChips filters={filters} names={names} onChange={setFilters} onEdit={(property, el) => openFilter(property, el)} />
               {adding ? (
                 <Composer placeholder="Add an issue" label="New issue" onClose={closeAdd} onAdd={async text => Boolean(await attempt(() => api.addIssue({ text, projectId: projectId || null })))}>
@@ -225,9 +232,9 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
             </>}
             list={(
               <InboxList label="Issues" onMove={move} empty={empty}>
-                {page.groups.map(g => (
+                {groups.map(g => (
                   <Fragment key={g.key}>
-                    {display.groupBy !== 'none' ? <InboxGroup label={g.label} count={g.items.length} /> : null}
+                    {display.groupBy !== 'none' || overview.picked ? <InboxGroup label={g.label} count={g.items.length} /> : null}
                     {g.items.map(issue => <IssueCard key={issue.id} issue={issue} active={selected?.id === issue.id} onSelect={() => select(issue.id)} properties={display.properties} today={today} now={now} />)}
                   </Fragment>
                 ))}

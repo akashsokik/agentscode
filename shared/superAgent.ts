@@ -1,9 +1,15 @@
 /**
- * The SuperAgent's pieces shared by the server, the page and the desktop app: quiet hours, and the
- * desktop bridge (`window.podcodeDesktop.super`) for the menu bar, the system-wide shortcut and
+ * The SuperAgent's pieces shared by the server, the page and the desktop app: quiet hours, when a turn
+ * counts as stuck, and the desktop bridge (`window.podcodeDesktop.super`) for the menu bar, the system-wide shortcut and
  * bringing the window forward.
  */
 import type { Settings } from './types.ts';
+
+/**
+ * A turn running this long counts as stuck: the SuperAgent hears of it, and the agent's claims stop
+ * counting as worked on (the server's claimWorking; the Board's stalled count, web/issues/boardOverview.ts).
+ */
+export const STUCK_WORKING_MS = 45 * 60_000;
 
 /** The system-wide shortcut for the quick bar, in Electron's accelerator form, and as the page shows it. */
 export const SUPER_GLOBAL_ACCELERATOR = 'CommandOrControl+Shift+Space';
