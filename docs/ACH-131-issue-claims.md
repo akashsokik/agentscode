@@ -243,7 +243,9 @@ is already open, not ready and shown, and the reason is in the status change's t
   clears `failed`, logs "retried", and it is ready again. Any move off `needs_you` clears the flag.
 - **Cancel:** `cancel_issue` (the owner) cancels it with a reason and frees the claim; the issues it
   blocked are told, as with any cancel.
-- **Reopen:** `reopen_issue` puts back to `todo` an issue the caller failed, or canceled itself.
+- **Reopen:** `reopen_issue` puts back to `todo` an issue the caller canceled itself. It does not
+  reopen a failed issue (409): only a retry by the user or the SuperAgent clears a failure, so an
+  agent cannot take its own failure off the user's needs_you list.
 
 **The Board's row actions (ACH-134).** `POST /api/super/issues/:id/retry`, `/release` and `/cancel`
 (server/app.ts, `manager.issueAction`) are thin routes over the same store operations, done as the
@@ -266,6 +268,8 @@ and optionally `title`, `labels`, `priority`, `assignee` and `needs`.
 - `needs` are refs in the batch or keys of existing issues; each needed issue blocks the new one
   (`{ blocks }` stored on the needed issue). Unknown needs, circles, duplicate refs, and more than the
   open-issue cap are refused.
+- An existing issue named in `needs` must be in one of the lead's own projects (`worksOn`); one from
+  another project is refused with 403, before anything is written, so no relation lands on it.
 - Each issue gets `batch = { id, leadId }`. Its `by` stays `'super'` (not the user's), and the
   `created` event names the lead.
 - **batch_finished:** when every issue in a batch is done, failed or canceled (canceled counts, or a
@@ -347,8 +351,10 @@ stateDiagram-v2
   - a stale owner's submit after expiry gets claim_lost, as do its other writes, and after a
     reassignment;
   - fail, retry (the user and the SuperAgent), cancel and reopen; the retried issue is ready again;
+    the owner's reopen of its own failed issue is refused;
   - a progress post moves leaseUntil;
-  - batch needs create blocks relations, and the batch's checks;
+  - batch needs create blocks relations, and the batch's checks; a need on another project's
+    issue is refused with 403 and writes nothing;
   - batch_finished fires exactly once and wakes the idle lead once;
   - the feed reaches the lead and the SuperAgent, never echoes to its author, and wakes nobody.
   - the Board's row actions: retry (failed, and a stalled claim), release, cancel over HTTP, and their refusals.

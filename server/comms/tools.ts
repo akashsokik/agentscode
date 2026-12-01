@@ -501,7 +501,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: postProgressInput.shape,
   }, args => invoke('post_progress', args));
   server.registerTool('fail_issue', {
-    description: 'Fail an issue you hold, with the reason: it shows as failed (needs you), the claim is freed, and it still blocks what it blocks. The user or the SuperAgent retries it; you can reopen_issue it. Refused with claim_lost when the issue is no longer yours.',
+    description: 'Fail an issue you hold, with the reason: it shows as failed (needs you), the claim is freed, and it still blocks what it blocks. Only the user or the SuperAgent retries it. Refused with claim_lost when the issue is no longer yours.',
     inputSchema: failIssueInput.shape,
   }, args => invoke('fail_issue', args));
   server.registerTool('cancel_issue', {
@@ -509,11 +509,11 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: failIssueInput.shape,
   }, args => invoke('cancel_issue', args));
   server.registerTool('reopen_issue', {
-    description: 'Put an issue you failed or canceled back to todo, ready for anyone (you included) to claim. note: why, kept in its activity.',
+    description: 'Put an issue you canceled back to todo, ready for anyone (you included) to claim. note: why, kept in its activity. A failed issue is not reopened this way: the user or the SuperAgent retries it.',
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('reopen_issue', args));
   server.registerTool('create_issues', {
-    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues it waits for (each becomes a blocks relation). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
+    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
     inputSchema: createIssuesInput.shape,
   }, args => invoke('create_issues', args));
   server.registerTool('openui_guide', {

@@ -415,8 +415,8 @@ export class SuperStore {
 
   /**
    * The owner fails it (ACH-133): needs_you with `failed` set (who, when, why), the claim and assignee
-   * freed. It stays open, so it still blocks what it blocks; the user or the SuperAgent retries it
-   * (back to todo), or the owner reopens it.
+   * freed. It stays open, so it still blocks what it blocks; only the user or the SuperAgent retries it
+   * (back to todo).
    */
   failIssue(ref: string, agentId: string, reason: string, now = Date.now()): SuperIssue {
     const stored = this.read();
@@ -452,15 +452,16 @@ export class SuperStore {
   }
 
   /**
-   * The agent that failed or canceled it puts it back (ACH-133): todo, the failure cleared, ready for
-   * anyone (itself included) to claim.
+   * The agent that canceled it puts it back (ACH-133): todo, ready for anyone (itself included) to
+   * claim. A failed issue is not reopened by its agent: only a retry by the user or the SuperAgent
+   * clears a failure, so an agent never takes its own failure off the user's needs_you list.
    */
   reopenIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
     const old = findIssue(this.read().issues, ref);
-    const closedBy = [...old.activity].reverse().find(e => e.kind === 'status' && (e.to === 'canceled' || e.to === 'needs_you'));
-    const mine = (old.failed?.agentId === agentId && old.status === 'needs_you')
-      || (old.status === 'canceled' && closedBy?.to === 'canceled' && closedBy.by.kind === 'agent' && closedBy.by.id === agentId);
-    if (!mine) throw new HttpError(409, `Only the agent that failed or canceled ${old.key} reopens it; the user or the SuperAgent retries it.`);
+    if (old.failed) throw new HttpError(409, `${old.key} failed; the user or the SuperAgent retries it (back to todo). An agent does not reopen its own failure.`);
+    const closedBy = [...old.activity].reverse().find(e => e.kind === 'status' && e.to === 'canceled');
+    const mine = old.status === 'canceled' && closedBy?.by.kind === 'agent' && closedBy.by.id === agentId;
+    if (!mine) throw new HttpError(409, `Only the agent that canceled ${old.key} reopens it.`);
     return this.updateIssue(old.id, { status: 'todo', activityText: clip1000(note) || 'reopened' }, now, { kind: 'agent', id: agentId });
   }
 
@@ -471,6 +472,8 @@ export class SuperStore {
    */
   addIssueBatch(input: {
     projectId: string | null; leadId: string;
+    /** Whether the lead may name this existing issue in a need: it must be in the lead's own projects (403 otherwise). */
+    inScope: (issue: SuperIssue) => boolean;
     items: { ref: string; text: string; title?: string; labels?: string[]; priority?: string; agentId?: string; needs?: string[] }[];
   }, now = Date.now()): SuperIssue[] {
     const stored = this.read();
@@ -510,6 +513,8 @@ export class SuperStore {
     items.forEach((item, n) => {
       for (const need of item.needs ?? []) {
         const blocker = inBatch(need) ?? (() => { try { return findIssue(stored.issues, need); } catch { throw new HttpError(400, `"${need}" is neither in this batch nor an issue (give a ref from the batch, or an issue key).`); } })();
+        // An existing issue named in a need gets a blocks relation written to it: only one in the lead's own projects.
+        if (!inBatch(need) && !input.inScope(blocker)) throw new HttpError(403, `${blocker.key} is in a project you do not work on, so the batch cannot need it.`);
         if (blocker.id === made[n].id) throw new HttpError(400, `"${item.ref}" cannot need itself.`);
         const target = existing.get(blocker.id) ?? blocker;
         if (!target.relations.some(r => r.type === 'blocks' && r.issueId === made[n].id)) target.relations = [...target.relations, { type: 'blocks', issueId: made[n].id }];

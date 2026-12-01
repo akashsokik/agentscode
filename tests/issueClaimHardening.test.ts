@@ -91,7 +91,7 @@ test('fail, retry, cancel and reopen: a failed issue still blocks, a retry makes
   assert.equal(retried.failed, undefined);
   assert.equal(retried.activity.at(-1)!.text, 'retried');
   assert.deepEqual(await t.ready(t.bo), [x.key]);
-  // The SuperAgent can retry too (update_issue), and the owner can reopen what it failed.
+  // The SuperAgent can retry too (update_issue). The owner cannot reopen its own failure: only a retry clears it.
   await t.call(t.bo, 'claim_issue', { issue_id: x.key });
   await t.call(t.bo, 'fail_issue', { issue_id: x.key, reason: 'Still down.' });
   await t.call(t.sup, 'update_issue', { issue_id: x.key, status: 'todo', why: 'The sandbox is back.' });
@@ -100,7 +100,10 @@ test('fail, retry, cancel and reopen: a failed issue still blocks, a retry makes
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
   await t.call(t.ada, 'fail_issue', { issue_id: x.key, reason: 'Timeouts.' });
   await assert.rejects(t.call(t.bo, 'reopen_issue', { issue_id: x.key }), e => status(e) === 409);
-  await t.call(t.ada, 'reopen_issue', { issue_id: x.key, note: 'Raised the timeout.' });
+  await assert.rejects(t.call(t.ada, 'reopen_issue', { issue_id: x.key, note: 'Raised the timeout.' }), e => status(e) === 409 && /failed; the user or the SuperAgent retries it/.test(message(e)));
+  assert.equal(t.issue(x.id).status, 'needs_you', 'still on the user\'s needs_you list');
+  assert.equal(t.issue(x.id).failed?.agentId, t.ada.id);
+  t.manager.updateIssue(x.id, { status: 'todo' });
   assert.equal(t.issue(x.id).status, 'todo');
   // Cancel by the owner: canceled and freed; it no longer blocks, and the invoice is told.
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
@@ -163,6 +166,25 @@ test('a lead\'s batch: 1 to 25 issues with labels, priority, assignee, and needs
   await assert.rejects(t.call(t.lea, 'create_issues', { issues: Array.from({ length: 26 }, (_, n) => ({ ref: `i${n}`, text: `Item ${n}` })) }), e => status(e) === 400);
   await assert.rejects(t.call(t.lea, 'create_issues', { issues: [] }), e => status(e) === 400);
   assert.equal(storeOf(t).issues().filter(g => /Needs a ghost|A then B|Item 0/.test(g.text)).length, 0, 'all or nothing');
+});
+
+test('a batch need on another project\'s issue is refused with 403, and nothing is written', async () => {
+  const t = await team();
+  const other = t.manager.addProject({ path: projectDir(t.dir, 'billing') });
+  t.manager.addIssue({ text: 'Billing owns this', projectId: other.id });
+  const foreign = storeOf(t).issues().find(i => i.text === 'Billing owns this')!;
+  const before = storeOf(t).issues().length;
+  await assert.rejects(
+    t.call(t.lea, 'create_issues', { issues: [{ ref: 'a', text: 'Mine first' }, { ref: 'b', text: 'Needs billing', needs: [foreign.key] }] }),
+    e => status(e) === 403 && new RegExp(`${foreign.key} is in a project you do not work on`).test(message(e)),
+  );
+  assert.deepEqual(t.issue(foreign.id).relations, [], 'no blocks relation written on the other project\'s issue');
+  assert.equal(t.issue(foreign.id).updatedAt, foreign.updatedAt);
+  assert.equal(storeOf(t).issues().length, before, 'no batch issue created');
+  // A need on an issue in the lead's own project still works.
+  const mine = t.add('Ours to wait on');
+  await t.call(t.lea, 'create_issues', { issues: [{ ref: 'a', text: 'Needs ours', needs: [mine.key] }] });
+  assert.equal(t.issue(mine.id).relations.length, 1);
 });
 
 test('batch_finished fires exactly once, when every issue is done, failed or canceled; it wakes the idle lead once', async () => {

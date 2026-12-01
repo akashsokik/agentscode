@@ -2770,7 +2770,7 @@ export class AgentManager {
       this.publishSuper();
       this.scheduleClaimPrompts();
       return tool === 'fail_issue'
-        ? { failed: brief(issue), note: 'Failed and freed. It still blocks what it blocks; the user or the SuperAgent retries it, or you reopen_issue it.' }
+        ? { failed: brief(issue), note: 'Failed and freed. It still blocks what it blocks; the user or the SuperAgent retries it.' }
         : { canceled: brief(issue), note: 'Canceled and freed. You can reopen_issue it.' };
     }
     if (tool === 'reopen_issue') {
@@ -2849,7 +2849,8 @@ export class AgentManager {
       ref: item.ref, text: item.text, title: item.title, labels: item.labels, priority: item.priority, needs: item.needs,
       ...(item.assignee ? { agentId: this.teammate(item.assignee).id } : {}),
     }));
-    const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, items }, now);
+    const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
+    const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, inScope, items }, now);
     this.publishSuper();
     this.scheduleClaimPrompts();
     return {
