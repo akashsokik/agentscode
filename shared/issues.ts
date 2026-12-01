@@ -164,3 +164,12 @@ export function reconcileIssues(current: SuperIssue[] | null, legacy: LegacyIssu
   // In the current list but not the old copy: an older build removed it, so it stays removed.
   return out;
 }
+
+/**
+ * The open issues that block `issue` (ACH-131). X blocks Y when X stores { type: 'blocks', issueId: Y }
+ * (Y shows "Blocked by X"). A blocker done, canceled or gone (closed issues past the latest 50 are
+ * dropped) no longer blocks.
+ */
+export function openBlockers(issues: readonly SuperIssue[], issue: Pick<SuperIssue, 'id'>): SuperIssue[] {
+  return issues.filter(b => b.id !== issue.id && isOpenIssue(b) && b.relations.some(r => r.type === 'blocks' && r.issueId === issue.id));
+}
