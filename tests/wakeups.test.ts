@@ -159,7 +159,7 @@ async function inClaimPromptTurn(t: Awaited<ReturnType<typeof team>>) {
   t.tokens.set(t.ada.id, t.runner(t.ada.id).ctx.commsToken!);
 }
 
-test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the pause and the budget, and is charged; one set in the user\'s work does not wait, is not charged, and its follow-ups are the user\'s too', async () => {
+test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the pause and the budget, and is charged; one set in the user\'s work does not wait and is not charged', async () => {
   const t = await team();
   // Bo's, from his user turn: the user's work.
   const users = await t.call(t.bo, 'schedule_checkback', { in: 1, note: 'For the user: recheck CI.' });
@@ -182,10 +182,10 @@ test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the
   await t.tick();
   assert.equal(t.wakes(t.bo).length, 1, 'the user\'s goes through quiet hours, the pause and a used budget');
   assert.equal(t.wakes(t.ada).length, 0);
-  // A check-back set in that wake turn is a follow-up of the user's work: the user's too.
+  // A check-back set in that wake turn is PodCode's: the wake turn runs as the user's, but does not mint theirs.
   t.tokens.set(t.bo.id, t.runner(t.bo.id).ctx.commsToken!);
   await t.call(t.bo, 'schedule_checkback', { in: 10, note: 'Still running; again.' });
-  assert.equal(t.agent(t.bo).checkbacks?.[0].forUser, true);
+  assert.equal(t.agent(t.bo).checkbacks?.[0].forUser, undefined);
   // Its turn is the user's work: not charged to the daily budget (ALL-D2).
   const before = storeOf(t).spentToday(new Date());
   const bo = t.runner(t.bo.id);
@@ -214,6 +214,32 @@ test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the
   ada.ctx.hooks.turnEnd({ ok: true, summary: 'Looked again.', costUsd: 0.25 });
   await settle();
   assert.ok(storeOf(t).spentToday(new Date()) >= spent + 0.25 - 1e-9, 'PodCode\'s wake turn is in the daily budget');
+});
+
+test('ALL-D2: a user wake turn runs through the pause, but what it schedules is PodCode\'s and is held, so no chain renews itself', async () => {
+  const t = await team();
+  // Set in the user's turn: the user's.
+  await t.call(t.ada, 'schedule_checkback', { in: 1, note: 'For the user: recheck CI.' });
+  await t.idle(t.ada);
+  t.manager.updateSettings({ superPaused: true });
+  t.clock.now += 2 * MIN;
+  await t.tick();
+  assert.equal(t.wakes(t.ada).length, 1, 'the user\'s check-back fires through the pause');
+  // In that wake turn it schedules another, and watches an issue: both PodCode's.
+  t.tokens.set(t.ada.id, t.runner(t.ada.id).ctx.commsToken!);
+  const again = await t.call(t.ada, 'schedule_checkback', { in: 1, note: 'Again, and again.' });
+  assert.match(String(again.note), /quiet hours, the pause and the daily budget allow/);
+  assert.equal(t.agent(t.ada).checkbacks?.[0].forUser, undefined);
+  const x = t.add('Watched from a wake turn');
+  await t.call(t.ada, 'watch_issue', { issue_id: x.key });
+  assert.equal(t.agent(t.ada).watches?.[0].forUser, undefined);
+  await t.idle(t.ada);
+  t.clock.now += 2 * MIN;
+  for (let n = 0; n < 3; n++) await t.tick();
+  assert.equal(t.wakes(t.ada).length, 1, 'the second is held by the pause');
+  t.manager.updateSettings({ superPaused: false });
+  await t.tick();
+  assert.equal(t.wakes(t.ada).length, 2, 'and goes once the pause ends');
 });
 
 test('ALL-D2 for watches: one set in the user\'s work wakes through quiet hours; one set in PodCode\'s own work waits for them to end', async () => {

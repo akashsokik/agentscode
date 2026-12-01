@@ -3555,12 +3555,14 @@ export class AgentManager {
 
   /**
    * Whether this agent's turn now serves the user's own ask (ALL-D2): the user gave it this turn, or
-   * it handles mail in a conversation the user started (userStarted), or it is a wake-up delivering
-   * wake-ups set in such work (ACH-136, the work's follow-up). Work the user asked for runs to
-   * completion; the SuperAgent's own caps hold only the rest.
+   * it handles mail in a conversation the user started (userStarted). Work the user asked for runs to
+   * completion; the SuperAgent's own caps hold only the rest. Only such a turn mints the user's
+   * wake-ups (ACH-136). A wake turn delivering the user's wake-ups runs as theirs (not held, not
+   * charged), but is not one: what it schedules is PodCode's, so no chain renews itself past the pause,
+   * quiet hours and the budget.
    */
   private servesUser(agent: Agent): boolean {
-    return agent.currentTask?.source === 'user' || this.inUserWorkMail(agent.id) || this.podcodeTurns.get(agent.id) === 'user-wake';
+    return agent.currentTask?.source === 'user' || this.inUserWorkMail(agent.id);
   }
 
   /** The agent is handling mail about work the user asked for (a report or reply in such a conversation). */

@@ -80,13 +80,16 @@ not charged (the SuperAgent's decision), like the user's own turns.
 it was set in a turn serving the user's own ask (`forUser`). The test is the one the SuperAgent's
 costly-action budget gate already used, now one helper, `servesUser`, in both places:
 - the user gave the agent this turn (`currentTask.source === 'user'`);
-- or it handles mail in a conversation the user started (`userStarted`, `inUserWorkMail`);
-- or it is a wake turn that delivers the user's wake-ups, so a check-back set there, such as
-  "still running, again in 10 minutes", is the work's follow-up and the user's too.
+- or it handles mail in a conversation the user started (`userStarted`, `inUserWorkMail`).
 
-One set in PodCode's own work stays held as before: a claim prompt, a wake turn delivering PodCode's
-wake-ups, or the SuperAgent's own update turns and mail. The user's and PodCode's wake-ups go in
-separate turns, the user's first, so each wake turn is one or the other.
+Only such a turn mints the user's wake-ups. A wake turn that delivers the user's wake-ups runs as the
+user's work: it is not held, and not charged. But what it schedules is PodCode's and is held as usual.
+Otherwise an agent could renew a 1-minute check-back from every wake turn, forever, past the pause,
+quiet hours and the budget; a self-renewing chain never finishes (Kai's review, Dee's call).
+
+One set in PodCode's own work stays held as before: a claim prompt, any wake turn, or the
+SuperAgent's own update turns and mail. The user's and PodCode's wake-ups go in separate turns, the
+user's first, so each wake turn is one or the other.
 
 **Which turn this is** is recorded when the turn starts (`podcodeTurns`: claim, wake or user-wake).
 It is not read from the task's summary at the end, because `set_task_summary` can rename the task
@@ -143,7 +146,8 @@ turn starts.
   - a check-back set in PodCode's own work (a claim-prompt turn) waits out quiet hours, the pause and
     a used budget;
   - one set in the user's work goes through them, but not through busy;
-  - a check-back set in the user's wake turn is the user's too;
+  - a check-back or watch set in the user's wake turn is PodCode's, and the pause holds it: no
+    self-renewing chain;
   - PodCode's wake turn is charged to the budget, and the user's is not (the SuperAgent's too);
   - the same for watches.
 - A renamed claim-prompt turn or wake turn still frees its in-flight slot, and is charged.
