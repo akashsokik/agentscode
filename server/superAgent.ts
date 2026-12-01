@@ -753,7 +753,11 @@ export class SuperStore {
     if (patch.dueDate !== undefined) {
       if (patch.dueDate === null || patch.dueDate === '') delete next.dueDate; else next.dueDate = dueDateFrom(patch.dueDate);
     }
-    if (patch.labels !== undefined) next.labels = labelsFrom(patch.labels);
+    if (patch.labels !== undefined) {
+      next.labels = labelsFrom(patch.labels);
+      // Logged (ACH-136), so a watch on labels knows who changed them.
+      if (next.labels.join(',') !== old.labels.join(',')) events.push({ at: now, by, kind: 'labels', from: old.labels.join(', '), to: next.labels.join(', ') });
+    }
     if (patch.notes !== undefined) {
       const notes = String(patch.notes).replace(/\s+/g, ' ').trim().slice(0, 1000);
       if (notes) next.notes = notes; else delete next.notes;

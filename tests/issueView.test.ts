@@ -56,6 +56,8 @@ test('activity lines in plain words, with who did it; a removed agent reads "An 
   assert.equal(activityLine(e({}), name), 'created the issue');
   assert.equal(activityLine(e({ kind: 'status', from: 'todo', to: 'in_progress' }), name), 'moved it from Todo to In progress');
   assert.equal(activityLine(e({ kind: 'priority', to: 'high' }), name), 'set priority High');
+  assert.equal(activityLine(e({ kind: 'labels', from: 'ui', to: 'ui, role:test' }), name), 'set the labels to ui, role:test');
+  assert.equal(activityLine(e({ kind: 'labels', from: 'ui', to: '' }), name), 'removed the labels');
   assert.equal(activityLine(e({ kind: 'assignee', to: 'fen' }), name), 'assigned it to Fen');
   assert.equal(activityLine(e({ kind: 'assignee' }), name), 'unassigned it');
   assert.equal(activityLine(e({ kind: 'comment', text: 'x' }), name), 'commented');
