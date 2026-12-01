@@ -122,7 +122,10 @@ function LeadRow({ project, agents, close }: { project: Project; agents: Agent[]
     menu.addEventListener('pointerover', over);
     return () => menu.removeEventListener('pointerover', over);
   }, [sub]);
-  const lead = projectLead(project, agents);
+  // Every agent that may lead it, all-projects agents included (Kai, ACH-140 MINOR 1), not only the
+  // project's own agents the menu was opened with.
+  const choices = leadChoices(project, useLocalAgents() ?? agents);
+  const lead = projectLead(project, choices);
   const pick = (leadId: string | null) => { close(); void chooseLead(project, leadId, (id, lead) => attempt(() => api.setProjectLead(id, lead))); };
   return (
     <div ref={box}>
@@ -131,7 +134,7 @@ function LeadRow({ project, agents, close }: { project: Project; agents: Agent[]
         <Submenu key={String(sub.focus)} anchor={sub.anchor} focus={sub.focus} width={232} label={`Lead of ${project.name}`} onClose={() => setSub(null)}>
           <MenuRow density="inline" title="None" hint="The SuperAgent leads" current={!lead} onSelect={() => pick(null)} />
           <MenuDivider />
-          {leadChoices(agents).map(a => (
+          {choices.map(a => (
             <MenuRow key={a.id} density="inline" leading={<AgentAvatar agent={a} className="size-4" />} title={a.name} hint={rolePreset(a.role).name} current={a.id === lead?.id} onSelect={() => pick(a.id)} />
           ))}
         </Submenu>
@@ -1027,7 +1030,7 @@ function WorkspaceColumn({ actions, project, titleBarAbove }: { actions: Sidebar
             <div className="sidebar-session-scroll min-h-0 flex-1 overflow-y-auto overscroll-none">
               <div className="flex flex-col gap-0.5 p-1.5 pb-10">
                 {/* Who leads, in the group label's quiet type: words, not a status mark (ACH-140, ACH-D99). */}
-                <p className="truncate px-2.5 pb-0.5 pt-2 text-[11px] text-content/40" data-lead-line>{leadLine(project, mine)}</p>
+                <p className="truncate px-2.5 pb-0.5 pt-2 text-[11px] text-content/40" data-lead-line>{leadLine(project, leadChoices(project, agents ?? []))}</p>
                 {groupAgents(shown, pendingIds).map(group => (
                   <section key={group.key} aria-label={AGENT_GROUP_LABEL[group.key]} className="flex flex-col gap-0.5">
                     {/* A quiet label, no rule: the list sorts itself by what wants attention. */}

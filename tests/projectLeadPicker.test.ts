@@ -28,9 +28,18 @@ test('the tag on the lead\'s own card only: "leads <project>"', () => {
   assert.equal(leadTag(AGENTS[0], undefined), null);
 });
 
-test('the submenu offers the project\'s agents on this Mac, never the SuperAgent (the server\'s rule)', () => {
-  const list = [...AGENTS, agent('super', 'SuperAgent', 'super'), agent('mach_0123abcd--pip', 'Pip')];
-  assert.deepEqual(leadChoices(list).map(a => a.id), ['ada', 'gus', 'ivy']);
+test('the submenu offers every agent that works on the project, all-projects agents too, never the SuperAgent or a paired machine\'s (the server\'s rule)', () => {
+  const own = (a: Agent) => ({ ...a, projectIds: ['p-web'] }) as Agent;
+  const list = [
+    { ...agent('al', 'Al'), projectIds: null } as Agent, // all projects: worksOn accepts it (Kai, MINOR 1); listed after the project's own
+    ...AGENTS.map(own),
+    { ...agent('oz', 'Oz'), projectIds: ['p-site'] } as Agent, // another project only
+    { ...agent('super', 'SuperAgent', 'super'), projectIds: null } as Agent,
+    { ...agent('mach_0123abcd--pip', 'Pip'), projectIds: null } as Agent,
+  ];
+  assert.deepEqual(leadChoices(web(), list).map(a => a.id), ['ada', 'gus', 'ivy', 'al']);
+  // An all-projects lead is named on the line, not read as no lead.
+  assert.equal(leadLine(web('al'), leadChoices(web(), list)), 'Led by Al');
 });
 
 test('picking and clearing the lead: PATCH /api/projects/:id/lead with leadId, or null; nothing sent when it stays the same', async () => {
@@ -66,7 +75,7 @@ test('the sidebar wires it: the Lead row in every ProjectMenu, the line above th
   assert.equal((src.match(/<ProjectMenu project=\{project\} agents=\{/g) ?? []).length, 3, 'every place the menu opens passes the project\'s agents');
   assert.match(src, /<SubmenuRow icon=\{Workflow\} title="Lead" value=\{lead \? lead\.name : 'SuperAgent'\}/);
   assert.match(src, /title="None" hint="The SuperAgent leads" current=\{!lead\} onSelect=\{\(\) => pick\(null\)\}/);
-  assert.match(src, /\{leadLine\(project, mine\)\}/);
+  assert.match(src, /\{leadLine\(project, leadChoices\(project, agents \?\? \[\]\)\)\}/);
   assert.match(src, /leads=\{leadTag\(agent, project\)\}/);
   // The tag stays inside the role span, which gives way first: the card's name line stays one line (ACH-D87).
   assert.match(src, /shrink-\[999\] truncate text-\[11\.5px\] text-content\/40" title=\{leads \? `\$\{rolePreset\(agent\.role\)\.name\} · \$\{leads\}` : undefined\}>\{rolePreset\(agent\.role\)\.name\}\{leads \?/, 'the full words on hover when the column truncates them');

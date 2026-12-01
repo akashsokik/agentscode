@@ -1,4 +1,5 @@
 import type { Agent, Project } from '../../shared/types.ts';
+import { worksOn } from '../../shared/agentProjects.ts';
 import { isRemoteId } from '../../shared/machines.ts';
 import { api } from '../api.ts';
 
@@ -21,9 +22,14 @@ export function leadTag(agent: Pick<Agent, 'id'>, project: Pick<Project, 'name' 
   return project?.leadId && project.leadId === agent.id ? `leads ${project.name}` : null;
 }
 
-/** Who can lead the project: its agents on this Mac, never the SuperAgent (the server's own rule). */
-export function leadChoices(agents: readonly Agent[]): Agent[] {
-  return agents.filter(a => a.role !== 'super' && !isRemoteId(a.id));
+/**
+ * Who can lead the project, by the server's own rule (setProjectLead): an agent that works on it
+ * (worksOn), on this Mac, and never the SuperAgent. The project's own agents first, then the
+ * all-projects agents (Dee, ACH-140), each group in the order given.
+ */
+export function leadChoices(project: Pick<Project, 'id'>, agents: readonly Agent[]): Agent[] {
+  const fit = agents.filter(a => worksOn(a, project.id) && a.role !== 'super' && !isRemoteId(a.id));
+  return [...fit.filter(a => a.projectIds !== null), ...fit.filter(a => a.projectIds === null)];
 }
 
 /**

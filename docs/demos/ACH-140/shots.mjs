@@ -1,7 +1,7 @@
-// ACH-140 (ACH-D169): the project lead picker in the real app, before (feat/ACH-138-project-leads
-// 84ed7ea, no picker) and after (this branch), at the demo's width (780 x 560, 2x), dark and light.
+// ACH-140 (ACH-D169): the project lead picker in the real app, before (main 40ac523, with ACH-138's
+// server side and no picker) and after (this branch), at the demo's width (780 x 560, 2x), dark and light.
 // Vite builds of each, with ACH-121's mocked app (no PodCode server; Chrome headless on CDP_PORT).
-//   (84ed7ea)     npx vite build --outDir /tmp/ach140-before-dist --emptyOutDir
+//   (main 40ac523) npx vite build --outDir /tmp/ach140-before-dist --emptyOutDir
 //   (this branch) npx vite build --outDir /tmp/ach140-after-dist --emptyOutDir
 //   node docs/demos/ACH-140/shots.mjs /tmp/ach140-before-dist before
 //   node docs/demos/ACH-140/shots.mjs /tmp/ach140-after-dist after
@@ -75,6 +75,12 @@ for (const theme of ['dark', 'light']) {
   await openLead();
   await hover(sub, 'Gus');
   await shot(`after-2-choosing-a-lead-${theme}`);
+  // 2b. All-projects agents are offered too, after the project's own (Kai's MINOR 1): pointing at Fen.
+  const listed = await text(`[...document.querySelectorAll('[role="menu"][aria-label="${sub}"] button')].map(b => b.textContent.trim()).join(' | ')`);
+  lines.push(`  ${theme} submenu: ${listed}`);
+  await hover(sub, 'Fen');
+  await shot(`after-5-all-projects-agent-${theme}`);
+  await hover(sub, 'Gus');
   // 3. Gus picked: the request, then the server's broadcast; the column changes with no reload.
   await pick(sub, 'Gus');
   lines.push(`  ${theme} sent: ${sent().join(' ; ')}`);
