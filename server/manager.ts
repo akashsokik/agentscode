@@ -435,7 +435,7 @@ export class AgentManager {
       agent.turnStartedAt = null;
     }
     // Claims by agents that no longer exist go back to the queue (ACH-131).
-    if (this.superStore.freeClaims(g => !this.store.agents.has(g.claim.agentId), 'the agent no longer exists', this.claimClock()).length) this.publishSuper();
+    this.noteUnowned(this.superStore.freeClaims(g => !this.store.agents.has(g.claim.agentId), 'the agent no longer exists', this.claimClock()), undefined, 'the agent no longer exists');
     // Looks stored under the first set's shape names move to this set's, colour and eyes kept.
     for (const [id, look] of migrateLooks([...this.store.agents.values()])) {
       const agent = this.store.agents.get(id);
@@ -1473,6 +1473,8 @@ export class AgentManager {
       // validation are logged on it without ending the implementer's handoff.
       const assigns = input.kind === 'implementation';
       if (issue && isSuper && assigns) this.issueHandOutGate(agent, undefined, input.to_agent_id);
+      // A claimed issue is its claimant's (ACH-131): only the SuperAgent hands it to someone else.
+      if (issue && assigns && !isSuper) this.refuseClaimedHandOut(issue, input.to_agent_id);
       const delegation: Delegation = {
         kind: input.kind, task: input.task, acceptanceCriteria: input.acceptance_criteria, context: input.context, ...(project ? { project } : {}),
         ...(issue ? { issue: { id: issue.id, key: issue.key, title: issue.title } } : {}),
@@ -1486,13 +1488,21 @@ export class AgentManager {
         receipt = this.mailbox.delegate(id, input.to_agent_id, delegation, hint);
       }
       // The issue records the delegation (assignee and delegation id), by whoever handed it out.
+      let claimNote: string | undefined;
       if (issue) {
         const to = { name: receipt.toName };
+        // Sending a paired machine's handoff awaits, so an agent may have claimed the issue meanwhile
+        // (ACH-131). Checked again here, with no await before the write: a lead's handoff then leaves
+        // the claim standing; the SuperAgent's still reassigns (the store ends the claim, "reassigned").
+        const now = this.issueNow(issue.id);
+        const claimedMeanwhile = assigns && !isSuper && now?.claim && now.claim.agentId !== input.to_agent_id ? now.claim : undefined;
+        if (claimedMeanwhile) claimNote = `${issue.key} was claimed by ${this.store.agents.get(claimedMeanwhile.agentId)?.name ?? 'another agent'} while this was being sent, so it stays theirs; the handoff is logged on it, unassigned.`;
         // The handoff is sent: an issue removed in between must not turn that into an error (a retry would send it twice).
         try {
           this.superStore.updateIssue(issue.id, {
-            ...(assigns ? { agentId: input.to_agent_id, forUser: false, delegationId: receipt.id } : {}),
-            activityText: `Handed to ${to?.name ?? 'an agent'} as ${input.kind}.`, activityRef: `delegation:${receipt.id}`,
+            ...(assigns && !claimedMeanwhile ? { agentId: input.to_agent_id, forUser: false, delegationId: receipt.id } : {}),
+            activityText: claimedMeanwhile ? `Handed to ${to?.name ?? 'an agent'} as ${input.kind}, not assigned: it was claimed meanwhile.` : `Handed to ${to?.name ?? 'an agent'} as ${input.kind}.`,
+            activityRef: `delegation:${receipt.id}`,
           }, Date.now(), isSuper ? { kind: 'super' } : { kind: 'agent', id });
           this.publishSuper();
         } catch (err) {
@@ -1500,7 +1510,7 @@ export class AgentManager {
         }
       }
       if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${receipt.toName}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
-      return receipt;
+      return claimNote ? { ...receipt, issueNote: claimNote } : receipt;
     }
     if (tool === 'report_result') {
       const parsed = reportInput.safeParse(args);
@@ -2678,21 +2688,56 @@ export class AgentManager {
       : { submitted: brief(issue), note: 'It is in review and still yours. Send the work to a reviewer now (ALL-D1); it is done only after the review passes.' };
   }
 
+  /**
+   * Working, for a claim's sake: mid-turn (working or waiting), in a turn not yet stuck. A turn past
+   * STUCK_WORKING_MS no longer keeps or renews its claims, so they run out like any lease.
+   */
+  private claimWorking(id: string): boolean {
+    const agent = this.store.agents.get(id);
+    if (!agent || !(agent.status === 'working' || agent.status === 'waiting' || this.runners.get(id)?.busy === true)) return false;
+    return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
+  }
+
   /** Claims in progress past their lease whose agent is not working: back to the queue. */
   private expireClaims(now = this.claimClock()): void {
-    const working = (id: string) => { const a = this.store.agents.get(id); return a?.status === 'working' || a?.status === 'waiting' || this.runners.get(id)?.busy === true; };
-    if (this.superStore.expireClaims(working, now).length) this.publishSuper();
+    if (this.superStore.expireClaims(id => this.claimWorking(id), now).length) this.publishSuper();
   }
 
   /** An agent stopped or removed: its claims go back to the queue (one in review keeps its status). */
   private freeClaimsOf(agentId: string, why: string): void {
-    if (this.superStore.freeClaims(g => g.claim.agentId === agentId, why, this.claimClock()).length) this.publishSuper();
+    const name = this.store.agents.get(agentId)?.name;
+    this.noteUnowned(this.superStore.freeClaims(g => g.claim.agentId === agentId, why, this.claimClock()), name, why);
   }
 
-  /** The agent is working: its claims last another lease. `force` at a turn's start and end; activity at most once a minute. */
+  /**
+   * Issues whose claim was freed: published, and those left in review with nobody on them are put
+   * to the SuperAgent, which reassigns them (list_issues marks them unowned).
+   */
+  private noteUnowned(freed: SuperIssue[], name: string | undefined, why: string): void {
+    if (!freed.length) return;
+    this.publishSuper();
+    for (const issue of freed) {
+      if (issue.status !== 'in_review') continue;
+      this.watcher.note({ agentId: 'issues', key: `unowned:${issue.id}:${issue.updatedAt}`, text: `${issue.key} "${clip(issue.title, 80)}" is in review with nobody on it (${name ?? 'its agent'}: ${why}); reassign it with update_issue or delegate_task` });
+    }
+  }
+
+  /** The issue as it is now, or undefined when it was removed. */
+  private issueNow(id: string): SuperIssue | undefined {
+    try { return this.superStore.issue(id); } catch { return undefined; }
+  }
+
+  /** A lead handing out an issue someone else claimed: refused, as only the SuperAgent reassigns a claim. */
+  private refuseClaimedHandOut(issue: SuperIssue, toAgentId: string): void {
+    if (!issue.claim || issue.claim.agentId === toAgentId) return;
+    const holder = this.store.agents.get(issue.claim.agentId)?.name ?? 'another agent';
+    throw new HttpError(409, `${issue.key} is claimed by ${holder}. Only the SuperAgent hands a claimed issue to someone else; message ${holder}, or delegate a review instead.`);
+  }
+
+  /** The agent is working: its claims last another lease. `force` at a turn's start and end; activity at most once a minute, and not once the turn is stuck. */
   private renewClaims(agentId: string, force = false): void {
     const now = this.claimClock();
-    if (!force && now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS) return;
+    if (!force && (now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS || !this.claimWorking(agentId))) return;
     this.claimRenewedAt.set(agentId, now);
     try {
       if (this.superStore.renewClaims(agentId, now)) this.publishSuper();
@@ -2717,7 +2762,7 @@ export class AgentManager {
   }
 
   /** list_issues: the backlog filtered, each issue without its activity (activityCount instead). */
-  private listIssues(filter: ListIssuesInput): (Omit<SuperIssue, 'activity' | 'relations'> & { relations: (SuperIssue['relations'][number] & { key?: string; gone?: true })[]; parentGone?: true; activityCount: number })[] {
+  private listIssues(filter: ListIssuesInput): (Omit<SuperIssue, 'activity' | 'relations'> & { relations: (SuperIssue['relations'][number] & { key?: string; gone?: true })[]; parentGone?: true; unowned?: true; activityCount: number })[] {
     const statuses = filter.status?.map(s => issueStatusFrom(s));
     const project = filter.project === undefined ? undefined
       : filter.project.toUpperCase() === NO_PROJECT_CODE ? null
@@ -2752,6 +2797,8 @@ export class AgentManager {
       // Each relation with its target's key, or gone: true when that issue was removed (it stays until dropped).
       relations: relations.map(r => { const target = byId.get(r.issueId); return target ? { ...r, key: target.key } : { ...r, gone: true as const }; }),
       ...(rest.parentId && !byId.has(rest.parentId) ? { parentGone: true as const } : {}),
+      // In review with nobody on it (its claimant was stopped or removed, ACH-131): the SuperAgent reassigns it.
+      ...(rest.status === 'in_review' && !rest.agentId && !rest.forUser ? { unowned: true as const } : {}),
       activityCount: activity.length,
     }));
   }

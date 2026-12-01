@@ -557,7 +557,11 @@ export class SuperStore {
       if (entry) entry.ref = ref;
     }
     next.activity = [...old.activity, ...events];
-    this.write({ ...stored, issues: stored.issues.map(g => (g.id === id ? next : g)) });
+    // A canceled blocker still clears what it blocked, so nothing waits forever (ACH-131); each open
+    // dependent says so, for whoever takes it next.
+    const dependents = next.status === 'canceled' && old.status !== 'canceled' ? new Set(next.relations.filter(r => r.type === 'blocks').map(r => r.issueId)) : new Set<string>();
+    const noted = (g: SuperIssue): SuperIssue => ({ ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'comment', text: `Blocker ${old.key} was canceled; check scope.` }] });
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === id ? next : dependents.has(g.id) && isOpenIssue(g) ? noted(g) : g)) });
     return next;
   }
 

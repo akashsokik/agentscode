@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -6,8 +8,8 @@ import { createCommsMcpServer } from '../server/comms/tools.ts';
 import { HttpError } from '../server/errors.ts';
 import { AgentManager } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
-import { CLAIM_LEASE_MS, SuperStore } from '../server/superAgent.ts';
-import type { Agent, SuperIssue } from '../shared/types.ts';
+import { CLAIM_LEASE_MS, STUCK_WORKING_MS, SuperStore } from '../server/superAgent.ts';
+import type { Agent, PeerMessage, SuperIssue } from '../shared/types.ts';
 import { harness, projectDir, settle, type Harness } from './helpers.ts';
 
 // ACH-131 (docs/ACH-131-issue-claims.md): agents claim ready issues themselves, in parallel, with
@@ -29,8 +31,9 @@ async function team() {
   const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: web.id });
   const cy = await h.manager.create({ name: 'Cy', engine: 'claude', projectId: api.id });
   const al = await h.manager.create({ name: 'Al', engine: 'claude', projectIds: null });
+  const lea = await h.manager.create({ name: 'Lea', engine: 'claude', projectId: web.id, role: 'lead' });
   const tokens = new Map<string, string>();
-  for (const agent of [ada, bo, cy, al]) tokens.set(agent.id, await working(h, agent));
+  for (const agent of [ada, bo, cy, al, lea]) tokens.set(agent.id, await working(h, agent));
   const call = (agent: Agent, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens.get(agent.id)!, tool, args) as Promise<Record<string, unknown>>;
   const add = (text: string, projectId: string | null) => {
     h.manager.addIssue({ text, projectId });
@@ -40,7 +43,7 @@ async function team() {
   const ready = async (agent: Agent) => ((await call(agent, 'list_ready_issues')).issues as SuperIssue[]).map(i => i.key);
   /** Its turn ends: idle. */
   const idle = async (agent: Agent) => { h.runner(agent.id).complete(); await settle(); };
-  return { ...h, clock, web, api, ada, bo, cy, al, tokens, call, add, issue, ready, idle, work: (agent: Agent) => working(h, agent) };
+  return { ...h, clock, web, api, ada, bo, cy, al, lea, tokens, call, add, issue, ready, idle, work: (agent: Agent) => working(h, agent) };
 }
 
 /** A turn starts and keeps running, so the agent has a provider and credentials and may call tools. */
@@ -198,6 +201,9 @@ test('claims survive a quit and a restart on the same store; claims by agents th
   await t.call(t.bo, 'claim_issue', { issue_id: y.key });
   const lease = t.issue(x.id).claim!;
   await t.manager.shutdown();
+  // On disk, as the next start reads it.
+  const onDisk = JSON.parse(fs.readFileSync(path.join(t.store.dataDir, 'issues.json'), 'utf8')) as { issues: SuperIssue[] };
+  assert.deepEqual(onDisk.issues.find(i => i.id === x.id)!.claim, lease);
   // Bo is gone by the next start (its state lost, say).
   const store = new Store(t.store.dataDir);
   store.load();
@@ -281,4 +287,106 @@ test('agents are told about the claim tools; the SuperAgent, which hands issues 
   const { systemInstructions } = await import('../server/agents/runner.ts');
   assert.match(systemInstructions(t.ada, null), /list_ready_issues[\s\S]*claim_issue[\s\S]*submit_issue/);
   assert.doesNotMatch(systemInstructions(sup, null), /claim_issue/);
+});
+
+/** A paired machine's agent, and a send to it that waits until the test lets it go (ACH-112's path awaits). */
+const REMOTE = 'mach_0a1b2c3d--rex';
+function slowPairedSend(manager: AgentManager): () => void {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  (manager as unknown as { sendPaired: () => Promise<PeerMessage> }).sendPaired = async () => {
+    await gate;
+    return { id: `remote-${Math.random().toString(36).slice(2, 8)}`, toName: 'Rex' } as PeerMessage;
+  };
+  return release;
+}
+
+test('a claim made while a handoff awaits a paired machine stands against a lead; the SuperAgent still reassigns it', async () => {
+  const t = await team();
+  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  const handoff = { to_agent_id: REMOTE, kind: 'implementation', task: 'Build it.', acceptance_criteria: 'Tests pass.' };
+  // The lead's handoff reads the issue, awaits the send, then writes; Ada claims it in between.
+  const x = t.add('Raced against a lead', t.web.id);
+  let release = slowPairedSend(t.manager);
+  const leadSends = t.call(t.lea, 'delegate_task', { ...handoff, issue: x.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  release();
+  const sent = await leadSends;
+  const kept = t.issue(x.id);
+  assert.equal(kept.claim?.agentId, t.ada.id, 'Ada\'s claim stands');
+  assert.equal(kept.agentId, t.ada.id, 'and she is still on it');
+  assert.match(String(sent.issueNote), new RegExp(`${x.key} was claimed by Ada while this was being sent`));
+  assert.ok(kept.activity.some(e => e.kind === 'comment' && /not assigned: it was claimed meanwhile/.test(e.text ?? '')), 'the handoff is logged, unassigned');
+  // The SuperAgent's handoff in the same race reassigns: the claim ends, never beside another agent.
+  const sup = await t.manager.createSuper();
+  const supToken = await working(t, sup);
+  const y = t.add('Raced against the SuperAgent', t.web.id);
+  release = slowPairedSend(t.manager);
+  const superSends = t.manager.commsTool(supToken, 'delegate_task', { ...handoff, issue: y.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
+  release();
+  await superSends;
+  const moved = t.issue(y.id);
+  assert.equal(moved.agentId, REMOTE);
+  assert.equal(moved.claim, undefined);
+  assert.ok(moved.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned'));
+});
+
+test('a lead cannot hand out an issue someone else claimed; a review can still be delegated on it', async () => {
+  const t = await team();
+  const x = t.add('Claimed by Ada', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  const handoff = { kind: 'implementation', task: 'Take it.', acceptance_criteria: 'Tests pass.', issue: x.key };
+  await assert.rejects(t.call(t.lea, 'delegate_task', { ...handoff, to_agent_id: t.bo.id }), e => status(e) === 409 && /claimed by Ada\. Only the SuperAgent/.test((e as Error).message));
+  // To the claimant itself, or as a review: fine, and the claim stays.
+  await t.call(t.lea, 'delegate_task', { ...handoff, to_agent_id: t.ada.id });
+  await t.call(t.lea, 'delegate_task', { ...handoff, kind: 'review', to_agent_id: t.bo.id });
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
+  assert.equal(t.issue(x.id).agentId, t.ada.id);
+});
+
+test('an issue left in review when its claimant stops is unowned in list_issues, and the SuperAgent is told', async () => {
+  const t = await team();
+  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  const sup = await t.manager.createSuper();
+  const supToken = await working(t, sup);
+  const x = t.add('Submitted, then stopped', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  await t.manager.stop(t.ada.id);
+  const listed = (await t.manager.commsTool(supToken, 'list_issues', { status: ['in_review'] }) as { issues: (SuperIssue & { unowned?: true })[] }).issues;
+  const row = listed.find(i => i.id === x.id)!;
+  assert.equal(row.status, 'in_review');
+  assert.equal(row.unowned, true);
+  assert.equal(row.agentId, undefined);
+  assert.deepEqual(t.issue(x.id).activity.at(-1), { at: t.clock.now, by: { kind: 'podcode' }, kind: 'release', from: t.ada.id, text: 'stopped' });
+  const pending = (t.manager as unknown as { watcher: { pending: { key: string; text: string }[] } }).watcher.pending;
+  assert.ok(pending.some(e => e.key.startsWith(`unowned:${x.id}`) && new RegExp(`${x.key} .* is in review with nobody on it \\(Ada: stopped\\); reassign it`).test(e.text)), 'an update for the SuperAgent');
+});
+
+test('a canceled blocker clears its dependents, and each says so for whoever takes it next', async () => {
+  const t = await team();
+  const plan = t.add('Plan the rollout', t.web.id);
+  const roll = t.add('Roll it out', t.web.id);
+  t.manager.updateIssue(plan.id, { relations: [{ type: 'blocks', issueId: roll.id }] });
+  assert.deepEqual(await t.ready(t.ada), [plan.key]);
+  t.manager.updateIssue(plan.id, { status: 'canceled' });
+  assert.deepEqual(await t.ready(t.ada), [roll.key]);
+  const note = t.issue(roll.id).activity.at(-1)!;
+  assert.equal(note.kind, 'comment');
+  assert.equal(note.text, `Blocker ${plan.key} was canceled; check scope.`);
+  // Once only: canceling again changes nothing.
+  t.manager.updateIssue(plan.id, { status: 'canceled' });
+  assert.equal(t.issue(roll.id).activity.filter(e => e.kind === 'comment').length, 1);
+});
+
+test('a turn stuck past STUCK_WORKING_MS no longer holds its claim: the lease runs out as if idle', async () => {
+  const t = await team();
+  const x = t.add('Held by a stuck turn', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  // Ada's turn has run for longer than a turn may before it counts as stuck.
+  t.store.agents.get(t.ada.id)!.turnStartedAt = Date.now() - STUCK_WORKING_MS - 1000;
+  t.clock.now += CLAIM_LEASE_MS + MIN;
+  assert.deepEqual(await t.ready(t.bo), [x.key]);
+  assert.equal(t.issue(x.id).activity.at(-1)!.text, 'lease expired');
 });
