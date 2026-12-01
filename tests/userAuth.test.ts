@@ -365,3 +365,24 @@ test('Chromium: origin-scoped browser login, reload, images, downloads, sockets 
     server.closeAllConnections(); server.close(); sockets.close(); hostile.closeAllConnections(); hostile.close(); proxy.closeAllConnections(); proxy.close();
   }
 });
+
+test('ACH-129: worker and app shell work in dot-directories, and shell cannot be framed off-origin', async () => {
+  const fs = await import('node:fs');
+  const { key, manager, hub } = boot();
+  const dist = path.join(tempDir('auth-shell'), '.hidden', 'dist');
+  fs.mkdirSync(dist, { recursive: true });
+  fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>PodCode</title>');
+  const server = createServer(manager, hub, { auth: key, distDir: dist });
+  const host = await listen(server);
+  try {
+    const worker = await fetch(`http://${host}/browser-auth-sw.js`);
+    assert.equal(worker.status, 200, 'worker serves even when the checkout is in a dot-directory');
+    assert.match(await worker.text(), /self.addEventListener/);
+    for (const route of ['/', '/index.html', '/issues']) {
+      const shell = await fetch(`http://${host}${route}`);
+      assert.equal(shell.status, 200);
+      assert.match(await shell.text(), /<title>PodCode/);
+      assert.equal(shell.headers.get('content-security-policy'), "frame-ancestors 'self'");
+    }
+  } finally { server.close(); }
+});

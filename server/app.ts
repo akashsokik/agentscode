@@ -168,7 +168,7 @@ export function createApp(
   app.get('/browser-auth-sw.js', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     const source = path.resolve(import.meta.dirname, '../public/browser-auth-sw.js');
-    res.sendFile(fs.existsSync(source) ? source : path.resolve(import.meta.dirname, '../dist/browser-auth-sw.js'));
+    res.sendFile(fs.existsSync(source) ? source : path.resolve(import.meta.dirname, '../dist/browser-auth-sw.js'), { dotfiles: 'allow' });
   });
   app.post('/api/auth/socket-ticket', (req, res) => {
     const target = req.body?.path;
@@ -633,6 +633,12 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
   const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines);
+  // The app may embed its own views, but another localhost port must not frame
+  // the signed-in shell. Apply before static serving, including /index.html.
+  app.use((_req, res, next) => {
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    next();
+  });
   const dist = options.distDir;
   if (dist && fs.existsSync(path.join(dist, 'index.html'))) {
     app.use(express.static(dist, { index: false }));
