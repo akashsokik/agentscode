@@ -313,7 +313,8 @@ export class SuperStore {
     const want = labels.map(l => l.toLowerCase());
     const byPriority = (a: SuperIssue, b: SuperIssue) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order;
     const wanted = (i: SuperIssue) => inScope(i) && want.every(l => i.labels.includes(l));
-    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && wanted(i)).sort(byPriority) : [];
+    // Never a review of an issue this agent built: claimIssue would refuse it (builtBy, ACH-131).
+    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && !(who.agentId && builtBy(i, who.agentId)) && wanted(i)).sort(byPriority) : [];
     const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && issueRoleFits(who.role, i) && wanted(i));
     const ready = free.filter(i => !openBlockers(issues, i).length).sort(byPriority);
     return { ready: [...reviews, ...ready], blocked: free.length - ready.length };

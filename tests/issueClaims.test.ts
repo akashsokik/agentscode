@@ -409,10 +409,15 @@ test('no one reviews its own work: an agent that once held an issue cannot claim
   await t.call(t.ada, 'submit_issue', { issue_id: x.key });
   assert.equal(t.issue(x.id).status, 'in_review');
   const bo = await t.work(t.bo);
+  const rheaToken = await t.work(rhea);
+  const readyFor = async (token: string) => ((await t.manager.commsTool(token, 'list_ready_issues', {}) as { issues: SuperIssue[] }).issues).map(i => i.key);
+  // list_ready_issues never offers Bo the review of what he built; Rhea sees it.
+  assert.ok(!(await readyFor(bo)).includes(x.key), 'Bo is not offered the review of his own work');
+  assert.ok((await readyFor(rheaToken)).includes(x.key), 'Rhea is offered it');
   await assert.rejects(t.manager.commsTool(bo, 'claim_issue', { issue_id: x.key }), e => status(e) === 409 && /was yours to build/.test((e as Error).message), 'Bo built it');
   assert.equal(t.issue(x.id).review, undefined, 'no review claim was written');
   // Another reviewer the user made takes it.
-  await t.manager.commsTool(await t.work(rhea), 'claim_issue', { issue_id: x.key });
+  await t.manager.commsTool(rheaToken, 'claim_issue', { issue_id: x.key });
   assert.equal(t.issue(x.id).review?.agentId, rhea.id);
 });
 

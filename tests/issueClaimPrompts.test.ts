@@ -181,6 +181,26 @@ test('a reviewer the user made picks up a submitted issue; a failed review goes 
   assert.equal(t.issue(x.id).review, undefined);
 });
 
+test('an idle reviewer is never prompted to review an issue it built (ACH-131): the prompt follows list_ready_issues', async () => {
+  const t = await team();
+  const x = t.add('Add rate limits');
+  // Bo builds X a while and lets it go; the user then makes Bo a reviewer. Ada builds and submits X.
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  await t.call(t.bo, 'release_issue', { issue_id: x.key });
+  await t.manager.update(t.bo.id, { role: 'reviewer' });
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).status, 'in_review');
+  // Bo goes idle: nothing is ready for him (he built X), so no claim prompt.
+  await t.idle(t.bo);
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.bo.id)).filter(p => named(p.text) === x.key).length, 0, 'Bo is not prompted for X');
+  // Rhea goes idle: she is prompted to review X.
+  await t.idle(t.rhea);
+  assert.equal(named(claimPrompts(t.runner(t.rhea.id))[0].text), x.key);
+});
+
 test('a reviewer the SuperAgent made is not prompted and cannot claim reviews', async () => {
   const t = await team();
   t.store.agents.get(t.rhea.id)!.createdBy = 'super';
