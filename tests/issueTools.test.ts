@@ -93,7 +93,9 @@ test('add, update and list through the engine: every field, keys for refs, filte
   const { updated } = await t.mcp('update_issue', {
     issue_id: 'web-2', status: 'queued', relations: [{ type: 'blocks', issue: 'WEB-1' }], comment: 'Started on it.\nTwo lines.', assignee: 'Ada', labels: ['ui', 'settings'], due_date: '', why: 'go',
   }) as { updated: SuperIssue };
-  assert.deepEqual([updated.status, updated.relations, updated.agentId, updated.forUser, updated.labels, updated.dueDate], ['todo', [{ type: 'blocks', issueId: parent.id }], t.ada.id, undefined, ['ui', 'settings'], undefined]);
+  // The SuperAgent's assignment is a claim (ACH-147): in progress, with Ada on it.
+  assert.deepEqual([updated.status, updated.relations, updated.agentId, updated.forUser, updated.labels, updated.dueDate], ['in_progress', [{ type: 'blocks', issueId: parent.id }], t.ada.id, undefined, ['ui', 'settings'], undefined]);
+  assert.equal(updated.claim?.agentId, t.ada.id);
   const comment = updated.activity.find(e => e.kind === 'comment')!;
   assert.deepEqual([comment.text, comment.by], ['Started on it.\nTwo lines.', { kind: 'super' }], 'the actor is the SuperAgent, never git');
   assert.ok(!updated.activity.some(e => e.by.kind === 'git'));
@@ -107,7 +109,7 @@ test('add, update and list through the engine: every field, keys for refs, filte
 
   const list = async (args: Record<string, unknown>) => ((await t.mcp('list_issues', args)) as { issues: (SuperIssue & { activityCount: number })[] }).issues.map(i => i.key);
   assert.deepEqual(await list({}), ['WEB-1', 'WEB-2']);
-  assert.deepEqual(await list({ status: ['todo'], priority: ['low'] }), ['WEB-2']);
+  assert.deepEqual(await list({ status: ['in_progress'], priority: ['low'] }), ['WEB-2'], 'in progress with Ada since the assignment (ACH-147)');
   assert.deepEqual(await list({ assignee: 'Ada' }), ['WEB-2']);
   assert.deepEqual(await list({ assignee: 'none' }), ['WEB-1']);
   assert.deepEqual(await list({ label: 'UI' }), ['WEB-2']);

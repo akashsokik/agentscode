@@ -77,7 +77,7 @@ import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/
 import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
   addIssueInput, listIssuesInput, type ListIssuesInput, type UpdateIssueInput, agentCommandInput, proposeRoutineInput, askUserInput, completeIssueInput, updateIssueInput, BROWSER_TOOLS, browserInputs, COMMS_TOOLS, createAgentInput, createChannelInput, readTranscriptInput, SUPER_BROWSER_TOOLS,
-  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
+  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, cancelIssueInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
@@ -1997,6 +1997,7 @@ export class AgentManager {
     // Every change to the issues ends here: the updates feed and batch_finished (ACH-133) go from here,
     // and work may have appeared for an idle agent (ACH-131): a new todo, a blocker finished, a release,
     // an expiry or a submit. One prompt pass, after this change settles.
+    this.settleClaims();
     this.issueFeed();
     this.scheduleClaimPrompts();
     const view = this.superView();
@@ -2397,6 +2398,11 @@ export class AgentManager {
         : input.agent_id !== undefined ? (input.agent_id === '' ? { agentId: '', forUser: false } : { agentId: this.teammate(input.agent_id).id, forUser: false }) : {};
       if (tool === 'update_issue') this.issueHandOutGate(caller, input.status, assignee.agentId);
       const before = this.superStore.issueByRef(input.issue_id);
+      // Into review only with someone holding it (ACH-147, M1): the developer's claim is what a review
+      // passes back to, so the SuperAgent does not make "in review, nobody on it" by hand.
+      if (tool === 'update_issue' && input.status === 'in_review' && before.status !== 'in_review' && !before.claim && !assignee.agentId) {
+        throw new HttpError(409, `${before.key} has no one holding it, so it cannot go into review: give it to its developer (assignee), or let them submit_issue.`);
+      }
       const issue = this.superStore.updateIssue(before.id, {
         ...(tool === 'complete_issue' ? { status: 'done' as const } : input.status ? { status: input.status } : {}),
         ...(input.text !== undefined ? { text: input.text } : {}),
@@ -2753,9 +2759,75 @@ export class AgentManager {
    * Only handoffs since the issue last went into review count: a resubmission waits for a review again.
    */
   private reviewDelegated(issue: SuperIssue): boolean {
-    const submitted = issue.activity.reduce((at, e) => (e.kind === 'status' && e.to === 'in_review' ? e.at : at), 0);
-    return issue.activity.some(e => e.at >= submitted && Boolean(e.ref?.startsWith('delegation:'))
-      && this.store.messages.find(m => m.id === e.ref!.slice('delegation:'.length))?.delegation?.kind === 'review');
+    return this.openReviewHandoff(issue) !== null;
+  }
+
+  /**
+   * The review handed to a named reviewer with delegate_task that has not reported yet (ACH-147, H3),
+   * the latest one: it holds the review until its report, whenever the issue went into review around
+   * it (before the handoff, after it, or flipped back by hand). Its report ends it, so a resubmission
+   * after a failed review waits for a review again.
+   */
+  private openReviewHandoff(issue: SuperIssue): { messageId: string; agentId: string } | null {
+    for (const e of [...issue.activity].reverse()) {
+      if (!e.ref?.startsWith('delegation:')) continue;
+      const messageId = e.ref.slice('delegation:'.length);
+      const handoff = this.store.messages.find(m => m.id === messageId);
+      if (handoff?.delegation?.kind !== 'review') continue;
+      const reported = this.store.messages.some(m => m.replyTo === messageId && m.report);
+      return reported ? null : { messageId, agentId: handoff.toAgentId };
+    }
+    return null;
+  }
+
+  private settlingClaims = false;
+  /** Splits whose holder was already told (ACH-147, H2): issue id and the release's place in its activity. */
+  private splitNoticed = new Set<string>();
+
+  /**
+   * After any issue change (publishSuper), before anyone is offered work (ACH-147):
+   * - an issue in review with no review under way, whose review a named reviewer was handed and has
+   *   not reported, takes that reviewer's review (H3), so it is never offered to someone else too;
+   * - a developer whose claim a split released is told, once, what it was split into (H2).
+   */
+  private settleClaims(): void {
+    if (this.settlingClaims) return;
+    this.settlingClaims = true;
+    try {
+      const now = this.claimClock();
+      for (const issue of this.superStore.issues()) {
+        if (issue.status === 'in_review' && !issue.review) {
+          const handoff = this.openReviewHandoff(issue);
+          if (handoff && this.store.agents.has(handoff.agentId)) {
+            try { this.superStore.takeDelegatedClaim(issue.id, handoff.agentId, 'review', { kind: 'podcode' }, now); } catch (err) { if (!(err instanceof HttpError)) throw err; }
+          }
+        }
+        issue.activity.forEach((e, n) => {
+          if (e.kind !== 'release' || !e.from || !e.text?.startsWith('split into ')) return;
+          const key = `${issue.id}:${n}`;
+          if (this.splitNoticed.has(key)) return;
+          this.splitNoticed.add(key);
+          // Only a split made since PodCode started is news; older ones were told then.
+          if (now - e.at < 60 * 60_000) this.noticeSplit(issue, e.from, e.text);
+        });
+      }
+    } finally {
+      this.settlingClaims = false;
+    }
+  }
+
+  /**
+   * Tells the developer whose claim a split released (ACH-147, H2): it reaches them as their next turn,
+   * with the sub-issues to read before taking one, since their briefs may carry limits the parent's
+   * did not (ACH-143's "no real prompt" lived only on the sub-issue).
+   */
+  private noticeSplit(issue: SuperIssue, agentId: string, why: string): void {
+    const dev = this.store.agents.get(agentId);
+    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    const parts = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g)).map(g => g.key);
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was split; PodCode released ${dev.name}'s claim on it.` });
+    this.runnerFor(dev).send(`PodCode (ACH-147): ${issue.key} "${clip(issue.title, 100)}" was ${why.replace(/; claim one of those instead$/, '')}, so your claim on the whole of it is released. Stop working on ${issue.key} as a whole. Read the sub-issues${parts.length ? ` (${parts.join(', ')})` : ''} before you go on: their briefs may set limits the parent did not. Then claim one that fits you with claim_issue, or release what you have.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
   }
 
   /**
@@ -2834,10 +2906,11 @@ export class AgentManager {
       return { posted: brief(issue), note: 'Posted to its activity; your lease runs 30 minutes from now.' };
     }
     if (tool === 'fail_issue' || tool === 'cancel_issue') {
-      const parsedWhy = failIssueInput.safeParse(args);
-      if (!parsedWhy.success) throw new HttpError(400, 'Give the issue\'s id or key and the reason (up to 1,000 characters).');
+      const parsedWhy = (tool === 'cancel_issue' ? cancelIssueInput : failIssueInput).safeParse(args);
+      if (!parsedWhy.success) throw new HttpError(400, 'Give the issue\'s id or key and the reason (up to 1,000 characters), and for a cancel optionally duplicate_of.');
       const { issue_id: ref, reason } = parsedWhy.data;
-      const issue = tool === 'fail_issue' ? this.superStore.failIssue(ref, agent.id, reason, now) : this.superStore.cancelIssue(ref, { kind: 'agent', id: agent.id }, reason, now);
+      const duplicateOf = (parsedWhy.data as { duplicate_of?: string }).duplicate_of;
+      const issue = tool === 'fail_issue' ? this.superStore.failIssue(ref, agent.id, reason, now) : this.superStore.cancelIssue(ref, { kind: 'agent', id: agent.id }, reason, now, duplicateOf);
       this.publishSuper();
       this.scheduleClaimPrompts();
       return tool === 'fail_issue'
@@ -3271,8 +3344,10 @@ export class AgentManager {
     const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent)) && !leads(issue);
     const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
     if (!ready.length) return false;
-    // The issues as they are now (an issue sent back and submitted again counts as new).
-    const seen = ready.map(i => `${i.id}:${i.updatedAt}`).sort().join(',');
+    // The offers as they are now (ACH-147, M3): a review counts as new only with a new submission (its
+    // developer's submit), never for a status flipped by hand, so one let pass is not offered again.
+    const submissions = (i: SuperIssue) => i.activity.filter(e => e.kind === 'status' && e.to === 'in_review' && e.by.kind === 'agent').length;
+    const seen = ready.map(i => (i.status === 'in_review' ? `${i.id}:r${submissions(i)}` : i.id)).sort().join(',');
     if (this.claimPromptedFor.get(agent.id) === seen) return false;
     const pick = ready.find(i => { const s = this.claimSuggested.get(i.id); return !s || s.agentId === agent.id || now - s.at > CLAIM_SUGGEST_MS; });
     if (!pick) return false;

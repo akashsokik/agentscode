@@ -7,6 +7,7 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issu
 export { openBlockers };
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
+import { isRemoteId } from '../shared/machines.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
 
@@ -486,9 +487,11 @@ export class SuperStore {
    * freed, why in its activity. The agent holding the claim, with a reason; or the user or the
    * SuperAgent, on any open issue.
    */
-  cancelIssue(ref: string, by: ClaimActor, reason: string | undefined, now = Date.now()): SuperIssue {
+  cancelIssue(ref: string, by: ClaimActor, reason: string | undefined, now = Date.now(), duplicateOf?: string): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
+    const original = duplicateOf ? findIssue(stored.issues, duplicateOf) : undefined;
+    if (original?.id === old.id) throw new HttpError(400, `${old.key} cannot be a duplicate of itself.`);
     if (by.kind === 'agent') requireClaim(old, by.id);
     else if (!isOpenIssue(old)) throw new HttpError(409, `${old.key} is ${old.status} already.`);
     const why = clip1000(reason) || (by.kind === 'agent' ? '' : `canceled by ${actorName(by)}`);
@@ -502,7 +505,8 @@ export class SuperStore {
       if (freed.agentId === owner) { delete freed.agentId; delete freed.delegationId; }
       this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? freed : g)) });
     }
-    return this.updateIssue(old.id, { status: 'canceled', activityText: why }, now, by);
+    const relations = original && !old.relations.some(r => r.type === 'duplicate_of' && r.issueId === original.id) ? [...old.relations, { type: 'duplicate_of' as const, issueId: original.id }] : undefined;
+    return this.updateIssue(old.id, { status: 'canceled', activityText: why, ...(relations ? { relations } : {}) }, now, by);
   }
 
   /**
@@ -887,6 +891,21 @@ export class SuperStore {
         next.claim = { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS };
       }
     }
+    // The SuperAgent's assignment is a claim (ACH-147): giving an open issue to an agent here makes it
+    // that agent's, with a lease, as claim_issue would, so it is never left assigned with no one holding
+    // it (never offered, never expiring, its owner never told). The user's own assignment stays a plain
+    // assignment (no lease runs out on it). Never for an agent on a paired machine, whose claims live there.
+    const assigned = patch.agentId !== undefined && next.agentId && next.agentId !== old.agentId;
+    if (assigned && !next.claim && !next.forUser && !isRemoteId(next.agentId) && by.kind === 'super'
+      && (next.status === 'todo' || next.status === 'in_progress' || next.status === 'in_review')) {
+      if (next.status === 'todo') {
+        next.status = 'in_progress';
+        events.push({ at: now, by, kind: 'status', from: old.status, to: 'in_progress' });
+      }
+      next.claim = { agentId: next.agentId!, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS };
+      events.push({ at: now, by, kind: 'claim', to: next.agentId!, text: 'assigned' });
+    }
+
     // A failure (ACH-133) lasts while the issue is needs_you: moved on, it clears; back to todo is a retry.
     // Only the user or the SuperAgent clears one (or git, a merge closing it): never an agent, the one
     // that failed included, so no agent takes a failure off the user's needs_you list.
@@ -922,8 +941,17 @@ export class SuperStore {
     // A canceled blocker still clears what it blocked, so nothing waits forever (ACH-131); each open
     // dependent says so, for whoever takes it next.
     const dependents = next.status === 'canceled' && old.status !== 'canceled' ? new Set(next.relations.filter(r => r.type === 'blocks').map(r => r.issueId)) : new Set<string>();
-    const noted = (g: SuperIssue): SuperIssue => ({ ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'comment', text: `Blocker ${old.key} was canceled; check scope.` }] });
-    this.write({ ...stored, issues: stored.issues.map(g => (g.id === id ? next : dependents.has(g.id) && isOpenIssue(g) ? noted(g) : g)) });
+    // Canceled as a duplicate (ACH-147): what it blocked waits on the issue it duplicates instead, so a
+    // duplicate cancel never frees work that still depends on the same thing.
+    const survivorId = dependents.size ? next.relations.find(r => r.type === 'duplicate_of')?.issueId : undefined;
+    const survivor = survivorId ? stored.issues.find(g => g.id === survivorId && isOpenIssue(g)) : undefined;
+    let moved: SuperIssue | undefined;
+    if (survivor) {
+      const add = [...dependents].filter(dep => dep !== survivor.id && !survivor.relations.some(r => r.type === 'blocks' && r.issueId === dep));
+      moved = { ...survivor, updatedAt: now, relations: [...survivor.relations, ...add.map(dep => ({ type: 'blocks' as const, issueId: dep }))], activity: [...survivor.activity, ...add.map(dep => ({ at: now, by, kind: 'relation' as const, to: `blocks:${dep}`, text: `from ${old.key}, canceled as its duplicate` }))] };
+    }
+    const noted = (g: SuperIssue): SuperIssue => ({ ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'comment', text: survivor ? `Blocker ${old.key} was canceled as a duplicate of ${survivor.key}, which blocks this now.` : `Blocker ${old.key} was canceled; check scope.` }] });
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === id ? next : moved && g.id === moved.id ? moved : dependents.has(g.id) && isOpenIssue(g) ? noted(g) : g)) });
     // A new parent means a split (ACH-147): the parent's claim goes, as it would for create_issues.
     if (next.parentId && next.parentId !== old.parentId && isOpenIssue(next)) return this.releaseSplitParents(by, now).find(g => g.id === id) ?? next;
     return next;

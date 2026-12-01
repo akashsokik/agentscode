@@ -340,6 +340,27 @@ the claim rules let that happen; each is closed here. Tests: tests/claimConflict
   The sequence: claim, cancel, reopen, claim, submit, release, moved back to review, review
   delegated, moved to todo.
 
+### ACH-147: Rhea's review of the claim logic (review-claim-logic-335fdc8.md)
+
+- **H3: a handed-out review holds until its report.**
+  - The latest review handoff on an issue counts as open until its reviewer reports (`openReviewHandoff`). It doesn't matter when the issue went into review around it: before the handoff, after it, or flipped back by hand.
+  - Whenever issue state is published (`settleClaims`), an issue in review with no review under way gives its open handoff's reviewer the review.
+  - An unchanged resubmit or a flip by hand never frees it for others. A report, passed or failed, ends it.
+- **M1: no ownerless states from the SuperAgent.**
+  - Its assignment (`update_issue` assignee, or `delegate_task`) is a claim with a lease, and a todo issue becomes in progress.
+  - Its `update_issue` refuses, with 409, to put an issue nobody holds into review, unless the same call names the developer.
+  - The user's own assignments stay plain assignments, with no lease to run out. Git's and PodCode's moves are unchanged.
+- **M3: one offer per submission.**
+  - The idle-prompt dedupe is keyed on the issue and, for a review, the number of developer submits. It used to be keyed on `updatedAt`.
+  - Status flips by hand are not new offers; a new `submit_issue` is.
+- **M4: a duplicate cancel keeps dependents blocked.**
+  - `cancel_issue` takes `duplicate_of`, which records the `duplicate_of` relation, as `update_issue` already could.
+  - The canceled issue's `blocks` relations move to the issue it duplicates, and each dependent is told which one blocks it now.
+  - A plain cancel still frees its dependents, as before.
+- **H2, the claim part: the holder of a split parent is told.**
+  - Once per release, as its next turn, the holder hears it was split, with the sub-issues to read before going on, since their briefs may set limits the parent did not.
+  - Reaching it mid-turn is H1, a separate issue.
+
 ## The flow
 
 ```mermaid

@@ -262,7 +262,8 @@ test('the SuperAgent assigns instead of claiming: an assigned issue is not ready
   await t.manager.commsTool(supToken, 'update_issue', { issue_id: y.key, assignee: t.bo.id, why: 'Bo knows this code.' });
   const moved = t.issue(y.id);
   assert.equal(moved.agentId, t.bo.id);
-  assert.equal(moved.claim, undefined, 'Ada\'s claim ended');
+  // Ada's claim ended; the SuperAgent's assignment is Bo's claim now (ACH-147), never Ada's beside Bo.
+  assert.equal(moved.claim?.agentId, t.bo.id, 'the claim moved to Bo');
   assert.ok(moved.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned' && e.by.kind === 'super'));
   const z = t.add('Claimed, then delegated', t.web.id);
   await t.call(t.ada, 'claim_issue', { issue_id: z.key });

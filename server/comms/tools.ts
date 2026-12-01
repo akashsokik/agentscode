@@ -281,6 +281,8 @@ export const releaseIssueInput = z.object({ issue_id: issueRef, note: z.string()
 /** ACH-133: a progress note on an issue you hold; failing or canceling one, with why; a lead's batch of 1 to 25 issues. */
 export const postProgressInput = z.object({ issue_id: issueRef, note: z.string().trim().min(1).max(ISSUE_TEXT_MAX) });
 export const failIssueInput = z.object({ issue_id: issueRef, reason: z.string().trim().min(1).max(1000) });
+/** cancel_issue (ACH-147): as fail_issue, and optionally the issue it duplicates, which then blocks what it blocked. */
+export const cancelIssueInput = failIssueInput.extend({ duplicate_of: issueRef.optional() });
 export const createIssuesInput = z.object({
   /** One project for the whole batch (id, name or code); left out, your start folder's project. */
   project: z.string().trim().min(1).max(200).optional(),
@@ -518,8 +520,8 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: failIssueInput.shape,
   }, args => invoke('fail_issue', args));
   server.registerTool('cancel_issue', {
-    description: 'Cancel an issue you hold, with the reason: canceled, the claim freed. Issues it blocked are told. You can reopen_issue it.',
-    inputSchema: failIssueInput.shape,
+    description: 'Cancel an issue you hold, with the reason: canceled, the claim freed. Issues it blocked are told. duplicate_of: the issue it duplicates; what it blocked then waits on that one instead of being freed. You can reopen_issue it.',
+    inputSchema: cancelIssueInput.shape,
   }, args => invoke('cancel_issue', args));
   server.registerTool('reopen_issue', {
     description: 'Put an issue you canceled back to todo, ready for anyone (you included) to claim. note: why, kept in its activity. A failed issue is not reopened this way: the user or the SuperAgent retries it.',
