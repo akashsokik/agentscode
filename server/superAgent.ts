@@ -399,20 +399,17 @@ export class SuperStore {
   }
 
   /**
-   * Retries it (ACH-133), the user's or the SuperAgent's alone (the Board's Retry): a failed issue back to
-   * todo, the failure cleared and "retried" logged (updateIssue, as update_issue does); or a claim in
-   * progress freed back to todo, for another agent. An agent never retries, so its failure stays on the
-   * user's needs_you list until the user or the SuperAgent clears it.
+   * Retries a failed issue (ACH-133), the user's or the SuperAgent's alone (the Board's Retry): back to
+   * todo, the failure cleared and "retried" logged (updateIssue, as update_issue does). Failing freed
+   * its claim already. Anything not failed is refused: a stalled claim is freed with releaseIssue. An
+   * agent never retries, so its failure stays on the user's needs_you list until the user or the
+   * SuperAgent clears it.
    */
   retryIssue(ref: string, by: ClaimActor, now = Date.now()): SuperIssue {
     if (by.kind === 'agent') throw new HttpError(403, 'Only the user or the SuperAgent retries an issue.');
-    const stored = this.read();
-    const old = findIssue(stored.issues, ref);
-    if (old.failed) return this.updateIssue(old.id, { status: 'todo' }, now, by);
-    if (!(old.claim && old.status === 'in_progress')) throw new HttpError(409, `${old.key} is neither failed nor claimed in progress, so there is nothing to retry.`);
-    const next = released(old, `retried by ${actorName(by)}`, by, now, false);
-    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
-    return next;
+    const old = findIssue(this.read().issues, ref);
+    if (!old.failed) throw new HttpError(409, `${old.key} has not failed, so there is nothing to retry. A stalled claim is freed with release.`);
+    return this.updateIssue(old.id, { status: 'todo' }, now, by);
   }
 
   /** The owner hands its work to review: in_review, the claim kept; done comes only from the review's paths (ALL-D1). */
