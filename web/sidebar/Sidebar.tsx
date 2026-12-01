@@ -20,7 +20,7 @@ import { showTerminal } from '../terminal/actions.ts';
 import { openCount, usePrs, usePrsData } from '../prs/prsData.ts';
 import { openIssueCount } from './navCounts.ts';
 import { cx, Empty, HeaderButton, Loading, MenuDivider, MenuLabel, MenuRow, StatusLabel } from '../ui/common.tsx';
-import { ArrowDownCircle, ArrowLeft, Bot, Computer, Wifi, ChevronDown, Clock, ChevronRight, ChevronsUpDown, File, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, CircleDashed, Info, MessageMultiple, Palette, MoreHorizontal, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, SplitColumns, Square, StickyNote, Terminal, Trash2, X, type IconComponent } from '../mono/icons.tsx';
+import { ArrowDownCircle, ArrowLeft, Bot, Computer, Wifi, ChevronDown, Clock, ChevronRight, ChevronsUpDown, File, Folder, FolderOpen, FolderPlus, GitBranch, GitPullRequest, CircleDashed, Info, MessageMultiple, Palette, MoreHorizontal, PanelLeft, Plus, RotateCcw, Search, Settings, Sparkles, SplitColumns, Square, StickyNote, Terminal, Trash2, Workflow, X, type IconComponent } from '../mono/icons.tsx';
 import { Popover } from '../mono/Popover.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Select } from '../mono/settings.tsx';
@@ -37,6 +37,8 @@ import type { MachineView } from '../../shared/machines.ts';
 import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
+import { Submenu, SubmenuRow } from '../issues/issueParts.tsx';
+import { chooseLead, leadChoices, leadLine, leadTag, projectLead } from './projectLead.ts';
 
 export interface SidebarActions {
   /** null preselects No project; undefined starts from the current project. `machineId` makes it on that paired Mac (ACH-92). */
@@ -82,13 +84,15 @@ function AgentMenu({ agent, anchor, actions, onClose }: { agent: Agent; anchor: 
   );
 }
 
-function ProjectMenu({ project, agentCount, anchor, actions, onClose }: { project: Project; agentCount: number; anchor: MenuAnchor; actions: SidebarActions; onClose: () => void }) {
+function ProjectMenu({ project, agents, anchor, actions, onClose }: { project: Project; agents: Agent[]; anchor: MenuAnchor; actions: SidebarActions; onClose: () => void }) {
   const run = (action: () => void) => () => { onClose(); action(); };
+  const agentCount = agents.length;
   return (
     <SidebarMenu anchor={anchor} onClose={onClose}>
       <MenuLabel>{project.name}</MenuLabel>
       <MenuRow icon={Plus} title="New agent" onSelect={run(() => actions.newAgent(project.id))} />
       <MenuRow icon={Terminal} title="Open terminal" hint={`A shell in ${project.name}'s folder.`} disabled={!project.exists} onSelect={run(() => showTerminal(project.id))} />
+      <LeadRow project={project} agents={agents} close={onClose} />
       <MenuDivider />
       <MenuRow
         icon={Trash2}
@@ -99,6 +103,43 @@ function ProjectMenu({ project, agentCount, anchor, actions, onClose }: { projec
         onSelect={run(() => void attempt(() => api.removeProject(project.id)))}
       />
     </SidebarMenu>
+  );
+}
+
+/**
+ * The project's Lead row (ACH-140, ACH-D169): its value quietly at the end (the lead, or SuperAgent
+ * when there is none), opening a submenu (ACH-D46, as the issue menu's Status and Priority) with None
+ * first and then the project's agents; the value in force has the quiet fill. Pointing at another row
+ * of the menu closes the submenu.
+ */
+function LeadRow({ project, agents, close }: { project: Project; agents: Agent[]; close: () => void }) {
+  const [sub, setSub] = useState<{ anchor: HTMLElement; focus: boolean } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const menu = box.current?.closest('[role="menu"]');
+    if (!menu || !sub) return;
+    const over = (e: Event) => { if (!box.current?.contains(e.target as Node)) setSub(null); };
+    menu.addEventListener('pointerover', over);
+    return () => menu.removeEventListener('pointerover', over);
+  }, [sub]);
+  // Every agent that may lead it, all-projects agents included (Kai, ACH-140 MINOR 1), not only the
+  // project's own agents the menu was opened with.
+  const choices = leadChoices(project, useLocalAgents() ?? agents);
+  const lead = projectLead(project, choices);
+  const pick = (leadId: string | null) => { close(); void chooseLead(project, leadId, (id, lead) => attempt(() => api.setProjectLead(id, lead))); };
+  return (
+    <div ref={box}>
+      <SubmenuRow icon={Workflow} title="Lead" value={lead ? lead.name : 'SuperAgent'} open={Boolean(sub)} onOpen={(anchor, focus) => setSub(s => (s && !focus ? s : { anchor, focus }))} />
+      {sub ? (
+        <Submenu key={String(sub.focus)} anchor={sub.anchor} focus={sub.focus} width={232} constrainHeight label={`Lead of ${project.name}`} onClose={() => setSub(null)}>
+          <MenuRow density="inline" title="None" hint="The SuperAgent leads" current={!lead} onSelect={() => pick(null)} />
+          <MenuDivider />
+          {choices.map(a => (
+            <MenuRow key={a.id} density="inline" leading={<AgentAvatar agent={a} className="size-4" />} title={a.name} hint={rolePreset(a.role).name} current={a.id === lead?.id} onSelect={() => pick(a.id)} />
+          ))}
+        </Submenu>
+      ) : null}
+    </div>
   );
 }
 
@@ -164,7 +205,7 @@ function AgentStateMark({ agent, pending, now }: { agent: Agent; pending: boolea
  * name and role with its state at the right, what it is on, and, while it is active, one quiet line
  * with the model and the branch.
  */
-function AgentCard({ agent, selected, now, actions }: { agent: Agent; selected: boolean; now: number; actions: SidebarActions }) {
+function AgentCard({ agent, selected, now, actions, leads = null }: { agent: Agent; selected: boolean; now: number; actions: SidebarActions; /** "leads web" on the project's lead (ACH-140). */ leads?: string | null }) {
   const models = useAgentModels(agent);
   const pending = useApp(s => Boolean(s.snapshot?.approvals.some(a => a.agentId === agent.id)));
   const from = useApp(s => (agent.currentTask?.source === 'agent' ? s.snapshot?.agents.find(a => a.id === agent.currentTask?.fromAgentId)?.name : undefined));
@@ -188,7 +229,7 @@ function AgentCard({ agent, selected, now, actions }: { agent: Agent; selected: 
           {/* Keep the name visible; the role gives way to the fixed status slot (ACH-53). */}
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 truncate text-[13px] font-semibold leading-[18px] text-content">{agent.name}</span>
-            <span className="min-w-0 shrink-[999] truncate text-[11.5px] text-content/40">{rolePreset(agent.role).name}</span>
+            <span className="min-w-0 shrink-[999] truncate text-[11.5px] text-content/40" title={leads ? `${rolePreset(agent.role).name} · ${leads}` : undefined}>{rolePreset(agent.role).name}{leads ? <> <span aria-hidden className="text-content/25">·</span> {leads}</> : null}</span>
             {/* The ... button takes this spot on hover. */}
             <span className={cx('ml-auto flex shrink-0 items-center gap-1.5 pl-1.5 group-hover:invisible group-has-[[data-card-more]:focus-visible]:invisible', menu && 'invisible')}>
               {agent.queued > 0 ? <span className="rounded-full bg-content/10 px-1.5 text-[10px] tabular-nums text-content/70" title={`${agent.queued} ${agent.queued === 1 ? 'message' : 'messages'} waiting`}>{agent.queued > 99 ? '99+' : agent.queued}</span> : null}
@@ -686,7 +727,7 @@ function ProjectRailRow({ project, agents, pendingIds, selected, actions }: { pr
         </span>
       </button>
       <RowMore label={`${project.name} actions`} open={Boolean(menu)} onClick={e => toggleMenu(e, setMenu)} />
-      {menu ? <ProjectMenu project={project} agentCount={agents.length} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
+      {menu ? <ProjectMenu project={project} agents={agents} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
     </div>
   );
 }
@@ -951,7 +992,7 @@ function WorkspaceColumn({ actions, project, titleBarAbove }: { actions: Sidebar
         <HeaderButton icon={Plus} label={`New agent in ${project.name}`} onClick={() => actions.newAgent(project.id)} />
         <HeaderButton icon={PanelLeft} label={`Hide project column (${SHORTCUTS.workspace})`} onClick={() => setWorkspaceColumn(false)} />
       </div>
-      {menu ? <ProjectMenu project={project} agentCount={mine.length} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
+      {menu ? <ProjectMenu project={project} agents={mine} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
       <div role="radiogroup" aria-label="Workspace view" className="flex h-9 shrink-0 items-center gap-px border-b border-stroke px-2">
         {WORKSPACE_VIEWS.map(view => {
           const active = layout.sidebarView === view.value;
@@ -988,6 +1029,8 @@ function WorkspaceColumn({ actions, project, titleBarAbove }: { actions: Sidebar
             </div>
             <div className="sidebar-session-scroll min-h-0 flex-1 overflow-y-auto overscroll-none">
               <div className="flex flex-col gap-0.5 p-1.5 pb-10">
+                {/* Who leads, in the group label's quiet type: words, not a status mark (ACH-140, ACH-D99). */}
+                <p className="truncate px-2.5 pb-0.5 pt-2 text-[11px] text-content/40" data-lead-line>{leadLine(project, leadChoices(project, agents ?? []))}</p>
                 {groupAgents(shown, pendingIds).map(group => (
                   <section key={group.key} aria-label={AGENT_GROUP_LABEL[group.key]} className="flex flex-col gap-0.5">
                     {/* A quiet label, no rule: the list sorts itself by what wants attention. */}
@@ -995,7 +1038,7 @@ function WorkspaceColumn({ actions, project, titleBarAbove }: { actions: Sidebar
                       {AGENT_GROUP_LABEL[group.key]}
                       <span className="font-normal tabular-nums text-content/25">{group.agents.length}</span>
                     </h3>
-                    {group.agents.map(agent => <AgentCard key={agent.id} agent={agent} selected={agent.id === selected} now={now} actions={actions} />)}
+                    {group.agents.map(agent => <AgentCard key={agent.id} agent={agent} selected={agent.id === selected} now={now} actions={actions} leads={leadTag(agent, project)} />)}
                   </section>
                 ))}
                 {!mine.length ? (
@@ -1117,7 +1160,7 @@ function ProjectRailIcon({ project, agents, selected, actions }: { project: Proj
       >
         <Icon className="size-4" strokeWidth={1.75} />
       </RailIconButton>
-      {menu ? <ProjectMenu project={project} agentCount={agents.length} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
+      {menu ? <ProjectMenu project={project} agents={agents} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
     </>
   );
 }

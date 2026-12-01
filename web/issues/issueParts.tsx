@@ -134,7 +134,7 @@ export function moveMenuFocus(e: KeyboardEvent<HTMLElement>) {
  * A submenu (ACH-D46, option B): a popover at the submenu layer beside the row that opened it. Left
  * arrow closes it and returns to that row; Escape and a click outside close the whole menu.
  */
-export function Submenu({ anchor, label, onClose, focus = true, width = 216, role = 'menu', children }: {
+export function Submenu({ anchor, label, onClose, focus = true, width = 216, role = 'menu', constrainHeight = false, children }: {
   anchor: HTMLElement;
   /** Opened by click or key: its first row (or search field) takes focus. By hover: focus stays. */
   focus?: boolean;
@@ -142,6 +142,8 @@ export function Submenu({ anchor, label, onClose, focus = true, width = 216, rol
   onClose: () => void;
   width?: number;
   role?: 'menu' | 'dialog';
+  /** A list that may be long (the Lead submenu, ACH-140): kept inside the window and scrolled. Off by default. */
+  constrainHeight?: boolean;
   children: ReactNode;
 }) {
   const back = () => { onClose(); anchor.querySelector<HTMLElement>('button')?.focus(); };
@@ -153,7 +155,7 @@ export function Submenu({ anchor, label, onClose, focus = true, width = 216, rol
       gap={6}
       width={width}
       layer={LAYER.submenu}
-      constrainHeight={false}
+      constrainHeight={constrainHeight}
       onDismiss={reason => { if (reason === 'outside') onClose(); }}
       // Escape is the menu's: it reaches the menu this hangs off through React (after a search field
       // here has had its turn), and that menu closes, taking this with it.
@@ -167,7 +169,7 @@ export function Submenu({ anchor, label, onClose, focus = true, width = 216, rol
         if (e.key === 'ArrowLeft' && (e.target as HTMLElement).tagName !== 'INPUT') { e.preventDefault(); e.stopPropagation(); back(); return; }
         moveMenuFocus(e);
       }}
-      className="p-1.5 font-sans"
+      className={cx('p-1.5 font-sans', constrainHeight && 'overflow-y-auto overscroll-contain')}
     >
       <MenuRowRole.Provider value="menuitem"><MenuPage page="open" focus={focus}>{children}</MenuPage></MenuRowRole.Provider>
     </Popover>

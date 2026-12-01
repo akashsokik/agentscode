@@ -1,0 +1,34 @@
+png/before-agents-dark.png
+png/before-menu-dark.png
+png/before-agents-light.png
+png/before-menu-light.png
+page errors []
+  dark 1 line: No lead: the SuperAgent leads agent-comms-harness
+png/after-1-no-lead-dark.png
+png/after-2-choosing-a-lead-dark.png
+  dark submenu: NoneThe SuperAgent leads | GusDeveloper | IvyReviewer | LuxDeveloper | FenDeveloper | AdaDeveloper | RheaReviewer | BoScout | CyDeveloper | EliDeveloper | JunDeveloper | DeeLead | HalDeveloper | KaiReviewer | MoDeveloper
+png/after-5-all-projects-agent-dark.png
+  dark sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"}
+  dark 3 line: Led by Gus / roles: Developer · leads agent-comms-harness | Reviewer | Developer
+png/after-3-lead-set-dark.png
+png/after-4-clearing-the-lead-dark.png
+  dark sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"} ; PATCH /api/projects/p-ach/lead {"leadId":null}
+  dark 4 line after None: No lead: the SuperAgent leads agent-comms-harness / roles: Developer | Reviewer | Developer
+  light 1 line: No lead: the SuperAgent leads agent-comms-harness
+png/after-1-no-lead-light.png
+png/after-2-choosing-a-lead-light.png
+  light submenu: NoneThe SuperAgent leads | GusDeveloper | IvyReviewer | LuxDeveloper | FenDeveloper | AdaDeveloper | RheaReviewer | BoScout | CyDeveloper | EliDeveloper | JunDeveloper | DeeLead | HalDeveloper | KaiReviewer | MoDeveloper
+png/after-5-all-projects-agent-light.png
+  light sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"}
+  light 3 line: Led by Gus / roles: Developer · leads agent-comms-harness | Reviewer | Developer
+png/after-3-lead-set-light.png
+png/after-4-clearing-the-lead-light.png
+  light sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"} ; PATCH /api/projects/p-ach/lead {"leadId":null}
+  light 4 line after None: No lead: the SuperAgent leads agent-comms-harness / roles: Developer | Reviewer | Developer
+  dark short window: {"top":9,"bottom":411,"scrollHeight":501,"clientHeight":402,"innerHeight":420}
+  dark last row (Mo) after scrolling: {"lastRowBottom":405,"menuBottom":411,"visible":true}
+png/after-6-short-window-scrolled-dark.png
+  light short window: {"top":9,"bottom":411,"scrollHeight":501,"clientHeight":402,"innerHeight":420}
+  light last row (Mo) after scrolling: {"lastRowBottom":405,"menuBottom":411,"visible":true}
+png/after-6-short-window-scrolled-light.png
+page errors []

@@ -215,6 +215,8 @@ export const api = {
   addProject: (input: { path: string; name?: string; create?: boolean } | MachineAddProjectRequest) => request<Project>('POST', '/api/projects', input),
   renameProject: (id: string, name: string) => request<Project>('PATCH', `/api/projects/${id}`, { name }),
   removeProject: (id: string) => request<void>('DELETE', `/api/projects/${id}`),
+  /** The user picks a project's lead, or clears it with null (ACH-138, ALL-D18). */
+  setProjectLead: (id: string, leadId: string | null) => request<Project>('PATCH', `/api/projects/${id}/lead`, { leadId }),
 
   tree: (root: Root, path = '') => request<TreeListing>('GET', `/api/files/tree?${rootQuery(root, { path })}`),
   readFile: (root: Root, path: string) => request<FileContent>('GET', `/api/files/read?${rootQuery(root, { path })}`),
