@@ -67,6 +67,11 @@ export interface Agent {
   createdBy?: 'super';
   /** 'super': the SuperAgent set its current role on its own; that role does not count for the merge gate. */
   roleSetBy?: 'super';
+  /**
+   * Stopped (the user's Stop, or stop_agent) and given no new task by the user since: PodCode does not
+   * prompt it to claim issues (ACH-131). Kept across restarts, unlike the mailbox's pause.
+   */
+  stoppedByUser?: true;
   engine: EngineKind;
   /** How it looks in the app (shared/avatar.ts); absent, it comes from the id. */
   avatar?: AvatarLook;

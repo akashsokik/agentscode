@@ -154,7 +154,9 @@ after a review claim is freed, and on the minute tick. It goes only if all of th
   SuperAgent);
 - it is idle after a turn that ended normally (`done`, or `idle` without a stop), with nothing queued
   (runner, prompts or mail);
-- it is not stopped by the user, and its last turn was not paired-machine mail;
+- it is not stopped by the user, and its last turn was not paired-machine mail. A stop (the user's
+  Stop, or `stop_agent`) is kept on the agent (`stoppedByUser`) across restarts, until the user gives
+  it a new task or a new session, or approves the SuperAgent restarting it;
 - the user has not paused the SuperAgent, it is not quiet hours, and the daily budget is not used.
   A prompt's turn counts in the daily budget, as autonomous work (ALL-D2);
 - it holds no work: no claim in progress, no review under way;
@@ -164,7 +166,14 @@ after a review claim is freed, and on the minute tick. It goes only if all of th
 remembers the ready issues it last prompted each agent about, by id and last change. The same set
 never prompts that agent again, so a prompt it lets pass leads nowhere. Work of its own (a user or
 teammate turn) clears that memory. Agents prompted together are pointed at different issues: a
-suggestion holds for 5 minutes for the agent it named. Nothing ready means no prompt.
+suggestion holds for the agent it named until its prompt's turn ends, or for at most 5 minutes.
+Nothing ready means no prompt.
+
+**Restarts.** A prompt sent to an idle agent starts its turn at once, so a restart only cuts that
+turn. The prompt to a developer after a failed review can queue behind a running turn, in the
+runner, not in the durable prompt queue (ACH-106), so a restart drops it. Nothing is lost: the issue
+is in progress with its claim, and the findings are in its activity. If the developer does not pick
+it up, its lease runs out and it goes back to the queue with the findings, for the next developer.
 
 **Reviews flow on their own.** The developer calls `submit_issue`, an idle reviewer the user made is
 prompted, and the reviewer calls `claim_issue` (the review claim), then `review_issue`.
@@ -222,4 +231,5 @@ stateDiagram-v2
     pass asks the SuperAgent to merge;
   - a SuperAgent-made reviewer is not prompted;
   - quiet hours, pause and budget hold the prompt, and a prompt turn counts in the budget;
-  - a developer coming free is prompted, not reported for hand-out.
+  - a developer coming free is prompted, not reported for hand-out;
+  - a stop holds across a restart until the user gives the agent a new task.

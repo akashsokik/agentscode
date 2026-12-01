@@ -1134,6 +1134,7 @@ export class AgentManager {
       ...(mentions.length ? { mentions } : {}),
     });
     this.mailbox.userTask(id);
+    delete this.agent(id).stoppedByUser;
     const runner = this.runnerFor(agent);
     agent.unread = false;
     agent.lastActiveAt = Date.now();
@@ -1151,6 +1152,9 @@ export class AgentManager {
     this.mailbox.stop(id);
     // A stopped agent's claims go back to the queue at once (ACH-131).
     this.freeClaimsOf(id, 'stopped');
+    // And it is not prompted to claim again until the user gives it a new task, even after a restart.
+    agent.stoppedByUser = true;
+    this.store.save();
     this.cancelApprovals(id, 'The user pressed stop.');
     this.tokens.delete(id);
     // Its side answers lose their credentials at once too, not only when they settle.
@@ -1174,6 +1178,7 @@ export class AgentManager {
     // Collaborations built on the old context end, but teammates can reach the agent again.
     this.mailbox.stop(id);
     this.mailbox.userTask(id);
+    delete this.agent(id).stoppedByUser;
     this.tokens.delete(id);
     await this.runners.get(id)?.dispose();
     this.runners.delete(id);
@@ -2110,6 +2115,7 @@ export class AgentManager {
     if (why) throw new HttpError(409, `Restarting ${agent.name}, whom the user stopped, needs their yes: ${why}. ${STOPPED_ASK}`);
     this.superStore.consumeAsk(ask!.id, `${tool}:${agent.id}`);
     this.mailbox.userTask(agent.id);
+    delete agent.stoppedByUser;
     this.recordSuper({ tool, summary: `Restarted ${agent.name}, whom the user had stopped, with their yes (question ${ask!.id})`, why: 'The user answered Yes to restarting it.' });
   }
 
@@ -2772,7 +2778,7 @@ export class AgentManager {
    */
   private claimPromptHeld(agent: Agent): string | null {
     if (!this.claimsForItself(agent)) return 'not an agent that claims';
-    if (this.mailbox.stopped(agent.id)) return 'stopped by the user';
+    if (this.mailbox.stopped(agent.id) || agent.stoppedByUser) return 'stopped by the user';
     if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
     if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.mailbox.pending(agent.id) > 0) return 'something is queued';
     if (this.pairedTurn.has(agent.id)) return 'on paired-machine mail';
@@ -2829,7 +2835,7 @@ export class AgentManager {
   /** A failed review sends the issue back to its developer: told the findings, if it may be prompted at all. */
   private promptSentBack(issue: SuperIssue, reviewer: string, findings: string): void {
     const dev = issue.claim ? this.store.agents.get(issue.claim.agentId) : undefined;
-    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || this.pairedTurn.has(dev.id)) return;
+    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
     const settings = this.store.settings;
     if (settings.superPaused || inQuietHours(settings, new Date()) || this.watcher.dailyHeld()) return;
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} failed review by ${reviewer}; PodCode sent it back to ${dev.name}.` });
@@ -3842,6 +3848,8 @@ export class AgentManager {
     agent.turns += 1;
     // Its claims last a lease from the end of the turn (ACH-131).
     this.renewClaims(agentId, true);
+    // A claim prompt's turn is over: what it was pointed at is free to suggest to others now.
+    if (task?.summary === CLAIM_PROMPT_SUMMARY) for (const [issueId, s] of [...this.claimSuggested]) if (s.agentId === agentId) this.claimSuggested.delete(issueId);
     try {
       this.dreamer.turnEnded(agent);
     } catch (err) {

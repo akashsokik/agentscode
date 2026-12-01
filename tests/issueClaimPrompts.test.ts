@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HttpError } from '../server/errors.ts';
-import { CLAIM_PROMPT_SUMMARY, type AgentManager } from '../server/manager.ts';
+import { AgentManager, CLAIM_PROMPT_SUMMARY } from '../server/manager.ts';
+import { Store } from '../server/store.ts';
 import type { SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
-import { harness, projectDir, settle, type FakeRunner, type Harness } from './helpers.ts';
+import { FakeRunner, harness, projectDir, settle, type Harness } from './helpers.ts';
 
 // ACH-131 slice 3 (ALL-D17, docs/ACH-131-issue-claims.md): idle agents are prompted once to claim the
 // ready issue that fits their role, and reviews flow on their own: a reviewer the user made claims a
@@ -232,4 +233,39 @@ test('a developer coming free is prompted to claim, so the SuperAgent is not ask
   const pending = (t.manager as unknown as { watcher: { pending: { key: string; text: string }[] } }).watcher.pending;
   assert.ok(!pending.some(e => e.key === 'issues'), 'no "is free and N issues wait in Todo"');
   assert.ok(pending.some(e => e.key === `turn:${t.ada.id}`), 'her turn is still news');
+});
+
+test('a stop holds across a restart: no claim prompt until the user gives the agent a new task', async () => {
+  const t = await team();
+  const x = t.add('Ready after the restart');
+  await t.manager.stop(t.ada.id);
+  await t.manager.shutdown();
+  const store = new Store(t.store.dataDir);
+  store.load();
+  const runners = new Map<string, FakeRunner[]>();
+  const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {
+    createRunner: ctx => { const r = new FakeRunner(ctx); runners.set(ctx.agent().id, [...(runners.get(ctx.agent().id) ?? []), r]); return r; },
+  });
+  restarted.init();
+  try {
+    assert.equal(store.agents.get(t.ada.id)!.stoppedByUser, true, 'kept on disk');
+    tick({ manager: restarted });
+    await settle();
+    const promptsFor = (id: string) => (runners.get(id) ?? []).flatMap(r => claimPrompts(r));
+    assert.equal(promptsFor(t.ada.id).length, 0, 'Ada, stopped before the restart, is not prompted');
+    assert.equal(named(promptsFor(t.bo.id)[0]?.text ?? ''), x.key, 'Bo, whose turn the restart cut, is');
+    // Bo lets it pass, so it is free for Ada later.
+    runners.get(t.bo.id)!.at(-1)!.complete();
+    await settle();
+    // A new task from the user lifts it: after that turn, she may be prompted again.
+    restarted.send(t.ada.id, 'Back to work.');
+    await settle();
+    assert.equal(store.agents.get(t.ada.id)!.stoppedByUser, undefined);
+    runners.get(t.ada.id)!.at(-1)!.complete();
+    await settle();
+    assert.equal(named(promptsFor(t.ada.id)[0]?.text ?? ''), x.key, 'now she is prompted');
+  } finally {
+    await restarted.shutdown();
+  }
 });
