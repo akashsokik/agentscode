@@ -2781,8 +2781,13 @@ export class AgentManager {
   }
 
   private settlingClaims = false;
-  /** Splits whose holder was already told (ACH-147, H2): issue id and the release's place in its activity. */
+  /** Splits and assignments whose agent was already told (ACH-147): issue id and the event's place in its activity. */
   private splitNoticed = new Set<string>();
+  /**
+   * Only events from this run are told (ACH-147): the told set lives in memory, so after a restart an
+   * older split or assignment is not told again. One held back past a restart is not sent.
+   */
+  private readonly noticesFrom = Date.now();
 
   /**
    * After any issue change (publishSuper), before anyone is offered work (ACH-147):
@@ -2800,11 +2805,12 @@ export class AgentManager {
         issue.activity.forEach((e, n) => {
           if (e.kind !== 'claim' || e.text !== 'assigned' || !e.to) return;
           const key = `${issue.id}:${n}`;
-          if (this.splitNoticed.has(key)) return;
-          this.splitNoticed.add(key);
+          if (this.splitNoticed.has(key) || e.at < this.noticesFrom) return;
           // A handoff (delegate_task) already carries the task: no second message for it.
           const handedOff = issue.activity.some(x => x.at === e.at && x.ref?.startsWith('delegation:'));
-          if (!handedOff && now - e.at < 60 * 60_000 && issue.claim?.agentId === e.to) this.noticeAssigned(issue, e.to);
+          // Moved on since (released, reassigned, closed): nothing to tell any more.
+          if (handedOff || issue.claim?.agentId !== e.to) { this.splitNoticed.add(key); return; }
+          if (this.noticeAssigned(issue, e.to)) this.splitNoticed.add(key);
         });
         if (issue.status === 'in_review' && !issue.review) {
           const handoff = this.openReviewHandoff(issue);
@@ -2815,10 +2821,8 @@ export class AgentManager {
         issue.activity.forEach((e, n) => {
           if (e.kind !== 'release' || !e.from || !e.text?.startsWith('split into ')) return;
           const key = `${issue.id}:${n}`;
-          if (this.splitNoticed.has(key)) return;
-          this.splitNoticed.add(key);
-          // Only a split made since PodCode started is news; older ones were told then.
-          if (now - e.at < 60 * 60_000) this.noticeSplit(issue, e.from, e.text);
+          if (this.splitNoticed.has(key) || e.at < this.noticesFrom) return;
+          if (this.noticeSplit(issue, e.from, e.text)) this.splitNoticed.add(key);
         });
       }
     } finally {
@@ -2831,22 +2835,37 @@ export class AgentManager {
    * with the sub-issues to read before taking one, since their briefs may carry limits the parent's
    * did not (ACH-143's "no real prompt" lived only on the sub-issue).
    */
-  /** Tells an agent the SuperAgent's assignment made an issue its claim (ACH-147, M1), as its next turn. */
-  private noticeAssigned(issue: SuperIssue, agentId: string): void {
+  /**
+   * Whether PodCode may start a notice turn for this agent now (ACH-147): the same holds as a claim
+   * prompt (paused, quiet hours, the daily budget, stopped, busy or queued, the in-flight cap). Held, the
+   * notice waits; settleClaims sends it on a later pass (a change or the idle tick).
+   */
+  private noticeHeld(dev: Agent): boolean {
+    return this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
+  }
+
+  /** Tells an agent the SuperAgent's assignment made an issue its claim (ACH-147, M1), as a turn of its own. False when held. */
+  private noticeAssigned(issue: SuperIssue, agentId: string): boolean {
     const dev = this.store.agents.get(agentId);
-    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    if (!dev) return true;
+    if (this.noticeHeld(dev)) return false;
+    this.claimTurns.add(dev.id);
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was assigned to ${dev.name}; it holds the claim now.` });
     this.runnerFor(dev).send(`PodCode (ACH-147): the SuperAgent gave you ${issue.key} "${clip(issue.title, 100)}", and it is yours now: you hold its claim (${issue.status.replace('_', ' ')}). Work it on a branch named after ${issue.key}, citing the key in every commit, and submit_issue when it is ready; release_issue if you cannot take it.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(dev);
+    return true;
   }
 
-  private noticeSplit(issue: SuperIssue, agentId: string, why: string): void {
+  private noticeSplit(issue: SuperIssue, agentId: string, why: string): boolean {
     const dev = this.store.agents.get(agentId);
-    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    if (!dev) return true;
+    if (this.noticeHeld(dev)) return false;
+    this.claimTurns.add(dev.id);
     const parts = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g)).map(g => g.key);
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was split; PodCode released ${dev.name}'s claim on it.` });
     this.runnerFor(dev).send(`PodCode (ACH-147): ${issue.key} "${clip(issue.title, 100)}" was ${why.replace(/; claim one of those instead$/, '')}, so your claim on the whole of it is released. Stop working on ${issue.key} as a whole. Read the sub-issues${parts.length ? ` (${parts.join(', ')})` : ''} before you go on: their briefs may set limits the parent did not. Then claim one that fits you with claim_issue, or release what you have.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(dev);
+    return true;
   }
 
   /**
@@ -3397,6 +3416,8 @@ export class AgentManager {
   /** Every idle agent that may claim: prompted once, if something fits it. */
   private promptIdleToClaim(max = Infinity): void {
     if (this.shuttingDown) return;
+    // Notices held back (paused, quiet hours, budget, busy) go out once they may (ACH-147).
+    this.settleClaims();
     let started = 0;
     for (const agent of [...this.store.agents.values()]) {
       if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;

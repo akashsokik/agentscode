@@ -311,8 +311,12 @@ test('M1: the SuperAgent cannot put an issue nobody holds into review; its assig
   await t.manager.commsTool(supToken, 'update_issue', { issue_id: y.key, assignee: t.ada.id, status: 'in_progress', why: 'Her area.' });
   now = t.issue(y.id);
   assert.equal(now.claim?.agentId, t.ada.id);
-  // Her turns run one at a time: the notice for X (assigned above) comes first, then Y's.
-  for (let i = 0; i < 3; i++) if (t.runner(t.ada.id).busy) await t.idle(t.ada);
+  // Held while she is mid-turn; each goes out on a pass once she is idle (X's first, then Y's).
+  for (let i = 0; i < 4; i++) {
+    if (t.runner(t.ada.id).busy) await t.idle(t.ada);
+    tick(t);
+    await settle();
+  }
   const told = t.runner(t.ada.id).sent.filter(s => s.text.includes(`the SuperAgent gave you ${y.key}`));
   assert.equal(told.length, 1, 'Ada is told she holds it');
   assert.match(told[0].text, /you hold its claim \(in progress\)/);
@@ -420,4 +424,29 @@ test('H3, the exact order the SuperAgent named: claim, delegate the review, subm
   tick(t);
   await settle();
   assert.equal(claimPrompts(t.runner(t.rhea.id)).filter(p => named(p.text) === x.key).length, 0);
+});
+
+test('notices keep the claim-prompt holds: paused, nothing is sent; resumed, the assignee is told once', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  t.manager.send(sup.id, 'Watch.');
+  await settle();
+  const supToken = t.runner(sup.id).ctx.commsToken!;
+  await t.idle(t.ada);
+  t.manager.updateSettings({ superPaused: true });
+  t.manager.addIssue({ text: 'Assigned while paused', projectId: t.web.id });
+  const x = storeOf(t).issues().find(i => i.text === 'Assigned while paused')!;
+  await t.manager.commsTool(supToken, 'update_issue', { issue_id: x.key, assignee: t.ada.id, status: 'in_progress', why: 'Hers.' });
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'the claim is hers at once');
+  const told = () => t.runner(t.ada.id).sent.filter(s => s.text.includes(`the SuperAgent gave you ${x.key}`)).length;
+  for (let i = 0; i < 2; i++) { tick(t); await settle(); }
+  assert.equal(told(), 0, 'paused: no turn is started');
+  t.manager.updateSettings({ superPaused: false });
+  tick(t);
+  await settle();
+  assert.equal(told(), 1, 'resumed: told once');
+  if (t.runner(t.ada.id).busy) await t.idle(t.ada);
+  tick(t);
+  await settle();
+  assert.equal(told(), 1, 'and not again');
 });
