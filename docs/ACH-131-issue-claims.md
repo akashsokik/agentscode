@@ -148,8 +148,10 @@ and only a reviewer the user made can claim a review.
 **The prompt.** PodCode sends one prompt, through the same path as the SuperAgent's updates:
 `runner.send` with a system task (`wakeSuper`'s path), with the summary `CLAIM_PROMPT_SUMMARY`
 ("Ready issues from PodCode"). It names the issue that fits best and says how to take it. It fires
-when an agent's turn ends normally with nothing queued, after `submit_issue` or `release_issue`,
-after a review claim is freed, and on the minute tick. It goes only if all of these hold:
+when an agent's turn ends normally with nothing queued, and whenever work may have appeared: every
+issue change ends in `publishSuper`, which schedules one pass over the idle agents (a new todo, a
+blocker finishing, a release, an expiry, a submit), plus the minute tick. One fitting idle agent is
+prompted for each newly ready issue. It goes only if all of these hold:
 - the agent is a developer, a tester or a reviewer the user made, and not plan-only (never the
   SuperAgent);
 - it is idle after a turn that ended normally (`done`, or `idle` without a stop), with nothing queued
@@ -184,6 +186,17 @@ prompted, and the reviewer calls `claim_issue` (the review claim), then `review_
 
 Review claims lease, renew and free like the developer's claim. A stopped, removed or expired
 reviewer's review goes back to waiting for a reviewer.
+
+**The merge gate.** `take_action`'s merge (`takeApprovedAction`, `kind === 'merge'`, in
+server/manager.ts) needs a reviewer's pass of the branch at the exact commit, by a reviewer the user
+made. It accepts either:
+- a passing report to a review delegation that names the branch and the commit (as before); or
+- a review claimed on the issue: the issue is in review with `review.verdict = 'passed'` by a
+  reviewer the user made, it is on that branch (its `branch`, its key in the branch name, or the
+  branch named in the verdict), and the verdict's findings name the commit.
+
+A failed review sends the issue back, so it never counts. Reviews can start without the SuperAgent
+(ALL-D17); `review_issue` asks reviewers to name the branch and the commit.
 
 **The SuperAgent's "is free" note.** An agent coming free while issues wait in Todo was news for the
 SuperAgent to hand one out. It now is only for agents that do not claim for themselves (leads,
@@ -233,3 +246,7 @@ stateDiagram-v2
   - quiet hours, pause and budget hold the prompt, and a prompt turn counts in the budget;
   - a developer coming free is prompted, not reported for hand-out;
   - a stop holds across a restart until the user gives the agent a new task.
+  - work appearing (two new issues, a blocker finishing) wakes one fitting idle agent per issue, nobody
+    twice;
+  - a claim-based review pass naming the commit unlocks take_action's merge, while a fail or a pass
+    without the commit does not (tests/superAutonomy.test.ts).

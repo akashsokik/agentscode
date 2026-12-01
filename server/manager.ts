@@ -1911,6 +1911,9 @@ export class AgentManager {
   private superSent = '';
 
   private publishSuper(): SuperState {
+    // Every change to the issues ends here: work may have appeared for an idle agent (ACH-131), a new
+    // todo, a blocker finished, a release, an expiry or a submit. One pass, after this change settles.
+    this.scheduleClaimPrompts();
     const view = this.superView();
     const key = JSON.stringify(view);
     if (key !== this.superSent) {
@@ -2009,7 +2012,18 @@ export class AgentManager {
         const said = `${m.text}\n${m.report.summary}\n${m.report.evidence ?? ''}`;
         return mentionsBranch(asked, input.branch!) && mentionsBranch(said, input.branch!) && `${asked}\n${said}`.toLowerCase().includes(short);
       });
-      if (!passed) throw new HttpError(409, `No reviewer you made has passed ${input.branch} at ${short} yet. Send that commit to a reviewer first; merge after a passing report that names the branch and the commit.`);
+      // Or a review claimed on the issue itself (ACH-131, ALL-D17): a reviewer you made claimed the
+      // review of the issue on this branch and passed it with review_issue, naming this commit. A
+      // failed review sends the issue back, so it never counts.
+      const passedByClaim = !passed && this.superStore.issues().some(issue => {
+        if (issue.status !== 'in_review' || issue.review?.verdict !== 'passed') return false;
+        const reviewer = this.store.agents.get(issue.review.agentId);
+        if (!reviewer || !this.userReviewer(reviewer)) return false;
+        const verdict = [...issue.activity].reverse().find(e => e.kind === 'comment' && e.by.kind === 'agent' && e.by.id === reviewer.id && e.text?.startsWith('Review passed'))?.text ?? '';
+        const onBranch = issue.branch === input.branch || input.branch!.toLowerCase().includes(issue.key.toLowerCase()) || mentionsBranch(verdict, input.branch!);
+        return onBranch && verdict.toLowerCase().includes(short);
+      });
+      if (!passed && !passedByClaim) throw new HttpError(409, `No reviewer you made has passed ${input.branch} at ${short} yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report, or review_issue's findings).`);
     }
     // A force-push the user approves is for one feature branch of one project: never main, master,
     // the remote's default branch or a tag (ALL-D9: shared history is never rewritten), and its
@@ -2728,7 +2742,7 @@ export class AgentManager {
       : this.superStore.submitIssue(input.issue_id, agent.id, input.note, now);
     this.publishSuper();
     // Released, it may be ready for an idle agent; submitted, for an idle reviewer (ACH-131, ALL-D17).
-    setImmediate(() => this.promptIdleToClaim());
+    this.scheduleClaimPrompts();
     return tool === 'release_issue'
       ? { released: brief(issue), note: 'It is back in the queue for another agent.' }
       : { submitted: brief(issue), note: 'It is in review and still yours. A free reviewer claims the review (ALL-D1); it is done only after the review passes and it is merged. If the review fails, it comes back to you with the findings.' };
@@ -2756,7 +2770,7 @@ export class AgentManager {
     // A review it had under way goes back to waiting for a reviewer.
     if (this.superStore.freeReviews(r => r.agentId === agentId, `review ${why}`, this.claimClock()).length) {
       this.publishSuper();
-      setImmediate(() => this.promptIdleToClaim());
+      this.scheduleClaimPrompts();
     }
   }
 
@@ -2813,7 +2827,7 @@ export class AgentManager {
     this.claimSuggested.set(pick.id, { agentId: agent.id, at: now });
     const review = pick.status === 'in_review';
     const prompt = review
-      ? `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" waits for review. claim_issue ${pick.key} to take its review (its developer keeps their claim), review the work on its branch, then review_issue with passed or failed and your findings. If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`
+      ? `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" waits for review. claim_issue ${pick.key} to take its review (its developer keeps their claim), review the work on its branch, then review_issue with passed or failed and your findings, naming the branch and the exact commit you reviewed (the merge needs them). If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`
       : `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" is ready for you. claim_issue ${pick.key}, work it on a branch named after its key, citing the key in every commit, and when it is ready, submit_issue: a reviewer picks it up from there. If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`;
     this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: review ? `${pick.key} waits for review; PodCode asked ${agent.name} to take it.` : `${pick.key} is ready; PodCode asked ${agent.name} to take it.` });
     this.clearIdleTimer(agent.id);
@@ -2822,6 +2836,14 @@ export class AgentManager {
     this.runnerFor(agent).send(prompt, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(agent);
     return true;
+  }
+
+  private claimPromptsScheduled = false;
+  /** One promptIdleToClaim pass after the current change, however many changes ask for it. */
+  private scheduleClaimPrompts(): void {
+    if (this.claimPromptsScheduled || this.shuttingDown) return;
+    this.claimPromptsScheduled = true;
+    setImmediate(() => { this.claimPromptsScheduled = false; this.promptIdleToClaim(); });
   }
 
   /** Every idle agent that may claim: prompted once, if something fits it. */

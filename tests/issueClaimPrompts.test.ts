@@ -269,3 +269,38 @@ test('a stop holds across a restart: no claim prompt until the user gives the ag
     await restarted.shutdown();
   }
 });
+
+test('work appearing wakes idle agents at once: two issues becoming ready wake two different agents, nobody twice', async () => {
+  const t = await team();
+  // Everyone idle with nothing to do: no prompts.
+  for (const agent of [t.ada, t.bo, t.rhea, t.tess]) await t.idle(agent);
+  const total = () => [t.ada, t.bo].map(a => claimPrompts(t.runner(a.id)).length);
+  assert.deepEqual(total(), [0, 0]);
+  // Two new issues, no tick and no turn ending: each goes to a different idle developer.
+  const x = t.add('First new issue');
+  const y = t.add('Second new issue');
+  await settle();
+  assert.deepEqual(total(), [1, 1], 'two agents woken, once each');
+  const keys = [t.ada, t.bo].map(a => named(claimPrompts(t.runner(a.id))[0].text)).sort();
+  assert.deepEqual(keys, [x.key, y.key].sort(), 'different issues');
+  // More changes elsewhere wake nobody again.
+  t.manager.updateIssue(x.id, { priority: 'high' });
+  tick(t);
+  await settle();
+  assert.deepEqual(total(), [1, 1]);
+});
+
+test('a blocker finishing wakes one idle agent for the issue it unblocks', async () => {
+  const t = await team();
+  const plan = t.add('Plan the rollout');
+  const roll = t.add('Roll it out');
+  // The plan is someone's already (not ready); it blocks the rollout (not ready either).
+  t.manager.updateIssue(plan.id, { relations: [{ type: 'blocks', issueId: roll.id }], assignee: t.tess.id });
+  for (const agent of [t.ada, t.bo, t.rhea, t.tess]) await t.idle(agent);
+  const prompts = () => [t.ada, t.bo].flatMap(a => claimPrompts(t.runner(a.id)));
+  assert.equal(prompts().length, 0, 'nothing ready yet');
+  t.manager.updateIssue(plan.id, { status: 'done' });
+  await settle();
+  assert.equal(prompts().length, 1, 'one agent, once');
+  assert.equal(named(prompts()[0].text), roll.key);
+});

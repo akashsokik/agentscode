@@ -473,7 +473,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('submit_issue', args));
   server.registerTool('review_issue', {
-    description: 'Give the verdict on a review you claimed (claim_issue on an issue in review): passed or failed, with your findings, kept in its activity. Passed: it waits for the SuperAgent to merge and complete it. Failed: it goes back to its developer, in progress, with your findings.',
+    description: 'Give the verdict on a review you claimed (claim_issue on an issue in review): passed or failed, with your findings, kept in its activity. Name the branch and the exact commit you reviewed in the findings: a pass counts for the merge only for that commit. Passed: it waits for the SuperAgent to merge and complete it. Failed: it goes back to its developer, in progress, with your findings.',
     inputSchema: reviewIssueInput.shape,
   }, args => invoke('review_issue', args));
   server.registerTool('openui_guide', {
