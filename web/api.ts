@@ -182,6 +182,8 @@ export const api = {
   updateIssue: (issueId: string, body: { text?: string; title?: string; projectId?: string | null; status?: IssueStatus; priority?: IssuePriority; dueDate?: string | null; labels?: string[]; assignee?: string | null; parentId?: string | null; relations?: { type: IssueRelationType; issueId: string }[]; comment?: string }) => request<SuperState>('PATCH', `/api/super/issues/${issueId}`, body),
   removeIssue: (issueId: string) => request<SuperState>('DELETE', `/api/super/issues/${issueId}`),
   moveIssue: (issueId: string, to: number) => request<SuperState>('POST', `/api/super/issues/${issueId}/move`, { to }),
+  /** Retry, release or cancel an issue's work (ACH-133, ACH-134): offered only when the snapshot's `super.issueActions` lists it (web/issues/boardOverview.ts). */
+  issueAction: (issueId: string, action: 'retry' | 'release' | 'cancel') => request<SuperState>('POST', `/api/super/issues/${issueId}/${action}`, {}),
   /** Scheduled routines: add (on at once), change, confirm a proposal, turn on or off, remove. */
   addRoutine: (body: { name: string; instruction: string; projectId: string | null; schedule: RoutineSchedule }) => request<SuperState>('POST', '/api/super/routines', body),
   updateRoutine: (routineId: string, body: { name?: string; instruction?: string; projectId?: string | null; schedule?: RoutineSchedule; enabled?: boolean; confirm?: true }) => request<SuperState>('PATCH', `/api/super/routines/${routineId}`, body),
