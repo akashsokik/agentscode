@@ -356,8 +356,12 @@ export interface IssueEvent {
   ref?: string;
 }
 
-/** A wake-up an agent scheduled for itself (ACH-136): when it asked, when it is due, and its note. */
-export interface Checkback { id: string; at: number; dueAt: number; note: string }
+/**
+ * A wake-up an agent scheduled for itself (ACH-136): when it asked, when it is due, and its note.
+ * `forUser`: set in a turn serving the user's own ask, so part of that work (ALL-D2): the pause,
+ * quiet hours and the daily budget do not hold it.
+ */
+export interface Checkback { id: string; at: number; dueAt: number; note: string; forUser?: true }
 /** What a watch wakes on (ACH-136): a status or label change, a reply in the thread, or a blocker finishing. */
 export type WatchOn = 'status' | 'labels' | 'reply' | 'blocker';
 export const WATCH_ON: readonly WatchOn[] = ['status', 'labels', 'reply', 'blocker'];
@@ -365,7 +369,7 @@ export const WATCH_ON: readonly WatchOn[] = ['status', 'labels', 'reply', 'block
  * An agent's watch on one issue (ACH-136). `hits`: lines for matching events not yet delivered (the
  * latest 10). `wokeAt`: its last wake, for the cooldown that bounds two agents waking each other.
  */
-export interface IssueWatch { issueId: string; on: WatchOn[]; note?: string; at: number; hits?: string[]; wokeAt?: number }
+export interface IssueWatch { issueId: string; on: WatchOn[]; note?: string; at: number; hits?: string[]; wokeAt?: number; forUser?: true }
 
 /** An agent's claim on an issue (ACH-131): who, since when, and until when its lease runs. */
 export interface IssueClaim { agentId: string; claimedAt: number; leaseUntil: number }

@@ -296,7 +296,9 @@ export class AgentManager {
    * Read from its task at the start, because the agent may rename the task (set_task_summary) mid-turn:
    * the end of the turn must still free its in-flight slot and charge the budget.
    */
-  private podcodeTurns = new Map<string, 'claim' | 'wake'>();
+  private podcodeTurns = new Map<string, 'claim' | 'wake' | 'user-wake'>();
+  /** Agents sent a wake-up that delivers the user's wake-ups (ALL-D2), until that turn starts. */
+  private userWakesSent = new Set<string>();
   private idleProcessMs: number;
   private createRunner: (ctx: RunnerContext) => Runner;
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode') };
@@ -1041,6 +1043,7 @@ export class AgentManager {
     this.claimRenewedAt.delete(id);
     this.claimTurns.delete(id);
     this.podcodeTurns.delete(id);
+    this.userWakesSent.delete(id);
     this.store.agents.delete(id);
     // Only once the archive holds a copy.
     if (!archived?.transcriptError && !archived?.metaError) this.store.deleteTranscript(id);
@@ -1187,6 +1190,7 @@ export class AgentManager {
     delete agent.watches;
     this.claimTurns.delete(id);
     this.podcodeTurns.delete(id);
+    this.userWakesSent.delete(id);
     this.store.save();
     this.cancelApprovals(id, 'The user pressed stop.');
     this.tokens.delete(id);
@@ -2008,7 +2012,7 @@ export class AgentManager {
     const input = parsed.data;
     const kind = input.kind as ActionKind;
     const settings = this.store.settings;
-    const forUser = caller.currentTask?.source === 'user' || this.inUserWorkMail(caller.id);
+    const forUser = this.servesUser(caller);
     if (!forUser && settings.superPaused) throw new HttpError(409, 'The user paused you. Start nothing on your own until they resume.');
     // Shared history: rewrite_history never; other kinds get an early warning from the text (the
     // push check every agent's git runs is the real gate). A force_push the user approved is the one exception.
@@ -2152,7 +2156,7 @@ export class AgentManager {
    * they mention are returned so Decisions shows them (ALL-D9).
    */
   private superHandoffGate(caller: Agent, text: string, startsWork = true): { gated: string[]; forUser: boolean } {
-    const forUser = caller.currentTask?.source === 'user' || this.inUserWorkMail(caller.id);
+    const forUser = this.servesUser(caller);
     if (startsWork && !forUser && this.store.settings.superPaused) throw new HttpError(409, 'The user paused you. Start nothing on your own until they resume.');
     const rewrite = forbiddenGit(text);
     if (rewrite) throw new HttpError(403, `That asks for ${rewrite}. Rewriting or force-pushing shared history is never allowed, at any Autonomy level; agents' ordinary pushes that would do it are refused by PodCode's push check too.`);
@@ -2402,7 +2406,7 @@ export class AgentManager {
       const input = parsed.data;
       // The cap stops only agents it creates on its own: in a turn you gave it, or on mail about work
       // you asked for, it creates what the work needs.
-      const forUser = caller.currentTask?.source === 'user' || this.inUserWorkMail(caller.id);
+      const forUser = this.servesUser(caller);
       const gate = this.superHandoffGate(caller, input.task ?? '');
       const cap = this.store.settings.superMaxCreatesPerDay;
       // On Full it creates what the work needs; on Ask and Standard the daily cap holds.
@@ -2996,14 +3000,16 @@ export class AgentManager {
   /**
    * Why PodCode would not start a turn of its own for this agent now (a claim prompt, ACH-131, or a
    * wake-up, ACH-136), or null: only when it is idle after a turn that ended normally, with nothing
-   * queued, not stopped by the user, not on paired-machine mail (ACH-D145), and within the user's
-   * pause, quiet hours and daily budget.
+   * queued, not stopped by the user, not on paired-machine mail (ACH-D145), and, unless the turn is
+   * the user's own work (`userWork`: wake-ups set in it, ALL-D2), within the user's pause, quiet
+   * hours and daily budget.
    */
-  private podcodeTurnHeld(agent: Agent): string | null {
+  private podcodeTurnHeld(agent: Agent, userWork = false): string | null {
     if (this.mailbox.stopped(agent.id) || agent.stoppedByUser) return 'stopped by the user';
     if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
     if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.mailbox.pending(agent.id) > 0) return 'something is queued';
     if (this.pairedTurn.has(agent.id)) return 'on paired-machine mail';
+    if (userWork) return null;
     const settings = this.store.settings;
     if (settings.superPaused) return 'paused';
     if (inQuietHours(settings, new Date())) return 'quiet hours';
@@ -3111,13 +3117,16 @@ export class AgentManager {
       const delay = checkbackDelay(parsed.data.in);
       const list = agent.checkbacks ?? [];
       if (list.length >= CHECKBACKS_MAX) throw new HttpError(409, `You have ${CHECKBACKS_MAX} check-backs pending, the most there can be. cancel_checkback one first.`);
-      const checkback: Checkback = { id: `cb-${randomUUID().slice(0, 8)}`, at: now, dueAt: now + delay, note: parsed.data.note };
+      const forUser = this.servesUser(agent);
+      const checkback: Checkback = { id: `cb-${randomUUID().slice(0, 8)}`, at: now, dueAt: now + delay, note: parsed.data.note, ...(forUser ? { forUser: true as const } : {}) };
       agent.checkbacks = [...list, checkback];
       this.store.save();
       return {
         scheduled: { id: checkback.id, due: new Date(checkback.dueAt).toISOString(), note: checkback.note },
         pending: pending(),
-        note: `PodCode wakes you around ${clockTime(checkback.dueAt)} with your note, once you are idle and quiet hours, the pause and the daily budget allow.`,
+        note: forUser
+          ? `PodCode wakes you around ${clockTime(checkback.dueAt)} with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it.`
+          : `PodCode wakes you around ${clockTime(checkback.dueAt)} with your note, once you are idle and quiet hours, the pause and the daily budget allow.`,
       };
     }
     if (tool === 'cancel_checkback') {
@@ -3146,6 +3155,7 @@ export class AgentManager {
         ...(parsed.data.note ? { note: parsed.data.note } : {}),
         ...(old?.hits?.length ? { hits: old.hits } : {}),
         ...(old?.wokeAt !== undefined ? { wokeAt: old.wokeAt } : {}),
+        ...(this.servesUser(agent) ? { forUser: true as const } : {}),
       };
       agent.watches = [...list.filter(w => w.issueId !== issue.id), watch];
       this.store.save();
@@ -3193,15 +3203,22 @@ export class AgentManager {
           if (kept.length) agent.watches = kept; else delete agent.watches;
         }
       }
-      const due = dueWakes(agent.checkbacks ?? [], agent.watches ?? [], now);
-      if (!due.checkbacks.length && !due.watches.length) continue;
-      if (agent.role === 'super') {
-        this.superWakeUps(due);
-        this.consumeWakes(agent, due, now);
+      const all = dueWakes(agent.checkbacks ?? [], agent.watches ?? [], now);
+      // The user's wake-ups (set in their work, ALL-D2) and PodCode's go in separate turns, so each
+      // turn is one or the other: what a user's wake-up turn sets is the user's work too.
+      const origin = (forUser: boolean) => ({ checkbacks: all.checkbacks.filter(c => Boolean(c.forUser) === forUser), watches: all.watches.filter(w => Boolean(w.forUser) === forUser) });
+      const some = (d: { checkbacks: unknown[]; watches: unknown[] }) => d.checkbacks.length + d.watches.length > 0;
+      const users = origin(true), podcode = origin(false);
+      // The SuperAgent's own go through its updates (the watcher), under its own wake limits.
+      if (agent.role === 'super' && some(podcode)) {
+        this.superWakeUps(podcode);
+        this.consumeWakes(agent, podcode, now);
         changed = true;
-        continue;
       }
-      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent)) continue;
+      const due = some(users) ? users : agent.role !== 'super' && some(podcode) ? podcode : null;
+      if (!due) continue;
+      const forUser = due === users;
+      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent, forUser)) continue;
       const keyOf = (id: string) => this.issueNow(id)?.key ?? 'a removed issue';
       const prompt = wakePrompt(due, keyOf, clockTime);
       this.consumeWakes(agent, due, now);
@@ -3215,6 +3232,7 @@ export class AgentManager {
       agent.lastActiveAt = Date.now();
       ensurePushGuard();
       this.claimTurns.add(agent.id);
+      if (forUser) this.userWakesSent.add(agent.id); else this.userWakesSent.delete(agent.id);
       this.runnerFor(agent).send(prompt, { summary: WAKE_SUMMARY, source: 'system' });
       this.emitAgent(agent);
       started++;
@@ -3535,7 +3553,17 @@ export class AgentManager {
     ].join('\n');
   }
 
-  /** The SuperAgent is handling mail about work the user asked for (a report or reply in such a conversation). */
+  /**
+   * Whether this agent's turn now serves the user's own ask (ALL-D2): the user gave it this turn, or
+   * it handles mail in a conversation the user started (userStarted), or it is a wake-up delivering
+   * wake-ups set in such work (ACH-136, the work's follow-up). Work the user asked for runs to
+   * completion; the SuperAgent's own caps hold only the rest.
+   */
+  private servesUser(agent: Agent): boolean {
+    return agent.currentTask?.source === 'user' || this.inUserWorkMail(agent.id) || this.podcodeTurns.get(agent.id) === 'user-wake';
+  }
+
+  /** The agent is handling mail about work the user asked for (a report or reply in such a conversation). */
   private inUserWorkMail(superId: string): boolean {
     const message = this.mailbox.activeMessage(superId);
     return Boolean(message && this.store.conversations.find(c => c.id === message.conversationId)?.userStarted);
@@ -3755,7 +3783,8 @@ export class AgentManager {
         // Work of its own makes the same ready issues worth a prompt again later; a turn PodCode started
         // (a claim prompt, or a wake-up, ACH-136) does not, or every wake would re-offer what it let pass.
         if (task?.summary !== CLAIM_PROMPT_SUMMARY && task?.summary !== WAKE_SUMMARY) this.claimPromptedFor.delete(agentId);
-        const podcode = task?.source !== 'system' ? undefined : task.summary === CLAIM_PROMPT_SUMMARY ? 'claim' : task.summary === WAKE_SUMMARY ? 'wake' : undefined;
+        const podcode = task?.source !== 'system' ? undefined : task.summary === CLAIM_PROMPT_SUMMARY ? 'claim' : task.summary === WAKE_SUMMARY ? (this.userWakesSent.has(agentId) ? 'user-wake' : 'wake') : undefined;
+        this.userWakesSent.delete(agentId);
         if (podcode) this.podcodeTurns.set(agentId, podcode); else this.podcodeTurns.delete(agentId);
         if (task?.source === 'agent' && this.store.messages.find(m => m.id === task.messageId)?.remote) this.pairedTurn.add(agentId);
         else this.pairedTurn.delete(agentId);

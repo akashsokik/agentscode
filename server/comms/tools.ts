@@ -528,7 +528,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: createIssuesInput.shape,
   }, args => invoke('create_issues', args));
   server.registerTool('schedule_checkback', {
-    description: 'Ask PodCode to wake you later with a note to yourself, with no message from anyone: for example to recheck a CI run in 10 minutes. in: from 1 minute to 24 hours, as minutes or like 10m, 2h or 1h30m. The wake-up is a turn that starts when you are idle, around that time, carrying the note; quiet hours, the pause and the daily budget hold it until they allow. At most 5 pending; a stop by the user cancels them. Returns its id and your pending check-backs.',
+    description: 'Ask PodCode to wake you later with a note to yourself, with no message from anyone: for example to recheck a CI run in 10 minutes. in: from 1 minute to 24 hours, as minutes or like 10m, 2h or 1h30m. The wake-up is a turn that starts when you are idle, around that time, carrying the note. Set in the user\'s own work, it goes even in quiet hours; set in work PodCode started, quiet hours, the pause and the daily budget hold it until they allow. At most 5 pending; a stop by the user cancels them. Returns its id and your pending check-backs.',
     inputSchema: scheduleCheckbackInput.shape,
   }, args => invoke('schedule_checkback', args));
   server.registerTool('cancel_checkback', {

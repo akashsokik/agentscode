@@ -60,25 +60,45 @@ whose prompt lists both:
 So two events in one tick give one wake per watcher. Delivered check-backs are removed. Delivered
 watches keep watching, with their hits cleared.
 
-**Holds.** These are the rules a claim prompt follows, now in one helper (`podcodeTurnHeld`):
+**Holds.** These are the rules a claim prompt follows, now in one helper (`podcodeTurnHeld`).
+These hold every wake-up:
 - the agent is stopped by the user;
 - it is not idle after a normal turn;
 - something is queued for it;
-- it is on paired-machine mail;
+- it is on paired-machine mail.
+
+These hold only PodCode's own (see ALL-D2 below):
 - the user's pause is on;
 - it is quiet hours;
 - the daily budget is used.
 
 A held wake-up stays pending; nothing is dropped. A wake turn's cost counts in the daily budget, as a
-claim prompt's does. Like a claim prompt, a wake turn does not count as work of the agent's own. Ready
+claim prompt's does, the user's wake-ups included (for the record; the budget does not hold them).
+
+**ALL-D2: the user's work runs to completion (Dee's call).** A check-back or watch remembers whether
+it was set in a turn serving the user's own ask (`forUser`). The test is the one the SuperAgent's
+costly-action budget gate already used, now one helper, `servesUser`, in both places:
+- the user gave the agent this turn (`currentTask.source === 'user'`);
+- or it handles mail in a conversation the user started (`userStarted`, `inUserWorkMail`);
+- or it is a wake turn that delivers the user's wake-ups, so a check-back set there, such as
+  "still running, again in 10 minutes", is the work's follow-up and the user's too.
+
+One set in PodCode's own work stays held as before: a claim prompt, a wake turn delivering PodCode's
+wake-ups, or the SuperAgent's own update turns and mail. The user's and PodCode's wake-ups go in
+separate turns, the user's first, so each wake turn is one or the other.
+
+**Which turn this is** is recorded when the turn starts (`podcodeTurns`: claim, wake or user-wake).
+It is not read from the task's summary at the end, because `set_task_summary` can rename the task
+mid-turn. That used to leave a renamed claim-prompt turn holding its in-flight slot for good. Like a claim prompt, a wake turn does not count as work of the agent's own. Ready
 issues it already let pass are not offered again after each wake, so a recurring check-back starts no
 second turn.
 
-**The SuperAgent's wake-ups** go through its updates (`watcher.note`), under its own wake limits:
+**The SuperAgent's own wake-ups** go through its updates (`watcher.note`), under its own wake limits:
 - a check-back as `checkback:<id>`;
 - a watch as `watch:<issueId>:...`, with the events as untrusted text.
 
-They do not count in `claimTurns`. Such an update waits in the watcher's memory, so a restart between
+Those do not count in `claimTurns`. The SuperAgent's wake-ups set in the user's work go as a wake
+turn instead, like any agent's. Such an update waits in the watcher's memory, so a restart between
 the tick and the update turn loses it. That differs from an agent's, which stays on disk until its
 turn starts.
 
@@ -118,7 +138,14 @@ turn starts.
 - The caps: 5 check-backs and 20 watches. Out-of-scope, closed and unknown issues are refused.
 - A stop cancels check-backs and watches, and a stopped agent is never woken. A removed agent's go
   with it.
-- Quiet hours, the pause and the budget hold a wake-up, and its turn counts in the budget.
+- ALL-D2, both origins:
+  - a check-back set in PodCode's own work (a claim-prompt turn) waits out quiet hours, the pause and
+    a used budget;
+  - one set in the user's work goes through them, but not through busy;
+  - a check-back set in the user's wake turn is the user's too;
+  - both turns count in the budget;
+  - the same for watches.
+- A renamed claim-prompt turn or wake turn still frees its in-flight slot, and is charged.
 - Watches:
   - one wake per event, never by the agent's own event;
   - two events in one tick give one wake per watcher;
@@ -129,4 +156,5 @@ turn starts.
   agent let pass.
 - A pending check-back and a watch's caught events survive `manager.shutdown`, a new `Store` and a
   new manager (ALL-N27).
-- The SuperAgent's wake-ups come as updates, never for its own doing.
+- The SuperAgent's wake-ups set in its own update turn come as updates, never for its own doing.
+  One set in the user's turn comes as a wake turn, even in quiet hours.
