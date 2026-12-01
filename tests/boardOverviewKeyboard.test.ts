@@ -1,0 +1,201 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import type { SuperIssue } from '../shared/types.ts';
+import { tempDir } from './helpers.ts';
+
+// ACH-134 (Kai's MINOR): the board overview's keyboard paths, in a real browser, so npm test catches a
+// regression. The component tests here render with react-dom/server, which has no focus or keys, and a DOM
+// emulation does not move focus on Tab. So, as the browser-login test does (tests/userAuth.test.ts),
+// this drives headless Chromium over CDP: vite serves the real BoardOverview to a page, and the test
+// presses real keys (Tab, Shift+Tab, Enter, Escape). Without Chrome it skips; set PODCODE_TEST_CHROME.
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const NOW = new Date(2026, 11, 1, 14, 0).getTime();
+const MIN = 60_000;
+const issue = (id: string, status: SuperIssue['status'], extra: Partial<SuperIssue> = {}): SuperIssue => ({
+  id, key: `ACH-${id}`, title: `Issue ${id}`, text: '', projectId: null, status, priority: 'none', labels: [], relations: [],
+  order: 0, createdAt: NOW - 600 * MIN, updatedAt: NOW - MIN, by: 'super', activity: [], ...extra,
+}) as SuperIssue;
+const running = issue('r1', 'in_progress', { agentId: 'lux', claim: { agentId: 'lux', claimedAt: NOW - 5 * MIN, leaseUntil: NOW + 25 * MIN }, activity: [{ at: NOW - MIN, by: { kind: 'agent', id: 'lux' }, kind: 'comment', text: 'Working.' }] });
+// The line reads "2 done 1 running": one done in the last hour, one earlier today. Then "done" alone, and
+// "done" with nothing in the last hour.
+const CASES: Record<string, SuperIssue[]> = {
+  board: [issue('d1', 'done', { doneAt: NOW - 25 * MIN }), issue('d2', 'done', { doneAt: NOW - 3 * 60 * MIN }), running],
+  doneOnly: [issue('d1', 'done', { doneAt: NOW - 25 * MIN })],
+  noLastHour: [issue('d2', 'done', { doneAt: NOW - 3 * 60 * MIN }), running],
+};
+// The page: a field before the line, the line (with its pick kept in state, as the Issues page keeps it),
+// and a button after it.
+const HARNESS = `
+import { createElement as h, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BoardOverview } from '/web/issues/BoardOverview.tsx';
+const CASES = ${JSON.stringify(CASES)};
+function Harness() {
+  const [value, setValue] = useState(null);
+  window.__picked = value;
+  return h('main', null,
+    h('input', { id: 'before', 'aria-label': 'Before the line' }),
+    h(BoardOverview, { issues: CASES[new URLSearchParams(location.search).get('case')], agents: [], now: ${NOW}, value, onChange: setValue }),
+    h('button', { id: 'after', type: 'button' }, 'After the line'));
+}
+createRoot(document.getElementById('root')).render(h(Harness));
+`;
+
+async function listen(server: http.Server): Promise<string> {
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  return `127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter picks it, Escape and Shift+Tab come back, no trap', async t => {
+  const chrome = process.env.PODCODE_TEST_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  if (!existsSync(chrome)) { t.skip('Set PODCODE_TEST_CHROME to run real Chromium coverage'); return; }
+  const { createServer } = await import('vite');
+  const vite = await createServer({
+    root: ROOT, configFile: false, logLevel: 'silent', appType: 'custom',
+    // Its own cache: never the shared node_modules/.vite.
+    cacheDir: path.join(tempDir('board-keys-vite'), 'cache'),
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { entries: ['web/issues/BoardOverview.tsx'], include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'] },
+    plugins: [{ name: 'board-harness', resolveId: id => (id === '/board-harness.js' ? id : undefined), load: id => (id === '/board-harness.js' ? HARNESS : undefined) }],
+  });
+  const server = http.createServer((req, res) => {
+    if (req.url?.startsWith('/?')) { res.setHeader('Content-Type', 'text/html'); res.end('<!doctype html><title>board</title><div id="root"></div><script type="module" src="/board-harness.js"></script>'); return; }
+    vite.middlewares(req, res);
+  });
+  const base = `http://${await listen(server)}`;
+  const profile = tempDir('board-keys-chromium');
+  const child = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  let cdp: WebSocket | undefined;
+  try {
+    const active = path.join(profile, 'DevToolsActivePort');
+    for (let n = 0; !existsSync(active) && n < 200; n++) await new Promise(r => setTimeout(r, 50));
+    assert.ok(existsSync(active), 'Chromium debugging endpoint started');
+    const port = readFileSync(active, 'utf8').split('\n')[0];
+    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json() as { webSocketDebuggerUrl: string };
+    cdp = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => { cdp!.once('open', resolve); cdp!.once('error', reject); });
+    let id = 0;
+    const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+    cdp.on('message', raw => {
+      const msg = JSON.parse(String(raw));
+      const waiter = pending.get(msg.id);
+      if (!waiter) return;
+      pending.delete(msg.id);
+      if (msg.error) waiter.reject(new Error(JSON.stringify(msg.error))); else waiter.resolve(msg.result);
+    });
+    const command = (method: string, params = {}): Promise<any> => new Promise((resolve, reject) => {
+      const request = ++id; pending.set(request, { resolve, reject }); cdp!.send(JSON.stringify({ id: request, method, params }));
+    });
+    const evaluate = async (expression: string) => {
+      const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+      return result.result.value;
+    };
+    const waitFor = async (expression: string, what: string) => {
+      for (let n = 0; n < 400; n++) {
+        try { if (await evaluate(expression)) return; } catch { /* the page is still loading */ }
+        await new Promise(r => setTimeout(r, 25));
+      }
+      throw new Error(`Timed out waiting for ${what}`);
+    };
+    // A key as the keyboard sends it: Tab moves focus, Enter presses the focused button.
+    const CODES: Record<string, number> = { Tab: 9, Enter: 13, Escape: 27 };
+    const press = async (key: string, shift = false) => {
+      const base = { key, code: key, windowsVirtualKeyCode: CODES[key], nativeVirtualKeyCode: CODES[key], modifiers: shift ? 8 : 0 };
+      await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+      if (key === 'Enter') await command('Input.dispatchKeyEvent', { type: 'char', ...base, text: '\r', unmodifiedText: '\r' });
+      await command('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    };
+    // Where focus is, and how many cards are open, once the page has settled.
+    const focused = async () => {
+      await new Promise(r => setTimeout(r, 120));
+      return evaluate(`(() => { const e = document.activeElement; return e?.dataset?.overviewHover ? 'card:' + e.dataset.overviewHover : e?.dataset?.overview ?? (e?.id || e?.tagName); })()`) as Promise<string>;
+    };
+    // The done card (HoverCard labels it); the running count has a card of its own.
+    const cards = () => evaluate(`document.querySelectorAll('[aria-label="Done today"]').length`) as Promise<number>;
+    const lastHourButton = () => evaluate(`document.querySelector('[data-overview-hover="lastHour"]') ? document.querySelector('[data-overview-hover="lastHour"]').textContent.replace(/\\s+/g, ' ').trim() + ' pressed=' + document.querySelector('[data-overview-hover="lastHour"]').getAttribute('aria-pressed') : null`) as Promise<string | null>;
+    await command('Page.enable');
+    await command('Page.bringToFront');
+    await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+    /** A fresh page on `which` board, focus on the field before the line, then Tab onto "done", whose card opens. */
+    const tabOntoDone = async (which: keyof typeof CASES) => {
+      // The page being left is marked, so the wait below is met by the new page, never the old one.
+      await evaluate('window.__left = true').catch(() => undefined);
+      await command('Page.navigate', { url: `${base}/?case=${which}` });
+      await waitFor(`!window.__left && document.readyState === 'complete' && document.querySelector('[data-board-overview] [data-overview="doneToday"]') !== null`, `the ${which} board`);
+      await evaluate(`document.getElementById('before').focus()`);
+      await press('Tab');
+      // The card opens a moment after "done" takes focus, as on screen: the next key waits for it, as a person would.
+      await waitFor(`document.activeElement?.dataset?.overview === 'doneToday' && document.querySelectorAll('[aria-label="Done today"]').length === 1`, `"done" focused with its card open (${which})`);
+    };
+
+    // Focusing "done" opens its card; Tab reaches "1 in the last hour".
+    await tabOntoDone('board');
+    assert.equal(await focused(), 'doneToday', 'Tab from the field reaches "done"');
+    assert.equal(await cards(), 1, 'focusing "done" opens its card');
+    await press('Tab');
+    assert.equal(await focused(), 'card:lastHour', 'Tab moves into the card, onto the last-hour filter');
+    assert.equal(await lastHourButton(), '1 in the last hour pressed=false', 'the filter reads in full and carries aria-pressed, not yet pressed');
+    // Enter picks it, and leaves focus on "done", now the picked count.
+    await press('Enter');
+    assert.equal(await evaluate('window.__picked'), 'lastHour', 'Enter picks the last hour');
+    assert.equal(await focused(), 'doneToday', 'focus is back on "done"');
+    assert.equal(await evaluate(`document.querySelector('[data-board-overview] [data-overview="doneToday"]').getAttribute('aria-pressed')`), 'true', '"done" shows as picked');
+    assert.equal(await cards(), 0, 'the card closed on the pick');
+    // The card's button says so too: away and back onto "done" reopens it, pressed.
+    await press('Tab');
+    assert.equal(await focused(), 'running');
+    await press('Tab', true);
+    assert.equal(await focused(), 'doneToday');
+    assert.equal(await lastHourButton(), '1 in the last hour pressed=true', 'aria-pressed is set on the filter');
+
+    // Escape closes the card back to "done".
+    await tabOntoDone('board');
+    await press('Tab');
+    assert.equal(await focused(), 'card:lastHour');
+    await press('Escape');
+    assert.equal(await focused(), 'doneToday', 'Escape returns to "done"');
+    assert.equal(await cards(), 0, 'Escape closes the card');
+
+    // Shift+Tab returns to "done".
+    await tabOntoDone('board');
+    await press('Tab');
+    await press('Tab', true);
+    assert.equal(await focused(), 'doneToday', 'Shift+Tab returns to "done"');
+
+    // Tab past the button moves on through the line, and never back into the card: no trap.
+    await tabOntoDone('board');
+    await press('Tab');
+    await press('Tab');
+    assert.equal(await focused(), 'running', 'Tab past the filter goes on to the next count');
+    assert.equal(await cards(), 0, 'the done card closed');
+    await tabOntoDone('doneOnly');
+    await press('Tab');
+    assert.equal(await focused(), 'card:lastHour');
+    await press('Tab');
+    assert.equal(await focused(), 'after', 'with "done" the only count, Tab leaves the line');
+    await press('Tab');
+    assert.notEqual(await focused(), 'card:lastHour', 'and does not come back into the card');
+
+    // Nothing finished in the last hour: no filter in the card, and Tab from "done" moves on.
+    await tabOntoDone('noLastHour');
+    assert.equal(await focused(), 'doneToday');
+    assert.equal(await cards(), 1, 'the card still lists today');
+    assert.equal(await lastHourButton(), null, 'no last-hour button');
+    await press('Tab');
+    assert.equal(await focused(), 'running', 'Tab goes on to the next count');
+  } finally {
+    cdp?.close();
+    child.kill();
+    server.close();
+    await vite.close();
+  }
+});

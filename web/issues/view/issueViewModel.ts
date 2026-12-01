@@ -89,6 +89,7 @@ export function activityLine(event: IssueEvent, agentName: (id: string) => strin
     case 'created': return 'created the issue';
     case 'comment': return 'commented';
     case 'status': return `moved it ${event.from ? `from ${statusWord(event.from)} ` : ''}to ${statusWord(event.to)}${event.text ? ` (${event.text})` : ''}`;
+    case 'labels': return event.to ? `set the labels to ${event.to}` : 'removed the labels';
     case 'priority': return `set priority ${event.to && event.to in ISSUE_PRIORITY_LABEL ? ISSUE_PRIORITY_LABEL[event.to as IssuePriority] : event.to}`;
     case 'assignee': return event.to === 'user' ? 'assigned it to you' : event.to ? `assigned it to ${agentName(event.to) ?? 'an agent'}` : 'unassigned it';
     case 'parent': return event.to ? `set the parent to ${key(event.to)}` : 'removed the parent';
