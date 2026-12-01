@@ -65,8 +65,9 @@ review), and nothing here marks an issue done.
 The SuperAgent's own commands stay as they are, and it does not claim: it hands out issues.
 - Like every comms tool, these work only during the agent's turn.
 - A plan-only agent (read-only autonomy) may list ready issues but not claim one.
-- Every agent but the SuperAgent gets one line in its prompt about the tools: take an issue only when
-  it has no work from the user or a teammate.
+- The line in agents' prompts about these tools has one source: `CLAIM_WHEN_IDLE` in
+  shared/roles.ts (Hal's prompt slice). The tool descriptions follow the final rule: `submit_issue`
+  puts it in review; a reviewer picks it up.
 
 **Atomicity.** Every MCP call reaches PodCode's one server process (`manager.commsTool`). The store
 reads, checks and writes in one synchronous call with no await in between, so two claims can never
@@ -102,7 +103,8 @@ The paths that write `agentId` keep that guarantee:
   agent frees its claims at once. An `in_progress` claim goes back to `todo`.
 - **Stopped or removed in review:** an `in_review` claim keeps its status and loses the claim and
   assignee, with `release` logged and the reason. The SuperAgent reassigns it:
-  - `list_issues` marks it `unowned: true` (in review, nobody on it);
+  - `list_issues` marks it `unowned: true` (in review, nobody on it), and its line in the SuperAgent's
+    update turn says "unowned in review";
   - its next update says "ACH-12 ... is in review with nobody on it (Ada: stopped); reassign it".
 - **Boot:** claims by agents that no longer exist are freed. Others keep their lease. The restart
   cut their turns, so they expire after 30 minutes unless the owner picks the work back up.
@@ -233,7 +235,7 @@ stateDiagram-v2
   `list_issues`, and the SuperAgent gets an update.
 - Claims survive a real shutdown and a new Store loaded from disk (the raw issues.json is checked
   too). Claims by agents that are gone are freed.
-- Project scoping, the SuperAgent's own tools, plan-only agents, and the prompt line.
+- Project scoping, the SuperAgent's own tools, plan-only agents, and the "unowned in review" update line.
 - Slice 3 (tests/issueClaimPrompts.test.ts):
   - an idle developer is prompted once and claims;
   - a stopped agent is not prompted;

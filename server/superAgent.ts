@@ -1077,7 +1077,8 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
   const backlog = open.length ? [
     '',
     'Open issues, in order (give the next todo one to a free agent that fits, from list_agents: mark it in_progress with update_issue, then delegate_task with its issue):',
-    ...shownIssues.map((g, i) => `${i + 1}. [${g.id}] ${g.key} ${g.status}${g.priority !== 'none' ? `, ${g.priority}` : ''}${g.dueDate ? `, due ${g.dueDate}` : ''}: ${g.title}`),
+    // In review with nobody on it (its claimant stopped or removed, ACH-131): marked for reassigning.
+    ...shownIssues.map((g, i) => `${i + 1}. [${g.id}] ${g.key} ${g.status}${g.status === 'in_review' && !g.agentId && !g.forUser ? ', unowned in review' : ''}${g.priority !== 'none' ? `, ${g.priority}` : ''}${g.dueDate ? `, due ${g.dueDate}` : ''}: ${g.title}`),
     ...(open.length > shownIssues.length ? [`(${open.length - shownIssues.length} more; list_issues has them all)`] : []),
   ] : [];
   const waited = held ? ['', `While you could not take a turn (${held.reasons.join('; ')}), ${held.count} ${held.count === 1 ? 'message to you waited' : 'messages to you waited'}. ${held.count === 1 ? 'It comes' : 'They come'} as ${held.count === 1 ? 'its own turn' : 'their own turns'} after this update.`] : [];

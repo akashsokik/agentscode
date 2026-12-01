@@ -461,7 +461,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: listReadyIssuesInput.shape, annotations: { readOnlyHint: true },
   }, args => invoke('list_ready_issues', args));
   server.registerTool('claim_issue', {
-    description: 'Take a ready issue (id or key, ACH-25) yourself: it becomes in progress with you on it, atomically, so no other agent can hold it. The claim lasts 30 minutes and renews while you work; calling claim_issue again on your own issue renews it too. Refused when someone holds it, it is blocked, it does not fit your role, or it is outside your projects. Work it on a branch named after its key and cite the key in commits; when it is ready, submit_issue, and a reviewer picks it up. release_issue if you stop. A reviewer the user made claims an issue in review the same way: that takes its review, beside the developer\'s claim; then review_issue.',
+    description: 'Take a ready issue (id or key, ACH-25) yourself: it becomes in progress with you on it, atomically, so no other agent can hold it. The claim lasts 30 minutes and renews while you work; calling claim_issue again on your own issue renews it too. Refused when someone holds it, it is blocked, it does not fit your role, or it is outside your projects. Work it on a branch named after its key and cite the key in commits. When it is ready, submit_issue puts it in review; a reviewer picks it up. release_issue if you stop. A reviewer the user made claims an issue in review the same way: that takes its review, beside the developer\'s claim; then review_issue.',
     inputSchema: claimIssueInput.shape,
   }, args => invoke('claim_issue', args));
   server.registerTool('release_issue', {
@@ -469,7 +469,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('release_issue', args));
   server.registerTool('submit_issue', {
-    description: 'Hand an issue you claimed to review: it moves to In review and stays yours. It is done only after a reviewer passes it (the SuperAgent completes it, a merge closes it, or the user does), so send the work to a reviewer next. note: what you did, kept in its activity.',
+    description: 'Hand an issue you claimed to review: submit_issue puts it in review; a reviewer picks it up. It stays yours, and is done only after the review passes and it is merged (the SuperAgent completes it, a merge closes it, or the user does). If the review fails, it comes back to you with the findings. note: what you did, kept in its activity.',
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('submit_issue', args));
   server.registerTool('review_issue', {
@@ -606,9 +606,6 @@ export function codexCommsConfig(token: string, executive = false, eyes = false)
   // Codex stops a tool call after its own timeout (60s unless set); run_check may take 5 minutes.
   return `mcp_servers.${COMMS_SERVER}={command=${quote(config.command)},args=[${config.args.map(v => quote(v)).join(',')}],env={${env}},enabled=true,tool_timeout_sec=340}`;
 }
-
-/** For every agent but the SuperAgent, which hands issues out rather than claiming them (ACH-131). */
-export const CLAIM_INSTRUCTIONS = 'Issues you can take yourself: list_ready_issues shows the ready ones in your projects that fit your role (todo, nobody on them, nothing open blocking them), most urgent first; PodCode may also prompt you with one when you are idle. claim_issue takes one atomically; the claim renews while you work and frees itself if you stop. release_issue gives it back; submit_issue moves it to review, where a reviewer claims the review and gives review_issue a verdict before it is done. Take one only when you have no work from the user or a teammate.';
 
 export const COMMS_INSTRUCTIONS = [
   `PodCode gives you ${COMMS_SERVER} MCP tools to work with teammate agents: list_agents, send_message, reply, read_messages, set_task_summary, delegate_task, list_delegations, report_result, list_channels, read_channel and post_to_channel. remember and forget keep your own memory, and with scope "user" the user profile every agent shares. create_walkthrough publishes a guided tour of your work, only when the user asks for one. Project notes and decisions (ids like ACH-D7, ALL-N2), shared by every agent, use note_add, decision_add, ref_get and ref_search; how to use them is below.`,

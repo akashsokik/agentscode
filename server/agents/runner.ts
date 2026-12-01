@@ -1,6 +1,6 @@
 import { noProjectFolder, type Agent, type AgentTask, type ApprovalDecision, type Autonomy, type Entry, type ImageMediaType, type MemoryEntry, type ProfileEntry, type Project, type Question, type TurnUsage } from '../../shared/types.ts';
 import { roleInstructions } from '../../shared/roles.ts';
-import { CLAIM_INSTRUCTIONS, COMMS_INSTRUCTIONS } from '../comms/tools.ts';
+import { COMMS_INSTRUCTIONS } from '../comms/tools.ts';
 
 export interface TurnResult {
   ok: boolean;
@@ -259,7 +259,6 @@ export function systemInstructions(agent: Agent, project: Project | null, contex
   }
   lines.push(agentContext(agent, project, context));
   lines.push(COMMS_INSTRUCTIONS);
-  if (agent.role !== 'super') lines.push(CLAIM_INSTRUCTIONS);
   lines.push(roleInstructions(agent.role));
   return lines.join('\n');
 }

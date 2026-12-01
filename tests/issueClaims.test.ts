@@ -195,7 +195,7 @@ test('a stop or a removal frees the agent\'s claims at once', async () => {
   assert.deepEqual(await t.ready(t.al), [x.key, y.key]);
 });
 
-test('claims survive a quit and a restart on the same store; claims by agents that are gone are freed', async () => {
+test('claims survive a shutdown and a reload from disk (a new Store and manager on the same data dir); claims by agents that are gone are freed', async () => {
   const t = await team();
   const x = t.add('Ship the importer', t.web.id);
   const y = t.add('Ship the exporter', t.web.id);
@@ -281,14 +281,6 @@ test('the claim tools are every agent\'s; plan-only agents may list but not clai
   const listed = await mcp('list_ready_issues', {});
   assert.equal(listed.ok, true);
   assert.deepEqual((JSON.parse(listed.text).issues as SuperIssue[]).map(i => i.key), [x.key]);
-});
-
-test('agents are told about the claim tools; the SuperAgent, which hands issues out, is not', async () => {
-  const t = await team();
-  const sup = await t.manager.createSuper();
-  const { systemInstructions } = await import('../server/agents/runner.ts');
-  assert.match(systemInstructions(t.ada, null), /list_ready_issues[\s\S]*claim_issue[\s\S]*submit_issue/);
-  assert.doesNotMatch(systemInstructions(sup, null), /claim_issue/);
 });
 
 /** A paired machine's agent, and a send to it that waits until the test lets it go (ACH-112's path awaits). */
@@ -391,4 +383,12 @@ test('a turn stuck past STUCK_WORKING_MS no longer holds its claim: the lease ru
   t.clock.now += CLAIM_LEASE_MS + MIN;
   assert.deepEqual(await t.ready(t.bo), [x.key]);
   assert.equal(t.issue(x.id).activity.at(-1)!.text, 'lease expired');
+});
+
+test('the SuperAgent\'s update turn marks an issue left in review with nobody on it', async () => {
+  const { updatePrompt } = await import('../server/superAgent.ts');
+  const issue = (status: SuperIssue['status'], extra: Partial<SuperIssue> = {}) => ({ id: 'i1', key: 'WEB-1', title: 'Ship it', text: 'Ship it', projectId: null, status, priority: 'none', labels: [], relations: [], activity: [], order: 0, createdAt: 0, updatedAt: 0, by: 'user', ...extra }) as SuperIssue;
+  assert.match(updatePrompt([], [], 0, [issue('in_review')]), /1\. \[i1\] WEB-1 in_review, unowned in review: Ship it/);
+  assert.doesNotMatch(updatePrompt([], [], 0, [issue('in_review', { agentId: 'a1' })]), /unowned/);
+  assert.doesNotMatch(updatePrompt([], [], 0, [issue('todo')]), /unowned/);
 });
