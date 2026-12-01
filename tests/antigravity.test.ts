@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import type { Agent, Entry } from '../shared/types.ts';
+import { ALL_ENGINES, ENGINES, type Agent, type Entry } from '../shared/types.ts';
 import { engineProblem } from '../shared/engines.ts';
-import { COMMS_INSTRUCTIONS } from '../server/comms/tools.ts';
+import { COMMS_INSTRUCTIONS, createAgentInput } from '../server/comms/tools.ts';
 import { HttpError } from '../server/errors.ts';
 import { parseAntigravityModels } from '../server/models.ts';
 import { defaultDreamEngine } from '../server/dream.ts';
@@ -293,6 +293,27 @@ test('a prompt that stalls: the watchdog cancels it and fails the turn, not as a
   assert.match(r.results[0].error ?? '', /made no progress/);
 });
 
+test('a stalled agy that ignores the cancel: the watchdog kills it and the turn fails, not as a Stop', async () => {
+  const r = runnerFor({ ...base }, { timings: { watchdogMs: 300, cancelMs: 300 } });
+  await r.turn('synthetic-hang-prompt.ndjson', { FAKE_AGY_IGNORE_CANCEL: '1' });
+  assert.equal(sent(r.log(), 'session/cancel').length, 1, 'the cancel still goes first');
+  assert.equal(r.results[0].ok, false);
+  assert.notEqual(r.results[0].stopped, true);
+  assert.match(r.results[0].error ?? '', /made no progress/);
+  assert.equal(r.runner.busy, false);
+});
+
+test('Stop on an agy that ignores the cancel: the process is killed after the wait and the turn ends stopped', async () => {
+  const r = runnerFor({ ...base }, { timings: { cancelMs: 300 } });
+  let asked = false;
+  await r.turn('synthetic-hang-prompt.ndjson', { FAKE_AGY_IGNORE_CANCEL: '1' }, {
+    onEntry: entry => { if (entry.kind === 'agent' && !asked) { asked = true; void r.runner.interrupt(); } },
+  });
+  assert.equal(sent(r.log(), 'session/cancel').length, 1);
+  assert.equal(r.results[0].stopped, true);
+  assert.equal(r.runner.busy, false);
+});
+
 test('the watchdog does not count time spent waiting for the user', async () => {
   const r = runnerFor({ ...base }, { timings: { watchdogMs: 300 }, approve: () => new Promise(resolve => setTimeout(() => resolve({ allow: true }), 700)) });
   await r.turn('synthetic-permissions.ndjson');
@@ -374,4 +395,15 @@ test('the engine in the server: create_agent takes it, the SuperAgent refuses it
   const dream = defaultDreamEngine({ claude: null, codex: null, orcacode: null, antigravity: '/x/agy' });
   await assert.rejects(dream({ agent: { ...base } } as never), /Antigravity agents do not dream yet/);
   assert.deepEqual(discoverCommands('antigravity', h.dir, h.dir), []);
+});
+
+test('Antigravity stays out of the app\'s pickers until ACH-145, while the server and create_agent take it', () => {
+  assert.ok(!ENGINES.includes('antigravity'), 'the pickers (shared ENGINES) do not offer it yet');
+  assert.ok(ALL_ENGINES.includes('antigravity'));
+  assert.deepEqual(ALL_ENGINES.filter(e => e !== 'antigravity'), ENGINES);
+  assert.equal(createAgentInput.parse({ name: 'Gia', engine: 'antigravity', why: 'test' }).engine, 'antigravity');
+  // EngineIcon has no Antigravity logo yet and draws its plain fallback mark (no visible change elsewhere).
+  const icon = fs.readFileSync(new URL('../web/ui/EngineIcon.tsx', import.meta.url), 'utf8');
+  assert.match(icon, /const LOGOS: Partial<Record<EngineKind, string>> = \{ claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo \};/);
+  assert.match(icon, /if \(!logo\) return <span role="img" aria-label=\{ENGINE_NAMES\[engine\]\}/);
 });

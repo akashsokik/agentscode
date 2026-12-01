@@ -14,6 +14,7 @@
 //   FAKE_AGY_FIXTURE  the ndjson file (required)
 //   FAKE_AGY_PROMPT   how many recorded prompts to skip (each turn is a new process; 0 by default)
 //   FAKE_AGY_LOG      a file to log argv, the env names, and every message PodCode sent
+//   FAKE_AGY_IGNORE_CANCEL  set: session/cancel is logged but does nothing (a stalled agy), so only a kill ends it
 import fs from 'node:fs';
 import readline from 'node:readline';
 
@@ -94,7 +95,7 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
     return;
   }
   const { id, method } = message;
-  if (method === 'session/cancel') return void cancel?.();
+  if (method === 'session/cancel') return void (env.FAKE_AGY_IGNORE_CANCEL ? undefined : cancel?.());
   if (id === undefined) return;
   const exchange = take(method);
   if (method === 'session/prompt') return void prompt(id, exchange);
