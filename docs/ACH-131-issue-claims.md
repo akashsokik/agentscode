@@ -344,9 +344,11 @@ stateDiagram-v2
   - work appearing (two new issues, a blocker finishing) wakes one fitting idle agent per issue, nobody
     twice;
   - the budget burst rule: after a restart with 5 idle developers and 5 ready issues, at most 2 run at
-    once and a tick starts one;
-  - an agent handling a message from a paired machine is never prompted, at turn end or on the tick,
-    until its own next turn (ACH-D145);
+    once and a tick starts one; a change-driven pass fills only up to the cap; the rest follow one by
+    one as turns end, until every developer has been offered work;
+  - an agent handling a message from a paired machine is never prompted, at turn end, on the tick or on
+    a change-driven pass, until its own next turn (ACH-D145); nor is one whose queue holds paired mail,
+    at the end of the turn before it or after it;
   - the merge gate (tests/superAutonomy.test.ts) refuses:
     - a fail;
     - a pass without the full SHA, or without the branch;
