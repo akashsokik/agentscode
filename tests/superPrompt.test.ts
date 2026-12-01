@@ -6,7 +6,7 @@ import { REFS_GUIDANCE, systemInstructions } from '../server/agents/runner.ts';
 import { createCommsMcpServer } from '../server/comms/tools.ts';
 import { updatePrompt } from '../server/superAgent.ts';
 import { autonomyInstructions, SOUL_LINE_TO } from '../shared/autonomy.ts';
-import { AGENT_DECIDE, CLAIM_WHEN_IDLE, roleInstructions, SUPER_PRESET } from '../shared/roles.ts';
+import { AGENT_DECIDE, CLAIM_WHEN_IDLE, REVIEW_WHEN_IDLE, roleInstructions, SUPER_PRESET } from '../shared/roles.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
 
 // ACH-70 / ACH-D96: a fresh SuperAgent (empty memory and user.md) knows every feature it has and
@@ -122,7 +122,11 @@ test('the SuperAgent role monitors and assigns only when needed; every other rol
   // Every other role claims the next ready issue when idle, with Lux's tools, and still brings choices to the SuperAgent.
   assert.match(CLAIM_WHEN_IDLE, /list_ready_issues, then claim_issue \(atomic; if another agent got it first, take the next\)[\s\S]*submit_issue with the branch and commit in its note: that puts it in review, a reviewer picks it up, and the SuperAgent merges after a pass[\s\S]*release_issue with a note/);
   assert.doesNotMatch(CLAIM_WHEN_IDLE + role, /has it reviewed|starts a review|send its branch and commit to a reviewer/, 'no SuperAgent hand-off for a review');
-  assert.match(roleInstructions('reviewer'), /When you are free, pick up an issue submitted for review \(in_review\) yourself: review its branch and commit, and report passed or failed with evidence; the SuperAgent merges after a pass/);
+  // A reviewer picks up a review first: claim_issue takes it, review_issue gives the verdict on the branch and full commit.
+  assert.match(REVIEW_WHEN_IDLE, /When you are free, pick up an issue submitted for review \(in_review\) yourself: list_ready_issues shows those first, and claim_issue on one takes its review\. Review its branch and commit, then review_issue with passed or failed, naming the branch and full commit; the SuperAgent merges after a pass/);
+  assert.ok(roleInstructions('reviewer').includes(REVIEW_WHEN_IDLE), 'the reviewer reviews when idle');
+  assert.ok(roleInstructions('reviewer').indexOf(REVIEW_WHEN_IDLE) < roleInstructions('reviewer').indexOf(CLAIM_WHEN_IDLE), 'reviews before other ready issues');
+  for (const r of ['lead', 'dev', 'tester', 'planner', 'scout', 'custom'] as const) assert.ok(!roleInstructions(r).includes('review_issue'), `${r} gives no verdicts`);
   for (const r of ['lead', 'dev', 'reviewer', 'tester', 'planner', 'scout', 'custom'] as const) {
     const text = roleInstructions(r);
     assert.ok(text.includes(CLAIM_WHEN_IDLE), `${r} claims when idle`);
