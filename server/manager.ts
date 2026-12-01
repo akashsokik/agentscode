@@ -3744,8 +3744,9 @@ export class AgentManager {
         this.seedWhereabouts(agent);
         this.emitAgent(agent);
         this.renewClaims(agentId, true);
-        // Work of its own (not a claim prompt) makes the same ready issues worth a prompt again later.
-        if (task?.summary !== CLAIM_PROMPT_SUMMARY) this.claimPromptedFor.delete(agentId);
+        // Work of its own makes the same ready issues worth a prompt again later; a turn PodCode started
+        // (a claim prompt, or a wake-up, ACH-136) does not, or every wake would re-offer what it let pass.
+        if (task?.summary !== CLAIM_PROMPT_SUMMARY && task?.summary !== WAKE_SUMMARY) this.claimPromptedFor.delete(agentId);
         if (task?.source === 'agent' && this.store.messages.find(m => m.id === task.messageId)?.remote) this.pairedTurn.add(agentId);
         else this.pairedTurn.delete(agentId);
       },

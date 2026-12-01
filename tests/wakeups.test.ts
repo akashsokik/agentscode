@@ -134,7 +134,7 @@ test('a stop cancels pending check-backs and watches, and a stopped agent is nev
   t.clock.now += 10 * MIN;
   for (let n = 0; n < 3; n++) await t.tick();
   assert.equal(t.wakes(t.ada).length, 0, 'stopped: never woken');
-  // Even after a restart of the same store, nothing of Bo's is left to deliver.
+  // Nothing of Ada's or Bo's is left to deliver.
   assert.ok([...t.store.agents.values()].every(a => !a.checkbacks?.length && !a.watches?.length));
 });
 
@@ -281,6 +281,22 @@ test('wake-ups share the burst cap with claim prompts: at most one new turn a ti
   assert.equal(claimPrompts(), 1);
   await t.tick();
   assert.equal(woken(), 2, 'still two in flight');
+});
+
+test('a wake turn does not re-offer ready issues the agent already let pass (no claim prompt after each wake)', async () => {
+  const t = await team();
+  await t.call(t.ada, 'schedule_checkback', { in: 1, note: 'Recheck CI.' });
+  t.manager.addIssue({ text: 'Ready, and let pass', projectId: t.web.id });
+  const claimPrompts = () => t.runner(t.ada.id).sent.filter(s => s.task?.summary === CLAIM_PROMPT_SUMMARY).length;
+  await t.idle(t.ada);
+  assert.equal(claimPrompts(), 1, 'offered once');
+  await t.idle(t.ada);
+  t.clock.now += 2 * MIN;
+  await t.tick();
+  assert.equal(t.wakes(t.ada).length, 1);
+  await t.idle(t.ada);
+  for (let n = 0; n < 2; n++) await t.tick();
+  assert.equal(claimPrompts(), 1, 'the same ready issues are not offered again after a wake');
 });
 
 test('a pending check-back and a watch\'s waiting hits survive a quit and a load into a new Store (ALL-N27)', async () => {

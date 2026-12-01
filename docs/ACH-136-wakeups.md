@@ -70,7 +70,9 @@ watches keep watching, with their hits cleared.
 - the daily budget is used.
 
 A held wake-up stays pending; nothing is dropped. A wake turn's cost counts in the daily budget, as a
-claim prompt's does.
+claim prompt's does. Like a claim prompt, a wake turn does not count as work of the agent's own. Ready
+issues it already let pass are not offered again after each wake, so a recurring check-back starts no
+second turn.
 
 **The SuperAgent's wake-ups** go through its updates (`watcher.note`), under its own wake limits:
 - a check-back as `checkback:<id>`;
@@ -123,7 +125,8 @@ turn starts.
   - the cooldown spaces them out.
 - A blocker finishing wakes the watch on what it blocked. A watch ends with its issue.
 - Paired-machine mail neither sets nor receives wake-ups.
-- Wake-ups share the burst cap with claim prompts.
+- Wake-ups share the burst cap with claim prompts, and a wake turn does not re-offer ready issues the
+  agent let pass.
 - A pending check-back and a watch's caught events survive `manager.shutdown`, a new `Store` and a
   new manager (ALL-N27).
 - The SuperAgent's wake-ups come as updates, never for its own doing.
