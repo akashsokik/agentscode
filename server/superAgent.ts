@@ -574,12 +574,12 @@ export class SuperStore {
   }
 
   /** Reviews under way (no verdict yet) that `which` picks: let go, so another reviewer can take them. The issue stays in review. */
-  freeReviews(which: (review: IssueReview) => boolean, why: string, now = Date.now()): SuperIssue[] {
+  freeReviews(which: (review: IssueReview, issue: SuperIssue) => boolean, why: string, now = Date.now(), by: IssueActor = { kind: 'podcode' }): SuperIssue[] {
     const stored = this.read();
     const freed: SuperIssue[] = [];
     const issues = stored.issues.map(g => {
-      if (!g.review || g.review.verdict || g.status !== 'in_review' || !which(g.review)) return g;
-      const next: SuperIssue = { ...g, updatedAt: now, activity: [...g.activity, { at: now, by: { kind: 'podcode' }, kind: 'release', from: g.review.agentId, text: why }] };
+      if (!g.review || g.review.verdict || g.status !== 'in_review' || !which(g.review, g)) return g;
+      const next: SuperIssue = { ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'release', from: g.review.agentId, text: why }] };
       delete next.review;
       freed.push(next);
       return next;

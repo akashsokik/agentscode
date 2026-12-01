@@ -440,6 +440,8 @@ export interface SuperState {
   routines: SuperRoutine[];
   /** Mail to the SuperAgent waiting until it may take a turn, and why; null when none waits. */
   held?: { count: number; reason: string } | null;
+  /** The row actions the server serves on an issue's work (ACH-133, for the ACH-134 Board): POST /api/super/issues/:id/<action>. */
+  issueActions?: ('retry' | 'release' | 'cancel')[];
 }
 
 // ---- dreaming -----------------------------------------------------------------

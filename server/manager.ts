@@ -1921,7 +1921,37 @@ export class AgentManager {
   }
 
   superView(): SuperState {
-    return { ...this.superStore.view(this.superId()), held: this.heldMail() };
+    return { ...this.superStore.view(this.superId()), held: this.heldMail(), issueActions: ['retry', 'release', 'cancel'] };
+  }
+
+  /**
+   * The user's row actions on an issue's work (ACH-133; the ACH-134 Board offers them): thin, over the
+   * same store operations the tools use, by the user.
+   * - retry: a failed issue back to todo (the failure cleared, as update_issue does), or a claim in
+   *   progress freed back to todo, for another agent;
+   * - release: its claim freed (in progress back to todo; in review keeps its status), or a review under
+   *   way let go;
+   * - cancel: canceled, through updateIssue, so a claim ends and the issues it blocked are told.
+   */
+  issueAction(id: string, action: 'retry' | 'release' | 'cancel'): SuperState {
+    const issue = this.superStore.issue(id);
+    const now = this.claimClock();
+    const by: IssueActor = { kind: 'user' };
+    if (action === 'retry') {
+      if (issue.failed) this.superStore.updateIssue(id, { status: 'todo' }, now, by);
+      else if (issue.claim && issue.status === 'in_progress') this.superStore.freeClaims(g => g.id === id, 'retried by the user', now, by);
+      else throw new HttpError(409, `${issue.key} is neither failed nor claimed in progress, so there is nothing to retry.`);
+    } else if (action === 'release') {
+      const freed = this.superStore.freeClaims(g => g.id === id, 'released by the user', now, by).length
+        + this.superStore.freeReviews((_r, g) => g.id === id, 'review released by the user', now, by).length;
+      if (!freed) throw new HttpError(409, `${issue.key} has no claim or review under way to release.`);
+    } else if (action === 'cancel') {
+      if (!isOpenIssue(issue)) throw new HttpError(409, `${issue.key} is ${issue.status} already.`);
+      this.superStore.updateIssue(id, { status: 'canceled', activityText: 'canceled by the user' }, now, by);
+    } else {
+      throw new HttpError(400, 'An issue action is retry, release or cancel.');
+    }
+    return this.publishSuper();
   }
 
   /** The SuperAgent view last sent to the app, so an unchanged one is not sent again (the minute tick). */

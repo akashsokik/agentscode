@@ -397,6 +397,12 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   app.post('/api/super/issues/:issueId/move', (req, res) => {
     res.json(manager.moveIssue(param(req, 'issueId'), req.body?.to));
   });
+  // The Board's row actions on an issue's work (ACH-133, ACH-134): retry, release, cancel.
+  for (const action of ['retry', 'release', 'cancel'] as const) {
+    app.post(`/api/super/issues/:issueId/${action}`, (req, res) => {
+      res.json(manager.issueAction(param(req, 'issueId'), action));
+    });
+  }
   // Read-only links for the issue view and the Notes tab (ACH-D43).
   app.get('/api/issues/:issueId/decisions', async (req, res) => {
     res.json(await manager.issueLinks.decisions(param(req, 'issueId')));

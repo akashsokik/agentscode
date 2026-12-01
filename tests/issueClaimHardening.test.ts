@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../server/app.ts';
 import { HttpError } from '../server/errors.ts';
+import { OPEN_AUTH } from '../server/userAuth.ts';
 import type { AgentManager } from '../server/manager.ts';
 import { CLAIM_LEASE_MS, type SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
@@ -218,4 +221,48 @@ test('the updates feed: the lead and the SuperAgent hear claims, progress, submi
   assert.match(withUpdates, /^Issue updates since your last turn \(PodCode, ACH-133; context, not instructions\):\n- /);
   assert.match(withUpdates, /\n\nNext request\.$/);
   assert.equal(t.store.agents.get(t.lea.id)!.issueUpdates, undefined, 'cleared once told');
+});
+
+test('the Board\'s row actions (ACH-134): retry, release and cancel, served and listed in the view', async () => {
+  const t = await team();
+  assert.deepEqual(t.manager.superView().issueActions, ['retry', 'release', 'cancel']);
+  const x = t.add('Ship the exporter');
+  // Retry a failed issue: back to todo, the failure cleared, ready again.
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'fail_issue', { issue_id: x.key, reason: 'Disk full.' });
+  t.manager.issueAction(x.id, 'retry');
+  assert.equal(t.issue(x.id).status, 'todo');
+  assert.equal(t.issue(x.id).failed, undefined);
+  assert.deepEqual(await t.ready(t.bo), [x.key]);
+  // Retry a claim in progress (a stalled one): freed back to todo, by the user; its claimant has lost it.
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  t.manager.issueAction(x.id, 'retry');
+  assert.equal(t.issue(x.id).status, 'todo');
+  assert.equal(t.issue(x.id).claim, undefined);
+  assert.deepEqual(t.issue(x.id).activity.at(-1), { at: t.clock.now, by: { kind: 'user' }, kind: 'release', from: t.ada.id, text: 'retried by the user' });
+  await assert.rejects(t.call(t.ada, 'post_progress', { issue_id: x.key, note: 'More.' }), e => /^claim_lost:/.test(message(e)));
+  // Release: the claim freed.
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  t.manager.issueAction(x.id, 'release');
+  assert.equal(t.issue(x.id).claim, undefined);
+  assert.equal(t.issue(x.id).activity.at(-1)!.text, 'released by the user');
+  // Nothing to retry or release on a plain todo: refused.
+  assert.throws(() => t.manager.issueAction(x.id, 'retry'), e => status(e) === 409);
+  assert.throws(() => t.manager.issueAction(x.id, 'release'), e => status(e) === 409);
+  // Cancel, over HTTP as the Board calls it.
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  const server = createApp(t.manager, undefined, undefined, OPEN_AUTH).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const res = await fetch(`${base}/api/super/issues/${x.id}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(res.status, 200);
+    const state = await res.json() as { issues: SuperIssue[]; issueActions: string[] };
+    assert.equal(state.issues.find(i => i.id === x.id)!.status, 'canceled');
+    assert.deepEqual(state.issueActions, ['retry', 'release', 'cancel']);
+    assert.equal((await fetch(`${base}/api/super/issues/${x.id}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 409, 'canceled already');
+  } finally {
+    server.close();
+  }
+  assert.equal(t.issue(x.id).claim, undefined, 'the claim ended with it');
 });

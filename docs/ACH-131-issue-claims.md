@@ -245,6 +245,17 @@ is already open, not ready and shown, and the reason is in the status change's t
   blocked are told, as with any cancel.
 - **Reopen:** `reopen_issue` puts back to `todo` an issue the caller failed, or canceled itself.
 
+**The Board's row actions (ACH-134).** `POST /api/super/issues/:id/retry`, `/release` and `/cancel`
+(server/app.ts, `manager.issueAction`) are thin routes over the same store operations, done as the
+user. `superView().issueActions` lists them, so the Board offers only what the server serves.
+- `retry`: a failed issue goes back to todo (the failure cleared); a claim in progress is freed back
+  to todo for another agent. Anything else is refused (409).
+- `release`: a claim is freed (in progress back to todo; in review keeps its status), or a review
+  under way is let go. With nothing to release, it is refused (409); a failed issue has no claim
+  left, so it offers Retry.
+- `cancel`: the issue is canceled through updateIssue, so a claim ends and the issues it blocked are
+  told. Refused if it is already closed.
+
 **Progress posts.** `post_progress` (the claim's owner, or the reviewer holding the review) adds a
 comment by the agent to the issue's activity, the thread that also holds the brief and the result.
 Its `ref` starts with `progress:`. Each post renews the lease (or the review's).
@@ -340,3 +351,4 @@ stateDiagram-v2
   - batch needs create blocks relations, and the batch's checks;
   - batch_finished fires exactly once and wakes the idle lead once;
   - the feed reaches the lead and the SuperAgent, never echoes to its author, and wakes nobody.
+  - the Board's row actions: retry (failed, and a stalled claim), release, cancel over HTTP, and their refusals.
