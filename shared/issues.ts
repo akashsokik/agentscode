@@ -26,6 +26,15 @@ export function isOpenIssue(issue: Pick<SuperIssue, 'status'>): boolean {
   return !CLOSED_STATUSES.includes(issue.status);
 }
 
+/**
+ * The open issues that block `issue` (ACH-131). X blocks Y when X stores { type: 'blocks', issueId: Y }
+ * (Y shows "Blocked by X"). A blocker done, canceled or gone (closed issues past the latest 50 are
+ * dropped) no longer blocks. One rule for the server's ready issues and the Issues view's Blocked mark.
+ */
+export function openBlockers(issues: readonly SuperIssue[], issue: Pick<SuperIssue, 'id'>): SuperIssue[] {
+  return issues.filter(b => b.id !== issue.id && isOpenIssue(b) && b.relations.some(r => r.type === 'blocks' && r.issueId === issue.id));
+}
+
 /** The statuses before ACH-D41, as stored by older builds and still accepted from the agent tools until they change. */
 export type LegacyIssueStatus = 'queued' | 'in_progress' | 'blocked' | 'done';
 const FROM_LEGACY: Record<LegacyIssueStatus, IssueStatus> = { queued: 'todo', in_progress: 'in_progress', blocked: 'needs_you', done: 'done' };

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { IssueActor, IssueClaim, IssueEvent, IssuePriority, IssueRelationType, IssueStatus, RoutineSchedule, Settings, SuperAction, SuperAsk, SuperIssue, SuperRoutine, SuperState } from '../shared/types.ts';
-import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issueDescription, isLegacyIssue, isOpenIssue, issueStatusFrom, issueTitle, legacyIssue, migrateIssue, reconcileIssues, type LegacyIssue } from '../shared/issues.ts';
+import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issueDescription, isLegacyIssue, isOpenIssue, issueStatusFrom, openBlockers, issueTitle, legacyIssue, migrateIssue, reconcileIssues, type LegacyIssue } from '../shared/issues.ts';
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
 import { inQuietHours, validQuietTime } from '../shared/superAgent.ts';
@@ -793,14 +793,8 @@ export const CLAIM_RENEW_EVERY_MS = 60_000;
 const PRIORITY_RANK: Record<IssuePriority, number> = { urgent: 0, high: 1, normal: 2, low: 3, none: 4 };
 const clip1000 = (text: string | undefined) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
 
-/**
- * The open issues that block `issue` (ACH-131). X blocks Y when X stores { type: 'blocks', issueId: Y }
- * (Y shows "Blocked by X"). A blocker done, canceled or gone (closed issues past the latest 50 are
- * dropped) no longer blocks.
- */
-export function openBlockers(issues: readonly SuperIssue[], issue: Pick<SuperIssue, 'id'>): SuperIssue[] {
-  return issues.filter(b => b.id !== issue.id && isOpenIssue(b) && b.relations.some(r => r.type === 'blocks' && r.issueId === issue.id));
-}
+/** The open issues that block an issue (ACH-131): one rule with the Issues view, in shared/issues.ts. */
+export { openBlockers };
 
 /** Ready to claim: todo, held by nobody, and nothing open blocks it. */
 export function isReadyIssue(issues: readonly SuperIssue[], issue: SuperIssue): boolean {

@@ -18,7 +18,7 @@ import { Kbd } from '../ui/Kbd.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { DetailButton, focusAdd, focusRow, PanelEmpty, PanelList, PanelRow, PanelSection, PanelToolbar, RowAction, RowIcon } from '../ui/PanelList.tsx';
-import { Zap, Maximize2, Bot, Chatting, CheckCircle, ChevronDown, ChevronUp, CircleDot, Clock, Copy, CornerDownRight, ListBullet, ListFilter, MessageMultiple, MessageSquare, Pause, Pencil, Play, Search as SearchIcon, Trash2, Undo2 } from '../mono/icons.tsx';
+import { Route, Zap, Maximize2, Bot, Chatting, CheckCircle, ChevronDown, ChevronUp, CircleDot, Clock, Copy, CornerDownRight, ListBullet, ListFilter, MessageMultiple, MessageSquare, Pause, Pencil, Play, Search as SearchIcon, Trash2, Undo2 } from '../mono/icons.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Toggle } from '../mono/settings.tsx';
 import { DueDate, PriorityMark, restoreFocus, StatusIcon, StatusPriorityRows } from '../issues/issueParts.tsx';
@@ -27,6 +27,8 @@ import { isPageKey } from '../issues/pageKeys.ts';
 import { FilterChips, FilterMenu } from '../issues/IssueFilters.tsx';
 import { activeFilters, localDay, matchesFilters, type IssueFilters, type IssueNames, type IssueProperty } from '../issues/issuesView.ts';
 import { WhoAvatar } from '../notes/parts.tsx';
+import { HoverCard, useHoverCard } from '../ui/HoverCard.tsx';
+import { claimHover, openBlockers } from '../issues/issueClaims.ts';
 
 /** Open questions above the composer; empty, it takes no room. */
 export function SuperInbox() {
@@ -421,6 +423,17 @@ export function IssuesView() {
 function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { issue: SuperIssue; today: string; /** On the Issues page, in front. */ selected: boolean; moves: { up: number | null; down: number | null }; onRemoved: () => void; /** After a change that can move the row: focus it again. */ onSettled: () => void }) {
   const project = useApp(s => s.snapshot?.projects.find(p => p.id === issue.projectId));
   const agent = useApp(s => (issue.agentId ? s.snapshot?.agents.find(a => a.id === issue.agentId) : undefined));
+  // ACH-131 (ACH-D167): the claim and the open issues that block this one, as on the Issues page.
+  const claim = issue.claim;
+  const claimer = useApp(s => (claim ? s.snapshot?.agents.find(a => a.id === claim.agentId) : undefined));
+  const all = useApp(s => s.snapshot?.super.issues);
+  const blockers = openBlockers(all ?? [], issue);
+  const now = useNow();
+  const hover = claimer ? claimHover(issue, claimer.name, now) : null;
+  const claimCard = useHoverCard();
+  const blockCard = useHoverCard();
+  const [claimAt, setClaimAt] = useState<HTMLElement | null>(null);
+  const [blockAt, setBlockAt] = useState<HTMLElement | null>(null);
   const [editing, setEditing] = useState(false);
   // Edit renames: the title, one line. The description (Markdown, many lines) is edited in the issue view.
   const [title, setTitle] = useState(issue.title);
@@ -472,7 +485,21 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
         <>
           {issue.priority !== 'none' ? <PriorityMark priority={issue.priority} /> : null}
           {issue.dueDate ? <DueDate dueDate={issue.dueDate} today={today} /> : null}
-          {agent ? <AgentAvatar agent={agent} animate={false} className="size-3.5" /> : issue.forUser ? <WhoAvatar name="You" className="size-3.5" /> : null}
+          {blockers.length ? <span ref={setBlockAt} {...blockCard.chipEvents} data-mark="blocked" className="flex"><Route className="size-3" strokeWidth={1.75} /></span> : null}
+          {hover && claimer ? <span ref={setClaimAt} {...claimCard.chipEvents} data-mark="claim" className="flex"><AgentAvatar agent={claimer} animate={false} className="size-3.5" /></span>
+            : agent ? <AgentAvatar agent={agent} animate={false} className="size-3.5" /> : issue.forUser ? <WhoAvatar name="You" className="size-3.5" /> : null}
+          {claimCard.open && hover && claimer ? (
+            <HoverCard id={claimCard.cardId} anchor={claimAt} onEnter={claimCard.onCardEnter} onLeave={claimCard.onCardLeave} onClose={claimCard.close} width={280}>
+              <div className="flex items-center gap-1.5 text-[12.5px] text-content"><WhoAvatar name={claimer.name} agentId={claimer.id} className="size-4" />{hover.who}</div>
+              <p className="mt-1 text-[12px] leading-relaxed text-content/55">{hover.note}</p>
+            </HoverCard>
+          ) : null}
+          {blockCard.open && blockers.length ? (
+            <HoverCard id={blockCard.cardId} anchor={blockAt} onEnter={blockCard.onCardEnter} onLeave={blockCard.onCardLeave} onClose={blockCard.close} width={280}>
+              <div className="text-[11px] text-content/55">Blocked by</div>
+              {blockers.map(b => <div key={b.id} className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[12.5px]"><StatusIcon status={b.status} className="size-3" /><span className="shrink-0 font-mono text-content/70">{b.key}</span><span className="min-w-0 truncate text-content">{b.title}</span></div>)}
+            </HoverCard>
+          ) : null}
           {project ? <span className="font-mono text-[10.5px]">{project.code ?? project.name}</span> : null}
         </>
       )}

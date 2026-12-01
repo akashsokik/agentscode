@@ -3,7 +3,9 @@ import { ISSUE_STATUS_LABEL } from '../../shared/issues.ts';
 import type { SuperIssue } from '../../shared/types.ts';
 import { relativeTime } from '../format.ts';
 import { open } from '../layout.ts';
-import { Check, Copy } from '../mono/icons.tsx';
+import { Check, Copy, Route } from '../mono/icons.tsx';
+import { HoverCard, useHoverCard } from '../ui/HoverCard.tsx';
+import { blockedNote, claimHover, claimSince, openBlockers } from './issueClaims.ts';
 import { isMenuKey } from '../panelList.ts';
 import { WhoAvatar } from '../notes/parts.tsx';
 import { useApp } from '../store.ts';
@@ -37,6 +39,17 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
   const show = (p: RowProperty) => properties.includes(p);
   const who = assigneeName(issue, agentName);
   const select = onSelect;
+  // ACH-131 (ACH-D167): the agent's claim, and the open issues that block this one (shared/issues.ts).
+  const claim = issue.claim;
+  const claimer = useApp(s => (claim ? s.snapshot?.agents.find(a => a.id === claim.agentId) : undefined));
+  const all = useApp(s => s.snapshot?.super.issues);
+  const blockers = openBlockers(all ?? [], issue);
+  const since = claimSince(issue, now);
+  const hover = claimer ? claimHover(issue, claimer.name, now) : null;
+  const claimCard = useHoverCard();
+  const blockCard = useHoverCard();
+  const [claimAt, setClaimAt] = useState<HTMLElement | null>(null);
+  const [blockAt, setBlockAt] = useState<HTMLElement | null>(null);
   return (
     <li
       onContextMenu={e => openContextMenu(e, setMenu)}
@@ -60,10 +73,21 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
         meta={(
           <>
             <span className="shrink-0">{ISSUE_STATUS_LABEL[issue.status]}</span>
+            {blockers.length ? (
+              <span ref={setBlockAt} {...blockCard.chipEvents} tabIndex={0} aria-describedby={blockCard.open ? blockCard.cardId : undefined} data-mark="blocked" className="flex shrink-0 items-center gap-1 rounded outline-none">
+                <Route className="size-3" strokeWidth={1.75} />Blocked
+              </span>
+            ) : null}
             {show('priority') && issue.priority !== 'none' ? <PriorityMark priority={issue.priority} /> : null}
             {show('due') && issue.dueDate ? <DueDate dueDate={issue.dueDate} today={today} /> : null}
             {show('labels') && issue.labels.length ? <span className="min-w-0 truncate">{issue.labels.join(', ')}</span> : null}
-            {show('assignee') && who ? (
+            {show('assignee') && since && claimer ? (
+              <span ref={setClaimAt} {...claimCard.chipEvents} tabIndex={0} aria-describedby={claimCard.open ? claimCard.cardId : undefined} data-mark="claim" className="ml-auto flex min-w-0 items-center gap-1 rounded outline-none">
+                <WhoAvatar name={claimer.name} agentId={claimer.id} className="size-3.5" />
+                <span className="truncate">{claimer.name}</span>
+                <span className="shrink-0 tabular-nums text-content/35">· {since}</span>
+              </span>
+            ) : show('assignee') && who ? (
               <span className="ml-auto flex min-w-0 items-center gap-1">
                 <WhoAvatar name={who} agentId={issue.forUser ? undefined : issue.agentId} className="size-3.5" />
                 <span className="truncate">{who}</span>
@@ -72,6 +96,24 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
           </>
         )}
       />
+      {claimCard.open && hover && claimer ? (
+        <HoverCard id={claimCard.cardId} anchor={claimAt} onEnter={claimCard.onCardEnter} onLeave={claimCard.onCardLeave} onClose={claimCard.close} width={300}>
+          <div className="flex items-center gap-1.5 text-[11px] text-content/55"><span>Claimed</span><span className="text-content/35">·</span><span className="font-mono">{issue.key}</span></div>
+          <div className="mt-1.5 flex items-center gap-1.5 text-[13px] text-content"><WhoAvatar name={claimer.name} agentId={claimer.id} className="size-4" />{hover.who}</div>
+          <p className="mt-1 text-[12px] leading-relaxed text-content/55">{hover.note}</p>
+        </HoverCard>
+      ) : null}
+      {blockCard.open && blockers.length ? (
+        <HoverCard id={blockCard.cardId} anchor={blockAt} onEnter={blockCard.onCardEnter} onLeave={blockCard.onCardLeave} onClose={blockCard.close} width={300}>
+          <div className="text-[11px] text-content/55">Blocked by</div>
+          {blockers.map(b => (
+            <div key={b.id} className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[12.5px]">
+              <StatusIcon status={b.status} className="size-3" /><span className="shrink-0 font-mono text-content/70">{b.key}</span><span className="min-w-0 truncate text-content">{b.title}</span>
+            </div>
+          ))}
+          <p className="mt-1.5 text-[12px] leading-relaxed text-content/55">{blockedNote(blockers.length)}</p>
+        </HoverCard>
+      ) : null}
       {menu ? <ContextMenu anchor={menu} onClose={() => setMenu(null)} label={`Issue ${issue.key}`}><IssueMenu issue={issue} close={() => setMenu(null)} onOpen={select} /></ContextMenu> : null}
     </li>
   );
