@@ -139,7 +139,7 @@ test('a lead stopped before a restart is still stopped after it: the SuperAgent 
   // kept in memory would have started again at the restart and given the first handover's key.
   t.clock.now += 60_000;
   await r.manager.stop(t.dee.id);
-  const second = pendingNotes(r.manager).filter(n => n.key.startsWith(`lead-update:${t.dee.id}:`)).map(n => n.key);
+  const second = pendingNotes(r.manager).filter(n => n.key.startsWith(`lead-update:${t.dee.id}:${t.clock.now}:`)).map(n => n.key);
   assert.deepEqual(second, [`lead-update:${t.dee.id}:${t.clock.now}:0`]);
   assert.notEqual(second[0], first[0]);
   await r.manager.shutdown();
@@ -179,4 +179,47 @@ test('updates the lead already read are not handed over after a restart: nothing
   assert.equal(pendingNotes(r.manager).filter(n => n.key.startsWith(`lead-stopped:${t.dee.id}:`)).length, 1);
   assert.deepEqual(pendingNotes(r.manager).filter(n => n.key.startsWith('lead-update:')), []);
   await r.manager.shutdown();
+});
+
+
+test('handover pending before a real restart reaches the next SuperAgent update exactly once', async () => {
+  const t = await before();
+  const line = `Ada claimed ${t.x.key} "Port the parser"`;
+  await t.manager.stop(t.dee.id);
+  const key = `lead-update:${t.dee.id}:${t.clock.now}:0`;
+  assert.equal(pendingNotes(t.manager).filter(n => n.key === key).length, 1);
+  const r = await restart(t);
+  assert.equal(pendingNotes(r.manager).filter(n => n.key === key).length, 1);
+  const watcher = (r.manager as unknown as { watcher: { flush(): boolean } }).watcher;
+  assert.equal(watcher.flush(), true);
+  await settle();
+  const prompt = r.runner(t.sup.id).sent[0].text;
+  assert.equal(prompt.split(line).length - 1, 1);
+  assert.equal(pendingNotes(r.manager).filter(n => n.key === key).length, 0);
+  const again = await restart({ manager: r.manager, store: r.store, clock: t.clock });
+  assert.equal(pendingNotes(again.manager).filter(n => n.key === key).length, 0);
+  await again.manager.shutdown();
+});
+
+
+test('a burst of watcher notes is saved in one debounced state write', async t => {
+  const h = harness();
+  await h.manager.createSuper();
+  h.store.flush();
+  const flush = t.mock.method(h.store, 'flush');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const watcher = (h.manager as unknown as { watcher: { note(event: { agentId: string; key: string; text: string }): void } }).watcher;
+    for (let i = 0; i < 20; i++) watcher.note({ agentId: 'worker', key: `burst:${i}`, text: `Update ${i}` });
+    assert.equal(flush.mock.callCount(), 0, 'no immediate writes');
+    t.mock.timers.tick(149);
+    assert.equal(flush.mock.callCount(), 0);
+    t.mock.timers.tick(1);
+    assert.equal(flush.mock.callCount(), 1);
+    const saved = JSON.parse(fs.readFileSync(path.join(h.store.dataDir, 'state.json'), 'utf8')) as { superPending: { key: string }[] };
+    assert.equal(saved.superPending.filter(n => n.key.startsWith('burst:')).length, 20);
+  } finally {
+    t.mock.timers.reset();
+    await h.manager.shutdown();
+  }
 });

@@ -368,6 +368,7 @@ export class AgentManager {
       settings: () => this.store.settings,
       mailQueued: messageId => this.store.messages.some(m => m.id === messageId && m.status === 'queued'),
       store: this.superStore,
+      pendingChanged: events => { this.store.superPending = events; this.store.save(); },
       deliver: (prompt, events) => this.wakeSuper(prompt, `Update: ${events.map(e => e.text).join('; ')}`),
     });
     this.createRunner = options.createRunner ?? (ctx => createEngineRunner(ctx));
@@ -441,6 +442,7 @@ export class AgentManager {
 
   /** Nothing is running after a restart; settle agents that were mid-turn. */
   init(): void {
+    this.watcher.restore(this.store.superPending);
     // The prompts that waited behind a turn when PodCode last stopped, and the turn that ran (ACH-106).
     const saved = this.queues.load();
     this.mailbox.recover();

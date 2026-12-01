@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { SuperEvent } from './superAgent.ts';
 import path from 'node:path';
 import { cleanAutonomy } from '../shared/autonomy.ts';
 import { DEFAULT_SETTINGS, type Agent, type Channel, type ChannelPost, type Conversation, type Entry, type PeerMessage, type Project, type Settings } from '../shared/types.ts';
@@ -15,6 +16,7 @@ interface PersistedState {
   messages: PeerMessage[];
   conversations: Conversation[];
   channels?: Channel[];
+  superPending?: SuperEvent[];
 }
 
 /** Posts kept in memory per channel; the JSONL file keeps everything. */
@@ -34,6 +36,7 @@ export class Store {
   settings: Settings = { ...DEFAULT_SETTINGS };
   messages: PeerMessage[] = [];
   conversations: Conversation[] = [];
+  superPending: SuperEvent[] = [];
   channels = new Map<string, Channel>();
   /** Recent posts per channel, oldest first. */
   posts = new Map<string, ChannelPost[]>();
@@ -64,6 +67,7 @@ export class Store {
       Object.assign(this.settings, cleanAutonomy(this.settings), { superPaused: this.settings.superPaused === true });
       this.messages = raw.messages ?? [];
       this.conversations = raw.conversations ?? [];
+      this.superPending = Array.isArray(raw.superPending) ? raw.superPending.filter(e => e && typeof e.agentId === 'string' && typeof e.key === 'string' && typeof e.text === 'string' && typeof e.at === 'number').slice(-100) : [];
       for (const c of raw.channels ?? []) {
         this.channels.set(c.id, c);
         this.posts.set(c.id, this.readPosts(c.id));
@@ -104,6 +108,7 @@ export class Store {
       settings: this.settings,
       messages: this.messages,
       conversations: this.conversations,
+      superPending: this.superPending,
       channels: [...this.channels.values()],
     };
     fs.mkdirSync(this.dataDir, { recursive: true });
