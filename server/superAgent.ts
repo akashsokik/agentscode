@@ -7,6 +7,7 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issu
 export { openBlockers };
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
+import { isRemoteId } from '../shared/machines.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
 
@@ -308,15 +309,17 @@ export class SuperStore {
    * What `who` may take now, in `inScope` and with all of `labels`: reviews waiting for a reviewer
    * (when `who.reviews`), then the ready todo issues its role fits (issueRoleFits), each group by
    * priority, then backlog order. `blocked`: fitting todo issues held back by a blocker.
+   * `reviewTaken`: reviews already given to someone another way (ACH-147), so they are not offered.
    */
-  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = [], who: { agentId?: string; role?: AgentRole; reviews?: boolean } = {}): { ready: SuperIssue[]; blocked: number } {
+  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = [], who: { agentId?: string; role?: AgentRole; reviews?: boolean; reviewTaken?: (issue: SuperIssue) => boolean } = {}): { ready: SuperIssue[]; blocked: number } {
     const issues = this.read().issues;
     const want = labels.map(l => l.toLowerCase());
     const byPriority = (a: SuperIssue, b: SuperIssue) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order;
     const wanted = (i: SuperIssue) => inScope(i) && want.every(l => i.labels.includes(l));
     // Never a review of an issue this agent built: claimIssue would refuse it (builtBy, ACH-131).
-    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && !(who.agentId && builtBy(i, who.agentId)) && wanted(i)).sort(byPriority) : [];
-    const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && issueRoleFits(who.role, i) && wanted(i));
+    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && !(who.agentId && builtBy(i, who.agentId)) && !who.reviewTaken?.(i) && wanted(i)).sort(byPriority) : [];
+    // A parent split into open sub-issues is worked through them, not claimed whole (ACH-147).
+    const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && issueRoleFits(who.role, i) && wanted(i) && !openChildren(issues, i).length);
     const ready = free.filter(i => !openBlockers(issues, i).length).sort(byPriority);
     return { ready: [...reviews, ...ready], blocked: free.length - ready.length };
   }
@@ -363,6 +366,8 @@ export class SuperStore {
     if (!mine && !issueRoleFits(check.role, old)) throw new HttpError(409, `${old.key} is a ${issueRole(old)} issue (its role:${issueRole(old)} label); it is for ${ROLE_TAKERS[issueRole(old)]}.`);
     const blockers = openBlockers(stored.issues, old);
     if (blockers.length) throw new HttpError(409, `${old.key} is blocked by ${blockers.map(b => b.key).join(', ')}.`);
+    const parts = openChildren(stored.issues, old);
+    if (parts.length) throw new HttpError(409, `${old.key} is split into ${parts.map(p => p.key).join(', ')}: claim one of those instead.`);
     const by: IssueActor = { kind: 'agent', id: agentId };
     const events: IssueEvent[] = [];
     if (old.status !== 'in_progress') events.push({ at: now, by, kind: 'status', from: old.status, to: 'in_progress' });
@@ -375,6 +380,8 @@ export class SuperStore {
   /**
    * Lets a claim go (ACH-133), the one operation for release_issue and the Board's Release.
    * - The agent holding the claim: back to todo (from in progress or review), nobody on it.
+   * - The reviewer holding a review with no verdict yet: the review given back (ACH-147). The issue
+   *   stays in review, its developer's claim kept, waiting for another reviewer.
    * - The user or the SuperAgent: the claim freed, whoever holds it (in progress back to todo; in review
    *   keeps its status, with nobody on it), and a review under way let go. Nothing to free is refused.
    */
@@ -383,8 +390,14 @@ export class SuperStore {
     const old = findIssue(stored.issues, ref);
     let next: SuperIssue;
     if (by.kind === 'agent') {
-      requireClaim(old, by.id);
-      next = released(old, clip1000(note) || 'released', by, now, true);
+      const myReview = old.status === 'in_review' && old.review?.agentId === by.id && !old.review.verdict;
+      if (myReview) {
+        next = { ...old, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'release', from: by.id, text: `review ${clip1000(note) || 'released'}` }] };
+        delete next.review;
+      } else {
+        requireClaim(old, by.id);
+        next = released(old, clip1000(note) || 'released', by, now, true);
+      }
     } else {
       const reviewing = old.status === 'in_review' && old.review && !old.review.verdict ? old.review : undefined;
       if (!old.claim && !reviewing) throw new HttpError(409, `${old.key} has no claim or review under way to release.`);
@@ -474,9 +487,11 @@ export class SuperStore {
    * freed, why in its activity. The agent holding the claim, with a reason; or the user or the
    * SuperAgent, on any open issue.
    */
-  cancelIssue(ref: string, by: ClaimActor, reason: string | undefined, now = Date.now()): SuperIssue {
+  cancelIssue(ref: string, by: ClaimActor, reason: string | undefined, now = Date.now(), duplicateOf?: string): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
+    const original = duplicateOf ? findIssue(stored.issues, duplicateOf) : undefined;
+    if (original?.id === old.id) throw new HttpError(400, `${old.key} cannot be a duplicate of itself.`);
     if (by.kind === 'agent') requireClaim(old, by.id);
     else if (!isOpenIssue(old)) throw new HttpError(409, `${old.key} is ${old.status} already.`);
     const why = clip1000(reason) || (by.kind === 'agent' ? '' : `canceled by ${actorName(by)}`);
@@ -490,7 +505,8 @@ export class SuperStore {
       if (freed.agentId === owner) { delete freed.agentId; delete freed.delegationId; }
       this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? freed : g)) });
     }
-    return this.updateIssue(old.id, { status: 'canceled', activityText: why }, now, by);
+    const relations = original && !old.relations.some(r => r.type === 'duplicate_of' && r.issueId === original.id) ? [...old.relations, { type: 'duplicate_of' as const, issueId: original.id }] : undefined;
+    return this.updateIssue(old.id, { status: 'canceled', activityText: why, ...(relations ? { relations } : {}) }, now, by);
   }
 
   /**
@@ -517,6 +533,8 @@ export class SuperStore {
     /** Whether the lead may name this existing issue in a need: it must be in the lead's own projects (403 otherwise). */
     inScope: (issue: SuperIssue) => boolean;
     items: { ref: string; text: string; title?: string; labels?: string[]; priority?: string; agentId?: string; needs?: string[] }[];
+    /** The issue this batch splits (ACH-147): every issue in it gets it as parent, and its claim is released. */
+    parentId?: string;
   }, now = Date.now()): SuperIssue[] {
     const stored = this.read();
     const items = input.items;
@@ -544,6 +562,7 @@ export class SuperStore {
         id: randomUUID().slice(0, 8), key: next.key, title: item.title !== undefined ? titleText(item.title) : issueTitle(text), text, projectId: input.projectId,
         status: 'todo', priority: item.priority === undefined ? 'none' : priorityFrom(item.priority), labels: item.labels === undefined ? [] : labelsFrom(item.labels), relations: [],
         ...(item.agentId ? { agentId: item.agentId } : {}),
+        ...(input.parentId ? { parentId: input.parentId } : {}),
         order: open.length + made.length, createdAt: now, updatedAt: now, by: 'super', batch,
         activity: [{ at: now, by: { kind: 'agent', id: input.leadId }, kind: 'created' }, ...(item.agentId ? [{ at: now, by: { kind: 'agent', id: input.leadId }, kind: 'assignee', to: item.agentId } as IssueEvent] : [])],
       });
@@ -575,7 +594,9 @@ export class SuperStore {
     };
     for (const g of made) visit(g.id);
     for (const g of made) if (g.relations.length > 50) throw new HttpError(400, 'Up to 50 relations.');
+    if (input.parentId && !stored.issues.some(g => g.id === input.parentId)) throw new HttpError(404, 'No parent issue with that id.');
     this.write({ ...stored, issueKeys: counters, issues: [...stored.issues.map(g => existing.get(g.id) ?? g), ...made] });
+    this.releaseSplitParents({ kind: 'agent', id: input.leadId }, now);
     const ids = new Set(made.map(g => g.id));
     return this.read().issues.filter(g => ids.has(g.id));
   }
@@ -593,6 +614,52 @@ export class SuperStore {
     const ids = new Set(done.map(list => list[0].batch!.id));
     this.write({ ...stored, issues: stored.issues.map(g => (g.batch && ids.has(g.batch.id) ? { ...g, batch: { ...g.batch, finished: true } } : g)) });
     return done.map(list => ({ id: list[0].batch!.id, leadId: list[0].batch!.leadId, issues: list }));
+  }
+
+  /**
+   * A handoff with delegate_task on an issue takes the claim for its recipient (ACH-147), as claim_issue
+   * would, so the issue never shows as free while someone has it as a task:
+   * - work (an implementation handoff): an open todo or in-progress issue that nobody else holds and that
+   *   is not split into open sub-issues becomes in progress, with the recipient on it and a fresh lease;
+   * - review: an issue in review with no review under way takes the recipient's review, unless the
+   *   recipient built it (no one reviews its own work).
+   * Anything else is left as it is; null then. The handoff is logged by the caller either way.
+   */
+  takeDelegatedClaim(ref: string, agentId: string, kind: 'work' | 'review', by: IssueActor, now = Date.now()): SuperIssue | null {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    let next: SuperIssue;
+    if (kind === 'review') {
+      if (old.status !== 'in_review' || old.review || builtBy(old, agentId)) return null;
+      next = { ...old, review: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'claim', to: agentId, text: 'review' }] };
+    } else {
+      if (!(old.status === 'todo' || old.status === 'in_progress') || old.forUser || openChildren(stored.issues, old).length) return null;
+      if (old.claim && old.claim.agentId !== agentId) return null;
+      const events: IssueEvent[] = [];
+      if (old.status !== 'in_progress') events.push({ at: now, by, kind: 'status', from: old.status, to: 'in_progress' });
+      if (!old.claim) events.push({ at: now, by, kind: 'claim', to: agentId, text: 'delegated' });
+      next = { ...old, status: 'in_progress', agentId, claim: { agentId, claimedAt: old.claim?.claimedAt ?? now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now, activity: [...old.activity, ...events] };
+    }
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
+  }
+
+  /**
+   * A parent split into open sub-issues is no longer anyone's to build whole (ACH-147): a developer's
+   * claim on it is released, saying which issues it was split into, and it goes back to todo (claimIssue
+   * and readyIssues then skip it while any sub-issue is open). Returns every issue as it is now.
+   */
+  releaseSplitParents(by: IssueActor = { kind: 'podcode' }, now = Date.now()): SuperIssue[] {
+    const stored = this.read();
+    let changed = false;
+    const issues = stored.issues.map(g => {
+      const parts = g.claim ? openChildren(stored.issues, g) : [];
+      if (!parts.length) return g;
+      changed = true;
+      return released(g, `split into ${parts.map(p => p.key).join(', ')}; claim one of those instead`, by, now, true);
+    });
+    if (changed) this.write({ ...stored, issues });
+    return changed ? issues : stored.issues;
   }
 
   /**
@@ -702,6 +769,7 @@ export class SuperStore {
       activity: [{ at: now, by: creator, kind: 'created' }],
     };
     this.write({ ...stored, issueKeys: counters, issues: [...stored.issues, issue] });
+    if (issue.parentId) this.releaseSplitParents(input.by === 'user' ? { kind: 'user' } : { kind: 'super' }, now);
     return issue;
   }
 
@@ -823,6 +891,21 @@ export class SuperStore {
         next.claim = { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS };
       }
     }
+    // The SuperAgent's assignment is a claim (ACH-147): giving an open issue to an agent here makes it
+    // that agent's, with a lease, as claim_issue would, so it is never left assigned with no one holding
+    // it (never offered, never expiring, its owner never told). The user's own assignment stays a plain
+    // assignment (no lease runs out on it). Never for an agent on a paired machine, whose claims live there.
+    const assigned = patch.agentId !== undefined && next.agentId && next.agentId !== old.agentId;
+    if (assigned && !next.claim && !next.forUser && !isRemoteId(next.agentId) && by.kind === 'super'
+      && (next.status === 'todo' || next.status === 'in_progress' || next.status === 'in_review')) {
+      if (next.status === 'todo') {
+        next.status = 'in_progress';
+        events.push({ at: now, by, kind: 'status', from: old.status, to: 'in_progress' });
+      }
+      next.claim = { agentId: next.agentId!, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS };
+      events.push({ at: now, by, kind: 'claim', to: next.agentId!, text: 'assigned' });
+    }
+
     // A failure (ACH-133) lasts while the issue is needs_you: moved on, it clears; back to todo is a retry.
     // Only the user or the SuperAgent clears one (or git, a merge closing it): never an agent, the one
     // that failed included, so no agent takes a failure off the user's needs_you list.
@@ -858,8 +941,19 @@ export class SuperStore {
     // A canceled blocker still clears what it blocked, so nothing waits forever (ACH-131); each open
     // dependent says so, for whoever takes it next.
     const dependents = next.status === 'canceled' && old.status !== 'canceled' ? new Set(next.relations.filter(r => r.type === 'blocks').map(r => r.issueId)) : new Set<string>();
-    const noted = (g: SuperIssue): SuperIssue => ({ ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'comment', text: `Blocker ${old.key} was canceled; check scope.` }] });
-    this.write({ ...stored, issues: stored.issues.map(g => (g.id === id ? next : dependents.has(g.id) && isOpenIssue(g) ? noted(g) : g)) });
+    // Canceled as a duplicate (ACH-147): what it blocked waits on the issue it duplicates instead, so a
+    // duplicate cancel never frees work that still depends on the same thing.
+    const survivorId = dependents.size ? next.relations.find(r => r.type === 'duplicate_of')?.issueId : undefined;
+    const survivor = survivorId ? stored.issues.find(g => g.id === survivorId && isOpenIssue(g)) : undefined;
+    let moved: SuperIssue | undefined;
+    if (survivor) {
+      const add = [...dependents].filter(dep => dep !== survivor.id && !survivor.relations.some(r => r.type === 'blocks' && r.issueId === dep));
+      moved = { ...survivor, updatedAt: now, relations: [...survivor.relations, ...add.map(dep => ({ type: 'blocks' as const, issueId: dep }))], activity: [...survivor.activity, ...add.map(dep => ({ at: now, by, kind: 'relation' as const, to: `blocks:${dep}`, text: `from ${old.key}, canceled as its duplicate` }))] };
+    }
+    const noted = (g: SuperIssue): SuperIssue => ({ ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'comment', text: survivor ? `Blocker ${old.key} was canceled as a duplicate of ${survivor.key}, which blocks this now.` : `Blocker ${old.key} was canceled; check scope.` }] });
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === id ? next : moved && g.id === moved.id ? moved : dependents.has(g.id) && isOpenIssue(g) ? noted(g) : g)) });
+    // A new parent means a split (ACH-147): the parent's claim goes, as it would for create_issues.
+    if (next.parentId && next.parentId !== old.parentId && isOpenIssue(next)) return this.releaseSplitParents(by, now).find(g => g.id === id) ?? next;
     return next;
   }
 
@@ -1127,6 +1221,11 @@ export function issueRoleFits(role: AgentRole | undefined, issue: Pick<SuperIssu
   return true;
 }
 /** In review with nobody reviewing it yet (ACH-131). */
+/** Its sub-issues that are still open (ACH-147): while there are any, it is worked through them. */
+export function openChildren(issues: readonly SuperIssue[], issue: SuperIssue): SuperIssue[] {
+  return issues.filter(g => g.parentId === issue.id && isOpenIssue(g));
+}
+
 export function awaitsReview(issue: SuperIssue): boolean {
   return issue.status === 'in_review' && !issue.review;
 }

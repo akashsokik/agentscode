@@ -262,14 +262,16 @@ test('the SuperAgent assigns instead of claiming: an assigned issue is not ready
   await t.manager.commsTool(supToken, 'update_issue', { issue_id: y.key, assignee: t.bo.id, why: 'Bo knows this code.' });
   const moved = t.issue(y.id);
   assert.equal(moved.agentId, t.bo.id);
-  assert.equal(moved.claim, undefined, 'Ada\'s claim ended');
+  // Ada's claim ended; the SuperAgent's assignment is Bo's claim now (ACH-147), never Ada's beside Bo.
+  assert.equal(moved.claim?.agentId, t.bo.id, 'the claim moved to Bo');
   assert.ok(moved.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned' && e.by.kind === 'super'));
   const z = t.add('Claimed, then delegated', t.web.id);
   await t.call(t.ada, 'claim_issue', { issue_id: z.key });
   await t.manager.commsTool(supToken, 'delegate_task', { to_agent_id: t.bo.id, kind: 'implementation', task: 'Take this over.', acceptance_criteria: 'Tests pass.', issue: z.key });
   const handed = t.issue(z.id);
   assert.equal(handed.agentId, t.bo.id);
-  assert.equal(handed.claim, undefined, 'a claim never sits beside another agent');
+  // The claim follows the handoff to Bo (ACH-147): never Ada's beside Bo's assignment.
+  assert.equal(handed.claim?.agentId, t.bo.id, 'the claim is the assignee\'s');
   assert.ok(handed.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned'));
 });
 

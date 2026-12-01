@@ -281,9 +281,13 @@ export const releaseIssueInput = z.object({ issue_id: issueRef, note: z.string()
 /** ACH-133: a progress note on an issue you hold; failing or canceling one, with why; a lead's batch of 1 to 25 issues. */
 export const postProgressInput = z.object({ issue_id: issueRef, note: z.string().trim().min(1).max(ISSUE_TEXT_MAX) });
 export const failIssueInput = z.object({ issue_id: issueRef, reason: z.string().trim().min(1).max(1000) });
+/** cancel_issue (ACH-147): as fail_issue, and optionally the issue it duplicates, which then blocks what it blocked. */
+export const cancelIssueInput = failIssueInput.extend({ duplicate_of: issueRef.optional() });
 export const createIssuesInput = z.object({
   /** One project for the whole batch (id, name or code); left out, your start folder's project. */
   project: z.string().trim().min(1).max(200).optional(),
+  /** The issue this batch splits (id or key, ACH-147): each new issue is its sub-issue, its claim is released, and it is not claimable while any of them is open. */
+  parent: z.string().trim().min(1).max(40).optional(),
   issues: z.array(z.object({
     /** A short name for it within the batch, which other items' needs can use. */
     ref: z.string().trim().min(1).max(40),
@@ -496,7 +500,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: claimIssueInput.shape,
   }, args => invoke('claim_issue', args));
   server.registerTool('release_issue', {
-    description: 'Give back an issue you claimed: it goes back to todo with nobody on it, for another agent. note: why, kept in its activity.',
+    description: 'Give back an issue you claimed: it goes back to todo with nobody on it, for another agent. A reviewer gives back a review it claimed (no verdict yet) the same way: the issue stays in review for another reviewer. note: why, kept in its activity.',
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('release_issue', args));
   server.registerTool('submit_issue', {
@@ -516,15 +520,15 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: failIssueInput.shape,
   }, args => invoke('fail_issue', args));
   server.registerTool('cancel_issue', {
-    description: 'Cancel an issue you hold, with the reason: canceled, the claim freed. Issues it blocked are told. You can reopen_issue it.',
-    inputSchema: failIssueInput.shape,
+    description: 'Cancel an issue you hold, with the reason: canceled, the claim freed. Issues it blocked are told. duplicate_of: the issue it duplicates; what it blocked then waits on that one instead of being freed. You can reopen_issue it.',
+    inputSchema: cancelIssueInput.shape,
   }, args => invoke('cancel_issue', args));
   server.registerTool('reopen_issue', {
     description: 'Put an issue you canceled back to todo, ready for anyone (you included) to claim. note: why, kept in its activity. A failed issue is not reopened this way: the user or the SuperAgent retries it.',
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('reopen_issue', args));
   server.registerTool('create_issues', {
-    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
+    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). parent: the issue this batch splits; each new issue becomes its sub-issue, and its claim is released (it is not claimable while any sub-issue is open). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
     inputSchema: createIssuesInput.shape,
   }, args => invoke('create_issues', args));
   server.registerTool('schedule_checkback', {

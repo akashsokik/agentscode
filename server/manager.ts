@@ -77,7 +77,7 @@ import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/
 import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
   addIssueInput, listIssuesInput, type ListIssuesInput, type UpdateIssueInput, agentCommandInput, proposeRoutineInput, askUserInput, completeIssueInput, updateIssueInput, BROWSER_TOOLS, browserInputs, COMMS_TOOLS, createAgentInput, createChannelInput, readTranscriptInput, SUPER_BROWSER_TOOLS,
-  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
+  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, cancelIssueInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
@@ -1584,6 +1584,16 @@ export class AgentManager {
         } catch (err) {
           if (!(err instanceof HttpError && err.status === 404)) throw err;
         }
+        // The recipient holds it now (ACH-147), as a claim would: an implementation takes the claim, a
+        // review the review, so idle agents are not offered what someone already has as a task.
+        const kind = assigns ? 'work' : input.kind === 'review' ? 'review' : null;
+        if (kind && !claimedMeanwhile && this.store.agents.has(receipt.toAgentId)) {
+          try {
+            if (this.superStore.takeDelegatedClaim(issue.id, receipt.toAgentId, kind, isSuper ? { kind: 'super' } : { kind: 'agent', id }, Date.now())) this.publishSuper();
+          } catch (err) {
+            if (!(err instanceof HttpError && err.status === 404)) throw err;
+          }
+        }
       }
       if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${receipt.toName}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
       return claimNote ? { ...receipt, issueNote: claimNote } : receipt;
@@ -1987,6 +1997,7 @@ export class AgentManager {
     // Every change to the issues ends here: the updates feed and batch_finished (ACH-133) go from here,
     // and work may have appeared for an idle agent (ACH-131): a new todo, a blocker finished, a release,
     // an expiry or a submit. One prompt pass, after this change settles.
+    this.settleClaims();
     this.issueFeed();
     this.scheduleClaimPrompts();
     const view = this.superView();
@@ -2387,6 +2398,11 @@ export class AgentManager {
         : input.agent_id !== undefined ? (input.agent_id === '' ? { agentId: '', forUser: false } : { agentId: this.teammate(input.agent_id).id, forUser: false }) : {};
       if (tool === 'update_issue') this.issueHandOutGate(caller, input.status, assignee.agentId);
       const before = this.superStore.issueByRef(input.issue_id);
+      // Into review only with someone holding it (ACH-147, M1): the developer's claim is what a review
+      // passes back to, so the SuperAgent does not make "in review, nobody on it" by hand.
+      if (tool === 'update_issue' && input.status === 'in_review' && before.status !== 'in_review' && !before.claim && !assignee.agentId) {
+        throw new HttpError(409, `${before.key} has no one holding it, so it cannot go into review: give it to its developer (assignee), or let them submit_issue.`);
+      }
       const issue = this.superStore.updateIssue(before.id, {
         ...(tool === 'complete_issue' ? { status: 'done' as const } : input.status ? { status: input.status } : {}),
         ...(input.text !== undefined ? { text: input.text } : {}),
@@ -2737,8 +2753,140 @@ export class AgentManager {
     this.mailbox.cancelForDevice(deviceId);
   }
 
+  /**
+   * Whether this submission's review was already given to a named reviewer with delegate_task (ACH-147),
+   * by a lead or the SuperAgent: that reviewer reports on it, so no idle reviewer is offered it too.
+   * Only handoffs since the issue last went into review count: a resubmission waits for a review again.
+   */
+  private reviewDelegated(issue: SuperIssue): boolean {
+    return this.openReviewHandoff(issue) !== null;
+  }
+
+  /**
+   * The review handed to a named reviewer with delegate_task that has not reported yet (ACH-147, H3),
+   * the latest one: it holds the review until its report, whenever the issue went into review around
+   * it (before the handoff, after it, or flipped back by hand). Its report ends it, so a resubmission
+   * after a failed review waits for a review again.
+   */
+  private openReviewHandoff(issue: SuperIssue): { messageId: string; agentId: string } | null {
+    for (const e of [...issue.activity].reverse()) {
+      if (!e.ref?.startsWith('delegation:')) continue;
+      const messageId = e.ref.slice('delegation:'.length);
+      const handoff = this.store.messages.find(m => m.id === messageId);
+      if (handoff?.delegation?.kind !== 'review') continue;
+      const reported = this.store.messages.some(m => m.replyTo === messageId && m.report);
+      return reported ? null : { messageId, agentId: handoff.toAgentId };
+    }
+    return null;
+  }
+
+  private settlingClaims = false;
+  /** Splits and assignments whose agent was already told (ACH-147): issue id and the event's place in its activity. */
+  private splitNoticed = new Set<string>();
+  /**
+   * Only events from this run are told (ACH-147): the told set lives in memory, so after a restart an
+   * older split or assignment is not told again. One held back past a restart is not sent.
+   */
+  private readonly noticesFrom = Date.now();
+
+  /**
+   * After any issue change (publishSuper), before anyone is offered work (ACH-147):
+   * - an issue in review with no review under way, whose review a named reviewer was handed and has
+   *   not reported, takes that reviewer's review (H3), so it is never offered to someone else too;
+   * - a developer whose claim a split released is told, once, what it was split into (H2).
+   */
+  private settleClaims(): void {
+    if (this.settlingClaims) return;
+    this.settlingClaims = true;
+    try {
+      const now = this.claimClock();
+      for (const issue of this.superStore.issues()) {
+        // The SuperAgent's assignment made a claim (ACH-147, M1): the agent is told it holds the issue, once.
+        issue.activity.forEach((e, n) => {
+          if (e.kind !== 'claim' || e.text !== 'assigned' || !e.to) return;
+          const key = `${issue.id}:${n}`;
+          if (this.splitNoticed.has(key) || e.at < this.noticesFrom) return;
+          // A handoff (delegate_task) already carries the task: no second message for it.
+          const handedOff = issue.activity.some(x => x.at === e.at && x.ref?.startsWith('delegation:'));
+          // Moved on since (released, reassigned, closed): nothing to tell any more.
+          if (handedOff || issue.claim?.agentId !== e.to) { this.splitNoticed.add(key); return; }
+          if (this.noticeAssigned(issue, e.to)) this.splitNoticed.add(key);
+        });
+        if (issue.status === 'in_review' && !issue.review) {
+          const handoff = this.openReviewHandoff(issue);
+          if (handoff && this.store.agents.has(handoff.agentId)) {
+            try { this.superStore.takeDelegatedClaim(issue.id, handoff.agentId, 'review', { kind: 'podcode' }, now); } catch (err) { if (!(err instanceof HttpError)) throw err; }
+          }
+        }
+        issue.activity.forEach((e, n) => {
+          if (e.kind !== 'release' || !e.from || !e.text?.startsWith('split into ')) return;
+          const key = `${issue.id}:${n}`;
+          if (this.splitNoticed.has(key) || e.at < this.noticesFrom) return;
+          if (this.noticeSplit(issue, e.from, e.text)) this.splitNoticed.add(key);
+        });
+      }
+    } finally {
+      this.settlingClaims = false;
+    }
+  }
+
+  /**
+   * Tells the developer whose claim a split released (ACH-147, H2): it reaches them as their next turn,
+   * with the sub-issues to read before taking one, since their briefs may carry limits the parent's
+   * did not (ACH-143's "no real prompt" lived only on the sub-issue).
+   */
+  /**
+   * Whether PodCode may start a notice turn for this agent now (ACH-147): the same holds as a claim
+   * prompt (paused, quiet hours, the daily budget, stopped, busy or queued, the in-flight cap). Held, the
+   * notice waits; settleClaims sends it on a later pass (a change or the idle tick).
+   */
+  private noticeHeld(dev: Agent): boolean {
+    return this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
+  }
+
+  /** Tells an agent the SuperAgent's assignment made an issue its claim (ACH-147, M1), as a turn of its own. False when held. */
+  private noticeAssigned(issue: SuperIssue, agentId: string): boolean {
+    const dev = this.store.agents.get(agentId);
+    if (!dev) return true;
+    if (this.noticeHeld(dev)) return false;
+    this.claimTurns.add(dev.id);
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was assigned to ${dev.name}; it holds the claim now.` });
+    this.runnerFor(dev).send(`PodCode (ACH-147): the SuperAgent gave you ${issue.key} "${clip(issue.title, 100)}", and it is yours now: you hold its claim (${issue.status.replace('_', ' ')}). Work it on a branch named after ${issue.key}, citing the key in every commit, and submit_issue when it is ready; release_issue if you cannot take it.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
+    return true;
+  }
+
+  private noticeSplit(issue: SuperIssue, agentId: string, why: string): boolean {
+    const dev = this.store.agents.get(agentId);
+    if (!dev) return true;
+    if (this.noticeHeld(dev)) return false;
+    this.claimTurns.add(dev.id);
+    const parts = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g)).map(g => g.key);
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was split; PodCode released ${dev.name}'s claim on it.` });
+    this.runnerFor(dev).send(`PodCode (ACH-147): ${issue.key} "${clip(issue.title, 100)}" was ${why.replace(/; claim one of those instead$/, '')}, so your claim on the whole of it is released. Stop working on ${issue.key} as a whole. Read the sub-issues${parts.length ? ` (${parts.join(', ')})` : ''} before you go on: their briefs may set limits the parent did not. Then claim one that fits you with claim_issue, or release what you have.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
+    return true;
+  }
+
+  /**
+   * A review's verdict (ACH-131, ACH-147), from review_issue or a delegated reviewer's report: passed,
+   * the SuperAgent hears of it to merge; failed, the developer is told the findings.
+   */
+  private reviewed(ref: string, agent: Agent, verdict: 'passed' | 'failed', findings: string, now: number): SuperIssue {
+    const issue = this.superStore.reviewIssue(ref, agent.id, verdict, findings, now);
+    this.publishSuper();
+    if (verdict === 'passed') {
+      // The merge is the SuperAgent's (ALL-D17): it hears of the pass in its next update.
+      this.watcher.note({ agentId: agent.id, key: `review-passed:${issue.id}:${now}`, text: `${issue.key} "${clip(issue.title, 80)}" passed review by ${agent.name}; merge it with take_action, then complete it` });
+    } else {
+      this.promptSentBack(issue, agent.name, findings);
+    }
+    return issue;
+  }
+
   private logReportOnIssue(agentId: string, requestId: string, report: { outcome: string; summary: string }, sent: PeerMessage): PeerMessage {
-    const issue = this.store.messages.find(m => m.id === requestId)?.delegation?.issue;
+    const delegation = this.store.messages.find(m => m.id === requestId)?.delegation;
+    const issue = delegation?.issue;
     if (!issue) return sent;
     try {
       this.superStore.updateIssue(issue.id, {
@@ -2746,6 +2894,13 @@ export class AgentManager {
         activityRef: `report:${sent.id}`,
       }, Date.now(), { kind: 'agent', id: agentId });
       this.publishSuper();
+      // A delegated review that holds the issue's review gives its verdict with its report (ACH-147), as
+      // review_issue would: passed waits for the merge, failed goes back to the developer.
+      const reviewer = this.store.agents.get(agentId);
+      const now = this.superStore.issue(issue.id);
+      if (reviewer && delegation.kind === 'review' && (report.outcome === 'passed' || report.outcome === 'failed') && now.status === 'in_review' && now.review?.agentId === agentId && !now.review.verdict) {
+        this.reviewed(issue.id, reviewer, report.outcome, report.summary, Date.now());
+      }
     } catch (err) {
       if (!(err instanceof HttpError && err.status === 404)) throw err;
     }
@@ -2773,7 +2928,7 @@ export class AgentManager {
       const parsed = listReadyIssuesInput.safeParse(args);
       if (!parsed.success) throw new HttpError(400, 'Optionally give labels (up to 10) and a limit from 1 to 50.');
       this.expireClaims(now);
-      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
+      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
       return {
         issues: ready.slice(0, parsed.data.limit).map(brief), more: Math.max(0, ready.length - parsed.data.limit), blocked,
         note: ready.length ? 'Most urgent first. Take one with claim_issue.' : 'Nothing is ready for you now.',
@@ -2789,10 +2944,11 @@ export class AgentManager {
       return { posted: brief(issue), note: 'Posted to its activity; your lease runs 30 minutes from now.' };
     }
     if (tool === 'fail_issue' || tool === 'cancel_issue') {
-      const parsedWhy = failIssueInput.safeParse(args);
-      if (!parsedWhy.success) throw new HttpError(400, 'Give the issue\'s id or key and the reason (up to 1,000 characters).');
+      const parsedWhy = (tool === 'cancel_issue' ? cancelIssueInput : failIssueInput).safeParse(args);
+      if (!parsedWhy.success) throw new HttpError(400, 'Give the issue\'s id or key and the reason (up to 1,000 characters), and for a cancel optionally duplicate_of.');
       const { issue_id: ref, reason } = parsedWhy.data;
-      const issue = tool === 'fail_issue' ? this.superStore.failIssue(ref, agent.id, reason, now) : this.superStore.cancelIssue(ref, { kind: 'agent', id: agent.id }, reason, now);
+      const duplicateOf = (parsedWhy.data as { duplicate_of?: string }).duplicate_of;
+      const issue = tool === 'fail_issue' ? this.superStore.failIssue(ref, agent.id, reason, now) : this.superStore.cancelIssue(ref, { kind: 'agent', id: agent.id }, reason, now, duplicateOf);
       this.publishSuper();
       this.scheduleClaimPrompts();
       return tool === 'fail_issue'
@@ -2811,14 +2967,10 @@ export class AgentManager {
       const parsedReview = reviewIssueInput.safeParse(args);
       if (!parsedReview.success) throw new HttpError(400, 'Give the issue\'s id or key, the verdict (passed or failed) and your findings.');
       const { issue_id: ref, verdict, findings } = parsedReview.data;
-      const issue = this.superStore.reviewIssue(ref, agent.id, verdict, findings, now);
-      this.publishSuper();
+      const issue = this.reviewed(ref, agent, verdict, findings, now);
       if (verdict === 'passed') {
-        // The merge is the SuperAgent's (ALL-D17): it hears of the pass in its next update.
-        this.watcher.note({ agentId: agent.id, key: `review-passed:${issue.id}:${now}`, text: `${issue.key} "${clip(issue.title, 80)}" passed review by ${agent.name}; merge it with take_action, then complete it` });
         return { reviewed: brief(issue), note: 'Passed. The SuperAgent merges it and completes it; nothing more for you here.' };
       }
-      this.promptSentBack(issue, agent.name, findings);
       return { reviewed: brief(issue), note: 'Failed. It is back in progress with its developer, who is told your findings.' };
     }
     const parsed = (tool === 'claim_issue' ? claimIssueInput : releaseIssueInput).safeParse(args);
@@ -2852,7 +3004,7 @@ export class AgentManager {
     // Released, it may be ready for an idle agent; submitted, for an idle reviewer (ACH-131, ALL-D17).
     this.scheduleClaimPrompts();
     return tool === 'release_issue'
-      ? { released: brief(issue), note: 'It is back in the queue for another agent.' }
+      ? { released: brief(issue), note: issue.status === 'in_review' && issue.claim?.agentId !== agent.id ? 'The review is given back: the issue stays in review for another reviewer.' : 'It is back in the queue for another agent.' }
       : { submitted: brief(issue), note: 'It is in review and still yours. A free reviewer claims the review (ALL-D1); it is done only after the review passes and it is merged. If the review fails, it comes back to you with the findings.' };
   }
 
@@ -2893,7 +3045,10 @@ export class AgentManager {
       if (itsLead && itsLead.id !== agent.id) throw new HttpError(403, `${itsLead.name} leads ${its!.name}: only a project's lead adds a dependency to its issues, so the batch cannot need ${issue.key}.`);
       return true;
     };
-    const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, inScope, items }, now);
+    // The issue the batch splits (ACH-147): in the lead's own scope, like a need.
+    const parent = input.parent ? this.superStore.issueByRef(input.parent) : undefined;
+    if (parent && !inScope(parent)) throw new HttpError(403, `${parent.key} is in a project you do not work on, so the batch cannot split it.`);
+    const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, inScope, items, ...(parent ? { parentId: parent.id } : {}) }, now);
     this.publishSuper();
     this.scheduleClaimPrompts();
     return {
@@ -3146,7 +3301,9 @@ export class AgentManager {
    */
   private claimWorking(id: string): boolean {
     const agent = this.store.agents.get(id);
-    if (!agent || !(agent.status === 'working' || agent.status === 'waiting' || this.runners.get(id)?.busy === true)) return false;
+    if (!agent) return false;
+    // A handoff waiting in its queue (ACH-147): it is about to work on what it holds, so the lease holds.
+    if (!(agent.status === 'working' || agent.status === 'waiting' || this.runners.get(id)?.busy === true)) return this.mailbox.pending(id) > 0 && !agent.stoppedByUser;
     return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
   }
 
@@ -3223,10 +3380,12 @@ export class AgentManager {
     // for an issue of a project it leads. It may still claim one by hand (claim_issue).
     const leads = (issue: SuperIssue) => Boolean(issue.projectId) && this.store.projects.get(issue.projectId!)?.leadId === agent.id;
     const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent)) && !leads(issue);
-    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
+    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
     if (!ready.length) return false;
-    // The issues as they are now (an issue sent back and submitted again counts as new).
-    const seen = ready.map(i => `${i.id}:${i.updatedAt}`).sort().join(',');
+    // The offers as they are now (ACH-147, M3): a review counts as new only with a new submission (its
+    // developer's submit), never for a status flipped by hand, so one let pass is not offered again.
+    const submissions = (i: SuperIssue) => i.activity.filter(e => e.kind === 'status' && e.to === 'in_review' && e.by.kind === 'agent').length;
+    const seen = ready.map(i => (i.status === 'in_review' ? `${i.id}:r${submissions(i)}` : i.id)).sort().join(',');
     if (this.claimPromptedFor.get(agent.id) === seen) return false;
     const pick = ready.find(i => { const s = this.claimSuggested.get(i.id); return !s || s.agentId === agent.id || now - s.at > CLAIM_SUGGEST_MS; });
     if (!pick) return false;
@@ -3257,6 +3416,8 @@ export class AgentManager {
   /** Every idle agent that may claim: prompted once, if something fits it. */
   private promptIdleToClaim(max = Infinity): void {
     if (this.shuttingDown) return;
+    // Notices held back (paused, quiet hours, budget, busy) go out once they may (ACH-147).
+    this.settleClaims();
     let started = 0;
     for (const agent of [...this.store.agents.values()]) {
       if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;
