@@ -78,6 +78,12 @@ export interface Agent {
    */
   issueUpdates?: string[];
   /**
+   * Those of its issueUpdates it heard as a project's lead (ACH-138), by project. If it stops leading
+   * before reading them (stopped, removed, off the project, replaced), they go to whoever leads the
+   * project then: the new lead, else the SuperAgent. Cleared with issueUpdates.
+   */
+  ledUpdates?: { projectId: string; text: string }[];
+  /**
    * Check-backs it asked for (ACH-136, schedule_checkback): each wakes it once, around `dueAt`, with
    * its note. At most 5; a user stop cancels them; kept across restarts.
    */
@@ -650,6 +656,11 @@ export interface Project {
   isGit: boolean;
   /** Short permanent code for its notes and decisions (ACH in ACH-D7); assigned once, kept on rename. */
   code?: string;
+  /**
+   * The agent the user picked to lead this project (ACH-138, ALL-D18): it splits the work into
+   * issues and hears its workers. None: the SuperAgent stands in. Only the user sets it.
+   */
+  leadId?: string;
 }
 
 // ---- agent-to-agent communication -------------------------------------------

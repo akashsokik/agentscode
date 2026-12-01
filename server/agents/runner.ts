@@ -161,6 +161,8 @@ export interface PromptContext {
   refs?: string;
   /** The SuperAgent's Autonomy setting as instructions (ALL-D9); none for other agents. */
   autonomy?: string;
+  /** Who leads the agent's projects and who reports to whom (ACH-138); '' while none of them has a lead. */
+  leads?: string;
 }
 
 const MEMORY_GUIDANCE = [
@@ -184,8 +186,8 @@ export const REFS_GUIDANCE = [
 ].join(' ');
 
 /** The parts of an agent's instructions that can change during a session. */
-export type ContextSection = 'projects' | 'soul' | 'autonomy' | 'memory' | 'user' | 'refs';
-export const CONTEXT_SECTIONS: ContextSection[] = ['projects', 'soul', 'autonomy', 'memory', 'user', 'refs'];
+export type ContextSection = 'projects' | 'leads' | 'soul' | 'autonomy' | 'memory' | 'user' | 'refs';
+export const CONTEXT_SECTIONS: ContextSection[] = ['projects', 'leads', 'soul', 'autonomy', 'memory', 'user', 'refs'];
 
 /** The memory section: the entries with their ids, or a note that there are none. */
 export function memorySection(memory: MemoryEntry[], omitted = 0): string {
@@ -217,6 +219,8 @@ export function contextSections(agent: Agent, project: Project | null, context: 
       : projects.length
       ? `You are not tied to one project. The user's projects are:\n${projects.map(p => `- ${p.name}: ${p.path}`).join('\n')}\nWork in the project the task is about; if it is not clear which, take the most likely one and say which in one line. Your own folder is ${noProjectFolder(agent.home)}; keep notes there, not in the projects.`
       : `You are not tied to one project, and the user has not added any projects yet. Your own folder is ${noProjectFolder(agent.home)}.`,
+    // The user's pick of a lead can change mid-session, so it lives with the sections that are refreshed (ACH-138).
+    leads: context.leads ?? '',
     soul: soul ? `Your standing instructions: ${soul}` : '',
     autonomy: context.autonomy ?? '',
     memory: memorySection(context.memory ?? [], context.memoryOmitted),
@@ -266,6 +270,7 @@ export function systemInstructions(agent: Agent, project: Project | null, contex
 /** What a section that is now empty says, so the agent drops what it was given before. */
 const EMPTY_SECTION: Record<ContextSection, string> = {
   projects: 'You now work on one project.',
+  leads: 'No project you work on has a lead now: the SuperAgent stands in as lead (ALL-D18).',
   soul: 'You no longer have standing instructions.',
   autonomy: 'You no longer have an Autonomy setting: follow your role instructions.',
   memory: 'Your memory (memory.md) is empty.',

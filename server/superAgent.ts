@@ -7,6 +7,7 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issu
 export { openBlockers };
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
+import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
 
 export { inQuietHours, validQuietTime };
@@ -1364,7 +1365,7 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
     ...waited,
     ...backlog,
     '',
-    'You monitor the team: idle agents claim ready issues themselves. Step in where work stalls, loops or fails review, take the steps your Autonomy section allows (merges through take_action after a reviewer\'s pass, restarts) and tell the user what changed. Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask. If nothing needs doing, reply in one line.',
+    `You monitor the team: idle agents claim ready issues themselves. Step in where work stalls, loops or fails review, take the steps your Autonomy section allows (merges through take_action after a reviewer\'s pass, restarts) and tell the user what changed. ${SUPER_LEADS_UPDATE} Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask. If nothing needs doing, reply in one line.`,
   ].join('\n');
 }
 
