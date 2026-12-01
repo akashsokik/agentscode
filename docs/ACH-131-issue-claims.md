@@ -189,16 +189,24 @@ prompted, and the reviewer calls `claim_issue` (the review claim), then `review_
 Review claims lease, renew and free like the developer's claim. A stopped, removed or expired
 reviewer's review goes back to waiting for a reviewer.
 
-**The merge gate.** `take_action`'s merge (`takeApprovedAction`, `kind === 'merge'`, in
-server/manager.ts) needs a reviewer's pass of the branch at the exact commit, by a reviewer the user
-made. It accepts either:
-- a passing report to a review delegation that names the branch and the commit (as before); or
-- a review claimed on the issue: the issue is in review with `review.verdict = 'passed'` by a
-  reviewer the user made, it is on that branch (its `branch`, its key in the branch name, or the
-  branch named in the verdict), and the verdict's findings name the commit.
+**The merge gate (security).** The code is `takeApprovedAction` in server/manager.ts, the
+`kind === 'merge'` branch: `passed` (the review delegation path) and `passedByClaim` (this path).
+Every check that held before still holds. A merge needs all of these:
+- **The branch is still at the commit:** it exists and its tip is the commit `take_action` names
+  (`rev-parse`); a branch that moved since is refused.
+- **A pass, by one of two paths:**
+  - (as before) a passing report to a review delegation that names the branch and the commit;
+  - (new) a review claimed on the issue, where all of these hold:
+    - the issue is in the merge's project, `in_review`, with `review.verdict = 'passed'`;
+    - the reviewer is one the user made, checked at merge time. That is the same provenance check as
+      the delegation path: role reviewer, not `createdBy` the SuperAgent, its role not set by the
+      SuperAgent. A reviewer the SuperAgent created cannot claim a review at all, and one it re-roled
+      no longer counts;
+    - the pass's findings (`review_issue`) name the branch and the full 40-character SHA the branch
+      is at now. A pass on an earlier commit never counts, nor one that names only a short SHA.
 
 A failed review sends the issue back, so it never counts. Reviews can start without the SuperAgent
-(ALL-D17); `review_issue` asks reviewers to name the branch and the commit.
+(ALL-D17). `review_issue` and the review prompt ask reviewers to name the branch and the full SHA.
 
 **The SuperAgent's "is free" note.** An agent coming free while issues wait in Todo was news for the
 SuperAgent to hand one out. It now is only for agents that do not claim for themselves (leads,
@@ -250,5 +258,11 @@ stateDiagram-v2
   - a stop holds across a restart until the user gives the agent a new task.
   - work appearing (two new issues, a blocker finishing) wakes one fitting idle agent per issue, nobody
     twice;
-  - a claim-based review pass naming the commit unlocks take_action's merge, while a fail or a pass
-    without the commit does not (tests/superAutonomy.test.ts).
+  - the merge gate (tests/superAutonomy.test.ts) refuses:
+    - a fail;
+    - a pass without the full SHA, or without the branch;
+    - a SuperAgent-made reviewer's pass;
+    - a reviewer the SuperAgent re-roled;
+    - a stale commit (the branch moved, or the pass names an earlier SHA).
+
+    It allows a user-made reviewer's pass on the current commit, with no review delegation.

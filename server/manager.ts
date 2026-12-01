@@ -2012,18 +2012,23 @@ export class AgentManager {
         const said = `${m.text}\n${m.report.summary}\n${m.report.evidence ?? ''}`;
         return mentionsBranch(asked, input.branch!) && mentionsBranch(said, input.branch!) && `${asked}\n${said}`.toLowerCase().includes(short);
       });
-      // Or a review claimed on the issue itself (ACH-131, ALL-D17): a reviewer you made claimed the
-      // review of the issue on this branch and passed it with review_issue, naming this commit. A
-      // failed review sends the issue back, so it never counts.
+      // Or a review claimed on the issue itself (ACH-131, ALL-D17), with every check the delegation
+      // path has, and stricter on the commit:
+      // - the reviewer is one the user made, now (the same provenance check as above: not created by
+      //   the SuperAgent, its role not set by the SuperAgent);
+      // - the issue is in this project, in review, and its review passed (a failed review sends the
+      //   issue back, so it never counts);
+      // - the pass's findings name this branch and the full 40-character SHA the branch is at now
+      //   (checked above: the tip is input.commit), so a pass on an earlier commit never counts.
+      const tipSha = tip.out.trim().toLowerCase();
       const passedByClaim = !passed && this.superStore.issues().some(issue => {
-        if (issue.status !== 'in_review' || issue.review?.verdict !== 'passed') return false;
+        if (issue.projectId !== project.id || issue.status !== 'in_review' || issue.review?.verdict !== 'passed') return false;
         const reviewer = this.store.agents.get(issue.review.agentId);
-        if (!reviewer || !this.userReviewer(reviewer)) return false;
+        if (!reviewer || reviewer.role !== 'reviewer' || reviewer.createdBy === 'super' || reviewer.roleSetBy === 'super') return false;
         const verdict = [...issue.activity].reverse().find(e => e.kind === 'comment' && e.by.kind === 'agent' && e.by.id === reviewer.id && e.text?.startsWith('Review passed'))?.text ?? '';
-        const onBranch = issue.branch === input.branch || input.branch!.toLowerCase().includes(issue.key.toLowerCase()) || mentionsBranch(verdict, input.branch!);
-        return onBranch && verdict.toLowerCase().includes(short);
+        return mentionsBranch(verdict, input.branch!) && /^[0-9a-f]{40}$/.test(tipSha) && verdict.toLowerCase().includes(tipSha);
       });
-      if (!passed && !passedByClaim) throw new HttpError(409, `No reviewer you made has passed ${input.branch} at ${short} yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report, or review_issue's findings).`);
+      if (!passed && !passedByClaim) throw new HttpError(409, `No reviewer you made has passed ${input.branch} at ${short} yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report), or the branch and the full commit SHA (review_issue's findings).`);
     }
     // A force-push the user approves is for one feature branch of one project: never main, master,
     // the remote's default branch or a tag (ALL-D9: shared history is never rewritten), and its
@@ -2827,7 +2832,7 @@ export class AgentManager {
     this.claimSuggested.set(pick.id, { agentId: agent.id, at: now });
     const review = pick.status === 'in_review';
     const prompt = review
-      ? `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" waits for review. claim_issue ${pick.key} to take its review (its developer keeps their claim), review the work on its branch, then review_issue with passed or failed and your findings, naming the branch and the exact commit you reviewed (the merge needs them). If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`
+      ? `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" waits for review. claim_issue ${pick.key} to take its review (its developer keeps their claim), review the work on its branch, then review_issue with passed or failed and your findings, naming the branch and the full commit SHA you reviewed (the merge needs both). If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`
       : `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" is ready for you. claim_issue ${pick.key}, work it on a branch named after its key, citing the key in every commit, and when it is ready, submit_issue: a reviewer picks it up from there. If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`;
     this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: review ? `${pick.key} waits for review; PodCode asked ${agent.name} to take it.` : `${pick.key} is ready; PodCode asked ${agent.name} to take it.` });
     this.clearIdleTimer(agent.id);

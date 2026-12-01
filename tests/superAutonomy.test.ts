@@ -131,7 +131,7 @@ async function approve(t: Team, kind: string, target: string, answer?: string, t
 
 const merge = (t: Team, extra: Record<string, unknown> = {}) => ({ kind: 'merge', summary: 'Merge fix/x into main', why: 'Approved and green.', agent: 'Ada', project: 'web', branch: 'fix/x', commit: t.sha.slice(0, 10), task: 'git merge --ff-only fix/x on main; run npm test.', undo: 'git reset --hard backup/main-before-fix-x (not pushed yet)', ...extra });
 
-test('the merge gate counts a review claimed on the issue (ACH-131, ALL-D17): a pass naming the commit unlocks the merge; a fail, or a pass without the commit, does not', async () => {
+test('the merge gate counts a review claimed on the issue (ACH-131, ALL-D17) with every check kept: a reviewer you made, the branch and the full SHA it is at now', async () => {
   const t = await team();
   t.runner.complete(); await settle();
   (t.manager as unknown as { wakeSuper(p: string, l: string): void }).wakeSuper('Update.', 'Update.');
@@ -139,36 +139,63 @@ test('the merge gate counts a review claimed on the issue (ACH-131, ALL-D17): a 
   const own = t.runners.get(t.sup.id)!.at(-1)!;
   const ownCall = (tool: string, args: Record<string, unknown>) => t.manager.commsTool(own.ctx.commsToken!, tool, args);
   const store = (t.manager as unknown as { superStore: SuperStore }).superStore;
-  const onFixX = (text: string) => {
-    t.manager.addIssue({ text, projectId: t.web.id });
-    const issue = store.issues().find(i => i.text === text)!;
-    store.updateIssue(issue.id, { branch: 'fix/x' });
-    return issue;
-  };
+  t.manager.addIssue({ text: 'Fix the x bug', projectId: t.web.id });
+  const issue = store.issues().find(i => i.text === 'Fix the x bug')!;
   const turn = async (id: string) => { t.manager.send(id, 'Go.'); await settle(); return t.runners.get(id)!.at(-1)!.ctx.commsToken!; };
   const [ada, rhea] = [await turn(t.ada.id), await turn(t.rhea.id)];
   const as = (token: string, tool: string, args: Record<string, unknown>) => t.manager.commsTool(token, tool, args);
-  const sha7 = t.sha.slice(0, 7);
-  // Submitted, its review claimed and failed: no merge.
-  const one = onFixX('Fix the x bug');
-  await as(ada, 'claim_issue', { issue_id: one.key });
-  await as(ada, 'submit_issue', { issue_id: one.key });
-  await as(rhea, 'claim_issue', { issue_id: one.key });
-  await as(rhea, 'review_issue', { issue_id: one.key, verdict: 'failed', findings: `fix/x at ${sha7}: the empty case crashes.` });
-  await assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409 && /or let one claim the issue's review/.test((e as Error).message), 'a failed review does not count');
-  // A pass that does not name the commit does not count either.
-  const two = onFixX('Tidy the x module');
-  await as(ada, 'claim_issue', { issue_id: two.key });
-  await as(ada, 'submit_issue', { issue_id: two.key });
-  await as(rhea, 'claim_issue', { issue_id: two.key });
-  await as(rhea, 'review_issue', { issue_id: two.key, verdict: 'passed', findings: 'Looks good.' });
-  await assert.rejects(ownCall('take_action', merge(t)), e => status(e) === 409, 'a pass without the commit');
-  // Fixed, submitted again, and passed naming the commit: the merge goes, with no review delegation at all.
-  await as(ada, 'submit_issue', { issue_id: one.key });
-  await as(rhea, 'claim_issue', { issue_id: one.key });
-  await as(rhea, 'review_issue', { issue_id: one.key, verdict: 'passed', findings: `Reviewed fix/x at ${sha7}: the empty case is handled, tests pass.` });
+  const refused = (why: string, extra: Record<string, unknown> = {}) => assert.rejects(ownCall('take_action', merge(t, extra)), e => status(e) === 409, why);
+  /** Ada submits; Rhea (or `review`) claims the review and gives this verdict. */
+  const reviewed = async (verdict: 'passed' | 'failed', findings: string) => {
+    await as(ada, 'submit_issue', { issue_id: issue.key });
+    await as(rhea, 'claim_issue', { issue_id: issue.key });
+    await as(rhea, 'review_issue', { issue_id: issue.key, verdict, findings });
+  };
+  /** Back to its developer, as a review would send it, for the next case. */
+  const sendBack = () => t.manager.updateIssue(issue.id, { status: 'in_progress' });
+  await as(ada, 'claim_issue', { issue_id: issue.key });
+  // A fail never counts, even naming the branch and the full SHA.
+  await reviewed('failed', `fix/x at ${t.sha}: the empty case crashes.`);
+  await refused('a failed review');
+  // A pass that names no full SHA (only the short one) does not count.
+  await reviewed('passed', `Reviewed fix/x at ${t.sha.slice(0, 7)}: fine.`);
+  await refused('a pass without the full SHA');
+  sendBack();
+  // A pass that does not name the branch does not count.
+  await reviewed('passed', `Reviewed ${t.sha}: fine.`);
+  await refused('a pass without the branch');
+  sendBack();
+  // A reviewer the SuperAgent made: it cannot claim a review through the tools, and a pass it holds
+  // anyway (written to the store) does not count.
+  await ownCall('create_agent', { name: 'Rex', engine: 'claude', role: 'reviewer', projects: ['web'], why: 'A reviewer.' });
+  const rex = [...t.store.agents.values()].find(a => a.name === 'Rex')!;
+  assert.equal(rex.createdBy, 'super');
+  await as(ada, 'submit_issue', { issue_id: issue.key });
+  await assert.rejects(as(await turn(rex.id), 'claim_issue', { issue_id: issue.key }), e => status(e) === 409, 'it cannot claim the review');
+  store.claimIssue(issue.key, rex.id, { inScope: () => true, nameOf: () => 'Rex', reviews: true });
+  store.reviewIssue(issue.key, rex.id, 'passed', `Reviewed fix/x at ${t.sha}: fine.`);
+  await refused('a SuperAgent-made reviewer\'s pass');
+  sendBack();
+  // A reviewer the SuperAgent re-roled does not count either, though the user made it.
+  await reviewed('passed', `Reviewed fix/x at ${t.sha}: fine.`);
+  await ownCall('update_agent', { agent_id: 'Rhea', role: 'tester', why: 'More testers.' });
+  await ownCall('update_agent', { agent_id: 'Rhea', role: 'reviewer', why: 'Back to reviews.' });
+  assert.equal(t.store.agents.get(t.rhea.id)!.roleSetBy, 'super');
+  await refused('a reviewer the SuperAgent re-roled');
+  await t.manager.update(t.rhea.id, { role: 'dev' });
+  await t.manager.update(t.rhea.id, { role: 'reviewer' });
+  assert.equal(t.store.agents.get(t.rhea.id)!.roleSetBy, undefined, 'the user\'s role again');
+  sendBack();
+  // Allowed: a reviewer the user made passes the branch at the full SHA it is at now.
+  await reviewed('passed', `Reviewed fix/x at ${t.sha}: the empty case is handled, tests pass.`);
   assert.equal(t.store.messages.some(m => m.delegation?.kind === 'review'), false, 'no review was delegated');
   assert.equal((await ownCall('take_action', merge(t)) as { verdict: string }).verdict, 'act');
+  // Stale: new commits after the pass. The old commit is refused (the branch moved), and so is the new
+  // one (the pass named the old SHA).
+  git(t.dir, 'checkout', '-q', 'fix/x'); fs.writeFileSync(path.join(t.dir, 'z.txt'), 'z'); git(t.dir, 'add', '-A'); git(t.dir, 'commit', '-q', '-m', 'z'); git(t.dir, 'checkout', '-q', 'main');
+  const moved = git(t.dir, 'rev-parse', 'fix/x');
+  await refused('the branch moved since the pass');
+  await refused('a pass on an earlier commit', { commit: moved });
 });
 
 test('M1, the merge gate: a passing review that names this branch and this commit, by a reviewer you made; the branch still at that commit', async () => {
