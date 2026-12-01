@@ -7,9 +7,9 @@ runs.
 - **before**: c595149, the ACH-131 UI this branch starts from. It has no line.
 - **after**: this branch, with the data the server sends today. "Failed" counts zero, so it is hidden, and
   rows offer no Retry, Release or Cancel.
-- **ach133**: this branch, with ACH-133's fields mocked in the fixture. These are `issue.failure`
-  (on ACH-147) and the snapshot's `super.issueActions`. They are the fields named in
-  web/issues/boardOverview.ts.
+- **ach133**: this branch, with ACH-133's fields mocked in the fixture: ACH-147 failed (`issue.failed`,
+  needs_you, as Lux's 00bef25 makes it), and the snapshot's `super.issueActions`, which the row actions
+  wait for (not in 00bef25 yet). The fields are named in web/issues/boardOverview.ts.
 
 | File | What it shows |
 |---|---|

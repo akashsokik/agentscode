@@ -35,7 +35,8 @@ const ISSUES = [
   issue('r2', 'ACH-144', 'Restart smoke test for queued mail', 'in_progress', { agentId: 'ivy', delegationId: 'd-ivy', updatedAt: CLOCK - 5 * MIN }),
   issue('s1', 'ACH-145', 'Release a claim when its agent stops', 'in_progress', { ...claim('kai', 28, 2), activity: [event(CLOCK - 28 * MIN, 'claim'), event(CLOCK - 6 * MIN)], updatedAt: CLOCK - 6 * MIN }),
   issue('s2', 'ACH-146', 'Progress posts renew the lease', 'in_progress', { ...claim('gus', 50, 25), activity: [event(CLOCK - 50 * MIN, 'claim'), event(CLOCK - 35 * MIN)], updatedAt: CLOCK - 35 * MIN }),
-  issue('f1', 'ACH-147', 'Batch create with needs', 'todo', { updatedAt: CLOCK - 15 * MIN, ...(ach133 ? { failure: { reason: 'Tests fail on CI: 3 in issueClaims', at: CLOCK - 15 * MIN } } : {}) }),
+  // ACH-133 (00bef25): a failed issue is needs_you, with `failed` set. Today it is just todo.
+  issue('f1', 'ACH-147', 'Batch create with needs', ach133 ? 'needs_you' : 'todo', { updatedAt: CLOCK - 15 * MIN, ...(ach133 ? { failed: { at: CLOCK - 15 * MIN, agentId: 'ada', reason: 'Tests fail on CI: 3 in issueClaims' } } : {}) }),
   issue('a1', 'ACH-140', 'Updates feed for leads', 'todo', { priority: 'high', relations: [{ type: 'blocks', issueId: 'b1' }] }),
   issue('b1', 'ACH-143', 'Hand idle agents the next ready issue', 'todo'),
   issue('v1', 'ACH-142', 'Claim marks on the issue rows', 'in_review', { ...claim('rhea', 40, 5) }),
@@ -43,7 +44,7 @@ const ISSUES = [
 const data = (() => {
   const s = snapshot();
   s.projects = s.projects.map(p => (p.id === 'p-ach' ? { ...p, code: 'ACH' } : p));
-  // ACH-133's snapshot field: the row actions the server serves. Today's server sends none.
+  // The snapshot field the row actions wait for (not in ACH-133's 00bef25 yet). Today's server sends none.
   s.super = { ...s.super, issues: ISSUES, ...(ach133 ? { issueActions: ['retry', 'release', 'cancel'] } : {}) };
   return s;
 })();
