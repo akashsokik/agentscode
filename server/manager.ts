@@ -1925,32 +1925,18 @@ export class AgentManager {
   }
 
   /**
-   * The user's row actions on an issue's work (ACH-133; the ACH-134 Board offers them): thin, over the
-   * same store operations the tools use, by the user.
-   * - retry: a failed issue back to todo (the failure cleared, as update_issue does), or a claim in
-   *   progress freed back to todo, for another agent;
-   * - release: its claim freed (in progress back to todo; in review keeps its status), or a review under
-   *   way let go;
-   * - cancel: canceled, through updateIssue, so a claim ends and the issues it blocked are told.
+   * The user's row actions on an issue's work (ACH-133; the ACH-134 Board offers them). Thin routes:
+   * each calls the store operation the claim tools use (retryIssue, releaseIssue, cancelIssue), by the
+   * user, so the claim rules, who may clear a failure, and the activity entries live in one place.
    */
   issueAction(id: string, action: 'retry' | 'release' | 'cancel'): SuperState {
     const issue = this.superStore.issue(id);
     const now = this.claimClock();
-    const by: IssueActor = { kind: 'user' };
-    if (action === 'retry') {
-      if (issue.failed) this.superStore.updateIssue(id, { status: 'todo' }, now, by);
-      else if (issue.claim && issue.status === 'in_progress') this.superStore.freeClaims(g => g.id === id, 'retried by the user', now, by);
-      else throw new HttpError(409, `${issue.key} is neither failed nor claimed in progress, so there is nothing to retry.`);
-    } else if (action === 'release') {
-      const freed = this.superStore.freeClaims(g => g.id === id, 'released by the user', now, by).length
-        + this.superStore.freeReviews((_r, g) => g.id === id, 'review released by the user', now, by).length;
-      if (!freed) throw new HttpError(409, `${issue.key} has no claim or review under way to release.`);
-    } else if (action === 'cancel') {
-      if (!isOpenIssue(issue)) throw new HttpError(409, `${issue.key} is ${issue.status} already.`);
-      this.superStore.updateIssue(id, { status: 'canceled', activityText: 'canceled by the user' }, now, by);
-    } else {
-      throw new HttpError(400, 'An issue action is retry, release or cancel.');
-    }
+    const by = { kind: 'user' } as const;
+    if (action === 'retry') this.superStore.retryIssue(issue.id, by, now);
+    else if (action === 'release') this.superStore.releaseIssue(issue.id, by, undefined, now);
+    else if (action === 'cancel') this.superStore.cancelIssue(issue.id, by, undefined, now);
+    else throw new HttpError(400, 'An issue action is retry, release or cancel.');
     return this.publishSuper();
   }
 
@@ -2766,7 +2752,7 @@ export class AgentManager {
       const parsedWhy = failIssueInput.safeParse(args);
       if (!parsedWhy.success) throw new HttpError(400, 'Give the issue\'s id or key and the reason (up to 1,000 characters).');
       const { issue_id: ref, reason } = parsedWhy.data;
-      const issue = tool === 'fail_issue' ? this.superStore.failIssue(ref, agent.id, reason, now) : this.superStore.cancelIssue(ref, agent.id, reason, now);
+      const issue = tool === 'fail_issue' ? this.superStore.failIssue(ref, agent.id, reason, now) : this.superStore.cancelIssue(ref, { kind: 'agent', id: agent.id }, reason, now);
       this.publishSuper();
       this.scheduleClaimPrompts();
       return tool === 'fail_issue'
@@ -2820,7 +2806,7 @@ export class AgentManager {
       };
     }
     const issue = tool === 'release_issue'
-      ? this.superStore.releaseIssue(input.issue_id, agent.id, input.note, now)
+      ? this.superStore.releaseIssue(input.issue_id, { kind: 'agent', id: agent.id }, input.note, now)
       : this.superStore.submitIssue(input.issue_id, agent.id, input.note, now);
     this.publishSuper();
     // Released, it may be ready for an idle agent; submitted, for an idle reviewer (ACH-131, ALL-D17).

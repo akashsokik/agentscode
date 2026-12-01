@@ -368,12 +368,46 @@ export class SuperStore {
     return { issue: next, renewed: false };
   }
 
-  /** The owner lets its claim go: back to todo (from in progress or review), nobody on it. */
-  releaseIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
+  /**
+   * Lets a claim go (ACH-133), the one operation for release_issue and the Board's Release.
+   * - The agent holding the claim: back to todo (from in progress or review), nobody on it.
+   * - The user or the SuperAgent: the claim freed, whoever holds it (in progress back to todo; in review
+   *   keeps its status, with nobody on it), and a review under way let go. Nothing to free is refused.
+   */
+  releaseIssue(ref: string, by: ClaimActor, note: string | undefined, now = Date.now()): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
-    requireClaim(old, agentId);
-    const next = released(old, clip1000(note) || 'released', { kind: 'agent', id: agentId }, now, true);
+    let next: SuperIssue;
+    if (by.kind === 'agent') {
+      requireClaim(old, by.id);
+      next = released(old, clip1000(note) || 'released', by, now, true);
+    } else {
+      const reviewing = old.status === 'in_review' && old.review && !old.review.verdict ? old.review : undefined;
+      if (!old.claim && !reviewing) throw new HttpError(409, `${old.key} has no claim or review under way to release.`);
+      const why = clip1000(note) || `released by ${actorName(by)}`;
+      next = old.claim ? released(old, why, by, now, false) : { ...old, updatedAt: now };
+      if (reviewing) {
+        next.activity = [...next.activity, { at: now, by, kind: 'release', from: reviewing.agentId, text: `review ${why}` }];
+        delete next.review;
+      }
+    }
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
+  }
+
+  /**
+   * Retries it (ACH-133), the user's or the SuperAgent's alone (the Board's Retry): a failed issue back to
+   * todo, the failure cleared and "retried" logged (updateIssue, as update_issue does); or a claim in
+   * progress freed back to todo, for another agent. An agent never retries, so its failure stays on the
+   * user's needs_you list until the user or the SuperAgent clears it.
+   */
+  retryIssue(ref: string, by: ClaimActor, now = Date.now()): SuperIssue {
+    if (by.kind === 'agent') throw new HttpError(403, 'Only the user or the SuperAgent retries an issue.');
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    if (old.failed) return this.updateIssue(old.id, { status: 'todo' }, now, by);
+    if (!(old.claim && old.status === 'in_progress')) throw new HttpError(409, `${old.key} is neither failed nor claimed in progress, so there is nothing to retry.`);
+    const next = released(old, `retried by ${actorName(by)}`, by, now, false);
     this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
     return next;
   }
@@ -434,20 +468,27 @@ export class SuperStore {
     return next;
   }
 
-  /** The owner cancels it (ACH-133): canceled, the claim freed, why in its activity. */
-  cancelIssue(ref: string, agentId: string, reason: string, now = Date.now()): SuperIssue {
+  /**
+   * Cancels it (ACH-133), the one operation for cancel_issue and the Board's Cancel: canceled, any claim
+   * freed, why in its activity. The agent holding the claim, with a reason; or the user or the
+   * SuperAgent, on any open issue.
+   */
+  cancelIssue(ref: string, by: ClaimActor, reason: string | undefined, now = Date.now()): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
-    requireClaim(old, agentId);
-    const why = clip1000(reason);
+    if (by.kind === 'agent') requireClaim(old, by.id);
+    else if (!isOpenIssue(old)) throw new HttpError(409, `${old.key} is ${old.status} already.`);
+    const why = clip1000(reason) || (by.kind === 'agent' ? '' : `canceled by ${actorName(by)}`);
     if (!why) throw new HttpError(400, 'Say why it is canceled.');
-    const by: IssueActor = { kind: 'agent', id: agentId };
     // The claim goes first; then the cancel itself goes through updateIssue, so a canceled blocker
     // tells its dependents, as any cancel does. Both in this one synchronous call.
-    const freed: SuperIssue = { ...old, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'release', from: agentId, text: 'canceled' }] };
-    delete freed.claim; delete freed.review;
-    if (freed.agentId === agentId) { delete freed.agentId; delete freed.delegationId; }
-    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? freed : g)) });
+    if (old.claim) {
+      const owner = old.claim.agentId;
+      const freed: SuperIssue = { ...old, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'release', from: owner, text: 'canceled' }] };
+      delete freed.claim; delete freed.review;
+      if (freed.agentId === owner) { delete freed.agentId; delete freed.delegationId; }
+      this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? freed : g)) });
+    }
     return this.updateIssue(old.id, { status: 'canceled', activityText: why }, now, by);
   }
 
@@ -778,7 +819,10 @@ export class SuperStore {
       }
     }
     // A failure (ACH-133) lasts while the issue is needs_you: moved on, it clears; back to todo is a retry.
+    // Only the user or the SuperAgent clears one (or git, a merge closing it): never an agent, the one
+    // that failed included, so no agent takes a failure off the user's needs_you list.
     if (old.failed && next.status !== 'needs_you') {
+      if (by.kind === 'agent') throw new HttpError(403, `${old.key} failed; only the user or the SuperAgent retries it.`);
       delete next.failed;
       const change = events.find(e => e.kind === 'status');
       if (change && next.status === 'todo' && !change.text) change.text = 'retried';
@@ -1088,6 +1132,13 @@ function claimLost(issue: SuperIssue, agentId: string, review = false): HttpErro
     ?? (issue.agentId && issue.agentId !== agentId ? 'reassigned' : !isOpenIssue(issue) ? issue.status : 'released');
   return new HttpError(409, `claim_lost: ${review ? 'the review of ' : ''}${issue.key} is no longer yours (${why}). Stop work on it; list_ready_issues shows what you can take.`);
 }
+
+/**
+ * Who works an issue's claim through the store's operations (ACH-133): the agent holding it (the claim
+ * tools), or the user (the Board's row actions) or the SuperAgent over any claim.
+ */
+export type ClaimActor = { kind: 'agent'; id: string } | { kind: 'user' } | { kind: 'super' };
+const actorName = (by: { kind: 'user' } | { kind: 'super' }) => (by.kind === 'user' ? 'the user' : 'the SuperAgent');
 
 /** The caller holds this issue's claim, or the write is refused: claim_lost when it held it before. */
 function requireClaim(issue: SuperIssue, agentId: string): void {
