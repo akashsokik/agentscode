@@ -5,7 +5,7 @@ import type { IssueActor, IssueClaim, IssueEvent, IssuePriority, IssueRelationTy
 import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issueDescription, isLegacyIssue, isOpenIssue, issueStatusFrom, openBlockers, issueTitle, legacyIssue, migrateIssue, reconcileIssues, type LegacyIssue } from '../shared/issues.ts';
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
-import { inQuietHours, validQuietTime } from '../shared/superAgent.ts';
+import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
 
 export { inQuietHours, validQuietTime };
 
@@ -34,7 +34,7 @@ export const WAKE_DEBOUNCE_MS = 15_000;
 /** At most this many lines per update; the rest are counted. */
 const UPDATE_LINES = 20;
 /** A turn running this long, or a wait for the user this long, counts as stuck. */
-export const STUCK_WORKING_MS = 45 * 60_000;
+export { STUCK_WORKING_MS }; // shared with the app's Board (shared/superAgent.ts)
 export const STUCK_WAITING_MS = 20 * 60_000;
 
 const FILE = 'super.json';

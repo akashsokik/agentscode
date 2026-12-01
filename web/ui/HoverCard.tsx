@@ -47,8 +47,11 @@ export function useHoverCard() {
 }
 
 /** The card itself, portalled to the page; `deps` re-measure it when its content changes. */
-export function HoverCard({ id, anchor, onEnter, onLeave, onClose, deps, width = CARD_WIDTH, padding = 'p-3.5', children }: {
+export function HoverCard({ id, anchor, onEnter, onLeave, onClose, deps, width = CARD_WIDTH, padding = 'p-3.5', role = 'tooltip', label, children }: {
   id: string;
+  /** A card the keyboard can enter (it holds a button) is a dialog, named by `label`; else a tooltip. */
+  role?: 'tooltip' | 'dialog';
+  label?: string;
   /** The card's width in px (360, a chip's); a list card such as an agent's projects is narrower. */
   width?: number;
   /** Its inner padding: a chip's card is padded all round, a list card pads its rows. */
@@ -92,7 +95,8 @@ export function HoverCard({ id, anchor, onEnter, onLeave, onClose, deps, width =
     <div
       ref={card}
       id={id}
-      role="tooltip"
+      role={role}
+      aria-label={label}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       style={{ position: 'fixed', left: place?.left ?? -9999, top: place?.top ?? -9999, width: Math.min(width, window.innerWidth - MARGIN * 2), zIndex: LAYER.popover }}

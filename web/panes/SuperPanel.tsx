@@ -29,7 +29,7 @@ import { activeFilters, localDay, matchesFilters, type IssueFilters, type IssueN
 import { WhoAvatar } from '../notes/parts.tsx';
 import { blockedWords, claimWords, openBlockers } from '../issues/issueClaims.ts';
 import { BoardOverview, useOverviewPick } from '../issues/BoardOverview.tsx';
-import { issueActionsOf, rowOffers, type IssueAction } from '../issues/boardOverview.ts';
+import { issueActionsOf, ownerAtWork, rowOffers, type IssueAction } from '../issues/boardOverview.ts';
 
 /** Open questions above the composer; empty, it takes no room. */
 export function SuperInbox() {
@@ -449,8 +449,8 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
   // ACH-134 (ACH-D168): Retry on a failed issue, Release on a stalled claim, Cancel on a running one,
   // each only once the server serves its route (the snapshot's `issueActions`; none before it).
   const served = useApp(s => issueActionsOf(s.snapshot?.super));
-  // An owner with a turn running is never stalled (its row offers Cancel, not Release).
-  const ownerWorking = useApp(s => Boolean(claim && s.snapshot?.agents.some(a => a.id === claim.agentId && a.status === 'working')));
+  // An owner at work (a turn running, not stuck) is never stalled: its row offers Cancel, not Release.
+  const ownerWorking = useApp(s => Boolean(claim && ownerAtWork(s.snapshot?.agents.find(a => a.id === claim.agentId), now)));
   const offers = rowOffers(issue, now, served, new Set(ownerWorking && claim ? [claim.agentId] : []));
   const [editing, setEditing] = useState(false);
   // Edit renames: the title, one line. The description (Markdown, many lines) is edited in the issue view.

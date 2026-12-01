@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { STUCK_WORKING_MS as SERVER_STUCK_WORKING_MS } from '../server/superAgent.ts';
+import { STUCK_WORKING_MS } from '../shared/superAgent.ts';
 import type { IssueEvent, SuperIssue } from '../shared/types.ts';
 import {
-  failedOf, isProgressPost, isStalled, lastProgress, LAST_HOUR, OVERVIEW, overviewCounts, overviewMatch, overviewPicked, rowOffers, runningHolders, servedActions,
-  workingAgents,
+  failedOf, isProgressPost, isStalled, lastProgress, LAST_HOUR, OVERVIEW, overviewCounts, overviewMatch, overviewPicked, ownerAtWork, rowOffers, runningHolders,
+  servedActions, workingAgents,
   STALL_IDLE_MS, STALL_LEASE_MS, type OverviewKind,
 } from '../web/issues/boardOverview.ts';
 
@@ -69,7 +71,7 @@ test('the counts per state from a mixed board, in order; before ACH-133 "failed"
     assert.ok(kinds.length <= 1, `${g.id}: ${kinds.join(', ')}`);
   }
   // A malformed `failed` (no time) is not one.
-  assert.equal(failedOf(issue('x', 'needs_you', { failed: { reason: 'no time' } })), undefined);
+  assert.equal(failedOf(issue('x', 'needs_you', { failed: { reason: 'no time' } as never })), undefined);
 });
 
 test('zero counts are hidden; with nothing to count there is no line', () => {
@@ -143,16 +145,46 @@ test('stalled at its edges: a lease ending within 5 minutes, or 20 minutes with 
   assert.equal(isStalled({ ...lease(NOW + MIN), status: 'in_review' }, NOW), false);
 });
 
-test('an owner at work counts as running, not stalled; idle, the 20 minutes apply (from the snapshot\'s agent status)', () => {
-  assert.deepEqual([...workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'idle' }, { id: 'mo', status: 'waiting' }])], ['gus']);
-  assert.deepEqual([...workingAgents(undefined)], []);
+test('an owner at work counts as running, not stalled; idle or stuck, the rules apply (as the server\'s claimWorking)', () => {
+  // At work: working or waiting, in a turn not yet stuck. One limit, shared with the server: the server
+  // re-exports shared/superAgent.ts's, and the Board imports it rather than repeating the number.
+  assert.equal(STUCK_WORKING_MS, 45 * 60_000);
+  assert.equal(SERVER_STUCK_WORKING_MS, STUCK_WORKING_MS);
+  const rulesSrc = fs.readFileSync(new URL('../web/issues/boardOverview.ts', import.meta.url), 'utf8');
+  assert.match(rulesSrc, /^import \{ STUCK_WORKING_MS \} from '\.\.\/\.\.\/shared\/superAgent\.ts';$/m);
+  assert.ok(!/45 \* 60_000/.test(rulesSrc), 'no copy of the number');
+  assert.match(fs.readFileSync(new URL('../server/superAgent.ts', import.meta.url), 'utf8'), /^export \{ STUCK_WORKING_MS \};/m);
+  assert.deepEqual([...workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'idle' }, { id: 'mo', status: 'waiting' }, { id: 'eli', status: 'error' }], NOW)], ['gus', 'mo']);
+  assert.deepEqual([...workingAgents(undefined, NOW)], []);
+  // The stuck edge: a turn exactly STUCK_WORKING_MS old still counts; a moment older is stuck.
+  const turn = (startedAgo: number | null) => ({ status: 'working' as const, turnStartedAt: startedAgo === null ? null : NOW - startedAgo });
+  assert.equal(ownerAtWork(turn(null), NOW), true, 'no start time: fresh');
+  assert.equal(ownerAtWork(turn(STUCK_WORKING_MS), NOW), true, 'exactly at the limit');
+  assert.equal(ownerAtWork(turn(STUCK_WORKING_MS + 1), NOW), false, 'past it: stuck');
+  assert.equal(ownerAtWork({ status: 'idle', turnStartedAt: NOW }, NOW), false);
+  assert.equal(ownerAtWork(undefined, NOW), false);
+  // So Gus's issue, 35 minutes without progress: running while his turn is under the limit, stalled again once it is stuck.
+  const gusAt = (startedAgo: number) => workingAgents([{ id: 'gus', status: 'working', turnStartedAt: NOW - startedAgo }], NOW);
+  assert.deepEqual(ids(overviewPicked('stalled', before(), NOW, gusAt(STUCK_WORKING_MS))!.items), ['s1']);
+  assert.deepEqual(ids(overviewPicked('stalled', before(), NOW, gusAt(STUCK_WORKING_MS + 1))!.items), ['s1', 's2']);
+  // Waiting on the user's answer counts as at work too, with the same cap (Kai's review of 1364fe9).
+  const waitingFor = (startedAgo: number) => workingAgents([{ id: 'gus', status: 'waiting', turnStartedAt: NOW - startedAgo }], NOW);
+  const s2 = before().find(g => g.id === 's2')!;
+  assert.equal(ownerAtWork({ status: 'waiting', turnStartedAt: NOW - STUCK_WORKING_MS }, NOW), true, 'waiting, at the limit');
+  assert.equal(ownerAtWork({ status: 'waiting', turnStartedAt: NOW - STUCK_WORKING_MS - 1 }, NOW), false, 'waiting, past it');
+  assert.equal(isStalled(s2, NOW, waitingFor(10 * MIN)), false, 'waiting within the cap: not stalled');
+  assert.equal(isStalled(s2, NOW, waitingFor(STUCK_WORKING_MS + 1)), true, 'waiting past the cap: stalled');
+  assert.equal(isStalled(s2, NOW, gusAt(STUCK_WORKING_MS + 1)), true, 'working past the cap: stalled');
+  // The row follows: Cancel while its owner waits within the cap, Release once the turn is stuck.
+  assert.deepEqual(rowOffers(s2, NOW, ['retry', 'release', 'cancel'], waitingFor(10 * MIN)), ['cancel']);
+  assert.deepEqual(rowOffers(s2, NOW, ['retry', 'release', 'cancel'], waitingFor(STUCK_WORKING_MS + 1)), ['release']);
   // s2 (Gus) has made no progress for 35 minutes; s1 (Kai) has a lease ending in 2.
   assert.deepEqual(counts(before()).stalled, ['s1', 's2'], 'both idle: both stalled');
-  const gusWorking = workingAgents([{ id: 'gus', status: 'working' }]);
+  const gusWorking = workingAgents([{ id: 'gus', status: 'working' }], NOW);
   assert.deepEqual(Object.fromEntries(overviewCounts(before(), NOW, gusWorking).map(o => [o.kind, ids(o.items)])), { doneToday: ['d1', 'd2'], running: ['r1', 'r2', 's2'], stalled: ['s1'], blocked: ['b1'] });
   assert.deepEqual(ids(overviewPicked('stalled', before(), NOW, gusWorking)!.items), ['s1']);
   assert.deepEqual(ids(overviewPicked('running', before(), NOW, gusWorking)!.items), ['r1', 'r2', 's2']);
-  const both = workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'working' }]);
+  const both = workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'waiting' }], NOW);
   assert.equal(overviewPicked('stalled', before(), NOW, both), undefined, 'nobody idle: nothing stalled');
 });
 
@@ -203,6 +235,22 @@ const vite = await createServer({
 });
 test.after(() => vite.close());
 
+test('each row action sends its own route, POST /api/super/issues/:id/{retry,release,cancel}, never a status change', async () => {
+  const sent: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    sent.push(`${init.method} ${url} ${init.body ?? ''}`);
+    return new Response(JSON.stringify({ agentId: 'super', asks: [], log: [], issues: [], routines: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    const { api } = await vite.ssrLoadModule('/web/api.ts') as { api: { issueAction(issueId: string, action: 'retry' | 'release' | 'cancel'): Promise<unknown> } };
+    for (const action of ['retry', 'release', 'cancel'] as const) await api.issueAction('i-9', action);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(sent, ['POST /api/super/issues/i-9/retry {}', 'POST /api/super/issues/i-9/release {}', 'POST /api/super/issues/i-9/cancel {}']);
+});
+
 test('the line: five counts at most, zero ones hidden, the picked one a filled chip, no glyph', async () => {
   // AgentAvatar reads the avatar style from the browser's storage when it loads.
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null, setItem: () => {} } });
@@ -212,28 +260,24 @@ test('the line: five counts at most, zero ones hidden, the picked one a filled c
   const { renderToStaticMarkup } = await import('react-dom/server');
   const agents = [{ id: 'lux', name: 'Lux' }, { id: 'ivy', name: 'Ivy' }];
   const draw = (issues: SuperIssue[], value: OverviewKind | null = null) => renderToStaticMarkup(createElement(BoardOverview as never, { issues, agents, now: NOW, value, onChange: () => {} } as never));
-  // The text at rest: the keyboard-only chip (sr-only until focused) left out.
-  const text = (html: string) => html.replace(/<button[^>]*class="sr-only[^"]*"[^>]*>.*?<\/button>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   assert.equal(draw([]), '', 'nothing to count: no line');
   const line = draw(before());
   assert.equal(text(line), '2 done 2 running 2 stalled 1 blocked');
-  // The last hour for the keyboard: a chip right after "done" (next in the tab order), out of sight until focused.
-  assert.deepEqual([...line.matchAll(/data-overview="(\w+)"/g)].map(m => m[1]), ['doneToday', 'lastHour', 'running', 'stalled', 'blocked']);
-  const chip = /<button type="button" data-overview="lastHour" aria-pressed="(\w+)" class="([^"]+)">(.*?)<\/button>/.exec(line);
-  assert.ok(chip, 'a real button');
-  assert.equal(chip[1], 'false');
-  assert.match(chip[2], /^sr-only .*focus:not-sr-only/, 'hidden at rest, shown on focus');
-  assert.equal(text(chip[3]), `1 ${LAST_HOUR.label}`);
-  assert.match(draw(before(), 'lastHour'), /data-overview="lastHour" aria-pressed="true"/);
-  assert.ok(!/data-overview="lastHour"/.test(draw([issue('d', 'done', { doneAt: NOW - 3 * 60 * MIN })])), 'none in the last hour: no chip');
+  // The line holds the five counts only; the last hour is in the done card, which "done" opens (a dialog).
+  assert.deepEqual([...line.matchAll(/data-overview="(\w+)"/g)].map(m => m[1]), ['doneToday', 'running', 'stalled', 'blocked']);
+  assert.match(line, /data-overview="doneToday" aria-pressed="false"[^>]*aria-haspopup="dialog" aria-expanded="false"/);
+  // At rest it renders at the approved spacing (fit 0); only a line that overflows its column tightens.
+  assert.match(line, /data-board-overview="true" data-fit="0" role="group" aria-label="Board overview" class="[^"]*\bpx-2\.5\b[^"]*\boverflow-hidden\b/);
   assert.ok(!/<svg|rounded-full/.test(line), 'no circle or status glyph in the line (ACH-D99)');
   assert.equal(text(draw(after())), '3 done 2 running 1 stalled 3 failed 1 blocked');
   // Picked: that count is pressed (the filled chip), the others not.
   const picked = draw(before(), 'stalled');
-  assert.deepEqual([...picked.matchAll(/data-overview="(\w+)" aria-pressed="(\w+)"/g)].map(m => `${m[1]}:${m[2]}`), ['doneToday:false', 'lastHour:false', 'running:false', 'stalled:true', 'blocked:false']);
+  assert.deepEqual([...picked.matchAll(/data-overview="(\w+)" aria-pressed="(\w+)"/g)].map(m => `${m[1]}:${m[2]}`), ['doneToday:false', 'running:false', 'stalled:true', 'blocked:false']);
   // An owner at work (the agents' status): its issue is running, not stalled.
-  const busy = renderToStaticMarkup(createElement(BoardOverview as never, { issues: before(), agents: [...agents, { id: 'gus', name: 'Gus', status: 'working' }], now: NOW, value: null, onChange: () => {} } as never));
-  assert.equal(text(busy), '2 done 3 running 1 stalled 1 blocked');
+  const busy = (turnStartedAt: number | null) => text(renderToStaticMarkup(createElement(BoardOverview as never, { issues: before(), agents: [...agents, { id: 'gus', name: 'Gus', status: 'working', turnStartedAt }], now: NOW, value: null, onChange: () => {} } as never)));
+  assert.equal(busy(NOW - 10 * MIN), '2 done 3 running 1 stalled 1 blocked');
+  assert.equal(busy(NOW - STUCK_WORKING_MS - 1), '2 done 2 running 2 stalled 1 blocked', 'a stuck turn: stalled again');
   // The last hour is part of done: picked, the done count shows as the picked one.
   assert.match(draw(before(), 'lastHour'), /data-overview="doneToday" aria-pressed="true"/);
 });
@@ -254,6 +298,23 @@ test('one shared component on both views, of the existing parts; the row actions
   assert.match(component, /runningHolders\(running, agents\)/, 'the running hover lists the holders');
   assert.match(component, /Running: who holds each/);
   assert.match(component, /data-overview-hover=\{LAST_HOUR\.kind\}/, 'the done hover has the last-hour filter');
+  // The keyboard, with no width in the line: focusing "done" opens its card (as hovering does); Tab from
+  // "done" moves onto the filter; from there Shift+Tab goes back, Escape closes on "done", and Tab goes on
+  // to what follows "done" on the page (never back into the card: no trap).
+  assert.match(component, /const doneFocus = \(\) => \{ if \(quiet\.current\) doneCard\.clear\(\); else doneCard\.chipEvents\.onFocus\(\); \};/);
+  assert.match(component, /if \(e\.key !== 'Tab' \|\| e\.shiftKey \|\| !doneCard\.open \|\| !lastHourButton\.current\) return;\n    e\.preventDefault\(\);\n    lastHourButton\.current\.focus/);
+  assert.match(component, /if \(e\.key === 'Escape'\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); toDone\(true\); return; \}/);
+  assert.match(component, /if \(e\.key === 'Tab' && e\.shiftKey\) \{ e\.preventDefault\(\); toDone\(false\); return; \}/);
+  assert.match(component, /const next = nextTabStop\(doneAt, e\.currentTarget\.closest/);
+  assert.match(component, /onFocus=\{doneCard\.clear\} onBlur=\{doneCard\.chipEvents\.onBlur\}/, 'leaving the filter closes the card');
+  assert.ok(!/sr-only/.test(component), 'nothing in the line for the keyboard alone');
+  // No count is ever cut off: no ellipsis or truncation in the line; it tightens, then wraps, only while it overflows.
+  const lineSrc = component.slice(component.indexOf('<div ref={lineRef}'), component.indexOf('{runCard.open'));
+  assert.ok(!/truncate|text-ellipsis|line-clamp/.test(lineSrc), 'nothing in the line ellipsizes');
+  assert.match(lineSrc, /\$\{fit === 0 \? 'px-2\.5' : 'px-1\.5'\} \$\{fit === 2 \? 'flex-wrap' : 'overflow-hidden'\}/);
+  assert.match(lineSrc, /\$\{fit === 0 \? 'px-1' : 'px-0\.5'\}/);
+  assert.match(component, /if \(fit < 2 && line\.scrollWidth > line\.clientWidth\) setFit\(fit === 0 \? 1 : 2\);/);
+  assert.match(component, /role=\{lastHour\.length \? 'dialog' : 'tooltip'\} label="Done today"/);
   assert.match(component, /useOverviewPick\(issues: readonly SuperIssue\[\] \| undefined, agents: readonly Agent\[\] \| undefined, now: number\)/);
   for (const action of ['Retry', 'Release', 'Cancel']) assert.match(panel, new RegExp(`<RowAction label=\\{\`${action} \\$\\{named\\}[^\`]*\`\\} busy=\\{busy\\} onClick=\\{\\(\\) => act\\('${action.toLowerCase()}'\\)\\}>${action}</RowAction>`));
   assert.match(panel, /const offers = rowOffers\(issue, now, served, new Set\(ownerWorking && claim \? \[claim\.agentId\] : \[\]\)\)/);

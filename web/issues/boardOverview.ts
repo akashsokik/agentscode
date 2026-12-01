@@ -2,17 +2,18 @@
 // panel's Issues tab, the SuperAgent's and your glance view (ALL-D17). Its rules, as words and pure
 // functions; web/issues/BoardOverview.tsx draws them. Five counts, each a filter: done (today), running,
 // stalled, failed, blocked. "Running" and "stalled" do not overlap, so the counts add up; "done" includes
-// the last hour, a filter in its hover and in a keyboard-only chip (six counts do not fit one line in the
-// narrowest column).
+// the last hour, a filter in its hover card, which the keyboard enters from "done" (six counts do not fit
+// one line in the narrowest column).
 import { isOpenIssue, openBlockers } from '../../shared/issues.ts';
+import { STUCK_WORKING_MS } from '../../shared/superAgent.ts';
 import type { Agent, IssueEvent, SuperIssue, SuperState } from '../../shared/types.ts';
 
 /**
- * What ACH-133 (Lux; feat/ACH-133-claim-hardening, 00bef25) adds to the data, read where it is there
- * and only then: a feature check on the data, not a flag.
+ * What ACH-133 (Lux; feat/ACH-133-claim-hardening) adds to the data, read where it is there and only
+ * then: a feature check on the data, not a flag.
  * - `issue.failed: { at: number; agentId: string; reason: string }`: its claimant failed it. Not a
- *   status: the issue is needs_you while it is set. A retry clears it. Before ACH-133 no issue has it,
- *   so "failed" counts zero (hidden) and no row offers Retry.
+ *   status: the issue is needs_you while it is set. A retry clears it. Without it, "failed" counts
+ *   zero (hidden) and no row offers Retry.
  * - Progress posts (post_progress): comments in the issue's activity with a `ref` of "progress:…"
  *   (isProgressPost). The latest one is the issue's last progress (lastProgress).
  * - `issue.batch: { id: string; leadId: string }`: a lead's batch; the line does not use it.
@@ -22,9 +23,10 @@ export interface Ach133Issue { failed?: { at: number; agentId: string; reason: s
 /**
  * The row actions (ACH-134), for the user in the app, never agents. Each is a route of its own, a thin
  * one over the same store operation as ACH-133's tools, never a raw status change (the SuperAgent's
- * decision): `POST /api/super/issues/:id/retry`, `…/release` and `…/cancel` (web/api.ts issueAction).
- * The snapshot lists the ones the server serves in `superState.issueActions: ('retry' | 'release' |
- * 'cancel')[]`; until it does, no row offers any. What each row offers (rowOffers):
+ * decision): `POST /api/super/issues/:id/retry`, `…/release` and `…/cancel` (web/api.ts issueAction;
+ * ACH-133's routes). The snapshot lists the ones the server serves in
+ * `superState.issueActions: ('retry' | 'release' | 'cancel')[]`; a server without it offers none.
+ * What each row offers (rowOffers):
  * - Retry, on a failed issue: back to todo, `failed` cleared.
  * - Release, on a stalled claim: the claim let go, back to todo with nobody on it, ready for any agent.
  * - Cancel, on a running issue: canceled, its claim ended.
@@ -41,21 +43,31 @@ export const OVERVIEW: { kind: OverviewKind; label: string; heading: string }[] 
   { kind: 'failed', label: 'failed', heading: 'Failed' },
   { kind: 'blocked', label: 'blocked', heading: 'Blocked' },
 ];
-/** Not a count at rest: a filter in the done count's hover, and a chip that shows only on keyboard focus. */
+/** Not a count on the line: a filter in the done count's card (hovered, or entered from "done" by keyboard). */
 export const LAST_HOUR = { kind: 'lastHour' as const, label: 'in the last hour', heading: 'Done in the last hour' };
 
 /**
- * Stalled: a claim whose owner has no turn running, and whose lease ends within 5 minutes or that has
- * made no progress for 20 (both edges included). An owner at work is never stalled.
+ * Stalled: a claim whose owner is not at work, and whose lease ends within 5 minutes or that has made
+ * no progress for 20 (both edges included). An owner at work is never stalled; one stuck in a turn is.
  */
 export const STALL_LEASE_MS = 5 * 60_000;
 export const STALL_IDLE_MS = 20 * 60_000;
 const HOUR_MS = 60 * 60_000;
 const NONE: ReadonlySet<string> = new Set();
 
-/** The agents with a turn running (status working, from the snapshot). */
-export function workingAgents(agents: readonly Pick<Agent, 'id' | 'status'>[] | undefined): ReadonlySet<string> {
-  return new Set((agents ?? []).filter(a => a.status === 'working').map(a => a.id));
+/**
+ * At work, for a claim's sake, as the server's claimWorking: mid-turn (working, or waiting on the
+ * user), in a turn not yet stuck (STUCK_WORKING_MS, shared with the server in shared/superAgent.ts;
+ * edge included; no start time counts as fresh).
+ */
+export function ownerAtWork(agent: Pick<Agent, 'status' | 'turnStartedAt'> | undefined, now: number): boolean {
+  if (!agent || !(agent.status === 'working' || agent.status === 'waiting')) return false;
+  return !agent.turnStartedAt || now - agent.turnStartedAt <= STUCK_WORKING_MS;
+}
+
+/** The agents at work (ownerAtWork), from the snapshot. */
+export function workingAgents(agents: readonly (Pick<Agent, 'id' | 'status'> & Partial<Pick<Agent, 'turnStartedAt'>>)[] | undefined, now: number): ReadonlySet<string> {
+  return new Set((agents ?? []).filter(a => ownerAtWork({ status: a.status, turnStartedAt: a.turnStartedAt ?? null }, now)).map(a => a.id));
 }
 
 /** Failed, with who and why (ACH-133's `failed`); undefined before ACH-133. */
@@ -79,7 +91,7 @@ export function lastProgress(g: SuperIssue): number {
   return g.activity?.at(-1)?.at ?? g.updatedAt;
 }
 
-/** A claim in progress that needs a look: its owner idle, and its lease ending within 5 minutes or no progress for 20. */
+/** A claim in progress that needs a look: its owner not at work, and its lease ending within 5 minutes or no progress for 20. */
 export function isStalled(g: SuperIssue, now: number, working: ReadonlySet<string> = NONE): boolean {
   if (g.status !== 'in_progress' || !g.claim || working.has(g.claim.agentId)) return false;
   return g.claim.leaseUntil - now <= STALL_LEASE_MS || now - lastProgress(g) >= STALL_IDLE_MS;
