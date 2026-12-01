@@ -8,7 +8,7 @@ import { Hub } from '../server/hub.ts';
 import { AgentManager } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import { isOpenRoute, OPEN_ROUTES, USER_COOKIE, USER_HEADER, UserKey } from '../server/userAuth.ts';
-import { tempDir } from './helpers.ts';
+import { devtoolsTab, tempDir } from './helpers.ts';
 
 // The user's key to PodCode's API (issue 4fc2ba28): a process on this Mac without it (an agent's
 // shell running curl) gets 401 on every route but the few with their own check.
@@ -248,12 +248,8 @@ test('Chromium: origin-scoped browser login, reload, images, downloads, sockets 
   const child = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   let cdp: WebSocket | undefined;
   try {
-    const active = path.join(profile, 'DevToolsActivePort');
-    for (let n = 0; !existsSync(active) && n < 200; n++) await new Promise(r => setTimeout(r, 50));
-    assert.ok(existsSync(active), 'Chromium debugging endpoint started');
-    const port = readFileSync(active, 'utf8').split('\n')[0];
-    const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json() as { webSocketDebuggerUrl: string };
-    cdp = new WebSocket(target.webSocketDebuggerUrl);
+    // Waits for Chrome's DevTools port and opens a tab: never a half-written port (tests/helpers.ts, ALL-N28).
+    cdp = new WebSocket(await devtoolsTab(profile));
     await new Promise<void>((resolve, reject) => { cdp!.once('open', resolve); cdp!.once('error', reject); });
     let id = 0;
     const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();

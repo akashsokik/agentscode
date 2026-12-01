@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import type { SuperIssue } from '../shared/types.ts';
-import { tempDir } from './helpers.ts';
+import { devtoolsTab, tempDir } from './helpers.ts';
 
 // ACH-134 (Kai's MINOR): the board overview's keyboard paths, in a real browser, so npm test catches a
 // regression. The component tests here render with react-dom/server, which has no focus or keys, and a DOM
@@ -78,26 +78,8 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
     // Time limits are deadlines, and generous: on a loaded machine (the full suite running beside this file)
     // Chrome, vite's first bundle and each render take seconds, not milliseconds. They are ceilings for that
     // load, never the expected wait.
-    // Chrome creates DevToolsActivePort, then writes its port into it. Read in between, the port is empty
-    // and http://127.0.0.1:/json/new goes to port 80, where whatever listens (here a local proxy) answers
-    // with an HTML page: "Unexpected token '<'" (Cy's run on 13f5f96). So wait for a port number, then for
-    // DevTools itself to answer on it, before opening a tab.
-    const active = path.join(profile, 'DevToolsActivePort');
-    let port = '';
-    for (const until = Date.now() + 30_000; !/^\d+$/.test(port) && Date.now() < until;) {
-      port = existsSync(active) ? readFileSync(active, 'utf8').split('\n')[0].trim() : '';
-      if (!/^\d+$/.test(port)) await new Promise(r => setTimeout(r, 50));
-    }
-    assert.match(port, /^\d+$/, 'Chromium wrote its debugging port within 30 s');
-    const devtools = async (route: string, init?: RequestInit) => {
-      const response = await fetch(`http://127.0.0.1:${port}${route}`, init);
-      if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) throw new Error(`DevTools ${route}: ${response.status} ${response.headers.get('content-type')}`);
-      return response.json();
-    };
-    for (const until = Date.now() + 30_000; ;) {
-      try { await devtools('/json/version'); break; } catch (error) { if (Date.now() > until) throw error; await new Promise(r => setTimeout(r, 50)); }
-    }
-    const target = await devtools('/json/new?about:blank', { method: 'PUT' }) as { webSocketDebuggerUrl: string };
+    // Waits for Chrome's DevTools port and opens a tab (tests/helpers.ts devtoolsTab: never a half-written port, ALL-N28).
+    const target = { webSocketDebuggerUrl: await devtoolsTab(profile) };
     cdp = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise<void>((resolve, reject) => { cdp!.once('open', resolve); cdp!.once('error', reject); });
     let id = 0;

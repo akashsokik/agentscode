@@ -16,6 +16,37 @@ export function tempDir(prefix: string): string {
 }
 
 /**
+ * Opens a tab in a Chrome started with --remote-debugging-port=0 and --user-data-dir=`profile`, and
+ * returns its DevTools WebSocket URL. Chrome creates DevToolsActivePort before it writes the port in it:
+ * read in between, the port is empty, http://127.0.0.1:/json/new is port 80, and whatever listens there
+ * (on this Mac a local proxy) answers with HTML (ALL-N28). So this waits for a port number, then for
+ * DevTools to answer on it, and takes only JSON answers. `timeoutMs` is a ceiling for a loaded machine.
+ */
+export async function devtoolsTab(profile: string, timeoutMs = 30_000): Promise<string> {
+  const active = path.join(profile, 'DevToolsActivePort');
+  const until = Date.now() + timeoutMs;
+  let port = '';
+  while (!/^\d+$/.test(port)) {
+    if (Date.now() > until) throw new Error(`Chromium wrote no debugging port to ${active} within ${timeoutMs} ms`);
+    port = fs.existsSync(active) ? fs.readFileSync(active, 'utf8').split('\n')[0].trim() : '';
+    if (!/^\d+$/.test(port)) await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  const devtools = async (route: string, init?: RequestInit): Promise<unknown> => {
+    const response = await fetch(`http://127.0.0.1:${port}${route}`, init);
+    if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) throw new Error(`DevTools ${route} on port ${port}: ${response.status} ${response.headers.get('content-type')}`);
+    return response.json();
+  };
+  for (;;) {
+    try { await devtools('/json/version'); break; } catch (error) {
+      if (Date.now() > until) throw error;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  }
+  const target = await devtools('/json/new?about:blank', { method: 'PUT' }) as { webSocketDebuggerUrl: string };
+  return target.webSocketDebuggerUrl;
+}
+
+/**
  * This process's environment without any PODCODE_* or AGENTSCODE_* setting. Scripts under test
  * (install.sh, restart-desktop.sh) read those as overrides for real paths, and the PodCode name wins
  * over the AgentsCode one: an agent started by an app that was itself launched with, say,
