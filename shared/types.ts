@@ -77,6 +77,12 @@ export interface Agent {
    * on the issues of its batches, by others. Told at the start of its next turn, then cleared.
    */
   issueUpdates?: string[];
+  /**
+   * Those of its issueUpdates it heard as a project's lead (ACH-138), by project. If it stops leading
+   * before reading them (stopped, removed, off the project, replaced), they go to whoever leads the
+   * project then: the new lead, else the SuperAgent. Cleared with issueUpdates.
+   */
+  ledUpdates?: { projectId: string; text: string }[];
   engine: EngineKind;
   /** How it looks in the app (shared/avatar.ts); absent, it comes from the id. */
   avatar?: AvatarLook;

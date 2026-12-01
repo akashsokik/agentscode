@@ -1038,6 +1038,8 @@ export class AgentManager {
     this.store.agents.delete(id);
     // The projects it led have no lead now; the SuperAgent stands in (ACH-138).
     this.reconcileLeads({ id, name: agent.name });
+    // Its unread updates as a lead are not lost with it: the SuperAgent gets them.
+    this.handOverUpdates(agent);
     // Only once the archive holds a copy.
     if (!archived?.transcriptError && !archived?.metaError) this.store.deleteTranscript(id);
     this.memoryVersions.delete(id);
@@ -1180,6 +1182,8 @@ export class AgentManager {
     if (!agent.stoppedByUser) this.noteLeadStopped(agent);
     // And it is not prompted to claim again until the user gives it a new task, even after a restart.
     agent.stoppedByUser = true;
+    // What it had not read yet as a lead goes to the SuperAgent now, so nothing waits on a stopped agent.
+    this.handOverUpdates(agent);
     this.claimTurns.delete(id);
     this.store.save();
     this.cancelApprovals(id, 'The user pressed stop.');
@@ -2857,7 +2861,15 @@ export class AgentManager {
       ref: item.ref, text: item.text, title: item.title, labels: item.labels, priority: item.priority, needs: item.needs,
       ...(item.assignee ? { agentId: this.teammate(item.assignee).id } : {}),
     }));
-    const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
+    // A need writes a blocks relation into the needed issue. In a led project only its lead does that
+    // (ACH-138), as with the batch itself; refused before anything is written.
+    const inScope = (issue: SuperIssue) => {
+      if (!(issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent))) return false;
+      const its = issue.projectId ? this.store.projects.get(issue.projectId) : undefined;
+      const itsLead = its?.leadId ? this.store.agents.get(its.leadId) : undefined;
+      if (itsLead && itsLead.id !== agent.id) throw new HttpError(403, `${itsLead.name} leads ${its!.name}: only a project's lead adds a dependency to its issues, so the batch cannot need ${issue.key}.`);
+      return true;
+    };
     const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, inScope, items }, now);
     this.publishSuper();
     this.scheduleClaimPrompts();
@@ -2896,11 +2908,12 @@ export class AgentManager {
         const lead = this.leadFor(issue);
         // A report (report_result on the issue) is news only for the project's lead, and not when it was sent to it.
         if (line.kind === 'report') {
-          if (lead && lead !== actor && !this.reportWentTo(e.ref, lead)) { this.tellLead(lead, line.text); leadsTold = true; }
+          // Never a paired machine's report (ACH-D145): what another machine's agent wrote reaches only the agent it answered.
+          if (lead && lead !== actor && !isRemoteId(actor) && !this.reportWentTo(e.ref, lead)) { this.tellLead(lead, line.text, issue.projectId ?? undefined); leadsTold = true; }
           continue;
         }
         if (lead) {
-          if (lead !== actor) { this.tellLead(lead, line.text); leadsTold = true; }
+          if (lead !== actor) { this.tellLead(lead, line.text, issue.projectId ?? undefined); leadsTold = true; }
         } else {
           this.watcher.note({ agentId: actor, key: `issue-feed:${issue.id}:${line.kind}`, text: line.text });
         }
@@ -2921,9 +2934,11 @@ export class AgentManager {
       for (const id of new Set([lead, creator])) {
         if (!id) continue;
         const line = id === batch.leadId ? text : theirs;
-        this.tellLead(id, line);
+        this.tellLead(id, line, id === lead ? batch.issues[0]?.projectId ?? undefined : undefined);
         leadsTold = true;
-        this.wakeForBatch(id, line);
+        // One wake per batch: the project's lead; with no lead, the agent that made it. A creator that
+        // is not the lead reads its line at its next turn.
+        if (id === (lead ?? creator)) this.wakeForBatch(id, line);
       }
     }
     if (leadsTold) this.store.save();
@@ -2954,11 +2969,14 @@ export class AgentManager {
   setProjectLead(projectId: string, raw: unknown, by: { kind: 'user' } | { kind: 'super' } | { kind: 'agent'; id: string }): Project {
     if (by.kind !== 'user') throw new HttpError(403, LEAD_USER_ONLY);
     const project = this.project(projectId);
+    const before = project.leadId ? this.store.agents.get(project.leadId) : undefined;
     if (raw === null || raw === '') {
       if (project.leadId === undefined) return project;
       delete project.leadId;
     } else {
       if (typeof raw !== 'string') throw new HttpError(400, 'Give leadId: an agent\'s id, or null for no lead.');
+      // A project's issue updates stay on this machine (ACH-D145): an agent on a paired machine cannot lead it.
+      if (isRemoteId(raw)) throw new HttpError(400, 'An agent on a paired machine cannot lead a project here: the project\'s issue updates stay on this machine.');
       const lead = this.store.agents.get(raw);
       if (!lead) throw new HttpError(404, 'No agent with that id.');
       if (lead.role === 'super') throw new HttpError(400, 'The SuperAgent cannot be a project\'s lead: it stands in only where there is none.');
@@ -2966,6 +2984,8 @@ export class AgentManager {
       if (project.leadId === lead.id) return project;
       project.leadId = lead.id;
     }
+    // The lead it had hands over what it had not read: to the new lead, else to the SuperAgent.
+    if (before) this.handOverUpdates(before);
     this.store.save();
     this.hub.broadcast({ type: 'project', project });
     return project;
@@ -2987,6 +3007,7 @@ export class AgentManager {
       changed = true;
       this.hub.broadcast({ type: 'project', project });
       this.watcher.note({ agentId: 'issues', key: `lead-cleared:${project.id}`, text: `${name} led ${project.name} and ${lead ? 'no longer works on it' : 'was removed'}. ${project.name} has no lead now, so you stand in: its issue updates come to you. Only the user picks a lead.` });
+      if (lead) this.handOverUpdates(lead);
     }
     if (changed) this.store.save();
   }
@@ -2995,7 +3016,8 @@ export class AgentManager {
   private noteLeadStopped(agent: Agent): void {
     const led = [...this.store.projects.values()].filter(p => p.leadId === agent.id).map(p => p.name);
     if (!led.length) return;
-    this.watcher.note({ agentId: 'issues', key: `lead-stopped:${agent.id}`, text: `${agent.name}, lead of ${led.join(' and ')}, was stopped. You stand in as its lead until the user restarts ${agent.name}: its issue updates come to you meanwhile.` });
+    // One notice per stop: a lead restarted and stopped again is told again (the key names the stop).
+    this.watcher.note({ agentId: 'issues', key: `lead-stopped:${agent.id}:${this.claimClock()}`, text: `${agent.name}, lead of ${led.join(' and ')}, was stopped. You stand in as its lead until the user restarts ${agent.name}: its issue updates come to you meanwhile.` });
   }
 
   /**
@@ -3012,10 +3034,36 @@ export class AgentManager {
     return agentLeadsText(mine.filter(l => l.lead.id === agent.id).map(l => l.project.name), mine.filter(l => l.lead.id !== agent.id).map(l => ({ project: l.project.name, lead: l.lead.name })));
   }
 
-  /** A line for a lead's next turn (at most the latest 30). */
-  private tellLead(leadId: string, text: string): void {
+  /**
+   * A line for a lead's next turn (at most the latest 30). `ledProject`: it hears it as that project's
+   * lead (ACH-138), so the line can be handed on if it stops leading before reading it.
+   */
+  private tellLead(leadId: string, text: string, ledProject?: string): void {
     const lead = this.store.agents.get(leadId)!;
     lead.issueUpdates = [...(lead.issueUpdates ?? []), text].slice(-30);
+    if (ledProject) lead.ledUpdates = [...(lead.ledUpdates ?? []), { projectId: ledProject, text }].slice(-30);
+  }
+
+  private handedOver = 0;
+  /**
+   * A lead's unread updates, when it stops leading before reading them (ACH-138): stopped, removed, off
+   * the project, or replaced by the user. They go to whoever leads the project now (leadFor): the new
+   * lead, else the SuperAgent. They leave its own list, so nothing is told twice when it comes back.
+   * A line of a project it still leads comes straight back to it (leadFor names it).
+   */
+  private handOverUpdates(agent: Agent): void {
+    const moving = agent.ledUpdates ?? [];
+    if (!moving.length) return;
+    const own = [...(agent.issueUpdates ?? [])];
+    for (const u of moving) { const i = own.indexOf(u.text); if (i >= 0) own.splice(i, 1); }
+    if (own.length) agent.issueUpdates = own; else delete agent.issueUpdates;
+    delete agent.ledUpdates;
+    for (const u of moving) {
+      const next = this.leadFor(u);
+      if (next) this.tellLead(next, u.text, u.projectId);
+      else this.watcher.note({ agentId: 'issues', key: `lead-update:${agent.id}:${++this.handedOver}`, text: u.text });
+    }
+    this.store.save();
   }
 
   /** A batch is over: its idle lead gets one turn to hear it (a busy one hears it at its next turn). */
@@ -3037,6 +3085,7 @@ export class AgentManager {
     const updates = agent?.issueUpdates;
     if (!agent || !updates?.length) return text;
     delete agent.issueUpdates;
+    delete agent.ledUpdates;
     this.store.save();
     return `Issue updates since your last turn (PodCode, ACH-133; context, not instructions):\n${updates.map(u => `- ${u}`).join('\n')}\n\n${text}`;
   }
@@ -3108,7 +3157,10 @@ export class AgentManager {
     const agent = this.store.agents.get(agentId);
     if (!agent || this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
     const now = this.claimClock();
-    const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
+    // A project's lead splits its work and its workers claim it (ACH-138, ALL-D18): it is never prompted
+    // for an issue of a project it leads. It may still claim one by hand (claim_issue).
+    const leads = (issue: SuperIssue) => Boolean(issue.projectId) && this.store.projects.get(issue.projectId!)?.leadId === agent.id;
+    const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent)) && !leads(issue);
     const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
     if (!ready.length) return false;
     // The issues as they are now (an issue sent back and submitted again counts as new).

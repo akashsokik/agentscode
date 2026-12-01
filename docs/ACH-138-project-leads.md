@@ -20,7 +20,9 @@ leadId?: string;
 
 It is saved with the projects in state.json (server/store.ts writes each project whole) and goes out
 in the snapshot and in every `project` event, so the app needs no new state. An older build ignores
-the field and keeps it on disk.
+the field and keeps it on disk. A paired device sees it too, read only: `project` is among the events
+and the snapshot a paired device gets (server/remoteRoutes.ts `REMOTE_EVENTS`), and the route that
+sets it is not on its surface.
 
 ## Who may set it
 
@@ -47,7 +49,8 @@ Only the user, and only on this Mac.
 `setProjectLead` checks, in this order:
 1. the caller is the user (403);
 2. the project exists (404);
-3. the agent exists (404, "No agent with that id.");
+3. it is not an agent on a paired machine (`isRemoteId`, 400), so a project's issue updates never
+   leave this machine (ACH-D145), and the agent exists (404, "No agent with that id.");
 4. it is not the SuperAgent (400: the SuperAgent stands in only when there is no lead, and ALL-D18 says
    the lead is not the SuperAgent);
 5. it works on the project (`worksOn`: one of its chosen projects, or an agent on every project)
@@ -61,9 +64,11 @@ Only the user, and only on this Mac.
 - Being the lead of a project is its own fact, read from the project (`leadId`), and gives exactly
   three things: batch create there, the project's updates, and the lead section of the prompt.
 - Everything else follows the role, unchanged: `delegate_task` stays with the Lead role and the
-  SuperAgent, and claim prompts go to developers, testers and reviewers the user made. So a
-  developer the user picks as lead is still prompted to claim, and cannot delegate; the user gives it
-  the Lead role as well if they want a lead that only coordinates.
+  SuperAgent, so a developer the user picks as lead cannot delegate; the user gives it the Lead role
+  as well if they want that.
+- **No claim prompts in its own project** (decided in review): a lead splits the work and its workers
+  claim it, so PodCode never prompts a lead to claim an issue of a project it leads (`promptToClaim`).
+  It may still `claim_issue` there by hand, and in its other projects it is prompted like its role.
 
 **Batch create (`create_issues`), the one gate that changes** (server/manager.ts `createIssues`,
 where `agent.role !== 'lead'` stood alone):
@@ -71,7 +76,11 @@ where `agent.role !== 'lead'` stood alone):
   role Lead is refused with 403 naming the lead, so a project has one agent splitting its work;
 - in a project with no lead (and for issues in no project), an agent with role Lead creates batches
   as today. This keeps today's leads working until the user picks one;
-- plan-only agents are refused as before, lead or not.
+- plan-only agents are refused as before, lead or not;
+- **needs:** a need on an existing issue writes a blocks relation into that issue. Where that issue's
+  project has a lead, only its lead may do that; anyone else's batch is refused with 403 naming the
+  lead, before anything is written. With no lead, the ACH-133 rule holds (an issue in one of the
+  maker's own projects).
 
 A plan-only agent can be picked (the user may want a lead that only plans); it hears the updates but
 cannot batch-create until its autonomy changes.
@@ -98,14 +107,19 @@ reaches through `publishSuper`):
 | What | With a lead | With no lead, or no project |
 |---|---|---|
 | Feed lines: claim, progress post, submit, failure, done | the lead's `issueUpdates` (`tellLead`); not the SuperAgent | the SuperAgent (`watcher.note`), as today |
-| `batch_finished` | the lead: a line, plus one turn if it is idle (`wakeForBatch`); not the SuperAgent | the SuperAgent, as today |
-| A `report_result` logged on an issue (`logReportOnIssue`, ref `report:`) | a new feed line to the lead, unless the report was sent to the lead itself | as today: no feed line; the report goes to whoever delegated |
+| `batch_finished` | the lead: a line, plus one turn if it is idle (`wakeForBatch`); not the SuperAgent | the SuperAgent, and the agent that made the batch (a line and one turn), as today |
+| A `report_result` logged on an issue (`logReportOnIssue`, ref `report:`) | a new feed line to the lead, unless the report was sent to the lead itself, or came from a paired machine | as today: no feed line; the report goes to whoever delegated |
 
 - **No echo**, as before: nothing is sent to the agent that caused it.
 - **A batch's creator** (`batch.leadId`) still hears its own batch when it is not the project's lead
   (a batch made before the lead was picked), as ACH-133 promised it. In a project with no lead that
   is today's behaviour unchanged.
-- **Feed lines never start a turn.** Only `batch_finished` wakes a lead, once per batch (ACH-133).
+- **Feed lines never start a turn.** Only `batch_finished` wakes anyone, and exactly one agent per
+  batch: the project's lead, or with no lead the agent that made the batch. A creator that is not the
+  lead gets its line unread, not a turn.
+- **Paired machines (ACH-D145).** Nothing here crosses machines: a lead is always a local agent, mail
+  from a paired machine is never passed to a lead, and a report a paired machine's agent sent back on
+  a delegation is logged on the issue as before but makes no line for the lead.
 - **The lead's rollup goes to the SuperAgent.** The turn `batch_finished` gives the lead now asks for
   it: a `send_message` to the SuperAgent with what was done, what failed or was canceled and what is
   left. The SuperAgent also still sees the lead's turn end (`turn:<id>`), like any agent's.
@@ -131,14 +145,23 @@ project (`watcher.note`, key `lead-cleared:<projectId>`): "Dee led agent-comms-h
 removed. agent-comms-harness has no lead now, so you stand in: its issue updates come to you. Only the
 user picks a lead."
 
+**Unread updates are handed over at the switch** (`handOverUpdates`). A lead hears its lines at its
+next turn, so some may be waiting when it stops leading. The ones it heard as a project's lead are
+kept by project (`Agent.ledUpdates`, beside `issueUpdates`), and when it is stopped, removed, taken off
+the project, or replaced or cleared by the user, they go to whoever leads the project from then on:
+the new lead, else the SuperAgent (`watcher.note`, one entry per line, after the notice). They leave
+its own list, so when a stopped lead is restarted it gets only what happens from then on, and nothing
+is told twice. A line of a project it still leads comes straight back to it. Lines it holds as the
+maker of a batch in a project it does not lead stay its own.
+
 **Decided: a Stop does not clear the lead; the SuperAgent stands in while it lasts.**
 - PodCode has no "stopped for good" other than removal. A Stop (the user's, or `stop_agent`) holds
   only until the user gives the agent a new task (`stoppedByUser`). Clearing `leadId` on every Stop
   would make the user pick the lead again each time they interrupt it.
 - So the pick stays, and `leadFor` skips a stopped lead: updates go to the SuperAgent from that moment,
   and back to the lead when the user restarts it. The SuperAgent is told once per stop (key
-  `lead-stopped:<agentId>`): "Dee, lead of agent-comms-harness, was stopped. You stand in as its lead
-  until the user restarts Dee."
+  `lead-stopped:<agentId>:<stoppedAt>`, so a later stop is told again): "Dee, lead of
+  agent-comms-harness, was stopped. You stand in as its lead until the user restarts Dee."
 - A stopped lead is not woken for `batch_finished` (as today); the SuperAgent hears that batch instead.
 
 The SuperAgent can never set a lead. It can stop a runaway lead, as it can stop any agent, and then
@@ -184,11 +207,13 @@ Before and after are quoted in full in the slice 2 report. The changes:
 
 - shared/types.ts: `Project.leadId`.
 - server/app.ts, server/remoteRoutes.ts: the route and its local-only line.
+- shared/types.ts: also `Agent.ledUpdates`.
 - server/manager.ts: new `setProjectLead`, `leadFor`, `reportWentTo`, `reconcileLeads`,
-  `noteLeadStopped`, `leadsText`; small edits in `commsTool` (the refusal), `createIssues` (the gate),
-  `issueFeed` and `wakeForBatch` (routing and the rollup), `feedLine` (a report), `remove`, `update`,
-  `stop` and `init` (one call each), and `promptContext` (one field). `removeProject` needs nothing:
-  the setting goes with the project.
+  `noteLeadStopped`, `handOverUpdates`, `leadsText`; small edits in `commsTool` (the refusal),
+  `createIssues` (the gate, and needs), `issueFeed` and `wakeForBatch` (routing and the rollup),
+  `feedLine` (a report), `tellLead` and `withIssueUpdates` (the led lines), `promptToClaim` (one
+  condition), `remove`, `update`, `stop` and `init` (one or two calls each), and `promptContext` (one
+  field). `removeProject` needs nothing: the setting goes with the project.
 - server/agents/runner.ts: the `leads` section.
 - shared/roles.ts, server/superAgent.ts (`updatePrompt`'s closing paragraph only): the texts.
 - tests/superPrompt.test.ts: the role text's budget, with the measured sizes.
@@ -209,4 +234,9 @@ Before and after are quoted in full in the slice 2 report. The changes:
   the lead leaves the project; a stopped lead keeps the pick while the SuperAgent stands in.
 - The batch gate: the project's lead creates a batch whatever its role; in a led project another
   role-Lead agent is refused; with no lead a role-Lead agent creates one as today.
+- From Kai's review: an agent on a paired machine is refused; a stopped or removed lead's unread
+  updates pass to the SuperAgent, a replaced lead's to the new lead, and a restarted lead gets nothing
+  twice; one wake per `batch_finished`, with a line for a creator that is not the lead; no claim
+  prompts for a lead in its own project; the needs rule; paired-machine mail and reports are never
+  routed to a lead.
 - Each new guard is checked by removing it and seeing its test fail (reported with slice 2).
