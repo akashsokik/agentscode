@@ -225,6 +225,56 @@ SuperAgent to hand one out. It now is only for agents that do not claim for them
 planners, scouts, custom roles, plan-only agents, and reviewers the SuperAgent made). The others are
 prompted instead, so the same issue is never handed out twice.
 
+## ACH-133: claim hardening
+
+**claim_lost.** Every write by a claimant checks it still holds the claim: `post_progress`,
+`submit_issue`, `release_issue`, `fail_issue`, `cancel_issue`, and `review_issue` for a review. An agent
+that held it before (its `claim` event is in the activity) but no longer does gets 409 starting
+`claim_lost:`, with why: the latest release of its claim (lease expired, stopped, failed, released),
+or reassigned. Two agents can never finish the same issue. An agent that never held it gets the plain
+"You do not hold a claim".
+
+**Failed: a flag on `needs_you`, not a new status.** `SuperIssue.failed = { at, agentId, reason }`
+with the status `needs_you`. That fits `IssueStatus` and every existing view as they are: "Needs you"
+is already open, not ready and shown, and the reason is in the status change's text (`failed: ...`).
+- Being open, a failed issue still blocks what it blocks. Failed is not done (ALL-D1).
+- `fail_issue` (the owner) sets it and frees the claim, the review and the assignee.
+- **Retry:** the user (the app) or the SuperAgent (`update_issue`) moves it back to `todo`. That
+  clears `failed`, logs "retried", and it is ready again. Any move off `needs_you` clears the flag.
+- **Cancel:** `cancel_issue` (the owner) cancels it with a reason and frees the claim; the issues it
+  blocked are told, as with any cancel.
+- **Reopen:** `reopen_issue` puts back to `todo` an issue the caller failed, or canceled itself.
+
+**Progress posts.** `post_progress` (the claim's owner, or the reviewer holding the review) adds a
+comment by the agent to the issue's activity, the thread that also holds the brief and the result.
+Its `ref` starts with `progress:`. Each post renews the lease (or the review's).
+
+**Batch create.** `create_issues` (leads only, not plan-only; in one project the lead works on)
+makes 1 to 25 issues in one call, all or nothing. Each item has `ref` (its name in the batch), `text`,
+and optionally `title`, `labels`, `priority`, `assignee` and `needs`.
+- `needs` are refs in the batch or keys of existing issues; each needed issue blocks the new one
+  (`{ blocks }` stored on the needed issue). Unknown needs, circles, duplicate refs, and more than the
+  open-issue cap are refused.
+- Each issue gets `batch = { id, leadId }`. Its `by` stays `'super'` (not the user's), and the
+  `created` event names the lead.
+- **batch_finished:** when every issue in a batch is done, failed or canceled (canceled counts, or a
+  batch with one canceled issue would never finish), the batch is marked `finished` on its issues, so
+  it is told exactly once: to its lead (a line, plus one turn if it is idle) and to the SuperAgent.
+
+**The updates feed.** `issueFeed`, run from `publishSuper`, which every issue change reaches, turns
+new activity into lines: a claim, a progress post, a submit, a failure (`needs_you` with `failed`)
+and a completion (`done`). It counts what it has seen per issue, so the clocks of the events don't
+matter.
+- **The SuperAgent:** `watcher.note`, the path its updates already take, one entry per issue and kind.
+  It wakes only within the watcher's limits (debounce, quiet hours, hourly and daily budgets), and the
+  watcher drops events the SuperAgent caused itself.
+- **The batch's lead:** the line is added to `Agent.issueUpdates` (the latest 30, kept across
+  restarts). Its next turn opens with them through `preparePrompt`, the same per-turn path as
+  side-answer notes (`withSideNotes`), and they are then cleared. Feed lines never start a turn;
+  only `batch_finished` wakes a lead, once per batch, so the feed cannot loop.
+- **No echo:** an event is not sent to the agent that caused it (the lead claiming in its own batch,
+  or the SuperAgent completing one).
+
 ## The flow
 
 ```mermaid
@@ -282,3 +332,11 @@ stateDiagram-v2
     - a stale commit (the branch moved, or the pass names an earlier SHA).
 
     It allows a user-made reviewer's pass on the current commit, with no review delegation.
+- ACH-133 (tests/issueClaimHardening.test.ts):
+  - a stale owner's submit after expiry gets claim_lost, as do its other writes, and after a
+    reassignment;
+  - fail, retry (the user and the SuperAgent), cancel and reopen; the retried issue is ready again;
+  - a progress post moves leaseUntil;
+  - batch needs create blocks relations, and the batch's checks;
+  - batch_finished fires exactly once and wakes the idle lead once;
+  - the feed reaches the lead and the SuperAgent, never echoes to its author, and wakes nobody.
