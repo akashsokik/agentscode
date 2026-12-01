@@ -372,7 +372,7 @@ export class SuperStore {
   releaseIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
-    if (old.claim?.agentId !== agentId) throw new HttpError(409, `You do not hold a claim on ${old.key}.`);
+    requireClaim(old, agentId);
     const next = released(old, clip1000(note) || 'released', { kind: 'agent', id: agentId }, now, true);
     this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
     return next;
@@ -382,7 +382,7 @@ export class SuperStore {
   submitIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
-    if (old.claim?.agentId !== agentId) throw new HttpError(409, `You do not hold a claim on ${old.key}.`);
+    requireClaim(old, agentId);
     if (old.status !== 'in_progress') throw new HttpError(409, `${old.key} is ${old.status.replace('_', ' ')}; only an issue in progress can be submitted.`);
     const by: IssueActor = { kind: 'agent', id: agentId };
     const text = clip1000(note);
@@ -390,6 +390,167 @@ export class SuperStore {
     const next: SuperIssue = { ...old, status: 'in_review', updatedAt: now, activity: [...old.activity, ...events] };
     this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
     return next;
+  }
+
+  /**
+   * The owner's progress note (ACH-133): kept in the issue's activity thread with the brief and the
+   * result, and it renews the lease. The developer holding the claim, or the reviewer holding the review.
+   */
+  postProgress(ref: string, agentId: string, note: string, now = Date.now()): SuperIssue {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    const reviewing = old.status === 'in_review' && old.review?.agentId === agentId && !old.review.verdict;
+    if (!reviewing) requireClaim(old, agentId);
+    const text = issueDescription(note).slice(0, ISSUE_TEXT_MAX);
+    if (!text) throw new HttpError(400, 'A progress note needs some text.');
+    const next: SuperIssue = {
+      ...old, updatedAt: now,
+      activity: [...old.activity, { at: now, by: { kind: 'agent', id: agentId }, kind: 'comment', text, ref: `progress:${now}:${old.activity.length}` }],
+    };
+    if (reviewing) next.review = { ...old.review!, leaseUntil: now + CLAIM_LEASE_MS };
+    else next.claim = { ...old.claim!, leaseUntil: now + CLAIM_LEASE_MS };
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
+  }
+
+  /**
+   * The owner fails it (ACH-133): needs_you with `failed` set (who, when, why), the claim and assignee
+   * freed. It stays open, so it still blocks what it blocks; only the user or the SuperAgent retries it
+   * (back to todo).
+   */
+  failIssue(ref: string, agentId: string, reason: string, now = Date.now()): SuperIssue {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    requireClaim(old, agentId);
+    const why = clip1000(reason);
+    if (!why) throw new HttpError(400, 'Say why it failed.');
+    const by: IssueActor = { kind: 'agent', id: agentId };
+    const next: SuperIssue = { ...old, status: 'needs_you', failed: { at: now, agentId, reason: why }, updatedAt: now };
+    delete next.claim; delete next.review; delete next.agentId; delete next.delegationId;
+    next.activity = [...old.activity,
+      { at: now, by, kind: 'status', from: old.status, to: 'needs_you', text: `failed: ${why}` },
+      { at: now, by, kind: 'release', from: agentId, text: 'failed' }];
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
+  }
+
+  /** The owner cancels it (ACH-133): canceled, the claim freed, why in its activity. */
+  cancelIssue(ref: string, agentId: string, reason: string, now = Date.now()): SuperIssue {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    requireClaim(old, agentId);
+    const why = clip1000(reason);
+    if (!why) throw new HttpError(400, 'Say why it is canceled.');
+    const by: IssueActor = { kind: 'agent', id: agentId };
+    // The claim goes first; then the cancel itself goes through updateIssue, so a canceled blocker
+    // tells its dependents, as any cancel does. Both in this one synchronous call.
+    const freed: SuperIssue = { ...old, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'release', from: agentId, text: 'canceled' }] };
+    delete freed.claim; delete freed.review;
+    if (freed.agentId === agentId) { delete freed.agentId; delete freed.delegationId; }
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? freed : g)) });
+    return this.updateIssue(old.id, { status: 'canceled', activityText: why }, now, by);
+  }
+
+  /**
+   * The agent that canceled it puts it back (ACH-133): todo, ready for anyone (itself included) to
+   * claim. A failed issue is not reopened by its agent: only a retry by the user or the SuperAgent
+   * clears a failure, so an agent never takes its own failure off the user's needs_you list.
+   */
+  reopenIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
+    const old = findIssue(this.read().issues, ref);
+    if (old.failed) throw new HttpError(409, `${old.key} failed; the user or the SuperAgent retries it (back to todo). An agent does not reopen its own failure.`);
+    const closedBy = [...old.activity].reverse().find(e => e.kind === 'status' && e.to === 'canceled');
+    const mine = old.status === 'canceled' && closedBy?.by.kind === 'agent' && closedBy.by.id === agentId;
+    if (!mine) throw new HttpError(409, `Only the agent that canceled ${old.key} reopens it.`);
+    return this.updateIssue(old.id, { status: 'todo', activityText: clip1000(note) || 'reopened' }, now, { kind: 'agent', id: agentId });
+  }
+
+  /**
+   * A lead's batch (ACH-133): 1 to 25 issues made at once, in one project, each with its own labels,
+   * priority and assignee, and `needs`: refs of others in the batch, or keys of issues that exist,
+   * which become blocks relations (the needed issue blocks this one). All or nothing.
+   */
+  addIssueBatch(input: {
+    projectId: string | null; leadId: string;
+    /** Whether the lead may name this existing issue in a need: it must be in the lead's own projects (403 otherwise). */
+    inScope: (issue: SuperIssue) => boolean;
+    items: { ref: string; text: string; title?: string; labels?: string[]; priority?: string; agentId?: string; needs?: string[] }[];
+  }, now = Date.now()): SuperIssue[] {
+    const stored = this.read();
+    const items = input.items;
+    if (!items.length || items.length > 25) throw new HttpError(400, 'A batch has 1 to 25 issues.');
+    const open = stored.issues.filter(isOpenIssue);
+    if (open.length + items.length > MAX_OPEN_ISSUES) throw new HttpError(409, `${MAX_OPEN_ISSUES} issues may be open; this batch would make ${open.length + items.length}.`);
+    const refs = new Map<string, number>();
+    items.forEach((item, n) => {
+      const ref = item.ref.trim().toLowerCase();
+      if (refs.has(ref)) throw new HttpError(400, `Two issues in the batch are both "${item.ref}".`);
+      refs.set(ref, n);
+    });
+    const texts = new Set(open.map(g => g.text));
+    const made: SuperIssue[] = [];
+    let counters = stored.issueKeys;
+    const keys = stored.issues.map(g => g.key);
+    const batch = { id: randomUUID().slice(0, 8), leadId: input.leadId };
+    for (const item of items) {
+      const text = issueText(item.text);
+      if (texts.has(text)) throw new HttpError(409, `"${clip1000(text).slice(0, 80)}" is already in the backlog.`);
+      texts.add(text);
+      const next = nextIssueKey(this.code(input.projectId), counters, [...keys, ...made.map(g => g.key)]);
+      counters = next.counters;
+      made.push({
+        id: randomUUID().slice(0, 8), key: next.key, title: item.title !== undefined ? titleText(item.title) : issueTitle(text), text, projectId: input.projectId,
+        status: 'todo', priority: item.priority === undefined ? 'none' : priorityFrom(item.priority), labels: item.labels === undefined ? [] : labelsFrom(item.labels), relations: [],
+        ...(item.agentId ? { agentId: item.agentId } : {}),
+        order: open.length + made.length, createdAt: now, updatedAt: now, by: 'super', batch,
+        activity: [{ at: now, by: { kind: 'agent', id: input.leadId }, kind: 'created' }, ...(item.agentId ? [{ at: now, by: { kind: 'agent', id: input.leadId }, kind: 'assignee', to: item.agentId } as IssueEvent] : [])],
+      });
+    }
+    // needs: the needed issue blocks this one (X stores { blocks, Y }: X blocks Y).
+    const existing = new Map(stored.issues.map(g => [g.id, { ...g }]));
+    const inBatch = (ref: string) => { const n = refs.get(ref.trim().toLowerCase()); return n === undefined ? undefined : made[n]; };
+    const edges = new Map<string, string[]>();
+    items.forEach((item, n) => {
+      for (const need of item.needs ?? []) {
+        const blocker = inBatch(need) ?? (() => { try { return findIssue(stored.issues, need); } catch { throw new HttpError(400, `"${need}" is neither in this batch nor an issue (give a ref from the batch, or an issue key).`); } })();
+        // An existing issue named in a need gets a blocks relation written to it: only one in the lead's own projects.
+        if (!inBatch(need) && !input.inScope(blocker)) throw new HttpError(403, `${blocker.key} is in a project you do not work on, so the batch cannot need it.`);
+        if (blocker.id === made[n].id) throw new HttpError(400, `"${item.ref}" cannot need itself.`);
+        const target = existing.get(blocker.id) ?? blocker;
+        if (!target.relations.some(r => r.type === 'blocks' && r.issueId === made[n].id)) target.relations = [...target.relations, { type: 'blocks', issueId: made[n].id }];
+        if (existing.has(blocker.id)) existing.set(blocker.id, { ...target, updatedAt: now, activity: [...target.activity, { at: now, by: { kind: 'agent', id: input.leadId }, kind: 'relation', to: `blocks:${made[n].id}` }] });
+        edges.set(blocker.id, [...(edges.get(blocker.id) ?? []), made[n].id]);
+      }
+    });
+    // No loops among the batch's own needs.
+    const seen = new Set<string>(), onPath = new Set<string>();
+    const visit = (id: string): void => {
+      if (onPath.has(id)) throw new HttpError(400, 'The batch\'s needs go round in a circle.');
+      if (seen.has(id)) return;
+      seen.add(id); onPath.add(id);
+      for (const next of edges.get(id) ?? []) visit(next);
+      onPath.delete(id);
+    };
+    for (const g of made) visit(g.id);
+    for (const g of made) if (g.relations.length > 50) throw new HttpError(400, 'Up to 50 relations.');
+    this.write({ ...stored, issueKeys: counters, issues: [...stored.issues.map(g => existing.get(g.id) ?? g), ...made] });
+    const ids = new Set(made.map(g => g.id));
+    return this.read().issues.filter(g => ids.has(g.id));
+  }
+
+  /**
+   * Batches whose every issue is done, failed or canceled and that were not told yet (ACH-133): marked
+   * finished, so each is told exactly once, and returned with their issues.
+   */
+  finishBatches(): { id: string; leadId: string; issues: SuperIssue[] }[] {
+    const stored = this.read();
+    const groups = new Map<string, SuperIssue[]>();
+    for (const g of stored.issues) if (g.batch && !g.batch.finished) groups.set(g.batch.id, [...(groups.get(g.batch.id) ?? []), g]);
+    const done = [...groups.values()].filter(list => list.every(g => g.status === 'done' || g.status === 'canceled' || Boolean(g.failed)));
+    if (!done.length) return [];
+    const ids = new Set(done.map(list => list[0].batch!.id));
+    this.write({ ...stored, issues: stored.issues.map(g => (g.batch && ids.has(g.batch.id) ? { ...g, batch: { ...g.batch, finished: true } } : g)) });
+    return done.map(list => ({ id: list[0].batch!.id, leadId: list[0].batch!.leadId, issues: list }));
   }
 
   /**
@@ -418,12 +579,12 @@ export class SuperStore {
   }
 
   /** Reviews under way (no verdict yet) that `which` picks: let go, so another reviewer can take them. The issue stays in review. */
-  freeReviews(which: (review: IssueReview) => boolean, why: string, now = Date.now()): SuperIssue[] {
+  freeReviews(which: (review: IssueReview, issue: SuperIssue) => boolean, why: string, now = Date.now(), by: IssueActor = { kind: 'podcode' }): SuperIssue[] {
     const stored = this.read();
     const freed: SuperIssue[] = [];
     const issues = stored.issues.map(g => {
-      if (!g.review || g.review.verdict || g.status !== 'in_review' || !which(g.review)) return g;
-      const next: SuperIssue = { ...g, updatedAt: now, activity: [...g.activity, { at: now, by: { kind: 'podcode' }, kind: 'release', from: g.review.agentId, text: why }] };
+      if (!g.review || g.review.verdict || g.status !== 'in_review' || !which(g.review, g)) return g;
+      const next: SuperIssue = { ...g, updatedAt: now, activity: [...g.activity, { at: now, by, kind: 'release', from: g.review.agentId, text: why }] };
       delete next.review;
       freed.push(next);
       return next;
@@ -440,7 +601,10 @@ export class SuperStore {
   reviewIssue(ref: string, agentId: string, verdict: 'passed' | 'failed', findings: string, now = Date.now()): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
-    if (old.status !== 'in_review' || old.review?.agentId !== agentId || old.review.verdict) throw new HttpError(409, `You do not hold the review of ${old.key}. claim_issue it first, while it is in review.`);
+    if (old.status !== 'in_review' || old.review?.agentId !== agentId || old.review.verdict) {
+      if (heldBefore(old, agentId, true)) throw claimLost(old, agentId, true);
+      throw new HttpError(409, `You do not hold the review of ${old.key}. claim_issue it first, while it is in review.`);
+    }
     const by: IssueActor = { kind: 'agent', id: agentId };
     const text = issueDescription(findings).slice(0, ISSUE_TEXT_MAX);
     const next: SuperIssue = { ...old, updatedAt: now };
@@ -612,6 +776,12 @@ export class SuperStore {
         // Back to work (a review sent it back): a fresh lease, not the one that ran out while it was in review.
         next.claim = { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS };
       }
+    }
+    // A failure (ACH-133) lasts while the issue is needs_you: moved on, it clears; back to todo is a retry.
+    if (old.failed && next.status !== 'needs_you') {
+      delete next.failed;
+      const change = events.find(e => e.kind === 'status');
+      if (change && next.status === 'todo' && !change.text) change.text = 'retried';
     }
     // A review lasts while the issue is in review: it ends with any other status (logged when it was still under way and the issue stays open).
     if (old.review && next.status !== 'in_review') {
@@ -854,6 +1024,10 @@ function withValidClaim(issue: SuperIssue): SuperIssue {
   let out = issue;
   if (out.claim !== undefined && !valid(out.claim)) { const { claim: _dropped, ...rest } = out; out = rest; }
   if (out.review !== undefined && !(valid(out.review) && (out.review.verdict === undefined || out.review.verdict === 'passed'))) { const { review: _dropped, ...rest } = out; out = rest; }
+  const f = out.failed as Partial<NonNullable<SuperIssue['failed']>> | undefined;
+  if (f !== undefined && !(f && typeof f.at === 'number' && typeof f.agentId === 'string' && typeof f.reason === 'string')) { const { failed: _dropped, ...rest } = out; out = rest; }
+  const b = out.batch as Partial<NonNullable<SuperIssue['batch']>> | undefined;
+  if (b !== undefined && !(b && typeof b.id === 'string' && typeof b.leadId === 'string')) { const { batch: _dropped, ...rest } = out; out = rest; }
   return out;
 }
 
@@ -897,6 +1071,29 @@ export function issueRoleFits(role: AgentRole | undefined, issue: Pick<SuperIssu
 /** In review with nobody reviewing it yet (ACH-131). */
 export function awaitsReview(issue: SuperIssue): boolean {
   return issue.status === 'in_review' && !issue.review;
+}
+
+/** Whether `agentId` held this issue's claim (or, with `review`, its review) at some point: its claim event is in the activity. */
+function heldBefore(issue: SuperIssue, agentId: string, review = false): boolean {
+  return issue.activity.some(e => e.kind === 'claim' && e.to === agentId && (e.text === 'review') === review);
+}
+
+/**
+ * claim_lost (ACH-133): the agent held this claim but no longer does (its lease ran out, it was
+ * reassigned, stopped, failed or released). Its writes are refused, so two agents never finish the
+ * same issue. The reason is the latest release of its claim.
+ */
+function claimLost(issue: SuperIssue, agentId: string, review = false): HttpError {
+  const why = [...issue.activity].reverse().find(e => e.kind === 'release' && e.from === agentId)?.text
+    ?? (issue.agentId && issue.agentId !== agentId ? 'reassigned' : !isOpenIssue(issue) ? issue.status : 'released');
+  return new HttpError(409, `claim_lost: ${review ? 'the review of ' : ''}${issue.key} is no longer yours (${why}). Stop work on it; list_ready_issues shows what you can take.`);
+}
+
+/** The caller holds this issue's claim, or the write is refused: claim_lost when it held it before. */
+function requireClaim(issue: SuperIssue, agentId: string): void {
+  if (issue.claim?.agentId === agentId) return;
+  if (heldBefore(issue, agentId)) throw claimLost(issue, agentId);
+  throw new HttpError(409, `You do not hold a claim on ${issue.key}.`);
 }
 
 /** Ready to claim: todo, held by nobody, and nothing open blocks it. */

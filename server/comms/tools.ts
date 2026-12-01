@@ -11,8 +11,9 @@ export type CommsTool =
   | 'report_result' | 'list_channels' | 'read_channel' | 'post_to_channel' | 'create_walkthrough' | 'openui_guide'
   | RefTool | ClaimTool | BrowserTool;
 /** Claiming issues (ACH-131): every agent may take ready work itself (docs/ACH-131-issue-claims.md). */
-export type ClaimTool = 'list_ready_issues' | 'claim_issue' | 'release_issue' | 'submit_issue' | 'review_issue';
-export const CLAIM_TOOLS: ClaimTool[] = ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue', 'review_issue'];
+export type ClaimTool = 'list_ready_issues' | 'claim_issue' | 'release_issue' | 'submit_issue' | 'review_issue'
+  | 'post_progress' | 'fail_issue' | 'cancel_issue' | 'reopen_issue' | 'create_issues';
+export const CLAIM_TOOLS: ClaimTool[] = ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue', 'review_issue', 'post_progress', 'fail_issue', 'cancel_issue', 'reopen_issue', 'create_issues'];
 /** Project notes and decisions: every agent may add and read them. */
 export type RefTool = 'note_add' | 'decision_add' | 'ref_get' | 'ref_search';
 export const REF_TOOLS: RefTool[] = ['note_add', 'decision_add', 'ref_get', 'ref_search'];
@@ -274,6 +275,25 @@ export const completeIssueInput = z.object({ issue_id: issueRef, notes: z.string
 export const listReadyIssuesInput = z.object({ labels: issueLabels.optional(), limit: z.number().int().min(1).max(50).default(20) });
 export const claimIssueInput = z.object({ issue_id: issueRef });
 export const releaseIssueInput = z.object({ issue_id: issueRef, note: z.string().trim().max(1000).optional() });
+/** ACH-133: a progress note on an issue you hold; failing or canceling one, with why; a lead's batch of 1 to 25 issues. */
+export const postProgressInput = z.object({ issue_id: issueRef, note: z.string().trim().min(1).max(ISSUE_TEXT_MAX) });
+export const failIssueInput = z.object({ issue_id: issueRef, reason: z.string().trim().min(1).max(1000) });
+export const createIssuesInput = z.object({
+  /** One project for the whole batch (id, name or code); left out, your start folder's project. */
+  project: z.string().trim().min(1).max(200).optional(),
+  issues: z.array(z.object({
+    /** A short name for it within the batch, which other items' needs can use. */
+    ref: z.string().trim().min(1).max(40),
+    text: z.string().trim().min(1).max(ISSUE_TEXT_MAX),
+    title: z.string().trim().min(1).max(ISSUE_TITLE_MAX).optional(),
+    labels: issueLabels.optional(),
+    priority: issuePriority.optional(),
+    /** An agent (id or name) to give it to; left out, anyone it fits may claim it. */
+    assignee: z.string().trim().min(1).max(100).optional(),
+    /** What it waits for: refs in this batch, or keys of issues that exist. Each needed issue blocks it. */
+    needs: z.array(z.string().trim().min(1).max(40)).max(25).optional(),
+  })).min(1).max(25),
+});
 /** A claimed review's verdict (ACH-131): passed or failed, with what the reviewer found. */
 export const reviewIssueInput = z.object({ issue_id: issueRef, verdict: z.enum(['passed', 'failed']), findings: z.string().trim().min(1).max(ISSUE_TEXT_MAX) });
 const projectRef = z.string().trim().min(1).max(200);
@@ -476,6 +496,26 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     description: 'Give the verdict on a review you claimed (claim_issue on an issue in review): passed or failed, with your findings, kept in its activity. Name the branch and the full commit SHA you reviewed in the findings: a pass counts for the merge only for that branch at that exact commit. Passed: it waits for the SuperAgent to merge and complete it. Failed: it goes back to its developer, in progress, with your findings.',
     inputSchema: reviewIssueInput.shape,
   }, args => invoke('review_issue', args));
+  server.registerTool('post_progress', {
+    description: 'Post a progress note on an issue you hold (the claim, or the review you claimed): kept in its activity thread with the brief and the result, seen by its lead and the SuperAgent, and it renews your lease. Refused with claim_lost when the issue is no longer yours.',
+    inputSchema: postProgressInput.shape,
+  }, args => invoke('post_progress', args));
+  server.registerTool('fail_issue', {
+    description: 'Fail an issue you hold, with the reason: it shows as failed (needs you), the claim is freed, and it still blocks what it blocks. Only the user or the SuperAgent retries it. Refused with claim_lost when the issue is no longer yours.',
+    inputSchema: failIssueInput.shape,
+  }, args => invoke('fail_issue', args));
+  server.registerTool('cancel_issue', {
+    description: 'Cancel an issue you hold, with the reason: canceled, the claim freed. Issues it blocked are told. You can reopen_issue it.',
+    inputSchema: failIssueInput.shape,
+  }, args => invoke('cancel_issue', args));
+  server.registerTool('reopen_issue', {
+    description: 'Put an issue you canceled back to todo, ready for anyone (you included) to claim. note: why, kept in its activity. A failed issue is not reopened this way: the user or the SuperAgent retries it.',
+    inputSchema: releaseIssueInput.shape,
+  }, args => invoke('reopen_issue', args));
+  server.registerTool('create_issues', {
+    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
+    inputSchema: createIssuesInput.shape,
+  }, args => invoke('create_issues', args));
   server.registerTool('openui_guide', {
     description: 'The syntax and components for interactive UI in your replies (```openui-lang blocks: cards, metrics, tables, charts, diagrams, buttons). Read it once before writing your first block.',
     inputSchema: {}, annotations: { readOnlyHint: true },

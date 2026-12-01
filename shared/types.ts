@@ -72,6 +72,11 @@ export interface Agent {
    * prompt it to claim issues (ACH-131). Kept across restarts, unlike the mailbox's pause.
    */
   stoppedByUser?: true;
+  /**
+   * Issue updates for this agent as a lead (ACH-133): claims, progress, submits, fails and completions
+   * on the issues of its batches, by others. Told at the start of its next turn, then cleared.
+   */
+  issueUpdates?: string[];
   engine: EngineKind;
   /** How it looks in the app (shared/avatar.ts); absent, it comes from the id. */
   avatar?: AvatarLook;
@@ -384,6 +389,13 @@ export interface SuperIssue {
    * never replacing it. `verdict` once the review passed; a failed review sends the issue back.
    */
   review?: IssueReview;
+  /**
+   * Its claimant failed it (ACH-133): it is needs_you while this is set, open (so it still blocks
+   * what it blocks) and not ready. Moving it on clears it; back to todo is a retry.
+   */
+  failed?: { at: number; agentId: string; reason: string };
+  /** Made in a lead's batch (create_issues, ACH-133): it follows the batch, and is told once when all of it is done, failed or canceled. */
+  batch?: { id: string; leadId: string; finished?: true };
   /** Assigned to the user rather than an agent. */
   forUser?: true;
   notes?: string;
@@ -428,6 +440,8 @@ export interface SuperState {
   routines: SuperRoutine[];
   /** Mail to the SuperAgent waiting until it may take a turn, and why; null when none waits. */
   held?: { count: number; reason: string } | null;
+  /** The row actions the server serves on an issue's work (ACH-133, for the ACH-134 Board): POST /api/super/issues/:id/<action>. */
+  issueActions?: ('retry' | 'release' | 'cancel')[];
 }
 
 // ---- dreaming -----------------------------------------------------------------
