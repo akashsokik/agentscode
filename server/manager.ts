@@ -4255,15 +4255,19 @@ export class AgentManager {
       this.processCost.set(agentId, result.costUsd);
       agent.costUsd += turnCost;
       // The daily budget covers only what the SuperAgent does on its own: its update turns, and mail
-      // about work it began itself. Your turns, and mail about work you asked for, never count.
-      if (agent.role === 'super' && (task?.source === 'system' || (task?.source === 'agent' && !this.userWork(task.messageId)))) {
+      // about work it began itself. Your turns, and mail about work you asked for, never count; nor
+      // does a wake-up set in your work (ACH-136, ALL-D2), the SuperAgent's included.
+      if (this.podcodeTurns.get(agentId) === 'user-wake') {
+        // The user's own work: not charged.
+      } else if (agent.role === 'super' && (task?.source === 'system' || (task?.source === 'agent' && !this.userWork(task.messageId)))) {
         this.superStore.addAutonomousCost(turnCost);
       } else if (agent.role !== 'super' && task?.source === 'agent' && task.fromAgentId && task.fromAgentId === this.superId() && !this.userWork(task.messageId)) {
         // An agent's turn on work the SuperAgent started on its own counts too (ALL-D2, ALL-D9): Full's costly work stays in budget.
         this.superStore.addAutonomousCost(turnCost);
       } else if (this.podcodeTurns.has(agentId)) {
-        // A turn PodCode started to claim ready work (ACH-131), or a wake-up (ACH-136), is autonomous
-        // work too: in the daily budget. Known from its start, whatever the agent renamed the task to.
+        // A turn PodCode started to claim ready work (ACH-131), or a wake-up of PodCode's own (ACH-136),
+        // is autonomous work too: in the daily budget. Known from its start, whatever the agent renamed
+        // the task to.
         this.superStore.addAutonomousCost(turnCost);
       }
     }

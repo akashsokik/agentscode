@@ -72,8 +72,9 @@ These hold only PodCode's own (see ALL-D2 below):
 - it is quiet hours;
 - the daily budget is used.
 
-A held wake-up stays pending; nothing is dropped. A wake turn's cost counts in the daily budget, as a
-claim prompt's does, the user's wake-ups included (for the record; the budget does not hold them).
+A held wake-up stays pending; nothing is dropped. A wake turn of PodCode's own counts in the daily
+budget, as a claim prompt's does. A wake turn delivering the user's wake-ups is the user's work and is
+not charged (the SuperAgent's decision), like the user's own turns.
 
 **ALL-D2: the user's work runs to completion (Dee's call).** A check-back or watch remembers whether
 it was set in a turn serving the user's own ask (`forUser`). The test is the one the SuperAgent's
@@ -143,7 +144,7 @@ turn starts.
     a used budget;
   - one set in the user's work goes through them, but not through busy;
   - a check-back set in the user's wake turn is the user's too;
-  - both turns count in the budget;
+  - PodCode's wake turn is charged to the budget, and the user's is not (the SuperAgent's too);
   - the same for watches.
 - A renamed claim-prompt turn or wake turn still frees its in-flight slot, and is charged.
 - Watches:

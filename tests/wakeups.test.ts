@@ -159,7 +159,7 @@ async function inClaimPromptTurn(t: Awaited<ReturnType<typeof team>>) {
   t.tokens.set(t.ada.id, t.runner(t.ada.id).ctx.commsToken!);
 }
 
-test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the pause and the budget; one set in the user\'s work does not, and its follow-ups are the user\'s too', async () => {
+test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the pause and the budget, and is charged; one set in the user\'s work does not wait, is not charged, and its follow-ups are the user\'s too', async () => {
   const t = await team();
   // Bo's, from his user turn: the user's work.
   const users = await t.call(t.bo, 'schedule_checkback', { in: 1, note: 'For the user: recheck CI.' });
@@ -186,13 +186,13 @@ test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the
   t.tokens.set(t.bo.id, t.runner(t.bo.id).ctx.commsToken!);
   await t.call(t.bo, 'schedule_checkback', { in: 10, note: 'Still running; again.' });
   assert.equal(t.agent(t.bo).checkbacks?.[0].forUser, true);
-  // Its turn still counts in the budget, for the record.
+  // Its turn is the user's work: not charged to the daily budget (ALL-D2).
   const before = storeOf(t).spentToday(new Date());
   const bo = t.runner(t.bo.id);
   bo.busy = false;
   bo.ctx.hooks.turnEnd({ ok: true, summary: 'Checked.', costUsd: 0.25 });
   await settle();
-  assert.ok(storeOf(t).spentToday(new Date()) >= before + 0.25 - 1e-9, 'in the daily budget');
+  assert.equal(storeOf(t).spentToday(new Date()), before, 'the user\'s wake turn is not charged');
   // Ada's waits until all three allow.
   t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
   await t.tick();
@@ -207,6 +207,13 @@ test('ALL-D2: a check-back set in PodCode\'s own work waits for quiet hours, the
   t.tokens.set(t.ada.id, t.runner(t.ada.id).ctx.commsToken!);
   await t.call(t.ada, 'schedule_checkback', { in: 10, note: 'Own work again.' });
   assert.equal(t.agent(t.ada).checkbacks?.[0].forUser, undefined);
+  // PodCode's own wake turn is charged.
+  const spent = storeOf(t).spentToday(new Date());
+  const ada = t.runner(t.ada.id);
+  ada.busy = false;
+  ada.ctx.hooks.turnEnd({ ok: true, summary: 'Looked again.', costUsd: 0.25 });
+  await settle();
+  assert.ok(storeOf(t).spentToday(new Date()) >= spent + 0.25 - 1e-9, 'PodCode\'s wake turn is in the daily budget');
 });
 
 test('ALL-D2 for watches: one set in the user\'s work wakes through quiet hours; one set in PodCode\'s own work waits for them to end', async () => {
@@ -437,4 +444,11 @@ test('the SuperAgent: wake-ups set in its own update turn come as updates, never
   t.clock.now += 2 * MIN;
   await t.tick();
   assert.match(t.wakes(sup)[0]?.text ?? '', /Tell the user when CI is green/);
+  // The user's work: its turn is not charged, though it is a system turn of the SuperAgent's.
+  const before = storeOf(t).spentToday(new Date());
+  const runner = t.runner(sup.id);
+  runner.busy = false;
+  runner.ctx.hooks.turnEnd({ ok: true, summary: 'Told the user.', costUsd: 0.4 });
+  await settle();
+  assert.equal(storeOf(t).spentToday(new Date()), before, 'not charged');
 });
