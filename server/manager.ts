@@ -1584,6 +1584,16 @@ export class AgentManager {
         } catch (err) {
           if (!(err instanceof HttpError && err.status === 404)) throw err;
         }
+        // The recipient holds it now (ACH-147), as a claim would: an implementation takes the claim, a
+        // review the review, so idle agents are not offered what someone already has as a task.
+        const kind = assigns ? 'work' : input.kind === 'review' ? 'review' : null;
+        if (kind && !claimedMeanwhile && this.store.agents.has(receipt.toAgentId)) {
+          try {
+            if (this.superStore.takeDelegatedClaim(issue.id, receipt.toAgentId, kind, isSuper ? { kind: 'super' } : { kind: 'agent', id }, Date.now())) this.publishSuper();
+          } catch (err) {
+            if (!(err instanceof HttpError && err.status === 404)) throw err;
+          }
+        }
       }
       if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${receipt.toName}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
       return claimNote ? { ...receipt, issueNote: claimNote } : receipt;
@@ -2748,8 +2758,25 @@ export class AgentManager {
       && this.store.messages.find(m => m.id === e.ref!.slice('delegation:'.length))?.delegation?.kind === 'review');
   }
 
+  /**
+   * A review's verdict (ACH-131, ACH-147), from review_issue or a delegated reviewer's report: passed,
+   * the SuperAgent hears of it to merge; failed, the developer is told the findings.
+   */
+  private reviewed(ref: string, agent: Agent, verdict: 'passed' | 'failed', findings: string, now: number): SuperIssue {
+    const issue = this.superStore.reviewIssue(ref, agent.id, verdict, findings, now);
+    this.publishSuper();
+    if (verdict === 'passed') {
+      // The merge is the SuperAgent's (ALL-D17): it hears of the pass in its next update.
+      this.watcher.note({ agentId: agent.id, key: `review-passed:${issue.id}:${now}`, text: `${issue.key} "${clip(issue.title, 80)}" passed review by ${agent.name}; merge it with take_action, then complete it` });
+    } else {
+      this.promptSentBack(issue, agent.name, findings);
+    }
+    return issue;
+  }
+
   private logReportOnIssue(agentId: string, requestId: string, report: { outcome: string; summary: string }, sent: PeerMessage): PeerMessage {
-    const issue = this.store.messages.find(m => m.id === requestId)?.delegation?.issue;
+    const delegation = this.store.messages.find(m => m.id === requestId)?.delegation;
+    const issue = delegation?.issue;
     if (!issue) return sent;
     try {
       this.superStore.updateIssue(issue.id, {
@@ -2757,6 +2784,13 @@ export class AgentManager {
         activityRef: `report:${sent.id}`,
       }, Date.now(), { kind: 'agent', id: agentId });
       this.publishSuper();
+      // A delegated review that holds the issue's review gives its verdict with its report (ACH-147), as
+      // review_issue would: passed waits for the merge, failed goes back to the developer.
+      const reviewer = this.store.agents.get(agentId);
+      const now = this.superStore.issue(issue.id);
+      if (reviewer && delegation.kind === 'review' && (report.outcome === 'passed' || report.outcome === 'failed') && now.status === 'in_review' && now.review?.agentId === agentId && !now.review.verdict) {
+        this.reviewed(issue.id, reviewer, report.outcome, report.summary, Date.now());
+      }
     } catch (err) {
       if (!(err instanceof HttpError && err.status === 404)) throw err;
     }
@@ -2822,14 +2856,10 @@ export class AgentManager {
       const parsedReview = reviewIssueInput.safeParse(args);
       if (!parsedReview.success) throw new HttpError(400, 'Give the issue\'s id or key, the verdict (passed or failed) and your findings.');
       const { issue_id: ref, verdict, findings } = parsedReview.data;
-      const issue = this.superStore.reviewIssue(ref, agent.id, verdict, findings, now);
-      this.publishSuper();
+      const issue = this.reviewed(ref, agent, verdict, findings, now);
       if (verdict === 'passed') {
-        // The merge is the SuperAgent's (ALL-D17): it hears of the pass in its next update.
-        this.watcher.note({ agentId: agent.id, key: `review-passed:${issue.id}:${now}`, text: `${issue.key} "${clip(issue.title, 80)}" passed review by ${agent.name}; merge it with take_action, then complete it` });
         return { reviewed: brief(issue), note: 'Passed. The SuperAgent merges it and completes it; nothing more for you here.' };
       }
-      this.promptSentBack(issue, agent.name, findings);
       return { reviewed: brief(issue), note: 'Failed. It is back in progress with its developer, who is told your findings.' };
     }
     const parsed = (tool === 'claim_issue' ? claimIssueInput : releaseIssueInput).safeParse(args);
@@ -2904,7 +2934,10 @@ export class AgentManager {
       if (itsLead && itsLead.id !== agent.id) throw new HttpError(403, `${itsLead.name} leads ${its!.name}: only a project's lead adds a dependency to its issues, so the batch cannot need ${issue.key}.`);
       return true;
     };
-    const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, inScope, items }, now);
+    // The issue the batch splits (ACH-147): in the lead's own scope, like a need.
+    const parent = input.parent ? this.superStore.issueByRef(input.parent) : undefined;
+    if (parent && !inScope(parent)) throw new HttpError(403, `${parent.key} is in a project you do not work on, so the batch cannot split it.`);
+    const made = this.superStore.addIssueBatch({ projectId, leadId: agent.id, inScope, items, ...(parent ? { parentId: parent.id } : {}) }, now);
     this.publishSuper();
     this.scheduleClaimPrompts();
     return {
@@ -3157,7 +3190,9 @@ export class AgentManager {
    */
   private claimWorking(id: string): boolean {
     const agent = this.store.agents.get(id);
-    if (!agent || !(agent.status === 'working' || agent.status === 'waiting' || this.runners.get(id)?.busy === true)) return false;
+    if (!agent) return false;
+    // A handoff waiting in its queue (ACH-147): it is about to work on what it holds, so the lease holds.
+    if (!(agent.status === 'working' || agent.status === 'waiting' || this.runners.get(id)?.busy === true)) return this.mailbox.pending(id) > 0 && !agent.stoppedByUser;
     return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
   }
 

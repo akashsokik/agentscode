@@ -269,7 +269,8 @@ test('the SuperAgent assigns instead of claiming: an assigned issue is not ready
   await t.manager.commsTool(supToken, 'delegate_task', { to_agent_id: t.bo.id, kind: 'implementation', task: 'Take this over.', acceptance_criteria: 'Tests pass.', issue: z.key });
   const handed = t.issue(z.id);
   assert.equal(handed.agentId, t.bo.id);
-  assert.equal(handed.claim, undefined, 'a claim never sits beside another agent');
+  // The claim follows the handoff to Bo (ACH-147): never Ada's beside Bo's assignment.
+  assert.equal(handed.claim?.agentId, t.bo.id, 'the claim is the assignee\'s');
   assert.ok(handed.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned'));
 });
 

@@ -284,6 +284,8 @@ export const failIssueInput = z.object({ issue_id: issueRef, reason: z.string().
 export const createIssuesInput = z.object({
   /** One project for the whole batch (id, name or code); left out, your start folder's project. */
   project: z.string().trim().min(1).max(200).optional(),
+  /** The issue this batch splits (id or key, ACH-147): each new issue is its sub-issue, its claim is released, and it is not claimable while any of them is open. */
+  parent: z.string().trim().min(1).max(40).optional(),
   issues: z.array(z.object({
     /** A short name for it within the batch, which other items' needs can use. */
     ref: z.string().trim().min(1).max(40),
@@ -524,7 +526,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('reopen_issue', args));
   server.registerTool('create_issues', {
-    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
+    description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). parent: the issue this batch splits; each new issue becomes its sub-issue, and its claim is released (it is not claimable while any sub-issue is open). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
     inputSchema: createIssuesInput.shape,
   }, args => invoke('create_issues', args));
   server.registerTool('schedule_checkback', {

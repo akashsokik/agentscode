@@ -298,6 +298,48 @@ matter.
 - **No echo:** an event is not sent to the agent that caused it (the lead claiming in its own batch,
   or the SuperAgent completing one).
 
+## ACH-147: the ACH-142/143 conflicts
+
+On 2026-12-01 a design note was written twice and its review handed out three times. Five gaps in
+the claim rules let that happen; each is closed here. Tests: tests/claimConflicts.test.ts.
+
+1. **A handoff takes the claim.** `delegate_task` naming an issue gives its local recipient what a
+   claim would (`SuperStore.takeDelegatedClaim`):
+   - an `implementation` handoff on a todo or in-progress issue makes it in progress, with the
+     recipient's claim and a fresh lease. It skips an issue someone else holds, one assigned to the
+     user, and a parent split into open sub-issues;
+   - a `review` handoff on an issue in review with no review under way takes the recipient's review.
+     It skips the issue's own builder: no one reviews its own work.
+
+   The claim is logged (`claim`, text `delegated` or `review`), and the handoff note is kept as
+   before. A queued handoff keeps its recipient's lease: an agent with mail waiting counts as working
+   (`claimWorking`), unless the user stopped it. A handoff to a paired machine's agent takes no claim.
+2. **A split parent isn't claimable.**
+   - `create_issues` takes `parent`, the issue the batch splits. Each new issue gets it as `parentId`.
+   - Any way an issue gains an open child releases a developer's claim on it, back to todo, with
+     "split into A, B; claim one of those instead" (`releaseSplitParents`). The ways are
+     `create_issues` with a parent, `add_issue` with a parent, and `update_issue` setting a parent.
+   - While a sub-issue is open, the parent is not ready, and `claim_issue` refuses it naming the parts.
+3. **A given review isn't offered again.**
+   - A delegated reviewer that holds the review gives its verdict with its `report_result`.
+     `passed` waits for the merge; `failed` goes back to the developer with the findings, as
+     `review_issue` does (`AgentManager.reviewed`).
+   - A review handed to a named reviewer since the issue last went into review is not offered to
+     idle reviewers, even when no review claim could be taken (`readyIssues`' `reviewTaken`).
+   - A resubmission waits for a review again.
+4. **A reviewer gives a review back.** `release_issue` drops the caller's own review when it has no
+   verdict yet. The issue stays in review, the developer keeps the claim, and the activity logs
+   `release`, `review <note>`. A passed review can't be given back.
+5. **Status changes stay consistent.** Cancel, reopen, release and `update_issue` status changes
+   already end a claim or review that no longer fits. The test walks ACH-143's own sequence and
+   checks at every step:
+   - a claim only while in progress or in review, and only the assignee's;
+   - a review only while in review;
+   - nothing held by a closed issue.
+
+  The sequence: claim, cancel, reopen, claim, submit, release, moved back to review, review
+  delegated, moved to todo.
+
 ## The flow
 
 ```mermaid
@@ -309,6 +351,7 @@ stateDiagram-v2
   in_review --> in_review: a reviewer claims the review (claim_issue), then review_issue passed
   in_review --> done: passed, then the SuperAgent merges (take_action) and completes it, or the user
   in_review --> in_progress: review_issue failed (findings to the developer), or update_issue
+  todo --> in_progress: delegate_task implementation (the recipient's claim, ACH-147)
   done --> [*]
 ```
 

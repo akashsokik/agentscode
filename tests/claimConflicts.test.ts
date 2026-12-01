@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { HttpError } from '../server/errors.ts';
+import { AgentManager, CLAIM_PROMPT_SUMMARY, CLAIM_PROMPTS_PER_TICK } from '../server/manager.ts';
+import type { SuperStore } from '../server/superAgent.ts';
+import type { Agent, SuperIssue } from '../shared/types.ts';
+import { FakeRunner, harness, projectDir, settle } from './helpers.ts';
+
+// ACH-147: the claim-logic gaps behind the ACH-142/143 conflict (duplicate work, duplicate reviews).
+// 1. delegate_task on an issue takes the claim (or the review) for its recipient;
+// 2. a parent split into open sub-issues is not claimable, and its claim is released;
+// 3. a review given (review_issue, or a delegated reviewer's report) is not offered again until a resubmission;
+// 4. a reviewer gives a review back with release_issue;
+// 5. status changes around claims (cancel, reopen, release, update_issue) leave no stale claim or review.
+
+const status = (error: unknown) => (error instanceof HttpError ? error.status : -1);
+const storeOf = (h: { manager: AgentManager }) => (h.manager as unknown as { superStore: SuperStore }).superStore;
+const tick = (h: { manager: AgentManager }) => (h.manager as unknown as { promptIdleToClaim(max: number): void }).promptIdleToClaim(CLAIM_PROMPTS_PER_TICK);
+const claimPrompts = (runner: FakeRunner) => runner.sent.filter(s => s.task?.summary === CLAIM_PROMPT_SUMMARY);
+const named = (text: string) => /PodCode \(ACH-131\): you are idle, and ([A-Z]+-\d+)/.exec(text)?.[1];
+
+async function team() {
+  const h = harness();
+  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
+  const rhea = await h.manager.create({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  const rex = await h.manager.create({ name: 'Rex', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  const lea = await h.manager.create({ name: 'Lea', engine: 'claude', projectId: web.id, role: 'lead' });
+  const tokens = new Map<string, string>();
+  for (const agent of [ada, rhea, rex, lea]) {
+    h.manager.send(agent.id, 'Hello.');
+    await settle();
+    tokens.set(agent.id, h.runner(agent.id).ctx.commsToken!);
+  }
+  const call = (agent: Agent, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens.get(agent.id)!, tool, args) as Promise<Record<string, unknown>>;
+  const ready = async (agent: Agent) => ((await call(agent, 'list_ready_issues')).issues as SuperIssue[]).map(i => i.key);
+  const idle = async (agent: Agent) => { h.runner(agent.id).complete(); await settle(); };
+  const issue = (id: string) => storeOf(h).issue(id);
+  /** Ada builds an issue and submits it: it waits for a reviewer. */
+  const submitted = async (text: string) => {
+    h.manager.addIssue({ text, projectId: web.id });
+    const x = storeOf(h).issues().find(i => i.text === text)!;
+    await call(ada, 'claim_issue', { issue_id: x.key });
+    await call(ada, 'submit_issue', { issue_id: x.key, note: 'On its branch.' });
+    return issue(x.id);
+  };
+  /** A new turn, so it may call tools again. */
+  const work = async (agent: Agent) => { h.manager.send(agent.id, 'Next.'); await settle(); tokens.set(agent.id, h.runner(agent.id).ctx.commsToken!); };
+  return { ...h, web, ada, rhea, rex, lea, call, ready, idle, issue, submitted, work };
+}
+
+test('a reviewer gives a review back with release_issue: it stays in review, the developer keeps the claim, another reviewer takes it', async () => {
+  const t = await team();
+  const x = await t.submitted('Add the export button');
+  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).review?.agentId, t.rhea.id);
+  assert.ok(!(await t.ready(t.rex)).includes(x.key), 'not offered while Rhea holds the review');
+
+  const out = await t.call(t.rhea, 'release_issue', { issue_id: x.key, note: 'Kai already reviewed it.' });
+  assert.match(String(out.note), /review is given back: the issue stays in review for another reviewer/);
+  const now = t.issue(x.id);
+  assert.equal(now.status, 'in_review');
+  assert.equal(now.review, undefined);
+  assert.equal(now.claim?.agentId, t.ada.id, 'the developer keeps her claim');
+  assert.equal(now.agentId, t.ada.id);
+  const last = now.activity.at(-1)!;
+  assert.equal(last.kind, 'release');
+  assert.equal(last.from, t.rhea.id);
+  assert.equal(last.text, 'review Kai already reviewed it.');
+
+  // Nothing left for Rhea to give back.
+  await assert.rejects(t.call(t.rhea, 'release_issue', { issue_id: x.key }), e => status(e) === 409);
+  // It waits for a reviewer again: Rex is offered it and takes it.
+  assert.ok((await t.ready(t.rex)).includes(x.key));
+  await t.call(t.rex, 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).review?.agentId, t.rex.id);
+});
+
+test('a passed review cannot be given back, and a developer\'s release is unchanged', async () => {
+  const t = await team();
+  const x = await t.submitted('Add the import button');
+  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'passed', findings: 'Looks right.' });
+  await assert.rejects(t.call(t.rhea, 'release_issue', { issue_id: x.key }), e => status(e) === 409);
+  assert.equal(t.issue(x.id).review?.verdict, 'passed', 'the verdict stands');
+
+  // The developer releasing her own issue still sends it back to todo, as before.
+  t.manager.addIssue({ text: 'Fix the date', projectId: t.web.id });
+  const y = storeOf(t).issues().find(i => i.text === 'Fix the date')!;
+  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
+  const out = await t.call(t.ada, 'release_issue', { issue_id: y.key });
+  assert.equal(t.issue(y.id).status, 'todo');
+  assert.equal(out.note, 'It is back in the queue for another agent.');
+});
+
+test('a review a lead delegated to a named reviewer is not offered to idle reviewers; a resubmission is', async () => {
+  const t = await team();
+  const x = await t.submitted('Rate limits on every route');
+  assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered before anyone has it');
+
+  // The lead hands the review to Rex by name.
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review the rate limits.', acceptance_criteria: 'Findings ranked.', issue: x.key });
+  assert.ok(!(await t.ready(t.rhea)).includes(x.key), 'list_ready_issues no longer offers it');
+  assert.ok(!(await t.ready(t.rex)).includes(x.key), 'not to Rex either: he has it as a task');
+  // Idle, Rhea is not prompted for it.
+  await t.idle(t.rhea);
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.rhea.id)).filter(p => named(p.text) === x.key).length, 0, 'no claim prompt for it');
+  await t.work(t.rhea);
+
+  // An implementation handoff on an issue is not a review: it does not hide a review offer.
+  const y = await t.submitted('Cache the session');
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Keep going.', acceptance_criteria: 'Done.', issue: y.key });
+  assert.ok((await t.ready(t.rhea)).includes(y.key));
+
+  // Sent back and submitted again: this submission waits for a review, so it is offered again.
+  t.manager.updateIssue(x.id, { status: 'in_progress' });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'Fixed.' });
+  assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered again after the resubmission');
+});
+
+/** No stale claim or review, whatever moved the issue (ACH-147 #5). */
+function consistent(issue: SuperIssue, step: string) {
+  const open = !['done', 'canceled'].includes(issue.status);
+  if (issue.claim) {
+    assert.ok(open && ['in_progress', 'in_review'].includes(issue.status), `${step}: a claim only while in progress or in review (${issue.status})`);
+    assert.equal(issue.agentId, issue.claim.agentId, `${step}: the claim is the assignee's`);
+  }
+  if (issue.review) assert.equal(issue.status, 'in_review', `${step}: a review only while in review`);
+  if (!open) assert.ok(!issue.claim && !issue.review, `${step}: a closed issue holds nothing`);
+}
+
+test('#1 a handoff on an issue takes the claim for its recipient: implementation the claim, review the review', async () => {
+  const t = await team();
+  t.manager.addIssue({ text: 'Ship dark mode', projectId: t.web.id });
+  const x = storeOf(t).issues().find(i => i.text === 'Ship dark mode')!;
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Build it.', acceptance_criteria: 'Tests pass.', issue: x.key });
+  let now = t.issue(x.id);
+  assert.equal(now.status, 'in_progress');
+  assert.equal(now.claim?.agentId, t.ada.id);
+  consistent(now, 'delegated');
+  assert.ok(now.activity.some(e => e.kind === 'claim' && e.to === t.ada.id && e.text === 'delegated'));
+  // Nobody else is offered it or can claim it.
+  await assert.rejects(t.call(t.rex, 'claim_issue', { issue_id: x.key }), e => status(e) === 409);
+
+  // Submitted, then a lead hands the review to Rex: he holds the review.
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'Findings ranked.', issue: x.key });
+  now = t.issue(x.id);
+  assert.equal(now.review?.agentId, t.rex.id);
+  assert.equal(now.claim?.agentId, t.ada.id, 'the developer keeps her claim');
+  consistent(now, 'review delegated');
+  assert.ok(!(await t.ready(t.rhea)).includes(x.key), 'Rhea is not offered the review Rex has');
+  await assert.rejects(t.call(t.rhea, 'claim_issue', { issue_id: x.key }), e => status(e) === 409 && /review is claimed by Rex/.test((e as Error).message));
+
+  // A review handed to the issue's own developer takes no review: no one reviews its own work.
+  const y = await t.submitted('Cache the session');
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.ada.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'x', issue: y.key });
+  assert.equal(t.issue(y.id).review, undefined);
+});
+
+test('#3 a delegated reviewer\'s report is the verdict: passed waits for the merge, failed goes back; neither is offered again until a resubmission', async () => {
+  const t = await team();
+  const x = await t.submitted('Rate limits');
+  const handoff = await t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'Findings.', issue: x.key }) as unknown as { id: string };
+  // Rex's turn ends; the handoff is delivered as his next turn, and he reports from it.
+  await t.idle(t.rex);
+  const rexToken = t.runner(t.rex.id).ctx.commsToken!;
+  await t.manager.commsTool(rexToken, 'report_result', { message_id: handoff.id, outcome: 'failed', summary: 'The 429 has no Retry-After.', evidence: 'curl -i' });
+  let now = t.issue(x.id);
+  assert.equal(now.status, 'in_progress', 'failed: back to the developer');
+  assert.equal(now.claim?.agentId, t.ada.id);
+  assert.equal(now.review, undefined);
+  consistent(now, 'review failed');
+  assert.ok(!(await t.ready(t.rhea)).includes(x.key), 'not in review now');
+
+  // Resubmitted: it waits for a review again.
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'Added Retry-After.' });
+  assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered again after the resubmission');
+  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'passed', findings: 'Fixed.' });
+  now = t.issue(x.id);
+  assert.equal(now.review?.verdict, 'passed');
+  consistent(now, 'review passed');
+  assert.ok(!(await t.ready(t.rex)).includes(x.key), 'a passed review is not offered again');
+});
+
+test('#2 a parent split into sub-issues: its claim is released, and it cannot be claimed or offered while any is open', async () => {
+  const t = await team();
+  t.manager.addIssue({ text: 'Antigravity engine', projectId: t.web.id });
+  const parent = storeOf(t).issues().find(i => i.text === 'Antigravity engine')!;
+  await t.call(t.ada, 'claim_issue', { issue_id: parent.key });
+  assert.equal(t.issue(parent.id).claim?.agentId, t.ada.id);
+
+  // The lead splits it with create_issues, naming it as the parent.
+  const out = await t.call(t.lea, 'create_issues', { parent: parent.key, issues: [{ ref: 'note', text: 'Design note' }, { ref: 'adapter', text: 'The adapter', needs: ['note'] }] }) as unknown as { created: { key: string; id: string }[] };
+  const kids = out.created;
+  assert.equal(kids.length, 2);
+  for (const kid of kids) assert.equal(t.issue(kid.id).parentId, parent.id);
+  let now = t.issue(parent.id);
+  assert.equal(now.claim, undefined, 'Ada\'s claim on the whole is released');
+  assert.equal(now.status, 'todo');
+  consistent(now, 'split');
+  const note = now.activity.at(-1)!;
+  assert.equal(note.kind, 'release');
+  assert.match(note.text!, new RegExp(`split into ${kids[0].key}, ${kids[1].key}; claim one of those instead`));
+  // Not offered, and not claimable; its first part is.
+  assert.ok(!(await t.ready(t.ada)).includes(parent.key));
+  assert.ok((await t.ready(t.ada)).includes(kids[0].key));
+  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: parent.key }), e => status(e) === 409 && /split into/.test((e as Error).message));
+
+  // A parent given by update_issue counts the same: the claim on the new parent goes.
+  t.manager.addIssue({ text: 'Settings page', projectId: t.web.id });
+  t.manager.addIssue({ text: 'Settings: the theme row', projectId: t.web.id });
+  const page = storeOf(t).issues().find(i => i.text === 'Settings page')!;
+  const row = storeOf(t).issues().find(i => i.text === 'Settings: the theme row')!;
+  await t.call(t.ada, 'claim_issue', { issue_id: page.key });
+  t.manager.updateIssue(row.id, { parentId: page.id });
+  assert.equal(t.issue(page.id).claim, undefined);
+  consistent(t.issue(page.id), 'parent by update');
+
+  // Once every part is closed, the parent can be taken again.
+  for (const kid of kids) t.manager.updateIssue(kid.id, { status: 'done' });
+  assert.ok((await t.ready(t.ada)).includes(parent.key));
+  now = t.issue(parent.id);
+  consistent(now, 'parts done');
+});
+
+test('#5 the ACH-143 sequence (claim, cancel, reopen, submit, release, moved back to review, delegated review) leaves no stale claim or review', async () => {
+  const t = await team();
+  t.manager.addIssue({ text: 'Design note', projectId: t.web.id });
+  const x = storeOf(t).issues().find(i => i.text === 'Design note')!;
+  const step = async (name: string, act: () => unknown) => { await act(); consistent(t.issue(x.id), name); return t.issue(x.id); };
+
+  await step('claimed', () => t.call(t.ada, 'claim_issue', { issue_id: x.key }));
+  let now = await step('canceled', () => t.call(t.ada, 'cancel_issue', { issue_id: x.key, reason: 'Duplicate.' }));
+  assert.equal(now.status, 'canceled');
+  assert.equal(now.agentId, undefined);
+  now = await step('reopened', () => t.call(t.ada, 'reopen_issue', { issue_id: x.key, note: 'Not a duplicate after all.' }));
+  assert.equal(now.status, 'todo');
+  assert.ok((await t.ready(t.ada)).includes(x.key), 'ready again, for anyone');
+  await step('claimed again', () => t.call(t.ada, 'claim_issue', { issue_id: x.key }));
+  now = await step('submitted', () => t.call(t.ada, 'submit_issue', { issue_id: x.key }));
+  assert.equal(now.status, 'in_review');
+  now = await step('released', () => t.call(t.ada, 'release_issue', { issue_id: x.key, note: 'Covered elsewhere.' }));
+  assert.equal(now.status, 'todo');
+  assert.equal(now.agentId, undefined);
+  // The SuperAgent (here, the user's update) puts it back in review: nobody on it, waiting for a reviewer.
+  now = await step('back in review', () => t.manager.updateIssue(x.id, { status: 'in_review' }));
+  assert.equal(now.claim, undefined);
+  assert.equal(now.review, undefined);
+  // A lead hands the review to Rex: he holds it, so Rhea is not offered it as well.
+  now = await step('review delegated', () => t.call(t.lea, 'delegate_task', { to_agent_id: t.rex.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'x', issue: x.key }));
+  assert.equal(now.review?.agentId, t.rex.id);
+  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
+  // Moved to todo by hand: the review ends with it.
+  now = await step('requeued', () => t.manager.updateIssue(x.id, { status: 'todo' }));
+  assert.equal(now.review, undefined);
+});

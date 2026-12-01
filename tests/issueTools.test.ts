@@ -129,8 +129,11 @@ test('delegate_task with an issue: the key and branch rule in the handoff, the d
   assert.match(receipt.text, /cite WEB-1 in every commit/);
   const issue = t.manager.superView().issues.find(i => i.id === added.id)!;
   assert.deepEqual([issue.agentId, issue.delegationId], [t.ada.id, receipt.id]);
-  assert.match(issue.activity.at(-1)!.text!, /Handed to Ada as implementation/);
-  assert.deepEqual(issue.activity.at(-1)!.by, { kind: 'super' });
+  const handoff = issue.activity.find(e => /Handed to Ada as implementation/.test(e.text ?? ''))!;
+  assert.deepEqual(handoff.by, { kind: 'super' });
+  // The handoff takes the claim for Ada (ACH-147), so the issue is never free while she has it as a task.
+  assert.equal(issue.claim?.agentId, t.ada.id);
+  assert.equal(issue.status, 'in_progress');
 
   await settle();
   const adaToken = t.runners.get(t.ada.id)!.at(-1)!.ctx.commsToken!;
