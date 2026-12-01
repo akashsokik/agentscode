@@ -3,7 +3,8 @@ import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
 import { HttpError } from '../server/errors.ts';
-import { OPEN_AUTH } from '../server/userAuth.ts';
+import { OPEN_AUTH, USER_HEADER, UserKey } from '../server/userAuth.ts';
+import { LOCAL_ONLY_ROUTES } from '../server/remoteRoutes.ts';
 import type { AgentManager } from '../server/manager.ts';
 import { CLAIM_LEASE_MS, type SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
@@ -249,12 +250,16 @@ test('the Board\'s row actions (ACH-134): retry, release and cancel, served and 
   const t = await team();
   assert.deepEqual(t.manager.superView().issueActions, ['retry', 'release', 'cancel']);
   const x = t.add('Ship the exporter');
-  // Retry a failed issue: back to todo, the failure cleared, ready again.
+  const y = t.add('Announce the exporter');
+  t.manager.updateIssue(x.id, { relations: [{ type: 'blocks', issueId: y.id }] });
+  // Retry a failed issue: back to todo, the failure cleared, "retried" logged by the user, ready again.
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
   await t.call(t.ada, 'fail_issue', { issue_id: x.key, reason: 'Disk full.' });
   t.manager.issueAction(x.id, 'retry');
   assert.equal(t.issue(x.id).status, 'todo');
   assert.equal(t.issue(x.id).failed, undefined);
+  assert.equal(t.issue(x.id).activity.at(-1)!.text, 'retried');
+  assert.deepEqual(t.issue(x.id).activity.at(-1)!.by, { kind: 'user' });
   assert.deepEqual(await t.ready(t.bo), [x.key]);
   // Retry a claim in progress (a stalled one): freed back to todo, by the user; its claimant has lost it.
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
@@ -263,10 +268,13 @@ test('the Board\'s row actions (ACH-134): retry, release and cancel, served and 
   assert.equal(t.issue(x.id).claim, undefined);
   assert.deepEqual(t.issue(x.id).activity.at(-1), { at: t.clock.now, by: { kind: 'user' }, kind: 'release', from: t.ada.id, text: 'retried by the user' });
   await assert.rejects(t.call(t.ada, 'post_progress', { issue_id: x.key, note: 'More.' }), e => /^claim_lost:/.test(message(e)));
-  // Release: the claim freed.
+  // Release: the claim and the assignee freed, in progress back to todo.
   await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).agentId, t.bo.id);
   t.manager.issueAction(x.id, 'release');
   assert.equal(t.issue(x.id).claim, undefined);
+  assert.equal(t.issue(x.id).agentId, undefined);
+  assert.equal(t.issue(x.id).status, 'todo');
   assert.equal(t.issue(x.id).activity.at(-1)!.text, 'released by the user');
   // Nothing to retry or release on a plain todo: refused.
   assert.throws(() => t.manager.issueAction(x.id, 'retry'), e => status(e) === 409);
@@ -282,9 +290,45 @@ test('the Board\'s row actions (ACH-134): retry, release and cancel, served and 
     const state = await res.json() as { issues: SuperIssue[]; issueActions: string[] };
     assert.equal(state.issues.find(i => i.id === x.id)!.status, 'canceled');
     assert.deepEqual(state.issueActions, ['retry', 'release', 'cancel']);
+    assert.equal(t.issue(y.id).activity.at(-1)!.text, `Blocker ${x.key} was canceled; check scope.`, 'the issue it blocked is told');
     assert.equal((await fetch(`${base}/api/super/issues/${x.id}/cancel`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 409, 'canceled already');
   } finally {
     server.close();
   }
   assert.equal(t.issue(x.id).claim, undefined, 'the claim ended with it');
+});
+
+test('the Board\'s row actions are the user\'s: refused without the user\'s key, never served to a paired machine, none on a done issue', async () => {
+  const t = await team();
+  const x = t.add('Rotate the keys');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  const auth = new UserKey();
+  const server = createApp(t.manager, undefined, undefined, auth).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  try {
+    const post = (action: string, headers: Record<string, string> = {}) =>
+      fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/super/issues/${x.id}/${action}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{}' });
+    // Not the user: no key, an agent's own comms token, a wrong key. Each refused, the claim untouched.
+    for (const action of ['retry', 'release', 'cancel']) {
+      assert.equal((await post(action)).status, 401, `${action} without a key`);
+      assert.equal((await post(action, { authorization: `Bearer ${t.tokens.get(t.ada.id)}` })).status, 401, `${action} with an agent's comms token`);
+      assert.equal((await post(action, { [USER_HEADER]: t.tokens.get(t.ada.id)! })).status, 401, `${action} with an agent's token as the key`);
+    }
+    assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
+    assert.equal(t.issue(x.id).status, 'in_progress');
+    // The user, with the key: served.
+    assert.equal((await post('release', { [USER_HEADER]: auth.token })).status, 200);
+    assert.equal(t.issue(x.id).claim, undefined);
+  } finally {
+    server.close();
+  }
+  // A paired machine never reaches them: local only, so the remote surface never registers them.
+  for (const action of ['retry', 'release', 'cancel']) assert.ok(LOCAL_ONLY_ROUTES[`POST /api/super/issues/:issueId/${action}`], action);
+  // A done issue offers nothing: each action is refused and it stays done.
+  const z = t.add('Write the changelog');
+  await t.call(t.ada, 'claim_issue', { issue_id: z.key });
+  t.manager.updateIssue(z.id, { status: 'done' });
+  assert.equal(t.issue(z.id).claim, undefined, 'done ends the claim');
+  for (const action of ['retry', 'release', 'cancel'] as const) assert.throws(() => t.manager.issueAction(z.id, action), e => status(e) === 409, action);
+  assert.equal(t.issue(z.id).status, 'done');
 });
