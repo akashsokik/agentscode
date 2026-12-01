@@ -4,7 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createCommsMcpServer } from '../server/comms/tools.ts';
+import { COMMS_INSTRUCTIONS, createCommsMcpServer } from '../server/comms/tools.ts';
+import { systemInstructions } from '../server/agents/runner.ts';
+import { ROLES, roleInstructions } from '../shared/roles.ts';
 import { HttpError } from '../server/errors.ts';
 import { AgentManager } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
@@ -391,4 +393,38 @@ test('the SuperAgent\'s update turn marks an issue left in review with nobody on
   assert.match(updatePrompt([], [], 0, [issue('in_review')]), /1\. \[i1\] WEB-1 in_review, unowned in review: Ship it/);
   assert.doesNotMatch(updatePrompt([], [], 0, [issue('in_review', { agentId: 'a1' })]), /unowned/);
   assert.doesNotMatch(updatePrompt([], [], 0, [issue('todo')]), /unowned/);
+});
+
+test('each claim tool is registered once, with one description that no prompt text repeats', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  const tools = async (executive: boolean) => {
+    const server = createCommsMcpServer(async () => ({}), { executive });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await server.connect(serverTransport);
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(clientTransport);
+    const listed = (await client.listTools()).tools;
+    await client.close();
+    return listed;
+  };
+  // The prompt texts an agent reads beside the tool descriptions: the comms rules, every role's
+  // instructions (where the SuperAgent's and Hal's claim lines live once the branches are combined),
+  // and the system instructions of a developer, a reviewer and the SuperAgent.
+  const reviewer = await t.manager.create({ name: 'Rex', engine: 'claude', projectId: t.web.id, role: 'reviewer' });
+  const prompts = [COMMS_INSTRUCTIONS, ...ROLES.map(r => roleInstructions(r.id)), roleInstructions('super'), ...[t.ada, reviewer, sup].map(a => systemInstructions(t.store.agents.get(a.id)!, null))].join('\n');
+  for (const executive of [false, true]) {
+    const listed = await tools(executive);
+    for (const name of ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue']) {
+      const found = listed.filter(tool => tool.name === name);
+      assert.equal(found.length, 1, `${name}: registered once (${executive ? 'SuperAgent' : 'agents'})`);
+      const description = found[0].description ?? '';
+      assert.ok(description.length > 40, `${name}: described`);
+      // No sentence of it is said again elsewhere: the tool description is the one place.
+      for (const sentence of description.split(/(?<=[.:;])\s+/).filter(part => part.length >= 40)) {
+        assert.ok(!prompts.includes(sentence), `${name}: "${sentence.slice(0, 60)}..." is repeated in a prompt text`);
+        for (const other of listed.filter(tool => tool.name !== name)) assert.ok(!(other.description ?? '').includes(sentence), `${name}: "${sentence.slice(0, 60)}..." is repeated in ${other.name}`);
+      }
+    }
+  }
 });
