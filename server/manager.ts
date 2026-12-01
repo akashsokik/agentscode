@@ -291,6 +291,12 @@ export class AgentManager {
   private feedSeen = new Map<string, number>();
   /** Agents with a claim-prompt turn sent and not yet ended (CLAIM_PROMPTS_IN_FLIGHT). */
   private claimTurns = new Set<string>();
+  /**
+   * The turn running now, when PodCode started it: a claim prompt (ACH-131) or a wake-up (ACH-136).
+   * Read from its task at the start, because the agent may rename the task (set_task_summary) mid-turn:
+   * the end of the turn must still free its in-flight slot and charge the budget.
+   */
+  private podcodeTurns = new Map<string, 'claim' | 'wake'>();
   private idleProcessMs: number;
   private createRunner: (ctx: RunnerContext) => Runner;
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode') };
@@ -1034,6 +1040,7 @@ export class AgentManager {
     this.freeClaimsOf(id, 'removed');
     this.claimRenewedAt.delete(id);
     this.claimTurns.delete(id);
+    this.podcodeTurns.delete(id);
     this.store.agents.delete(id);
     // Only once the archive holds a copy.
     if (!archived?.transcriptError && !archived?.metaError) this.store.deleteTranscript(id);
@@ -1179,6 +1186,7 @@ export class AgentManager {
     delete agent.checkbacks;
     delete agent.watches;
     this.claimTurns.delete(id);
+    this.podcodeTurns.delete(id);
     this.store.save();
     this.cancelApprovals(id, 'The user pressed stop.');
     this.tokens.delete(id);
@@ -3747,6 +3755,8 @@ export class AgentManager {
         // Work of its own makes the same ready issues worth a prompt again later; a turn PodCode started
         // (a claim prompt, or a wake-up, ACH-136) does not, or every wake would re-offer what it let pass.
         if (task?.summary !== CLAIM_PROMPT_SUMMARY && task?.summary !== WAKE_SUMMARY) this.claimPromptedFor.delete(agentId);
+        const podcode = task?.source !== 'system' ? undefined : task.summary === CLAIM_PROMPT_SUMMARY ? 'claim' : task.summary === WAKE_SUMMARY ? 'wake' : undefined;
+        if (podcode) this.podcodeTurns.set(agentId, podcode); else this.podcodeTurns.delete(agentId);
         if (task?.source === 'agent' && this.store.messages.find(m => m.id === task.messageId)?.remote) this.pairedTurn.add(agentId);
         else this.pairedTurn.delete(agentId);
       },
@@ -4222,9 +4232,9 @@ export class AgentManager {
       } else if (agent.role !== 'super' && task?.source === 'agent' && task.fromAgentId && task.fromAgentId === this.superId() && !this.userWork(task.messageId)) {
         // An agent's turn on work the SuperAgent started on its own counts too (ALL-D2, ALL-D9): Full's costly work stays in budget.
         this.superStore.addAutonomousCost(turnCost);
-      } else if (task?.source === 'system' && (task.summary === CLAIM_PROMPT_SUMMARY || task.summary === WAKE_SUMMARY)) {
+      } else if (this.podcodeTurns.has(agentId)) {
         // A turn PodCode started to claim ready work (ACH-131), or a wake-up (ACH-136), is autonomous
-        // work too: in the daily budget.
+        // work too: in the daily budget. Known from its start, whatever the agent renamed the task to.
         this.superStore.addAutonomousCost(turnCost);
       }
     }
@@ -4247,11 +4257,12 @@ export class AgentManager {
     agent.turns += 1;
     // Its claims last a lease from the end of the turn (ACH-131).
     this.renewClaims(agentId, true);
-    // A claim prompt's turn is over: what it was pointed at is free to suggest to others now, and
-    // the turn no longer counts in flight.
-    if (task?.summary === WAKE_SUMMARY) this.claimTurns.delete(agentId);
-    if (task?.summary === CLAIM_PROMPT_SUMMARY) {
-      this.claimTurns.delete(agentId);
+    // A PodCode turn is over: it no longer counts in flight, and what a claim prompt pointed at is free
+    // to suggest to others now.
+    const podcode = this.podcodeTurns.get(agentId);
+    this.podcodeTurns.delete(agentId);
+    if (podcode) this.claimTurns.delete(agentId);
+    if (podcode === 'claim') {
       for (const [issueId, s] of [...this.claimSuggested]) if (s.agentId === agentId) this.claimSuggested.delete(issueId);
     }
     try {

@@ -89,6 +89,19 @@ test('a check-back wakes its agent once, around its time, with its note; the tur
   assert.equal(t.wakes(t.ada).length, 1, 'once');
 });
 
+test('a wake turn the agent renames (set_task_summary) still frees its in-flight slot', async () => {
+  const t = await team();
+  await t.call(t.ada, 'schedule_checkback', { in: 1, note: 'Rename me.' });
+  await t.idle(t.ada);
+  t.clock.now += 2 * MIN;
+  await t.tick();
+  assert.equal(t.wakes(t.ada).length, 1);
+  t.tokens.set(t.ada.id, t.runner(t.ada.id).ctx.commsToken!);
+  await t.call(t.ada, 'set_task_summary', { summary: 'Rechecking CI' });
+  await t.idle(t.ada);
+  assert.equal(internals(t.manager).claimTurns.has(t.ada.id), false);
+});
+
 test('the caps: 5 pending check-backs, 20 watches (one per issue); out of scope and closed issues are refused, and so are made-up ids', async () => {
   const t = await team();
   for (let n = 1; n <= 5; n++) await t.call(t.ada, 'schedule_checkback', { in: n, note: `Check ${n}` });

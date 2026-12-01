@@ -446,3 +446,20 @@ test('paired-machine mail waiting in an agent\'s queue holds its claim prompt to
   assert.equal(claimPrompts(t.runner(t.bo.id)).length, 0, 'nor after it, on a change or the tick');
   assert.equal(t.issue(x.id).status, 'todo', 'still ready: the assertion is not met by someone else taking it');
 });
+
+test('a claim prompt turn the agent renames (set_task_summary) still frees its in-flight slot and counts in the budget', async () => {
+  const t = await team();
+  t.add('Ready, and renamed');
+  await t.idle(t.ada);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 1);
+  await t.manager.commsTool(t.runner(t.ada.id).ctx.commsToken!, 'set_task_summary', { summary: 'Building the ready issue' });
+  const turns = (t.manager as unknown as { claimTurns: Set<string> }).claimTurns;
+  assert.ok(turns.has(t.ada.id));
+  const before = storeOf(t).spentToday(new Date());
+  const runner = t.runner(t.ada.id);
+  runner.busy = false;
+  runner.ctx.hooks.turnEnd({ ok: true, summary: 'Done.', costUsd: 0.5 });
+  await settle();
+  assert.equal(turns.has(t.ada.id), false, 'the slot is freed, whatever the task is called now');
+  assert.ok(storeOf(t).spentToday(new Date()) >= before + 0.5 - 1e-9, 'and its cost is in the daily budget');
+});
