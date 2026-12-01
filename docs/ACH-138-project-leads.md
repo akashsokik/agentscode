@@ -1,0 +1,197 @@
+# ACH-138: project leads
+
+The user picks at most one lead per project. The lead splits the project's work into claimable issues
+(`create_issues`, ACH-133), workers claim them (ACH-131) and report back to the lead, and the lead
+reports a rollup to the SuperAgent. A project with no lead, and any issue in no project, has the
+SuperAgent standing in as lead, which is how it works today. Decisions: ALL-D18, ALL-D17, ACH-D166.
+Built on docs/ACH-131-issue-claims.md; nothing there changes except who hears the updates.
+
+This note covers slices 1 and 2: the data, the route, the routing and the prompts. The picker in the
+app is a separate slice (Cy's demo first); "For the app" below says what it can rely on.
+
+## Where the lead is stored
+
+`Project` (shared/types.ts) gains one optional field:
+
+```ts
+/** The agent the user picked to lead this project (ACH-138, ALL-D18). None: the SuperAgent stands in. */
+leadId?: string;
+```
+
+It is saved with the projects in state.json (server/store.ts writes each project whole) and goes out
+in the snapshot and in every `project` event, so the app needs no new state. An older build ignores
+the field and keeps it on disk.
+
+## Who may set it
+
+Only the user, and only on this Mac.
+
+- **The route:** `PUT /api/projects/:id/lead` with `{ leadId: string | null }`; `null` clears it. It
+  answers with the project. It is behind the user's key like every app route (an agent's comms token
+  gets 401) and is listed in `LOCAL_ONLY_ROUTES` (server/remoteRoutes.ts), so the remote listener
+  never registers it.
+- **Why not `PATCH /api/projects/:id`:** that route renames a project and is on the paired-device
+  surface (`REMOTE_ROUTES`). A lead set there could be set from a paired device. `renameProject`
+  keeps reading only `name`, so a `leadId` sent to PATCH changes nothing.
+- **One writer:** `manager.setProjectLead(projectId, leadId, by)` is the only code that writes
+  `leadId` from a request. It takes who is asking, as the issue operations do (`retryIssue`), and
+  refuses anyone but the user with 403: "Only the user picks a project's lead."
+- **No tool sets it.** No agent or SuperAgent tool is added. A call to `set_project_lead` through
+  `commsTool` (a name an agent could guess) is refused with 403 and the same sentence, for the
+  SuperAgent and for any agent, before the "Unknown comms tool" check. `update_agent`, `take_action`
+  and `create_agent` never touch a project's lead.
+
+## Who can be a lead
+
+`setProjectLead` checks, in this order:
+1. the caller is the user (403);
+2. the project exists (404);
+3. the agent exists (404, "No agent with that id.");
+4. it is not the SuperAgent (400: the SuperAgent stands in only when there is no lead, and ALL-D18 says
+   the lead is not the SuperAgent);
+5. it works on the project (`worksOn`: one of its chosen projects, or an agent on every project)
+   (400).
+
+**Decided: picking a lead does not change the agent's role.** The role stays what the user gave it.
+- A role is the user's own setting with its own meaning elsewhere: the merge gate counts only reviewers
+  the user made, claim prompts go to developers, testers and reviewers, and the role text is a large
+  part of the prompt. Changing it as a side effect of the picker, and having to restore it when the
+  lead is cleared, would move all of that silently.
+- Being the lead of a project is its own fact, read from the project (`leadId`), and gives exactly
+  three things: batch create there, the project's updates, and the lead section of the prompt.
+
+**Batch create (`create_issues`), the one gate that changes** (server/manager.ts `createIssues`,
+where `agent.role !== 'lead'` stood alone):
+- in a project with a lead, only that lead creates a batch, whatever its role. Another agent with
+  role Lead is refused with 403 naming the lead, so a project has one agent splitting its work;
+- in a project with no lead (and for issues in no project), an agent with role Lead creates batches
+  as today. This keeps today's leads working until the user picks one;
+- plan-only agents are refused as before, lead or not.
+
+A plan-only agent can be picked (the user may want a lead that only plans); it hears the updates but
+cannot batch-create until its autonomy changes.
+
+## Routing
+
+One rule decides who hears about an issue (`manager.leadFor(issue)`):
+
+> the lead of the issue's project, if the project has one, the agent still exists, still works on the
+> project and is not stopped; otherwise nobody, and the SuperAgent stands in.
+
+```mermaid
+flowchart LR
+  W[Worker: claim, progress, submit, fail, done, report_result] --> F{issue's project has a lead?}
+  F -- yes --> L[Lead: issueUpdates, opens its next turn]
+  F -- no, or no project --> S[SuperAgent: watcher.note]
+  B[batch_finished] --> F
+  L -- rollup: send_message --> S
+```
+
+What follows the rule (all in `issueFeed`, server/manager.ts, the one place every issue change
+reaches through `publishSuper`):
+
+| What | With a lead | With no lead, or no project |
+|---|---|---|
+| Feed lines: claim, progress post, submit, failure, done | the lead's `issueUpdates` (`tellLead`); not the SuperAgent | the SuperAgent (`watcher.note`), as today |
+| `batch_finished` | the lead: a line, plus one turn if it is idle (`wakeForBatch`); not the SuperAgent | the SuperAgent, as today |
+| A `report_result` logged on an issue (`logReportOnIssue`, ref `report:`) | a new feed line to the lead, unless the report was sent to the lead itself | as today: no feed line; the report goes to whoever delegated |
+
+- **No echo**, as before: nothing is sent to the agent that caused it.
+- **A batch's creator** (`batch.leadId`) still hears its own batch when it is not the project's lead
+  (a batch made before the lead was picked), as ACH-133 promised it. In a project with no lead that
+  is today's behaviour unchanged.
+- **Feed lines never start a turn.** Only `batch_finished` wakes a lead, once per batch (ACH-133).
+- **The lead's rollup goes to the SuperAgent.** The turn `batch_finished` gives the lead now asks for
+  it: a `send_message` to the SuperAgent with what was done, what failed or was canceled and what is
+  left. The SuperAgent also still sees the lead's turn end (`turn:<id>`), like any agent's.
+
+**What still goes to the SuperAgent in a led project.** It keeps the overview (ALL-D17), so these are
+unchanged: a passed review ("merge it with take_action": only the SuperAgent merges), an issue in
+review with nobody on it, turns that end or hit a problem, stalls and long turns, and the open-issues
+list in its update turn. Only the per-issue chatter moves to the lead.
+
+## Removal and fallback
+
+`leadId` is cleared, and routing falls back to the SuperAgent at once, when the lead can no longer
+lead:
+
+- **Removed:** `remove` (the user, or the SuperAgent's undo of a create) clears every project it led.
+- **Leaves the project:** a change to its projects (`setProjects`) that takes the project away.
+- **The project is removed:** the setting goes with it.
+- **Boot:** a `leadId` naming an agent that is gone, or one that no longer works on the project, is
+  cleared when the manager starts.
+
+All four go through `reconcileLeads`, which tells the SuperAgent once per project (`watcher.note`, key
+`lead-cleared:<projectId>`): "Dee led agent-comms-harness and was removed. It has no lead now, so you
+stand in: its issue updates come to you. Only the user picks a lead."
+
+**Decided: a Stop does not clear the lead; the SuperAgent stands in while it lasts.**
+- PodCode has no "stopped for good" other than removal. A Stop (the user's, or `stop_agent`) holds
+  only until the user gives the agent a new task (`stoppedByUser`). Clearing `leadId` on every Stop
+  would make the user pick the lead again each time they interrupt it.
+- So the pick stays, and `leadFor` skips a stopped lead: updates go to the SuperAgent from that moment,
+  and back to the lead when the user restarts it. The SuperAgent is told once per stop (key
+  `lead-stopped:<agentId>`): "Dee, lead of agent-comms-harness, was stopped. You stand in as its lead
+  until the user restarts Dee."
+- A stopped lead is not woken for `batch_finished` (as today); the SuperAgent hears that batch instead.
+
+The SuperAgent can never set a lead. It can stop a runaway lead, as it can stop any agent, and then
+stands in; that is its existing power, and the user sees it in the decision log.
+
+## Prompts
+
+Before and after are quoted in full in the slice 2 report. The changes:
+
+1. **A `leads` section** in every agent's changeable instructions (server/agents/runner.ts
+   `CONTEXT_SECTIONS`, next to projects, soul, autonomy, memory, user and refs). The manager builds
+   it per agent (`promptContext`), so it follows a pick at the agent's next turn through the path that
+   already refreshes a changed section mid-session ("Since this session started, the following
+   changed"). It says:
+   - to a lead: which projects it leads, that it splits their work with `create_issues`, that its
+     workers' updates and `batch_finished` come to it, that it reports a rollup to the SuperAgent, and
+     that it does not merge;
+   - to a worker: who leads each of its projects ("its lead hears your claims, progress and results;
+     bring blockers to it"), or that the SuperAgent stands in;
+   - to the SuperAgent: who leads which project, which ones it stands in for, and that only the user
+     picks a lead.
+2. **The Lead role text** (shared/roles.ts): one sentence on the chain: workers report to their
+   project's lead, a lead reports to the SuperAgent.
+3. **The SuperAgent's role text** (shared/roles.ts, the monitoring paragraph) and **its update turn**
+   (server/superAgent.ts `updatePrompt`, the closing paragraph): leads split and follow their
+   projects and report a rollup; it stands in where there is none; it never picks a lead.
+4. **The `batch_finished` turn** (`wakeForBatch`): "report to whoever asked for the work" becomes the
+   rollup to the SuperAgent.
+
+## For the app (not built here)
+
+- Read `project.leadId` from the snapshot and `project` events.
+- Set or clear with `PUT /api/projects/:id/lead` and `{ leadId }` or `{ leadId: null }`; the answer is
+  the project, and a `project` event follows.
+- Offer only agents that work on the project and are not the SuperAgent; the server refuses the rest
+  with 400 and a sentence the app can show.
+- A cleared lead (removed, left the project) arrives as a `project` event without `leadId`.
+
+## Files and functions
+
+- shared/types.ts: `Project.leadId`.
+- server/app.ts, server/remoteRoutes.ts: the route and its local-only line.
+- server/manager.ts: new `setProjectLead`, `leadFor`, `reconcileLeads`, `leadsText`; small edits in
+  `commsTool` (the refusal), `createIssues` (the gate), `issueFeed` and `wakeForBatch` (routing and the
+  rollup), `remove`, `update`, `removeProject`, `stop` and the constructor (one call each), and
+  `promptContext` (one field).
+- server/agents/runner.ts: the `leads` section.
+- shared/roles.ts, server/superAgent.ts (`updatePrompt`'s closing paragraph only): the texts.
+
+## Tests (tests/projectLeads.test.ts)
+
+- The user sets and clears a lead over HTTP; it is saved and comes back from a new store.
+- The SuperAgent or an agent setting it gets 403 (`setProjectLead` by them, and `set_project_lead`
+  through `commsTool`); an agent's comms token on the route gets 401; the route is local only.
+- An invalid lead is refused: an agent not on the project, the SuperAgent, an unknown agent.
+- With a lead, a worker's update and `batch_finished` reach the lead and not the SuperAgent; with no
+  lead they reach the SuperAgent; an issue in no project goes to the SuperAgent.
+- A removed lead clears `leadId` and falls back to the SuperAgent, which is told once; the same when
+  the lead leaves the project; a stopped lead keeps the pick while the SuperAgent stands in.
+- The batch gate: the project's lead creates a batch whatever its role; in a led project another
+  role-Lead agent is refused; with no lead a role-Lead agent creates one as today.
+- Each new guard is checked by removing it and seeing its test fail (reported with slice 2).
