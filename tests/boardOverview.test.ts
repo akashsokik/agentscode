@@ -4,7 +4,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { IssueEvent, SuperIssue } from '../shared/types.ts';
 import {
-  failedOf, isStalled, lastProgress, LAST_HOUR, OVERVIEW, overviewCounts, overviewMatch, overviewPicked, rowOffers, runningHolders, servedActions,
+  failedOf, isProgressPost, isStalled, lastProgress, LAST_HOUR, OVERVIEW, overviewCounts, overviewMatch, overviewPicked, rowOffers, runningHolders, servedActions,
+  workingAgents,
   STALL_IDLE_MS, STALL_LEASE_MS, type OverviewKind,
 } from '../web/issues/boardOverview.ts';
 
@@ -116,16 +117,43 @@ test('stalled at its edges: a lease ending within 5 minutes, or 20 minutes with 
   const idle = (last: number, extra: Record<string, unknown> = {}) => issue('i', 'in_progress', { agentId: 'a', claim: { agentId: 'a', claimedAt: NOW - 60 * MIN, leaseUntil: NOW + 25 * MIN }, activity: [event(last)], ...extra });
   assert.equal(isStalled(idle(NOW - 20 * MIN), NOW), true, 'no progress for exactly 20 minutes');
   assert.equal(isStalled(idle(NOW - 20 * MIN + 1), NOW), false, 'a moment less');
-  // Progress is the last activity, else the last update. ACH-133's progress posts are activity comments
-  // (ref "progress:…"), so one resets the 20 minutes.
+  // With no progress post (before ACH-133, or before the first one): the last activity, else the last update.
   assert.equal(lastProgress(issue('u', 'in_progress', { updatedAt: NOW - 7 * MIN })), NOW - 7 * MIN);
   assert.equal(lastProgress(idle(NOW - 9 * MIN)), NOW - 9 * MIN);
+  // With ACH-133's progress posts (comments with a "progress:" ref): the latest post, not other activity.
   const posted = (at: number): IssueEvent => ({ at, by: { kind: 'agent', id: 'a' }, kind: 'comment', text: 'Halfway.', ref: `progress:${at}:1` });
-  assert.equal(isStalled(idle(NOW - 40 * MIN, { activity: [event(NOW - 40 * MIN, 'claim'), posted(NOW - MIN)] }), NOW), false, 'a progress post a minute back');
-  assert.equal(isStalled(idle(NOW - 40 * MIN, { activity: [event(NOW - 40 * MIN, 'claim'), posted(NOW - 20 * MIN)] }), NOW), true, 'the last progress post 20 minutes back');
+  assert.equal(isProgressPost(posted(NOW)), true);
+  assert.equal(isProgressPost(event(NOW)), false, 'a plain comment');
+  const withPosts = (...activity: IssueEvent[]) => idle(0, { activity: [event(NOW - 50 * MIN, 'claim'), ...activity] });
+  assert.equal(isStalled(withPosts(posted(NOW - 30 * MIN), posted(NOW - MIN)), NOW), false, 'the latest post a minute back');
+  assert.equal(isStalled(withPosts(posted(NOW - MIN), posted(NOW - 20 * MIN)), NOW), false, 'the latest, not the last listed');
+  assert.equal(isStalled(withPosts(posted(NOW - 20 * MIN)), NOW), true, 'the latest post 20 minutes back');
+  assert.equal(isStalled(withPosts(posted(NOW - 25 * MIN), event(NOW - MIN)), NOW), true, 'a later plain comment is not progress');
+  // A new claim starts the clock afresh: a post from an earlier claim does not count against it.
+  const reclaimed = issue('rc', 'in_progress', { agentId: 'b', claim: { agentId: 'b', claimedAt: NOW - 5 * MIN, leaseUntil: NOW + 25 * MIN }, activity: [posted(NOW - 60 * MIN), event(NOW - 5 * MIN, 'claim')] });
+  assert.equal(lastProgress(reclaimed), NOW - 5 * MIN);
+  assert.equal(isStalled(reclaimed, NOW), false);
+  // An owner with a turn running is never stalled: neither rule applies while it works.
+  const kai = new Set(['a']);
+  assert.equal(isStalled(idle(NOW - 35 * MIN), NOW, kai), false, 'no progress for 35 minutes, but its owner is working');
+  assert.equal(isStalled(lease(NOW + MIN), NOW, kai), false, 'its lease nearly out, but its owner is working');
+  assert.equal(isStalled(idle(NOW - 35 * MIN), NOW, new Set(['someone-else'])), true, 'another agent working does not count');
   // Only a claim in progress stalls: not an assignment, not a claim in review.
   assert.equal(isStalled(issue('as', 'in_progress', { agentId: 'a', updatedAt: NOW - 60 * MIN }), NOW), false);
   assert.equal(isStalled({ ...lease(NOW + MIN), status: 'in_review' }, NOW), false);
+});
+
+test('an owner at work counts as running, not stalled; idle, the 20 minutes apply (from the snapshot\'s agent status)', () => {
+  assert.deepEqual([...workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'idle' }, { id: 'mo', status: 'waiting' }])], ['gus']);
+  assert.deepEqual([...workingAgents(undefined)], []);
+  // s2 (Gus) has made no progress for 35 minutes; s1 (Kai) has a lease ending in 2.
+  assert.deepEqual(counts(before()).stalled, ['s1', 's2'], 'both idle: both stalled');
+  const gusWorking = workingAgents([{ id: 'gus', status: 'working' }]);
+  assert.deepEqual(Object.fromEntries(overviewCounts(before(), NOW, gusWorking).map(o => [o.kind, ids(o.items)])), { doneToday: ['d1', 'd2'], running: ['r1', 'r2', 's2'], stalled: ['s1'], blocked: ['b1'] });
+  assert.deepEqual(ids(overviewPicked('stalled', before(), NOW, gusWorking)!.items), ['s1']);
+  assert.deepEqual(ids(overviewPicked('running', before(), NOW, gusWorking)!.items), ['r1', 'r2', 's2']);
+  const both = workingAgents([{ id: 'gus', status: 'working' }, { id: 'kai', status: 'working' }]);
+  assert.equal(overviewPicked('stalled', before(), NOW, both), undefined, 'nobody idle: nothing stalled');
 });
 
 test('the running hover lists who holds each: the claimer, else the assignee; since when for a claim', () => {
@@ -139,21 +167,28 @@ test('the running hover lists who holds each: the claimer, else the assignee; si
   assert.deepEqual(runningHolders([gone, issue('y', 'in_progress', { forUser: true })], agents).map(h => [h.agentId, h.name]), [[undefined, 'Nobody'], [undefined, 'You']]);
 });
 
-test('row actions: Retry and Release when stalled or failed, Cancel while running, only as the server serves them', () => {
-  const issues = after();
-  const of = (id: string, served: unknown) => rowOffers(issues.find(g => g.id === id)!, NOW, served);
-  // Before ACH-133 the snapshot has no issueActions: no row offers anything.
-  for (const g of issues) assert.deepEqual(rowOffers(g, NOW, undefined), [], g.id);
+test('row actions: Retry on a failed issue, Release on a stalled claim, Cancel while running; only routes the server serves', () => {
   const all = ['retry', 'release', 'cancel'];
-  assert.deepEqual(of('s2', all), ['retry', 'release'], 'stalled');
-  assert.deepEqual(of('f1', all), ['retry', 'release'], 'failed');
-  assert.deepEqual(of('s1', all), ['retry', 'release'], 'failed while in progress');
-  assert.deepEqual(of('r1', all), ['cancel'], 'running');
-  assert.deepEqual(of('b1', all), [], 'blocked');
-  assert.deepEqual(of('d1', all), [], 'done');
-  // Only what the server lists; anything else in the list is ignored.
-  assert.deepEqual(of('s2', ['cancel']), []);
-  assert.deepEqual(of('r1', ['cancel', 'explode']), ['cancel']);
+  const of = (issues: SuperIssue[], id: string, served: unknown = all, working?: ReadonlySet<string>) => rowOffers(issues.find(g => g.id === id)!, NOW, served, working);
+  // Until the snapshot lists the routes (issueActions), no row offers anything.
+  for (const g of after()) assert.deepEqual(rowOffers(g, NOW, undefined), [], g.id);
+  // One way back each.
+  assert.deepEqual(of(after(), 'f1'), ['retry'], 'failed');
+  assert.deepEqual(of(after(), 's1'), ['retry'], 'failed while it held a claim');
+  assert.deepEqual(of(after(), 's2'), ['release'], 'stalled');
+  assert.deepEqual(of(after(), 'r1'), ['cancel'], 'running');
+  assert.deepEqual(of(after(), 'r2'), ['cancel'], 'running, assigned');
+  assert.deepEqual(of(after(), 'f3'), [], 'failed once, done since');
+  assert.deepEqual(of(after(), 'b1'), [], 'blocked');
+  assert.deepEqual(of(after(), 'n1'), [], 'in review');
+  // Before ACH-133 no issue is failed, so none offers Retry.
+  assert.ok(!before().some(g => rowOffers(g, NOW, all).includes('retry')));
+  assert.deepEqual(rowOffers(issue('ny', 'needs_you'), NOW, all), [], 'needs you without `failed` is not failed');
+  // Its owner at work: not stalled, so Cancel, not Release.
+  assert.deepEqual(of(before(), 's2', all, new Set(['gus'])), ['cancel']);
+  // Only what the server lists; anything else is ignored.
+  assert.deepEqual(of(after(), 's2', ['retry', 'cancel']), []);
+  assert.deepEqual(of(after(), 'r1', ['cancel', 'explode']), ['cancel']);
   assert.deepEqual(servedActions('retry'), []);
   assert.deepEqual(servedActions(['release', 7, 'retry']), ['retry', 'release']);
 });
@@ -177,23 +212,35 @@ test('the line: five counts at most, zero ones hidden, the picked one a filled c
   const { renderToStaticMarkup } = await import('react-dom/server');
   const agents = [{ id: 'lux', name: 'Lux' }, { id: 'ivy', name: 'Ivy' }];
   const draw = (issues: SuperIssue[], value: OverviewKind | null = null) => renderToStaticMarkup(createElement(BoardOverview as never, { issues, agents, now: NOW, value, onChange: () => {} } as never));
-  const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  // The text at rest: the keyboard-only chip (sr-only until focused) left out.
+  const text = (html: string) => html.replace(/<button[^>]*class="sr-only[^"]*"[^>]*>.*?<\/button>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   assert.equal(draw([]), '', 'nothing to count: no line');
   const line = draw(before());
   assert.equal(text(line), '2 done 2 running 2 stalled 1 blocked');
-  assert.deepEqual([...line.matchAll(/data-overview="(\w+)"/g)].map(m => m[1]), ['doneToday', 'running', 'stalled', 'blocked']);
+  // The last hour for the keyboard: a chip right after "done" (next in the tab order), out of sight until focused.
+  assert.deepEqual([...line.matchAll(/data-overview="(\w+)"/g)].map(m => m[1]), ['doneToday', 'lastHour', 'running', 'stalled', 'blocked']);
+  const chip = /<button type="button" data-overview="lastHour" aria-pressed="(\w+)" class="([^"]+)">(.*?)<\/button>/.exec(line);
+  assert.ok(chip, 'a real button');
+  assert.equal(chip[1], 'false');
+  assert.match(chip[2], /^sr-only .*focus:not-sr-only/, 'hidden at rest, shown on focus');
+  assert.equal(text(chip[3]), `1 ${LAST_HOUR.label}`);
+  assert.match(draw(before(), 'lastHour'), /data-overview="lastHour" aria-pressed="true"/);
+  assert.ok(!/data-overview="lastHour"/.test(draw([issue('d', 'done', { doneAt: NOW - 3 * 60 * MIN })])), 'none in the last hour: no chip');
   assert.ok(!/<svg|rounded-full/.test(line), 'no circle or status glyph in the line (ACH-D99)');
   assert.equal(text(draw(after())), '3 done 2 running 1 stalled 3 failed 1 blocked');
   // Picked: that count is pressed (the filled chip), the others not.
   const picked = draw(before(), 'stalled');
-  assert.deepEqual([...picked.matchAll(/data-overview="(\w+)" aria-pressed="(\w+)"/g)].map(m => `${m[1]}:${m[2]}`), ['doneToday:false', 'running:false', 'stalled:true', 'blocked:false']);
+  assert.deepEqual([...picked.matchAll(/data-overview="(\w+)" aria-pressed="(\w+)"/g)].map(m => `${m[1]}:${m[2]}`), ['doneToday:false', 'lastHour:false', 'running:false', 'stalled:true', 'blocked:false']);
+  // An owner at work (the agents' status): its issue is running, not stalled.
+  const busy = renderToStaticMarkup(createElement(BoardOverview as never, { issues: before(), agents: [...agents, { id: 'gus', name: 'Gus', status: 'working' }], now: NOW, value: null, onChange: () => {} } as never));
+  assert.equal(text(busy), '2 done 3 running 1 stalled 1 blocked');
   // The last hour is part of done: picked, the done count shows as the picked one.
   assert.match(draw(before(), 'lastHour'), /data-overview="doneToday" aria-pressed="true"/);
 });
 
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('one shared component on both views, of the existing parts; the row actions call ACH-133\'s endpoints', () => {
+test('one shared component on both views, of the existing parts; the row actions call their own routes', () => {
   const component = read('web/issues/BoardOverview.tsx');
   const page = read('web/issues/IssuesPage.tsx');
   const panel = read('web/panes/SuperPanel.tsx');
@@ -206,11 +253,14 @@ test('one shared component on both views, of the existing parts; the row actions
   assert.deepEqual(uiImports.sort(), ['AgentAvatar', 'ChipButton', 'HoverCard, useHoverCard', 'StatusIcon']);
   assert.match(component, /runningHolders\(running, agents\)/, 'the running hover lists the holders');
   assert.match(component, /Running: who holds each/);
-  assert.match(component, /data-overview=\{LAST_HOUR\.kind\}/, 'the done hover has the last-hour filter');
-  for (const action of ['Retry', 'Release', 'Cancel']) assert.match(panel, new RegExp(`<RowAction label=\\{\`${action} \\$\\{named\\}\`\\} busy=\\{busy\\} onClick=\\{\\(\\) => act\\('${action.toLowerCase()}'\\)\\}>${action}</RowAction>`));
-  assert.match(panel, /const offers = rowOffers\(issue, now, served\)/);
+  assert.match(component, /data-overview-hover=\{LAST_HOUR\.kind\}/, 'the done hover has the last-hour filter');
+  assert.match(component, /useOverviewPick\(issues: readonly SuperIssue\[\] \| undefined, agents: readonly Agent\[\] \| undefined, now: number\)/);
+  for (const action of ['Retry', 'Release', 'Cancel']) assert.match(panel, new RegExp(`<RowAction label=\\{\`${action} \\$\\{named\\}[^\`]*\`\\} busy=\\{busy\\} onClick=\\{\\(\\) => act\\('${action.toLowerCase()}'\\)\\}>${action}</RowAction>`));
+  assert.match(panel, /const offers = rowOffers\(issue, now, served, new Set\(ownerWorking && claim \? \[claim\.agentId\] : \[\]\)\)/);
+  assert.match(panel, /api\.issueAction\(issue\.id, action\)/);
+  assert.ok(!/updateIssue\(issue\.id, \{ status/.test(panel), 'never a raw status change');
   assert.match(read('web/api.ts'), /issueAction: \(issueId: string, action: 'retry' \| 'release' \| 'cancel'\) => request<SuperState>\('POST', `\/api\/super\/issues\/\$\{issueId\}\/\$\{action\}`/);
-  // The fields expected from ACH-133 are named where Lux can match them.
+  // ACH-133's shapes and the routes, named where Lux can match them.
   const rules = read('web/issues/boardOverview.ts');
-  for (const field of ['`issue.failed: { at: number; agentId: string; reason: string }`', 'a `ref` of "progress:…"', '`superState.issueActions: (\'retry\' | \'release\' | \'cancel\')[]`', '`POST /api/super/issues/:id/retry`']) assert.ok(rules.includes(field), field);
+  for (const field of ['`issue.failed: { at: number; agentId: string; reason: string }`', 'a `ref` of "progress:…"', '`issue.batch: { id: string; leadId: string }`', '`POST /api/super/issues/:id/retry`', '`superState.issueActions: (\'retry\' | \'release\' |']) assert.ok(rules.includes(field), field);
 });

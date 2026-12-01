@@ -5,28 +5,38 @@ team, with the clock fixed. Every shot is in dark and light, at 2x, as the deskt
 runs.
 
 - **before**: c595149, the ACH-131 UI this branch starts from. It has no line.
-- **after**: this branch, with the data the server sends today. "Failed" counts zero, so it is hidden, and
-  rows offer no Retry, Release or Cancel.
-- **ach133**: this branch, with ACH-133's fields mocked in the fixture: ACH-147 failed (`issue.failed`,
-  needs_you, as Lux's 00bef25 makes it), and the snapshot's `super.issueActions`, which the row actions
-  wait for (not in 00bef25 yet). The fields are named in web/issues/boardOverview.ts.
+- **after**: this branch, with the data the server sends today. "Failed" counts zero, so it is hidden.
+  The row actions wait for their routes, so rows offer none.
+- **ach133**: this branch, with two things mocked: ACH-147 failed as Lux's 00bef25 makes it
+  (`issue.failed`, with the issue in needs_you), and the snapshot's `super.issueActions`, which lists the
+  routes Lux adds next (`POST /api/super/issues/:id/{retry,release,cancel}`). Both are named in
+  web/issues/boardOverview.ts.
+
+The fixture board:
+- ACH-146: Gus has made no progress for 35 minutes, but Gus has a turn running, so it counts as running,
+  not stalled. An owner at work is never stalled.
+- ACH-145 is stalled: Kai's lease ends in 2 minutes.
+- ACH-148 is stalled: Ada is idle and has made no progress for 30 minutes.
 
 | File | What it shows |
 |---|---|
 | `before-*.png`, `before-panel-*.png` | The Issues page and the right panel before: no line |
-| `after-*.png` | Both lines: `3 done 2 running 2 stalled 1 blocked` |
+| `after-*.png` | Both lines: `3 done 3 running 2 stalled 1 blocked` |
 | `after-panel-*.png` | The right panel, close: toolbar, line and rows |
-| `after-picked-stalled-*.png` | "2 stalled" picked on both: the filled chip; each list shows only ACH-145 and ACH-146 under "Stalled" |
-| `after-hover-running-*.png` | The running hover: Lux on ACH-141, 12m; Ivy on ACH-144, assigned |
+| `after-picked-stalled-*.png` | "2 stalled" picked on both: the filled chip; each list shows only ACH-145 and ACH-148 under "Stalled" |
+| `after-hover-running-*.png` | The running hover: Lux on ACH-141, 12m; Ivy on ACH-144, assigned; Gus on ACH-146, 50m |
 | `after-hover-done-*.png` | The done hover: today's three with their times, and "1 in the last hour" |
-| `after-row-stalled-*.png` | A stalled row hovered before ACH-133: Move, Edit and Remove only |
-| `ach133-*.png`, `ach133-panel-*.png` | With ACH-133's fields: `3 done 2 running 2 stalled 1 failed 1 blocked` |
-| `ach133-actions-{stalled,failed,running}-*.png` | Retry and Release on a stalled and a failed row; Cancel on a running one |
+| `after-keyboard-last-hour-*.png` | Tab from "done": the last-hour chip shows while it has focus (out of sight at rest) |
+| `after-row-stalled-*.png` | A stalled row hovered before the routes exist: Move, Edit and Remove only |
+| `ach133-*.png`, `ach133-panel-*.png` | With `failed`: `3 done 3 running 2 stalled 1 failed 1 blocked` |
+| `ach133-actions-{failed,stalled,running}-*.png` | Retry on the failed row, Release on a stalled one, Cancel on a running one |
+| `ach133-actions-owner-working-*.png` | ACH-146, its owner working: Cancel, not Release |
 
 What the run printed:
 - With "in the last hour" picked from the done hover, the page lists only ACH-150, and the done chip
   shows as picked.
-- With ACH-133's fields, Release on ACH-145 calls `POST /api/super/issues/s1/release`.
+- By keyboard: Tab from "done" focuses the "1 in the last hour" chip, and Enter lists only ACH-150.
+- With the routes mocked, Release on ACH-145 sends `POST /api/super/issues/s1/release`.
 
 ## Retake
 

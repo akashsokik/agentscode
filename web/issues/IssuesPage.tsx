@@ -62,7 +62,7 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   }), [agents, projects]);
   const page = issuesPage(issues, { view, filters, query, display }, names, today);
   // The board overview (ACH-134, ACH-D168): a picked count lists exactly its issues, under its heading.
-  const overview = useOverviewPick(issues, now);
+  const overview = useOverviewPick(issues, agents, now);
   const groups = overview.picked ? [{ key: `overview-${overview.picked.kind}`, label: overview.picked.heading, items: overview.picked.items, closed: false }] : page.groups;
   // The list in order, for the keyboard and for the first-issue fallback, as Comms does.
   const listed = groups.flatMap(g => g.items);

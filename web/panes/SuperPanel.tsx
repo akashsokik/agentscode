@@ -354,7 +354,7 @@ export function IssuesView() {
   const { counts, open: sections, done } = issueGroups(kept, filter, query);
   const ordered = sections.flatMap(s => s.items);
   // The board overview (ACH-134, ACH-D168): a picked count lists exactly its issues, in place of the sections.
-  const overview = useOverviewPick(issues, now);
+  const overview = useOverviewPick(issues, agents, now);
   const picked = overview.picked;
   // The backlog's own order, for moving: positions are among all open issues, not a search's.
   // A picked count is not the backlog's order, so its rows do not move.
@@ -446,10 +446,12 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
   // so here they are words in the row's label (its aria-label and tooltip), not hover cards.
   const claimText = claimer ? claimWords(issue, claimer.name, now) : null;
   const blockText = blockedWords(blockers);
-  // ACH-134 (ACH-D168): Retry and Release on a stalled or failed issue, Cancel on a running one, each
-  // only once the server serves it (ACH-133's `issueActions` in the snapshot; none before it).
+  // ACH-134 (ACH-D168): Retry on a failed issue, Release on a stalled claim, Cancel on a running one,
+  // each only once the server serves its route (the snapshot's `issueActions`; none before it).
   const served = useApp(s => issueActionsOf(s.snapshot?.super));
-  const offers = rowOffers(issue, now, served);
+  // An owner with a turn running is never stalled (its row offers Cancel, not Release).
+  const ownerWorking = useApp(s => Boolean(claim && s.snapshot?.agents.some(a => a.id === claim.agentId && a.status === 'working')));
+  const offers = rowOffers(issue, now, served, new Set(ownerWorking && claim ? [claim.agentId] : []));
   const [editing, setEditing] = useState(false);
   // Edit renames: the title, one line. The description (Markdown, many lines) is edited in the issue view.
   const [title, setTitle] = useState(issue.title);
@@ -510,8 +512,8 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
       )}
       actions={confirming ? remove : (
         <>
-          {offers.includes('retry') ? <RowAction label={`Retry ${named}`} busy={busy} onClick={() => act('retry')}>Retry</RowAction> : null}
-          {offers.includes('release') ? <RowAction label={`Release ${named}`} busy={busy} onClick={() => act('release')}>Release</RowAction> : null}
+          {offers.includes('retry') ? <RowAction label={`Retry ${named}: back to Todo`} busy={busy} onClick={() => act('retry')}>Retry</RowAction> : null}
+          {offers.includes('release') ? <RowAction label={`Release ${named}: back to Todo, for any agent`} busy={busy} onClick={() => act('release')}>Release</RowAction> : null}
           {offers.includes('cancel') ? <RowAction label={`Cancel ${named}`} busy={busy} onClick={() => act('cancel')}>Cancel</RowAction> : null}
           {!done ? <RowIcon icon={ChevronUp} label={`Move ${named} up`} disabled={moves.up === null} busy={busy} onClick={() => moveTo(moves.up)} /> : null}
           {!done ? <RowIcon icon={ChevronDown} label={`Move ${named} down`} disabled={moves.down === null} busy={busy} onClick={() => moveTo(moves.down)} /> : null}
