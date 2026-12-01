@@ -72,7 +72,7 @@ import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/
 import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
   addIssueInput, listIssuesInput, type ListIssuesInput, type UpdateIssueInput, agentCommandInput, proposeRoutineInput, askUserInput, completeIssueInput, updateIssueInput, BROWSER_TOOLS, browserInputs, COMMS_TOOLS, createAgentInput, createChannelInput, readTranscriptInput, SUPER_BROWSER_TOOLS,
-  SUPER_TOOLS, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
+  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, listReadyIssuesInput, releaseIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
 } from './comms/tools.ts';
@@ -81,7 +81,7 @@ import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.
 import { IDLE_PROCESS_MS, PORT } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
-import { scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
+import { CLAIM_RENEW_EVERY_MS, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
 import { HttpError } from './errors.ts';
 import type { Broadcaster } from './hub.ts';
 import { discoverClaudeModels, discoverCodexModels, discoverOrcacodeModels, emptyModels } from './models.ts';
@@ -177,6 +177,8 @@ export interface ManagerOptions {
   gitRemote?: (projectPath: string) => Promise<string | null>;
   /** How run_check runs its commands; tests pass a fake. */
   checkExec?: CheckExec;
+  /** The clock issue claims and their leases read (ACH-131); tests pass one they move. */
+  claimClock?: () => number;
 }
 
 /** Longest model id kept; OrcaCode's `provider::vendor/model:variant` ids run long. */
@@ -253,6 +255,10 @@ export class AgentManager {
   private superTimer: NodeJS.Timeout | null = null;
   /** Stuck agents already reported, by turn or approval, so each is news once. */
   private stuckNoted = new Set<string>();
+  /** The clock claims and leases read (ACH-131). */
+  private claimClock: () => number;
+  /** When each agent's claims were last renewed, so activity renews them at most once a minute. */
+  private claimRenewedAt = new Map<string, number>();
   private idleProcessMs: number;
   private createRunner: (ctx: RunnerContext) => Runner;
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode') };
@@ -324,6 +330,7 @@ export class AgentManager {
     });
     this.createRunner = options.createRunner ?? (ctx => createEngineRunner(ctx));
     this.idleProcessMs = options.idleProcessMs ?? IDLE_PROCESS_MS;
+    this.claimClock = options.claimClock ?? Date.now;
     this.browser = options.browser ?? new BrowserBridge();
     this.ghExec = options.ghExec;
     this.checkExec = options.checkExec;
@@ -427,6 +434,8 @@ export class AgentManager {
       agent.queued = 0;
       agent.turnStartedAt = null;
     }
+    // Claims by agents that no longer exist go back to the queue (ACH-131).
+    if (this.superStore.freeClaims(g => !this.store.agents.has(g.claim.agentId), 'the agent no longer exists', this.claimClock()).length) this.publishSuper();
     // Looks stored under the first set's shape names move to this set's, colour and eyes kept.
     for (const [id, look] of migrateLooks([...this.store.agents.values()])) {
       const agent = this.store.agents.get(id);
@@ -987,6 +996,8 @@ export class AgentManager {
     this.channels.agentRemoved(id);
     this.browser.agentRemoved(id);
     this.mailbox.forget(id);
+    this.freeClaimsOf(id, 'removed');
+    this.claimRenewedAt.delete(id);
     this.store.agents.delete(id);
     // Only once the archive holds a copy.
     if (!archived?.transcriptError && !archived?.metaError) this.store.deleteTranscript(id);
@@ -1123,6 +1134,8 @@ export class AgentManager {
   async stop(id: string): Promise<void> {
     const agent = this.agent(id);
     this.mailbox.stop(id);
+    // A stopped agent's claims go back to the queue at once (ACH-131).
+    this.freeClaimsOf(id, 'stopped');
     this.cancelApprovals(id, 'The user pressed stop.');
     this.tokens.delete(id);
     // Its side answers lose their credentials at once too, not only when they settle.
@@ -1426,6 +1439,7 @@ export class AgentManager {
       return { created: summaryOf(walkthrough), folder: path.join(this.walkthroughDir(agent.id), walkthrough.id), note: 'The user can open it from your transcript in PodCode.' };
     }
     if (BROWSER_TOOLS.includes(tool as BrowserTool)) return this.browserTool(agent, tool as BrowserTool, args);
+    if (CLAIM_TOOLS.includes(tool as ClaimTool)) return this.claimTool(agent, tool as ClaimTool, args);
     if (isSuper && SUPER_TOOLS.includes(tool as SuperTool)) return this.superCommand(agent, tool as SuperTool, args);
     // The SuperAgent is read-only so it can never edit, but sending work to agents is its job.
     if (agent.autonomy === 'readonly' && !isSuper && (tool === 'send_message' || tool === 'delegate_task' || (tool === 'reply' && args.expects_reply === true))) {
@@ -2621,6 +2635,73 @@ export class AgentManager {
   }
 
   /**
+   * The claim tools (ACH-131, docs/ACH-131-issue-claims.md): any agent but the SuperAgent lists the
+   * ready issues in its scope and claims, releases or submits one. Scope: its own projects; issues
+   * in no project only for all-projects agents. Every store call checks and writes in one go.
+   */
+  private claimTool(agent: Agent, tool: ClaimTool, args: Record<string, unknown>): unknown {
+    if (agent.role === 'super') throw new HttpError(403, 'The SuperAgent hands out issues (update_issue, delegate_task); it does not claim them.');
+    const now = this.claimClock();
+    const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
+    const brief = ({ activity, ...issue }: SuperIssue) => ({ ...issue, activityCount: activity.length });
+    if (tool === 'list_ready_issues') {
+      const parsed = listReadyIssuesInput.safeParse(args);
+      if (!parsed.success) throw new HttpError(400, 'Optionally give labels (up to 10) and a limit from 1 to 50.');
+      this.expireClaims(now);
+      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels);
+      return {
+        issues: ready.slice(0, parsed.data.limit).map(brief), more: Math.max(0, ready.length - parsed.data.limit), blocked,
+        note: ready.length ? 'Most urgent first. Take one with claim_issue.' : 'Nothing is ready for you now.',
+      };
+    }
+    const parsed = (tool === 'claim_issue' ? claimIssueInput : releaseIssueInput).safeParse(args);
+    if (!parsed.success) throw new HttpError(400, 'Give the issue\'s id or key (ACH-25), and optionally a note of up to 1,000 characters.');
+    const input = parsed.data as { issue_id: string; note?: string };
+    if (tool === 'claim_issue') {
+      if (agent.autonomy === 'readonly') throw new HttpError(403, 'Plan-only agents can list ready issues, but need the user\'s approval to take one.');
+      this.expireClaims(now);
+      const { issue, renewed } = this.superStore.claimIssue(input.issue_id, agent.id, { inScope, nameOf: id => this.store.agents.get(id)?.name ?? 'an agent that is gone' }, now);
+      this.claimRenewedAt.set(agent.id, now);
+      this.publishSuper();
+      return {
+        claimed: brief(issue), renewed, leaseUntil: issue.claim!.leaseUntil,
+        note: renewed ? 'Renewed: you hold it for another 30 minutes.'
+          : `It is yours. Work it on a branch named after ${issue.key} and cite ${issue.key} in every commit. When it is ready, submit_issue and send it to a reviewer; release_issue if you stop.`,
+      };
+    }
+    const issue = tool === 'release_issue'
+      ? this.superStore.releaseIssue(input.issue_id, agent.id, input.note, now)
+      : this.superStore.submitIssue(input.issue_id, agent.id, input.note, now);
+    this.publishSuper();
+    return tool === 'release_issue'
+      ? { released: brief(issue), note: 'It is back in the queue for another agent.' }
+      : { submitted: brief(issue), note: 'It is in review and still yours. Send the work to a reviewer now (ALL-D1); it is done only after the review passes.' };
+  }
+
+  /** Claims in progress past their lease whose agent is not working: back to the queue. */
+  private expireClaims(now = this.claimClock()): void {
+    const working = (id: string) => { const a = this.store.agents.get(id); return a?.status === 'working' || a?.status === 'waiting' || this.runners.get(id)?.busy === true; };
+    if (this.superStore.expireClaims(working, now).length) this.publishSuper();
+  }
+
+  /** An agent stopped or removed: its claims go back to the queue (one in review keeps its status). */
+  private freeClaimsOf(agentId: string, why: string): void {
+    if (this.superStore.freeClaims(g => g.claim.agentId === agentId, why, this.claimClock()).length) this.publishSuper();
+  }
+
+  /** The agent is working: its claims last another lease. `force` at a turn's start and end; activity at most once a minute. */
+  private renewClaims(agentId: string, force = false): void {
+    const now = this.claimClock();
+    if (!force && now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS) return;
+    this.claimRenewedAt.set(agentId, now);
+    try {
+      if (this.superStore.renewClaims(agentId, now)) this.publishSuper();
+    } catch (err) {
+      console.error('[issues] could not renew claims:', (err as Error).message);
+    }
+  }
+
+  /**
    * Handing out an issue (starting it, or giving it to an agent) happens only in update turns:
    * mail about work the user asked for skips the wake limits, so an issue started from it would skip
    * them too; and when the user paused the SuperAgent, none from its own turns (ALL-D9).
@@ -2909,6 +2990,8 @@ export class AgentManager {
   private superTick(): void {
     // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
     void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
+    // Claims whose lease ran out go back to the queue, with or without a SuperAgent (ACH-131).
+    this.expireClaims();
     const superId = this.superId();
     if (!superId) return;
     this.watcher.morning();
@@ -3052,6 +3135,7 @@ export class AgentManager {
         if (!agent || agent.status !== 'working' || agent.activity === text) return;
         agent.activity = text;
         this.hub.broadcast({ type: 'agent', agent });
+        this.renewClaims(agentId);
       },
       touched: (paths) => this.noteWhereabouts(agentId, paths),
       turnStart: (task) => {
@@ -3074,6 +3158,7 @@ export class AgentManager {
         agent.error = null;
         this.seedWhereabouts(agent);
         this.emitAgent(agent);
+        this.renewClaims(agentId, true);
       },
       turnEnd: (result) => { this.toolsInFlight.delete(agentId); this.onTurnEnd(agentId, result); },
       context: (reading) => {
@@ -3566,6 +3651,8 @@ export class AgentManager {
     agent.lastActiveAt = now;
     agent.turnStartedAt = pending > 0 ? now : null;
     agent.turns += 1;
+    // Its claims last a lease from the end of the turn (ACH-131).
+    this.renewClaims(agentId, true);
     try {
       this.dreamer.turnEnded(agent);
     } catch (err) {

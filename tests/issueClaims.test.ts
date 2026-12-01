@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createCommsMcpServer } from '../server/comms/tools.ts';
+import { HttpError } from '../server/errors.ts';
+import { AgentManager } from '../server/manager.ts';
+import { Store } from '../server/store.ts';
+import { CLAIM_LEASE_MS, SuperStore } from '../server/superAgent.ts';
+import type { Agent, SuperIssue } from '../shared/types.ts';
+import { harness, projectDir, settle, type Harness } from './helpers.ts';
+
+// ACH-131 (docs/ACH-131-issue-claims.md): agents claim ready issues themselves, in parallel, with
+// dependencies. Tested through commsTool, the path every MCP call takes, and for the race through
+// two agents' own MCP servers at once. Agents call tools during their turns (commsTool refuses them
+// outside one), so each agent here is mid-turn unless a test lets it go idle.
+
+const MIN = 60_000;
+const status = (error: unknown) => (error instanceof HttpError ? error.status : -1);
+const storeOf = (h: { manager: AgentManager }) => (h.manager as unknown as { superStore: SuperStore }).superStore;
+
+/** A team on two projects, a clock the test moves, and every agent mid-turn with its own credentials. */
+async function team() {
+  const clock = { now: Date.UTC(2026, 11, 1, 9, 0) };
+  const h = harness({}, { claimClock: () => clock.now });
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
+  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
+  const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: web.id });
+  const cy = await h.manager.create({ name: 'Cy', engine: 'claude', projectId: api.id });
+  const al = await h.manager.create({ name: 'Al', engine: 'claude', projectIds: null });
+  const tokens = new Map<string, string>();
+  for (const agent of [ada, bo, cy, al]) tokens.set(agent.id, await working(h, agent));
+  const call = (agent: Agent, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens.get(agent.id)!, tool, args) as Promise<Record<string, unknown>>;
+  const add = (text: string, projectId: string | null) => {
+    h.manager.addIssue({ text, projectId });
+    return storeOf(h).issues().find(i => i.text === text)!;
+  };
+  const issue = (id: string) => storeOf(h).issue(id);
+  const ready = async (agent: Agent) => ((await call(agent, 'list_ready_issues')).issues as SuperIssue[]).map(i => i.key);
+  /** Its turn ends: idle. */
+  const idle = async (agent: Agent) => { h.runner(agent.id).complete(); await settle(); };
+  return { ...h, clock, web, api, ada, bo, cy, al, tokens, call, add, issue, ready, idle, work: (agent: Agent) => working(h, agent) };
+}
+
+/** A turn starts and keeps running, so the agent has a provider and credentials and may call tools. */
+async function working(h: Harness, agent: Agent): Promise<string> {
+  h.manager.send(agent.id, 'Take the next ready issue.');
+  await settle();
+  return h.runner(agent.id).ctx.commsToken!;
+}
+
+/** An agent's own MCP client, as its engine calls the tools. */
+async function mcpFor(h: Harness, token: string) {
+  const server = createCommsMcpServer((tool, args) => h.manager.commsTool(token, tool, args));
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(clientTransport);
+  return async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: { text: string }[] };
+    return { ok: !result.isError, text: result.content.map(c => c.text).join('') };
+  };
+}
+
+test('two agents race for the same issues through their own MCP servers: exactly one wins each', async () => {
+  const t = await team();
+  const [adaMcp, boMcp] = [await mcpFor(t, t.tokens.get(t.ada.id)!), await mcpFor(t, t.tokens.get(t.bo.id)!)];
+  const list = Array.from({ length: 12 }, (_, n) => t.add(`Race issue ${n}`, t.web.id));
+  for (const target of list) {
+    const [a, b] = await Promise.all([adaMcp('claim_issue', { issue_id: target.key }), boMcp('claim_issue', { issue_id: target.key })]);
+    assert.equal([a, b].filter(r => r.ok).length, 1, `${target.key}: one winner`);
+    const loser = a.ok ? b : a;
+    assert.match(loser.text, new RegExp(`${target.key} is claimed by (Ada|Bo)`), 'the loser is told who holds it');
+    const won = t.issue(target.id);
+    assert.equal(won.status, 'in_progress');
+    assert.equal(won.agentId, won.claim!.agentId);
+    assert.equal(won.activity.filter(e => e.kind === 'claim').length, 1, 'one claim in its activity');
+  }
+  assert.deepEqual(await t.ready(t.ada), [], 'nothing left to claim');
+});
+
+test('ready means unblocked: a dependent is held back until its blocker is done, then it can be claimed', async () => {
+  const t = await team();
+  const schema = t.add('Design the schema', t.web.id);
+  const api = t.add('Build the API on the schema', t.web.id);
+  const ui = t.add('Build the UI on the API', t.web.id);
+  // X stores { blocks, Y }: X blocks Y.
+  t.manager.updateIssue(schema.id, { relations: [{ type: 'blocks', issueId: api.id }] });
+  t.manager.updateIssue(api.id, { relations: [{ type: 'blocks', issueId: ui.id }] });
+  assert.deepEqual(await t.ready(t.ada), [schema.key]);
+  assert.equal((await t.call(t.ada, 'list_ready_issues')).blocked, 2);
+  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: api.key }), e => status(e) === 409 && new RegExp(`blocked by ${schema.key}`).test((e as Error).message));
+  await t.call(t.ada, 'claim_issue', { issue_id: schema.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: schema.key, note: 'Schema in docs/schema.md.' });
+  assert.deepEqual(await t.ready(t.bo), [], 'in review still blocks');
+  t.manager.updateIssue(schema.id, { status: 'done' });
+  assert.deepEqual(await t.ready(t.bo), [api.key], 'its blocker done: the API is ready, the UI still waits on it');
+  await t.call(t.bo, 'claim_issue', { issue_id: api.key });
+  // A canceled blocker clears too.
+  t.manager.updateIssue(api.id, { status: 'canceled' });
+  assert.deepEqual(await t.ready(t.ada), [ui.key]);
+});
+
+test('the order: most urgent first, then the backlog\'s order; labels filter', async () => {
+  const t = await team();
+  const low = t.add('Tidy the logs', t.web.id);
+  const urgent = t.add('Fix the login crash', t.web.id);
+  const normal = t.add('Add a search box', t.web.id);
+  t.manager.updateIssue(low.id, { priority: 'low', labels: ['chore'] });
+  t.manager.updateIssue(urgent.id, { priority: 'urgent', labels: ['bug'] });
+  t.manager.updateIssue(normal.id, { priority: 'normal' });
+  assert.deepEqual(await t.ready(t.ada), [urgent.key, normal.key, low.key]);
+  assert.deepEqual(((await t.call(t.ada, 'list_ready_issues', { labels: ['bug'] })).issues as SuperIssue[]).map(i => i.key), [urgent.key]);
+  const one = await t.call(t.ada, 'list_ready_issues', { limit: 1 });
+  assert.equal((one.issues as SuperIssue[]).length, 1);
+  assert.equal(one.more, 2);
+});
+
+test('a lease expires 30 minutes after the claim unless its agent is working; the owner renews it', async () => {
+  const t = await team();
+  const x = t.add('Write the migration', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).claim!.leaseUntil, t.clock.now + CLAIM_LEASE_MS);
+  // The owner claiming again renews it.
+  t.clock.now += 20 * MIN;
+  const again = await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  assert.equal(again.renewed, true);
+  assert.equal(t.issue(x.id).claim!.leaseUntil, t.clock.now + CLAIM_LEASE_MS);
+  // Working past the lease never expires it.
+  t.clock.now += 45 * MIN;
+  assert.deepEqual(await t.ready(t.bo), [], 'Ada is mid-turn, 25 minutes past her lease');
+  assert.equal(t.issue(x.id).claim!.agentId, t.ada.id);
+  // Its turn ends: the lease runs 30 minutes from then.
+  await t.idle(t.ada);
+  assert.equal(t.issue(x.id).claim!.leaseUntil, t.clock.now + CLAIM_LEASE_MS, 'renewed at the end of its turn');
+  t.clock.now += CLAIM_LEASE_MS - MIN;
+  assert.deepEqual(await t.ready(t.bo), [], 'idle, but within the lease');
+  // Idle past the lease: freed, lazily on the next list.
+  t.clock.now += 2 * MIN;
+  assert.deepEqual(await t.ready(t.bo), [x.key]);
+  const freed = t.issue(x.id);
+  assert.equal(freed.status, 'todo');
+  assert.equal(freed.claim, undefined);
+  assert.equal(freed.agentId, undefined);
+  assert.deepEqual(freed.activity.at(-1), { at: t.clock.now, by: { kind: 'podcode' }, kind: 'release', from: t.ada.id, text: 'lease expired' });
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+});
+
+test('an issue in review keeps its claim past the lease; the review\'s paths close it', async () => {
+  const t = await team();
+  const x = t.add('Add rate limits', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  const submitted = await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'On feat/x, 4 tests.' });
+  assert.equal((submitted.submitted as SuperIssue).status, 'in_review');
+  t.clock.now += 3 * CLAIM_LEASE_MS;
+  await t.call(t.bo, 'list_ready_issues');
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'review takes as long as it takes');
+  t.manager.updateIssue(x.id, { status: 'done' });
+  assert.equal(t.issue(x.id).claim, undefined, 'done drops the claim');
+});
+
+test('a stop or a removal frees the agent\'s claims at once', async () => {
+  const t = await team();
+  const x = t.add('Port the parser', t.web.id);
+  const y = t.add('Port the printer', t.web.id);
+  const z = t.add('Port the lexer', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: z.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: z.key });
+  await t.call(t.bo, 'claim_issue', { issue_id: y.key });
+  await t.manager.stop(t.ada.id);
+  assert.equal(t.issue(x.id).status, 'todo');
+  assert.equal(t.issue(x.id).claim, undefined);
+  assert.equal(t.issue(x.id).activity.at(-1)!.text, 'stopped');
+  assert.equal(t.issue(z.id).status, 'in_review', 'in review keeps its status');
+  assert.equal(t.issue(z.id).claim, undefined);
+  assert.equal(t.issue(z.id).agentId, undefined);
+  await t.manager.remove(t.bo.id);
+  assert.equal(t.issue(y.id).status, 'todo');
+  assert.equal(t.issue(y.id).activity.at(-1)!.text, 'removed');
+  assert.deepEqual(await t.ready(t.al), [x.key, y.key]);
+});
+
+test('claims survive a quit and a restart on the same store; claims by agents that are gone are freed', async () => {
+  const t = await team();
+  const x = t.add('Ship the importer', t.web.id);
+  const y = t.add('Ship the exporter', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.bo, 'claim_issue', { issue_id: y.key });
+  const lease = t.issue(x.id).claim!;
+  await t.manager.shutdown();
+  // Bo is gone by the next start (its state lost, say).
+  const store = new Store(t.store.dataDir);
+  store.load();
+  store.agents.delete(t.bo.id);
+  const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, { claimClock: () => t.clock.now });
+  restarted.init();
+  const after = storeOf({ manager: restarted });
+  assert.deepEqual(after.issue(x.id).claim, lease, 'Ada\'s claim and its lease, as they were');
+  assert.equal(after.issue(x.id).status, 'in_progress');
+  assert.equal(after.issue(y.id).claim, undefined, 'Bo no longer exists');
+  assert.equal(after.issue(y.id).status, 'todo');
+  assert.equal(after.issue(y.id).activity.at(-1)!.text, 'the agent no longer exists');
+  await restarted.shutdown();
+});
+
+test('scope: an agent sees and claims only its projects\' issues; issues in no project are for all-projects agents', async () => {
+  const t = await team();
+  const web = t.add('Web work', t.web.id);
+  const api = t.add('API work', t.api.id);
+  const loose = t.add('Work in no project', null);
+  assert.deepEqual(await t.ready(t.ada), [web.key]);
+  assert.deepEqual(await t.ready(t.cy), [api.key]);
+  assert.deepEqual((await t.ready(t.al)).sort(), [web.key, api.key, loose.key].sort());
+  await assert.rejects(t.call(t.cy, 'claim_issue', { issue_id: web.key }), e => status(e) === 403);
+  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: loose.key }), e => status(e) === 403);
+  await t.call(t.al, 'claim_issue', { issue_id: loose.key });
+  // Only the owner releases or submits.
+  await assert.rejects(t.call(t.ada, 'release_issue', { issue_id: loose.key }), e => status(e) === 409);
+  await assert.rejects(t.call(t.ada, 'submit_issue', { issue_id: loose.key }), e => status(e) === 409);
+  const released = await t.call(t.al, 'release_issue', { issue_id: loose.key, note: 'Needs a decision first.' });
+  assert.equal((released.released as SuperIssue).status, 'todo');
+  assert.deepEqual(t.issue(loose.id).activity.at(-1), { at: t.clock.now, by: { kind: 'agent', id: t.al.id }, kind: 'release', from: t.al.id, text: 'Needs a decision first.' });
+});
+
+test('the SuperAgent assigns instead of claiming: an assigned issue is not ready, and reassigning ends a claim', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  const supToken = await working(t, sup);
+  const x = t.add('Assigned directly', t.web.id);
+  const y = t.add('Claimed, then reassigned', t.web.id);
+  await assert.rejects(t.manager.commsTool(supToken, 'claim_issue', { issue_id: x.key }), e => status(e) === 403);
+  t.manager.updateIssue(x.id, { assignee: t.bo.id });
+  assert.deepEqual(await t.ready(t.ada), [y.key], 'assigned to Bo: not ready for anyone else');
+  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: x.key }), e => status(e) === 409 && /assigned to Bo/.test((e as Error).message));
+  // Bo may claim what he was given, which starts a lease.
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).claim?.agentId, t.bo.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
+  t.manager.updateIssue(y.id, { assignee: t.bo.id });
+  const moved = t.issue(y.id);
+  assert.equal(moved.agentId, t.bo.id);
+  assert.equal(moved.claim, undefined, 'Ada\'s claim ended');
+  assert.ok(moved.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned'));
+});
+
+test('the claim tools are every agent\'s; plan-only agents may list but not claim', async () => {
+  const t = await team();
+  const x = t.add('Something to plan', t.web.id);
+  await t.manager.update(t.ada.id, { autonomy: 'readonly' });
+  assert.deepEqual(await t.ready(t.ada), [x.key]);
+  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: x.key }), e => status(e) === 403);
+  const mcp = await mcpFor(t, t.tokens.get(t.bo.id)!);
+  const listed = await mcp('list_ready_issues', {});
+  assert.equal(listed.ok, true);
+  assert.deepEqual((JSON.parse(listed.text).issues as SuperIssue[]).map(i => i.key), [x.key]);
+});
+
+test('agents are told about the claim tools; the SuperAgent, which hands issues out, is not', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  const { systemInstructions } = await import('../server/agents/runner.ts');
+  assert.match(systemInstructions(t.ada, null), /list_ready_issues[\s\S]*claim_issue[\s\S]*submit_issue/);
+  assert.doesNotMatch(systemInstructions(sup, null), /claim_issue/);
+});

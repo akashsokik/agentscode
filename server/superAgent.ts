@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { IssueActor, IssueEvent, IssuePriority, IssueRelationType, IssueStatus, RoutineSchedule, Settings, SuperAction, SuperAsk, SuperIssue, SuperRoutine, SuperState } from '../shared/types.ts';
+import type { IssueActor, IssueClaim, IssueEvent, IssuePriority, IssueRelationType, IssueStatus, RoutineSchedule, Settings, SuperAction, SuperAsk, SuperIssue, SuperRoutine, SuperState } from '../shared/types.ts';
 import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issueDescription, isLegacyIssue, isOpenIssue, issueStatusFrom, issueTitle, legacyIssue, migrateIssue, reconcileIssues, type LegacyIssue } from '../shared/issues.ts';
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
@@ -169,7 +169,7 @@ export class SuperStore {
       const raw = JSON.parse(text) as Partial<IssuesFile>;
       if (!Array.isArray(raw.issues)) throw new Error('no issues list');
       return {
-        issues: raw.issues.filter(validIssue),
+        issues: raw.issues.filter(validIssue).map(withValidClaim),
         issueKeys: raw.issueKeys && typeof raw.issueKeys === 'object' ? sanitizeCounters(raw.issueKeys as Record<string, unknown>) : {},
         legacy: typeof raw.legacy === 'string' ? raw.legacy : '',
         ...(typeof raw.write === 'string' ? { write: raw.write } : {}),
@@ -294,15 +294,110 @@ export class SuperStore {
 
   /** An issue by its id or its key (ACH-25, any case; ACH-025 is ACH-25). */
   issueByRef(ref: string): SuperIssue {
-    const raw = String(ref ?? '').trim();
+    return findIssue(this.read().issues, ref);
+  }
+
+  // ---- Claims (ACH-131, docs/ACH-131-issue-claims.md) ----
+  // Each method reads, checks and writes in one synchronous call, with no await, so two agents'
+  // calls can never interleave: of two claims on one issue, exactly one wins.
+
+  /** Ready issues `inScope` allows, by priority then backlog order; `labels` must all be on it. `blocked`: todo ones held back by a blocker. */
+  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = []): { ready: SuperIssue[]; blocked: number } {
     const issues = this.read().issues;
-    const byId = issues.find(g => g.id === raw);
-    if (byId) return byId;
-    const m = /^([A-Za-z][A-Za-z0-9]{1,5})-(\d{1,6})$/.exec(raw);
-    const key = m ? `${m[1].toUpperCase()}-${Number(m[2])}` : '';
-    const byKey = key ? issues.find(g => g.key === key) : undefined;
-    if (!byKey) throw new HttpError(404, `No issue ${raw}. Give its id or key (list_issues).`);
-    return byKey;
+    const want = labels.map(l => l.toLowerCase());
+    const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && inScope(i) && want.every(l => i.labels.includes(l)));
+    const ready = free.filter(i => !openBlockers(issues, i).length).sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order);
+    return { ready, blocked: free.length - ready.length };
+  }
+
+  /**
+   * An agent claims an issue: it must be ready (or todo and already given to this agent, or already
+   * in progress with it) and in its scope. It becomes in_progress with this agent on it and a lease.
+   * The owner claiming again renews the lease. Refused with who holds it or what blocks it.
+   */
+  claimIssue(ref: string, agentId: string, check: { inScope: (issue: SuperIssue) => boolean; nameOf: (agentId: string) => string }, now = Date.now()): { issue: SuperIssue; renewed: boolean } {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    if (!check.inScope(old)) throw new HttpError(403, old.projectId ? `${old.key} is about a project you do not work on.` : `${old.key} is in no project, so only an all-projects agent can claim it.`);
+    if (old.claim?.agentId === agentId) {
+      const next = { ...old, claim: { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS } };
+      this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+      return { issue: next, renewed: true };
+    }
+    if (old.claim) throw new HttpError(409, `${old.key} is claimed by ${check.nameOf(old.claim.agentId)}.`);
+    if (!isOpenIssue(old)) throw new HttpError(409, `${old.key} is ${old.status}.`);
+    if (old.forUser) throw new HttpError(409, `${old.key} is assigned to the user.`);
+    const mine = old.agentId === agentId;
+    if (old.agentId && !mine) throw new HttpError(409, `${old.key} is assigned to ${check.nameOf(old.agentId)}.`);
+    if (!(old.status === 'todo' || (mine && old.status === 'in_progress'))) throw new HttpError(409, `${old.key} is ${old.status.replace('_', ' ')}; only a todo issue can be claimed.`);
+    const blockers = openBlockers(stored.issues, old);
+    if (blockers.length) throw new HttpError(409, `${old.key} is blocked by ${blockers.map(b => b.key).join(', ')}.`);
+    const by: IssueActor = { kind: 'agent', id: agentId };
+    const events: IssueEvent[] = [];
+    if (old.status !== 'in_progress') events.push({ at: now, by, kind: 'status', from: old.status, to: 'in_progress' });
+    events.push({ at: now, by, kind: 'claim', to: agentId });
+    const next: SuperIssue = { ...old, status: 'in_progress', agentId, claim: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now, activity: [...old.activity, ...events] };
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return { issue: next, renewed: false };
+  }
+
+  /** The owner lets its claim go: back to todo (from in progress or review), nobody on it. */
+  releaseIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    if (old.claim?.agentId !== agentId) throw new HttpError(409, `You do not hold a claim on ${old.key}.`);
+    const next = released(old, clip1000(note) || 'released', { kind: 'agent', id: agentId }, now, true);
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
+  }
+
+  /** The owner hands its work to review: in_review, the claim kept; done comes only from the review's paths (ALL-D1). */
+  submitIssue(ref: string, agentId: string, note: string | undefined, now = Date.now()): SuperIssue {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    if (old.claim?.agentId !== agentId) throw new HttpError(409, `You do not hold a claim on ${old.key}.`);
+    if (old.status !== 'in_progress') throw new HttpError(409, `${old.key} is ${old.status.replace('_', ' ')}; only an issue in progress can be submitted.`);
+    const by: IssueActor = { kind: 'agent', id: agentId };
+    const text = clip1000(note);
+    const events: IssueEvent[] = [{ at: now, by, kind: 'status', from: old.status, to: 'in_review', ...(text ? { text } : {}) }];
+    const next: SuperIssue = { ...old, status: 'in_review', updatedAt: now, activity: [...old.activity, ...events] };
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
+  }
+
+  /**
+   * Frees every claim `which` picks, by PodCode (or `by`), saying why: one in progress goes back to
+   * todo with nobody on it; one in review keeps its status and loses the claim and assignee.
+   */
+  freeClaims(which: (issue: SuperIssue & { claim: IssueClaim }) => boolean, why: string, now = Date.now(), by: IssueActor = { kind: 'podcode' }): SuperIssue[] {
+    const stored = this.read();
+    const freed: SuperIssue[] = [];
+    const issues = stored.issues.map(g => {
+      if (!g.claim || !which(g as SuperIssue & { claim: IssueClaim })) return g;
+      const next = released(g, why, by, now, false);
+      freed.push(next);
+      return next;
+    });
+    if (freed.length) this.write({ ...stored, issues });
+    return freed;
+  }
+
+  /** Claims in progress whose lease ran out while their agent was not working: freed back to todo. */
+  expireClaims(working: (agentId: string) => boolean, now = Date.now()): SuperIssue[] {
+    return this.freeClaims(g => g.status === 'in_progress' && now > g.claim.leaseUntil && !working(g.claim.agentId), 'lease expired', now);
+  }
+
+  /** The agent is working: its claims in progress last another lease. Written at most once a minute per claim; true when written. */
+  renewClaims(agentId: string, now = Date.now()): boolean {
+    const stored = this.read();
+    let renewed = false;
+    const issues = stored.issues.map(g => {
+      if (g.claim?.agentId !== agentId || g.status !== 'in_progress' || g.claim.leaseUntil > now + CLAIM_LEASE_MS - CLAIM_RENEW_EVERY_MS) return g;
+      renewed = true;
+      return { ...g, claim: { ...g.claim, leaseUntil: now + CLAIM_LEASE_MS } };
+    });
+    if (renewed) this.write({ ...stored, issues });
+    return renewed;
   }
 
   /** A new issue at the end of the backlog, Todo unless said, with its key (ACH-25) and a "created" event. */
@@ -429,6 +524,17 @@ export class SuperStore {
       if (status === 'canceled') next.canceledAt = now;
       // Reopened, it joins the end of the backlog.
       if (!isOpenIssue(old) && isOpenIssue(next)) next.order = stored.issues.filter(isOpenIssue).length;
+    }
+    // A claim (ACH-131) ends with the issue (silently: the status says so), when it goes to someone
+    // else (the SuperAgent reassigning), or when it is put back in the queue.
+    if (old.claim) {
+      const closed = !isOpenIssue(next);
+      const reassigned = next.agentId !== old.claim.agentId;
+      const requeued = next.status === 'todo' || next.status === 'backlog';
+      if (closed || reassigned || requeued) {
+        delete next.claim;
+        if (!closed) events.push({ at: now, by, kind: 'release', from: old.claim.agentId, text: reassigned ? 'reassigned' : `moved to ${next.status}` });
+      }
     }
     if (patch.branch !== undefined) {
       const branch = String(patch.branch ?? '').trim().slice(0, 200);
@@ -654,6 +760,64 @@ function validIssue(raw: unknown): raw is SuperIssue {
     && (g!.agentId === undefined || typeof g!.agentId === 'string') && (g!.delegationId === undefined || typeof g!.delegationId === 'string')
     && (g!.notes === undefined || typeof g!.notes === 'string') && (g!.doneAt === undefined || typeof g!.doneAt === 'number')
     && (g!.branch === undefined || typeof g!.branch === 'string');
+}
+
+/** A claim as issues.json must hold it; a malformed one is dropped, never the issue. */
+function withValidClaim(issue: SuperIssue): SuperIssue {
+  const c = issue.claim as Partial<IssueClaim> | undefined;
+  if (c === undefined) return issue;
+  if (c && typeof c.agentId === 'string' && c.agentId && typeof c.claimedAt === 'number' && typeof c.leaseUntil === 'number' && Number.isFinite(c.leaseUntil)) return issue;
+  const { claim: _dropped, ...rest } = issue;
+  return rest;
+}
+
+/** An issue by its id or its key (ACH-25, any case; ACH-025 is ACH-25), in `issues`. */
+function findIssue(issues: readonly SuperIssue[], ref: string): SuperIssue {
+  const raw = String(ref ?? '').trim();
+  const byId = issues.find(g => g.id === raw);
+  if (byId) return byId;
+  const m = /^([A-Za-z][A-Za-z0-9]{1,5})-(\d{1,6})$/.exec(raw);
+  const key = m ? `${m[1].toUpperCase()}-${Number(m[2])}` : '';
+  const byKey = key ? issues.find(g => g.key === key) : undefined;
+  if (!byKey) throw new HttpError(404, `No issue ${raw}. Give its id or key (list_issues).`);
+  return byKey;
+}
+
+/** How long a claim in progress lasts without its agent working (ACH-131). */
+export const CLAIM_LEASE_MS = 30 * 60_000;
+/** A working agent's lease is rewritten at most this often: each renewal writes issues.json. */
+export const CLAIM_RENEW_EVERY_MS = 60_000;
+const PRIORITY_RANK: Record<IssuePriority, number> = { urgent: 0, high: 1, normal: 2, low: 3, none: 4 };
+const clip1000 = (text: string | undefined) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 1000);
+
+/**
+ * The open issues that block `issue` (ACH-131). X blocks Y when X stores { type: 'blocks', issueId: Y }
+ * (Y shows "Blocked by X"). A blocker done, canceled or gone (closed issues past the latest 50 are
+ * dropped) no longer blocks.
+ */
+export function openBlockers(issues: readonly SuperIssue[], issue: Pick<SuperIssue, 'id'>): SuperIssue[] {
+  return issues.filter(b => b.id !== issue.id && isOpenIssue(b) && b.relations.some(r => r.type === 'blocks' && r.issueId === issue.id));
+}
+
+/** Ready to claim: todo, held by nobody, and nothing open blocks it. */
+export function isReadyIssue(issues: readonly SuperIssue[], issue: SuperIssue): boolean {
+  return issue.status === 'todo' && !issue.claim && !issue.agentId && !issue.forUser && !openBlockers(issues, issue).length;
+}
+
+/** `issue` with its claim let go, why, by whom: in progress goes back to todo (or always, when `requeue`), with nobody on it. */
+function released(issue: SuperIssue, why: string, by: IssueActor, now: number, requeue: boolean): SuperIssue {
+  const owner = issue.claim!.agentId;
+  const next: SuperIssue = { ...issue, updatedAt: now };
+  delete next.claim;
+  if (next.agentId === owner) { delete next.agentId; delete next.delegationId; }
+  const events: IssueEvent[] = [];
+  if (issue.status === 'in_progress' || (requeue && issue.status !== 'todo')) {
+    next.status = 'todo';
+    events.push({ at: now, by, kind: 'status', from: issue.status, to: 'todo' });
+  }
+  events.push({ at: now, by, kind: 'release', from: owner, text: why });
+  next.activity = [...issue.activity, ...events];
+  return next;
 }
 
 /** One line: an issue is a short statement, so newlines and runs of space are folded (the inputs are single-line too). */

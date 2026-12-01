@@ -94,6 +94,13 @@ export function activityLine(event: IssueEvent, agentName: (id: string) => strin
     case 'parent': return event.to ? `set the parent to ${key(event.to)}` : 'removed the parent';
     case 'relation': return event.to ? `added a relation: ${relation(event.to)}` : event.from ? `removed a relation: ${relation(event.from)}` : 'changed its relations';
     case 'migrated': return event.text ? `updated it to the new issue model: ${event.text}` : 'updated it to the new issue model';
+    // Claims (ACH-131): who took it, and who let it go and why.
+    case 'claim': return 'claimed it';
+    case 'release': {
+      const own = event.by.kind === 'agent' && event.by.id === event.from;
+      const why = event.text && event.text !== 'released' ? ` (${event.text})` : '';
+      return `${own ? 'released it' : `released ${event.from ? `${agentName(event.from) ?? 'an agent'}'s` : 'the'} claim`}${why}`;
+    }
     default: return 'changed it';
   }
 }

@@ -45,7 +45,7 @@ issueId: I.id }`.
 
 | Tool | Input | Does |
 |---|---|---|
-| `list_ready_issues` | `labels?` (all must match), `limit?` (1 to 50, default 20) | Ready issues in the caller's scope, by priority (urgent, high, normal, low, none), then backlog order. Each issue comes without its activity, with its blockers' keys. |
+| `list_ready_issues` | `labels?` (all must match), `limit?` (1 to 50, default 20) | Ready issues in the caller's scope, by priority (urgent, high, normal, low, none), then backlog order. Each issue comes without its activity (`activityCount` instead). Also returns `more`, the ready issues past the limit, and `blocked`, the todo issues in scope held back by a blocker. |
 | `claim_issue` | `issue_id` (id or key) | Atomic. When the issue is ready and in scope, it sets `claim`, `agentId` and `in_progress`, and logs `claim`. When the owner calls it again, it renews the lease. Otherwise it refuses: 409 with who holds it or what blocks it, or 403 when out of scope. |
 | `release_issue` | `issue_id`, `note?` | The owner only. Back to `todo`, the claim and `agentId` cleared, and `release` logged with the note. |
 | `submit_issue` | `issue_id`, `note?` | The owner only, from `in_progress`. Moves it to `in_review`, keeps the claim, and logs the note as a comment. |
@@ -56,6 +56,10 @@ gate of ALL-D1 is unchanged: the owner still sends the work to a reviewer (repor
 review), and nothing here marks an issue done.
 
 The SuperAgent's own commands stay as they are, and it does not claim: it hands out issues.
+- Like every comms tool, these work only during the agent's turn.
+- A plan-only agent (read-only autonomy) may list ready issues but not claim one.
+- Every agent but the SuperAgent gets one line in its prompt about the tools: take an issue only when
+  it has no work from the user or a teammate.
 
 **Atomicity.** Every MCP call reaches PodCode's one server process (`manager.commsTool`). The store
 reads, checks and writes in one synchronous call with no await in between, so two claims can never

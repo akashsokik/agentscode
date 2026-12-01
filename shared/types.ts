@@ -319,7 +319,8 @@ export type IssueRelationType = 'blocks' | 'related' | 'duplicate_of';
 export interface IssueEvent {
   at: number;
   by: IssueActor;
-  kind: 'created' | 'status' | 'assignee' | 'priority' | 'comment' | 'migrated' | 'parent' | 'relation';
+  /** claim and release (ACH-131): an agent took the issue (`to` its id) or let it go (`from` its id, `text` why). */
+  kind: 'created' | 'status' | 'assignee' | 'priority' | 'comment' | 'migrated' | 'parent' | 'relation' | 'claim' | 'release';
   /**
    * The value before and after a change: a status, a priority, an agent id ("user" for you), a
    * parent's issue id, or a relation as "type:issueId" (in `to` when added, `from` when removed).
@@ -331,6 +332,9 @@ export interface IssueEvent {
   /** A stable id for what made the change (a merge commit's hash, server/issueLinks.ts), so it is never applied twice. */
   ref?: string;
 }
+
+/** An agent's claim on an issue (ACH-131): who, since when, and until when its lease runs. */
+export interface IssueClaim { agentId: string; claimedAt: number; leaseUntil: number }
 
 /** One issue in the backlog, which the SuperAgent works through on its own, in order (ACH-D41). */
 export interface SuperIssue {
@@ -362,6 +366,12 @@ export interface SuperIssue {
   /** The agent working on it, and the delegation (peer message id) it was given. */
   agentId?: string;
   delegationId?: string;
+  /**
+   * An agent claimed it itself (ACH-131, docs/ACH-131-issue-claims.md): always the same agent as
+   * agentId, with the issue in_progress or in_review. While in_progress the claim lasts until
+   * leaseUntil, which renews while the agent works.
+   */
+  claim?: IssueClaim;
   /** Assigned to the user rather than an agent. */
   forUser?: true;
   notes?: string;

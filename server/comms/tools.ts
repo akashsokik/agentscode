@@ -9,7 +9,10 @@ import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PORT } from '../config.ts'
 export type CommsTool =
   | 'list_agents' | 'send_message' | 'reply' | 'read_messages' | 'set_task_summary' | 'remember' | 'forget' | 'delegate_task' | 'list_delegations'
   | 'report_result' | 'list_channels' | 'read_channel' | 'post_to_channel' | 'create_walkthrough' | 'openui_guide'
-  | RefTool | BrowserTool;
+  | RefTool | ClaimTool | BrowserTool;
+/** Claiming issues (ACH-131): every agent may take ready work itself (docs/ACH-131-issue-claims.md). */
+export type ClaimTool = 'list_ready_issues' | 'claim_issue' | 'release_issue' | 'submit_issue';
+export const CLAIM_TOOLS: ClaimTool[] = ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue'];
 /** Project notes and decisions: every agent may add and read them. */
 export type RefTool = 'note_add' | 'decision_add' | 'ref_get' | 'ref_search';
 export const REF_TOOLS: RefTool[] = ['note_add', 'decision_add', 'ref_get', 'ref_search'];
@@ -23,7 +26,7 @@ export const BROWSER_TOOLS: BrowserTool[] = [
 export const COMMS_TOOLS: CommsTool[] = [
   'list_agents', 'send_message', 'reply', 'read_messages', 'set_task_summary', 'remember', 'forget', 'delegate_task', 'list_delegations',
   'report_result', 'list_channels', 'read_channel', 'post_to_channel', 'create_walkthrough', 'openui_guide',
-  ...REF_TOOLS, ...BROWSER_TOOLS,
+  ...REF_TOOLS, ...CLAIM_TOOLS, ...BROWSER_TOOLS,
 ];
 /** The SuperAgent's own commands: its MCP server registers them, and the IDE refuses them from anyone else. */
 export type SuperTool = 'create_agent' | 'update_agent' | 'new_session' | 'stop_agent' | 'create_channel' | 'update_channel' | 'ask_user' | 'read_transcript'
@@ -267,6 +270,10 @@ export const updateIssueInput = z.object({
 export type UpdateIssueInput = z.infer<typeof updateIssueInput>;
 export type ListIssuesInput = z.infer<typeof listIssuesInput>;
 export const completeIssueInput = z.object({ issue_id: issueRef, notes: z.string().trim().max(1000).optional(), why });
+/** Claiming (ACH-131): labels must all be on the issue; at most `limit` (default 20) come back. */
+export const listReadyIssuesInput = z.object({ labels: issueLabels.optional(), limit: z.number().int().min(1).max(50).default(20) });
+export const claimIssueInput = z.object({ issue_id: issueRef });
+export const releaseIssueInput = z.object({ issue_id: issueRef, note: z.string().trim().max(1000).optional() });
 const projectRef = z.string().trim().min(1).max(200);
 export const ghPrsInput = z.object({ project: projectRef.optional() });
 export const ghPrInput = z.object({ project: projectRef, number: z.number().int().min(1) });
@@ -447,6 +454,22 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     ].join(' '),
     inputSchema: walkthroughInput.shape,
   }, args => invoke('create_walkthrough', args));
+  server.registerTool('list_ready_issues', {
+    description: 'Issues ready for you to take, most urgent first: in your projects (issues in no project only for all-projects agents), todo, assigned to nobody, and not blocked by any open issue. labels: only issues with all of them. Returns each issue (without its activity), how many more there are, and how many are held back by a blocker. Take one with claim_issue.',
+    inputSchema: listReadyIssuesInput.shape, annotations: { readOnlyHint: true },
+  }, args => invoke('list_ready_issues', args));
+  server.registerTool('claim_issue', {
+    description: 'Take a ready issue (id or key, ACH-25) yourself: it becomes in progress with you on it, atomically, so no other agent can hold it. The claim lasts 30 minutes and renews while you work; calling claim_issue again on your own issue renews it too. Refused when someone holds it, it is blocked, or it is outside your projects. Work it on a branch named after its key and cite the key in commits. When it is ready, submit_issue, then send it to a reviewer as usual; release_issue if you stop.',
+    inputSchema: claimIssueInput.shape,
+  }, args => invoke('claim_issue', args));
+  server.registerTool('release_issue', {
+    description: 'Give back an issue you claimed: it goes back to todo with nobody on it, for another agent. note: why, kept in its activity.',
+    inputSchema: releaseIssueInput.shape,
+  }, args => invoke('release_issue', args));
+  server.registerTool('submit_issue', {
+    description: 'Hand an issue you claimed to review: it moves to In review and stays yours. It is done only after a reviewer passes it (the SuperAgent completes it, a merge closes it, or the user does), so send the work to a reviewer next. note: what you did, kept in its activity.',
+    inputSchema: releaseIssueInput.shape,
+  }, args => invoke('submit_issue', args));
   server.registerTool('openui_guide', {
     description: 'The syntax and components for interactive UI in your replies (```openui-lang blocks: cards, metrics, tables, charts, diagrams, buttons). Read it once before writing your first block.',
     inputSchema: {}, annotations: { readOnlyHint: true },
@@ -577,6 +600,9 @@ export function codexCommsConfig(token: string, executive = false, eyes = false)
   // Codex stops a tool call after its own timeout (60s unless set); run_check may take 5 minutes.
   return `mcp_servers.${COMMS_SERVER}={command=${quote(config.command)},args=[${config.args.map(v => quote(v)).join(',')}],env={${env}},enabled=true,tool_timeout_sec=340}`;
 }
+
+/** For every agent but the SuperAgent, which hands issues out rather than claiming them (ACH-131). */
+export const CLAIM_INSTRUCTIONS = 'Issues you can take yourself: list_ready_issues shows the ready ones in your projects (todo, nobody on them, nothing open blocking them), most urgent first. claim_issue takes one atomically; the claim renews while you work and frees itself if you stop. release_issue gives it back; submit_issue moves it to review, and a reviewer still checks it before it is done. Take one only when you have no work from the user or a teammate.';
 
 export const COMMS_INSTRUCTIONS = [
   `PodCode gives you ${COMMS_SERVER} MCP tools to work with teammate agents: list_agents, send_message, reply, read_messages, set_task_summary, delegate_task, list_delegations, report_result, list_channels, read_channel and post_to_channel. remember and forget keep your own memory, and with scope "user" the user profile every agent shares. create_walkthrough publishes a guided tour of your work, only when the user asks for one. Project notes and decisions (ids like ACH-D7, ALL-N2), shared by every agent, use note_add, decision_add, ref_get and ref_search; how to use them is below.`,

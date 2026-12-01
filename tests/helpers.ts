@@ -109,7 +109,7 @@ export interface Harness {
   runner(agentId: string): FakeRunner;
 }
 
-export function harness(engines: Partial<Record<EngineKind, EngineInfo>> = {}, options: { idleProcessMs?: number } = {}): Harness {
+export function harness(engines: Partial<Record<EngineKind, EngineInfo>> = {}, options: { idleProcessMs?: number; claimClock?: () => number } = {}): Harness {
   const dir = tempDir('state');
   // Named like the real ~/.podcode: a dot folder, which Express refuses to serve files from unless told.
   const store = new Store(path.join(dir, '.podcode'));
@@ -133,6 +133,7 @@ export function harness(engines: Partial<Record<EngineKind, EngineInfo>> = {}, o
     worktreesRoot: path.join(dir, 'worktrees'),
     dreamEngine: dreams.engine,
     idleProcessMs: options.idleProcessMs,
+    claimClock: options.claimClock,
   });
   manager.init();
   return {
