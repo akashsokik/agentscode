@@ -407,7 +407,7 @@ test('at start, a lead that no longer exists or no longer works on the project i
   // By the next start Dee is gone (its state lost, say); Cy is still there.
   store.agents.delete(t.dee.id);
   const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {});
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {});
   restarted.init();
   assert.equal(store.projects.get(t.web.id)!.leadId, undefined, 'Dee no longer exists');
   assert.equal(store.projects.get(t.api.id)!.leadId, t.cy.id, 'a lead that is still valid stays');

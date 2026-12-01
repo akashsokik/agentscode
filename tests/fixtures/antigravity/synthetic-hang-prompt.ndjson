@@ -1,0 +1,7 @@
+# Synthetic (ACH-144), hand-written, not recorded: the prompt sends one chunk and then nothing (agy #318), so the watchdog must cancel it.
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"oauth-personal","name":"Log in with Google"}]}}
+> {"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"stalled-1"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"stalled-1","prompt":[{"type":"text","text":"hi"}]}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"stalled-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Working on it"}}}}

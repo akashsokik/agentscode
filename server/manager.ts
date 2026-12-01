@@ -23,7 +23,7 @@ import {
   type DreamRecord,
   type DreamStatsReport,
   ENGINE_LABELS,
-  ENGINES,
+  ALL_ENGINES,
   type EngineInfo,
   type EngineKind,
   type EngineModels,
@@ -58,6 +58,7 @@ import { dropContextWindow, mergeContextUsage, sameContextUsage } from '../share
 import { ClaudeRunner, SUPER_SIDE_COMMS, superSideTools } from './agents/claude.ts';
 import { CodexRunner } from './agents/codex.ts';
 import { OrcacodeRunner } from './agents/orcacode.ts';
+import { ANTIGRAVITY_NO_SUPER, AntigravityRunner } from './agents/antigravity.ts';
 import { clip } from './agents/describe.ts';
 import {
   agentContext, CONTEXT_SECTIONS, contextSections, fullContext, memorySection, profileSection, refreshedContext, systemInstructions,
@@ -91,7 +92,7 @@ import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
 import { CLAIM_RENEW_EVERY_MS, inQuietHours, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
 import { HttpError } from './errors.ts';
 import type { Broadcaster } from './hub.ts';
-import { discoverClaudeModels, discoverCodexModels, discoverOrcacodeModels, emptyModels } from './models.ts';
+import { discoverAntigravityModels, discoverClaudeModels, discoverCodexModels, discoverOrcacodeModels, emptyModels } from './models.ts';
 import { gitRun, isDirectory, isInsideGitRepo, normalizeDir } from './projects.ts';
 import { agentProduced, ProducedCache } from './produced.ts';
 import { locate, type Place } from './whereabouts.ts';
@@ -215,6 +216,7 @@ function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
   if (engine === 'claude') return new ClaudeRunner(ctx);
   if (engine === 'orcacode') return new OrcacodeRunner(ctx);
+  if (engine === 'antigravity') return new AntigravityRunner(ctx);
   return new CodexRunner(ctx);
 }
 
@@ -301,7 +303,7 @@ export class AgentManager {
   private userWakesSent = new Set<string>();
   private idleProcessMs: number;
   private createRunner: (ctx: RunnerContext) => Runner;
-  private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode') };
+  private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode'), antigravity: emptyModels('antigravity') };
   /** Claude reports cost cumulatively per process; remember the last figure to get each turn's share. */
   private processCost = new Map<string, number>();
   /** The git half of each agent's produced work (ACH-73), reused until its turn ends. */
@@ -389,7 +391,7 @@ export class AgentManager {
         const agent = this.store.agents.get(id);
         return Boolean(this.runners.get(id)?.busy) || agent?.status === 'working' || agent?.status === 'waiting';
       },
-      engine: options.dreamEngine ?? defaultDreamEngine({ claude: engines.claude.path, codex: engines.codex.path, orcacode: engines.orcacode.path }),
+      engine: options.dreamEngine ?? defaultDreamEngine({ claude: engines.claude.path, codex: engines.codex.path, orcacode: engines.orcacode.path, antigravity: engines.antigravity?.path ?? null }),
       broadcast: event => this.hub.broadcast(event),
       note: (agentId, text) => this.addEntry(agentId, { id: randomUUID(), kind: 'system', text }),
       memoryChanged: (agent, entries) => this.publishMemory(agent.id, entries),
@@ -724,6 +726,7 @@ export class AgentManager {
       try {
         const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path)
           : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path)
+          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null)
           : await discoverCodexModels(this.engines.codex.path);
         this.models = { ...this.models, [engine]: found };
         this.hub.broadcast({ type: 'models', models: this.models });
@@ -731,7 +734,7 @@ export class AgentManager {
         console.error(`[models] could not list ${engine} models:`, (err as Error).message);
       }
     };
-    await Promise.all(ENGINES.map(discover));
+    await Promise.all(ALL_ENGINES.map(discover));
     return this.models;
   }
 
@@ -801,7 +804,7 @@ export class AgentManager {
   /** `origin`: 'device' when a paired device asked (the remote listener), so its first task's mentions stay this machine's (ACH-105). */
   async create(req: CreateAgentRequest, options: { super?: boolean; origin?: MessageOrigin } = {}): Promise<Agent> {
     const engine = req.engine;
-    if (!ENGINES.includes(engine)) throw new HttpError(400, 'Pick Claude Code, Codex or OrcaCode.');
+    if (!ALL_ENGINES.includes(engine)) throw new HttpError(400, 'Pick Claude Code, Codex, OrcaCode or Antigravity.');
     // null is an agent with no project: it works across every project, from its own home. A list is
     // its chosen projects, the first being its start folder (shared/agentProjects.ts).
     const projectIds = this.checkProjectIds(req.projectIds, req.projectId);
@@ -2010,7 +2013,10 @@ export class AgentManager {
    */
   async createSuper(req: { engine?: unknown; model?: unknown } = {}): Promise<Agent> {
     if (this.superId()) throw new HttpError(409, 'There is already a SuperAgent.');
-    const engine = (ENGINES.includes(req.engine as EngineKind) ? req.engine : 'claude') as EngineKind;
+    const engine = (ALL_ENGINES.includes(req.engine as EngineKind) ? req.engine : 'claude') as EngineKind;
+    // A permission rule saved in agy can let a tool run without asking PodCode, so the SuperAgent's
+    // never-edit rule cannot hold there (ACH-142).
+    if (engine === 'antigravity') throw new HttpError(400, ANTIGRAVITY_NO_SUPER);
     const agent = await this.create({
       name: SUPER_NAME, engine, projectId: null, role: 'super', model: typeof req.model === 'string' ? req.model : undefined, instructions: SUPER_PRESET.instructions,
     }, { super: true });

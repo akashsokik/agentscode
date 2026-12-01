@@ -19,7 +19,7 @@ function boot(dataDir: string) {
   store.load();
   const events: ServerEvent[] = [];
   const runners: FakeRunner[] = [];
-  const manager = new AgentManager(store, { broadcast: event => events.push(event) }, { claude: ENGINE, codex: ENGINE, orcacode: ENGINE }, {
+  const manager = new AgentManager(store, { broadcast: event => events.push(event) }, { claude: ENGINE, codex: ENGINE, orcacode: ENGINE, antigravity: ENGINE }, {
     createRunner: ctx => { const r = new FakeRunner(ctx); runners.push(r); return r; },
     worktreesRoot: path.join(dataDir, '..', 'worktrees'),
     dreamEngine: new FakeDreamEngine().engine,

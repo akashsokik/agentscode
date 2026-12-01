@@ -154,6 +154,7 @@ export function harness(engines: Partial<Record<EngineKind, EngineInfo>> = {}, o
     claude: engines.claude ?? available,
     codex: engines.codex ?? available,
     orcacode: engines.orcacode ?? available,
+    antigravity: engines.antigravity ?? available,
   }, {
     createRunner: ctx => {
       const runner = new FakeRunner(ctx);

@@ -416,7 +416,7 @@ test('a pending check-back and a watch\'s waiting hits survive a quit and a load
   assert.match(ada.watches?.[0].hits?.[0] ?? '', /Changed just before the quit/);
   const runners = new Map<string, FakeRunner[]>();
   const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {
     createRunner: ctx => { const r = new FakeRunner(ctx); runners.set(ctx.agent().id, [...(runners.get(ctx.agent().id) ?? []), r]); return r; },
     claimClock: () => t.clock.now,
   });

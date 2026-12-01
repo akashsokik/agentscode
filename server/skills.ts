@@ -183,6 +183,8 @@ export function discoverCommands(engine: EngineKind, cwd: string, home: string):
       ]),
     ]);
   }
+  // Antigravity's own skill roots are not read yet (ACH-142).
+  if (engine === 'antigravity') return [];
   if (engine === 'orcacode') {
     const project: Origin = { scope: 'project', source: 'orcacode' };
     const user: Origin = { scope: 'user', source: 'orcacode' };

@@ -264,7 +264,7 @@ test('a stop holds across a restart: no claim prompt until the user gives the ag
   store.load();
   const runners = new Map<string, FakeRunner[]>();
   const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {
     createRunner: ctx => { const r = new FakeRunner(ctx); runners.set(ctx.agent().id, [...(runners.get(ctx.agent().id) ?? []), r]); return r; },
   });
   restarted.init();
@@ -348,7 +348,7 @@ test('the budget burst rule: after a restart with 5 idle developers and 5 ready 
   store.load();
   const runners = new Map<string, FakeRunner[]>();
   const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {
     createRunner: ctx => { const r = new FakeRunner(ctx); runners.set(ctx.agent().id, [...(runners.get(ctx.agent().id) ?? []), r]); return r; },
   });
   restarted.init();

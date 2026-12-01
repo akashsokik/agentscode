@@ -1461,12 +1461,17 @@ export function orcacodeDreamEngine(binPath: string | null): DreamEngine {
   });
 }
 
+/** Why an Antigravity agent does not dream (ACH-142): a dream would need agy's print mode, not built yet. */
+export const ANTIGRAVITY_NO_DREAMS = 'Antigravity agents do not dream yet: PodCode has no one-shot agy run for it, and it never sends a dream to another engine\'s account.';
+
 /** The engine for an agent: its own CLI. */
 export function defaultDreamEngine(paths: Record<EngineKind, string | null>): DreamEngine {
   const engines: Record<EngineKind, DreamEngine> = {
     claude: claudeDreamEngine(paths.claude),
     codex: codexDreamEngine(paths.codex),
     orcacode: orcacodeDreamEngine(paths.orcacode),
+    // Not yet on agy (ACH-142), and never quietly on another provider's account.
+    antigravity: () => Promise.reject(new Error(ANTIGRAVITY_NO_DREAMS)),
   };
   return request => engines[request.agent.engine](request);
 }

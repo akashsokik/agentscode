@@ -213,7 +213,7 @@ test('claims survive a shutdown and a reload from disk (a new Store and manager 
   store.load();
   store.agents.delete(t.bo.id);
   const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, { claimClock: () => t.clock.now });
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, { claimClock: () => t.clock.now });
   restarted.init();
   const after = storeOf({ manager: restarted });
   assert.deepEqual(after.issue(x.id).claim, lease, 'Ada\'s claim and its lease, as they were');

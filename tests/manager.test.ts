@@ -170,7 +170,7 @@ test('a restart settles running agents and unfinished mail', async () => {
   store.load();
   const { FakeRunner } = await import('./helpers.ts');
   const runners: InstanceType<typeof FakeRunner>[] = [];
-  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: { available: true, path: null, version: null }, codex: { available: true, path: null, version: null }, orcacode: { available: true, path: null, version: null } }, {
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: { available: true, path: null, version: null }, codex: { available: true, path: null, version: null }, orcacode: { available: true, path: null, version: null }, antigravity: { available: true, path: null, version: null } }, {
     createRunner: ctx => { const runner = new FakeRunner(ctx); runners.push(runner); return runner; },
     worktreesRoot: path.join(h.dir, 'worktrees-2'),
   });

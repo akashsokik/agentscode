@@ -1,0 +1,7 @@
+# Synthetic (ACH-144), hand-written, not recorded: agy refuses the mode, so the turn must fail before any prompt.
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"oauth-personal","name":"Log in with Google"}]}}
+> {"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"mode-1"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/set_config_option","params":{"sessionId":"mode-1","configId":"mode","value":"default"}}
+< {"jsonrpc":"2.0","id":3,"error":{"code":-32602,"message":"Invalid params","data":"unknown mode"}}

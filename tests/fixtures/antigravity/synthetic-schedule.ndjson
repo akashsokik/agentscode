@@ -1,0 +1,7 @@
+# Synthetic (ACH-144), hand-written, not recorded: agy calls its own schedule tool and keeps the prompt open; PodCode must end the turn.
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"oauth-personal","name":"Log in with Google"}]}}
+> {"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"sched-1"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"sched-1","prompt":[{"type":"text","text":"remind me"}]}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sched-1","update":{"sessionUpdate":"tool_call","toolCallId":"call_s1","name":"schedule","rawInput":{"Prompt":"remind","DelaySeconds":60},"status":"in_progress"}}}

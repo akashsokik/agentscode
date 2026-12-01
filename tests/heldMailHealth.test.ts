@@ -97,7 +97,7 @@ test('held mail survives a restart, still held, and is delivered once the limits
   const events: ServerEvent[] = [];
   const runners: FakeRunner[] = [];
   const engine: EngineInfo = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const manager = new AgentManager(store, { broadcast: event => events.push(event) }, { claude: engine, codex: engine, orcacode: engine }, {
+  const manager = new AgentManager(store, { broadcast: event => events.push(event) }, { claude: engine, codex: engine, orcacode: engine, antigravity: engine }, {
     createRunner: ctx => { const r = new FakeRunner(ctx); runners.push(r); return r; },
     worktreesRoot: path.join(t.dir, 'worktrees'),
     dreamEngine: new FakeDreamEngine().engine,

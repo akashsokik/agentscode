@@ -316,7 +316,7 @@ test('codes are assigned on load to projects from before codes, and a seed file 
     const store = new Store(dataDir);
     store.load();
     const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-    const manager = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, { createRunner: () => { throw new Error('no runs'); }, worktreesRoot: path.join(dir, 'worktrees') });
+    const manager = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, { createRunner: () => { throw new Error('no runs'); }, worktreesRoot: path.join(dir, 'worktrees') });
     manager.init();
     store.flush();
     return { store, manager };
