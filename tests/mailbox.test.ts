@@ -252,3 +252,42 @@ test('in-flight mail is handled as before: queued stays, mid-delivery goes once 
   mailbox.drainAll();
   assert.equal(delivered.length, 1, 'the first of them goes to b once it is ready');
 });
+
+// ACH-N117 / ALL-N27: recover() alone misses mutations made by a clean shutdown.
+test('clean shutdown preserves queued and in-flight mail on disk and accepts late delegation reports', async () => {
+  const { store, mailbox, busy, delivered } = setup([agent('a', { role: 'lead' }), agent('b'), agent('c')]);
+  const request = mailbox.delegate('a', 'b', { kind: 'implementation', task: 'Build it.', acceptanceCriteria: 'Built.' });
+  await settle();
+  mailbox.finish('b', true);
+  busy.delete('b');
+  const inFlight = mailbox.send('b', 'c', 'In progress');
+  await settle();
+  const queued = mailbox.send('a', 'c', 'Waiting');
+  mailbox.shutdown();
+  // A provider reports its interruption while manager.shutdown disposes runners.
+  mailbox.finish('c', false, 'PodCode is closing.');
+  mailbox.drainAll();
+  await settle();
+  assert.equal(delivered.length, 2, 'closed mailbox starts no queued work');
+
+  const saved = new Store(store.dataDir);
+  saved.load();
+  const replayed: string[] = [];
+  const next = new Mailbox(saved, {
+    ready: () => true,
+    send: (_id, _text, task) => { replayed.push(task.messageId!); },
+    changed: () => {}, conversationChanged: () => {},
+  });
+  assert.equal(saved.messages.find(m => m.id === inFlight.id)?.status, 'delivering');
+  assert.equal(saved.messages.find(m => m.id === queued.id)?.status, 'queued');
+  assert.ok(saved.conversations.every(c => !c.stopped && !c.stoppedBy));
+  next.recover();
+  assert.equal(saved.messages.find(m => m.id === inFlight.id)?.redelivered, true);
+  const report = next.report('b', request.id, { outcome: 'done', summary: 'Built.', evidence: 'Tests passed.' });
+  assert.equal(report.conversationId, request.conversationId);
+  next.drainAll();
+  assert.ok(replayed.includes(inFlight.id));
+  next.finish('c', true);
+  next.drain('c');
+  assert.ok(replayed.includes(queued.id), 'queued work follows recovered work');
+});

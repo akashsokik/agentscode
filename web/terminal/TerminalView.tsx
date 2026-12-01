@@ -1,3 +1,4 @@
+import { authenticatedSocket } from '../browserAuth.ts';
 /**
  * One terminal: Ghostty's emulator (ghostty-web) on a canvas, wired to its shell's socket. Every
  * terminal is mounted once, side by side with the others, and placed over its split's area (or
@@ -83,8 +84,11 @@ export function TerminalView({ info, rect, dimmed, split, zoomed }: {
       if (Date.now() - info.createdAt < QUICK_EXIT_MS) toast(`${info.shell} exited as soon as it started (${how}). Check your shell setup.`);
     };
 
-    const connect = (again: boolean) => {
-      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/terminal/${info.id}`);
+    const connect = async (again: boolean) => {
+      let ws: WebSocket;
+      try { ws = await authenticatedSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/terminal/${info.id}`); }
+      catch { if (!disposed && !exited) retryTimer = window.setTimeout(() => { void connect(true); }, 10_000); return; }
+      if (disposed || exited) { ws.close(); return; }
       ws.binaryType = 'arraybuffer';
       socket = ws;
       ws.onopen = () => {

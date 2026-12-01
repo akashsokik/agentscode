@@ -1,3 +1,4 @@
+import { authenticatedSocket } from './browserAuth.ts';
 /**
  * A paired Mac's agent browser tab on this Mac (ACH-96 S9.3, ACH-D131, ACH-D140). Its page is not a
  * native view here: that Mac's screencast sends frames over /ws/browser/:id, drawn into the pane,
@@ -100,8 +101,11 @@ const sockets = new Map<string, Socket>();
 /** Closes that mean "do not try again": that Mac refused, is gone, or is too old. */
 const FINAL = new Set([4403, 4404, 4409, 4429, 4503]);
 
-function connect(id: string, s: Socket): void {
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/browser/${encodeURIComponent(id)}`);
+async function connect(id: string, s: Socket): Promise<void> {
+  let ws: WebSocket;
+  try { ws = await authenticatedSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/browser/${encodeURIComponent(id)}`); }
+  catch { if (!s.stopped) s.retry = setTimeout(() => { void connect(id, s); }, 10_000); return; }
+  if (s.stopped) { ws.close(); return; }
   ws.binaryType = 'blob';
   s.ws = ws;
   ws.onopen = () => {

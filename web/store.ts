@@ -1,3 +1,4 @@
+import { authenticatedSocket } from './browserAuth.ts';
 import { useSyncExternalStore } from 'react';
 import { refsHeard } from './notes/refsState.ts';
 import { memoryHere } from './remote/machines.ts';
@@ -359,11 +360,16 @@ function handle(event: ServerEvent): void {
 
 let socket: WebSocket | null = null;
 let retry = 0;
+let connecting = false;
 
-export function connect(): void {
-  if (socket) return;
+export async function connect(): Promise<void> {
+  if (socket || connecting) return;
+  connecting = true;
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
-  const ws = new WebSocket(url);
+  let ws: WebSocket;
+  try { ws = await authenticatedSocket(url); }
+  catch { setState(s => ({ ...s, connection: 'closed' })); setTimeout(connect, 10_000); return; }
+  finally { connecting = false; }
   socket = ws;
   setState(s => ({ ...s, connection: s.snapshot ? s.connection : 'connecting' }));
   ws.onopen = () => {

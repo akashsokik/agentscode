@@ -42,7 +42,7 @@ export default defineConfig({
     proxy: {
       '/api': api,
       '/ws': { target: api, ws: true },
-      // The one-time sign-in link the server prints (server/userAuth.ts): its cookie is set on this page's host.
+      // Sign-in installs an origin-scoped worker (public/browser-auth-sw.js is served by Vite).
       '/login': api,
     },
   },

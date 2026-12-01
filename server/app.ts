@@ -1,7 +1,7 @@
 import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
 import { ensurePushGuard, redeemOverride } from './pushGuard.ts';
-import { isOpenRoute, LOGIN_MAX_AGE_S, safeNext, USER_COOKIE, UserKey, type UserAuth } from './userAuth.ts';
+import { isOpenRoute, safeNext, USER_COOKIE, UserKey, type UserAuth } from './userAuth.ts';
 import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -77,7 +77,7 @@ function localOnly(req: Request, res: Response, next: NextFunction): void {
     res.status(403).json({ error: 'PodCode only answers on localhost.' });
     return;
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD' && !isLocalOrigin(req.headers.origin)) {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !(req.headers.origin === `http://${req.headers.host}` || isLocalOrigin(req.headers.origin))) {
     res.status(403).json({ error: 'Cross-origin request refused.' });
     return;
   }
@@ -142,8 +142,43 @@ export function createApp(
       res.status(403).type('text').send('That sign-in link was used already or is not this run\'s. Look in the PodCode server\'s terminal for a new one.');
       return;
     }
-    res.setHeader('Set-Cookie', `${USER_COOKIE}=${auth.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${LOGIN_MAX_AGE_S}`);
-    res.redirect(303, safeNext(req.query.to));
+    // Clear old host-wide credentials, but never use them, even if another port restores one.
+    res.setHeader('Set-Cookie', `${USER_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'");
+    const token = auth.newBrowserSession();
+    // Only hex credentials enter the script; the next path is serialized with HTML escaped.
+    const next = JSON.stringify(safeNext(req.query.to)).replace(/</g, '\\u003c');
+    res.type('html').send(`<!doctype html><title>Signing in to PodCode</title><p>Signing in…</p>
+<script>
+(async () => {
+  history.replaceState(null, '', '/login');
+  await navigator.serviceWorker.register('/browser-auth-sw.js', { scope: '/' });
+  const registration = await navigator.serviceWorker.ready;
+  const channel = new MessageChannel();
+  const saved = new Promise(resolve => channel.port1.onmessage = resolve);
+  registration.active.postMessage({ type: 'podcode:sign-in', token: '${token}' }, [channel.port2]);
+  await saved;
+  location.replace(${next});
+})().catch(() => { document.querySelector('p').textContent = 'Sign-in requires service workers and browser storage. Enable them and use a new sign-in link.'; });
+</script>`);
+  });
+
+  app.get('/browser-auth-sw.js', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    const source = path.resolve(import.meta.dirname, '../public/browser-auth-sw.js');
+    res.sendFile(fs.existsSync(source) ? source : path.resolve(import.meta.dirname, '../dist/browser-auth-sw.js'));
+  });
+  app.post('/api/auth/socket-ticket', (req, res) => {
+    const target = req.body?.path;
+    const origin = req.headers.origin;
+    if (!(auth instanceof UserKey) || typeof target !== 'string' || !/^\/ws(?:\/(?:terminal|browser)\/[\w-]{1,80})?$/.test(target) || !origin) {
+      res.status(400).json({ error: 'Invalid socket ticket request.' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ticket: auth.socketTicket(target, origin) });
   });
 
   // A machine's objects (namespaced ids) go to that machine, or are refused, before this Mac's own routes.
@@ -649,7 +684,7 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
     const browserTabId = /^\/ws\/browser\/([\w-]{1,80})$/.exec(pathname)?.[1];
     const remoteTab = browserTabId && isRemoteId(browserTabId) && options.machines ? browserTabId : null;
     // The app's sockets carry its whole state and terminals' keystrokes: the user's key too.
-    if ((pathname !== '/ws' && !terminalId && !remoteTab) || !isLocalHost(req.headers.host) || !isLocalOrigin(req.headers.origin) || !auth.allows(req.headers)) {
+    if ((pathname !== '/ws' && !terminalId && !remoteTab) || !isLocalHost(req.headers.host) || !(req.headers.origin === `http://${req.headers.host}` || isLocalOrigin(req.headers.origin)) || !(auth.allows(req.headers) || (auth instanceof UserKey && auth.redeemSocketTicket(String(req.headers['sec-websocket-protocol'] ?? '').replace(/^podcode-ticket\./, ''), pathname, req.headers.origin)))) {
       socket.destroy();
       return;
     }

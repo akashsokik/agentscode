@@ -488,6 +488,9 @@ export class Mailbox {
 
   /** A turn ended. Settle the peer message it handled, if any. */
   finish(id: string, ok: boolean, error?: string): void {
+    // Provider teardown may report a stopped turn after shutdown. Preserve its in-flight
+    // message for recovery rather than persisting that teardown as a delivery failure.
+    if (this.closed) return;
     const message = this.active.get(id);
     this.active.delete(id);
     this.roots.delete(id);
@@ -660,8 +663,10 @@ export class Mailbox {
   }
 
   shutdown(): void {
+    // Closing the process is not a user stop: queued mail and open collaborations
+    // survive, and recover() redelivers interrupted mail on the next start.
     this.closed = true;
-    for (const agent of this.store.agents.values()) this.stop(agent.id);
+    this.store.flush();
   }
 
   private requireLead(id: string): Agent {

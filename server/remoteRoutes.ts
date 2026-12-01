@@ -124,6 +124,8 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /api/remote/local-network': 'probes this machine\'s Local Network permission (ACH-D124)',
   'DELETE /api/remote/devices/:id': 'revoke',
   'GET /login': 'the local sign-in code',
+  'GET /browser-auth-sw.js': 'origin-scoped local browser authentication worker',
+  'POST /api/auth/socket-ticket': 'local browser session socket credentials',
   'GET /api/storage': 'storage settings',
   'POST /api/storage/refresh': 'storage settings',
   'POST /api/storage/reveal': 'desktop only: opens Finder',
