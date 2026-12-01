@@ -173,11 +173,23 @@ teammate turn) clears that memory. Agents prompted together are pointed at diffe
 suggestion holds for the agent it named until its prompt's turn ends, or for at most 5 minutes.
 Nothing ready means no prompt.
 
-**Restarts.** A prompt sent to an idle agent starts its turn at once, so a restart only cuts that
-turn. The prompt to a developer after a failed review can queue behind a running turn, in the
-runner, not in the durable prompt queue (ACH-106), so a restart drops it. Nothing is lost: the issue
-is in progress with its claim, and the findings are in its activity. If the developer does not pick
-it up, its lease runs out and it goes back to the queue with the findings, for the next developer.
+**The budget burst rule (decided by Dee).** A prompt turn's cost lands only when it ends, so the
+budget check alone cannot stop a burst. So:
+- at most `CLAIM_PROMPTS_IN_FLIGHT` (2) claim-prompt turns run at once across all agents, counted
+  from the prompt to the end of its turn;
+- the minute tick starts at most `CLAIM_PROMPTS_PER_TICK` (1) new one;
+- a pass after an issue change fills up to the cap.
+
+After a restart with many idle developers and ready issues, at most two start at once. The prompt to
+a developer after a failed review goes even at the cap, because it answers that developer's own
+submit, but it counts toward the cap.
+
+**Restarts (accepted as is, Dee).** A prompt sent to an idle agent starts its turn at once, so a
+restart only cuts that turn. The prompt to a developer after a failed review can queue behind a
+running turn, in the runner, not in the durable prompt queue (ACH-106), so a restart drops it.
+Nothing is lost: the issue is in progress with its claim, and the findings are in its activity. If
+the developer does not pick it up, its lease runs out and it goes back to the queue with the
+findings, for the next developer.
 
 **Reviews flow on their own.** The developer calls `submit_issue`, an idle reviewer the user made is
 prompted, and the reviewer calls `claim_issue` (the review claim), then `review_issue`.
@@ -258,6 +270,8 @@ stateDiagram-v2
   - a stop holds across a restart until the user gives the agent a new task.
   - work appearing (two new issues, a blocker finishing) wakes one fitting idle agent per issue, nobody
     twice;
+  - the budget burst rule: after a restart with 5 idle developers and 5 ready issues, at most 2 run at
+    once and a tick starts one;
   - the merge gate (tests/superAutonomy.test.ts) refuses:
     - a fail;
     - a pass without the full SHA, or without the branch;

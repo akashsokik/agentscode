@@ -167,6 +167,13 @@ interface PendingApproval {
 export const CLAIM_PROMPT_SUMMARY = 'Ready issues from PodCode';
 /** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
 const CLAIM_SUGGEST_MS = 5 * 60_000;
+/**
+ * The budget burst rule (ACH-131, decided by Dee): at most this many claim-prompt turns run at once
+ * across all agents, and the minute tick starts at most CLAIM_PROMPTS_PER_TICK new ones. A prompt
+ * turn's cost lands only when it ends, so this bounds what can run past the daily budget.
+ */
+export const CLAIM_PROMPTS_IN_FLIGHT = 2;
+export const CLAIM_PROMPTS_PER_TICK = 1;
 
 export interface ManagerOptions {
   createRunner?: (ctx: RunnerContext) => Runner;
@@ -273,6 +280,8 @@ export class AgentManager {
   private claimSuggested = new Map<string, { agentId: string; at: number }>();
   /** Agents whose last turn was mail from a paired machine (ACH-112): no claim prompt until their own next turn. */
   private pairedTurn = new Set<string>();
+  /** Agents with a claim-prompt turn sent and not yet ended (CLAIM_PROMPTS_IN_FLIGHT). */
+  private claimTurns = new Set<string>();
   private idleProcessMs: number;
   private createRunner: (ctx: RunnerContext) => Runner;
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode') };
@@ -1013,6 +1022,7 @@ export class AgentManager {
     this.mailbox.forget(id);
     this.freeClaimsOf(id, 'removed');
     this.claimRenewedAt.delete(id);
+    this.claimTurns.delete(id);
     this.store.agents.delete(id);
     // Only once the archive holds a copy.
     if (!archived?.transcriptError && !archived?.metaError) this.store.deleteTranscript(id);
@@ -1154,6 +1164,7 @@ export class AgentManager {
     this.freeClaimsOf(id, 'stopped');
     // And it is not prompted to claim again until the user gives it a new task, even after a restart.
     agent.stoppedByUser = true;
+    this.claimTurns.delete(id);
     this.store.save();
     this.cancelApprovals(id, 'The user pressed stop.');
     this.tokens.delete(id);
@@ -2818,7 +2829,7 @@ export class AgentManager {
    */
   private promptToClaim(agentId: string): boolean {
     const agent = this.store.agents.get(agentId);
-    if (!agent || this.shuttingDown || this.claimPromptHeld(agent)) return false;
+    if (!agent || this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
     const now = this.claimClock();
     const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
     const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
@@ -2838,6 +2849,7 @@ export class AgentManager {
     this.clearIdleTimer(agent.id);
     agent.lastActiveAt = Date.now();
     ensurePushGuard();
+    this.claimTurns.add(agent.id);
     this.runnerFor(agent).send(prompt, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(agent);
     return true;
@@ -2852,10 +2864,12 @@ export class AgentManager {
   }
 
   /** Every idle agent that may claim: prompted once, if something fits it. */
-  private promptIdleToClaim(): void {
+  private promptIdleToClaim(max = Infinity): void {
     if (this.shuttingDown) return;
+    let started = 0;
     for (const agent of [...this.store.agents.values()]) {
-      try { this.promptToClaim(agent.id); } catch (err) { console.error('[issues] could not prompt an idle agent:', (err as Error).message); }
+      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;
+      try { if (this.promptToClaim(agent.id)) started++; } catch (err) { console.error('[issues] could not prompt an idle agent:', (err as Error).message); }
     }
   }
 
@@ -2869,6 +2883,8 @@ export class AgentManager {
     this.clearIdleTimer(dev.id);
     dev.lastActiveAt = Date.now();
     ensurePushGuard();
+    // Sent even at the in-flight cap (it answers the developer's own submit), but it counts toward it.
+    this.claimTurns.add(dev.id);
     this.runnerFor(dev).send(`PodCode (ACH-131): ${reviewer} reviewed ${issue.key} "${clip(issue.title, 100)}" and it failed. Their findings:\n${clip(findings, 4000)}\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue ${issue.key} for another review.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(dev);
   }
@@ -3206,7 +3222,7 @@ export class AgentManager {
     // Claims whose lease ran out go back to the queue, with or without a SuperAgent, and idle agents
     // hear of issues that became ready for them (ACH-131).
     this.expireClaims();
-    this.promptIdleToClaim();
+    this.promptIdleToClaim(CLAIM_PROMPTS_PER_TICK);
     const superId = this.superId();
     if (!superId) return;
     this.watcher.morning();
@@ -3875,8 +3891,12 @@ export class AgentManager {
     agent.turns += 1;
     // Its claims last a lease from the end of the turn (ACH-131).
     this.renewClaims(agentId, true);
-    // A claim prompt's turn is over: what it was pointed at is free to suggest to others now.
-    if (task?.summary === CLAIM_PROMPT_SUMMARY) for (const [issueId, s] of [...this.claimSuggested]) if (s.agentId === agentId) this.claimSuggested.delete(issueId);
+    // A claim prompt's turn is over: what it was pointed at is free to suggest to others now, and
+    // the turn no longer counts in flight.
+    if (task?.summary === CLAIM_PROMPT_SUMMARY) {
+      this.claimTurns.delete(agentId);
+      for (const [issueId, s] of [...this.claimSuggested]) if (s.agentId === agentId) this.claimSuggested.delete(issueId);
+    }
     try {
       this.dreamer.turnEnded(agent);
     } catch (err) {

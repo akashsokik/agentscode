@@ -415,7 +415,7 @@ test('each claim tool is registered once, with one description that no prompt te
   const prompts = [COMMS_INSTRUCTIONS, ...ROLES.map(r => roleInstructions(r.id)), roleInstructions('super'), ...[t.ada, reviewer, sup].map(a => systemInstructions(t.store.agents.get(a.id)!, null))].join('\n');
   for (const executive of [false, true]) {
     const listed = await tools(executive);
-    for (const name of ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue']) {
+    for (const name of ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue', 'review_issue']) {
       const found = listed.filter(tool => tool.name === name);
       assert.equal(found.length, 1, `${name}: registered once (${executive ? 'SuperAgent' : 'agents'})`);
       const description = found[0].description ?? '';

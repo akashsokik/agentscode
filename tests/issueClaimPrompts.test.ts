@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HttpError } from '../server/errors.ts';
-import { AgentManager, CLAIM_PROMPT_SUMMARY } from '../server/manager.ts';
+import { AgentManager, CLAIM_PROMPT_SUMMARY, CLAIM_PROMPTS_PER_TICK } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import type { SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
@@ -13,8 +13,8 @@ import { FakeRunner, harness, projectDir, settle, type Harness } from './helpers
 
 const status = (error: unknown) => (error instanceof HttpError ? error.status : -1);
 const storeOf = (h: { manager: AgentManager }) => (h.manager as unknown as { superStore: SuperStore }).superStore;
-/** The idle check the minute tick runs. */
-const tick = (h: { manager: AgentManager }) => (h.manager as unknown as { promptIdleToClaim(): void }).promptIdleToClaim();
+/** The idle check the minute tick runs, with its limit (superTick passes CLAIM_PROMPTS_PER_TICK). */
+const tick = (h: { manager: AgentManager }) => (h.manager as unknown as { promptIdleToClaim(max: number): void }).promptIdleToClaim(CLAIM_PROMPTS_PER_TICK);
 const claimPrompts = (runner: FakeRunner) => runner.sent.filter(s => s.task?.summary === CLAIM_PROMPT_SUMMARY);
 
 async function team() {
@@ -303,4 +303,59 @@ test('a blocker finishing wakes one idle agent for the issue it unblocks', async
   await settle();
   assert.equal(prompts().length, 1, 'one agent, once');
   assert.equal(named(prompts()[0].text), roll.key);
+});
+
+test('the budget burst rule: after a restart with 5 idle developers and 5 ready issues, at most 2 prompt turns run at once, and a tick starts at most one', async () => {
+  const h = harness();
+  // Quiet hours all day while the team is set up, so nothing is prompted before the restart.
+  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '23:59' });
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const devs: Agent[] = [];
+  for (const name of ['Ann', 'Ben', 'Cal', 'Dot', 'Eve']) {
+    const dev = await h.manager.create({ name, engine: 'claude', projectId: web.id });
+    h.manager.send(dev.id, 'Hello.');
+    await settle();
+    h.runner(dev.id).complete();
+    await settle();
+    devs.push(dev);
+  }
+  for (let n = 1; n <= 5; n++) h.manager.addIssue({ text: `Ready issue ${n}`, projectId: web.id });
+  await settle();
+  assert.ok(devs.every(d => claimPrompts(h.runner(d.id)).length === 0), 'nothing prompted before the restart');
+  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  await h.manager.shutdown();
+  const store = new Store(h.store.dataDir);
+  store.load();
+  const runners = new Map<string, FakeRunner[]>();
+  const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {
+    createRunner: ctx => { const r = new FakeRunner(ctx); runners.set(ctx.agent().id, [...(runners.get(ctx.agent().id) ?? []), r]); return r; },
+  });
+  restarted.init();
+  try {
+    const running = () => devs.filter(d => runners.get(d.id)?.at(-1)?.busy && runners.get(d.id)!.at(-1)!.sent.at(-1)?.task?.summary === CLAIM_PROMPT_SUMMARY).length;
+    const started = () => devs.reduce((n, d) => n + (runners.get(d.id) ?? []).flatMap(r => claimPrompts(r)).length, 0);
+    // Right after the restart, and through ticks and changes: never more than two at once.
+    await settle();
+    assert.ok(running() <= 2 && started() <= 2, `at most two at once after the restart (${started()})`);
+    for (let n = 0; n < 3; n++) { tick({ manager: restarted }); await settle(); }
+    assert.equal(running(), 2, 'two in flight, never more');
+    assert.equal(started(), 2);
+    // Both end with nothing claimed (nothing changed, so they are not prompted again): a tick then
+    // starts one, not more, though three others are idle and ready.
+    for (const d of devs) if (runners.get(d.id)?.at(-1)?.busy) runners.get(d.id)!.at(-1)!.complete();
+    await settle();
+    assert.equal(running(), 0);
+    tick({ manager: restarted });
+    await settle();
+    assert.equal(started(), 3, 'a tick starts at most one');
+    assert.equal(running(), 1);
+    // Work changing runs a pass of its own: it fills up to the cap, no further.
+    const first = storeOf({ manager: restarted }).issues()[0];
+    restarted.updateIssue(first.id, { priority: 'high' });
+    await settle();
+    assert.equal(running(), 2, 'up to the cap, no further');
+  } finally {
+    await restarted.shutdown();
+  }
 });
