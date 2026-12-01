@@ -301,6 +301,10 @@ test('batch_finished reaches the project\'s lead, wakes it once and asks for a r
   (t.manager as unknown as { withIssueUpdates(id: string, text: string): string }).withIssueUpdates(t.dee.id, '');
   await t.idle(t.lea);
   t.clearNotes();
+  // Its updates too: a worker's claim in that batch is told to the lead and to the maker, once each, and not to the SuperAgent.
+  await t.call(t.ada, 'claim_issue', { issue_id: d.key });
+  for (const agent of [t.dee, t.lea]) assert.equal(t.updates(agent).filter(l => l.startsWith(`Ada claimed ${d.key}`)).length, 1, `${agent.name} hears the claim once`);
+  assert.deepEqual(t.superHears(), []);
   t.manager.updateIssue(d.id, { status: 'done' });
   await settle();
   assert.ok(t.updates(t.dee).some(l => new RegExp(`^batch_finished: Lea's batch of 1 \\(${d.key}\\)`).test(l)), 'the project\'s lead');
