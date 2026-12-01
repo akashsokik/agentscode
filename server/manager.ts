@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type Agent,
+  type Checkback,
+  type IssueWatch,
+  WATCH_ON,
   type AgentPatch,
   type AgentTask,
   type Approval,
@@ -77,7 +80,9 @@ import {
   SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
+  WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
 } from './comms/tools.ts';
+import { checkbackDelay, CHECKBACKS_MAX, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
 import { IDLE_PROCESS_MS, PORT } from './config.ts';
@@ -1170,6 +1175,9 @@ export class AgentManager {
     this.freeClaimsOf(id, 'stopped');
     // And it is not prompted to claim again until the user gives it a new task, even after a restart.
     agent.stoppedByUser = true;
+    // Its check-backs and watches end with the stop (ACH-136): nothing wakes it until it is given work.
+    delete agent.checkbacks;
+    delete agent.watches;
     this.claimTurns.delete(id);
     this.store.save();
     this.cancelApprovals(id, 'The user pressed stop.');
@@ -1477,6 +1485,7 @@ export class AgentManager {
     }
     if (BROWSER_TOOLS.includes(tool as BrowserTool)) return this.browserTool(agent, tool as BrowserTool, args);
     if (CLAIM_TOOLS.includes(tool as ClaimTool)) return this.claimTool(agent, tool as ClaimTool, args);
+    if (WAKE_TOOLS.includes(tool as WakeTool)) return this.wakeTool(agent, tool as WakeTool, args);
     if (isSuper && SUPER_TOOLS.includes(tool as SuperTool)) return this.superCommand(agent, tool as SuperTool, args);
     // The SuperAgent is read-only so it can never edit, but sending work to agents is its job.
     if (agent.autonomy === 'readonly' && !isSuper && (tool === 'send_message' || tool === 'delegate_task' || (tool === 'reply' && args.expects_reply === true))) {
@@ -2859,11 +2868,13 @@ export class AgentManager {
     const superId = this.superId();
     const who = (by: IssueActor) => by.kind === 'agent' ? (this.store.agents.get(by.id)?.name ?? 'an agent') : by.kind === 'super' ? 'the SuperAgent' : by.kind === 'user' ? 'the user' : by.kind === 'git' ? 'a merge' : 'PodCode';
     let leadsTold = false;
+    let watchesHit = false;
     for (const issue of issues) {
       const seen = this.feedSeen.get(issue.id) ?? 0;
       if (issue.activity.length <= seen) continue;
       this.feedSeen.set(issue.id, issue.activity.length);
       for (const e of issue.activity.slice(seen)) {
+        if (this.recordWatchHits(issues, issue, e, who(e.by))) watchesHit = true;
         const line = feedLine(issue, e, who(e.by));
         if (!line) continue;
         const actor = e.by.kind === 'agent' ? e.by.id : e.by.kind === 'super' ? superId ?? 'super' : 'issues';
@@ -2883,7 +2894,30 @@ export class AgentManager {
       leadsTold = true;
       this.wakeForBatch(batch.leadId, text);
     }
-    if (leadsTold) this.store.save();
+    if (leadsTold || watchesHit) this.store.save();
+  }
+
+  /**
+   * An event on the issues, to the watches it matches (ACH-136): its line waits on each watch, for the
+   * minute tick to deliver. Never to the actor's own watch. True when a watch got it.
+   */
+  private recordWatchHits(issues: readonly SuperIssue[], issue: SuperIssue, e: IssueEvent, who: string): boolean {
+    const hits = watchHits(issues, issue, e, who);
+    if (!hits.length) return false;
+    const superId = this.superId();
+    let hit = false;
+    for (const agent of this.store.agents.values()) {
+      if (!agent.watches?.length) continue;
+      const own = (e.by.kind === 'agent' && e.by.id === agent.id) || (e.by.kind === 'super' && agent.id === superId);
+      if (own) continue;
+      agent.watches = agent.watches.map(w => {
+        const lines = hits.filter(h => h.watchedId === w.issueId && w.on.includes(h.on)).map(h => h.line);
+        if (!lines.length) return w;
+        hit = true;
+        return lines.reduce(withHit, w);
+      });
+    }
+    return hit;
   }
 
   /** A line for a lead's next turn (at most the latest 30). */
@@ -2952,13 +2986,12 @@ export class AgentManager {
   }
 
   /**
-   * Why PodCode would not prompt this agent to claim ready work now (ACH-131), or null. Only a
-   * developer, a tester or a reviewer the user made, idle after a turn that ended normally, with
-   * nothing queued, not stopped by the user, not on paired-machine mail, holding no work of its own,
-   * and within the user's pause, quiet hours and daily budget.
+   * Why PodCode would not start a turn of its own for this agent now (a claim prompt, ACH-131, or a
+   * wake-up, ACH-136), or null: only when it is idle after a turn that ended normally, with nothing
+   * queued, not stopped by the user, not on paired-machine mail (ACH-D145), and within the user's
+   * pause, quiet hours and daily budget.
    */
-  private claimPromptHeld(agent: Agent): string | null {
-    if (!this.claimsForItself(agent)) return 'not an agent that claims';
+  private podcodeTurnHeld(agent: Agent): string | null {
     if (this.mailbox.stopped(agent.id) || agent.stoppedByUser) return 'stopped by the user';
     if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
     if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.mailbox.pending(agent.id) > 0) return 'something is queued';
@@ -2967,6 +3000,17 @@ export class AgentManager {
     if (settings.superPaused) return 'paused';
     if (inQuietHours(settings, new Date())) return 'quiet hours';
     if (this.watcher.dailyHeld()) return 'the daily budget is used';
+    return null;
+  }
+
+  /**
+   * Why PodCode would not prompt this agent to claim ready work now (ACH-131), or null: a developer, a
+   * tester or a reviewer the user made, holding no work of its own, that PodCode may start a turn for.
+   */
+  private claimPromptHeld(agent: Agent): string | null {
+    if (!this.claimsForItself(agent)) return 'not an agent that claims';
+    const held = this.podcodeTurnHeld(agent);
+    if (held) return held;
     const holds = this.superStore.issues().some(i => (i.claim?.agentId === agent.id && i.status === 'in_progress') || (i.review?.agentId === agent.id && !i.review.verdict && i.status === 'in_review'));
     if (holds) return 'it holds work already';
     return null;
@@ -3038,6 +3082,166 @@ export class AgentManager {
     this.claimTurns.add(dev.id);
     this.runnerFor(dev).send(`PodCode (ACH-131): ${reviewer} reviewed ${issue.key} "${clip(issue.title, 100)}" and it failed. Their findings:\n${clip(findings, 4000)}\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue ${issue.key} for another review.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(dev);
+  }
+
+  // ---- wake-ups (ACH-136, docs/ACH-136-wakeups.md) ------------------------
+
+  /**
+   * An agent's own wake-ups: check-backs (schedule_checkback, cancel_checkback) and watches on issue
+   * events (watch_issue, unwatch_issue). Kept on the agent (state.json), delivered by the minute tick.
+   * Never set from paired-machine mail (ACH-D145): such a message cannot plant wake-ups here.
+   */
+  private wakeTool(agent: Agent, tool: WakeTool, args: Record<string, unknown>): Record<string, unknown> {
+    if (this.pairedTurn.has(agent.id) && (tool === 'schedule_checkback' || tool === 'watch_issue')) {
+      throw new HttpError(403, 'A message from a paired machine cannot set wake-ups on this one (ACH-D145). Set them in a turn of your own.');
+    }
+    const now = this.claimClock();
+    const pending = () => (agent.checkbacks ?? []).map(c => ({ id: c.id, due: new Date(c.dueAt).toISOString(), note: c.note }));
+    if (tool === 'schedule_checkback') {
+      const parsed = scheduleCheckbackInput.safeParse(args);
+      if (!parsed.success) throw new HttpError(400, 'Give in (from 1 minute to 24 hours: minutes, or like 10m, 2h or 1h30m) and a note to yourself.');
+      const delay = checkbackDelay(parsed.data.in);
+      const list = agent.checkbacks ?? [];
+      if (list.length >= CHECKBACKS_MAX) throw new HttpError(409, `You have ${CHECKBACKS_MAX} check-backs pending, the most there can be. cancel_checkback one first.`);
+      const checkback: Checkback = { id: `cb-${randomUUID().slice(0, 8)}`, at: now, dueAt: now + delay, note: parsed.data.note };
+      agent.checkbacks = [...list, checkback];
+      this.store.save();
+      return {
+        scheduled: { id: checkback.id, due: new Date(checkback.dueAt).toISOString(), note: checkback.note },
+        pending: pending(),
+        note: `PodCode wakes you around ${clockTime(checkback.dueAt)} with your note, once you are idle and quiet hours, the pause and the daily budget allow.`,
+      };
+    }
+    if (tool === 'cancel_checkback') {
+      const parsed = cancelCheckbackInput.safeParse(args);
+      if (!parsed.success) throw new HttpError(400, 'Give the id of a pending check-back (schedule_checkback returned it).');
+      const list = agent.checkbacks ?? [];
+      if (!list.some(c => c.id === parsed.data.id)) throw new HttpError(404, `No pending check-back ${parsed.data.id}. Yours: ${list.map(c => c.id).join(', ') || 'none'}.`);
+      agent.checkbacks = list.filter(c => c.id !== parsed.data.id);
+      if (!agent.checkbacks.length) delete agent.checkbacks;
+      this.store.save();
+      return { canceled: parsed.data.id, pending: pending() };
+    }
+    if (tool === 'watch_issue') {
+      const parsed = watchIssueInput.safeParse(args);
+      if (!parsed.success) throw new HttpError(400, 'Give issue_id, and optionally on (any of status, labels, reply, blocker) and a note.');
+      const issue = this.superStore.issueByRef(parsed.data.issue_id);
+      const inScope = agent.role === 'super' || (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
+      if (!inScope) throw new HttpError(403, `${issue.key} is in a project you do not work on, so you cannot watch it.`);
+      if (!isOpenIssue(issue)) throw new HttpError(409, `${issue.key} is ${issue.status.replace('_', ' ')} already; there is nothing left to watch.`);
+      const list = agent.watches ?? [];
+      const old = list.find(w => w.issueId === issue.id);
+      if (!old && list.length >= WATCHES_MAX) throw new HttpError(409, `You watch ${WATCHES_MAX} issues, the most there can be. unwatch_issue one first.`);
+      // Watching again replaces how it watches; what it caught so far, and its cooldown, carry over.
+      const watch: IssueWatch = {
+        issueId: issue.id, on: WATCH_ON.filter(on => (parsed.data.on ?? WATCH_ON).includes(on)), at: now,
+        ...(parsed.data.note ? { note: parsed.data.note } : {}),
+        ...(old?.hits?.length ? { hits: old.hits } : {}),
+        ...(old?.wokeAt !== undefined ? { wokeAt: old.wokeAt } : {}),
+      };
+      agent.watches = [...list.filter(w => w.issueId !== issue.id), watch];
+      this.store.save();
+      return { watching: { issue: issue.key, on: watch.on, ...(watch.note ? { note: watch.note } : {}) }, watches: agent.watches.length, note: 'Events by others wake you once, on the minute, when you are idle (at most once every 5 minutes for this watch).' };
+    }
+    const parsed = unwatchIssueInput.safeParse(args);
+    if (!parsed.success) throw new HttpError(400, 'Give the issue_id you watch.');
+    const list = agent.watches ?? [];
+    const issueId = this.issueNow(parsed.data.issue_id)?.id ?? (() => { try { return this.superStore.issueByRef(parsed.data.issue_id).id; } catch { return parsed.data.issue_id; } })();
+    if (!list.some(w => w.issueId === issueId)) throw new HttpError(404, `You do not watch ${parsed.data.issue_id}.`);
+    agent.watches = list.filter(w => w.issueId !== issueId);
+    if (!agent.watches.length) delete agent.watches;
+    this.store.save();
+    return { unwatched: parsed.data.issue_id, watches: agent.watches?.length ?? 0 };
+  }
+
+  /**
+   * The minute tick's own work, with or without a SuperAgent: claims past their lease freed, then at
+   * most CLAIM_PROMPTS_PER_TICK new PodCode turns (the burst cap), wake-ups first, then a claim prompt.
+   */
+  private idleTick(): void {
+    this.expireClaims();
+    const woke = this.deliverWakes(CLAIM_PROMPTS_PER_TICK);
+    this.promptIdleToClaim(CLAIM_PROMPTS_PER_TICK - woke);
+  }
+
+  /**
+   * Due wake-ups go out (ACH-136): each agent's due check-backs and watch hits in one turn, through the
+   * claim-prompt path (runner.send with a system task), counted in flight. At most `max` new turns, and
+   * none past CLAIM_PROMPTS_IN_FLIGHT; an agent PodCode may not start a turn for now keeps them for a
+   * later tick. The SuperAgent's go through its updates (the watcher), under its own wake limits.
+   * Watches on an issue that was removed, or closed with nothing left to tell, end here. Returns how
+   * many turns it started.
+   */
+  private deliverWakes(max: number): number {
+    if (this.shuttingDown) return 0;
+    const now = this.claimClock();
+    let started = 0;
+    let changed = false;
+    for (const agent of [...this.store.agents.values()]) {
+      if (agent.watches?.length) {
+        const kept = agent.watches.filter(w => { const issue = this.issueNow(w.issueId); return issue !== undefined && (isOpenIssue(issue) || (w.hits?.length ?? 0) > 0); });
+        if (kept.length !== agent.watches.length) {
+          changed = true;
+          if (kept.length) agent.watches = kept; else delete agent.watches;
+        }
+      }
+      const due = dueWakes(agent.checkbacks ?? [], agent.watches ?? [], now);
+      if (!due.checkbacks.length && !due.watches.length) continue;
+      if (agent.role === 'super') {
+        this.superWakeUps(due);
+        this.consumeWakes(agent, due, now);
+        changed = true;
+        continue;
+      }
+      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent)) continue;
+      const keyOf = (id: string) => this.issueNow(id)?.key ?? 'a removed issue';
+      const prompt = wakePrompt(due, keyOf, clockTime);
+      this.consumeWakes(agent, due, now);
+      changed = true;
+      const what = [
+        due.checkbacks.length ? `${due.checkbacks.length === 1 ? 'a check-back' : `${due.checkbacks.length} check-backs`}` : '',
+        due.watches.length ? `news on ${due.watches.map(w => keyOf(w.issueId)).join(', ')}` : '',
+      ].filter(Boolean).join(' and ');
+      this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: `PodCode woke ${agent.name}: ${what}.` });
+      this.clearIdleTimer(agent.id);
+      agent.lastActiveAt = Date.now();
+      ensurePushGuard();
+      this.claimTurns.add(agent.id);
+      this.runnerFor(agent).send(prompt, { summary: WAKE_SUMMARY, source: 'system' });
+      this.emitAgent(agent);
+      started++;
+    }
+    if (changed) this.store.save();
+    return started;
+  }
+
+  /** The SuperAgent's due wake-ups, as updates: others' doings go as untrusted text. */
+  private superWakeUps(due: { checkbacks: Checkback[]; watches: IssueWatch[] }): void {
+    for (const c of due.checkbacks) this.watcher.note({ agentId: 'checkback', key: `checkback:${c.id}`, text: `Your check-back, scheduled at ${clockTime(c.at)}: ${clip(c.note, 1000)}` });
+    for (const w of due.watches) {
+      const issue = this.issueNow(w.issueId);
+      this.watcher.note({
+        agentId: 'watch', key: `watch:${w.issueId}:${(w.hits ?? []).length}:${w.hits?.at(-1) ?? ''}`,
+        text: `News on ${issue?.key ?? 'a removed issue'}, which you watch${w.note ? ` (${clip(w.note, 200)})` : ''}`,
+        untrusted: (w.hits ?? []).join('\n'),
+      });
+    }
+  }
+
+  /** Delivered: its due check-backs are gone, and its woken watches start their cooldown (or end, their issue closed). */
+  private consumeWakes(agent: Agent, due: { checkbacks: Checkback[]; watches: IssueWatch[] }, now: number): void {
+    const sent = new Set(due.checkbacks.map(c => c.id));
+    const checkbacks = (agent.checkbacks ?? []).filter(c => !sent.has(c.id));
+    if (checkbacks.length) agent.checkbacks = checkbacks; else delete agent.checkbacks;
+    const woke = new Set(due.watches.map(w => w.issueId));
+    const watches = (agent.watches ?? []).flatMap(w => {
+      if (!woke.has(w.issueId)) return [w];
+      const issue = this.issueNow(w.issueId);
+      if (!issue || !isOpenIssue(issue)) return [];
+      const { hits: _told, ...rest } = w;
+      return [{ ...rest, wokeAt: now }];
+    });
+    if (watches.length) agent.watches = watches; else delete agent.watches;
   }
 
   /**
@@ -3370,10 +3574,9 @@ export class AgentManager {
   private superTick(): void {
     // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
     void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
-    // Claims whose lease ran out go back to the queue, with or without a SuperAgent, and idle agents
-    // hear of issues that became ready for them (ACH-131).
-    this.expireClaims();
-    this.promptIdleToClaim(CLAIM_PROMPTS_PER_TICK);
+    // Claims whose lease ran out go back to the queue, with or without a SuperAgent; wake-ups that are
+    // due go out, and idle agents hear of issues that became ready for them (ACH-131, ACH-136).
+    this.idleTick();
     const superId = this.superId();
     if (!superId) return;
     this.watcher.morning();
@@ -4018,8 +4221,9 @@ export class AgentManager {
       } else if (agent.role !== 'super' && task?.source === 'agent' && task.fromAgentId && task.fromAgentId === this.superId() && !this.userWork(task.messageId)) {
         // An agent's turn on work the SuperAgent started on its own counts too (ALL-D2, ALL-D9): Full's costly work stays in budget.
         this.superStore.addAutonomousCost(turnCost);
-      } else if (task?.source === 'system' && task.summary === CLAIM_PROMPT_SUMMARY) {
-        // A turn PodCode started to claim ready work (ACH-131) is autonomous work too: in the daily budget.
+      } else if (task?.source === 'system' && (task.summary === CLAIM_PROMPT_SUMMARY || task.summary === WAKE_SUMMARY)) {
+        // A turn PodCode started to claim ready work (ACH-131), or a wake-up (ACH-136), is autonomous
+        // work too: in the daily budget.
         this.superStore.addAutonomousCost(turnCost);
       }
     }
@@ -4044,6 +4248,7 @@ export class AgentManager {
     this.renewClaims(agentId, true);
     // A claim prompt's turn is over: what it was pointed at is free to suggest to others now, and
     // the turn no longer counts in flight.
+    if (task?.summary === WAKE_SUMMARY) this.claimTurns.delete(agentId);
     if (task?.summary === CLAIM_PROMPT_SUMMARY) {
       this.claimTurns.delete(agentId);
       for (const [issueId, s] of [...this.claimSuggested]) if (s.agentId === agentId) this.claimSuggested.delete(issueId);
@@ -4267,6 +4472,12 @@ function stoppedHint(agent: Agent): string {
  * One activity event as a line of the updates feed (ACH-133), or null when it is not one: a claim, a
  * progress post, a submit, a failure, a completion.
  */
+/** A time of day, local, as HH:MM (when a check-back was set or is due). */
+function clockTime(at: number): string {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 function feedLine(issue: SuperIssue, e: IssueEvent, who: string): { kind: string; text: string } | null {
   const name = `${issue.key} "${clip(issue.title, 60)}"`;
   if (e.kind === 'claim') return { kind: 'claim', text: e.text === 'review' ? `${who} took the review of ${name}` : `${who} claimed ${name}` };

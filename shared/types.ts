@@ -77,6 +77,16 @@ export interface Agent {
    * on the issues of its batches, by others. Told at the start of its next turn, then cleared.
    */
   issueUpdates?: string[];
+  /**
+   * Check-backs it asked for (ACH-136, schedule_checkback): each wakes it once, around `dueAt`, with
+   * its note. At most 5; a user stop cancels them; kept across restarts.
+   */
+  checkbacks?: Checkback[];
+  /**
+   * Its watches on issue events (ACH-136, watch_issue): matching events by others wait in `hits` until
+   * the minute tick wakes it once with all of them. At most 20; a user stop cancels them.
+   */
+  watches?: IssueWatch[];
   engine: EngineKind;
   /** How it looks in the app (shared/avatar.ts); absent, it comes from the id. */
   avatar?: AvatarLook;
@@ -329,8 +339,11 @@ export type IssueRelationType = 'blocks' | 'related' | 'duplicate_of';
 export interface IssueEvent {
   at: number;
   by: IssueActor;
-  /** claim and release (ACH-131): an agent took the issue (`to` its id) or let it go (`from` its id, `text` why). */
-  kind: 'created' | 'status' | 'assignee' | 'priority' | 'comment' | 'migrated' | 'parent' | 'relation' | 'claim' | 'release';
+  /**
+   * claim and release (ACH-131): an agent took the issue (`to` its id) or let it go (`from` its id, `text` why).
+   * labels (ACH-136): the labels before and after, comma-separated in `from` and `to`.
+   */
+  kind: 'created' | 'status' | 'assignee' | 'priority' | 'comment' | 'migrated' | 'parent' | 'relation' | 'claim' | 'release' | 'labels';
   /**
    * The value before and after a change: a status, a priority, an agent id ("user" for you), a
    * parent's issue id, or a relation as "type:issueId" (in `to` when added, `from` when removed).
@@ -342,6 +355,17 @@ export interface IssueEvent {
   /** A stable id for what made the change (a merge commit's hash, server/issueLinks.ts), so it is never applied twice. */
   ref?: string;
 }
+
+/** A wake-up an agent scheduled for itself (ACH-136): when it asked, when it is due, and its note. */
+export interface Checkback { id: string; at: number; dueAt: number; note: string }
+/** What a watch wakes on (ACH-136): a status or label change, a reply in the thread, or a blocker finishing. */
+export type WatchOn = 'status' | 'labels' | 'reply' | 'blocker';
+export const WATCH_ON: readonly WatchOn[] = ['status', 'labels', 'reply', 'blocker'];
+/**
+ * An agent's watch on one issue (ACH-136). `hits`: lines for matching events not yet delivered (the
+ * latest 10). `wokeAt`: its last wake, for the cooldown that bounds two agents waking each other.
+ */
+export interface IssueWatch { issueId: string; on: WatchOn[]; note?: string; at: number; hits?: string[]; wokeAt?: number }
 
 /** An agent's claim on an issue (ACH-131): who, since when, and until when its lease runs. */
 export interface IssueClaim { agentId: string; claimedAt: number; leaseUntil: number }

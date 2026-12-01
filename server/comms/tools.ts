@@ -9,11 +9,14 @@ import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PORT } from '../config.ts'
 export type CommsTool =
   | 'list_agents' | 'send_message' | 'reply' | 'read_messages' | 'set_task_summary' | 'remember' | 'forget' | 'delegate_task' | 'list_delegations'
   | 'report_result' | 'list_channels' | 'read_channel' | 'post_to_channel' | 'create_walkthrough' | 'openui_guide'
-  | RefTool | ClaimTool | BrowserTool;
+  | RefTool | ClaimTool | WakeTool | BrowserTool;
 /** Claiming issues (ACH-131): every agent may take ready work itself (docs/ACH-131-issue-claims.md). */
 export type ClaimTool = 'list_ready_issues' | 'claim_issue' | 'release_issue' | 'submit_issue' | 'review_issue'
   | 'post_progress' | 'fail_issue' | 'cancel_issue' | 'reopen_issue' | 'create_issues';
 export const CLAIM_TOOLS: ClaimTool[] = ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue', 'review_issue', 'post_progress', 'fail_issue', 'cancel_issue', 'reopen_issue', 'create_issues'];
+/** Wake-ups (ACH-136): an agent's own check-backs, and its watches on issue events (docs/ACH-136-wakeups.md). */
+export type WakeTool = 'schedule_checkback' | 'cancel_checkback' | 'watch_issue' | 'unwatch_issue';
+export const WAKE_TOOLS: WakeTool[] = ['schedule_checkback', 'cancel_checkback', 'watch_issue', 'unwatch_issue'];
 /** Project notes and decisions: every agent may add and read them. */
 export type RefTool = 'note_add' | 'decision_add' | 'ref_get' | 'ref_search';
 export const REF_TOOLS: RefTool[] = ['note_add', 'decision_add', 'ref_get', 'ref_search'];
@@ -27,7 +30,7 @@ export const BROWSER_TOOLS: BrowserTool[] = [
 export const COMMS_TOOLS: CommsTool[] = [
   'list_agents', 'send_message', 'reply', 'read_messages', 'set_task_summary', 'remember', 'forget', 'delegate_task', 'list_delegations',
   'report_result', 'list_channels', 'read_channel', 'post_to_channel', 'create_walkthrough', 'openui_guide',
-  ...REF_TOOLS, ...CLAIM_TOOLS, ...BROWSER_TOOLS,
+  ...REF_TOOLS, ...CLAIM_TOOLS, ...WAKE_TOOLS, ...BROWSER_TOOLS,
 ];
 /** The SuperAgent's own commands: its MCP server registers them, and the IDE refuses them from anyone else. */
 export type SuperTool = 'create_agent' | 'update_agent' | 'new_session' | 'stop_agent' | 'create_channel' | 'update_channel' | 'ask_user' | 'read_transcript'
@@ -295,6 +298,14 @@ export const createIssuesInput = z.object({
   })).min(1).max(25),
 });
 /** A claimed review's verdict (ACH-131): passed or failed, with what the reviewer found. */
+export const scheduleCheckbackInput = z.object({ in: z.union([z.number(), z.string().trim().min(1).max(20)]), note: z.string().trim().min(1).max(1000) });
+export const cancelCheckbackInput = z.object({ id: z.string().trim().min(1).max(60) });
+export const watchIssueInput = z.object({
+  issue_id: issueRef,
+  on: z.array(z.enum(['status', 'labels', 'reply', 'blocker'])).min(1).max(4).optional(),
+  note: z.string().trim().min(1).max(300).optional(),
+});
+export const unwatchIssueInput = z.object({ issue_id: issueRef });
 export const reviewIssueInput = z.object({ issue_id: issueRef, verdict: z.enum(['passed', 'failed']), findings: z.string().trim().min(1).max(ISSUE_TEXT_MAX) });
 const projectRef = z.string().trim().min(1).max(200);
 export const ghPrsInput = z.object({ project: projectRef.optional() });
@@ -516,6 +527,22 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     description: 'Lead only: create 1 to 25 issues in one call, in one of your projects, each with its text, optional title, labels (role:dev, role:test or role:review routes it), priority, assignee, and needs: refs of others in this batch or keys of existing issues in your projects it waits for (each becomes a blocks relation). All or nothing. You get the batch\'s updates at your next turn, and one batch_finished when every issue in it is done, failed or canceled.',
     inputSchema: createIssuesInput.shape,
   }, args => invoke('create_issues', args));
+  server.registerTool('schedule_checkback', {
+    description: 'Ask PodCode to wake you later with a note to yourself, with no message from anyone: for example to recheck a CI run in 10 minutes. in: from 1 minute to 24 hours, as minutes or like 10m, 2h or 1h30m. The wake-up is a turn that starts when you are idle, around that time, carrying the note; quiet hours, the pause and the daily budget hold it until they allow. At most 5 pending; a stop by the user cancels them. Returns its id and your pending check-backs.',
+    inputSchema: scheduleCheckbackInput.shape,
+  }, args => invoke('schedule_checkback', args));
+  server.registerTool('cancel_checkback', {
+    description: 'Cancel a pending check-back of yours by its id (schedule_checkback returned it).',
+    inputSchema: cancelCheckbackInput.shape,
+  }, args => invoke('cancel_checkback', args));
+  server.registerTool('watch_issue', {
+    description: 'Be woken when an issue in your projects changes: on its status, labels, a reply in its thread, or a blocker of it finishing (on: any of status, labels, reply, blocker; all four if left out). Never by your own doing. Events wait and come together in one wake-up turn, on the minute, when you are idle; a watch wakes you at most once every 5 minutes. note: why you watch, shown with them. Watching an issue again replaces its watch; at most 20. A watch ends when its issue is done or canceled, on unwatch_issue, or when the user stops you.',
+    inputSchema: watchIssueInput.shape,
+  }, args => invoke('watch_issue', args));
+  server.registerTool('unwatch_issue', {
+    description: 'Stop watching an issue (watch_issue); events not yet delivered are dropped with it.',
+    inputSchema: unwatchIssueInput.shape,
+  }, args => invoke('unwatch_issue', args));
   server.registerTool('openui_guide', {
     description: 'The syntax and components for interactive UI in your replies (```openui-lang blocks: cards, metrics, tables, charts, diagrams, buttons). Read it once before writing your first block.',
     inputSchema: {}, annotations: { readOnlyHint: true },
