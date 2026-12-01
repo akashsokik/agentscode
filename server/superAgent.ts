@@ -824,7 +824,7 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
   const shownIssues = open.slice(0, 8);
   const backlog = open.length ? [
     '',
-    'Open issues, in order. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, an issue submitted for review that needs a reviewer, a failed review or a blocked item. Assign one yourself only for a stall, an urgent item or the user\'s own ask:',
+    'Open issues, in order. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, a review nobody picks up, a failed review or a blocked item. Assign one yourself only for a stall, an urgent item or the user\'s own ask:',
     ...shownIssues.map((g, i) => `${i + 1}. [${g.id}] ${g.key} ${g.status}${g.priority !== 'none' ? `, ${g.priority}` : ''}${g.dueDate ? `, due ${g.dueDate}` : ''}${issueWatch(g, issues, now)}: ${g.title}`),
     ...(open.length > shownIssues.length ? [`(${open.length - shownIssues.length} more; list_issues has them all)`] : []),
   ] : [];

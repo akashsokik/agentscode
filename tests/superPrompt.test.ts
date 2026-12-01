@@ -96,7 +96,7 @@ test('an update turn monitors: agents claim, it watches, and assigns only for a 
   const claimed = { ...base, id: 'i3', key: 'X-3', status: 'in_progress', relations: [], agentId: 'a1', claim: { agentId: 'a1', claimedAt: now - 95 * 60_000, leaseUntil: now + 60_000 } };
   const done = { ...base, id: 'i4', key: 'X-4', status: 'done', relations: [{ type: 'blocks', issueId: 'i3' }] };
   const update = updatePrompt([], [], now, [blocker, blocked, claimed, done] as unknown as SuperIssue[]);
-  assert.match(update, /Open issues, in order\. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, an issue submitted for review that needs a reviewer, a failed review or a blocked item\. Assign one yourself only for a stall, an urgent item or the user's own ask:/);
+  assert.match(update, /Open issues, in order\. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, a review nobody picks up, a failed review or a blocked item\. Assign one yourself only for a stall, an urgent item or the user's own ask:/);
   // What it watches, on each line: how long a claim has run, and what open issue blocks it. A done blocker is cleared.
   assert.match(update, /\] X-2 todo, blocked by X-1: Do it/);
   assert.match(update, /\] X-3 in_progress, claimed 1 h 35 min ago: Do it/);
@@ -111,16 +111,18 @@ test('an update turn monitors: agents claim, it watches, and assigns only for a 
 test('the SuperAgent role monitors and assigns only when needed; every other role claims when idle (ACH-131, ALL-D17)', () => {
   covers(role, {
     'monitors, does not hand out': /You monitor; you do not hand out work: idle agents claim ready issues themselves and submit them for review/,
-    'what it watches': /watch claims that stall or loop, issues submitted for review, failed reviews and blocked items/,
+    'what it watches': /watch claims that stall or loop, reviews nobody picks up, failed reviews and blocked items/,
     'nudge, do not pick': /nudge an idle agent to claim \(send_message\) when ready issues wait/,
     'assign only when needed': /Assign directly \(update_issue with the assignee, or delegate_task with the issue\) only for a stall, an urgent item or the user's own ask/,
-    'reviews start from a submitted issue': /when an issue is submitted \(in_review\), send its branch and commit to a reviewer \(delegate_task, review, with the issue\), send findings back to its owner/,
+    'a reviewer picks up a submitted issue; it steps in only if nobody does': /a free reviewer the user made picks up a submitted issue \(in_review\) itself, with no hand-off from you; step in \(delegate_task, review, with the issue\) only if nobody picks it up, and merge only what a reviewer the user made passed/,
   });
   assert.doesNotMatch(role, /hand it out in the same turn|mark the next todo issue in_progress|Never hand out an issue/);
   assert.match(SUPER_PRESET.instructions, /you monitor it while idle agents claim ready issues themselves, keep the overview/);
   assert.doesNotMatch(role, /claim_issue/, 'the SuperAgent does not claim');
   // Every other role claims the next ready issue when idle, with Lux's tools, and still brings choices to the SuperAgent.
-  assert.match(CLAIM_WHEN_IDLE, /list_ready_issues, then claim_issue \(atomic; if another agent got it first, take the next\)[\s\S]*submit_issue with the branch and commit[\s\S]*release_issue with a note/);
+  assert.match(CLAIM_WHEN_IDLE, /list_ready_issues, then claim_issue \(atomic; if another agent got it first, take the next\)[\s\S]*submit_issue with the branch and commit in its note: that puts it in review, a reviewer picks it up, and the SuperAgent merges after a pass[\s\S]*release_issue with a note/);
+  assert.doesNotMatch(CLAIM_WHEN_IDLE + role, /has it reviewed|starts a review|send its branch and commit to a reviewer/, 'no SuperAgent hand-off for a review');
+  assert.match(roleInstructions('reviewer'), /When you are free, pick up an issue submitted for review \(in_review\) yourself: review its branch and commit, and report passed or failed with evidence; the SuperAgent merges after a pass/);
   for (const r of ['lead', 'dev', 'reviewer', 'tester', 'planner', 'scout', 'custom'] as const) {
     const text = roleInstructions(r);
     assert.ok(text.includes(CLAIM_WHEN_IDLE), `${r} claims when idle`);

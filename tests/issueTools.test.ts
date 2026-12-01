@@ -67,7 +67,7 @@ test('the MCP schemas: new fields and filters, old status names accepted, nothin
   // ACH-131 (ALL-D17): agents claim; the SuperAgent monitors and assigns only for a stall, an urgent item or the user's ask.
   const listIssues = tools.find(x => x.name === 'list_issues')!.description!;
   assert.match(listIssues, /assignee, claim, parent/);
-  assert.match(listIssues, /Agents claim ready issues themselves \(claim_issue\); you monitor: watch for claims that stall, issues in review, failed reviews and blocked items, and give an issue to an agent yourself only for a stall, an urgent item or the user's own ask/);
+  assert.match(listIssues, /Agents claim ready issues themselves \(claim_issue\); you monitor: watch for claims that stall, reviews nobody picks up, failed reviews and blocked items, and give an issue to an agent yourself only for a stall, an urgent item or the user's own ask/);
   assert.doesNotMatch(listIssues, /when an agent is free, give it the next todo issue/);
   assert.match(tools.find(x => x.name === 'add_issue')!.description!, /Leave the assignee empty so an idle agent claims it once it is ready/);
   assert.match(update.description!, /\{ type: 'blocks', issue: Y \} here means this issue blocks Y[\s\S]*a new assignee ends an agent's claim/);

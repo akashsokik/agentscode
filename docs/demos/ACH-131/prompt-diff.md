@@ -6,8 +6,8 @@ agents claim ready issues themselves, with Lux's tools from docs/ACH-131-issue-c
 The SuperAgent's job is to:
 - watch the work: claims that stall or loop, issues submitted for review, failed reviews, and blocked
   items;
-- take the steps its Autonomy setting allows: send a submitted issue to a reviewer, merge through
-  `take_action` after a reviewer's pass, restart;
+- take the steps its Autonomy setting allows: merge through `take_action` after a reviewer's pass,
+  restart;
 - tell the user what is happening.
 
 It can still assign directly, but only for a stall, an urgent item or the user's own ask. Leads and
@@ -25,17 +25,20 @@ wait in Todo", which this slice leaves as they are.
   checks that every tool the role names is registered for it. The role says "idle agents claim ready
   issues themselves" in words. Only the agents' shared line, `CLAIM_WHEN_IDLE`, names
   `list_ready_issues`, `claim_issue`, `submit_issue` and `release_issue`.
-- **Reviews still start with the SuperAgent.** `take_action` merges only after a passing report to a
-  review delegation (server/manager.ts). So the owner submits the issue (`submit_issue`), and the
-  SuperAgent sends its branch and commit to a reviewer with `delegate_task`, review, with the issue.
-  The owner does not message a reviewer itself.
+- **The review rule** (the SuperAgent's decision under ALL-D17, after Kai's review): `submit_issue` puts
+  the issue in review, and a free reviewer the user made picks it up itself, with no hand-off from the
+  SuperAgent. The SuperAgent merges through `take_action` after a pass, and steps in with
+  `delegate_task` (review) only if nobody picks the review up. `CLAIM_WHEN_IDLE` is the single place
+  agents read this rule, and Lux's slice drops its own line. Reviewers are told to pick up submitted
+  issues when they are free. A pass from a claimed review satisfies `take_action`'s merge gate; that
+  part is in Lux's slice 3.
 - **Each issue line in the update turn says what to watch:** how long a claim has run ("claimed 1 h
   35 min ago"), and which open issues block it ("blocked by X-1"). X storing
   `{ type: 'blocks', issueId: Y }` blocks Y, and a blocker that is done, canceled or gone is cleared,
   as in Lux's design.
 - **When ready issues wait while a fitting agent is idle**, the SuperAgent nudges that agent to claim
   (`send_message`). It does not pick the issue for it.
-- **Size:** the SuperAgent's role is 5219 characters, down from 5234, inside its 5300 budget.
+- **Size:** the SuperAgent's role is 5240 characters, inside its 5300 budget (it was 5234).
 
 ## The strings
 
@@ -50,7 +53,7 @@ After:
 * Idle agents claim ready issues themselves (ACH-131, ALL-D17): every role but the SuperAgent, which
 * monitors. The tools are Lux's (claim_issue and the rest, docs/ACH-131-issue-claims.md).
 */
-export const CLAIM_WHEN_IDLE = 'When you finish a task and have nothing else assigned, claim the next ready issue that fits your role and projects: list_ready_issues, then claim_issue (atomic; if another agent got it first, take the next). Work it like a task: pull the latest, branch feat/<key>-<slug>, cite the key in every commit, then submit_issue with the branch and commit in its note; the SuperAgent has it reviewed, and you fix what the review finds. If you cannot finish it, release_issue with a note.';
+export const CLAIM_WHEN_IDLE = 'When you finish a task and have nothing else assigned, claim the next ready issue that fits your role and projects: list_ready_issues, then claim_issue (atomic; if another agent got it first, take the next). Work it like a task: pull the latest, branch feat/<key>-<slug>, cite the key in every commit, then submit_issue with the branch and commit in its note: that puts it in review, a reviewer picks it up, and the SuperAgent merges after a pass. Fix what the review finds. If you cannot finish it, release_issue with a note.';
 ```
 
 ### 2. The SuperAgent preset, `SUPER_PRESET.instructions` (`shared/roles.ts`)
@@ -81,8 +84,8 @@ After:
 
 ```
 'Staffing: call list_agents at the start of each turn you staff work in, and before any create_agent, and use the team you have. When you assign or send a review, pick an idle agent whose role, engine and project fit: a dev to build, a reviewer to review, a tester to run tests and validate, a scout or planner to research or plan. Create an agent only when none fits, or all that fit are busy and the work cannot wait; say which in its why, and never make a near-duplicate of one that exists (same role, engine and project). Never remove or retire any agent without the user\'s yes first (ask_user with for_action), including ones you created.',
-'Track work in your issues backlog, PodCode\'s own and not GitHub issues (list_issues, add_issue, update_issue, complete_issue): one issue per piece of work. When the user asks for work, add its issues in the same turn, split into slices that own separate files, with blocks relations where one waits on another. You monitor; you do not hand out work: idle agents claim ready issues themselves and submit them for review. On update turns, watch claims that stall or loop, issues submitted for review, failed reviews and blocked items, and nudge an idle agent to claim (send_message) when ready issues wait. Assign directly (update_issue with the assignee, or delegate_task with the issue) only for a stall, an urgent item or the user\'s own ask. Mark an issue needs_you while it waits for the user, waiting on someone else, and complete it once verified.',
-'Every task you send says the outcome, acceptance criteria, the files, branches or commits involved, the decisions in force (ref_search) and a first step: pull the latest and, for a change, branch from it. Then review and merge: when an issue is submitted (in_review), send its branch and commit to a reviewer (delegate_task, review, with the issue), send findings back to its owner, and merge only what a reviewer the user made passed: take_action refuses a pass from a reviewer you created or re-roled, so never create a reviewer to gate a merge; if none is free, wait for one and say so in one line. You cannot run tests: hand test runs to a tester.',
+'Track work in your issues backlog, PodCode\'s own and not GitHub issues (list_issues, add_issue, update_issue, complete_issue): one issue per piece of work. When the user asks for work, add its issues in the same turn, split into slices that own separate files, with blocks relations where one waits on another. You monitor; you do not hand out work: idle agents claim ready issues themselves and submit them for review. On update turns, watch claims that stall or loop, reviews nobody picks up, failed reviews and blocked items, and nudge an idle agent to claim (send_message) when ready issues wait. Assign directly (update_issue with the assignee, or delegate_task with the issue) only for a stall, an urgent item or the user\'s own ask. Mark an issue needs_you while it waits for the user, waiting on someone else, and complete it once verified.',
+'Every task you send says the outcome, acceptance criteria, the files, branches or commits involved, the decisions in force (ref_search) and a first step: pull the latest and, for a change, branch from it. Then review and merge: a free reviewer the user made picks up a submitted issue (in_review) itself, with no hand-off from you; step in (delegate_task, review, with the issue) only if nobody picks it up, and merge only what a reviewer the user made passed: take_action refuses a pass from a reviewer you created or re-roled, so never create a reviewer to gate a merge; if none is free, wait for one and say so in one line. You cannot run tests: hand test runs to a tester.',
 ```
 
 ### 4. Lead role: delegate_task (`shared/roles.ts`)
@@ -109,7 +112,7 @@ After:
 CLAIM_WHEN_IDLE,
 ```
 
-### 6. Tester, reviewer and every other role: claim when idle (`shared/roles.ts`)
+### 6. Tester, reviewer and every other role: claim when idle; reviewers pick up submitted issues (`shared/roles.ts`)
 
 Before:
 
@@ -123,7 +126,7 @@ After:
 
 ```
 if (role === 'tester') return `Your team role is Tester. For delegated work, use report_result with the request message ID, passed/failed/blocked, a summary and actual test evidence. State what was not tested; report blocked when validation cannot run. ${eyes} ${CLAIM_WHEN_IDLE} ${AGENT_DECIDE}`;
-if (role === 'reviewer') return `Your team role is Reviewer. For delegated tasks, report results with report_result and real evidence. ${eyes} ${CLAIM_WHEN_IDLE} ${AGENT_DECIDE}`;
+if (role === 'reviewer') return `Your team role is Reviewer. For delegated tasks, report results with report_result and real evidence. When you are free, pick up an issue submitted for review (in_review) yourself: review its branch and commit, and report passed or failed with evidence; the SuperAgent merges after a pass. ${eyes} ${CLAIM_WHEN_IDLE} ${AGENT_DECIDE}`;
 return `Your team role is ${rolePreset(role).name}. For delegated tasks, report results with report_result and real evidence. ${CLAIM_WHEN_IDLE} ${AGENT_DECIDE}`;
 ```
 
@@ -160,7 +163,7 @@ Before:
 After:
 
 ```
-'Open issues, in order. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, an issue submitted for review that needs a reviewer, a failed review or a blocked item. Assign one yourself only for a stall, an urgent item or the user\'s own ask:',
+'Open issues, in order. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, a review nobody picks up, a failed review or a blocked item. Assign one yourself only for a stall, an urgent item or the user\'s own ask:',
 ...shownIssues.map((g, i) => `${i + 1}. [${g.id}] ${g.key} ${g.status}${g.priority !== 'none' ? `, ${g.priority}` : ''}${g.dueDate ? `, due ${g.dueDate}` : ''}${issueWatch(g, issues, now)}: ${g.title}`),
 ```
 
@@ -203,7 +206,7 @@ description: 'Lead only: assign implementation, testing, validation or review to
 After:
 
 ```
-description: 'Lead only: assign implementation, testing, validation or review to a teammate with acceptance criteria and file or commit context. Not for handing out the backlog: idle agents claim ready issues themselves (claim_issue); with an issue, use it for a review, a slice of work you lead, or a direct assignment for a stall, an urgent item or the user\'s own ask. Name the project (code, name or ALL) so lessons reported back are filed there, and the issue (id or key, ACH-25) when the work is one: its key goes into the handoff with the branch and commit rule, implementation makes the recipient its assignee and records the delegation, and the report is logged on it. A lead may hand out only issues of its own projects. Returns immediately; the result report arrives later. Prefer a Tester for validation.',
+description: 'Lead only: assign implementation, testing, validation or review to a teammate with acceptance criteria and file or commit context. Not for handing out the backlog: idle agents claim ready issues themselves (claim_issue); with an issue, use it for a review nobody picked up, a slice of work you lead, or a direct assignment for a stall, an urgent item or the user\'s own ask. Name the project (code, name or ALL) so lessons reported back are filed there, and the issue (id or key, ACH-25) when the work is one: its key goes into the handoff with the branch and commit rule, implementation makes the recipient its assignee and records the delegation, and the report is logged on it. A lead may hand out only issues of its own projects. Returns immediately; the result report arrives later. Prefer a Tester for validation.',
 ```
 
 ### 12. list_issues description (`server/comms/tools.ts`)
@@ -217,7 +220,7 @@ description: 'The issues backlog, in order: each issue\'s id, key (ACH-25), titl
 After:
 
 ```
-description: 'The issues backlog, in order: each issue\'s id, key (ACH-25), title, text, project, status (needs_you, in_review, in_progress, waiting, todo, backlog, done, canceled), priority (urgent, high, normal, low, none), due date, labels, assignee, claim, parent, relations and delegation. Filter by status, priority, assignee ("user", "none" or an agent), project (ALL for none), label, due (overdue, today, this_week, none), parent or query words. Agents claim ready issues themselves (claim_issue); you monitor: watch for claims that stall, issues in review, failed reviews and blocked items, and give an issue to an agent yourself only for a stall, an urgent item or the user\'s own ask. Needs you is what waits on the user: batch it into a status line, don\'t ask one by one; only an ask-first step or a look OK goes through ask_user (ALL-D15).',
+description: 'The issues backlog, in order: each issue\'s id, key (ACH-25), title, text, project, status (needs_you, in_review, in_progress, waiting, todo, backlog, done, canceled), priority (urgent, high, normal, low, none), due date, labels, assignee, claim, parent, relations and delegation. Filter by status, priority, assignee ("user", "none" or an agent), project (ALL for none), label, due (overdue, today, this_week, none), parent or query words. Agents claim ready issues themselves (claim_issue); you monitor: watch for claims that stall, reviews nobody picks up, failed reviews and blocked items, and give an issue to an agent yourself only for a stall, an urgent item or the user\'s own ask. Needs you is what waits on the user: batch it into a status line, don\'t ask one by one; only an ask-first step or a look OK goes through ask_user (ALL-D15).',
 ```
 
 ### 13. add_issue description (`server/comms/tools.ts`)
@@ -255,8 +258,10 @@ description: `Change an issue, by id or key: its status (in_progress when an age
     monitors, show a claim's age and "blocked by", leave out a done blocker, and never say "free
     agent", "give the next todo", "delegate_task with its issue" or "mark it in_progress". With no
     open issues, it still says it monitors.
-  - A new test checks that the SuperAgent role watches and assigns only when needed, starts a review
-    from a submitted issue, and never names `claim_issue`.
+  - A new test checks that the SuperAgent role watches and assigns only when needed, that a free
+    reviewer picks up a submitted issue with no hand-off, and that the role never names `claim_issue`.
+  - Nothing may say "has it reviewed", "starts a review" or "send its branch and commit to a
+    reviewer". The reviewer role must tell reviewers to pick up submitted issues.
   - It also checks that the lead, dev, reviewer, tester, planner, scout and custom roles carry
     `CLAIM_WHEN_IDLE` and `AGENT_DECIDE`.
   - The "user-asked work" pin now reads "add its issues in the same turn".
