@@ -64,7 +64,14 @@ test('the MCP schemas: new fields and filters, old status names accepted, nothin
   assert.ok(props('delegate_task').includes('issue'));
   const update = tools.find(x => x.name === 'update_issue')!;
   assert.match(update.description!, /needs_you[\s\S]*the old names queued and blocked still work/);
-  assert.match(tools.find(x => x.name === 'list_issues')!.description!, /by status, then priority, then order/);
+  // ACH-131 (ALL-D17): agents claim; the SuperAgent monitors and assigns only for a stall, an urgent item or the user's ask.
+  const listIssues = tools.find(x => x.name === 'list_issues')!.description!;
+  assert.match(listIssues, /assignee, claim, parent/);
+  assert.match(listIssues, /Agents claim ready issues themselves \(claim_issue\); you monitor: watch for claims that stall, issues in review, failed reviews and blocked items, and give an issue to an agent yourself only for a stall, an urgent item or the user's own ask/);
+  assert.doesNotMatch(listIssues, /when an agent is free, give it the next todo issue/);
+  assert.match(tools.find(x => x.name === 'add_issue')!.description!, /Leave the assignee empty so an idle agent claims it once it is ready/);
+  assert.match(update.description!, /\{ type: 'blocks', issue: Y \} here means this issue blocks Y[\s\S]*a new assignee ends an agent's claim/);
+  assert.match(tools.find(x => x.name === 'delegate_task')!.description!, /Not for handing out the backlog: idle agents claim ready issues themselves/);
   // Validated by the schema before the IDE sees it.
   await assert.rejects(t.mcp('add_issue', { text: 'X', priority: 'asap', why: 'x' }), /priority|Invalid/i);
   await assert.rejects(t.mcp('add_issue', { text: 'X', due_date: 'tomorrow', why: 'x' }), /due_date|Invalid/i);

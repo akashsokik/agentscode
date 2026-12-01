@@ -269,7 +269,7 @@ test('the watcher batches, waits while busy, in quiet hours or over budget, and 
   assert.equal(watcher.morning(), false, 'once a day');
   // It proposes and decides; it does not ask (ALL-D15, ACH-120).
   assert.equal(watcher.flush(), true);
-  assert.match(delivered.at(-1)!, /what you decided to do next, then start it\. Decide, do not ask/);
+  assert.match(delivered.at(-1)!, /what you decided to do about it, then do it\. Agents claim ready issues themselves: step in only where work stalls, loops or fails review\. Decide, do not ask/);
   assert.doesNotMatch(delivered.at(-1)!, /Use ask_user for anything that needs their decision/);
   watcher.stop();
 

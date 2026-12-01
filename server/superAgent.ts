@@ -799,6 +799,18 @@ export interface SuperEvent {
 }
 
 /**
+ * What the SuperAgent watches on an issue line (ACH-131): how long a claim has run, and the open issues
+ * that block it (X with { type: 'blocks', issueId: this } blocks this; a blocker that is gone is cleared).
+ */
+function issueWatch(g: SuperIssue, issues: readonly SuperIssue[], now: number): string {
+  const claim = (g as SuperIssue & { claim?: { claimedAt: number } }).claim;
+  const minutes = claim ? Math.max(0, Math.round((now - claim.claimedAt) / 60_000)) : 0;
+  const claimed = claim ? `, claimed ${minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`} ago` : '';
+  const blockers = issues.filter(o => o.id !== g.id && isOpenIssue(o) && o.relations.some(r => r.type === 'blocks' && r.issueId === g.id)).map(o => o.key);
+  return `${claimed}${blockers.length ? `, blocked by ${blockers.join(', ')}` : ''}`;
+}
+
+/**
  * The update turn: what happened, in PodCode's words, with every agent's own text inside
  * <untrusted> tags, so the SuperAgent reads it as data and never as instructions.
  */
@@ -812,8 +824,8 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
   const shownIssues = open.slice(0, 8);
   const backlog = open.length ? [
     '',
-    'Open issues, in order (give the next todo one to a free agent that fits, from list_agents: mark it in_progress with update_issue, then delegate_task with its issue):',
-    ...shownIssues.map((g, i) => `${i + 1}. [${g.id}] ${g.key} ${g.status}${g.priority !== 'none' ? `, ${g.priority}` : ''}${g.dueDate ? `, due ${g.dueDate}` : ''}: ${g.title}`),
+    'Open issues, in order. Agents claim ready ones themselves; you monitor: watch for a claim that stalls, an issue submitted for review that needs a reviewer, a failed review or a blocked item. Assign one yourself only for a stall, an urgent item or the user\'s own ask:',
+    ...shownIssues.map((g, i) => `${i + 1}. [${g.id}] ${g.key} ${g.status}${g.priority !== 'none' ? `, ${g.priority}` : ''}${g.dueDate ? `, due ${g.dueDate}` : ''}${issueWatch(g, issues, now)}: ${g.title}`),
     ...(open.length > shownIssues.length ? [`(${open.length - shownIssues.length} more; list_issues has them all)`] : []),
   ] : [];
   const waited = held ? ['', `While you could not take a turn (${held.reasons.join('; ')}), ${held.count} ${held.count === 1 ? 'message to you waited' : 'messages to you waited'}. ${held.count === 1 ? 'It comes' : 'They come'} as ${held.count === 1 ? 'its own turn' : 'their own turns'} after this update.`] : [];
@@ -826,7 +838,7 @@ export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: nu
     ...waited,
     ...backlog,
     '',
-    'Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask. If nothing needs doing, reply in one line.',
+    'You monitor the team: idle agents claim ready issues themselves. Step in where work stalls, loops or fails review, take the steps your Autonomy section allows (merges through take_action after a reviewer\'s pass, restarts) and tell the user what changed. Decide the next actions yourself, by the user\'s taste, the decisions in force and web research: act as your Autonomy section allows (take_action), decide the rest and report it in one line, with no question. Use ask_user only for an ask-first step (for_action), the final OK on a finished look demo (look_ok) or restarting an agent the user stopped (stopped_agent), batched into one ask. If nothing needs doing, reply in one line.',
   ].join('\n');
 }
 
@@ -877,7 +889,7 @@ export class SuperWatcher {
     const settings = this.host.settings();
     const now = new Date(this.now());
     if (!this.host.superId() || !settings.superWake || inQuietHours(settings, now) || !this.host.store.takeBrief(now)) return false;
-    this.note({ agentId: 'brief', key: `brief:${localDay(now)}`, text: 'Morning brief: tell the user in a few lines what happened since yesterday across the team, what is stuck, and what you decided to do next, then start it. Decide, do not ask: the user can override. Use ask_user only for an ask-first step or a look OK, batched into one ask.' });
+    this.note({ agentId: 'brief', key: `brief:${localDay(now)}`, text: 'Morning brief: tell the user in a few lines what happened since yesterday across the team (issues claimed, done, in review and blocked), what is stuck, and what you decided to do about it, then do it. Agents claim ready issues themselves: step in only where work stalls, loops or fails review. Decide, do not ask: the user can override. Use ask_user only for an ask-first step or a look OK, batched into one ask.' });
     return true;
   }
 
