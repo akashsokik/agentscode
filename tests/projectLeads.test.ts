@@ -434,6 +434,8 @@ test('a stopped lead keeps the user\'s pick while the SuperAgent stands in: its 
   // The switch: what the lead had not read is the SuperAgent's now, after the notice and in order, and no longer the lead's.
   const handed = pendingNotes(t).filter(n => n.key.startsWith(`lead-update:${t.dee.id}:`));
   assert.deepEqual(handed.map(n => n.text), unread);
+  // Each is keyed by the time of the handover and its place in it (the claim clock), never by a count kept in memory.
+  assert.deepEqual(handed.map(n => n.key), [`lead-update:${t.dee.id}:${t.clock.now}:0`, `lead-update:${t.dee.id}:${t.clock.now}:1`]);
   assert.ok(pendingNotes(t).indexOf(told[0]) < pendingNotes(t).indexOf(handed[0]), 'the notice comes first');
   assert.deepEqual(t.updates(t.dee), [], 'nothing waits on the stopped lead');
   assert.equal(t.store.agents.get(t.dee.id)!.ledUpdates, undefined);

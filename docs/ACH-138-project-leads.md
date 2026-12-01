@@ -149,7 +149,8 @@ user picks a lead."
 next turn, so some may be waiting when it stops leading. The ones it heard as a project's lead are
 kept by project (`Agent.ledUpdates`, beside `issueUpdates`), and when it is stopped, removed, taken off
 the project, or replaced or cleared by the user, they go to whoever leads the project from then on:
-the new lead, else the SuperAgent (`watcher.note`, one entry per line, after the notice). They leave
+the new lead, else the SuperAgent (`watcher.note`, one entry per line, after the notice, keyed
+`lead-update:<agentId>:<handedAt>:<n>` by the claim clock). They leave
 its own list, so when a stopped lead is restarted it gets only what happens from then on, and nothing
 is told twice. A line of a project it still leads comes straight back to it. Lines it holds as the
 maker of a batch in a project it does not lead stay its own.

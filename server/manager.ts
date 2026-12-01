@@ -3044,12 +3044,13 @@ export class AgentManager {
     if (ledProject) lead.ledUpdates = [...(lead.ledUpdates ?? []), { projectId: ledProject, text }].slice(-30);
   }
 
-  private handedOver = 0;
   /**
    * A lead's unread updates, when it stops leading before reading them (ACH-138): stopped, removed, off
    * the project, or replaced by the user. They go to whoever leads the project now (leadFor): the new
    * lead, else the SuperAgent. They leave its own list, so nothing is told twice when it comes back.
    * A line of a project it still leads comes straight back to it (leadFor names it).
+   * A line for the SuperAgent is keyed by the time of the handover and its place in it, as the stop
+   * notice is by its stop: the key means the same after a restart, and no line replaces another.
    */
   private handOverUpdates(agent: Agent): void {
     const moving = agent.ledUpdates ?? [];
@@ -3058,11 +3059,12 @@ export class AgentManager {
     for (const u of moving) { const i = own.indexOf(u.text); if (i >= 0) own.splice(i, 1); }
     if (own.length) agent.issueUpdates = own; else delete agent.issueUpdates;
     delete agent.ledUpdates;
-    for (const u of moving) {
+    const at = this.claimClock();
+    moving.forEach((u, n) => {
       const next = this.leadFor(u);
       if (next) this.tellLead(next, u.text, u.projectId);
-      else this.watcher.note({ agentId: 'issues', key: `lead-update:${agent.id}:${++this.handedOver}`, text: u.text });
-    }
+      else this.watcher.note({ agentId: 'issues', key: `lead-update:${agent.id}:${at}:${n}`, text: u.text });
+    });
     this.store.save();
   }
 
