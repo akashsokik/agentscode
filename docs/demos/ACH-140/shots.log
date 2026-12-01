@@ -1,0 +1,19 @@
+  dark 1 line: No lead: the SuperAgent leads agent-comms-harness
+png/after-1-no-lead-dark.png
+png/after-2-choosing-a-lead-dark.png
+  dark sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"}
+  dark 3 line: Led by Gus / roles: Developer · leads agent-comms-harness | Reviewer | Developer
+png/after-3-lead-set-dark.png
+png/after-4-clearing-the-lead-dark.png
+  dark sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"} ; PATCH /api/projects/p-ach/lead {"leadId":null}
+  dark 4 line after None: No lead: the SuperAgent leads agent-comms-harness / roles: Developer | Reviewer | Developer
+  light 1 line: No lead: the SuperAgent leads agent-comms-harness
+png/after-1-no-lead-light.png
+png/after-2-choosing-a-lead-light.png
+  light sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"}
+  light 3 line: Led by Gus / roles: Developer · leads agent-comms-harness | Reviewer | Developer
+png/after-3-lead-set-light.png
+png/after-4-clearing-the-lead-light.png
+  light sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"} ; PATCH /api/projects/p-ach/lead {"leadId":null}
+  light 4 line after None: No lead: the SuperAgent leads agent-comms-harness / roles: Developer | Reviewer | Developer
+page errors []
