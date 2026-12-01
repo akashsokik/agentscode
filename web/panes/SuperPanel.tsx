@@ -18,7 +18,7 @@ import { Kbd } from '../ui/Kbd.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { DetailButton, focusAdd, focusRow, PanelEmpty, PanelList, PanelRow, PanelSection, PanelToolbar, RowAction, RowIcon } from '../ui/PanelList.tsx';
-import { Zap, Maximize2, Bot, Chatting, CheckCircle, ChevronDown, ChevronUp, CircleDot, Clock, Copy, CornerDownRight, ListBullet, ListFilter, MessageMultiple, MessageSquare, Pause, Pencil, Play, Search as SearchIcon, Trash2, Undo2 } from '../mono/icons.tsx';
+import { Route, Zap, Maximize2, Bot, Chatting, CheckCircle, ChevronDown, ChevronUp, CircleDot, Clock, Copy, CornerDownRight, ListBullet, ListFilter, MessageMultiple, MessageSquare, Pause, Pencil, Play, Search as SearchIcon, Trash2, Undo2 } from '../mono/icons.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Toggle } from '../mono/settings.tsx';
 import { DueDate, PriorityMark, restoreFocus, StatusIcon, StatusPriorityRows } from '../issues/issueParts.tsx';
@@ -27,6 +27,7 @@ import { isPageKey } from '../issues/pageKeys.ts';
 import { FilterChips, FilterMenu } from '../issues/IssueFilters.tsx';
 import { activeFilters, localDay, matchesFilters, type IssueFilters, type IssueNames, type IssueProperty } from '../issues/issuesView.ts';
 import { WhoAvatar } from '../notes/parts.tsx';
+import { blockedWords, claimWords, openBlockers } from '../issues/issueClaims.ts';
 
 /** Open questions above the composer; empty, it takes no room. */
 export function SuperInbox() {
@@ -421,6 +422,16 @@ export function IssuesView() {
 function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { issue: SuperIssue; today: string; /** On the Issues page, in front. */ selected: boolean; moves: { up: number | null; down: number | null }; onRemoved: () => void; /** After a change that can move the row: focus it again. */ onSettled: () => void }) {
   const project = useApp(s => s.snapshot?.projects.find(p => p.id === issue.projectId));
   const agent = useApp(s => (issue.agentId ? s.snapshot?.agents.find(a => a.id === issue.agentId) : undefined));
+  // ACH-131 (ACH-D167): the claim and the open issues that block this one, as on the Issues page.
+  const claim = issue.claim;
+  const claimer = useApp(s => (claim ? s.snapshot?.agents.find(a => a.id === claim.agentId) : undefined));
+  const all = useApp(s => s.snapshot?.super.issues);
+  const blockers = openBlockers(all ?? [], issue);
+  const now = useNow();
+  // The marks sit inside the row's button, and the row's actions take their place on hover and focus,
+  // so here they are words in the row's label (its aria-label and tooltip), not hover cards.
+  const claimText = claimer ? claimWords(issue, claimer.name, now) : null;
+  const blockText = blockedWords(blockers);
   const [editing, setEditing] = useState(false);
   // Edit renames: the title, one line. The description (Markdown, many lines) is edited in the issue view.
   const [title, setTitle] = useState(issue.title);
@@ -466,13 +477,15 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
       selected={selected}
       lead={<StatusIcon status={issue.status} />}
       title={issue.title}
-      label={`${issue.key} ${ISSUE_STATUS_LABEL[issue.status]}: ${issue.title}${issue.priority !== 'none' ? `, ${ISSUE_PRIORITY_LABEL[issue.priority]} priority` : ''}${issue.dueDate ? `, due ${issue.dueDate}` : ''}${agent ? `, with ${agent.name}` : issue.forUser ? ', with you' : ''}${project ? `, ${project.name}` : ''}`}
+      label={`${issue.key} ${ISSUE_STATUS_LABEL[issue.status]}: ${issue.title}${issue.priority !== 'none' ? `, ${ISSUE_PRIORITY_LABEL[issue.priority]} priority` : ''}${issue.dueDate ? `, due ${issue.dueDate}` : ''}${claimText ? `, ${claimText}` : agent ? `, with ${agent.name}` : issue.forUser ? ', with you' : ''}${blockText ? `, ${blockText}` : ''}${project ? `, ${project.name}` : ''}`}
       dim={done}
       meta={(
         <>
           {issue.priority !== 'none' ? <PriorityMark priority={issue.priority} /> : null}
           {issue.dueDate ? <DueDate dueDate={issue.dueDate} today={today} /> : null}
-          {agent ? <AgentAvatar agent={agent} animate={false} className="size-3.5" /> : issue.forUser ? <WhoAvatar name="You" className="size-3.5" /> : null}
+          {blockText ? <span data-mark="blocked" className="flex"><Route className="size-3" strokeWidth={1.75} /></span> : null}
+          {claimText && claimer ? <span data-mark="claim" className="flex"><AgentAvatar agent={claimer} animate={false} className="size-3.5" /></span>
+            : agent ? <AgentAvatar agent={agent} animate={false} className="size-3.5" /> : issue.forUser ? <WhoAvatar name="You" className="size-3.5" /> : null}
           {project ? <span className="font-mono text-[10.5px]">{project.code ?? project.name}</span> : null}
         </>
       )}
