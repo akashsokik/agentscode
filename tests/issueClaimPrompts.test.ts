@@ -359,3 +359,27 @@ test('the budget burst rule: after a restart with 5 idle developers and 5 ready 
     await restarted.shutdown();
   }
 });
+
+test('an agent handling a message from a paired machine is never prompted to claim, at turn end or on the tick (ACH-D145)', async () => {
+  const t = await team();
+  // Ada idle with nothing ready yet (the others stay in their turns, so only she could be prompted).
+  await t.idle(t.ada);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0);
+  // Mail from an agent on a paired machine (ACH-112) starts her next turn.
+  const mailbox = (t.manager as unknown as { mailbox: { fromPeer(deviceId: string, input: Record<string, unknown>): { id: string; remote?: unknown } } }).mailbox;
+  const mail = mailbox.fromPeer('dev_paired1', { id: 'c-1', fromAgentId: 'rex', fromName: 'Rex', toAgentId: t.ada.id, text: 'Can you look at the export bug on my machine?', expectsReply: false });
+  assert.ok(mail.remote);
+  await settle();
+  assert.equal(t.runner(t.ada.id).sent.at(-1)?.task?.messageId, mail.id, 'she is handling the paired mail');
+  // Work becomes ready while she handles it; her turn ends normally: no prompt.
+  const x = t.add('Ready while she was on paired mail');
+  await t.idle(t.ada);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'not at turn end');
+  for (let n = 0; n < 3; n++) { tick(t); await settle(); }
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'not on the tick');
+  // Her own next turn (the user's) lifts it: after that, she may be prompted again.
+  t.manager.send(t.ada.id, 'Back to your own work.');
+  await settle();
+  await t.idle(t.ada);
+  assert.equal(named(claimPrompts(t.runner(t.ada.id))[0]?.text ?? ''), x.key);
+});

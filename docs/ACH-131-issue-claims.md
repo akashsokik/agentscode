@@ -272,6 +272,8 @@ stateDiagram-v2
     twice;
   - the budget burst rule: after a restart with 5 idle developers and 5 ready issues, at most 2 run at
     once and a tick starts one;
+  - an agent handling a message from a paired machine is never prompted, at turn end or on the tick,
+    until its own next turn (ACH-D145);
   - the merge gate (tests/superAutonomy.test.ts) refuses:
     - a fail;
     - a pass without the full SHA, or without the branch;
