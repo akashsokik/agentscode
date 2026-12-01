@@ -335,6 +335,8 @@ export interface IssueEvent {
 
 /** An agent's claim on an issue (ACH-131): who, since when, and until when its lease runs. */
 export interface IssueClaim { agentId: string; claimedAt: number; leaseUntil: number }
+/** A reviewer's claim on an issue's review (ACH-131), and its verdict once it passed. */
+export interface IssueReview extends IssueClaim { verdict?: 'passed' }
 
 /** One issue in the backlog, which the SuperAgent works through on its own, in order (ACH-D41). */
 export interface SuperIssue {
@@ -372,6 +374,11 @@ export interface SuperIssue {
    * leaseUntil, which renews while the agent works.
    */
   claim?: IssueClaim;
+  /**
+   * A reviewer claimed its review while it is in_review (ACH-131): beside the developer's claim,
+   * never replacing it. `verdict` once the review passed; a failed review sends the issue back.
+   */
+  review?: IssueReview;
   /** Assigned to the user rather than an agent. */
   forUser?: true;
   notes?: string;

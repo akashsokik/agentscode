@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { IssueActor, IssueClaim, IssueEvent, IssuePriority, IssueRelationType, IssueStatus, RoutineSchedule, Settings, SuperAction, SuperAsk, SuperIssue, SuperRoutine, SuperState } from '../shared/types.ts';
+import type { AgentRole, IssueActor, IssueClaim, IssueEvent, IssueReview, IssuePriority, IssueRelationType, IssueStatus, RoutineSchedule, Settings, SuperAction, SuperAsk, SuperIssue, SuperRoutine, SuperState } from '../shared/types.ts';
 import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issueDescription, isLegacyIssue, isOpenIssue, issueStatusFrom, issueTitle, legacyIssue, migrateIssue, reconcileIssues, type LegacyIssue } from '../shared/issues.ts';
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
@@ -301,13 +301,20 @@ export class SuperStore {
   // Each method reads, checks and writes in one synchronous call, with no await, so two agents'
   // calls can never interleave: of two claims on one issue, exactly one wins.
 
-  /** Ready issues `inScope` allows, by priority then backlog order; `labels` must all be on it. `blocked`: todo ones held back by a blocker. */
-  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = []): { ready: SuperIssue[]; blocked: number } {
+  /**
+   * What `who` may take now, in `inScope` and with all of `labels`: reviews waiting for a reviewer
+   * (when `who.reviews`), then the ready todo issues its role fits (issueRoleFits), each group by
+   * priority, then backlog order. `blocked`: fitting todo issues held back by a blocker.
+   */
+  readyIssues(inScope: (issue: SuperIssue) => boolean, labels: readonly string[] = [], who: { agentId?: string; role?: AgentRole; reviews?: boolean } = {}): { ready: SuperIssue[]; blocked: number } {
     const issues = this.read().issues;
     const want = labels.map(l => l.toLowerCase());
-    const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && inScope(i) && want.every(l => i.labels.includes(l)));
-    const ready = free.filter(i => !openBlockers(issues, i).length).sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order);
-    return { ready, blocked: free.length - ready.length };
+    const byPriority = (a: SuperIssue, b: SuperIssue) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order;
+    const wanted = (i: SuperIssue) => inScope(i) && want.every(l => i.labels.includes(l));
+    const reviews = who.reviews ? issues.filter(i => awaitsReview(i) && i.claim?.agentId !== who.agentId && wanted(i)).sort(byPriority) : [];
+    const free = issues.filter(i => i.status === 'todo' && !i.claim && !i.agentId && !i.forUser && issueRoleFits(who.role, i) && wanted(i));
+    const ready = free.filter(i => !openBlockers(issues, i).length).sort(byPriority);
+    return { ready: [...reviews, ...ready], blocked: free.length - ready.length };
   }
 
   /**
@@ -315,10 +322,27 @@ export class SuperStore {
    * in progress with it) and in its scope. It becomes in_progress with this agent on it and a lease.
    * The owner claiming again renews the lease. Refused with who holds it or what blocks it.
    */
-  claimIssue(ref: string, agentId: string, check: { inScope: (issue: SuperIssue) => boolean; nameOf: (agentId: string) => string }, now = Date.now()): { issue: SuperIssue; renewed: boolean } {
+  claimIssue(ref: string, agentId: string, check: { inScope: (issue: SuperIssue) => boolean; nameOf: (agentId: string) => string; role?: AgentRole; reviews?: boolean }, now = Date.now()): { issue: SuperIssue; renewed: boolean; review?: true } {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
     if (!check.inScope(old)) throw new HttpError(403, old.projectId ? `${old.key} is about a project you do not work on.` : `${old.key} is in no project, so only an all-projects agent can claim it.`);
+    // In review: a reviewer the user made claims its review, beside the developer's claim (ACH-131).
+    if (old.status === 'in_review' && old.claim?.agentId !== agentId) {
+      if (!check.reviews) throw new HttpError(409, `${old.key} is in review: a reviewer the user made claims its review.`);
+      if (old.review?.agentId === agentId && !old.review.verdict) {
+        const next = { ...old, review: { ...old.review, leaseUntil: now + CLAIM_LEASE_MS } };
+        this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+        return { issue: next, renewed: true, review: true };
+      }
+      if (old.review?.verdict) throw new HttpError(409, `${old.key} passed review by ${check.nameOf(old.review.agentId)}; it waits to be merged.`);
+      if (old.review) throw new HttpError(409, `${old.key}'s review is claimed by ${check.nameOf(old.review.agentId)}.`);
+      const next: SuperIssue = {
+        ...old, review: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now,
+        activity: [...old.activity, { at: now, by: { kind: 'agent', id: agentId }, kind: 'claim', to: agentId, text: 'review' }],
+      };
+      this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+      return { issue: next, renewed: false, review: true };
+    }
     if (old.claim?.agentId === agentId) {
       const next = { ...old, claim: { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS } };
       this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
@@ -330,6 +354,7 @@ export class SuperStore {
     const mine = old.agentId === agentId;
     if (old.agentId && !mine) throw new HttpError(409, `${old.key} is assigned to ${check.nameOf(old.agentId)}.`);
     if (!(old.status === 'todo' || (mine && old.status === 'in_progress'))) throw new HttpError(409, `${old.key} is ${old.status.replace('_', ' ')}; only a todo issue can be claimed.`);
+    if (!mine && !issueRoleFits(check.role, old)) throw new HttpError(409, `${old.key} is a ${issueRole(old)} issue (its role:${issueRole(old)} label); it is for ${ROLE_TAKERS[issueRole(old)]}.`);
     const blockers = openBlockers(stored.issues, old);
     if (blockers.length) throw new HttpError(409, `${old.key} is blocked by ${blockers.map(b => b.key).join(', ')}.`);
     const by: IssueActor = { kind: 'agent', id: agentId };
@@ -382,19 +407,66 @@ export class SuperStore {
     return freed;
   }
 
-  /** Claims in progress whose lease ran out while their agent was not working: freed back to todo. */
+  /** Claims in progress, and reviews under way, whose lease ran out while their agent was not working: freed. */
   expireClaims(working: (agentId: string) => boolean, now = Date.now()): SuperIssue[] {
-    return this.freeClaims(g => g.status === 'in_progress' && now > g.claim.leaseUntil && !working(g.claim.agentId), 'lease expired', now);
+    return [
+      ...this.freeClaims(g => g.status === 'in_progress' && now > g.claim.leaseUntil && !working(g.claim.agentId), 'lease expired', now),
+      ...this.freeReviews(r => now > r.leaseUntil && !working(r.agentId), 'review lease expired', now),
+    ];
+  }
+
+  /** Reviews under way (no verdict yet) that `which` picks: let go, so another reviewer can take them. The issue stays in review. */
+  freeReviews(which: (review: IssueReview) => boolean, why: string, now = Date.now()): SuperIssue[] {
+    const stored = this.read();
+    const freed: SuperIssue[] = [];
+    const issues = stored.issues.map(g => {
+      if (!g.review || g.review.verdict || g.status !== 'in_review' || !which(g.review)) return g;
+      const next: SuperIssue = { ...g, updatedAt: now, activity: [...g.activity, { at: now, by: { kind: 'podcode' }, kind: 'release', from: g.review.agentId, text: why }] };
+      delete next.review;
+      freed.push(next);
+      return next;
+    });
+    if (freed.length) this.write({ ...stored, issues });
+    return freed;
+  }
+
+  /**
+   * The reviewer who claimed the review gives its verdict. Passed: the issue stays in review with the
+   * verdict, for the SuperAgent to merge (take_action) and complete. Failed: back to in progress for
+   * its developer, with a fresh lease, and the findings in its activity.
+   */
+  reviewIssue(ref: string, agentId: string, verdict: 'passed' | 'failed', findings: string, now = Date.now()): SuperIssue {
+    const stored = this.read();
+    const old = findIssue(stored.issues, ref);
+    if (old.status !== 'in_review' || old.review?.agentId !== agentId || old.review.verdict) throw new HttpError(409, `You do not hold the review of ${old.key}. claim_issue it first, while it is in review.`);
+    const by: IssueActor = { kind: 'agent', id: agentId };
+    const text = issueDescription(findings).slice(0, ISSUE_TEXT_MAX);
+    const next: SuperIssue = { ...old, updatedAt: now };
+    const events: IssueEvent[] = [{ at: now, by, kind: 'comment', text: `Review ${verdict}${text ? `: ${text}` : '.'}` }];
+    if (verdict === 'passed') next.review = { ...old.review, verdict: 'passed' };
+    else {
+      delete next.review;
+      next.status = 'in_progress';
+      events.push({ at: now, by, kind: 'status', from: 'in_review', to: 'in_progress', text: 'review failed' });
+      if (next.claim) next.claim = { ...next.claim, leaseUntil: now + CLAIM_LEASE_MS };
+    }
+    next.activity = [...old.activity, ...events];
+    this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+    return next;
   }
 
   /** The agent is working: its claims in progress last another lease. Written at most once a minute per claim; true when written. */
   renewClaims(agentId: string, now = Date.now()): boolean {
     const stored = this.read();
     let renewed = false;
+    const due = (c: IssueClaim) => c.leaseUntil <= now + CLAIM_LEASE_MS - CLAIM_RENEW_EVERY_MS;
     const issues = stored.issues.map(g => {
-      if (g.claim?.agentId !== agentId || g.status !== 'in_progress' || g.claim.leaseUntil > now + CLAIM_LEASE_MS - CLAIM_RENEW_EVERY_MS) return g;
-      renewed = true;
-      return { ...g, claim: { ...g.claim, leaseUntil: now + CLAIM_LEASE_MS } };
+      let next = g;
+      if (g.claim?.agentId === agentId && g.status === 'in_progress' && due(g.claim)) next = { ...next, claim: { ...g.claim, leaseUntil: now + CLAIM_LEASE_MS } };
+      // A review under way renews the same way.
+      if (g.review?.agentId === agentId && !g.review.verdict && g.status === 'in_review' && due(g.review)) next = { ...next, review: { ...g.review, leaseUntil: now + CLAIM_LEASE_MS } };
+      if (next !== g) renewed = true;
+      return next;
     });
     if (renewed) this.write({ ...stored, issues });
     return renewed;
@@ -538,6 +610,11 @@ export class SuperStore {
         // Back to work (a review sent it back): a fresh lease, not the one that ran out while it was in review.
         next.claim = { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS };
       }
+    }
+    // A review lasts while the issue is in review: it ends with any other status (logged when it was still under way and the issue stays open).
+    if (old.review && next.status !== 'in_review') {
+      delete next.review;
+      if (!old.review.verdict && isOpenIssue(next)) events.push({ at: now, by, kind: 'release', from: old.review.agentId, text: `review ended: moved to ${next.status}` });
     }
     if (patch.branch !== undefined) {
       const branch = String(patch.branch ?? '').trim().slice(0, 200);
@@ -771,11 +848,11 @@ function validIssue(raw: unknown): raw is SuperIssue {
 
 /** A claim as issues.json must hold it; a malformed one is dropped, never the issue. */
 function withValidClaim(issue: SuperIssue): SuperIssue {
-  const c = issue.claim as Partial<IssueClaim> | undefined;
-  if (c === undefined) return issue;
-  if (c && typeof c.agentId === 'string' && c.agentId && typeof c.claimedAt === 'number' && typeof c.leaseUntil === 'number' && Number.isFinite(c.leaseUntil)) return issue;
-  const { claim: _dropped, ...rest } = issue;
-  return rest;
+  const valid = (c: Partial<IssueClaim> | undefined) => Boolean(c) && typeof c!.agentId === 'string' && c!.agentId !== '' && typeof c!.claimedAt === 'number' && typeof c!.leaseUntil === 'number' && Number.isFinite(c!.leaseUntil);
+  let out = issue;
+  if (out.claim !== undefined && !valid(out.claim)) { const { claim: _dropped, ...rest } = out; out = rest; }
+  if (out.review !== undefined && !(valid(out.review) && (out.review.verdict === undefined || out.review.verdict === 'passed'))) { const { review: _dropped, ...rest } = out; out = rest; }
+  return out;
 }
 
 /** An issue by its id or its key (ACH-25, any case; ACH-025 is ACH-25), in `issues`. */
@@ -804,6 +881,29 @@ const clip1000 = (text: string | undefined) => String(text ?? '').replace(/\s+/g
  */
 export function openBlockers(issues: readonly SuperIssue[], issue: Pick<SuperIssue, 'id'>): SuperIssue[] {
   return issues.filter(b => b.id !== issue.id && isOpenIssue(b) && b.relations.some(r => r.type === 'blocks' && r.issueId === issue.id));
+}
+
+/** Which kind of agent an issue is for, by its labels (ACH-131): role:review, role:test, else (role:dev or none) dev. */
+export type IssueRole = 'dev' | 'review' | 'test';
+export function issueRole(issue: Pick<SuperIssue, 'labels'>): IssueRole {
+  if (issue.labels.includes('role:review')) return 'review';
+  if (issue.labels.includes('role:test')) return 'test';
+  return 'dev';
+}
+const ROLE_TAKERS: Record<IssueRole, string> = { dev: 'developers', review: 'reviewers', test: 'testers' };
+/**
+ * Whether an agent in `role` may take a todo issue (ACH-131): developers dev issues, testers role:test
+ * ones, reviewers role:review ones. Other roles (and none given) take any.
+ */
+export function issueRoleFits(role: AgentRole | undefined, issue: Pick<SuperIssue, 'labels'>): boolean {
+  if (role === 'dev') return issueRole(issue) === 'dev';
+  if (role === 'tester') return issueRole(issue) === 'test';
+  if (role === 'reviewer') return issueRole(issue) === 'review';
+  return true;
+}
+/** In review with nobody reviewing it yet (ACH-131). */
+export function awaitsReview(issue: SuperIssue): boolean {
+  return issue.status === 'in_review' && !issue.review;
 }
 
 /** Ready to claim: todo, held by nobody, and nothing open blocks it. */

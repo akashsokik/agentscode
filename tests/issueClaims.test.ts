@@ -25,6 +25,8 @@ const storeOf = (h: { manager: AgentManager }) => (h.manager as unknown as { sup
 async function team() {
   const clock = { now: Date.UTC(2026, 11, 1, 9, 0) };
   const h = harness({}, { claimClock: () => clock.now });
+  // No quiet hours, so PodCode's claim prompts (slice 3) behave the same at any time of day.
+  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
   const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
   const api = h.manager.addProject({ path: projectDir(h.dir, 'api') });
   const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });

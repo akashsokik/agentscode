@@ -11,8 +11,8 @@ export type CommsTool =
   | 'report_result' | 'list_channels' | 'read_channel' | 'post_to_channel' | 'create_walkthrough' | 'openui_guide'
   | RefTool | ClaimTool | BrowserTool;
 /** Claiming issues (ACH-131): every agent may take ready work itself (docs/ACH-131-issue-claims.md). */
-export type ClaimTool = 'list_ready_issues' | 'claim_issue' | 'release_issue' | 'submit_issue';
-export const CLAIM_TOOLS: ClaimTool[] = ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue'];
+export type ClaimTool = 'list_ready_issues' | 'claim_issue' | 'release_issue' | 'submit_issue' | 'review_issue';
+export const CLAIM_TOOLS: ClaimTool[] = ['list_ready_issues', 'claim_issue', 'release_issue', 'submit_issue', 'review_issue'];
 /** Project notes and decisions: every agent may add and read them. */
 export type RefTool = 'note_add' | 'decision_add' | 'ref_get' | 'ref_search';
 export const REF_TOOLS: RefTool[] = ['note_add', 'decision_add', 'ref_get', 'ref_search'];
@@ -274,6 +274,8 @@ export const completeIssueInput = z.object({ issue_id: issueRef, notes: z.string
 export const listReadyIssuesInput = z.object({ labels: issueLabels.optional(), limit: z.number().int().min(1).max(50).default(20) });
 export const claimIssueInput = z.object({ issue_id: issueRef });
 export const releaseIssueInput = z.object({ issue_id: issueRef, note: z.string().trim().max(1000).optional() });
+/** A claimed review's verdict (ACH-131): passed or failed, with what the reviewer found. */
+export const reviewIssueInput = z.object({ issue_id: issueRef, verdict: z.enum(['passed', 'failed']), findings: z.string().trim().min(1).max(ISSUE_TEXT_MAX) });
 const projectRef = z.string().trim().min(1).max(200);
 export const ghPrsInput = z.object({ project: projectRef.optional() });
 export const ghPrInput = z.object({ project: projectRef, number: z.number().int().min(1) });
@@ -455,11 +457,11 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: walkthroughInput.shape,
   }, args => invoke('create_walkthrough', args));
   server.registerTool('list_ready_issues', {
-    description: 'Issues ready for you to take, most urgent first: in your projects (issues in no project only for all-projects agents), todo, assigned to nobody, and not blocked by any open issue. labels: only issues with all of them. Returns each issue (without its activity), how many more there are, and how many are held back by a blocker. Take one with claim_issue.',
+    description: 'Issues ready for you to take, most urgent first: in your projects (issues in no project only for all-projects agents), todo, assigned to nobody, not blocked by any open issue, and fitting your role (the role:dev, role:test or role:review label; none means dev). A reviewer the user made also sees issues in review that wait for a reviewer, first. labels: only issues with all of them. Returns each issue (without its activity), how many more there are, and how many are held back by a blocker. Take one with claim_issue.',
     inputSchema: listReadyIssuesInput.shape, annotations: { readOnlyHint: true },
   }, args => invoke('list_ready_issues', args));
   server.registerTool('claim_issue', {
-    description: 'Take a ready issue (id or key, ACH-25) yourself: it becomes in progress with you on it, atomically, so no other agent can hold it. The claim lasts 30 minutes and renews while you work; calling claim_issue again on your own issue renews it too. Refused when someone holds it, it is blocked, or it is outside your projects. Work it on a branch named after its key and cite the key in commits. When it is ready, submit_issue, then send it to a reviewer as usual; release_issue if you stop.',
+    description: 'Take a ready issue (id or key, ACH-25) yourself: it becomes in progress with you on it, atomically, so no other agent can hold it. The claim lasts 30 minutes and renews while you work; calling claim_issue again on your own issue renews it too. Refused when someone holds it, it is blocked, it does not fit your role, or it is outside your projects. Work it on a branch named after its key and cite the key in commits; when it is ready, submit_issue, and a reviewer picks it up. release_issue if you stop. A reviewer the user made claims an issue in review the same way: that takes its review, beside the developer\'s claim; then review_issue.',
     inputSchema: claimIssueInput.shape,
   }, args => invoke('claim_issue', args));
   server.registerTool('release_issue', {
@@ -470,6 +472,10 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     description: 'Hand an issue you claimed to review: it moves to In review and stays yours. It is done only after a reviewer passes it (the SuperAgent completes it, a merge closes it, or the user does), so send the work to a reviewer next. note: what you did, kept in its activity.',
     inputSchema: releaseIssueInput.shape,
   }, args => invoke('submit_issue', args));
+  server.registerTool('review_issue', {
+    description: 'Give the verdict on a review you claimed (claim_issue on an issue in review): passed or failed, with your findings, kept in its activity. Passed: it waits for the SuperAgent to merge and complete it. Failed: it goes back to its developer, in progress, with your findings.',
+    inputSchema: reviewIssueInput.shape,
+  }, args => invoke('review_issue', args));
   server.registerTool('openui_guide', {
     description: 'The syntax and components for interactive UI in your replies (```openui-lang blocks: cards, metrics, tables, charts, diagrams, buttons). Read it once before writing your first block.',
     inputSchema: {}, annotations: { readOnlyHint: true },
@@ -602,7 +608,7 @@ export function codexCommsConfig(token: string, executive = false, eyes = false)
 }
 
 /** For every agent but the SuperAgent, which hands issues out rather than claiming them (ACH-131). */
-export const CLAIM_INSTRUCTIONS = 'Issues you can take yourself: list_ready_issues shows the ready ones in your projects (todo, nobody on them, nothing open blocking them), most urgent first. claim_issue takes one atomically; the claim renews while you work and frees itself if you stop. release_issue gives it back; submit_issue moves it to review, and a reviewer still checks it before it is done. Take one only when you have no work from the user or a teammate.';
+export const CLAIM_INSTRUCTIONS = 'Issues you can take yourself: list_ready_issues shows the ready ones in your projects that fit your role (todo, nobody on them, nothing open blocking them), most urgent first; PodCode may also prompt you with one when you are idle. claim_issue takes one atomically; the claim renews while you work and frees itself if you stop. release_issue gives it back; submit_issue moves it to review, where a reviewer claims the review and gives review_issue a verdict before it is done. Take one only when you have no work from the user or a teammate.';
 
 export const COMMS_INSTRUCTIONS = [
   `PodCode gives you ${COMMS_SERVER} MCP tools to work with teammate agents: list_agents, send_message, reply, read_messages, set_task_summary, delegate_task, list_delegations, report_result, list_channels, read_channel and post_to_channel. remember and forget keep your own memory, and with scope "user" the user profile every agent shares. create_walkthrough publishes a guided tour of your work, only when the user asks for one. Project notes and decisions (ids like ACH-D7, ALL-N2), shared by every agent, use note_add, decision_add, ref_get and ref_search; how to use them is below.`,

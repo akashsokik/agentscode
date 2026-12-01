@@ -10,7 +10,11 @@ swarms are the direction only. Decisions: ACH-D166, ALL-D1 (a reviewer before th
 
 ```ts
 claim?: { agentId: string; claimedAt: number; leaseUntil: number };
+review?: { agentId: string; claimedAt: number; leaseUntil: number; verdict?: 'passed' };
 ```
+
+`review` (slice 3) is a reviewer's claim on the review while the issue is `in_review`. It sits beside
+the developer's `claim` and never replaces it, and it ends when the issue leaves review.
 
 - A claim always comes with `agentId` set to the same agent; `status` is `in_progress` (being worked)
   or `in_review` (submitted). Freeing a claim clears both `claim` and `agentId`.
@@ -50,7 +54,8 @@ issueId: I.id }`.
 | `list_ready_issues` | `labels?` (all must match), `limit?` (1 to 50, default 20) | Ready issues in the caller's scope, by priority (urgent, high, normal, low, none), then backlog order. Each issue comes without its activity (`activityCount` instead). Also returns `more`, the ready issues past the limit, and `blocked`, the todo issues in scope held back by a blocker. |
 | `claim_issue` | `issue_id` (id or key) | Atomic. When the issue is ready and in scope, it sets `claim`, `agentId` and `in_progress`, and logs `claim`. When the owner calls it again, it renews the lease. Otherwise it refuses: 409 with who holds it or what blocks it, or 403 when out of scope. |
 | `release_issue` | `issue_id`, `note?` | The owner only. Back to `todo`, the claim and `agentId` cleared, and `release` logged with the note. |
-| `submit_issue` | `issue_id`, `note?` | The owner only, from `in_progress`. Moves it to `in_review`, keeps the claim, and logs the note as a comment. |
+| `submit_issue` | `issue_id`, `note?` | The owner only, from `in_progress`. Moves it to `in_review`, keeps the claim, and logs the note as a comment. Idle reviewers then hear of it (slice 3). |
+| `review_issue` | `issue_id`, `verdict` (passed or failed), `findings` | The reviewer holding the review only. Passed: the issue stays in review with `review.verdict = 'passed'`, and the SuperAgent is told to merge it (take_action) and complete it. Failed: back to `in_progress` with its developer, with a fresh lease and the findings in the activity, and the developer is prompted with them. |
 
 Done comes only from the existing paths: the SuperAgent's `complete_issue` or `update_issue`, a
 merge (server/issueLinks.ts), or the user. A `done` or `canceled` issue drops its claim. The review
@@ -120,6 +125,62 @@ The paths that write `agentId` keep that guarantee:
   review with nobody on it. The activity shows every claim and release.
 - `delegate_task` sets `agentId` only for `implementation`, as before.
 
+## Slice 3: idle agents claim on their own (ALL-D17)
+
+The SuperAgent no longer hands out issues; it watches, and merges after a review passes.
+
+**Role fit.** An issue's role comes from its labels: `role:review`, `role:test`, else dev
+(`role:dev`, or no role label). The fit for each agent:
+- **Developers** (role `dev`): ready `todo` dev issues.
+- **Testers:** ready `todo` `role:test` issues.
+- **Reviewers the user made** (not `createdBy` or `roleSetBy` the SuperAgent, as for the merge gate):
+  - issues `in_review` waiting for a reviewer (no `review` yet; never their own work), first;
+  - then ready `todo` `role:review` issues.
+
+  A review claim is taken with `claim_issue` on the issue in review. It never replaces the
+  developer's claim, and a passed review keeps its `verdict`.
+- **Other roles** (lead, planner, scout, custom) are never prompted. `list_ready_issues` and
+  `claim_issue` give them any ready todo issue.
+
+`list_ready_issues` and `claim_issue` apply the same fit. A developer is refused a `role:test` issue,
+and only a reviewer the user made can claim a review.
+
+**The prompt.** PodCode sends one prompt, through the same path as the SuperAgent's updates:
+`runner.send` with a system task (`wakeSuper`'s path), with the summary `CLAIM_PROMPT_SUMMARY`
+("Ready issues from PodCode"). It names the issue that fits best and says how to take it. It fires
+when an agent's turn ends normally with nothing queued, after `submit_issue` or `release_issue`,
+after a review claim is freed, and on the minute tick. It goes only if all of these hold:
+- the agent is a developer, a tester or a reviewer the user made, and not plan-only (never the
+  SuperAgent);
+- it is idle after a turn that ended normally (`done`, or `idle` without a stop), with nothing queued
+  (runner, prompts or mail);
+- it is not stopped by the user, and its last turn was not paired-machine mail;
+- the user has not paused the SuperAgent, it is not quiet hours, and the daily budget is not used.
+  A prompt's turn counts in the daily budget, as autonomous work (ALL-D2);
+- it holds no work: no claim in progress, no review under way;
+- at least one fitting issue is ready.
+
+**Once per idle spell, and no loop.** The prompt starts a turn, which ends the idle spell. PodCode
+remembers the ready issues it last prompted each agent about, by id and last change. The same set
+never prompts that agent again, so a prompt it lets pass leads nowhere. Work of its own (a user or
+teammate turn) clears that memory. Agents prompted together are pointed at different issues: a
+suggestion holds for 5 minutes for the agent it named. Nothing ready means no prompt.
+
+**Reviews flow on their own.** The developer calls `submit_issue`, an idle reviewer the user made is
+prompted, and the reviewer calls `claim_issue` (the review claim), then `review_issue`.
+- Passed: the SuperAgent's next update asks it to merge with take_action and complete the issue.
+  The merge's closing paths drop the claim and the review.
+- Failed: the issue goes back to its developer with the findings, and the developer submits again;
+  the reviewer is prompted again for it.
+
+Review claims lease, renew and free like the developer's claim. A stopped, removed or expired
+reviewer's review goes back to waiting for a reviewer.
+
+**The SuperAgent's "is free" note.** An agent coming free while issues wait in Todo was news for the
+SuperAgent to hand one out. It now is only for agents that do not claim for themselves (leads,
+planners, scouts, custom roles, plan-only agents, and reviewers the SuperAgent made). The others are
+prompted instead, so the same issue is never handed out twice.
+
 ## The flow
 
 ```mermaid
@@ -128,8 +189,9 @@ stateDiagram-v2
   todo --> in_progress: claim_issue (ready, in scope)
   in_progress --> todo: release_issue, lease expired, stop, removal
   in_progress --> in_review: submit_issue (claim kept)
-  in_review --> done: review passed, then complete_issue, a merge or the user
-  in_review --> in_progress: the reviewer sends it back (update_issue)
+  in_review --> in_review: a reviewer claims the review (claim_issue), then review_issue passed
+  in_review --> done: passed, then the SuperAgent merges (take_action) and completes it, or the user
+  in_review --> in_progress: review_issue failed (findings to the developer), or update_issue
   done --> [*]
 ```
 
@@ -150,3 +212,14 @@ stateDiagram-v2
 - Claims survive a real shutdown and a new Store loaded from disk (the raw issues.json is checked
   too). Claims by agents that are gone are freed.
 - Project scoping, the SuperAgent's own tools, plan-only agents, and the prompt line.
+- Slice 3 (tests/issueClaimPrompts.test.ts):
+  - an idle developer is prompted once and claims;
+  - a stopped agent is not prompted;
+  - nothing ready means no prompt and no loop over idle ticks, and a prompt let pass is not repeated;
+  - two idle developers are pointed at different issues and both claim;
+  - role fit;
+  - a reviewer the user made picks up a submitted issue, a fail goes back to the developer, and a
+    pass asks the SuperAgent to merge;
+  - a SuperAgent-made reviewer is not prompted;
+  - quiet hours, pause and budget hold the prompt, and a prompt turn counts in the budget;
+  - a developer coming free is prompted, not reported for hand-out.

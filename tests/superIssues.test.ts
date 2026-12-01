@@ -108,6 +108,9 @@ test('the issue tools: add, list, start with links, complete; each in the decisi
 
 test('an agent coming free with issues in Todo wakes the SuperAgent, but only through the wake checks', async () => {
   const t = await team();
+  // Developers, testers and reviewers claim ready issues themselves (ACH-131, ALL-D17): PodCode
+  // prompts them. A lead does not, so its coming free is the SuperAgent's news.
+  await t.manager.update(t.ada.id, { role: 'lead' });
   t.runner.complete();
   t.manager.addIssue({ text: 'Write the release notes', projectId: t.web.id });
   // A turn you start is yours: Ada coming free after it is no issue news.

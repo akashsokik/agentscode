@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { HttpError } from '../server/errors.ts';
+import { CLAIM_PROMPT_SUMMARY, type AgentManager } from '../server/manager.ts';
+import type { SuperStore } from '../server/superAgent.ts';
+import type { Agent, SuperIssue } from '../shared/types.ts';
+import { harness, projectDir, settle, type FakeRunner, type Harness } from './helpers.ts';
+
+// ACH-131 slice 3 (ALL-D17, docs/ACH-131-issue-claims.md): idle agents are prompted once to claim the
+// ready issue that fits their role, and reviews flow on their own: a reviewer the user made claims a
+// submitted issue's review and gives its verdict; a pass waits for the SuperAgent's merge.
+
+const status = (error: unknown) => (error instanceof HttpError ? error.status : -1);
+const storeOf = (h: { manager: AgentManager }) => (h.manager as unknown as { superStore: SuperStore }).superStore;
+/** The idle check the minute tick runs. */
+const tick = (h: { manager: AgentManager }) => (h.manager as unknown as { promptIdleToClaim(): void }).promptIdleToClaim();
+const claimPrompts = (runner: FakeRunner) => runner.sent.filter(s => s.task?.summary === CLAIM_PROMPT_SUMMARY);
+
+async function team() {
+  const h = harness();
+  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
+  const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: web.id });
+  const rhea = await h.manager.create({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  const tess = await h.manager.create({ name: 'Tess', engine: 'claude', projectId: web.id, role: 'tester' });
+  const tokens = new Map<string, string>();
+  for (const agent of [ada, bo, rhea, tess]) {
+    h.manager.send(agent.id, 'Hello.');
+    await settle();
+    tokens.set(agent.id, h.runner(agent.id).ctx.commsToken!);
+  }
+  const call = (agent: Agent, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens.get(agent.id)!, tool, args) as Promise<Record<string, unknown>>;
+  const add = (text: string, labels: string[] = []) => {
+    h.manager.addIssue({ text, projectId: web.id });
+    const issue = storeOf(h).issues().find(i => i.text === text)!;
+    if (labels.length) h.manager.updateIssue(issue.id, { labels });
+    return storeOf(h).issue(issue.id);
+  };
+  /** Its turn ends normally; anything that follows (a claim prompt) gets to run. */
+  const idle = async (agent: Agent) => { h.runner(agent.id).complete(); await settle(); };
+  const issue = (id: string) => storeOf(h).issue(id);
+  return { ...h, web, ada, bo, rhea, tess, call, add, idle, issue };
+}
+
+/** The issue key a claim prompt names. */
+const named = (text: string) => /PodCode \(ACH-131\): you are idle, and ([A-Z]+-\d+)/.exec(text)?.[1];
+
+test('an idle developer is prompted once to claim the next ready issue, and claims it', async () => {
+  const t = await team();
+  const x = t.add('Add the export button');
+  // Ada goes idle first (the others are still working).
+  await t.idle(t.ada);
+  const prompts = claimPrompts(t.runner(t.ada.id));
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].task?.source, 'system');
+  assert.equal(named(prompts[0].text), x.key);
+  assert.match(prompts[0].text, /claim_issue .* submit_issue: a reviewer picks it up/s);
+  // The prompt is a turn: Ada claims during it.
+  assert.equal(t.store.agents.get(t.ada.id)!.status, 'working');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
+  // Holding it, she is not prompted again; and nothing is left for Bo.
+  await t.idle(t.ada);
+  await t.idle(t.bo);
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 1, 'holding work: no second prompt');
+  assert.equal(claimPrompts(t.runner(t.bo.id)).length, 0, 'nothing ready for Bo');
+});
+
+test('a stopped agent is not prompted, at the end of its turn or on idle ticks', async () => {
+  const t = await team();
+  t.add('Something ready');
+  for (const agent of [t.bo, t.rhea, t.tess]) await t.manager.stop(agent.id);
+  await t.manager.stop(t.ada.id);
+  await settle();
+  for (let n = 0; n < 3; n++) { tick(t); await settle(); }
+  for (const agent of [t.ada, t.bo, t.rhea, t.tess]) assert.equal(claimPrompts(t.runner(agent.id)).length, 0, agent.name);
+});
+
+test('nothing ready: no prompt and no loop over idle ticks; a prompt let pass is not repeated', async () => {
+  const t = await team();
+  for (const agent of [t.ada, t.bo, t.rhea, t.tess]) await t.idle(agent);
+  for (let n = 0; n < 3; n++) { tick(t); await settle(); }
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'nothing ready: nothing sent');
+  // An issue becomes ready: one prompt, to one developer.
+  const x = t.add('Ready now');
+  tick(t);
+  await settle();
+  const prompted = [t.ada, t.bo].filter(a => claimPrompts(t.runner(a.id)).length);
+  assert.equal(prompted.length, 1, 'one developer is pointed at it');
+  const [dev] = prompted;
+  // It lets the prompt pass (claims nothing): the same ready issue never prompts it again.
+  await t.idle(dev);
+  for (let n = 0; n < 3; n++) { tick(t); await settle(); }
+  assert.equal(claimPrompts(t.runner(dev.id)).length, 1, 'no loop');
+  assert.equal(t.issue(x.id).claim, undefined);
+  // Something new: one more prompt.
+  t.add('Another one');
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(dev.id)).length + claimPrompts(t.runner((dev.id === t.ada.id ? t.bo : t.ada).id)).length, 3);
+});
+
+test('two idle developers are pointed at different issues, and both claim', async () => {
+  const t = await team();
+  const x = t.add('First ready issue');
+  const y = t.add('Second ready issue');
+  await t.idle(t.ada);
+  await t.idle(t.bo);
+  const [adaKey, boKey] = [named(claimPrompts(t.runner(t.ada.id))[0].text), named(claimPrompts(t.runner(t.bo.id))[0].text)];
+  assert.deepEqual([adaKey, boKey].sort(), [x.key, y.key].sort(), 'different issues');
+  await Promise.all([t.call(t.ada, 'claim_issue', { issue_id: adaKey }), t.call(t.bo, 'claim_issue', { issue_id: boKey })]);
+  const holders = [x, y].map(i => t.issue(i.id).claim?.agentId).sort();
+  assert.deepEqual(holders, [t.ada.id, t.bo.id].sort());
+});
+
+test('roles: developers take dev issues, testers role:test, reviewers role:review and reviews', async () => {
+  const t = await team();
+  const build = t.add('Build the parser');
+  const check = t.add('Test the parser', ['role:test']);
+  const audit = t.add('Audit the parser', ['role:review']);
+  const keys = async (agent: Agent) => ((await t.call(agent, 'list_ready_issues')).issues as SuperIssue[]).map(i => i.key);
+  assert.deepEqual(await keys(t.ada), [build.key]);
+  assert.deepEqual(await keys(t.tess), [check.key]);
+  assert.deepEqual(await keys(t.rhea), [audit.key]);
+  await assert.rejects(t.call(t.ada, 'claim_issue', { issue_id: check.key }), e => status(e) === 409 && /role:test label\); it is for testers/.test((e as Error).message));
+  await t.idle(t.tess);
+  assert.equal(named(claimPrompts(t.runner(t.tess.id))[0].text), check.key);
+});
+
+test('a reviewer the user made picks up a submitted issue; a failed review goes back to the developer, a pass waits for the merge', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  t.manager.send(sup.id, 'Watch the team.');
+  await settle();
+  const x = t.add('Ship the importer');
+  await t.idle(t.rhea);
+  assert.equal(claimPrompts(t.runner(t.rhea.id)).length, 0, 'nothing in review yet');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'On feat/importer.' });
+  await settle();
+  const [prompt] = claimPrompts(t.runner(t.rhea.id));
+  assert.equal(named(prompt.text), x.key);
+  assert.match(prompt.text, /waits for review\. claim_issue .* review_issue with passed or failed/s);
+  // Ada cannot review her own work, and Bo (a developer) cannot take the review.
+  await assert.rejects(t.call(t.bo, 'claim_issue', { issue_id: x.key }), e => status(e) === 409 && /a reviewer the user made/.test((e as Error).message));
+  const taken = await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  assert.equal(taken.review, true);
+  let now = t.issue(x.id);
+  assert.equal(now.review?.agentId, t.rhea.id);
+  assert.equal(now.claim?.agentId, t.ada.id, 'the developer keeps her claim');
+  assert.equal(now.status, 'in_review');
+  // Failed: back to Ada with the findings.
+  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'failed', findings: 'The empty file case crashes.' });
+  now = t.issue(x.id);
+  assert.equal(now.status, 'in_progress');
+  assert.equal(now.review, undefined);
+  assert.equal(now.claim?.agentId, t.ada.id);
+  // Ada is mid-turn: it waits behind her turn, then reaches her.
+  await t.idle(t.ada);
+  assert.ok(t.runner(t.ada.id).sent.some(s => /failed\. Their findings:\nThe empty file case crashes\./.test(s.text)), 'Ada is told');
+  // Fixed and submitted again: Rhea, idle again, is prompted again for the same issue.
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  await t.idle(t.rhea);
+  assert.equal(claimPrompts(t.runner(t.rhea.id)).length, 2);
+  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'passed', findings: 'Fixed, with a test.' });
+  now = t.issue(x.id);
+  assert.equal(now.status, 'in_review');
+  assert.equal(now.review?.verdict, 'passed');
+  const pending = (t.manager as unknown as { watcher: { pending: { key: string; text: string }[] } }).watcher.pending;
+  assert.ok(pending.some(e => e.key.startsWith(`review-passed:${x.id}`) && /passed review by Rhea; merge it with take_action/.test(e.text)), 'the SuperAgent is told to merge');
+  // Passed: no longer waits for review, so nobody is prompted for it.
+  await t.idle(t.rhea);
+  assert.equal(claimPrompts(t.runner(t.rhea.id)).length, 2);
+  // The merge closes it, and the review with it.
+  t.manager.updateIssue(x.id, { status: 'done' });
+  assert.equal(t.issue(x.id).review, undefined);
+});
+
+test('a reviewer the SuperAgent made is not prompted and cannot claim reviews', async () => {
+  const t = await team();
+  t.store.agents.get(t.rhea.id)!.createdBy = 'super';
+  const x = t.add('Review me');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key });
+  await t.idle(t.rhea);
+  tick(t);
+  assert.equal(claimPrompts(t.runner(t.rhea.id)).length, 0);
+  await assert.rejects(t.call(t.rhea, 'claim_issue', { issue_id: x.key }), e => status(e) === 409);
+});
+
+test('no prompt in quiet hours, while the user paused the SuperAgent, or past the daily budget; a prompt turn counts in it', async () => {
+  const t = await team();
+  t.add('Ready');
+  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '23:59' });
+  await t.idle(t.ada);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'quiet hours');
+  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00', superPaused: true });
+  tick(t);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'paused');
+  t.manager.updateSettings({ superPaused: false, superDailyBudgetUsd: 1 });
+  storeOf(t).addAutonomousCost(1);
+  tick(t);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'budget used');
+  // Within budget again: the prompt goes, and its turn's cost counts.
+  t.manager.updateSettings({ superDailyBudgetUsd: 100 });
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 1);
+  const before = storeOf(t).spentToday(new Date());
+  const runner = t.runner(t.ada.id);
+  runner.busy = false;
+  runner.ctx.hooks.turnEnd({ ok: true, summary: 'Claimed and started.', costUsd: 0.25 });
+  await settle();
+  assert.ok(storeOf(t).spentToday(new Date()) >= before + 0.25 - 1e-9, 'in the daily budget');
+});
+
+test('a developer coming free is prompted to claim, so the SuperAgent is not asked to hand the issue out', async () => {
+  const t = await team();
+  const sup = await t.manager.createSuper();
+  t.manager.send(sup.id, 'Watch the team.');
+  await settle();
+  t.add('One ready issue');
+  t.add('Another ready issue');
+  await t.idle(t.ada);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 1);
+  // Her prompt turn ends without a claim: Todo still holds both, yet it is no hand-out news.
+  await t.idle(t.ada);
+  const pending = (t.manager as unknown as { watcher: { pending: { key: string; text: string }[] } }).watcher.pending;
+  assert.ok(!pending.some(e => e.key === 'issues'), 'no "is free and N issues wait in Todo"');
+  assert.ok(pending.some(e => e.key === `turn:${t.ada.id}`), 'her turn is still news');
+});

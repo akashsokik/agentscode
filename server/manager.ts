@@ -72,7 +72,7 @@ import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/
 import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
   addIssueInput, listIssuesInput, type ListIssuesInput, type UpdateIssueInput, agentCommandInput, proposeRoutineInput, askUserInput, completeIssueInput, updateIssueInput, BROWSER_TOOLS, browserInputs, COMMS_TOOLS, createAgentInput, createChannelInput, readTranscriptInput, SUPER_BROWSER_TOOLS,
-  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, listReadyIssuesInput, releaseIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
+  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, listReadyIssuesInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
 } from './comms/tools.ts';
@@ -81,7 +81,7 @@ import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.
 import { IDLE_PROCESS_MS, PORT } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
-import { CLAIM_RENEW_EVERY_MS, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
+import { CLAIM_RENEW_EVERY_MS, inQuietHours, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
 import { HttpError } from './errors.ts';
 import type { Broadcaster } from './hub.ts';
 import { discoverClaudeModels, discoverCodexModels, discoverOrcacodeModels, emptyModels } from './models.ts';
@@ -162,6 +162,11 @@ interface PendingApproval {
   /** Remove the card without logging a decision (the process that asked is gone). */
   drop: () => void;
 }
+
+/** The task summary of PodCode's prompt to claim ready work (ACH-131): its turns count in the daily budget. */
+export const CLAIM_PROMPT_SUMMARY = 'Ready issues from PodCode';
+/** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
+const CLAIM_SUGGEST_MS = 5 * 60_000;
 
 export interface ManagerOptions {
   createRunner?: (ctx: RunnerContext) => Runner;
@@ -259,6 +264,15 @@ export class AgentManager {
   private claimClock: () => number;
   /** When each agent's claims were last renewed, so activity renews them at most once a minute. */
   private claimRenewedAt = new Map<string, number>();
+  /**
+   * The ready issues (ids and when each last changed) each agent was last prompted to claim from (ACH-131): the same set never
+   * prompts it twice, so a prompt it lets pass is no loop. Cleared when it starts work of its own.
+   */
+  private claimPromptedFor = new Map<string, string>();
+  /** The issue each claim prompt suggested, to whom and when, so agents prompted together are pointed at different issues. */
+  private claimSuggested = new Map<string, { agentId: string; at: number }>();
+  /** Agents whose last turn was mail from a paired machine (ACH-112): no claim prompt until their own next turn. */
+  private pairedTurn = new Set<string>();
   private idleProcessMs: number;
   private createRunner: (ctx: RunnerContext) => Runner;
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode') };
@@ -436,6 +450,7 @@ export class AgentManager {
     }
     // Claims by agents that no longer exist go back to the queue (ACH-131).
     this.noteUnowned(this.superStore.freeClaims(g => !this.store.agents.has(g.claim.agentId), 'the agent no longer exists', this.claimClock()), undefined, 'the agent no longer exists');
+    if (this.superStore.freeReviews(r => !this.store.agents.has(r.agentId), 'review: the agent no longer exists', this.claimClock()).length) this.publishSuper();
     // Looks stored under the first set's shape names move to this set's, colour and eyes kept.
     for (const [id, look] of migrateLooks([...this.store.agents.values()])) {
       const agent = this.store.agents.get(id);
@@ -2658,11 +2673,25 @@ export class AgentManager {
       const parsed = listReadyIssuesInput.safeParse(args);
       if (!parsed.success) throw new HttpError(400, 'Optionally give labels (up to 10) and a limit from 1 to 50.');
       this.expireClaims(now);
-      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels);
+      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
       return {
         issues: ready.slice(0, parsed.data.limit).map(brief), more: Math.max(0, ready.length - parsed.data.limit), blocked,
         note: ready.length ? 'Most urgent first. Take one with claim_issue.' : 'Nothing is ready for you now.',
       };
+    }
+    if (tool === 'review_issue') {
+      const parsedReview = reviewIssueInput.safeParse(args);
+      if (!parsedReview.success) throw new HttpError(400, 'Give the issue\'s id or key, the verdict (passed or failed) and your findings.');
+      const { issue_id: ref, verdict, findings } = parsedReview.data;
+      const issue = this.superStore.reviewIssue(ref, agent.id, verdict, findings, now);
+      this.publishSuper();
+      if (verdict === 'passed') {
+        // The merge is the SuperAgent's (ALL-D17): it hears of the pass in its next update.
+        this.watcher.note({ agentId: agent.id, key: `review-passed:${issue.id}:${now}`, text: `${issue.key} "${clip(issue.title, 80)}" passed review by ${agent.name}; merge it with take_action, then complete it` });
+        return { reviewed: brief(issue), note: 'Passed. The SuperAgent merges it and completes it; nothing more for you here.' };
+      }
+      this.promptSentBack(issue, agent.name, findings);
+      return { reviewed: brief(issue), note: 'Failed. It is back in progress with its developer, who is told your findings.' };
     }
     const parsed = (tool === 'claim_issue' ? claimIssueInput : releaseIssueInput).safeParse(args);
     if (!parsed.success) throw new HttpError(400, 'Give the issue\'s id or key (ACH-25), and optionally a note of up to 1,000 characters.');
@@ -2670,22 +2699,33 @@ export class AgentManager {
     if (tool === 'claim_issue') {
       if (agent.autonomy === 'readonly') throw new HttpError(403, 'Plan-only agents can list ready issues, but need the user\'s approval to take one.');
       this.expireClaims(now);
-      const { issue, renewed } = this.superStore.claimIssue(input.issue_id, agent.id, { inScope, nameOf: id => this.store.agents.get(id)?.name ?? 'an agent that is gone' }, now);
+      const { issue, renewed, review } = this.superStore.claimIssue(input.issue_id, agent.id, {
+        inScope, nameOf: id => this.store.agents.get(id)?.name ?? 'an agent that is gone', role: agent.role, reviews: this.userReviewer(agent),
+      }, now);
       this.claimRenewedAt.set(agent.id, now);
       this.publishSuper();
+      if (review) {
+        return {
+          claimed: brief(issue), review: true, renewed, leaseUntil: issue.review!.leaseUntil,
+          note: renewed ? 'Renewed: the review is yours for another 30 minutes.'
+            : `The review of ${issue.key} is yours; its developer keeps their claim. Review the work on its branch, then review_issue with passed or failed and your findings.`,
+        };
+      }
       return {
         claimed: brief(issue), renewed, leaseUntil: issue.claim!.leaseUntil,
         note: renewed ? 'Renewed: you hold it for another 30 minutes.'
-          : `It is yours. Work it on a branch named after ${issue.key} and cite ${issue.key} in every commit. When it is ready, submit_issue and send it to a reviewer; release_issue if you stop.`,
+          : `It is yours. Work it on a branch named after ${issue.key} and cite ${issue.key} in every commit. When it is ready, submit_issue: a reviewer picks it up from there. release_issue if you stop.`,
       };
     }
     const issue = tool === 'release_issue'
       ? this.superStore.releaseIssue(input.issue_id, agent.id, input.note, now)
       : this.superStore.submitIssue(input.issue_id, agent.id, input.note, now);
     this.publishSuper();
+    // Released, it may be ready for an idle agent; submitted, for an idle reviewer (ACH-131, ALL-D17).
+    setImmediate(() => this.promptIdleToClaim());
     return tool === 'release_issue'
       ? { released: brief(issue), note: 'It is back in the queue for another agent.' }
-      : { submitted: brief(issue), note: 'It is in review and still yours. Send the work to a reviewer now (ALL-D1); it is done only after the review passes.' };
+      : { submitted: brief(issue), note: 'It is in review and still yours. A free reviewer claims the review (ALL-D1); it is done only after the review passes and it is merged. If the review fails, it comes back to you with the findings.' };
   }
 
   /**
@@ -2707,6 +2747,97 @@ export class AgentManager {
   private freeClaimsOf(agentId: string, why: string): void {
     const name = this.store.agents.get(agentId)?.name;
     this.noteUnowned(this.superStore.freeClaims(g => g.claim.agentId === agentId, why, this.claimClock()), name, why);
+    // A review it had under way goes back to waiting for a reviewer.
+    if (this.superStore.freeReviews(r => r.agentId === agentId, `review ${why}`, this.claimClock()).length) {
+      this.publishSuper();
+      setImmediate(() => this.promptIdleToClaim());
+    }
+  }
+
+  /** An agent PodCode prompts to claim ready work itself (ACH-131): a developer, a tester or a reviewer the user made, not plan-only. */
+  private claimsForItself(agent: Agent): boolean {
+    return (agent.role === 'dev' || agent.role === 'tester' || this.userReviewer(agent)) && agent.autonomy !== 'readonly';
+  }
+
+  /** A reviewer the user made (ALL-D1): its reviews count, so it may claim reviews. */
+  private userReviewer(agent: Agent): boolean {
+    return agent.role === 'reviewer' && agent.createdBy !== 'super' && agent.roleSetBy !== 'super';
+  }
+
+  /**
+   * Why PodCode would not prompt this agent to claim ready work now (ACH-131), or null. Only a
+   * developer, a tester or a reviewer the user made, idle after a turn that ended normally, with
+   * nothing queued, not stopped by the user, not on paired-machine mail, holding no work of its own,
+   * and within the user's pause, quiet hours and daily budget.
+   */
+  private claimPromptHeld(agent: Agent): string | null {
+    if (!this.claimsForItself(agent)) return 'not an agent that claims';
+    if (this.mailbox.stopped(agent.id)) return 'stopped by the user';
+    if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
+    if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.mailbox.pending(agent.id) > 0) return 'something is queued';
+    if (this.pairedTurn.has(agent.id)) return 'on paired-machine mail';
+    const settings = this.store.settings;
+    if (settings.superPaused) return 'paused';
+    if (inQuietHours(settings, new Date())) return 'quiet hours';
+    if (this.watcher.dailyHeld()) return 'the daily budget is used';
+    const holds = this.superStore.issues().some(i => (i.claim?.agentId === agent.id && i.status === 'in_progress') || (i.review?.agentId === agent.id && !i.review.verdict && i.status === 'in_review'));
+    if (holds) return 'it holds work already';
+    return null;
+  }
+
+  /**
+   * One prompt to an idle agent to claim the ready issue that fits it best (ACH-131), through the
+   * same path as the SuperAgent's updates (runner.send with a system task, CLAIM_PROMPT_SUMMARY).
+   * Never for the same ready issues twice, so a prompt it lets pass starts no loop; agents prompted
+   * together are pointed at different issues. True when it was sent.
+   */
+  private promptToClaim(agentId: string): boolean {
+    const agent = this.store.agents.get(agentId);
+    if (!agent || this.shuttingDown || this.claimPromptHeld(agent)) return false;
+    const now = this.claimClock();
+    const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
+    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent) });
+    if (!ready.length) return false;
+    // The issues as they are now (an issue sent back and submitted again counts as new).
+    const seen = ready.map(i => `${i.id}:${i.updatedAt}`).sort().join(',');
+    if (this.claimPromptedFor.get(agent.id) === seen) return false;
+    const pick = ready.find(i => { const s = this.claimSuggested.get(i.id); return !s || s.agentId === agent.id || now - s.at > CLAIM_SUGGEST_MS; });
+    if (!pick) return false;
+    this.claimPromptedFor.set(agent.id, seen);
+    this.claimSuggested.set(pick.id, { agentId: agent.id, at: now });
+    const review = pick.status === 'in_review';
+    const prompt = review
+      ? `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" waits for review. claim_issue ${pick.key} to take its review (its developer keeps their claim), review the work on its branch, then review_issue with passed or failed and your findings. If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`
+      : `PodCode (ACH-131): you are idle, and ${pick.key} "${clip(pick.title, 100)}" is ready for you. claim_issue ${pick.key}, work it on a branch named after its key, citing the key in every commit, and when it is ready, submit_issue: a reviewer picks it up from there. If someone else took it first, call list_ready_issues and take the next one; if none fits you, stop.`;
+    this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: review ? `${pick.key} waits for review; PodCode asked ${agent.name} to take it.` : `${pick.key} is ready; PodCode asked ${agent.name} to take it.` });
+    this.clearIdleTimer(agent.id);
+    agent.lastActiveAt = Date.now();
+    ensurePushGuard();
+    this.runnerFor(agent).send(prompt, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(agent);
+    return true;
+  }
+
+  /** Every idle agent that may claim: prompted once, if something fits it. */
+  private promptIdleToClaim(): void {
+    if (this.shuttingDown) return;
+    for (const agent of [...this.store.agents.values()]) {
+      try { this.promptToClaim(agent.id); } catch (err) { console.error('[issues] could not prompt an idle agent:', (err as Error).message); }
+    }
+  }
+
+  /** A failed review sends the issue back to its developer: told the findings, if it may be prompted at all. */
+  private promptSentBack(issue: SuperIssue, reviewer: string, findings: string): void {
+    const dev = issue.claim ? this.store.agents.get(issue.claim.agentId) : undefined;
+    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || this.pairedTurn.has(dev.id)) return;
+    const settings = this.store.settings;
+    if (settings.superPaused || inQuietHours(settings, new Date()) || this.watcher.dailyHeld()) return;
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} failed review by ${reviewer}; PodCode sent it back to ${dev.name}.` });
+    this.clearIdleTimer(dev.id);
+    dev.lastActiveAt = Date.now();
+    ensurePushGuard();
+    this.runnerFor(dev).send(`PodCode (ACH-131): ${reviewer} reviewed ${issue.key} "${clip(issue.title, 100)}" and it failed. Their findings:\n${clip(findings, 4000)}\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue ${issue.key} for another review.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
   }
 
   /**
@@ -2919,7 +3050,9 @@ export class AgentManager {
     // An agent came free (nothing queued for it) while issues wait: the SuperAgent picks the next one.
     // Not after a turn you started, which is yours, and only through the watcher, so the wake switch,
     // quiet hours, budgets and the idle check all apply.
-    const free = (result.pending ?? 0) === 0 && this.mailbox.pending(agent.id) === 0;
+    // Developers, testers and reviewers the user made claim ready issues themselves (ACH-131, ALL-D17):
+    // PodCode prompts them, so their coming free is no issue news (the SuperAgent would hand out the same issue).
+    const free = (result.pending ?? 0) === 0 && this.mailbox.pending(agent.id) === 0 && !this.claimsForItself(agent);
     const queued = this.superStore.issues().filter(g => g.status === 'todo').length;
     if (queued && free && task?.source !== 'user') this.watcher.note({ agentId: agent.id, key: 'issues', text: `${agent.name} is free and ${queued} ${queued === 1 ? 'issue waits in Todo' : 'issues wait in Todo'}` });
     const asked = task?.summary ? `Task: ${clip(task.summary, 160).replace(/\.$/, '')}. ` : '';
@@ -3037,8 +3170,10 @@ export class AgentManager {
   private superTick(): void {
     // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
     void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
-    // Claims whose lease ran out go back to the queue, with or without a SuperAgent (ACH-131).
+    // Claims whose lease ran out go back to the queue, with or without a SuperAgent, and idle agents
+    // hear of issues that became ready for them (ACH-131).
     this.expireClaims();
+    this.promptIdleToClaim();
     const superId = this.superId();
     if (!superId) return;
     this.watcher.morning();
@@ -3206,6 +3341,10 @@ export class AgentManager {
         this.seedWhereabouts(agent);
         this.emitAgent(agent);
         this.renewClaims(agentId, true);
+        // Work of its own (not a claim prompt) makes the same ready issues worth a prompt again later.
+        if (task?.summary !== CLAIM_PROMPT_SUMMARY) this.claimPromptedFor.delete(agentId);
+        if (task?.source === 'agent' && this.store.messages.find(m => m.id === task.messageId)?.remote) this.pairedTurn.add(agentId);
+        else this.pairedTurn.delete(agentId);
       },
       turnEnd: (result) => { this.toolsInFlight.delete(agentId); this.onTurnEnd(agentId, result); },
       context: (reading) => {
@@ -3679,6 +3818,9 @@ export class AgentManager {
       } else if (agent.role !== 'super' && task?.source === 'agent' && task.fromAgentId && task.fromAgentId === this.superId() && !this.userWork(task.messageId)) {
         // An agent's turn on work the SuperAgent started on its own counts too (ALL-D2, ALL-D9): Full's costly work stays in budget.
         this.superStore.addAutonomousCost(turnCost);
+      } else if (task?.source === 'system' && task.summary === CLAIM_PROMPT_SUMMARY) {
+        // A turn PodCode started to claim ready work (ACH-131) is autonomous work too: in the daily budget.
+        this.superStore.addAutonomousCost(turnCost);
       }
     }
     if (result.tokens) agent.tokens += result.tokens;
@@ -3743,6 +3885,8 @@ export class AgentManager {
     }
     this.emitAgent(agent);
     if (pending === 0 && !this.shuttingDown) this.scheduleIdleClose(agentId);
+    // Idle after a turn that ended normally: once, if an issue is ready for it (ACH-131).
+    if (pending === 0 && result.ok && !result.stopped && !this.shuttingDown) setImmediate(() => this.promptToClaim(agentId));
   }
 
   private scheduleIdleClose(agentId: string): void {
