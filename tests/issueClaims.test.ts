@@ -156,6 +156,14 @@ test('an issue in review keeps its claim past the lease; the review\'s paths clo
   t.clock.now += 3 * CLAIM_LEASE_MS;
   await t.call(t.bo, 'list_ready_issues');
   assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'review takes as long as it takes');
+  // The review sends it back: a fresh lease, so it is not freed for having sat in review. (At the
+  // store, with the test's clock: the app's routes stamp the real time, which is the claim clock in use.)
+  storeOf(t).updateIssue(x.id, { status: 'in_progress' }, t.clock.now);
+  assert.equal(t.issue(x.id).claim!.leaseUntil, t.clock.now + CLAIM_LEASE_MS);
+  await t.idle(t.ada);
+  t.clock.now += 5 * MIN;
+  assert.deepEqual(await t.ready(t.bo), [], 'still Ada\'s');
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
   t.manager.updateIssue(x.id, { status: 'done' });
   assert.equal(t.issue(x.id).claim, undefined, 'done drops the claim');
 });
@@ -227,6 +235,7 @@ test('scope: an agent sees and claims only its projects\' issues; issues in no p
 
 test('the SuperAgent assigns instead of claiming: an assigned issue is not ready, and reassigning ends a claim', async () => {
   const t = await team();
+  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
   const sup = await t.manager.createSuper();
   const supToken = await working(t, sup);
   const x = t.add('Assigned directly', t.web.id);
@@ -238,12 +247,20 @@ test('the SuperAgent assigns instead of claiming: an assigned issue is not ready
   // Bo may claim what he was given, which starts a lease.
   await t.call(t.bo, 'claim_issue', { issue_id: x.key });
   assert.equal(t.issue(x.id).claim?.agentId, t.bo.id);
+  // Reassigning through the SuperAgent's own tools ends the claim: update_issue, then delegate_task with the issue.
   await t.call(t.ada, 'claim_issue', { issue_id: y.key });
-  t.manager.updateIssue(y.id, { assignee: t.bo.id });
+  await t.manager.commsTool(supToken, 'update_issue', { issue_id: y.key, assignee: t.bo.id, why: 'Bo knows this code.' });
   const moved = t.issue(y.id);
   assert.equal(moved.agentId, t.bo.id);
   assert.equal(moved.claim, undefined, 'Ada\'s claim ended');
-  assert.ok(moved.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned'));
+  assert.ok(moved.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned' && e.by.kind === 'super'));
+  const z = t.add('Claimed, then delegated', t.web.id);
+  await t.call(t.ada, 'claim_issue', { issue_id: z.key });
+  await t.manager.commsTool(supToken, 'delegate_task', { to_agent_id: t.bo.id, kind: 'implementation', task: 'Take this over.', acceptance_criteria: 'Tests pass.', issue: z.key });
+  const handed = t.issue(z.id);
+  assert.equal(handed.agentId, t.bo.id);
+  assert.equal(handed.claim, undefined, 'a claim never sits beside another agent');
+  assert.ok(handed.activity.some(e => e.kind === 'release' && e.from === t.ada.id && e.text === 'reassigned'));
 });
 
 test('the claim tools are every agent\'s; plan-only agents may list but not claim', async () => {

@@ -534,6 +534,9 @@ export class SuperStore {
       if (closed || reassigned || requeued) {
         delete next.claim;
         if (!closed) events.push({ at: now, by, kind: 'release', from: old.claim.agentId, text: reassigned ? 'reassigned' : `moved to ${next.status}` });
+      } else if (next.status === 'in_progress' && old.status !== 'in_progress') {
+        // Back to work (a review sent it back): a fresh lease, not the one that ran out while it was in review.
+        next.claim = { ...old.claim, leaseUntil: now + CLAIM_LEASE_MS };
       }
     }
     if (patch.branch !== undefined) {
