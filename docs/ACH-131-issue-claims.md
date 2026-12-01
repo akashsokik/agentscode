@@ -248,9 +248,16 @@ is already open, not ready and shown, and the reason is in the status change's t
   agent cannot take its own failure off the user's needs_you list.
 
 **The Board's row actions (ACH-134).** `POST /api/super/issues/:id/retry`, `/release` and `/cancel`
-(server/app.ts, `manager.issueAction`) are thin routes over the same store operations, done as the
-user. They sit behind the user's key like every app route (an agent's comms token is refused) and
-are local only (server/remoteRoutes.ts), so no agent and no paired machine calls them. `superView().issueActions` lists them, so the Board offers only what the server serves.
+(server/app.ts, `manager.issueAction`) are thin routes, done as the user. Each calls the store
+operation the claim tools use, never a raw status change, so the claim rules, who may clear a
+failure, and the activity entries live in one place (server/superAgent.ts):
+- `retryIssue`: the user or the SuperAgent only (an agent is refused, 403).
+- `releaseIssue` (release_issue): an agent needs its own claim; the user or the SuperAgent frees any.
+- `cancelIssue` (cancel_issue): an agent needs its own claim; the user or the SuperAgent cancels any
+  open issue. The claim's release is logged, so its old owner gets claim_lost (canceled).
+- `updateIssue` refuses an agent any change that clears a failure (403), on every path.
+They sit behind the user's key like every app route (an agent's comms token is refused) and are
+local only (server/remoteRoutes.ts), so no agent and no paired machine calls them. `superView().issueActions` lists them, so the Board offers only what the server serves.
 - `retry`: a failed issue goes back to todo (the failure cleared); a claim in progress is freed back
   to todo for another agent. Anything else is refused (409).
 - `release`: a claim is freed (in progress back to todo; in review keeps its status), or a review
@@ -361,4 +368,7 @@ stateDiagram-v2
   - the Board's row actions: retry (failed, and a stalled claim), release, cancel over HTTP, and their refusals;
     each one's effect and log (retried, the claim and assignee freed, the blocked issue told);
   - they are the user's: without the user's key (an agent's comms token included) each is refused with
-    401, they are local only (never on a paired machine's surface), and a done issue has none to offer.
+    401, they are local only (never on a paired machine's surface), and a done issue has none to offer;
+  - one store operation each for the row actions and the tools: no agent clears a failure (retry or
+    any status change), the SuperAgent retries like the user, and the user's cancel logs the release
+    as cancel_issue does.

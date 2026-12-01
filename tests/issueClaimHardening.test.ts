@@ -332,3 +332,40 @@ test('the Board\'s row actions are the user\'s: refused without the user\'s key,
   for (const action of ['retry', 'release', 'cancel'] as const) assert.throws(() => t.manager.issueAction(z.id, action), e => status(e) === 409, action);
   assert.equal(t.issue(z.id).status, 'done');
 });
+
+test('the row actions and the claim tools share one store operation each: no agent clears a failure; the user\'s cancel logs what cancel_issue logs', async () => {
+  const t = await team();
+  const store = storeOf(t);
+  const x = t.add('Migrate the cron jobs');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'fail_issue', { issue_id: x.key, reason: 'No staging host.' });
+  // Only the user or the SuperAgent clears a failure, on every path: retry, or any status change.
+  assert.throws(() => store.retryIssue(x.key, { kind: 'agent', id: t.ada.id }, t.clock.now), e => status(e) === 403);
+  assert.throws(() => store.updateIssue(x.id, { status: 'todo' }, t.clock.now, { kind: 'agent', id: t.ada.id }), e => status(e) === 403);
+  assert.throws(() => store.updateIssue(x.id, { status: 'canceled' }, t.clock.now, { kind: 'agent', id: t.bo.id }), e => status(e) === 403);
+  assert.equal(t.issue(x.id).status, 'needs_you');
+  assert.equal(t.issue(x.id).failed?.agentId, t.ada.id);
+  // The SuperAgent retries through the same operation as the user's Retry.
+  store.retryIssue(x.key, { kind: 'super' }, t.clock.now);
+  assert.equal(t.issue(x.id).status, 'todo');
+  assert.equal(t.issue(x.id).failed, undefined);
+  assert.deepEqual(t.issue(x.id).activity.at(-1)!.by, { kind: 'super' });
+  assert.equal(t.issue(x.id).activity.at(-1)!.text, 'retried');
+  // The user's Cancel frees the claim as cancel_issue does: the release is logged, so the old owner's
+  // next write is claim_lost (canceled).
+  await t.call(t.bo, 'claim_issue', { issue_id: x.key });
+  t.manager.issueAction(x.id, 'cancel');
+  const ended = t.issue(x.id);
+  assert.equal(ended.status, 'canceled');
+  assert.equal(ended.agentId, undefined);
+  assert.deepEqual(ended.activity.find(e => e.kind === 'release' && e.from === t.bo.id)?.by, { kind: 'user' });
+  assert.equal(ended.activity.find(e => e.kind === 'release' && e.from === t.bo.id)?.text, 'canceled');
+  assert.equal(ended.activity.at(-1)!.text, 'canceled by the user');
+  await assert.rejects(t.call(t.bo, 'post_progress', { issue_id: x.key, note: 'More.' }), e => /^claim_lost: .* \(canceled\)/.test(message(e)));
+  // An agent's own tools still need its own claim.
+  const y = t.add('Trim the logs');
+  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
+  await assert.rejects(t.call(t.bo, 'release_issue', { issue_id: y.key }), e => /^You do not hold a claim/.test(message(e)));
+  await assert.rejects(t.call(t.bo, 'cancel_issue', { issue_id: y.key, reason: 'Not needed.' }), e => /^You do not hold a claim/.test(message(e)));
+  assert.equal(t.issue(y.id).claim?.agentId, t.ada.id);
+});
