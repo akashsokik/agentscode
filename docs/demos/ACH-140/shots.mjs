@@ -98,6 +98,27 @@ for (const theme of ['dark', 'light']) {
   lines.push(`  ${theme} sent: ${sent().join(' ; ')}`);
   lines.push(`  ${theme} 4 line after None: ${await leadLine()} / roles: ${await roles()}`);
 }
+// A short window (420 px): the Lead submenu stays inside it and scrolls; its last row can be reached.
+if (tag === 'after') for (const theme of ['dark', 'light']) {
+  mock.calls.length = 0;
+  await load(page, { theme, layout, width: 780, height: 420 });
+  await feed(page, { type: 'snapshot', data });
+  await page.eval(`document.activeElement?.blur?.()`);
+  await page.sleep(500);
+  await openMenu();
+  await openLead();
+  const sub = `Lead of ${project.name}`;
+  const box = await text(`(() => { const m = document.querySelector('[role="menu"][aria-label="${sub}"]'); const r = m.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), scrollHeight: m.scrollHeight, clientHeight: m.clientHeight, innerHeight }; })()`);
+  lines.push(`  ${theme} short window: ${JSON.stringify(box)}`);
+  if (!(box.bottom <= box.innerHeight && box.scrollHeight > box.clientHeight)) throw new Error('the submenu does not stay in the window and scroll');
+  await text(`(() => { const m = document.querySelector('[role="menu"][aria-label="${sub}"]'); m.scrollTop = m.scrollHeight; return m.scrollTop; })()`);
+  await page.sleep(200);
+  await hover(sub, 'Mo');
+  const last = await text(`(() => { const m = document.querySelector('[role="menu"][aria-label="${sub}"]'); const b = ${rowIn(sub, 'Mo')}; const r = b.getBoundingClientRect(), q = m.getBoundingClientRect(); return { lastRowBottom: Math.round(r.bottom), menuBottom: Math.round(q.bottom), visible: r.bottom <= q.bottom + 1 && r.top >= q.top - 1 }; })()`);
+  lines.push(`  ${theme} last row (Mo) after scrolling: ${JSON.stringify(last)}`);
+  if (!last.visible) throw new Error('the last row is not reachable');
+  await shot(`after-6-short-window-scrolled-${theme}`);
+}
 console.log(lines.join('\n'));
 console.log('page errors', JSON.stringify(page.errors));
 await page.close();

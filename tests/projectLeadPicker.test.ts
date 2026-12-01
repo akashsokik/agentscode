@@ -80,3 +80,15 @@ test('the sidebar wires it: the Lead row in every ProjectMenu, the line above th
   // The tag stays inside the role span, which gives way first: the card's name line stays one line (ACH-D87).
   assert.match(src, /shrink-\[999\] truncate text-\[11\.5px\] text-content\/40" title=\{leads \? `\$\{rolePreset\(agent\.role\)\.name\} · \$\{leads\}` : undefined\}>\{rolePreset\(agent\.role\)\.name\}\{leads \?/, 'the full words on hover when the column truncates them');
 });
+
+test('a long Lead list stays inside the window and scrolls; the shared Submenu keeps its default', () => {
+  const src = read('web/sidebar/Sidebar.tsx');
+  assert.match(src, /<Submenu key=\{String\(sub\.focus\)\} anchor=\{sub\.anchor\} focus=\{sub\.focus\} width=\{232\} constrainHeight label=\{`Lead of/, 'the Lead submenu turns it on');
+  const parts = read('web/issues/issueParts.tsx');
+  assert.match(parts, /role = 'menu', constrainHeight = false, children \}/, 'off by default for every other submenu');
+  assert.match(parts, /constrainHeight=\{constrainHeight\}/);
+  assert.match(parts, /className=\{cx\('p-1\.5 font-sans', constrainHeight && 'overflow-y-auto overscroll-contain'\)\}/, 'it scrolls when kept in');
+  // No other Submenu in web/ opts in.
+  for (const file of ['web/issues/issueParts.tsx', 'web/issues/IssueFilters.tsx']) assert.doesNotMatch(read(file).replace(/role = 'menu', constrainHeight = false/, ''), /<Submenu[^>]*constrainHeight/);
+});
+

@@ -131,7 +131,7 @@ function LeadRow({ project, agents, close }: { project: Project; agents: Agent[]
     <div ref={box}>
       <SubmenuRow icon={Workflow} title="Lead" value={lead ? lead.name : 'SuperAgent'} open={Boolean(sub)} onOpen={(anchor, focus) => setSub(s => (s && !focus ? s : { anchor, focus }))} />
       {sub ? (
-        <Submenu key={String(sub.focus)} anchor={sub.anchor} focus={sub.focus} width={232} label={`Lead of ${project.name}`} onClose={() => setSub(null)}>
+        <Submenu key={String(sub.focus)} anchor={sub.anchor} focus={sub.focus} width={232} constrainHeight label={`Lead of ${project.name}`} onClose={() => setSub(null)}>
           <MenuRow density="inline" title="None" hint="The SuperAgent leads" current={!lead} onSelect={() => pick(null)} />
           <MenuDivider />
           {choices.map(a => (

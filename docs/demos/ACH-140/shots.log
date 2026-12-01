@@ -25,4 +25,10 @@ png/after-3-lead-set-light.png
 png/after-4-clearing-the-lead-light.png
   light sent: PATCH /api/projects/p-ach/lead {"leadId":"gus"} ; PATCH /api/projects/p-ach/lead {"leadId":null}
   light 4 line after None: No lead: the SuperAgent leads agent-comms-harness / roles: Developer | Reviewer | Developer
+  dark short window: {"top":9,"bottom":411,"scrollHeight":501,"clientHeight":402,"innerHeight":420}
+  dark last row (Mo) after scrolling: {"lastRowBottom":405,"menuBottom":411,"visible":true}
+png/after-6-short-window-scrolled-dark.png
+  light short window: {"top":9,"bottom":411,"scrollHeight":501,"clientHeight":402,"innerHeight":420}
+  light last row (Mo) after scrolling: {"lastRowBottom":405,"menuBottom":411,"visible":true}
+png/after-6-short-window-scrolled-light.png
 page errors []

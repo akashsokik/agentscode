@@ -29,6 +29,7 @@ The logic is in `web/sidebar/projectLead.ts`, tested in `tests/projectLeadPicker
 | `png/after-1-no-lead-{dark,light}.png` | "No lead: the SuperAgent leads agent-comms-harness" |
 | `png/after-2-choosing-a-lead-{dark,light}.png` | The menu's Lead row (SuperAgent), with its submenu pointing at Gus |
 | `png/after-5-all-projects-agent-{dark,light}.png` | The submenu lists the project's own agents (Gus, Ivy, Lux), then the all-projects agents (Fen, Ada, ...), pointing at Fen |
+| `png/after-6-short-window-scrolled-{dark,light}.png` | A 420 px window: the Lead submenu stays inside it (its own `constrainHeight`, off by default for every other submenu) and scrolls; scrolled to the end, the last row (Mo) is reachable |
 | `png/after-3-lead-set-{dark,light}.png` | After Gus is picked and the server's broadcast is fed: "Led by Gus", and Gus's card reads "Developer · leads …" (truncated at this width; the hover title has it whole) |
 | `png/after-4-clearing-the-lead-{dark,light}.png` | The submenu with Gus in force, pointing at None |
 
