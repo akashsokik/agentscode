@@ -114,11 +114,22 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
       if (key === 'Enter') await command('Input.dispatchKeyEvent', { type: 'char', ...base, text: '\r', unmodifiedText: '\r' });
       await command('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
     };
-    // Where focus is, and how many cards are open, once the page has settled.
-    const focused = async () => {
-      await new Promise(r => setTimeout(r, 120));
-      return evaluate(`(() => { const e = document.activeElement; return e?.dataset?.overviewHover ? 'card:' + e.dataset.overviewHover : e?.dataset?.overview ?? (e?.id || e?.tagName); })()`) as Promise<string>;
+    // Where focus is: a count's kind, "card:lastHour" for the card's filter, else the element's id or tag.
+    const focusNow = () => evaluate(`(() => { const e = document.activeElement; return e?.dataset?.overviewHover ? 'card:' + e.dataset.overviewHover : e?.dataset?.overview ?? (e?.id || e?.tagName); })()`) as Promise<string>;
+    /**
+     * Reads `read` until it gives `expected`, then returns it; past the time limit, the last reading, for the
+     * assertion to show. The page answers a key a moment later (a render, the card opening on focus), so
+     * each check waits on its own condition, never a fixed sleep (ACH-139).
+     */
+    const settle = async <T>(read: () => Promise<T>, expected: T): Promise<T> => {
+      for (let n = 0; n < 300; n++) {
+        const value = await read();
+        if (value === expected) return value;
+        await new Promise(r => setTimeout(r, 10));
+      }
+      return read();
     };
+    const focusOn = (expected: string) => settle(focusNow, expected);
     // The done card (HoverCard labels it); the running count has a card of its own.
     const cards = () => evaluate(`document.querySelectorAll('[aria-label="Done today"]').length`) as Promise<number>;
     const lastHourButton = () => evaluate(`document.querySelector('[data-overview-hover="lastHour"]') ? document.querySelector('[data-overview-hover="lastHour"]').textContent.replace(/\\s+/g, ' ').trim() + ' pressed=' + document.querySelector('[data-overview-hover="lastHour"]').getAttribute('aria-pressed') : null`) as Promise<string | null>;
@@ -139,59 +150,62 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
 
     // Focusing "done" opens its card; Tab reaches "1 in the last hour".
     await tabOntoDone('board');
-    assert.equal(await focused(), 'doneToday', 'Tab from the field reaches "done"');
-    assert.equal(await cards(), 1, 'focusing "done" opens its card');
+    assert.equal(await focusOn('doneToday'), 'doneToday', 'Tab from the field reaches "done"');
+    assert.equal(await settle(cards, 1), 1, 'focusing "done" opens its card');
     await press('Tab');
-    assert.equal(await focused(), 'card:lastHour', 'Tab moves into the card, onto the last-hour filter');
-    assert.equal(await lastHourButton(), '1 in the last hour pressed=false', 'the filter reads in full and carries aria-pressed, not yet pressed');
+    assert.equal(await focusOn('card:lastHour'), 'card:lastHour', 'Tab moves into the card, onto the last-hour filter');
+    assert.equal(await settle(lastHourButton, '1 in the last hour pressed=false'), '1 in the last hour pressed=false', 'the filter reads in full and carries aria-pressed, not yet pressed');
     // Enter picks it, and leaves focus on "done", now the picked count.
     await press('Enter');
-    assert.equal(await evaluate('window.__picked'), 'lastHour', 'Enter picks the last hour');
-    assert.equal(await focused(), 'doneToday', 'focus is back on "done"');
-    assert.equal(await evaluate(`document.querySelector('[data-board-overview] [data-overview="doneToday"]').getAttribute('aria-pressed')`), 'true', '"done" shows as picked');
-    assert.equal(await cards(), 0, 'the card closed on the pick');
+    assert.equal(await settle(() => evaluate('window.__picked'), 'lastHour'), 'lastHour', 'Enter picks the last hour');
+    assert.equal(await focusOn('doneToday'), 'doneToday', 'focus is back on "done"');
+    assert.equal(await settle(() => evaluate(`document.querySelector('[data-board-overview] [data-overview="doneToday"]').getAttribute('aria-pressed')`), 'true'), 'true', '"done" shows as picked');
+    assert.equal(await settle(cards, 0), 0, 'the card closed on the pick');
     // The card's button says so too: away and back onto "done" reopens it, pressed.
     await press('Tab');
-    assert.equal(await focused(), 'running');
+    assert.equal(await focusOn('running'), 'running');
     await press('Tab', true);
-    assert.equal(await focused(), 'doneToday');
-    assert.equal(await lastHourButton(), '1 in the last hour pressed=true', 'aria-pressed is set on the filter');
+    assert.equal(await focusOn('doneToday'), 'doneToday');
+    assert.equal(await settle(lastHourButton, '1 in the last hour pressed=true'), '1 in the last hour pressed=true', 'aria-pressed is set on the filter');
 
     // Escape closes the card back to "done".
     await tabOntoDone('board');
     await press('Tab');
-    assert.equal(await focused(), 'card:lastHour');
+    assert.equal(await focusOn('card:lastHour'), 'card:lastHour');
     await press('Escape');
-    assert.equal(await focused(), 'doneToday', 'Escape returns to "done"');
-    assert.equal(await cards(), 0, 'Escape closes the card');
+    assert.equal(await focusOn('doneToday'), 'doneToday', 'Escape returns to "done"');
+    assert.equal(await settle(cards, 0), 0, 'Escape closes the card');
 
     // Shift+Tab returns to "done".
     await tabOntoDone('board');
     await press('Tab');
     await press('Tab', true);
-    assert.equal(await focused(), 'doneToday', 'Shift+Tab returns to "done"');
+    assert.equal(await focusOn('doneToday'), 'doneToday', 'Shift+Tab returns to "done"');
 
     // Tab past the button moves on through the line, and never back into the card: no trap.
     await tabOntoDone('board');
     await press('Tab');
     await press('Tab');
-    assert.equal(await focused(), 'running', 'Tab past the filter goes on to the next count');
-    assert.equal(await cards(), 0, 'the done card closed');
+    assert.equal(await focusOn('running'), 'running', 'Tab past the filter goes on to the next count');
+    assert.equal(await settle(cards, 0), 0, 'the done card closed');
     await tabOntoDone('doneOnly');
     await press('Tab');
-    assert.equal(await focused(), 'card:lastHour');
+    assert.equal(await focusOn('card:lastHour'), 'card:lastHour');
     await press('Tab');
-    assert.equal(await focused(), 'after', 'with "done" the only count, Tab leaves the line');
+    assert.equal(await focusOn('after'), 'after', 'with "done" the only count, Tab leaves the line');
     await press('Tab');
-    assert.notEqual(await focused(), 'card:lastHour', 'and does not come back into the card');
+    // Once the key has moved focus on from "after", it is anywhere but the card.
+    const onward = await settle(async () => (await focusNow()) !== 'after', true) ? await focusNow() : 'after';
+    assert.notEqual(onward, 'after', 'Tab moves on from "after"');
+    assert.notEqual(onward, 'card:lastHour', 'and does not come back into the card');
 
     // Nothing finished in the last hour: no filter in the card, and Tab from "done" moves on.
     await tabOntoDone('noLastHour');
-    assert.equal(await focused(), 'doneToday');
-    assert.equal(await cards(), 1, 'the card still lists today');
-    assert.equal(await lastHourButton(), null, 'no last-hour button');
+    assert.equal(await focusOn('doneToday'), 'doneToday');
+    assert.equal(await settle(cards, 1), 1, 'the card still lists today');
+    assert.equal(await settle(lastHourButton, null), null, 'no last-hour button');
     await press('Tab');
-    assert.equal(await focused(), 'running', 'Tab goes on to the next count');
+    assert.equal(await focusOn('running'), 'running', 'Tab goes on to the next count');
   } finally {
     cdp?.close();
     child.kill();
