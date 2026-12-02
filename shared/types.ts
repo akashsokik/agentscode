@@ -301,7 +301,7 @@ export type SuperUndo =
   | { kind: 'removeAgent'; agentId: string }
   | { kind: 'removeChannel'; channelId: string }
   | { kind: 'channel'; channelId: string; before: { name: string; topic: string; memberIds: string[] } }
-  | { kind: 'agent'; agentId: string; before: { name: string; role: AgentRole; model: string; effort: string } }
+  | { kind: 'agent'; agentId: string; before: { name: string; role: AgentRole; model: string; effort: string; /** Its engine then (ACH-154); undo switches back. Absent on older records. */ engine?: EngineKind } }
   /** An issue as it was before (null: the SuperAgent added it, so undo removes it). */
   /** removed: the user removed it in the Issues tab; undo puts it back as it was. */
   | { kind: 'issue'; issueId: string; before: SuperIssue | null; removed?: true }
@@ -841,6 +841,8 @@ export interface Entry {
   channel?: { id: string; postId: string };
   /** Marks a user-started fresh session. */
   sessionStart?: boolean;
+  /** An engine switch (ACH-154): the session that follows runs on `to`. */
+  engineSwitch?: { from: EngineKind; to: EngineKind };
   /** Images the user attached to this message. */
   images?: ImageAttachment[];
   /** What the user's message @mentioned, resolved when sent (shared/mentions.ts), for its chips. */
@@ -1147,6 +1149,12 @@ export interface CreateAgentRequest {
 export interface AgentPatch {
   name?: string;
   autonomy?: Autonomy;
+  /**
+   * Switch the engine (ACH-154): the agent keeps who it is and starts a fresh session on it at its next
+   * turn, opened with a handoff summary of the old one. The model, effort and tier go with it ('' for
+   * the new engine's default unless given here). Refused mid-turn. The same engine is no switch.
+   */
+  engine?: EngineKind;
   model?: string;
   effort?: string;
   /** '' is Standard. */

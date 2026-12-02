@@ -65,12 +65,12 @@ export type RemoteCreateAgentRequest = CreateAgentRequest;
 
 /**
  * PATCH /api/agents/:id on the remote listener takes what a local PATCH takes, every field (ACH-93,
- * ACH-D128, ACH-D129): name, autonomy, role, instructions, avatar, projects, dreaming, model, effort
- * and service tier, checked as locally. Exactly the keys of AgentPatch; any other key is 403
- * `field-not-allowed`. A worktree is chosen at create only, here as locally.
+ * ACH-D128, ACH-D129): name, autonomy, role, instructions, avatar, projects, dreaming, engine (ACH-154),
+ * model, effort and service tier, checked as locally. Exactly the keys of AgentPatch; any other key is
+ * 403 `field-not-allowed`. A worktree is chosen at create only, here as locally.
  */
 const PATCH_KEYS: Record<keyof AgentPatch, true> = {
-  name: true, autonomy: true, model: true, effort: true, serviceTier: true, role: true, instructions: true,
+  name: true, autonomy: true, engine: true, model: true, effort: true, serviceTier: true, role: true, instructions: true,
   dreaming: true, avatar: true, projectIds: true,
 };
 export const REMOTE_AGENT_FIELDS = Object.keys(PATCH_KEYS) as readonly (keyof AgentPatch)[];

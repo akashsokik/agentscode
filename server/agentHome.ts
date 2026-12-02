@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Agent, MemoryEntry } from '../shared/types.ts';
+import { ALL_ENGINES, type Agent, type EngineKind, type MemoryEntry } from '../shared/types.ts';
+import type { PendingHandoff } from './engineSwitch.ts';
 import { HttpError } from './errors.ts';
 import { archiveAgentHome, type ArchivedAgent } from './agentArchive.ts';
 
@@ -46,6 +47,8 @@ export function reservedHomeFile(relative: string): boolean {
 }
 /** Which version of each prompt section the agent's current session has seen; server bookkeeping. */
 const SEEN = '.prompt.json';
+/** A handoff waiting for the next session's first prompt, after an engine switch (ACH-154). */
+const HANDOFF = '.handoff.json';
 const ENTRY_HEADING = /^## ([0-9a-f]{8}) \(([^)]+)\)(?: \[dream ([\w.-]+)\])?\s*$/;
 
 /** One line, single spaces: memories are short facts. */
@@ -288,6 +291,28 @@ export class AgentHomes {
   setSeen(agent: Agent, keys: Record<string, string>): void {
     this.ensure(agent);
     fs.writeFileSync(path.join(this.path(agent.id), SEEN), `${JSON.stringify(keys)}\n`);
+  }
+
+  /** The handoff waiting for the next session's first prompt (an engine switch, ACH-154), or null. Kept on disk, so a restart keeps it. */
+  handoff(agent: Agent): PendingHandoff | null {
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(this.path(agent.id), HANDOFF), 'utf8')) as Partial<PendingHandoff>;
+      const engine = (value: unknown): value is EngineKind => ALL_ENGINES.includes(value as EngineKind);
+      return engine(raw.from) && engine(raw.to) && typeof raw.body === 'string' ? { from: raw.from, to: raw.to, body: raw.body } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Keep a handoff for the next session's first prompt; null drops it. */
+  setHandoff(agent: Agent, handoff: PendingHandoff | null): void {
+    const file = path.join(this.path(agent.id), HANDOFF);
+    if (!handoff) {
+      fs.rmSync(file, { force: true });
+      return;
+    }
+    this.ensure(agent);
+    fs.writeFileSync(file, `${JSON.stringify(handoff)}\n`);
   }
 
   /**

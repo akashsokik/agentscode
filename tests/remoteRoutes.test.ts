@@ -144,6 +144,6 @@ test('ACH-93: every local agent setting, project rename and remove, walkthrough 
     'GET /api/super', 'POST /api/super', 'POST /api/super/asks/:askId', 'GET /api/profile', 'POST /api/profile', 'PATCH /api/settings',
     'GET /api/remote', 'PATCH /api/remote', 'POST /api/remote/pairing', 'GET /api/remote/devices', 'DELETE /api/remote/devices/:id',
   ]) assert.ok(LOCAL_ONLY_ROUTES[route], route);
-  assert.deepEqual([...REMOTE_AGENT_FIELDS].sort(), ['autonomy', 'avatar', 'dreaming', 'effort', 'instructions', 'model', 'name', 'projectIds', 'role', 'serviceTier']);
+  assert.deepEqual([...REMOTE_AGENT_FIELDS].sort(), ['autonomy', 'avatar', 'dreaming', 'effort', 'engine', 'instructions', 'model', 'name', 'projectIds', 'role', 'serviceTier']);
   assert.deepEqual([...REMOTE_SUPER_FIELDS], ['model', 'effort', 'serviceTier']);
 });
