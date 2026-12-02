@@ -34,6 +34,52 @@ async function withSession(engine: EngineKind = 'claude', extra: Partial<Record<
   return { ...h, web, ada, first };
 }
 
+test('switching back to an engine resets its process-cost baseline', async () => {
+  const t = await withSession('claude');
+  const cost = (t.manager as unknown as { processCost: Map<string, number> }).processCost;
+  cost.set(t.ada.id, 0.42);
+  await t.manager.update(t.ada.id, { engine: 'codex' });
+  assert.equal(cost.has(t.ada.id), false, 'the old process total is discarded on switch');
+  await t.manager.update(t.ada.id, { engine: 'claude' });
+  t.manager.send(t.ada.id, 'Continue on Claude.');
+  await settle();
+  const result = { ok: true, summary: 'Done.', costUsd: 0.50 };
+  t.runner(t.ada.id).ctx.hooks.turnEnd(result);
+  await settle();
+  assert.equal(t.store.agents.get(t.ada.id)!.costUsd, 0.50, 'new process total above the old baseline is counted in full, not as a delta');
+});
+
+test('mail queued during an engine switch waits and starts on the new engine', async () => {
+  const t = await withSession('claude');
+  const bo = await t.manager.create({ name: 'Bo', engine: 'claude', projectId: t.web.id });
+  t.manager.send(bo.id, 'Start a turn so Bo can message.');
+  await settle();
+  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 30));
+  const switchPromise = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
+  await assert.rejects(t.manager.update(t.ada.id, { engine: 'claude', autonomy: 'edits' }), e => status(e) === 409 && /already being switched/.test((e as Error).message));
+  const sent = await t.manager.commsTool(t.runner(bo.id).ctx.commsToken!, 'send_message', { to_agent_id: t.ada.id, text: 'Please check the migration.' }) as { id: string };
+  const message = t.store.messages.find(m => m.id === sent.id)!;
+  assert.equal(message.status, 'queued', 'mail is retained while the switch reserves the recipient');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(message.status, 'queued', 'it remains queued throughout the await gap');
+  assert.equal(t.runner(t.ada.id).sent.length, 1, 'the old runner received no mail');
+  assert.equal(t.runners.get(t.ada.id)?.length, 1, 'Ada has only her old engine runner so far');
+  await switchPromise;
+  await settle();
+  assert.equal(t.store.agents.get(t.ada.id)!.engine, 'codex');
+  assert.equal(t.runner(t.ada.id).ctx.agent().engine, 'codex');
+  assert.equal(t.store.messages.find(m => m.id === sent.id)?.status, 'delivering');
+});
+test('an engine switch reserves the agent before awaiting, so a turn cannot start in the gap', async () => {
+  const t = await withSession('claude');
+  const switching = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
+  await assert.rejects(Promise.resolve().then(() => t.manager.send(t.ada.id, 'Racing prompt.')), e => status(e) === 409 && /engine is switching/.test((e as Error).message));
+  await switching;
+  assert.equal(t.store.agents.get(t.ada.id)!.engine, 'codex');
+  assert.equal(t.manager.entries(t.ada.id).filter(e => e.kind === 'user' && e.text === 'Racing prompt.').length, 0);
+});
+
+
 test('a switch keeps the agent itself, drops the old session, disposes the runner, and logs one marked entry', async () => {
   const t = await withSession('claude');
   homes(t).remember(t.store.agents.get(t.ada.id)!, 'The user wants small commits.', 'They said so.');
