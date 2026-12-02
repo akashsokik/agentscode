@@ -108,6 +108,11 @@ export interface RunnerContext {
   instructions?(): string;
   /** Folders beyond cwd the agent works in: every project's, for an agent with no project. */
   directories?(): string[];
+  /**
+   * Urgent mail for the running turn (ACH-149): lead and SuperAgent messages and news on issues it
+   * holds, as one text, taken once; null when there is none. Runners add it to the next tool result.
+   */
+  midTurnMail?(): string | null;
 }
 
 export interface Runner {

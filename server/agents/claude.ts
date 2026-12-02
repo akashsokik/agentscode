@@ -511,7 +511,11 @@ export class ClaudeRunner implements Runner {
       allowDangerouslySkipPermissions: this.startedWithBypass || undefined,
       canUseTool: this.canUseTool,
       // soul.md, memory.md and the dream records are off limits to edit tools in every mode.
-      hooks: { PreToolUse: [{ matcher: Object.keys(EDIT_TOOLS).join('|'), hooks: [this.guardOwnFiles] }, { matcher: 'Bash', hooks: [this.guardPushCheck] }, { matcher: 'Read|Grep|Glob|WebFetch', hooks: [this.askSensitiveRead] }] },
+      hooks: {
+        PreToolUse: [{ matcher: Object.keys(EDIT_TOOLS).join('|'), hooks: [this.guardOwnFiles] }, { matcher: 'Bash', hooks: [this.guardPushCheck] }, { matcher: 'Read|Grep|Glob|WebFetch', hooks: [this.askSensitiveRead] }],
+        // Lead and SuperAgent mail reaches the running turn in its next tool result (ACH-149).
+        PostToolUse: [{ hooks: [this.deliverMidTurnMail] }],
+      },
       // git in the agent's shell runs PodCode's push check (server/pushGuard.ts, ALL-D9).
       env: pushGuardEnv(process.env) as Record<string, string>,
       // Load CLAUDE.md, settings and plugins like a normal Claude Code session...
@@ -681,6 +685,17 @@ export class ClaudeRunner implements Runner {
   };
 
   /** A shell command that would turn the push check off is refused, in every mode, and logged (ALL-D9). */
+  /**
+   * After a main-thread tool call, urgent mail for the agent goes into that tool's result (ACH-149).
+   * A call inside a subagent (agent_id set) is skipped: its context never reaches the main thread.
+   */
+  deliverMidTurnMail: HookCallback = async input => {
+    if (input.hook_event_name !== 'PostToolUse' || input.agent_id) return {};
+    const mail = this.ctx.midTurnMail?.();
+    if (!mail) return {};
+    return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: mail } };
+  };
+
   private guardPushCheck: HookCallback = async input => {
     if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash') return {};
     const command = String((input.tool_input as { command?: unknown } | undefined)?.command ?? '');

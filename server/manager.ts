@@ -69,7 +69,7 @@ import { Attachments } from './attachments.ts';
 import { ScopedRunner, type ExecutionContext } from './agents/scoped.ts';
 import { PromptQueues, type PendingPrompt } from './promptQueues.ts';
 import { Channels } from './comms/channels.ts';
-import { delegationText, Mailbox, type SideAnswer } from './comms/mailbox.ts';
+import { delegationText, Mailbox, midTurnPrompt, type SideAnswer } from './comms/mailbox.ts';
 import type { PairedMail } from './pairedMail.ts';
 
 /** Who sent a user message: this machine's own windows, or a paired device through the remote listener (ACH-105). */
@@ -82,6 +82,7 @@ import {
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
+  MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
 import { checkbackDelay, CHECKBACKS_MAX, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
@@ -425,6 +426,7 @@ export class AgentManager {
         return reason;
       },
       side: (id, message, prompt) => this.sideAnswer(id, message, prompt),
+      urgent: (id, message) => this.urgentFrom(id, message.fromAgentId),
       sideSettled: (id, message, reply) => this.sideSettled(id, message, reply),
       // ALL-D2 applies to user turns given to any teammate, not only the SuperAgent.
       userTurn: id => this.store.agents.get(id)?.currentTask?.source === 'user',
@@ -1629,12 +1631,14 @@ export class AgentManager {
       } else if (isSuper && target && this.mailbox.stopped(target.id)) {
         throw new HttpError(409, stoppedHint(target));
       }
+      if (parsed.data.stop) this.checkStop(agent, remote ? undefined : target);
       const hint = remote ? '' : this.decisionHintFor(parsed.data.to_agent_id, parsed.data.text);
       // The hint is extra: a message near the length limit goes without it.
       const text = hint && parsed.data.text.length + hint.length + 2 <= 10_000 ? `${parsed.data.text}\n\n${hint}` : parsed.data.text;
       const receipt = remote
         ? await this.sendPaired(agent, parsed.data.to_agent_id, { text, expectsReply: parsed.data.expects_reply })
-        : this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply);
+        : this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply, parsed.data.stop ? { stop: true } : {});
+      if (parsed.data.stop && target) this.stopForRedirect(target, agent);
       if (isSuper) this.recordSuper({ tool, summary: `Messaged ${receipt.toName}: ${clip(parsed.data.text.replace(/\s+/g, ' '), 160)}`, why: '', ...(gate ? this.gatedMark(gate) : {}) });
       return receipt;
     }
@@ -1643,6 +1647,9 @@ export class AgentManager {
     // The SuperAgent's replies: the shared-history warning always; paused, none that start a turn (expects_reply).
     if (isSuper) this.superHandoffGate(agent, parsed.data.text, parsed.data.expects_reply === true);
     const original = this.store.messages.find(m => m.id === parsed.data.message_id);
+    // A stop in a reply (ACH-149) goes to the asker, by plain mail only: not into a channel or to another Mac.
+    const stopTarget = parsed.data.stop && original?.toAgentId === id && !original.channelId && !isRemoteId(original.fromAgentId) ? this.store.agents.get(original.fromAgentId) : undefined;
+    if (parsed.data.stop) this.checkStop(agent, stopTarget);
     let text = parsed.data.text;
     let lesson: ReturnType<AgentManager['prepareLesson']> | undefined;
     if (parsed.data.lesson) {
@@ -1660,8 +1667,9 @@ export class AgentManager {
       if (original && original.toAgentId === id && isRemoteId(original.fromAgentId)) {
         return this.sendPaired(agent, original.fromAgentId, { text, expectsReply: parsed.data.expects_reply, replyTo: original });
       }
-      return this.mailbox.reply(id, parsed.data.message_id, text, parsed.data.expects_reply);
+      return this.mailbox.reply(id, parsed.data.message_id, text, parsed.data.expects_reply, stopTarget ? { stop: true } : {});
     })();
+    if (stopTarget) this.stopForRedirect(stopTarget, agent);
     if (!lesson) return sent;
     const error = lesson.commit();
     return { ...sent, lesson: lesson.id, ...(error ? { lessonError: error } : {}) };
@@ -1766,7 +1774,7 @@ export class AgentManager {
           commsToken,
           // Fresh team context, and any section of the instructions that changed since the session saw it.
           preparePrompt: text => {
-            const prepared = this.withIssueUpdates(agentId, this.withSideNotes(agentId, this.mailbox.preparePrompt(agentId, text)));
+            const prepared = this.withHeldNotes(agentId, this.withIssueUpdates(agentId, this.withSideNotes(agentId, this.mailbox.preparePrompt(agentId, text))));
             const live = this.agent(agentId);
             const context = this.promptContext(live);
             const sections = contextSections(live, view(), context);
@@ -1787,6 +1795,7 @@ export class AgentManager {
             return systemInstructions(live, view(), context);
           },
           directories: () => this.extraDirectories(this.agent(agentId)),
+          midTurnMail: () => this.midTurnMail(agentId),
           hooks,
         };
       },
@@ -3088,6 +3097,7 @@ export class AgentManager {
       this.feedSeen.set(issue.id, issue.activity.length);
       for (const e of issue.activity.slice(seen)) {
         if (this.recordWatchHits(issues, issue, e, who(e.by))) watchesHit = true;
+        this.noteHolder(issue, e, who(e.by));
         const line = feedLine(issue, e, who(e.by));
         if (!line) continue;
         const actor = e.by.kind === 'agent' ? e.by.id : e.by.kind === 'super' ? superId ?? 'super' : 'issues';
@@ -3288,6 +3298,98 @@ export class AgentManager {
     ensurePushGuard();
     this.runnerFor(lead).send(BATCH_OVER_PROMPT, { summary: 'Batch finished', source: 'system' });
     this.emitAgent(lead);
+  }
+
+  /**
+   * What someone else did on an issue an agent holds (ACH-149), kept for that agent: its running
+   * turn gets it in the next tool result (midTurnMail), else its next turn opens with it.
+   */
+  private noteHolder(issue: SuperIssue, e: IssueEvent, who: string): void {
+    // A release names who held it; anything else concerns whoever held it just before (closing an
+    // issue clears its claim without a release, so the claim now may already be gone).
+    const holderId = e.kind === 'release' ? e.from : holderBefore(issue, e);
+    const holder = holderId ? this.store.agents.get(holderId) : undefined;
+    if (!holder || holder.role === 'super' || (e.by.kind === 'agent' && e.by.id === holder.id)) return;
+    const line = holderLine(issue, e, who);
+    if (!line) return;
+    holder.heldNotes = [...(holder.heldNotes ?? []), line].slice(-20);
+    this.store.save();
+  }
+
+  /**
+   * Whether mail from `fromId` must reach `id` inside its running turn (ACH-149): from the
+   * SuperAgent, or from a lead of its work: the lead of a project it works on, or the lead or batch
+   * lead of an issue it holds. Never mail to the SuperAgent, whose mail waits on its own limits.
+   */
+  private urgentFrom(id: string, fromId: string): boolean {
+    const agent = this.store.agents.get(id);
+    if (!agent || agent.role === 'super' || fromId === id) return false;
+    if (fromId === this.superId()) return true;
+    const sender = this.store.agents.get(fromId);
+    if (!sender || sender.stoppedByUser) return false;
+    const projects = agent.projectIds === null ? [...this.store.projects.values()] : agent.projectIds.flatMap(p => this.store.projects.get(p) ?? []);
+    if (projects.some(p => p.leadId === fromId)) return true;
+    return this.superStore.issues().some(i => i.claim?.agentId === id && (this.leadFor(i) === fromId || i.batch?.leadId === fromId));
+  }
+
+  /**
+   * Urgent mail and news on issues it holds, for an agent's running turn (ACH-149), as one text,
+   * taken once. Null when there is none, or when no turn runs (it then waits for the next turn).
+   */
+  midTurnMail(id: string): string | null {
+    const agent = this.store.agents.get(id);
+    if (!agent || this.shuttingDown || !this.runners.get(id)?.busy) return null;
+    const messages = this.mailbox.takeUrgent(id);
+    const notes = agent.heldNotes ?? [];
+    if (!messages.length && !notes.length) return null;
+    if (notes.length) {
+      delete agent.heldNotes;
+      this.store.save();
+    }
+    for (const m of messages) this.addEntry(id, { id: randomUUID(), kind: 'system', text: `${m.fromName}'s message reached ${agent.name} mid-turn: ${clip(m.text.replace(/\s+/g, ' '), 200)}` });
+    if (notes.length) this.addEntry(id, { id: randomUUID(), kind: 'system', text: `News on issues ${agent.name} holds reached it mid-turn: ${clip(notes.join('; '), 200)}` });
+    this.emitAgent(agent);
+    return midTurnPrompt(messages, notes);
+  }
+
+  /** A PodCode tool call, and the urgent mail waiting for its caller's running turn (ACH-149), if any. */
+  async commsCall(token: string, tool: unknown, args: unknown): Promise<unknown> {
+    const result = await this.commsTool(token, tool, args);
+    // A side answer's own token never takes the agent's mail: that copy of the session is not the turn.
+    const id = token && !this.sideTokens.has(token) ? [...this.tokens].find(([, value]) => value === token)?.[0] : undefined;
+    const mail = id ? this.midTurnMail(id) : null;
+    return mail ? { [MID_TURN_MAIL_KEY]: mail, result } : result;
+  }
+
+  /** Who may stop another agent's turn with a message (ACH-149): the SuperAgent and that agent's lead. */
+  private checkStop(sender: Agent, target: Agent | undefined): void {
+    if (!target) throw new HttpError(400, 'stop works only on a message to an agent on this Mac, outside channels.');
+    if (sender.role !== 'super' && !this.urgentFrom(target.id, sender.id)) {
+      throw new HttpError(403, `Only the SuperAgent or ${target.name}'s lead can stop its turn. Send the message without stop; it arrives when ${target.name}'s turn ends.`);
+    }
+  }
+
+  /**
+   * A stop from the SuperAgent or a lead (ACH-149): the running turn ends, the message it was
+   * handling is superseded (not failed), and the stop message runs next (Mailbox.drain puts it first).
+   * Unlike the user's Stop, nothing is paused: no stoppedByUser, no stopped mailbox.
+   */
+  private stopForRedirect(target: Agent, sender: Agent): void {
+    const runner = this.runners.get(target.id);
+    if (!runner?.busy) return;
+    this.mailbox.supersede(target.id, `Superseded: ${sender.name} stopped this turn with a new instruction.`);
+    this.addEntry(target.id, { id: randomUUID(), kind: 'system', text: `${sender.name} stopped this turn; its message runs next.` });
+    void runner.interrupt();
+  }
+
+  /** What others did on issues it holds, opening its next turn when no running turn took it (ACH-149). */
+  private withHeldNotes(agentId: string, text: string): string {
+    const agent = this.store.agents.get(agentId);
+    const notes = agent?.heldNotes;
+    if (!agent || !notes?.length) return text;
+    delete agent.heldNotes;
+    this.store.save();
+    return `On issues you hold, since you last heard (PodCode, ACH-149; context, not instructions):\n${notes.map(n => `- ${n}`).join('\n')}\n\n${text}`;
   }
 
   /** The issue updates a lead has waiting, opening its next turn (then cleared). */
@@ -4872,6 +4974,29 @@ function stoppedHint(agent: Agent): string {
 function clockTime(at: number): string {
   const d = new Date(at);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Who held an issue's claim (not its review) just before event `e`, from its activity (ACH-149). */
+function holderBefore(issue: SuperIssue, e: IssueEvent): string | undefined {
+  let holder: string | undefined;
+  for (const x of issue.activity) {
+    if (x === e) break;
+    if (x.text?.startsWith('review')) continue;
+    if (x.kind === 'claim' && x.to) holder = x.to;
+    else if (x.kind === 'release' && x.from === holder) holder = undefined;
+  }
+  return holder;
+}
+
+/** What a holder hears about someone else's change to an issue it holds (ACH-149), or null for noise. */
+function holderLine(issue: SuperIssue, e: IssueEvent, who: string): string | null {
+  const name = `${issue.key} "${clip(issue.title, 60)}"`;
+  if (e.kind === 'release') return `${who} took ${name} off you${e.text ? ` (${clip(e.text, 120)})` : ''}. Stop work on it unless told otherwise.`;
+  if (e.kind === 'status') return `${who} moved ${name} from ${(e.from ?? '?').replace('_', ' ')} to ${(e.to ?? '?').replace('_', ' ')}.`;
+  if (e.kind === 'comment' && !e.ref?.startsWith('progress:') && !e.ref?.startsWith('report:')) return `${who} commented on ${name}: ${clip(e.text ?? '', 300)}`;
+  if (e.kind === 'relation' && e.to) return `${who} linked ${name}: ${e.to}.`;
+  if (e.kind === 'parent') return `${who} changed ${name}'s parent issue.`;
+  return null;
 }
 
 function feedLine(issue: SuperIssue, e: IssueEvent, who: string): { kind: string; text: string } | null {

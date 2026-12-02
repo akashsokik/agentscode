@@ -262,7 +262,7 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   app.post('/api/comms', async (req, res) => {
     const auth = req.headers.authorization ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-    res.json(await manager.commsTool(token, req.body?.tool, req.body?.args));
+    res.json(await manager.commsCall(token, req.body?.tool, req.body?.args));
   });
 
   app.post('/api/agents', async (req, res) => {

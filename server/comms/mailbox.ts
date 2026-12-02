@@ -29,6 +29,11 @@ export interface Delivery {
   side?(agentId: string, message: PeerMessage, prompt: string): Promise<SideAnswer> | null;
   /** A side answer went out (`reply`), or did not and the message waits for the agent's own turn. */
   sideSettled?(agentId: string, message: PeerMessage, reply: PeerMessage | null, reason?: string): void;
+  /**
+   * Mail the recipient must see inside its running turn (ACH-149): from the SuperAgent or its lead.
+   * Such mail is taken by takeUrgent, never answered beside the turn.
+   */
+  urgent?(agentId: string, message: PeerMessage): boolean;
 }
 
 export interface SideAnswer {
@@ -42,7 +47,7 @@ export const SIDE_LIMIT = 2;
 /** What a side answer says, alone, when the question needs the agent's own turn. */
 export const SIDE_DEFER = 'NEEDS_MAIN_SESSION';
 
-type Metadata = Pick<PeerMessage, 'delegation' | 'report' | 'channelId' | 'postId' | 'side'>;
+type Metadata = Pick<PeerMessage, 'delegation' | 'report' | 'channelId' | 'postId' | 'side' | 'stop'>;
 
 /**
  * Durable agent-to-agent mail with one peer turn at a time per recipient. Delivery runs a
@@ -236,8 +241,8 @@ export class Mailbox {
     return request.expectsReply && !answers.length ? request : undefined;
   }
 
-  send(fromId: string, toId: string, text: string, expectsReply = true): PeerMessage {
-    return this.enqueue(fromId, toId, text, expectsReply);
+  send(fromId: string, toId: string, text: string, expectsReply = true, metadata: Metadata = {}): PeerMessage {
+    return this.enqueue(fromId, toId, text, expectsReply, undefined, metadata);
   }
 
   reply(fromId: string, messageId: string, text: string, expectsReply = false, metadata: Metadata = {}): PeerMessage {
@@ -501,6 +506,52 @@ export class Mailbox {
     }
   }
 
+  /**
+   * Plain mail that may reach the agent inside its running turn (ACH-149): a queued message or
+   * reply, not a delegation, report, channel mention, stop or another Mac's mail, that the host
+   * calls urgent. A stop runs as a turn of its own.
+   */
+  private injectable(id: string, message: PeerMessage): boolean {
+    if (message.toAgentId !== id || message.status !== 'queued') return false;
+    if (message.delegation || message.report || message.channelId || message.stop || isRemoteId(message.fromAgentId)) return false;
+    const conversation = this.store.conversations.find(c => c.id === message.conversationId);
+    if (!conversation || conversation.stopped || !this.knownSender(message.fromAgentId)) return false;
+    return Boolean(this.delivery.urgent?.(id, message));
+  }
+
+  /**
+   * Takes the urgent mail waiting for an agent in a turn (ACH-149), oldest first: each is marked
+   * delivered inside that turn and saved, so it is given once (two tool calls finishing together
+   * cannot both get it) and a restart does not deliver it again.
+   */
+  takeUrgent(id: string): PeerMessage[] {
+    if (this.closed || this.stoppedAgents.has(id)) return [];
+    const taken = this.store.messages.filter(m => this.injectable(id, m));
+    if (!taken.length) return [];
+    for (const message of taken) {
+      message.status = 'delivered';
+      message.midTurn = true;
+      message.error = undefined;
+      this.publish(message);
+    }
+    this.store.save();
+    return taken;
+  }
+
+  /**
+   * The agent's turn is being ended by a stop from its lead or the SuperAgent (ACH-149): the message
+   * it was handling is settled as superseded, not failed, before the turn ends.
+   */
+  supersede(id: string, reason: string): void {
+    const message = this.active.get(id);
+    if (!message) return;
+    this.active.delete(id);
+    if (message.status !== 'delivering') return;
+    message.status = 'cancelled';
+    message.error = reason;
+    this.publish(message);
+  }
+
   /** Start the next queued message for an agent, if it is free. */
   drain(id: string): void {
     if (this.closed || this.stoppedAgents.has(id)) return;
@@ -509,8 +560,9 @@ export class Mailbox {
     // The oldest message that may go now; one that has to wait (hold) keeps its place in the queue.
     let message: PeerMessage | undefined;
     let conversation: Conversation | undefined;
-    for (const candidate of this.store.messages) {
-      if (candidate.toAgentId !== id || candidate.status !== 'queued') continue;
+    // A stop (ACH-149) goes ahead of the rest of the queue: it is the sender's redirect.
+    const queue = this.store.messages.filter(m => m.toAgentId === id && m.status === 'queued');
+    for (const candidate of [...queue.filter(m => m.stop), ...queue.filter(m => !m.stop)]) {
       const found = this.store.conversations.find(c => c.id === candidate.conversationId);
       if (!found || found.stopped || !this.knownSender(candidate.fromAgentId) || !this.store.agents.has(id)) {
         candidate.status = 'cancelled';
@@ -551,7 +603,9 @@ export class Mailbox {
     for (const candidate of this.store.messages) {
       if (candidate.toAgentId !== id || candidate.status !== 'queued') continue;
       // An answer to an agent on a paired Mac goes out through its turn (the manager forwards it), never beside it.
-      if (!candidate.expectsReply || candidate.delegation || candidate.report || candidate.channelId || isRemoteId(candidate.fromAgentId) || this.sideTried.has(candidate.id)) continue;
+      if (!candidate.expectsReply || candidate.delegation || candidate.report || candidate.channelId || candidate.stop || isRemoteId(candidate.fromAgentId) || this.sideTried.has(candidate.id)) continue;
+      // The agent's own session must see urgent mail (ACH-149); an answer from a copy of it would not.
+      if (this.delivery.urgent?.(id, candidate)) continue;
       const conversation = this.store.conversations.find(c => c.id === candidate.conversationId);
       // The agent's own drain cancels mail whose conversation or sender is gone.
       if (!conversation || conversation.stopped || !this.knownSender(candidate.fromAgentId)) continue;
@@ -727,6 +781,23 @@ export function deliveryPrompt(message: PeerMessage): string {
     how,
     '\nMessage:\n' + message.text,
   ].join('\n');
+}
+
+/**
+ * Urgent mail and news on held issues, as one text for a running turn's next tool result (ACH-149).
+ * Each message keeps its id, so the agent can reply to it as to any other.
+ */
+export function midTurnPrompt(messages: PeerMessage[], notes: string[] = []): string {
+  const parts = ['PodCode: new mail for you while you work (ACH-149). Read it before you go on; it may change or stop what you are doing.'];
+  for (const message of messages) {
+    parts.push([
+      `From: ${message.fromName} (${message.fromAgentId}). Message ID: ${message.id}.`,
+      message.expectsReply ? `Answer with the reply tool and message_id ${message.id}.` : 'No acknowledgement is needed.',
+      `Message:\n${message.text}`,
+    ].join('\n'));
+  }
+  if (notes.length) parts.push(`On issues you hold:\n${notes.map(n => `- ${n}`).join('\n')}`);
+  return parts.join('\n\n');
 }
 
 /**
