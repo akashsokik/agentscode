@@ -929,7 +929,13 @@ export class AgentManager {
     finally {
       if (switching) {
         this.engineSwitching.delete(id);
-        setImmediate(() => this.mailbox.drain(id));
+        const waiting = this.switchWaiters.get(id) ?? [];
+        this.switchWaiters.delete(id);
+        setImmediate(() => {
+          this.mailbox.drain(id);
+          // What waited for the switch to end runs once now (ACH-161), each re-checking it may start.
+          for (const run of waiting) run();
+        });
       }
     }
   }
@@ -1278,6 +1284,17 @@ export class AgentManager {
 
   private canStartTurn(id: string): boolean {
     return !this.engineSwitching.has(id);
+  }
+
+  /** Turn starts that waited for an agent's engine switch to end, run once when it does (ACH-161). */
+  private switchWaiters = new Map<string, (() => void)[]>();
+
+  /**
+   * Runs `run` once the agent's engine switch ends (ACH-161), in place of retrying with setImmediate,
+   * which spun the CPU for as long as the switch awaited. A failed switch ends it too.
+   */
+  private afterSwitch(id: string, run: () => void): void {
+    this.switchWaiters.set(id, [...(this.switchWaiters.get(id) ?? []), run]);
   }
 
   /** Queue a user task: the transcript shows `text`, the engine gets `prompt`. */
@@ -3535,7 +3552,7 @@ export class AgentManager {
   private wakeForBatch(leadId: string, text: string): void {
     const lead = this.store.agents.get(leadId);
     if (!lead || this.shuttingDown || lead.stoppedByUser || this.mailbox.stopped(leadId)) return;
-    if (!this.canStartTurn(leadId)) { setImmediate(() => this.wakeForBatch(leadId, text)); return; }
+    if (!this.canStartTurn(leadId)) { this.afterSwitch(leadId, () => this.wakeForBatch(leadId, text)); return; }
     if (this.runners.get(leadId)?.busy || lead.status === 'working' || lead.status === 'waiting') return;
     this.addEntry(leadId, { id: randomUUID(), kind: 'system', text: clip(text, 300) });
     this.clearIdleTimer(leadId);
@@ -3879,7 +3896,7 @@ export class AgentManager {
   private promptSentBack(issue: SuperIssue, reviewer: string, findings: string): void {
     const dev = issue.claim ? this.store.agents.get(issue.claim.agentId) : undefined;
     if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
-    if (!this.canStartTurn(dev.id)) { setImmediate(() => this.promptSentBack(issue, reviewer, findings)); return; }
+    if (!this.canStartTurn(dev.id)) { this.afterSwitch(dev.id, () => this.promptSentBack(issue, reviewer, findings)); return; }
     const settings = this.store.settings;
     if (settings.superPaused || inQuietHours(settings, new Date()) || this.watcher.dailyHeld()) return;
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} failed review by ${reviewer}; PodCode sent it back to ${dev.name}.` });
