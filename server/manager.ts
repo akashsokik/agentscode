@@ -2966,7 +2966,8 @@ export class AgentManager {
   /** Tells an agent the SuperAgent's assignment made an issue its claim (ACH-147, M1), as a turn of its own. False when held. */
   private noticeAssigned(issue: SuperIssue, agentId: string): boolean {
     const dev = this.store.agents.get(agentId);
-    if (!dev || !this.canStartTurn(dev.id) || this.noticeHeld(dev)) return false;
+    if (!dev) return true;
+    if (!this.canStartTurn(dev.id) || this.noticeHeld(dev)) return false;
     this.claimTurns.add(dev.id);
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was assigned to ${dev.name}; it holds the claim now.` });
     this.runnerFor(dev).send(`PodCode (ACH-147): the SuperAgent gave you ${issue.key} "${clip(issue.title, 100)}", and it is yours now: you hold its claim (${issue.status.replace('_', ' ')}). Work it on a branch named after ${issue.key}, citing the key in every commit, and submit_issue when it is ready; release_issue if you cannot take it.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
@@ -2976,7 +2977,8 @@ export class AgentManager {
 
   private noticeSplit(issue: SuperIssue, agentId: string, why: string): boolean {
     const dev = this.store.agents.get(agentId);
-    if (!dev || !this.canStartTurn(dev.id) || this.noticeHeld(dev)) return false;
+    if (!dev) return true;
+    if (!this.canStartTurn(dev.id) || this.noticeHeld(dev)) return false;
     this.claimTurns.add(dev.id);
     const parts = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g)).map(g => g.key);
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was split; PodCode released ${dev.name}'s claim on it.` });
@@ -3391,7 +3393,8 @@ export class AgentManager {
   /** A batch is over: its idle lead gets one turn to hear it (a busy one hears it at its next turn). */
   private wakeForBatch(leadId: string, text: string): void {
     const lead = this.store.agents.get(leadId);
-    if (!lead || this.shuttingDown || lead.stoppedByUser || this.mailbox.stopped(leadId) || !this.canStartTurn(leadId)) return;
+    if (!lead || this.shuttingDown || lead.stoppedByUser || this.mailbox.stopped(leadId)) return;
+    if (!this.canStartTurn(leadId)) { setImmediate(() => this.wakeForBatch(leadId, text)); return; }
     if (this.runners.get(leadId)?.busy || lead.status === 'working' || lead.status === 'waiting') return;
     this.addEntry(leadId, { id: randomUUID(), kind: 'system', text: clip(text, 300) });
     this.clearIdleTimer(leadId);
@@ -3545,7 +3548,8 @@ export class AgentManager {
   /** A failed review sends the issue back to its developer: told the findings, if it may be prompted at all. */
   private promptSentBack(issue: SuperIssue, reviewer: string, findings: string): void {
     const dev = issue.claim ? this.store.agents.get(issue.claim.agentId) : undefined;
-    if (!dev || !this.canStartTurn(dev.id) || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    if (!this.canStartTurn(dev.id)) { setImmediate(() => this.promptSentBack(issue, reviewer, findings)); return; }
     const settings = this.store.settings;
     if (settings.superPaused || inQuietHours(settings, new Date()) || this.watcher.dailyHeld()) return;
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} failed review by ${reviewer}; PodCode sent it back to ${dev.name}.` });

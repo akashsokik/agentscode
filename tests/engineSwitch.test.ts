@@ -54,11 +54,15 @@ test('mail queued during an engine switch waits and starts on the new engine', a
   const bo = await t.manager.create({ name: 'Bo', engine: 'claude', projectId: t.web.id });
   t.manager.send(bo.id, 'Start a turn so Bo can message.');
   await settle();
+  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 30));
   const switchPromise = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
   await assert.rejects(t.manager.update(t.ada.id, { engine: 'claude', autonomy: 'edits' }), e => status(e) === 409 && /already being switched/.test((e as Error).message));
   const sent = await t.manager.commsTool(t.runner(bo.id).ctx.commsToken!, 'send_message', { to_agent_id: t.ada.id, text: 'Please check the migration.' }) as { id: string };
   const message = t.store.messages.find(m => m.id === sent.id)!;
   assert.equal(message.status, 'queued', 'mail is retained while the switch reserves the recipient');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(message.status, 'queued', 'it remains queued throughout the await gap');
+  assert.equal(t.runner(t.ada.id).sent.length, 1, 'the old runner received no mail');
   assert.equal(t.runners.get(t.ada.id)?.length, 1, 'Ada has only her old engine runner so far');
   await switchPromise;
   await settle();
