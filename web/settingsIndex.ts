@@ -60,7 +60,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'soul-line', section: 'autonomy', group: 'Control', title: 'Its standing instructions', description: 'The soul.md line to match the level; only you edit it', keywords: 'soul md' },
 
   { id: 'super-wake', section: 'limits', group: 'Wake-ups', title: 'Wake it when agents finish', description: 'Batched into one turn, sent only while it is idle', keywords: 'superagent fail stuck' },
-  { id: 'wakes-per-hour', section: 'limits', group: 'Wake-ups', title: 'Wake-ups an hour', description: 'Past this, updates wait for the next hour' },
+  { id: 'wakes-per-hour', section: 'limits', group: 'Wake-ups', title: 'Wake-ups an hour', description: 'Past this, updates wait for the next hour; 0 means no cap' },
   { id: 'super-notify', section: 'limits', group: 'Wake-ups', title: 'Notify me when it asks', description: 'A desktop notification while you are in another app', keywords: 'notifications' },
   { id: 'daily-budget', section: 'limits', group: 'Spending', title: 'Daily budget', description: 'Dollars a day for wake-ups; 0 means no cap', keywords: 'cost money cap' },
   { id: 'creates-per-day', section: 'limits', group: 'Spending', title: 'Agents it may create a day', description: 'A cap on new agents it starts on its own', keywords: 'create agents' },

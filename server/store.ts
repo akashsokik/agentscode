@@ -63,6 +63,10 @@ export class Store {
       // Projects are read first, so a damaged project choice can fall back to a project that exists.
       for (const a of raw.agents ?? []) this.agents.set(a.id, migrateAgentProjects(a, id => this.projects.has(id)));
       this.settings = { ...DEFAULT_SETTINGS, ...raw.settings };
+      // Before ACH-153, 0 wake-ups an hour meant none at all; now it means no cap. An older file's 0 keeps
+      // its meaning as wake-ups off (the switch for "none"), once.
+      if (raw.settings && raw.settings.wakeCapZeroIsUnlimited !== true && raw.settings.superMaxWakesPerHour === 0) this.settings.superWake = false;
+      this.settings.wakeCapZeroIsUnlimited = true;
       // The autonomy settings made whole (ALL-D9): Full with every ask-first switch on unless set otherwise.
       Object.assign(this.settings, cleanAutonomy(this.settings), { superPaused: this.settings.superPaused === true });
       this.messages = raw.messages ?? [];

@@ -909,8 +909,16 @@ export interface Settings {
   browserEval: boolean;
   /** Wake the SuperAgent when agents finish, fail, get stuck or wait for the user. */
   superWake: boolean;
-  /** The most wake-ups an hour; past it, updates wait for the next hour. */
+  /**
+   * The most wake-ups an hour; past it, updates wait for the next hour. 0 means no cap (ACH-153,
+   * ALL-D19), as for superDailyBudgetUsd; superWake off is how to have no wake-ups at all.
+   */
   superMaxWakesPerHour: number;
+  /**
+   * Set on every settings file this build writes (ACH-153): 0 in superMaxWakesPerHour means no cap.
+   * A file without it is older, where 0 meant no wake-ups; Store turns that into superWake off.
+   */
+  wakeCapZeroIsUnlimited?: boolean;
   /** Quiet hours, "HH:MM" local time: no wake-ups and no notifications in between. Equal times mean none. */
   superQuietFrom: string;
   superQuietTo: string;
@@ -936,6 +944,7 @@ export const DEFAULT_SETTINGS: Settings = {
   browserEval: false,
   superWake: true,
   superMaxWakesPerHour: 6,
+  wakeCapZeroIsUnlimited: true,
   superQuietFrom: '22:00',
   superQuietTo: '08:00',
   superNotify: true,
