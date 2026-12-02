@@ -1632,15 +1632,18 @@ export class AgentManager {
         throw new HttpError(409, stoppedHint(target));
       }
       if (parsed.data.stop) this.checkStop(agent, remote ? undefined : target);
+      // In a turn the user gave it, the stop arrives as mid-turn mail instead (ACH-149).
+      const userTurn = Boolean(parsed.data.stop && target && this.inUserTurn(target));
+      const stopNow = Boolean(parsed.data.stop) && !userTurn;
       const hint = remote ? '' : this.decisionHintFor(parsed.data.to_agent_id, parsed.data.text);
       // The hint is extra: a message near the length limit goes without it.
       const text = hint && parsed.data.text.length + hint.length + 2 <= 10_000 ? `${parsed.data.text}\n\n${hint}` : parsed.data.text;
       const receipt = remote
         ? await this.sendPaired(agent, parsed.data.to_agent_id, { text, expectsReply: parsed.data.expects_reply })
-        : this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply, parsed.data.stop ? { stop: true } : {});
-      if (parsed.data.stop && target) this.stopForRedirect(target, agent);
+        : this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply, stopNow ? { stop: true } : {});
+      if (stopNow && target) this.stopForRedirect(target, agent);
       if (isSuper) this.recordSuper({ tool, summary: `Messaged ${receipt.toName}: ${clip(parsed.data.text.replace(/\s+/g, ' '), 160)}`, why: '', ...(gate ? this.gatedMark(gate) : {}) });
-      return receipt;
+      return userTurn ? { ...receipt, stopNote: USER_TURN_STOP_NOTE } : receipt;
     }
     const parsed = replyInput.safeParse(args);
     if (!parsed.success) throw new HttpError(400, `Provide the message ID and 1 to 10,000 characters of text, and a lesson of up to ${LESSON_LIMIT} if any.`);
@@ -1648,8 +1651,11 @@ export class AgentManager {
     if (isSuper) this.superHandoffGate(agent, parsed.data.text, parsed.data.expects_reply === true);
     const original = this.store.messages.find(m => m.id === parsed.data.message_id);
     // A stop in a reply (ACH-149) goes to the asker, by plain mail only: not into a channel or to another Mac.
-    const stopTarget = parsed.data.stop && original?.toAgentId === id && !original.channelId && !isRemoteId(original.fromAgentId) ? this.store.agents.get(original.fromAgentId) : undefined;
-    if (parsed.data.stop) this.checkStop(agent, stopTarget);
+    const asker = parsed.data.stop && original?.toAgentId === id && !original.channelId && !isRemoteId(original.fromAgentId) ? this.store.agents.get(original.fromAgentId) : undefined;
+    if (parsed.data.stop) this.checkStop(agent, asker);
+    // In a turn the user gave it, the stop arrives as mid-turn mail instead (ACH-149).
+    const userTurn = Boolean(asker && this.inUserTurn(asker));
+    const stopTarget = userTurn ? undefined : asker;
     let text = parsed.data.text;
     let lesson: ReturnType<AgentManager['prepareLesson']> | undefined;
     if (parsed.data.lesson) {
@@ -1670,9 +1676,10 @@ export class AgentManager {
       return this.mailbox.reply(id, parsed.data.message_id, text, parsed.data.expects_reply, stopTarget ? { stop: true } : {});
     })();
     if (stopTarget) this.stopForRedirect(stopTarget, agent);
-    if (!lesson) return sent;
+    const noted = userTurn ? { ...sent, stopNote: USER_TURN_STOP_NOTE } : sent;
+    if (!lesson) return noted;
     const error = lesson.commit();
-    return { ...sent, lesson: lesson.id, ...(error ? { lessonError: error } : {}) };
+    return { ...noted, lesson: lesson.id, ...(error ? { lessonError: error } : {}) };
   }
 
   /**
@@ -3327,7 +3334,8 @@ export class AgentManager {
     if (fromId === this.superId()) return true;
     const sender = this.store.agents.get(fromId);
     if (!sender || sender.stoppedByUser) return false;
-    const projects = agent.projectIds === null ? [...this.store.projects.values()] : agent.projectIds.flatMap(p => this.store.projects.get(p) ?? []);
+    // An agent on all projects answers to a project's lead only through an issue it holds there.
+    const projects = agent.projectIds === null ? [] : agent.projectIds.flatMap(p => this.store.projects.get(p) ?? []);
     if (projects.some(p => p.leadId === fromId)) return true;
     return this.superStore.issues().some(i => i.claim?.agentId === id && (this.leadFor(i) === fromId || i.batch?.leadId === fromId));
   }
@@ -3378,8 +3386,14 @@ export class AgentManager {
     const runner = this.runners.get(target.id);
     if (!runner?.busy) return;
     this.mailbox.supersede(target.id, `Superseded: ${sender.name} stopped this turn with a new instruction.`);
-    this.addEntry(target.id, { id: randomUUID(), kind: 'system', text: `${sender.name} stopped this turn; its message runs next.` });
-    void runner.interrupt();
+    this.addEntry(target.id, { id: randomUUID(), kind: 'system', text: `${sender.name} stopped this turn; its message runs once the work queued before it is done.` });
+    // Only this turn ends: work the user queued behind it still runs first.
+    void runner.interrupt({ keepQueue: true });
+  }
+
+  /** A turn the user gave the agent itself (ACH-149): a teammate's stop never cuts it off. */
+  private inUserTurn(agent: Agent): boolean {
+    return Boolean(this.runners.get(agent.id)?.busy) && agent.currentTask?.source === 'user';
   }
 
   /** What others did on issues it holds, opening its next turn when no running turn took it (ACH-149). */
@@ -4975,6 +4989,9 @@ function clockTime(at: number): string {
   const d = new Date(at);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
+
+/** The receipt's note when a stop met a turn the user gave the agent itself (ACH-149). */
+const USER_TURN_STOP_NOTE = 'Not stopped: it is working on a task the user gave it, which only the user stops. Your message reaches it in its next tool result instead.';
 
 /** Who held an issue's claim (not its review) just before event `e`, from its activity (ACH-149). */
 function holderBefore(issue: SuperIssue, e: IssueEvent): string | undefined {

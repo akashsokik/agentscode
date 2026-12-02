@@ -10,14 +10,18 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
 
 1. **Urgent mail** is delivered inside the running turn, in the result of the next tool call. Urgent means a plain message or reply, not a delegation, report or channel mention, from:
    - the SuperAgent;
-   - the lead of a project the recipient works on (ACH-138, `leadFor`), or of an issue's project the recipient holds a claim on.
+   - the lead of a project the recipient works on (ACH-138, `leadFor`);
+   - the lead, or batch lead, of an issue the recipient holds a claim on.
+
+   An agent on all projects answers to a project's lead only through an issue it holds there. Otherwise every project's lead could interrupt it.
 2. **Events on held issues** are delivered the same way. These are activity by anyone other than the holder on an issue the recipient holds: a status change, a release of its claim, a comment, a new blocker. When the holder is idle, they open its next turn.
 3. **Teammate chatter is unchanged**: it waits for the turn's end, or gets a side answer.
 4. **An explicit stop** is the new `stop: true` on `send_message` and `reply`. Only the SuperAgent and the recipient's lead may set it; anyone else gets a 403.
-   - It interrupts the recipient's running turn.
+   - It interrupts the recipient's running turn: `interrupt({ keepQueue: true })` ends only that turn.
    - The message it was handling is settled as `cancelled` ("superseded"), not `failed`.
-   - The stop message itself runs as the next turn, ahead of other queued mail.
-   - This is not the user's Stop. It does not set `stoppedByUser` or the mailbox's `stoppedAgents`, which would swallow the redirect.
+   - Work the user queued behind the turn is kept and runs first. The stop runs once that queue is empty, ahead of other queued mail.
+   - A turn the user gave the agent itself is never cut off. The stop arrives as ordinary mid-turn mail instead, and the sender's receipt says so (`stopNote`). Work the user asked for runs to completion (ALL-D1, ALL-D2).
+   - This is not the user's Stop. It does not set `stoppedByUser` or the mailbox's `stoppedAgents`, which would swallow the redirect. The mailbox's stop is in memory only (ACH-N125).
 
 ## One seam for every engine
 
@@ -52,6 +56,8 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
 - A stop supersedes the turn's message before it interrupts, so `finish` finds nothing to fail.
 - `recover()` is unchanged: only `delivering` messages are redelivered, and injected ones are `delivered`.
 
+Restart tests shut the manager down first, then start a new one on the same store (ALL-N27, ACH-N117). `shutdown` cancels only queued and delivering mail, so mail delivered mid-turn stays delivered. The stop message is plain peer mail, not a new kind of PodCode-started turn, so the three places ACH-N131 names do not change.
+
 ## Tests (tests/midTurnMail.test.ts)
 
 - A mid-turn holder gets its lead's message in its next tool result, once (the issue's test). A second take is empty.
@@ -59,6 +65,9 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
 - A teammate's mail stays queued for the turn's end.
 - Delegations stay a turn of their own.
 - `stop` from a non-lead is refused.
+- `stop` into a user's own turn arrives as mail and does not interrupt.
+- `stop` keeps the work the user queued: it runs first, then the stop.
+- For an agent on all projects, an unrelated project's lead is not urgent and its stop is refused. Through a held issue, that lead is urgent.
 - `stop` from the lead interrupts the turn. The interrupted message is cancelled as superseded, and the stop message is the next prompt. The agent is not marked as stopped by the user.
 - A holder's issue is reassigned or canceled by the SuperAgent mid-turn: the holder gets it in its next tool result.
 - Restart: injected mail is not redelivered.

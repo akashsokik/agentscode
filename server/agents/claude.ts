@@ -18,7 +18,7 @@ import type { Agent, AgentTask, Autonomy, Question, ToolCall, TurnUsage } from '
 import { reservedHomeFile } from '../agentHome.ts';
 import { approvalTitle, clip, resultSummary, toolActivity, toolDetail, toolResultText, toolSummary } from './describe.ts';
 import { toolPaths } from '../whereabouts.ts';
-import { systemInstructions, type Runner, type RunnerCommand, type RunnerContext, type RunnerImage, type RunnerInput, type SideOptions, type SideResult } from './runner.ts';
+import { type InterruptOptions, systemInstructions, type Runner, type RunnerCommand, type RunnerContext, type RunnerImage, type RunnerInput, type SideOptions, type SideResult } from './runner.ts';
 import { commsMcpConfig, COMMS_TOOLS, EYES_TOOLS, hasEyes, SUPER_BROWSER_TOOLS, SUPER_TOOLS, BROWSER_TOOLS } from '../comms/tools.ts';
 import { COMMS_SERVER, DATA_DIR } from '../config.ts';
 import { MACHINES_FILE } from '../machineStore.ts';
@@ -401,8 +401,8 @@ export class ClaudeRunner implements Runner {
     for (const side of [...this.sides]) this.stopSide(side);
   }
 
-  async interrupt(): Promise<void> {
-    this.queue = [];
+  async interrupt(options: InterruptOptions = {}): Promise<void> {
+    if (!options.keepQueue) this.queue = [];
     this.stopSides();
     const q = this.q;
     if (!q || !this.turnActive) return;

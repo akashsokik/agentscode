@@ -115,10 +115,16 @@ export interface RunnerContext {
   midTurnMail?(): string | null;
 }
 
+export interface InterruptOptions { keepQueue?: boolean }
+
 export interface Runner {
   readonly busy: boolean;
   send(text: string, task?: AgentTask, images?: RunnerImage[]): void;
-  interrupt(): Promise<void>;
+  /**
+   * Ends the running turn. keepQueue (ACH-149, a lead's or the SuperAgent's stop): sends already
+   * queued behind it still run; without it (the user's Stop) they are dropped.
+   */
+  interrupt(options?: InterruptOptions): Promise<void>;
   setAutonomy(autonomy: Autonomy): Promise<void>;
   setModel(model: string): Promise<void>;
   setEffort(effort: string): Promise<void>;

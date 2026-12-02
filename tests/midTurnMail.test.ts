@@ -148,9 +148,67 @@ test('only the SuperAgent and the recipient\'s lead may stop its turn', async ()
   await assert.rejects(t.call(t.bo, 'send_message', { to_agent_id: t.ada.id, text: 'Stop that.', stop: true }), e => status(e) === 403 && /Only the SuperAgent or Ada's lead/.test((e as Error).message));
   assert.ok(!t.store.messages.some(m => m.text === 'Stop that.'), 'nothing is sent');
   assert.equal(t.runner(t.ada.id).busy, true, 'and the turn runs on');
+  // On a teammate's task now, not the user's: the SuperAgent's stop ends it.
+  t.runner(t.ada.id).complete();
+  await settle();
+  await t.call(t.bo, 'send_message', { to_agent_id: t.ada.id, text: 'Refactor the router.', expects_reply: true });
+  await settle();
+  assert.equal(t.store.agents.get(t.ada.id)?.currentTask?.source, 'agent');
   await t.call(t.sup, 'send_message', { to_agent_id: t.ada.id, text: 'Stop, the SuperAgent here.', expects_reply: false, stop: true });
   await settle();
   assert.match(t.runner(t.ada.id).sent.at(-1)?.text ?? '', /Stop, the SuperAgent here\./);
+});
+
+test('a stop never cuts off a turn the user gave: it arrives as mid-turn mail, and the receipt says so', async () => {
+  const t = await team();
+  // Ada's turn is the user's own (team() starts it with the user's message).
+  assert.equal(t.store.agents.get(t.ada.id)?.currentTask?.source, 'user');
+  const receipt = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'Stop and switch to the fake agy.', expects_reply: false, stop: true });
+  await settle();
+  assert.match(String(receipt.stopNote), /a task the user gave it, which only the user stops/);
+  assert.equal(t.runner(t.ada.id).busy, true, 'the user\'s turn runs on');
+  assert.equal(t.message(receipt.id).stop, undefined);
+  assert.match(t.runner(t.ada.id).ctx.midTurnMail?.() ?? '', /Stop and switch to the fake agy\./);
+});
+
+test('a stop keeps the work queued behind the turn: it runs first, then the stop', async () => {
+  const t = await team();
+  t.runner(t.ada.id).complete();
+  await settle();
+  await t.call(t.bo, 'send_message', { to_agent_id: t.ada.id, text: 'Run the smoke test.', expects_reply: true });
+  await settle();
+  // The user queues a follow-up behind Bo's turn.
+  t.manager.send(t.ada.id, 'User follow-up: also update the docs.');
+  await settle();
+  await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'Stop the smoke test.', expects_reply: false, stop: true });
+  await settle();
+  const runner = t.runner(t.ada.id);
+  assert.match(runner.sent.at(-1)?.text ?? '', /User follow-up: also update the docs\./, 'the user\'s queued work was kept and runs first');
+  runner.complete();
+  await settle();
+  assert.match(t.runner(t.ada.id).sent.at(-1)?.text ?? '', /Stop the smoke test\./);
+});
+
+test('an agent on all projects answers to a project\'s lead only through an issue it holds there', async () => {
+  const t = await team();
+  const api = t.manager.addProject({ path: projectDir(t.dir, 'api') });
+  const rae = await t.manager.create({ name: 'Rae', engine: 'claude', projectId: api.id, role: 'lead' });
+  t.manager.setProjectLead(api.id, rae.id, USER);
+  t.tokens.set(rae.id, await working(t, rae));
+  const al = await t.manager.create({ name: 'Al', engine: 'claude', projectIds: null });
+  t.tokens.set(al.id, await working(t, al));
+  // Not Al's lead: the message waits, and a stop is refused.
+  await t.call(rae, 'send_message', { to_agent_id: al.id, text: 'FYI from api.', expects_reply: false });
+  await settle();
+  assert.equal(t.runner(al.id).ctx.midTurnMail?.(), null);
+  await assert.rejects(t.call(rae, 'send_message', { to_agent_id: al.id, text: 'Stop.', stop: true }), e => status(e) === 403);
+  // Al takes an api issue: Rae is its lead now.
+  t.manager.addIssue({ text: 'An api task', projectId: api.id });
+  const issue = storeOf(t).issues().find(i => i.text === 'An api task')!;
+  await t.call(al, 'claim_issue', { issue_id: issue.key });
+  await t.call(rae, 'send_message', { to_agent_id: al.id, text: 'About your api task: use v2.', expects_reply: false });
+  await settle();
+  assert.match(t.runner(al.id).ctx.midTurnMail?.() ?? '', /About your api task: use v2\./);
 });
 
 test('a restart does not deliver mail given mid-turn again', async () => {

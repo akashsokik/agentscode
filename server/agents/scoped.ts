@@ -1,5 +1,5 @@
 import type { AgentTask, Autonomy } from '../../shared/types.ts';
-import type { Runner, RunnerCommand, RunnerContext, RunnerHooks, RunnerImage, RunnerInput, SideOptions, SideResult, TurnResult } from './runner.ts';
+import type { InterruptOptions, Runner, RunnerCommand, RunnerContext, RunnerHooks, RunnerImage, RunnerInput, SideOptions, SideResult, TurnResult } from './runner.ts';
 
 export interface ExecutionContext {
   cwd: string;
@@ -171,10 +171,13 @@ export class ScopedRunner implements Runner {
     }
   }
 
-  async interrupt(): Promise<void> {
-    for (const input of this.queue) this.options.cancelled(input.task, 'Stopped by the user.');
-    this.queue = [];
-    await this.cancelCurrent('Stopped by the user.');
+  async interrupt(options: InterruptOptions = {}): Promise<void> {
+    // A lead's or the SuperAgent's stop (ACH-149) ends only the running turn: queued work still runs.
+    if (!options.keepQueue) {
+      for (const input of this.queue) this.options.cancelled(input.task, 'Stopped by the user.');
+      this.queue = [];
+    }
+    await this.cancelCurrent(options.keepQueue ? 'Stopped for a new instruction.' : 'Stopped by the user.');
     this.pump();
   }
 
