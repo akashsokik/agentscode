@@ -34,7 +34,7 @@ function boot(name: string) {
   store.load();
   const hub = new Hub();
   const runners = new Map<string, FakeRunner[]>();
-  const manager = new AgentManager(store, hub, { claude: ENGINE, codex: ENGINE, orcacode: ENGINE }, {
+  const manager = new AgentManager(store, hub, { claude: ENGINE, codex: ENGINE, orcacode: ENGINE, antigravity: ENGINE }, {
     createRunner: ctx => {
       const runner = new FakeRunner(ctx);
       const id = ctx.agent().id;

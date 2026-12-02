@@ -81,7 +81,7 @@ test('every new connection is told the build the server serves now, read afresh 
   store.load();
   const hub = new Hub();
   const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine });
+  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
   manager.init();
   const server = createServer(manager, hub, { distDir: dist, auth: OPEN_AUTH });
   server.listen(0, '127.0.0.1');

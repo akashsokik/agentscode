@@ -26,7 +26,7 @@ async function boot(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = TAILNET
   const store = new Store(path.join(dir, 'data'));
   store.load();
   const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, new Hub(), { claude: engine, codex: engine, orcacode: engine });
+  const manager = new AgentManager(store, new Hub(), { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
   manager.init();
   const access = new RemoteAccess(path.join(dir, 'data'));
   access.load();

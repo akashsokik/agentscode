@@ -244,7 +244,7 @@ test('the manager creates OrcaCode agents and names the engine in errors', async
   const h = harness({ orcacode: { available: false, path: null, version: null } });
   const project = h.manager.addProject({ path: projectDir(h.dir, 'app') });
   await assert.rejects(h.manager.create({ name: 'Orc', engine: 'orcacode', projectId: project.id }), /OrcaCode is not installed/);
-  await assert.rejects(h.manager.create({ name: 'Orc', engine: 'nope' as Agent['engine'], projectId: project.id }), /Pick Claude Code, Codex or OrcaCode/);
+  await assert.rejects(h.manager.create({ name: 'Orc', engine: 'nope' as Agent['engine'], projectId: project.id }), /Pick Claude Code, Codex, OrcaCode or Antigravity/);
   const old = harness({ orcacode: { available: true, path: '/bin/orcacode', version: '0.9.0' } });
   const oldProject = old.manager.addProject({ path: projectDir(old.dir, 'app') });
   await assert.rejects(old.manager.create({ name: 'Orc', engine: 'orcacode', projectId: oldProject.id }), /0\.10\.0 or newer is needed \(found 0\.9\.0\)/);

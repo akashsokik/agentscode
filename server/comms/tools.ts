@@ -122,7 +122,7 @@ const agentRef = z.string().trim().min(1).max(100);
 const teamRole = z.enum(['dev', 'lead', 'reviewer', 'tester', 'planner', 'scout', 'custom']);
 export const createAgentInput = z.object({
   name: z.string().trim().min(1).max(60),
-  engine: z.enum(['claude', 'codex', 'orcacode']).default('claude'),
+  engine: z.enum(['claude', 'codex', 'orcacode', 'antigravity']).default('claude'),
   /** A project id or name; leave it out for an agent that works across all projects. */
   project: z.string().trim().min(1).max(200).optional(),
   /** Several projects (ids or names), the start folder first; instead of project. */
@@ -587,7 +587,7 @@ function registerEyesTools(server: McpServer, invoke: Invoke): void {
 function registerSuperTools(server: McpServer, invoke: Invoke): void {
   const note = 'SuperAgent only. Give a short why: the user sees it in your decision log and can undo it.';
   server.registerTool('create_agent', {
-    description: `Create an agent: name, engine (claude, codex or orcacode), project (id or name; leave out for all projects) or projects (several, the first being its start folder, where it runs and its worktree goes; the others are used in place), role, optional model, worktree (its own git branch) and a first task. It gets its role's default permissions. ${note}`,
+    description: `Create an agent: name, engine (claude, codex, orcacode or antigravity; the SuperAgent cannot run on antigravity), project (id or name; leave out for all projects) or projects (several, the first being its start folder, where it runs and its worktree goes; the others are used in place), role, optional model, worktree (its own git branch) and a first task. It gets its role's default permissions. ${note}`,
     inputSchema: createAgentInput.shape,
   }, args => invoke('create_agent', args));
   server.registerTool('update_agent', {

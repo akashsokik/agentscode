@@ -3,6 +3,9 @@ import { ENGINE_LABELS, type Agent, type EngineInfo, type EngineKind, type Engin
 /** The first OrcaCode with the headless contract the runner uses (--prompt-file, --mcp-config, sessionId, stdio approvals). */
 export const ORCACODE_MIN_VERSION = '0.10.0';
 
+/** The first agy with the ACP contract the Antigravity runner uses (ACH-142: probed on 1.5.21). */
+export const ANTIGRAVITY_MIN_VERSION = '1.5.21';
+
 /** True when dotted version `a` is older than `b`; an unreadable version is not treated as older. */
 export function versionBelow(a: string, b: string): boolean {
   const parse = (v: string) => v.match(/^(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number);
@@ -23,6 +26,11 @@ export const ORCACODE_NO_ADD_DIR = 'This OrcaCode cannot work in more than one p
  */
 export function engineProblem(engine: EngineKind, info: EngineInfo | undefined, beyondOneFolder: boolean): string | null {
   if (!info?.available) return `${ENGINE_LABELS[engine]} is not installed on this machine.`;
+  if (engine === 'antigravity') {
+    return info.version && versionBelow(info.version, ANTIGRAVITY_MIN_VERSION)
+      ? `Antigravity ${ANTIGRAVITY_MIN_VERSION} or newer is needed (found ${info.version}). Run \`agy update\`, then restart PodCode.`
+      : null;
+  }
   if (engine !== 'orcacode') return null;
   if (info.version && versionBelow(info.version, ORCACODE_MIN_VERSION)) {
     return `OrcaCode ${ORCACODE_MIN_VERSION} or newer is needed (found ${info.version}). Run \`orcacode update\`, then restart PodCode.`;

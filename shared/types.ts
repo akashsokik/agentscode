@@ -7,9 +7,12 @@ import type { MachineRef, MachineView } from './machines.ts';
 // Keep this file to erasable syntax only (no enums, namespaces or parameter
 // properties) so Node can run it with plain type stripping.
 
-export type EngineKind = 'claude' | 'codex' | 'orcacode';
+export type EngineKind = 'claude' | 'codex' | 'orcacode' | 'antigravity';
+/** Every engine PodCode can run: what the server and create_agent accept (Antigravity: ACH-144). */
+export const ALL_ENGINES: EngineKind[] = ['claude', 'codex', 'orcacode', 'antigravity'];
+/** The engines the app's pickers offer. Antigravity joins once its picker entry is approved (ACH-145). */
 export const ENGINES: EngineKind[] = ['claude', 'codex', 'orcacode'];
-export const ENGINE_LABELS: Record<EngineKind, string> = { claude: 'Claude Code', codex: 'Codex', orcacode: 'OrcaCode' };
+export const ENGINE_LABELS: Record<EngineKind, string> = { claude: 'Claude Code', codex: 'Codex', orcacode: 'OrcaCode', antigravity: 'Antigravity' };
 
 /** What an agent is for. Only a lead may delegate structured tasks to teammates. */
 /** super: the one SuperAgent, which runs the team for the user and never edits (server/superAgent.ts). */

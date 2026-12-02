@@ -1,0 +1,10 @@
+# Synthetic (ACH-144), hand-written, not recorded: agy no longer has the session (-32002), so a new one starts.
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"oauth-personal","name":"Log in with Google"}]}}
+> {"jsonrpc":"2.0","id":2,"method":"session/resume","params":{"sessionId":"gone-session","cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"error":{"code":-32002,"message":"Resource not found","data":"session gone-session"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":3,"result":{"sessionId":"fresh-session-2"}}
+> {"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"fresh-session-2","prompt":[{"type":"text","text":"hi"}]}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"fresh-session-2","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"fresh start"}}}}
+< {"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":10,"outputTokens":2,"cachedReadTokens":0,"cachedWriteTokens":0,"totalTokens":12}}}

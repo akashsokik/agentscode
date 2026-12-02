@@ -73,7 +73,7 @@ export async function startMini() {
   store.load();
   const hub = new Hub();
   const engine = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine }, {
+  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine }, {
     createRunner: ctx => new FakeRunner(ctx),
     worktreesRoot: path.join(dir, 'worktrees'),
   });
@@ -106,7 +106,7 @@ export async function startLaptop(miniPort: number) {
   store.load();
   const hub = new Hub();
   const engine = { available: false, path: null, version: null };
-  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine });
+  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine });
   manager.init();
   const terminals = new Terminals(id => manager.project(id));
   const machineStore = new MachineStore(path.join(dir, '.podcode'));

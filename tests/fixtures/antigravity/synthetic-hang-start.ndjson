@@ -1,0 +1,2 @@
+# Synthetic (ACH-144), hand-written, not recorded: agy never answers initialize (the no-TTY hang, agy #318).
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}

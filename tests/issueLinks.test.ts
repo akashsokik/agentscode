@@ -395,7 +395,7 @@ test('manager wires fresh PR reads to issue closure without extra GitHub polling
   const unavailable = { available: false, path: '', version: '' };
   let reads = 0;
   let issueKey = '';
-  const manager = new AgentManager(state, { broadcast: () => {} }, { claude: unavailable, codex: unavailable, orcacode: unavailable }, {
+  const manager = new AgentManager(state, { broadcast: () => {} }, { claude: unavailable, codex: unavailable, orcacode: unavailable, antigravity: unavailable }, {
     gitRemote: async () => 'https://github.com/a/b.git',
     ghExec: async (_bin, args) => {
       reads++;

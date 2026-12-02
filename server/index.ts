@@ -20,11 +20,12 @@ import { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 import { USER_TOKEN_MESSAGE, UserKey } from './userAuth.ts';
 
-const [claude, codex, orcacode] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode')]);
+// Antigravity's CLI is `agy` (ACH-144).
+const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode'), detectEngine('agy')]);
 const store = new Store();
 store.load();
 const hub = new Hub();
-const manager = new AgentManager(store, hub, { claude, codex, orcacode });
+const manager = new AgentManager(store, hub, { claude, codex, orcacode, antigravity });
 manager.init();
 void manager.refreshModels(); // fills in the model pickers a few seconds after start
 
@@ -85,6 +86,7 @@ server.listen(PORT, HOST, () => {
     `Claude Code ${claude.available ? `v${claude.version}` : 'not found'}`,
     `Codex ${codex.available ? `v${codex.version}` : 'not found'}`,
     `OrcaCode ${orcacode.available ? `v${orcacode.version}` : 'not found'}`,
+    `Antigravity ${antigravity.available ? `v${antigravity.version}` : 'not found'}`,
   ].join(', ');
   console.log(`PodCode is open at http://localhost:${PORT}  (${engines})`);
   void remote.start();

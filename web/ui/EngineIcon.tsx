@@ -3,7 +3,8 @@ import codexLogo from '../assets/codex.svg';
 import orcacodeLogo from '../assets/orcacode.svg';
 import { ENGINE_LABELS, type EngineKind } from '../../shared/types.ts';
 
-const LOGOS: Record<EngineKind, string> = { claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo };
+// Antigravity has no logo until its picker entry is approved (ACH-145); EngineIcon draws a plain mark for it.
+const LOGOS: Partial<Record<EngineKind, string>> = { claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo };
 export const ENGINE_NAMES: Record<EngineKind, string> = ENGINE_LABELS;
 
 /** Single-color marks drawn in the text color, so they read on dark and light themes alike. */
@@ -24,6 +25,9 @@ export function MonoMark({ src, label, className = 'size-4' }: { src: string; la
 
 /** Provider logo (from MonoCode's provider assets and the OrcaCode site; trademarks of their owners). */
 export function EngineIcon({ engine, className = 'size-4' }: { engine: EngineKind; className?: string }) {
-  if (MONOCHROME.has(engine)) return <MonoMark src={LOGOS[engine]} label={ENGINE_NAMES[engine]} className={className} />;
-  return <img src={LOGOS[engine]} alt={ENGINE_NAMES[engine]} title={ENGINE_NAMES[engine]} className={`shrink-0 select-none ${className}`} draggable={false} />;
+  const logo = LOGOS[engine];
+  // An engine with no logo yet: a plain flat square in the text color, named for screen readers.
+  if (!logo) return <span role="img" aria-label={ENGINE_NAMES[engine]} title={ENGINE_NAMES[engine]} className={`inline-block shrink-0 rounded-[3px] bg-current opacity-40 ${className}`} />;
+  if (MONOCHROME.has(engine)) return <MonoMark src={logo} label={ENGINE_NAMES[engine]} className={className} />;
+  return <img src={logo} alt={ENGINE_NAMES[engine]} title={ENGINE_NAMES[engine]} className={`shrink-0 select-none ${className}`} draggable={false} />;
 }

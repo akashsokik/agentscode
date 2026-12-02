@@ -1,0 +1,9 @@
+# Synthetic (ACH-144), hand-written, not recorded: agy asks before an edit and before a command, offering allow_always.
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"authMethods":[{"id":"oauth-personal","name":"Log in with Google"}]}}
+> {"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"perm-1"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"perm-1","prompt":[{"type":"text","text":"edit then run"}]}}
+< {"jsonrpc":"2.0","id":"p1","method":"session/request_permission","params":{"sessionId":"perm-1","toolCall":{"toolCallId":"call_e1","name":"edit_file","rawInput":{"Path":"/work/demo/a.txt","Target":"old","Replacement":"new"}},"options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"always","kind":"allow_always"},{"optionId":"deny","kind":"reject_once"}]}}
+< {"jsonrpc":"2.0","id":"p2","method":"session/request_permission","params":{"sessionId":"perm-1","toolCall":{"toolCallId":"call_c1","name":"run_command","rawInput":{"CommandLine":"ls"}},"options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"always","kind":"allow_always"},{"optionId":"deny","kind":"reject_once"}]}}
+< {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}

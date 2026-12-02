@@ -56,7 +56,7 @@ async function restart(t: { manager: AgentManager; store: Store; clock: { now: n
   store.load();
   const runners = new Map<string, FakeRunner[]>();
   const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
-  const manager = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available }, {
+  const manager = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {
     claimClock: () => t.clock.now,
     createRunner: ctx => {
       const runner = new FakeRunner(ctx);

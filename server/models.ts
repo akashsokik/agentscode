@@ -200,6 +200,41 @@ async function run(binPath: string, args: string[]): Promise<string | null> {
   return (await runWithError(binPath, args)).stdout;
 }
 
+/** agy's thinking levels, lowest first: its `thought_level` option, PodCode's effort (ACH-142). */
+const ANTIGRAVITY_LEVELS = ['low', 'medium', 'high', 'xhigh'];
+
+/**
+ * `agy models` (ACH-144): one model per line, its id then its name (a tab or two or more spaces
+ * apart), after a "Fetching…" line. agy lists one model at several thinking levels
+ * (`gemini-4-hydrogen-low` … `-xhigh`), so suffixed ids fold into the base model, with the levels
+ * as its efforts. A line without a name, or whose id has spaces, is not a model.
+ */
+export function parseAntigravityModels(text: string): ModelOption[] {
+  const byBase = new Map<string, ModelOption>();
+  for (const line of text.split('\n')) {
+    const match = line.trim().match(/^(\S+)(?:\t+|\s{2,})(\S.*)$/);
+    if (!match) continue;
+    const [, id, name] = match;
+    const level = ANTIGRAVITY_LEVELS.find(l => id.endsWith(`-${l}`));
+    const base = level ? id.slice(0, -(level.length + 1)) : id;
+    const option = byBase.get(base) ?? { value: base, label: name.trim().replace(/\s*\([^)]*\)\s*$/, ''), description: '', efforts: [] };
+    if (level && !option.efforts.includes(level)) option.efforts.push(level);
+    byBase.set(base, option);
+  }
+  for (const option of byBase.values()) option.efforts.sort((a, b) => ANTIGRAVITY_LEVELS.indexOf(a) - ANTIGRAVITY_LEVELS.indexOf(b));
+  return [...byBase.values()];
+}
+
+/** Antigravity's models from `agy models`, which lists them and sends no prompt. */
+export async function discoverAntigravityModels(binPath: string | null): Promise<EngineModels> {
+  if (!binPath) return emptyModels('antigravity');
+  const listed = await run(binPath, ['models']);
+  if (listed === null) return emptyModels('antigravity');
+  const models = parseAntigravityModels(listed);
+  if (!models.length) return emptyModels('antigravity');
+  return { defaultLabel: 'CLI default', defaultEffort: null, models, efforts: unionEfforts(models), discovered: true };
+}
+
 /** A few words on why a provider's model list failed; never the error text itself, which can quote a key. */
 export function listingProblem(stderr: string): string {
   if (/\b401\b|\b403\b|unauthori[sz]ed|authentication|api key|x-api-key/i.test(stderr)) return 'key rejected';
