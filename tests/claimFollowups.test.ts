@@ -202,3 +202,45 @@ test('L3: claims that outlive a restart keep a fresh lease, and their holder is 
     await restarted.shutdown();
   }
 });
+
+test('ACH-159: a holder who only re-claims is warned once; with no progress since, the claim lapses instead of a second paid turn', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Re-claimed only');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  const warnings = () => sentTo(t.runner(t.ada.id), /lapses in about/).length;
+  clock = t.issue(x.id).claim!.leaseUntil - 4 * 60_000;
+  tick(t);
+  assert.equal(warnings(), 1);
+  // The warning turn: she re-claims it and does nothing else.
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  const renewed = t.issue(x.id).claim!.leaseUntil;
+  clock = renewed - 4 * 60_000;
+  tick(t);
+  assert.equal(warnings(), 1, 'no second warning: no progress since the first');
+  clock = renewed + 60_000;
+  tick(t);
+  await settle();
+  assert.equal(t.issue(x.id).claim, undefined, 'it lapses');
+  assert.equal(sentTo(t.runner(t.ada.id), /lapsed/).length, 1, 'and she is told once');
+});
+
+test('ACH-159: progress since the first warning (a tool call on the issue) earns a later warning', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Worked on');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  const warnings = () => sentTo(t.runner(t.ada.id), /lapses in about/).length;
+  clock = t.issue(x.id).claim!.leaseUntil - 4 * 60_000;
+  tick(t);
+  assert.equal(warnings(), 1);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  t.runs(t.ada, `git commit -m "Refs: ${x.key}"`);
+  await t.idle(t.ada);
+  clock = t.issue(x.id).claim!.leaseUntil - 4 * 60_000;
+  tick(t);
+  assert.equal(warnings(), 2);
+});

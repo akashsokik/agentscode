@@ -2973,6 +2973,22 @@ export class AgentManager {
   private lapseWarnTurns = new Set<string>();
   /** Leases already warned of: issue id, claim or review, and the lease's end. */
   private lapseWarned = new Set<string>();
+  /**
+   * Claims warned of before (ACH-159): issue, claim or review, holder and claimedAt, with the holder's
+   * progress on it when warned. A claim with no progress since is not warned again: it lapses.
+   */
+  private lapseWarnedProgress = new Map<string, number>();
+  /** Tool calls naming a held issue's key, per issue and holder (ACH-159): work on it, unlike a re-claim. */
+  private claimToolWork = new Map<string, number>();
+
+  /**
+   * The holder's progress on an issue (ACH-159): tool calls naming its key, plus the holder's own events
+   * on it (post_progress, a comment, a status). claim_issue renewing it adds neither.
+   */
+  private claimProgress(issue: SuperIssue, agentId: string): number {
+    const events = issue.activity.filter(e => e.by.kind === 'agent' && e.by.id === agentId).length;
+    return (this.claimToolWork.get(`${issue.id}:${agentId}`) ?? 0) + events;
+  }
 
   /**
    * A claim or review whose lease ends within CLAIM_WARN_MS while its holder is not working on it
@@ -2991,8 +3007,14 @@ export class AgentManager {
         if (this.claimWorking(lease.agentId) && this.claimTouched(lease.agentId, issue.id)) continue;
         const dev = this.store.agents.get(lease.agentId);
         if (!dev) { this.lapseWarned.add(key); continue; }
+        // Warned of this claim before, and no progress since (only re-claimed): no second paid turn, it lapses (ACH-159).
+        const claimKey = `${issue.id}:${review ? 'review' : 'claim'}:${lease.agentId}:${lease.claimedAt}`;
+        const progress = this.claimProgress(issue, lease.agentId);
+        const before = this.lapseWarnedProgress.get(claimKey);
+        if (before !== undefined && progress <= before) { this.lapseWarned.add(key); continue; }
         if (this.noticeHeld(dev)) continue;
         this.lapseWarned.add(key);
+        this.lapseWarnedProgress.set(claimKey, progress);
         this.claimTurns.add(dev.id);
         this.lapseWarnTurns.add(dev.id);
         const minutes = Math.max(1, Math.round((lease.leaseUntil - now) / 60_000));
@@ -3683,9 +3705,14 @@ export class AgentManager {
   }
 
   /** Marks every issue the agent holds whose key the text names (ACH-150, M2). */
-  private touchClaimsIn(agentId: string, text: string | undefined): void {
+  private touchClaimsIn(agentId: string, text: string | undefined, toolCall = false): void {
     if (!text) return;
-    for (const issue of this.heldIssues(agentId)) if (namesKey(text, issue.key)) this.touchClaim(agentId, issue.id);
+    for (const issue of this.heldIssues(agentId)) {
+      if (!namesKey(text, issue.key)) continue;
+      this.touchClaim(agentId, issue.id);
+      // A tool call on it is progress (ACH-159); words alone, such as "I'll keep it", are not.
+      if (toolCall) this.claimToolWork.set(`${issue.id}:${agentId}`, (this.claimToolWork.get(`${issue.id}:${agentId}`) ?? 0) + 1);
+    }
   }
 
   /**
@@ -4510,7 +4537,8 @@ export class AgentManager {
       entry: (draft) => {
         if (draft.kind === 'tool' && draft.tool) this.noteTool(agentId, draft.id, draft.tool);
         // A held issue's key in a tool call or the agent's own words: its turn works on that claim (ACH-150).
-        if (draft.kind === 'tool' && draft.tool) this.touchClaimsIn(agentId, `${draft.tool.summary}\n${draft.tool.detail ?? ''}`);
+        // Progress counts a finished call once, and never a claim tool's own (a re-claim names the key too).
+        if (draft.kind === 'tool' && draft.tool) this.touchClaimsIn(agentId, `${draft.tool.summary}\n${draft.tool.detail ?? ''}`, draft.tool.status !== 'running' && !/claim_issue|release_issue|list_ready_issues/.test(draft.tool.name));
         else if (draft.kind === 'agent') this.touchClaimsIn(agentId, draft.text);
         if (live()) this.addEntry(agentId, draft);
       },
