@@ -244,3 +244,53 @@ test('ACH-159: progress since the first warning (a tool call on the issue) earns
   tick(t);
   assert.equal(warnings(), 2);
 });
+
+test('ACH-163: a claim_issue call naming the key is not progress: re-claiming in the warning turn earns no second warning', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Re-claimed by tool only');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  const warnings = () => sentTo(t.runner(t.ada.id), /lapses in about/).length;
+  clock = t.issue(x.id).claim!.leaseUntil - 4 * 60_000;
+  tick(t);
+  assert.equal(warnings(), 1);
+  // The warning turn: the transcript shows her claim_issue call, which names the key.
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  t.runner(t.ada.id).ctx.hooks.entry({ id: `tool-${Math.random()}`, kind: 'tool', text: '', tool: { name: 'mcp__podcode__claim_issue', summary: JSON.stringify({ issue_id: x.key }), status: 'ok' } });
+  await t.idle(t.ada);
+  clock = t.issue(x.id).claim!.leaseUntil - 4 * 60_000;
+  tick(t);
+  assert.equal(warnings(), 1, 'a re-claim is not progress');
+});
+
+test('ACH-163: the lapse-warning records are dropped once a claim ends or its issue closes', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const maps = t.manager as unknown as { lapseWarned: Set<string>; lapseWarnedProgress: Map<string, number>; claimToolWork: Map<string, number> };
+  const sizes = () => [maps.lapseWarned.size, maps.lapseWarnedProgress.size, maps.claimToolWork.size];
+  const x = t.add('Released later');
+  const y = t.add('Closed later');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
+  t.runs(t.ada, `git commit -m "Refs: ${x.key} ${y.key}"`);
+  await t.idle(t.ada);
+  clock = Math.min(t.issue(x.id).claim!.leaseUntil, t.issue(y.id).claim!.leaseUntil) - 4 * 60_000;
+  // One warning turn at a time: the second claim is warned once she is idle again.
+  tick(t);
+  await t.idle(t.ada);
+  tick(t);
+  await t.idle(t.ada);
+  assert.deepEqual(sizes(), [2, 2, 2], 'both claims warned, with their progress');
+  // A renewal replaces the warned lease: its old record goes, the claim's progress stays.
+  await t.work(t.ada);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  tick(t);
+  assert.deepEqual(sizes(), [1, 2, 2]);
+  // Released, and closed: nothing kept for either.
+  await t.call(t.ada, 'release_issue', { issue_id: x.key, note: 'not mine' });
+  t.manager.updateIssue(y.id, { status: 'canceled' });
+  await t.idle(t.ada);
+  tick(t);
+  assert.deepEqual(sizes(), [0, 0, 0]);
+});
