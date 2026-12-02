@@ -132,10 +132,9 @@ test('an agent coming free with issues in Todo wakes the SuperAgent, but only th
   t.manager.updateSettings({ superQuietFrom: hhmm(new Date(Date.now() - 3_600_000)), superQuietTo: hhmm(new Date(Date.now() + 3_600_000)) });
   assert.equal(t.watcher.flush(), false);
   t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
-  // No hourly budget: nothing goes.
+  // 0 wake-ups an hour is no cap (ACH-153, ALL-D19): it holds nothing back.
   t.manager.updateSettings({ superMaxWakesPerHour: 0 });
-  assert.equal(t.watcher.blocked(), 'the hourly wake budget is used');
-  assert.equal(t.watcher.flush(), false);
+  assert.notEqual(t.watcher.blocked(), 'the hourly wake budget is used');
   // Wake-ups off: nothing goes.
   t.manager.updateSettings({ superMaxWakesPerHour: 6, superWake: false });
   assert.equal(t.watcher.flush(), false);

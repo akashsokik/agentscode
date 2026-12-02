@@ -22,7 +22,9 @@ async function team() {
 test('ACH-25: user work given directly to a dev carries replies, reviews and fixes past the wake caps without counting', async () => {
   const t = await team();
   try {
-    t.manager.updateSettings({ superMaxWakesPerHour: 0, superWake: false, superDailyBudgetUsd: 1 });
+    // The hourly budget used up (one wake recorded, a cap of one; 0 now means no cap, ACH-153).
+    new SuperStore(t.store.dataDir).noteWake();
+    t.manager.updateSettings({ superMaxWakesPerHour: 1, superWake: false, superDailyBudgetUsd: 1 });
     new SuperStore(t.store.dataDir).addAutonomousCost(5);
     t.manager.send(t.dev.id, 'Implement this and coordinate its review with the SuperAgent.');
     await settle();
@@ -50,7 +52,7 @@ test('ACH-25: user work given directly to a dev carries replies, reviews and fix
       await settle();
       assert.equal(t.runner(t.sup.id).sent.at(-1)?.task?.messageId, report.id);
       assert.equal(report.status, 'delivering');
-      assert.equal(t.wakes(), 0);
+      assert.equal(t.wakes(), 1, 'only the wake recorded up front');
       assert.equal(t.manager.superView().held, null);
     }
   } finally { await t.manager.shutdown(); }
@@ -60,13 +62,14 @@ test('ACH-25: a delegation rooted in a user turn to a lead can reach the SuperAg
   const t = await team();
   try {
     await t.manager.update(t.dev.id, { role: 'lead' });
-    t.manager.updateSettings({ superMaxWakesPerHour: 0 });
+    new SuperStore(t.store.dataDir).noteWake();
+    t.manager.updateSettings({ superMaxWakesPerHour: 1 });
     t.manager.send(t.dev.id, 'Ask the SuperAgent to coordinate this work.');
     await settle();
     const task = await t.call(t.dev.id, 'delegate_task', { to_agent_id: t.sup.id, kind: 'implementation', task: 'Coordinate my user-requested work.', acceptance_criteria: 'Coordinated.' }) as PeerMessage;
     await settle();
     assert.equal(t.runner(t.sup.id).sent.at(-1)?.task?.messageId, task.id);
-    assert.equal(t.wakes(), 0);
+    assert.equal(t.wakes(), 1, 'only the wake recorded up front');
     assert.equal(t.manager.superView().held, null);
   } finally { await t.manager.shutdown(); }
 });
