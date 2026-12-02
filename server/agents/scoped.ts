@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { AgentTask, Autonomy } from '../../shared/types.ts';
 import type { InterruptOptions, Runner, RunnerCommand, RunnerContext, RunnerHooks, RunnerImage, RunnerInput, SideOptions, SideResult, TurnResult } from './runner.ts';
 
@@ -26,6 +27,7 @@ export class ScopedRunner implements Runner {
   private key = '';
   private generation = 0;
   private retireBeforeNextTurn = false;
+  private retireAfterTurn = false;
   private current: RunnerInput | null = null;
   private ended = false;
   private preparing = false;
@@ -101,11 +103,23 @@ export class ScopedRunner implements Runner {
           activity: text => { if (live() && this.current && !this.ended) hooks.activity(text); },
           touched: paths => { if (live() && this.current && !this.ended) hooks.touched?.(paths); },
           turnStart: task => { if (live()) hooks.turnStart(task); },
-          turnEnd: result => { if (live()) this.finish(result); },
+          turnEnd: result => {
+            if (!live() || !this.current || this.ended) return;
+            // A failed request must not leave a heavyweight provider warm for minutes.
+            // Wait for ready before retiring: result handling may still be unwinding.
+            this.retireAfterTurn = !result.ok && !result.stopped;
+            this.finish(result);
+          },
           context: reading => { if (live()) hooks.context?.(reading); },
           ready: () => {
             if (!live()) return;
-            this.current = null; this.preparing = false; this.pump();
+            this.current = null; this.preparing = false;
+            if (this.retireAfterTurn) {
+              this.retireAfterTurn = false;
+              void this.retireChild().catch(error => {
+                this.options.hooks.entry({ id: randomUUID(), kind: 'error', text: `The previous provider could not be closed: ${String(error)}` });
+              });
+            } else this.pump();
           },
           approval: (request, signal) => live() && this.current && !this.ended
             ? hooks.approval(request, signal) : Promise.resolve({ allow: false, message: 'Execution expired.' }),
@@ -144,14 +158,41 @@ export class ScopedRunner implements Runner {
     this.pump();
   }
 
+  /** Release only an idle provider, not this queue: sends arriving during teardown wait here. */
+  async retireIfIdle(): Promise<boolean> {
+    if (this.closed || this.busy || !this.child) return false;
+    await this.retireChild();
+    return true;
+  }
+
+  private retireChild(): Promise<void> {
+    this.retireBeforeNextTurn = false;
+    const closing = this.detach();
+    this.draining = closing;
+    return closing.then(() => {
+      if (this.draining !== closing) return; // stop/dispose now owns the gate
+      this.draining = null;
+      this.pump();
+    }, error => {
+      // Keep the failed disposal as the gate. Never overlap a replacement with a
+      // provider whose exit we could not confirm; dispose() will surface it too.
+      this.closed = true;
+      for (const input of this.queue) this.options.cancelled(input.task, 'The previous provider could not be closed.');
+      this.queue = [];
+      throw error;
+    });
+  }
+
   private detach(): Promise<void> {
     const child = this.child;
     this.child = null; this.key = ''; ++this.generation;
     this.options.retired();
     if (!child) return Promise.resolve();
-    if (child.dispose) return child.dispose();
-    child.close(); // injected synchronous test runners have no subprocess
-    return Promise.resolve();
+    try {
+      if (child.dispose) return child.dispose();
+      child.close(); // injected synchronous test runners have no subprocess
+      return Promise.resolve();
+    } catch (error) { return Promise.reject(error); }
   }
 
   private async cancelCurrent(reason: string): Promise<void> {
@@ -165,9 +206,17 @@ export class ScopedRunner implements Runner {
     try {
       await closing;
       if (input && !ended && this.current === input && !this.closed) this.finish({ ok: false, stopped: true, summary: '', error: reason });
+      if (this.draining === closing) this.draining = null;
+    } catch (error) {
+      // A failed stop is not a confirmed exit. Retain the rejected gate for every
+      // subsequent dispose(), and refuse work even if the child was detached.
+      this.closed = true;
+      for (const queued of this.queue) this.options.cancelled(queued.task, 'The previous provider could not be closed.');
+      this.queue = [];
+      if (input && !ended && this.current === input) this.finish({ ok: false, summary: '', error: error instanceof Error ? error.message : String(error) });
+      throw error;
     } finally {
       if (this.current === input) this.current = null;
-      if (this.draining === closing) this.draining = null;
     }
   }
 
@@ -199,6 +248,10 @@ export class ScopedRunner implements Runner {
     if (this.closed || !this.current || this.preparing || this.draining || this.ended) return null;
     return this.child?.side?.(prompt, options) ?? null;
   }
-  close(): void { this.closed = true; void this.interrupt(); }
+  close(): void {
+    void this.dispose().catch(error => {
+      this.options.hooks.entry({ id: randomUUID(), kind: 'error', text: `The previous provider could not be closed: ${String(error)}` });
+    });
+  }
   async dispose(): Promise<void> { this.closed = true; await this.interrupt(); }
 }

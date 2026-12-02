@@ -17,12 +17,14 @@ import { sendRemoteInput, setRemoteDriving, sizeRemoteTab, useRemoteTab, watchRe
 import { splitRemoteId, type MachineView } from '../../shared/machines.ts';
 import { MODS } from '../../shared/remoteBrowser.ts';
 import { canDo } from '../remote/machines.ts';
+import { watchBrowserGeometry } from './browserVisibility.ts';
 
 interface Props {
   id: string;
   url: string;
   agentId: string | null;
   chrome: PaneChrome;
+  presented: boolean;
 }
 
 /** The part of the body no floating panel covers: the right panel floats over panes below 1280px. */
@@ -108,7 +110,7 @@ function DriverBar({ tab, place, note, noteFirst = false, onToggle }: {
   );
 }
 
-function NativeBody({ id, tab, onRetry }: { id: string; tab: BrowserTabState | undefined; onRetry: () => void }) {
+function NativeBody({ id, tab, onRetry, presented }: { id: string; tab: BrowserTabState | undefined; onRetry: () => void; presented: boolean }) {
   const body = useRef<HTMLDivElement>(null);
   const [covered, setCovered] = useState(false);
   const coveredRef = useRef(false);
@@ -118,52 +120,64 @@ function NativeBody({ id, tab, onRetry }: { id: string; tab: BrowserTabState | u
   const blank = !tab?.url || tab.url === 'about:blank';
   const live = !failure && !blank;
 
-  // Keep the view on the body's bounds, every frame: panes split, columns drag, the terminal
-  // grows, and none of that resizes the window. While a dialog or menu covers the pane, the
-  // view stays down (the effect below hides it once the still is up).
+  // Keep the view on the body's bounds while presented: panes split, columns drag, the terminal
+  // grows, and none of that resizes the window. Hidden panes and documents do no geometry work.
+  // While a dialog or menu covers the pane, the effect below hides the view once the still is up.
   useEffect(() => {
     const el = body.current;
     if (!el || !live) {
       void browserCall('hide', { id }).catch(() => {});
       return;
     }
-    let frame = 0;
     let last = '';
-    const tick = () => {
-      const r = visibleRect(el);
-      const visible = r.width > 0 && r.height > 0 && document.visibilityState === 'visible';
-      const isCovered = visible && coveredBy(r);
-      if (isCovered !== coveredRef.current) {
-        coveredRef.current = isCovered;
-        setCovered(isCovered);
-      }
-      const key = isCovered ? 'covered' : visible ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : 'hidden';
-      if (key !== last) {
-        last = key;
-        if (key === 'hidden') void browserCall('hide', { id }).catch(() => {});
-        else if (key !== 'covered') void browserCall('show', { id, rect: { x: r.x, y: r.y, width: r.width, height: r.height } }).catch(() => {});
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [id, live]);
+    return watchBrowserGeometry({
+      presented,
+      measure: () => {
+        const r = visibleRect(el);
+        const visible = r.width > 0 && r.height > 0;
+        const isCovered = visible && coveredBy(r);
+        if (isCovered !== coveredRef.current) {
+          coveredRef.current = isCovered;
+          setCovered(isCovered);
+        }
+        const key = isCovered ? 'covered' : visible ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : 'hidden';
+        if (key !== last) {
+          last = key;
+          if (key === 'hidden') void browserCall('hide', { id }).catch(() => {});
+          else if (key !== 'covered') void browserCall('show', { id, rect: { x: r.x, y: r.y, width: r.width, height: r.height } }).catch(() => {});
+        }
+      },
+      hide: () => {
+        if (last !== 'hidden') {
+          last = 'hidden';
+          void browserCall('hide', { id }).catch(() => {});
+        }
+        if (coveredRef.current) {
+          coveredRef.current = false;
+          setCovered(false);
+        }
+      },
+      visibility: document,
+      requestFrame: callback => requestAnimationFrame(callback),
+      cancelFrame: frame => cancelAnimationFrame(frame),
+    });
+  }, [id, live, presented]);
 
   // Covered: take a still of the page as it is, put it in the view's place, then hide the view.
   useEffect(() => {
-    if (!covered || !live) {
+    if (!covered || !live || !presented || document.hidden) {
       setStill(null);
       return;
     }
     let cancelled = false;
     const done = (image: string | null) => {
-      if (cancelled) return;
+      if (cancelled || document.hidden) return;
       setStill(image ?? '');
       void browserCall('hide', { id }).catch(() => {});
     };
     void browserCall<string | null>('capture', { id }).then(done, () => done(null));
     return () => { cancelled = true; };
-  }, [covered, live, id]);
+  }, [covered, live, id, presented]);
 
   // Leaving the screen (another tab in this pane, or the pane closed) hides the view.
   useEffect(() => () => { void browserCall('hide', { id }).catch(() => {}); }, [id]);
@@ -337,7 +351,7 @@ function RemoteBrowserPane({ id, url, chrome, machineId }: Props & { machineId: 
   );
 }
 
-function LocalBrowserPane({ id, url, agentId, chrome }: Props) {
+function LocalBrowserPane({ id, url, agentId, chrome, presented }: Props) {
   const tab = useBrowserTab(id);
   const [fallbackUrl, setFallbackUrl] = useState(url);
   const [reloadKey, setReloadKey] = useState(0);
@@ -388,7 +402,7 @@ function LocalBrowserPane({ id, url, agentId, chrome }: Props) {
     <PaneFrame chrome={chrome} title={title} actions={actions}>
       {tab && agentId ? <DriverBar tab={tab} /> : null}
       {HAS_NATIVE_BROWSER
-        ? <NativeBody id={id} tab={tab} onRetry={() => go(shownUrl)} />
+        ? <NativeBody id={id} tab={tab} onRetry={() => go(shownUrl)} presented={presented} />
         : <FallbackBody url={fallbackUrl} reloadKey={reloadKey} />}
     </PaneFrame>
   );
