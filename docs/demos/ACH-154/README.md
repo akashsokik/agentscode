@@ -61,3 +61,31 @@ are one line.
 - `build.mjs`: bundles them into `assets/`. From the repo root: `node docs/demos/ACH-154/build.mjs`.
 - `shots.mjs`: the PNGs, from Chrome headless on CDP_PORT (default 9333), with transitions off and
   frames pumped (ALL-N21, ALL-N22). Run: `CDP_PORT=<port> node docs/demos/ACH-154/shots.mjs`.
+
+## After: the build (ACH-157, ACH-D172)
+
+The same 5 states in the built app, at the demo's size (900 x 560 at 2x), dark and light, next to the
+demo's shots above:
+
+| Demo (`png/`) | Built (`after/png/`) |
+|---|---|
+| `1-picker-current-engine-{dark,light}.png` | `after/png/1-picker-current-engine-{dark,light}.png` |
+| `2-picker-another-engine-{dark,light}.png` | `after/png/2-picker-another-engine-{dark,light}.png` |
+| `3-refused-not-installed-{dark,light}.png` | `after/png/3-refused-not-installed-{dark,light}.png` |
+| `4-refused-mid-turn-{dark,light}.png` | `after/png/4-refused-mid-turn-{dark,light}.png` |
+| `5-transcript-after-switch-{dark,light}.png` | `after/png/5-transcript-after-switch-{dark,light}.png` |
+
+Where the build differs from the demo, and why:
+- **The line under another engine's list** sits below the list's scroll, so it is always in view. The
+  demo had it at the end of the list, where a long list, or the shorter window, hides it. It matters
+  most mid-turn, when it says why the rows are disabled.
+- **OrcaCode's providers.** The rail is the engines' now, so OrcaCode's own provider rail is gone. An
+  engine with several providers names each row's provider in the hint slot, as a search already did.
+- **The conversation across a switch.** ACH-155 marks the switch as a session start, and the
+  transcript showed only the latest session. An engine switch no longer hides what came before
+  (`visibleSections` in `web/turns.ts`); a new session the user starts still does, as before.
+
+`after/shots.mjs` takes them from a Vite build of the branch, with `after/fixture.mjs`'s data and
+ACH-121's harness, trimmed (no PodCode server runs). Chrome is headless on CDP_PORT, as for the
+demo's shots. `after/shots.log` holds what each shot read: the engine label, the note, the switch
+line, and that the earlier turn is still shown.

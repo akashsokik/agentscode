@@ -7,7 +7,7 @@
  * The footer is the quiet row (ACH-82, ACH-D119): no control in the toolbar is filled but Send, and
  * the line under the box names the folder in a word and says the context once.
  */
-import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
+import { useAgentAllModels, useAgentEngines, useAgentModels, useMachines } from '../remote/machinesStore.ts';
 import { editableHere } from '../remote/machines.ts';
 import { Kbd } from '../ui/Kbd.tsx';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
@@ -124,6 +124,8 @@ export function QuestionPrompt({ approval, compact = false, asker }: { approval:
 export function Composer({ agent, project, question, onSettings }: { agent: Agent; project: Project | undefined; question?: Approval; onSettings: () => void }) {
   // A machine's agent picks from that machine's models (ACH-88).
   const models = useAgentModels(agent);
+  const allModels = useAgentAllModels(agent);
+  const engines = useAgentEngines(agent);
   // An agent on a paired machine (ACH-88): the same composer; its folder word says which Mac.
   const machine = agent.machine;
   // Its access changes from here only where its Mac can take it (ACH-93); else no picker, as for a SuperAgent.
@@ -451,7 +453,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
           </div>
           {/* The pickers never shrink: their own labels fold away as the composer narrows (see each trigger). */}
           <div className="composer-toolbar ml-1.5 flex shrink-0 items-center gap-1">
-            <ModelPicker agent={agent} models={models} onChange={(change) => void patch(agent, change)} onClose={() => field.current?.focus()} />
+            <ModelPicker agent={agent} models={models} allModels={allModels} engines={engines} onChange={(change) => void patch(agent, change)} onClose={() => field.current?.focus()} />
             {/* The SuperAgent never edits, so its access is fixed at read-only. */}
             {agent.role === 'super' || !editable ? null : <AccessPicker value={agent.autonomy} busy={busy} onChange={(autonomy) => void patch(agent, { autonomy })} onClose={() => field.current?.focus()} />}
           </div>

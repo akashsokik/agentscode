@@ -70,3 +70,18 @@ export function groupTurns(entries: Entry[], selfId: string): Grouped {
   return { sections, queued };
 }
 
+/**
+ * What the transcript shows unless all is asked for: from the latest session start, and at most the
+ * last `cap` sections. An engine switch (ACH-154) starts a session too, but the conversation goes on
+ * across it (ACH-D172), so it does not hide what came before.
+ */
+export function visibleSections(sections: Section[], showAll: boolean, cap = 80): { visible: Section[]; hidden: number } {
+  if (showAll) return { visible: sections, hidden: 0 };
+  let start = 0;
+  for (let i = sections.length - 1; i > 0; i--) {
+    const section = sections[i];
+    if (section.type === 'note' && section.entry.sessionStart && !section.entry.engineSwitch) { start = i; break; }
+  }
+  const capped = Math.max(start, sections.length - cap);
+  return { visible: sections.slice(capped), hidden: capped };
+}

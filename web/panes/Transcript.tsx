@@ -14,14 +14,15 @@ import { formatKeys, type KeySpec } from '../keys.ts';
 import { Kbd } from '../ui/Kbd.tsx';
 import { IS_MAC } from '../platform.ts';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { Agent, Approval, Entry, ToolCall, TurnMeta } from '../../shared/types.ts';
+import { ENGINE_LABELS, type Agent, type Approval, type Entry, type ToolCall, type TurnMeta } from '../../shared/types.ts';
+import { EngineIcon } from '../ui/EngineIcon.tsx';
 import { turnMetricsText } from '../../shared/turnUsage.ts';
 import { foldableWork, groupTurnItems, isDreamLine, keptInView, memoryLine, turnItemKey, walkthroughResult, workKind, workSummaryLine, type TurnItem } from '../activity.ts';
 import { api } from '../api.ts';
 import { open, openToSide } from '../layout.ts';
 import { attempt, useApp } from '../store.ts';
 import { browserScreenshot, presentTool } from '../toolPresentation.ts';
-import { groupTurns, type Turn } from '../turns.ts';
+import { groupTurns, visibleSections, type Turn } from '../turns.ts';
 import { isAnchoring, openingAnchor, rememberedView, rememberView, type Opening } from '../transcriptView.ts';
 import { distanceFromEnd, Follower, scrollsUp, WHEEL_HOLD_MS } from '../transcriptScroll.ts';
 import { Markdown } from '../ui/Markdown.tsx';
@@ -1190,16 +1191,7 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
   const { sections, queued } = useMemo(() => groupTurns(entries ?? [], agent.id), [entries, agent.id]);
   const comms = useMemo(() => commsIndex(entries ?? []), [entries]);
   const repeats = useMemo(() => repeatedPromptTurns(sections.flatMap(s => (s.type === 'turn' ? [s.turn] : []))), [sections]);
-  const { visible, hidden } = useMemo(() => {
-    if (showAll) return { visible: sections, hidden: 0 };
-    let start = 0;
-    for (let i = sections.length - 1; i > 0; i--) {
-      const section = sections[i];
-      if (section.type === 'note' && section.entry.sessionStart) { start = i; break; }
-    }
-    const capped = Math.max(start, sections.length - 80);
-    return { visible: sections.slice(capped), hidden: capped };
-  }, [sections, showAll]);
+  const { visible, hidden } = useMemo(() => visibleSections(sections, showAll), [sections, showAll]);
   const lastTurnId = useMemo(() => {
     const last = sections.findLast(s => s.type === 'turn');
     return last?.type === 'turn' ? last.turn.id : undefined;
@@ -1452,6 +1444,19 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
     if (section.type === 'note' && isDreamLine(section.entry)) {
       // A dream that ran between sessions sits between turns, as compact as inside one.
       rows.push(<div key={section.entry.id} className={EDGE}><DreamLine entry={section.entry} /></div>);
+      continue;
+    }
+    if (section.type === 'note' && section.entry.engineSwitch) {
+      // An engine switch (ACH-154, ACH-D172): one quiet line in the one conversation, the note row with
+      // DelegationRow's name chip, the new engine's mark in place of the avatar. No card or divider.
+      const { from, to } = section.entry.engineSwitch;
+      rows.push(
+        <div key={section.entry.id} data-engine-switch className={`${EDGE} py-2`}>
+          <p title={`From ${ENGINE_LABELS[from]} to ${ENGINE_LABELS[to]}. The new session starts from a summary of the old one.`} className="min-w-0 truncate font-sans text-sm text-content/50">
+            Switched to <span className="inline-flex items-center gap-1 align-[-2px] text-content/70"><EngineIcon engine={to} className="size-3.5" />{ENGINE_LABELS[to]}</span>, new session
+          </p>
+        </div>,
+      );
       continue;
     }
     if (section.type === 'note') {

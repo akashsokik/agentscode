@@ -2,12 +2,14 @@
  * The composer's model picker, after MonoCode's ModelPicker (https://github.com/hardbeat920/monocode,
  * src/features/sessions/ui/ModelPicker.tsx and ModelPicker.css, MIT License): the trigger pill opens
  * a menu with Reasoning, Service Tier and Model rows, and each opens its own submenu beside it. The
- * rows, sizes, keyboard handling and the Max and Ultra tiles are MonoCode's. An agent's engine is
- * fixed, so the provider rail lists the engine's own providers (OrcaCode's), and only when it has
- * several; favorites and recent models are left out. Default and a custom model id stay.
+ * rows, sizes, keyboard handling and the Max and Ultra tiles are MonoCode's. The model flyout's rail
+ * has one tab per engine, as MonoCode's has one per harness (ACH-154, ACH-D172): another engine's model
+ * switches the agent to it at its next turn, in a fresh session. An engine with several providers
+ * (OrcaCode) names each row's provider. Favorites and recent models are left out; Default and a
+ * custom model id stay.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
-import type { Agent, AgentPatch, EngineModels } from '../../shared/types.ts';
+import type { Agent, AgentPatch, EngineInfo, EngineKind, EngineModels } from '../../shared/types.ts';
 import { effortLabel, modelLabel } from '../format.ts';
 import { EngineIcon, ENGINE_NAMES } from '../ui/EngineIcon.tsx';
 import { Check, ChevronDown, ChevronRight, Search } from '../mono/icons.tsx';
@@ -15,12 +17,11 @@ import { LAYER } from '../mono/layers.ts';
 import { Popover } from '../mono/Popover.tsx';
 import { useLockOverscroll } from '../mono/useLockOverscroll.ts';
 import { notSetUp } from '../format.ts';
-import { ProviderIcon } from '../ui/ProviderIcon.tsx';
-import { currentModelRow, effectiveEffort, effortRowLabel, effortRows, initialGroup, menuEntries, modelGroups, modelRowValue, modelRows, tierName, tierRows, type Entry, type ModelGroup, type ModelRow } from './modelMenu.ts';
+import { currentModelRow, effectiveEffort, effortRowLabel, effortRows, engineTabs, menuEntries, midTurn, midTurnNote, modelGroups, modelRowValue, modelRows, pickChange, switchNote, tierName, tierRows, type EngineTab, type Entry, type ModelRow } from './modelMenu.ts';
 
 const MENU_WIDTH = 250;
 const MODEL_MENU_WIDTH = 310;
-/** The provider rail's column, MonoCode's 32px tabs with padding. */
+/** The engine rail's column, MonoCode's 32px tabs with padding. */
 const RAIL_WIDTH = 48;
 const MODEL_MENU_HEIGHT = 340;
 const SETTING_MENU_WIDTH = 210;
@@ -64,9 +65,13 @@ function effortTone(value: string): 'max' | 'ultra' | undefined {
   return value === 'ultra' ? 'ultra' : value === 'max' ? 'max' : undefined;
 }
 
-export function ModelPicker({ agent, models, onChange, onClose }: {
+export function ModelPicker({ agent, models, allModels, engines, onChange, onClose }: {
   agent: Agent;
   models: EngineModels | undefined;
+  /** Every engine's models on the agent's machine, for the engine rail (ACH-154). */
+  allModels?: Partial<Record<EngineKind, EngineModels>> | null;
+  /** Every engine on the agent's machine (installed, version), so the rail can say which cannot be picked. */
+  engines?: Partial<Record<EngineKind, EngineInfo>> | null;
   onChange: (change: AgentPatch) => void;
   /** Called when the picker closes by a choice or Escape, to hand focus back to the message box. */
   onClose?: () => void;
@@ -79,7 +84,8 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
   const [activeModel, setActiveModel] = useState(0);
   const [activeTier, setActiveTier] = useState(0);
   const [query, setQuery] = useState('');
-  const [group, setGroup] = useState<string | null>(null);
+  /** The engine the model flyout shows: the agent's own when it opens. */
+  const [tab, setTab] = useState<EngineKind>(agent.engine);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -92,8 +98,13 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
   const entries = useMemo<Entry[]>(() => menuEntries({ model: agentModel, effort: agentEffort, serviceTier: agentTier }, models), [agentModel, agentEffort, agentTier, models]);
   const efforts = useMemo(() => effortRows({ model: agentModel, effort: agentEffort }, models), [agentModel, agentEffort, models]);
   const tiers = useMemo(() => tierRows({ model: agentModel, serviceTier: agentTier }, models), [agentModel, agentTier, models]);
-  const groups = useMemo(() => modelGroups(models), [models]);
-  const rows = useMemo(() => modelRows({ model: agentModel }, models, query, groups.length > 1 ? group : null), [agentModel, models, query, groups, group]);
+  const { engine: agentEngine, role: agentRole, name: agentName, projectIds: agentProjects } = agent;
+  const tabs = useMemo(() => engineTabs({ engine: agentEngine, role: agentRole, name: agentName, projectIds: agentProjects }, engines), [agentEngine, agentRole, agentName, agentProjects, engines]);
+  const own = tab === agentEngine;
+  const tabModels = own ? models : allModels?.[tab];
+  // Another engine's list highlights its Default first: the agent has no model on it yet.
+  const tabModel = own ? agentModel : '';
+  const rows = useMemo(() => modelRows({ model: tabModel }, tabModels, query), [tabModel, tabModels, query]);
   const tierShown = agentTier ? tierName({ model: agentModel, serviceTier: agentTier }, models) : '';
   const effort = effectiveEffort(agent, models);
   const effortShown = entries.includes('effort') && effort ? effortLabel(effort, null) : '';
@@ -111,9 +122,12 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
     setActive(0);
     setSubmenu(null);
     setQuery('');
-    setGroup(initialGroup({ model: agentModel }, groups));
+    setTab(agentEngine);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // A switch that went through: the flyout follows the agent to its new engine.
+  useEffect(() => { setTab(agentEngine); }, [agentEngine]);
 
   useEffect(() => {
     if (submenu !== 'tier') return;
@@ -129,8 +143,8 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
 
   useEffect(() => {
     if (submenu !== 'model') return;
-    setActiveModel(currentModelRow(rows, { model: agentModel }));
-  }, [submenu, rows, agentModel]);
+    setActiveModel(currentModelRow(rows, { model: tabModel }));
+  }, [submenu, rows, tabModel]);
 
   // The model flyout takes focus for its search; leaving it hands the keys back to the menu.
   useEffect(() => {
@@ -154,9 +168,13 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
     dismiss(true);
   };
 
+  // On the agent's own engine, the model; on another, the engine with it (a switch). Nothing when that
+  // engine cannot be picked now: the flyout says why.
   const pickModel = (row: ModelRow | undefined) => {
-    if (!row) return;
-    onChange({ model: modelRowValue(row) });
+    const current = tabs.find(t => t.engine === tab);
+    const change = row && current ? pickChange(agent, current, row) : null;
+    if (!change) return;
+    onChange(change);
     dismiss(true);
   };
 
@@ -364,7 +382,8 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
             <ModelFlyout
               anchor={activeRow}
               agent={agent}
-              models={models}
+              models={tabModels}
+              model={tabModel}
               rows={rows}
               active={activeModel}
               query={query}
@@ -372,9 +391,9 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
               onQuery={setQuery}
               onActive={setActiveModel}
               onPick={pickModel}
-              groups={groups.length > 1 ? groups : []}
-              group={group}
-              onGroup={(next) => { setGroup(next); setQuery(''); setActiveModel(0); }}
+              tabs={tabs}
+              tab={tab}
+              onTab={(next) => { setTab(next); setQuery(''); setActiveModel(0); }}
             />
           ) : null}
         </>
@@ -384,13 +403,19 @@ export function ModelPicker({ agent, models, onChange, onClose }: {
 }
 
 /**
- * MonoCode's ModelFlyout: a provider rail (when the engine has several providers) beside a search
- * over the models. A search covers every provider and names each result's provider.
+ * MonoCode's ModelFlyout: the engine rail beside a search over the browsed engine's models (ACH-154).
+ * The browsed tab has the selection fill; the list names its engine with MonoCode's group label,
+ * "current" for the agent's own (words, not a status mark: ACH-D99). Under another engine's list, kept
+ * in view below its scroll, is what a pick does, in the flyout's quiet hint type; an engine that cannot
+ * be picked says why instead of its rows, and mid-turn its rows are MonoCode's disabled rows.
  */
-function ModelFlyout({ anchor, agent, models, rows, active, query, searchRef, onQuery, onActive, onPick, groups, group, onGroup }: {
+function ModelFlyout({ anchor, agent, models, model, rows, active, query, searchRef, onQuery, onActive, onPick, tabs, tab, onTab }: {
   anchor: HTMLButtonElement;
   agent: Agent;
+  /** The browsed engine's models. */
   models: EngineModels | undefined;
+  /** The agent's model on the browsed engine: its own, or '' on another. */
+  model: string;
   rows: ModelRow[];
   active: number;
   query: string;
@@ -398,12 +423,14 @@ function ModelFlyout({ anchor, agent, models, rows, active, query, searchRef, on
   onQuery: (query: string) => void;
   onActive: (index: number) => void;
   onPick: (row: ModelRow | undefined) => void;
-  groups: ModelGroup[];
-  group: string | null;
-  onGroup: (group: string) => void;
+  tabs: EngineTab[];
+  tab: EngineKind;
+  onTab: (engine: EngineKind) => void;
 }) {
-  const rail = groups.length > 1;
-  const searching = Boolean(query.trim());
+  const browsed = tabs.find(t => t.engine === tab) ?? tabs[0];
+  const blocked = !browsed.current && midTurn(agent);
+  // Several providers (OrcaCode): each row names its own, where the hint would be.
+  const providers = modelGroups(models).length > 1;
   const setupHint = notSetUp(models);
   const lockOverscroll = useLockOverscroll<HTMLDivElement>();
   const activeRef = useRef<HTMLButtonElement>(null);
@@ -435,36 +462,35 @@ function ModelFlyout({ anchor, agent, models, rows, active, query, searchRef, on
       anchor={anchor}
       side="right"
       gap={SUBMENU_OVERLAP}
-      width={MODEL_MENU_WIDTH + (rail ? RAIL_WIDTH : 0)}
-      maxHeight={rail ? MODEL_MENU_HEIGHT + 80 : MODEL_MENU_HEIGHT}
+      width={MODEL_MENU_WIDTH + RAIL_WIDTH}
+      maxHeight={MODEL_MENU_HEIGHT + 80}
       layer={LAYER.submenu}
       role="dialog"
       aria-label="Models"
       data-model-picker
       className="flex min-h-0 flex-row overflow-hidden font-sans"
     >
-      {rail ? (
-        <div role="tablist" aria-label="Providers" aria-orientation="vertical" className="flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-stroke py-1.5" style={{ width: RAIL_WIDTH }}>
-          {groups.map(g => {
-            const selected = !searching && g.id === group;
-            return (
-              <button
-                key={g.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-label={g.label}
-                title={g.label}
-                onMouseDown={event => event.preventDefault()}
-                onClick={() => onGroup(g.id)}
-                className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-100 ${selected ? 'bg-selection text-content' : 'text-content/70 hover:bg-content/5 hover:text-content'}`}
-              >
-                <ProviderIcon provider={g.id} label={g.label} className="size-4" />
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
+      <div role="tablist" aria-label="Engines" aria-orientation="vertical" className="flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-stroke py-1.5" style={{ width: RAIL_WIDTH }}>
+        {tabs.map(t => {
+          const selected = t.engine === tab;
+          const name = t.current ? `${t.label}, current` : t.refusal ? `${t.label}, cannot be picked now` : t.label;
+          return (
+            <button
+              key={t.engine}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-label={name}
+              title={name}
+              onMouseDown={event => event.preventDefault()}
+              onClick={() => onTab(t.engine)}
+              className={`grid size-8 shrink-0 place-items-center rounded-lg transition-colors duration-100 ${selected ? 'bg-selection text-content' : 'text-content/70 hover:bg-content/5 hover:text-content'}`}
+            >
+              <EngineIcon engine={t.engine} className="size-4" />
+            </button>
+          );
+        })}
+      </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <label className="flex shrink-0 items-center gap-2 border-b border-stroke px-3 py-2.5 text-content/50">
         <Search className="size-3.5 shrink-0" strokeWidth={1.75} />
@@ -480,16 +506,17 @@ function ModelFlyout({ anchor, agent, models, rows, active, query, searchRef, on
         />
       </label>
       <div ref={lockOverscroll} role="listbox" aria-label="Models" className="min-h-0 flex-1 overflow-y-auto overscroll-none p-1">
-        {rows.map((row, index) => {
+        <div data-engine-label className="px-2.5 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wide text-content/40">{browsed.current ? `${browsed.label} · current` : browsed.label}</div>
+        {browsed.refusal ? <p className="px-2 py-2 text-[12px] text-content/50">{browsed.refusal}</p> : rows.map((row, index) => {
           const value = modelRowValue(row);
-          const selected = row.kind !== 'custom' && value === agent.model;
-          const highlighted = index === active;
+          const selected = row.kind !== 'custom' && value === model && browsed.current;
+          const highlighted = !blocked && index === active;
           const label = row.kind === 'default' ? row.label : row.kind === 'model' ? row.model.label : `Use “${row.value}”`;
           const hint = row.kind === 'default' ? row.hint : row.kind === 'model' ? row.model.description : 'Custom model id';
           return (
             <div
               key={`${row.kind}:${value}`}
-              className={`flex h-8 items-center rounded-lg px-1 ${highlighted ? 'bg-selection text-content' : 'text-content hover:bg-content/5'}`}
+              className={`flex h-8 items-center rounded-lg px-1 ${blocked ? 'text-content/30' : highlighted ? 'bg-selection text-content' : 'text-content hover:bg-content/5'}`}
               onMouseEnter={() => onActive(index)}
             >
               <button
@@ -497,13 +524,14 @@ function ModelFlyout({ anchor, agent, models, rows, active, query, searchRef, on
                 type="button"
                 role="option"
                 aria-selected={selected}
+                aria-disabled={blocked || undefined}
                 title={hint || undefined}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => onPick(row)}
                 className="flex min-w-0 flex-1 items-center gap-2 px-1.5 text-left text-[13px]"
               >
                 <span className={`min-w-0 flex-1 truncate ${row.kind === 'custom' ? 'text-content/75' : ''}`}>{label}</span>
-                {rail && searching && row.kind === 'model' && row.model.group ? <span className="max-w-24 shrink-0 truncate text-[11px] text-content/40">{row.model.group}</span> : hint ? <span className="max-w-28 shrink-0 truncate text-[11px] text-content/40">{hint}</span> : null}
+                {providers && row.kind === 'model' && row.model.group ? <span className="max-w-24 shrink-0 truncate text-[11px] text-content/40">{row.model.group}</span> : hint ? <span className="max-w-28 shrink-0 truncate text-[11px] text-content/40">{hint}</span> : null}
               </button>
               <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center">
                 {selected ? <Check className="size-3.5 text-content/55" strokeWidth={2} /> : null}
@@ -511,9 +539,11 @@ function ModelFlyout({ anchor, agent, models, rows, active, query, searchRef, on
             </div>
           );
         })}
-        {!models?.discovered ? <p className="px-2 py-2 text-[12px] text-content/50">Asking the CLI for its models…</p> : null}
-        {setupHint ? <p className="px-2 py-2 text-[11px] leading-4 text-content/45">{setupHint}</p> : null}
+        {!browsed.refusal && !models?.discovered ? <p className="px-2 py-2 text-[12px] text-content/50">Asking the CLI for its models…</p> : null}
+        {!browsed.refusal && setupHint ? <p className="px-2 py-2 text-[11px] leading-4 text-content/45">{setupHint}</p> : null}
       </div>
+      {/* Under the list, outside its scroll, so a long list never hides what a pick does (or why it cannot). */}
+      {browsed.current || browsed.refusal ? null : <p data-engine-switch-note className="shrink-0 px-3 pb-2.5 pt-1.5 text-[11px] leading-4 text-content/45">{blocked ? midTurnNote(agent.name) : switchNote(agent.name, browsed.engine)}</p>}
       </div>
     </Popover>
   );

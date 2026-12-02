@@ -1,10 +1,11 @@
 /**
  * What the composer's ModelPicker lists. Pure, so it is tested directly. The layout follows
  * MonoCode's ModelPicker: a menu with Reasoning, Service Tier and Model rows, each opening a
- * submenu; the model submenu has a provider rail when the engine has several providers (OrcaCode).
+ * submenu; the model submenu has MonoCode's rail, one tab per engine (ACH-154): another engine's
+ * model switches the agent to that engine at its next turn.
  */
-import type { Agent, EngineKind, EngineModels, ModelOption } from '../../shared/types.ts';
-import { serviceTiers, splitOrcacodeModel } from '../../shared/engines.ts';
+import { ALL_ENGINES, ENGINE_LABELS, type Agent, type AgentPatch, type EngineInfo, type EngineKind, type EngineModels, type ModelOption } from '../../shared/types.ts';
+import { engineProblem, serviceTiers, splitOrcacodeModel } from '../../shared/engines.ts';
 
 /** An effort level as MonoCode names it: "xhigh" is Extra High, the rest are capitalised. */
 export function effortName(value: string): string {
@@ -76,7 +77,7 @@ export function groupOf(model: Pick<ModelOption, 'value'>): string | null {
   return splitOrcacodeModel(model.value).provider;
 }
 
-/** The providers the engine's models come from, in the order they are listed. Fewer than two means no rail. */
+/** The providers the engine's models come from, in the order they are listed. With two or more, each row names its provider. */
 export function modelGroups(models: EngineModels | undefined): ModelGroup[] {
   const groups: ModelGroup[] = [];
   for (const model of models?.models ?? []) {
@@ -86,10 +87,61 @@ export function modelGroups(models: EngineModels | undefined): ModelGroup[] {
   return groups;
 }
 
-/** The rail tab the flyout opens on: the agent's model's provider, else the first one. */
-export function initialGroup(agent: Pick<Agent, 'model'>, groups: ModelGroup[]): string | null {
-  const own = splitOrcacodeModel(agent.model).provider;
-  return groups.find(g => g.id === own)?.id ?? groups[0]?.id ?? null;
+/** One tab of the model flyout's engine rail (ACH-154). */
+export interface EngineTab {
+  engine: EngineKind;
+  label: string;
+  /** The agent's own engine: its models change the model, as always. */
+  current: boolean;
+  /** Why the agent cannot switch to it, as plain text; null when it can (or it is the current one). */
+  refusal: string | null;
+}
+
+/** The rail: every engine in ENGINES order, the agent's own marked current, each with why it cannot be picked, if so. */
+export function engineTabs(agent: Pick<Agent, 'engine' | 'role' | 'name' | 'projectIds'>, engines: Partial<Record<EngineKind, EngineInfo>> | null | undefined): EngineTab[] {
+  return ALL_ENGINES.map(engine => ({ engine, label: ENGINE_LABELS[engine], current: engine === agent.engine, refusal: engine === agent.engine ? null : switchRefusal(agent, engine, engines) }));
+}
+
+/**
+ * Why the agent cannot switch to this engine, by the server's own checks (ACH-155): the SuperAgent never
+ * runs on Antigravity; the engine must be installed and usable (engineProblem, with the agent's folders).
+ * An engine the machine has not reported yet (a paired machine before it first connects) is not called
+ * missing: the server checks it when the model is picked.
+ */
+export function switchRefusal(agent: Pick<Agent, 'role' | 'name' | 'projectIds'>, engine: EngineKind, engines: Partial<Record<EngineKind, EngineInfo>> | null | undefined): string | null {
+  const label = ENGINE_LABELS[engine];
+  if (agent.role === 'super' && engine === 'antigravity') return 'The SuperAgent cannot run on Antigravity.';
+  const info = engines?.[engine];
+  if (!info) return null;
+  if (!info.available) return `${label} is not installed, so ${agent.name} cannot switch to it. Install it, then its models show here.`;
+  const problem = engineProblem(engine, info, agent.projectIds === null || agent.projectIds.length > 1);
+  return problem ? `${problem} Until then, ${agent.name} cannot switch to it.` : null;
+}
+
+/** Mid-turn, another engine's model cannot be picked: the server refuses a switch then (ACH-155). */
+export function midTurn(agent: Pick<Agent, 'status'>): boolean {
+  return agent.status === 'working' || agent.status === 'waiting';
+}
+
+/** Under another engine's models while the agent works: why they cannot be picked now. */
+export function midTurnNote(name: string): string {
+  return `${name} is working. Another engine's model can be picked once this turn ends.`;
+}
+
+/** Under another engine's models: what a pick does (ACH-154, ACH-D172). */
+export function switchNote(name: string, engine: EngineKind): string {
+  return `Picking one switches ${name} to ${ENGINE_LABELS[engine]} from the next turn, in a new session that starts from a summary of this one. Its name, memory, issues and channels stay.`;
+}
+
+/**
+ * What picking a row sends: on the agent's own engine, the model, as always; on another engine, the
+ * engine and the model, which switches the agent at its next turn (PATCH /api/agents/:id, ACH-155).
+ * Nothing when that engine cannot be picked now: its refusal, or the agent is mid-turn.
+ */
+export function pickChange(agent: Pick<Agent, 'status'>, tab: EngineTab, row: ModelRow): AgentPatch | null {
+  if (tab.current) return { model: modelRowValue(row) };
+  if (tab.refusal || midTurn(agent)) return null;
+  return { engine: tab.engine, model: modelRowValue(row) };
 }
 
 export interface EffortRow {
@@ -132,13 +184,12 @@ export function modelRowValue(row: ModelRow): string {
  * The model flyout's rows for a search: Default, the matching models, the agent's own custom id if
  * it is one, and, when the search names no model exactly, the search itself as a custom model id.
  */
-export function modelRows(agent: Pick<Agent, 'model'>, models: EngineModels | undefined, query: string, group: string | null = null): ModelRow[] {
+export function modelRows(agent: Pick<Agent, 'model'>, models: EngineModels | undefined, query: string): ModelRow[] {
   const needle = query.trim().toLowerCase();
   // Every word must match somewhere, so "opus router" finds OpenRouter's Opus.
   const words = needle.split(/\s+/).filter(Boolean);
   const matches = (...texts: string[]) => !words.length || words.every(word => texts.some(text => text.toLowerCase().includes(word)));
-  // A search covers every provider; without one, the rail's tab picks the provider.
-  const listed = (models?.models ?? []).filter(m => needle || !group || groupOf(m) === group);
+  const listed = models?.models ?? [];
   const defaultHint = models?.discovered ? models.defaultLabel : 'CLI setting';
   const rows: ModelRow[] = [];
   if (matches('Default', defaultHint)) rows.push({ kind: 'default', label: 'Default', hint: defaultHint });

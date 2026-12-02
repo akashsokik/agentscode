@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { EngineModels } from '../shared/types.ts';
-import { currentModelRow, effectiveEffort, effortRowLabel, effortRows, hasEffortRow, initialGroup, menuEntries, modelGroups, modelRowValue, modelRows, tierName, tierRows } from '../web/composer/modelMenu.ts';
+import { currentModelRow, effectiveEffort, effortRowLabel, effortRows, hasEffortRow, menuEntries, modelGroups, modelRowValue, modelRows, tierName, tierRows } from '../web/composer/modelMenu.ts';
 
 const codex: EngineModels = {
   defaultLabel: 'GPT-6.1-Sol',
@@ -102,17 +102,12 @@ const orca: EngineModels = {
   ],
 };
 
-test('OrcaCode models fall into one rail tab per provider, opening on the agent\'s own', () => {
-  const groups = modelGroups(orca);
-  assert.deepEqual(groups, [{ id: 'openrouter', label: 'OpenRouter' }, { id: 'openai-codex', label: 'OpenAI Codex' }]);
-  assert.equal(initialGroup({ model: 'openai-codex::gpt-6.1-sol' }, groups), 'openai-codex');
-  assert.equal(initialGroup({ model: '' }, groups), 'openrouter');
-  assert.deepEqual(modelGroups(codex), [], 'one-provider engines have no rail');
+test('OrcaCode\'s providers are known, so each row can name its own (the rail is the engines\' now, ACH-154)', () => {
+  assert.deepEqual(modelGroups(orca), [{ id: 'openrouter', label: 'OpenRouter' }, { id: 'openai-codex', label: 'OpenAI Codex' }]);
+  assert.deepEqual(modelGroups(codex), [], 'a one-provider engine names none');
 });
 
-test('a rail tab shows its provider\'s models; a search covers every provider', () => {
-  const tab = modelRows({ model: '' }, orca, '', 'openai-codex').map(modelRowValue);
-  assert.deepEqual(tab, ['', 'openai-codex::gpt-6.1-sol']);
-  const found = modelRows({ model: '' }, orca, 'opus router', 'openai-codex').map(modelRowValue);
-  assert.deepEqual(found, ['openrouter::anthropic/claude-opus-5.5']);
+test('an engine\'s list holds every provider\'s models; a search matches a provider\'s name too', () => {
+  assert.deepEqual(modelRows({ model: '' }, orca, '').map(modelRowValue), ['', 'openrouter::anthropic/claude-opus-5.5', 'openrouter::google/gemini-omni', 'openai-codex::gpt-6.1-sol']);
+  assert.deepEqual(modelRows({ model: '' }, orca, 'opus router').map(modelRowValue), ['openrouter::anthropic/claude-opus-5.5']);
 });
