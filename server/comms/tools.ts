@@ -63,16 +63,33 @@ export const EYES_TOOLS: EyesTool[] = ['gh_prs', 'gh_pr', 'gh_runs', 'gh_run', '
 export function hasEyes(role: string): boolean {
   return role === 'super' || role === 'reviewer' || role === 'tester';
 }
+/**
+ * The key /api/comms answers under when urgent mail waits for the caller's running turn (ACH-149):
+ * { [MID_TURN_MAIL_KEY]: mail, result }. The MCP server shows the result and then the mail.
+ */
+export const MID_TURN_MAIL_KEY = 'podcodeMidTurnMail';
+
+/** A comms answer split into the tool's result and the mid-turn mail that came with it (ACH-149). */
+export function splitMidTurnMail(answer: unknown): { result: unknown; mail: string | null } {
+  if (answer && typeof answer === 'object' && !Array.isArray(answer) && typeof (answer as Record<string, unknown>)[MID_TURN_MAIL_KEY] === 'string') {
+    const wrapped = answer as Record<string, unknown>;
+    return { result: wrapped.result, mail: wrapped[MID_TURN_MAIL_KEY] as string };
+  }
+  return { result: answer, mail: null };
+}
+
 export type CommsHandler = (tool: CommsTool | SuperTool | EyesTool, args: Record<string, unknown>) => unknown | Promise<unknown>;
 
 const text = z.string().trim().min(1).max(10_000);
 
 /** approved_ask_id: the SuperAgent's answered stopped_agent question, to message an agent the user stopped (ACH-120). */
-export const sendInput = z.object({ to_agent_id: z.string().min(1), text, expects_reply: z.boolean().default(true), approved_ask_id: z.string().trim().min(1).max(100).optional() });
+/** stop (ACH-149): the SuperAgent or the recipient's lead stops its running turn; this message runs next. */
+const stop = z.boolean().optional();
+export const sendInput = z.object({ to_agent_id: z.string().min(1), text, expects_reply: z.boolean().default(true), approved_ask_id: z.string().trim().min(1).max(100).optional(), stop });
 /** Something reusable learned while doing the work, saved as a project note. */
 export const LESSON_LIMIT = 1000;
 const lesson = z.string().trim().min(1).max(LESSON_LIMIT).optional();
-export const replyInput = z.object({ message_id: z.string().min(1), text, expects_reply: z.boolean().default(false), lesson });
+export const replyInput = z.object({ message_id: z.string().min(1), text, expects_reply: z.boolean().default(false), lesson, stop });
 export const summaryInput = z.object({ summary: z.string().trim().min(1).max(280) });
 /** agent: your own memory.md (the default). user: user.md, what every agent knows about the user. */
 const scope = z.enum(['agent', 'user']).default('agent');
@@ -413,7 +430,8 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
   const server = new McpServer({ name: COMMS_SERVER, version: '1.0.0' });
   const invoke = async (tool: CommsTool | SuperTool | EyesTool, args: Record<string, unknown>) => {
     try {
-      return { content: [{ type: 'text' as const, text: JSON.stringify(await call(tool, args)) }] };
+      const { result, mail } = splitMidTurnMail(await call(tool, args));
+      return { content: [{ type: 'text' as const, text: JSON.stringify(result) }, ...(mail ? [{ type: 'text' as const, text: mail }] : [])] };
     } catch (error) {
       return { isError: true, content: [{ type: 'text' as const, text: (error as Error).message }] };
     }
@@ -423,7 +441,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: {}, annotations: { readOnlyHint: true },
   }, args => invoke('list_agents', args));
   server.registerTool('send_message', {
-    description: 'Send a teammate a request or information. Returns a receipt immediately; the reply arrives as a later turn. Include relevant files, branch and file ownership. Do not poll or send acknowledgements.',
+    description: 'Send a teammate a request or information. Returns a receipt immediately; the reply arrives as a later turn. Include relevant files, branch and file ownership. Do not poll or send acknowledgements. Mail from the SuperAgent or a lead reaches a working agent in its next tool result; stop: true (the SuperAgent and the recipient\'s lead only) also ends its running turn, and this message runs next.',
     inputSchema: sendInput.shape,
   }, args => invoke('send_message', args));
   server.registerTool('reply', {

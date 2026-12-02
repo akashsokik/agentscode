@@ -9,7 +9,7 @@ import type { AgentTask, Autonomy, TurnUsage } from '../../shared/types.ts';
 import { usageTotal } from '../../shared/turnUsage.ts';
 import { approvalTitle, clip, toolActivity, toolDetail, toolSummary } from './describe.ts';
 import { toolPaths } from '../whereabouts.ts';
-import { systemInstructions, type Runner, type RunnerContext, type RunnerImage, type RunnerInput, type TurnResult } from './runner.ts';
+import { type InterruptOptions, systemInstructions, type Runner, type RunnerContext, type RunnerImage, type RunnerInput, type TurnResult } from './runner.ts';
 import { commsMcpConfig, COMMS_INSTRUCTIONS, hasEyes } from '../comms/tools.ts';
 import { COMMS_SERVER } from '../config.ts';
 
@@ -233,10 +233,10 @@ export class AntigravityRunner implements Runner {
     else void this.run({ text, task, images });
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(options: InterruptOptions = {}): Promise<void> {
     if (!this.child) return;
     this.stopping = true;
-    this.queue = [];
+    if (!options.keepQueue) this.queue = [];
     this.cancel();
   }
 

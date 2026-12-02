@@ -108,12 +108,23 @@ export interface RunnerContext {
   instructions?(): string;
   /** Folders beyond cwd the agent works in: every project's, for an agent with no project. */
   directories?(): string[];
+  /**
+   * Urgent mail for the running turn (ACH-149): lead and SuperAgent messages and news on issues it
+   * holds, as one text, taken once; null when there is none. Runners add it to the next tool result.
+   */
+  midTurnMail?(): string | null;
 }
+
+export interface InterruptOptions { keepQueue?: boolean }
 
 export interface Runner {
   readonly busy: boolean;
   send(text: string, task?: AgentTask, images?: RunnerImage[]): void;
-  interrupt(): Promise<void>;
+  /**
+   * Ends the running turn. keepQueue (ACH-149, a lead's or the SuperAgent's stop): sends already
+   * queued behind it still run; without it (the user's Stop) they are dropped.
+   */
+  interrupt(options?: InterruptOptions): Promise<void>;
   setAutonomy(autonomy: Autonomy): Promise<void>;
   setModel(model: string): Promise<void>;
   setEffort(effort: string): Promise<void>;

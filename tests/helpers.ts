@@ -101,7 +101,7 @@ export class FakeRunner implements Runner {
     this.ctx.hooks.ready?.();
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(_options?: { keepQueue?: boolean }): Promise<void> {
     if (!this.busy) return;
     this.busy = false;
     this.ctx.hooks.turnEnd({ ok: false, stopped: true, summary: '' });

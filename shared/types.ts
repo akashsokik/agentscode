@@ -87,6 +87,16 @@ export interface Agent {
    */
   ledUpdates?: { projectId: string; text: string }[];
   /**
+   * What others did on issues it holds (ACH-149): delivered in its running turn's next tool result,
+   * or opening its next turn. Cleared once told.
+   */
+  heldNotes?: string[];
+  /**
+   * Messages it was given inside its running turn (ACH-149): when the turn ends, one follow-up turn
+   * lists them, so any still open (a question, an instruction) is acted on. Cleared once sent.
+   */
+  midTurnTaken?: string[];
+  /**
    * Check-backs it asked for (ACH-136, schedule_checkback): each wakes it once, around `dueAt`, with
    * its note. At most 5; a user stop cancels them; kept across restarts.
    */
@@ -723,6 +733,10 @@ export interface PeerMessage {
    * same message sent again (a retry) is the same message here.
    */
   remote?: { deviceId: string; clientId: string };
+  /** Delivered inside the recipient's running turn, in a tool result (ACH-149), not as a turn of its own. */
+  midTurn?: true;
+  /** The sender's explicit stop (ACH-149): it interrupted the recipient's turn and runs as its next one. */
+  stop?: true;
 }
 
 /** A chain of peer messages started by one task. All its messages share one budget. */

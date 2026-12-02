@@ -18,7 +18,7 @@ import type { Agent, AgentTask, Autonomy, Question, ToolCall, TurnUsage } from '
 import { reservedHomeFile } from '../agentHome.ts';
 import { approvalTitle, clip, resultSummary, toolActivity, toolDetail, toolResultText, toolSummary } from './describe.ts';
 import { toolPaths } from '../whereabouts.ts';
-import { systemInstructions, type Runner, type RunnerCommand, type RunnerContext, type RunnerImage, type RunnerInput, type SideOptions, type SideResult } from './runner.ts';
+import { type InterruptOptions, systemInstructions, type Runner, type RunnerCommand, type RunnerContext, type RunnerImage, type RunnerInput, type SideOptions, type SideResult } from './runner.ts';
 import { commsMcpConfig, COMMS_TOOLS, EYES_TOOLS, hasEyes, SUPER_BROWSER_TOOLS, SUPER_TOOLS, BROWSER_TOOLS } from '../comms/tools.ts';
 import { COMMS_SERVER, DATA_DIR } from '../config.ts';
 import { MACHINES_FILE } from '../machineStore.ts';
@@ -243,6 +243,9 @@ export function userContent(text: string, images?: RunnerImage[]): UserContent {
  * One long-lived Claude Code process per agent, driven through the Agent SDK in
  * streaming-input mode. Tool permission prompts are routed to the IDE.
  */
+/** How long a stopped turn may go unreported before the runner ends it itself. */
+export const CLAUDE_STOP_FALLBACK_MS = 8000;
+
 export class ClaudeRunner implements Runner {
   private ctx: RunnerContext;
   private query: typeof query;
@@ -401,8 +404,8 @@ export class ClaudeRunner implements Runner {
     for (const side of [...this.sides]) this.stopSide(side);
   }
 
-  async interrupt(): Promise<void> {
-    this.queue = [];
+  async interrupt(options: InterruptOptions = {}): Promise<void> {
+    if (!options.keepQueue) this.queue = [];
     this.stopSides();
     const q = this.q;
     if (!q || !this.turnActive) return;
@@ -417,9 +420,13 @@ export class ClaudeRunner implements Runner {
       if (this.stopping && this.turnActive && this.q === q) {
         this.stopping = false;
         this.turnActive = false;
-        this.ctx.hooks.turnEnd({ ok: false, stopped: true, summary: '' });
+        // Work queued behind the turn (kept by a lead's stop, ACH-149) still runs, as after a reported stop.
+        this.ctx.hooks.turnEnd({ ok: false, stopped: true, summary: '', pending: this.queue.length });
+        const next = this.queue.shift();
+        if (next) this.send(next.text, next.task, next.images);
+        else this.ctx.hooks.ready?.();
       }
-    }, 8000);
+    }, CLAUDE_STOP_FALLBACK_MS);
   }
 
   async setAutonomy(autonomy: Autonomy): Promise<void> {
@@ -511,7 +518,7 @@ export class ClaudeRunner implements Runner {
       allowDangerouslySkipPermissions: this.startedWithBypass || undefined,
       canUseTool: this.canUseTool,
       // soul.md, memory.md and the dream records are off limits to edit tools in every mode.
-      hooks: { PreToolUse: [{ matcher: Object.keys(EDIT_TOOLS).join('|'), hooks: [this.guardOwnFiles] }, { matcher: 'Bash', hooks: [this.guardPushCheck] }, { matcher: 'Read|Grep|Glob|WebFetch', hooks: [this.askSensitiveRead] }] },
+      hooks: this.sdkHooks(),
       // git in the agent's shell runs PodCode's push check (server/pushGuard.ts, ALL-D9).
       env: pushGuardEnv(process.env) as Record<string, string>,
       // Load CLAUDE.md, settings and plugins like a normal Claude Code session...
@@ -678,6 +685,26 @@ export class ClaudeRunner implements Runner {
     if (input.hook_event_name !== 'PreToolUse') return {};
     const problem = ownFileProblem(this.ctx.agent().home, this.ctx.cwd, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
     return problem ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: problem } } : {};
+  };
+
+  /** The SDK hooks for a session: file and push guards before tools, mid-turn mail after them. */
+  sdkHooks(): Options['hooks'] {
+    return {
+      PreToolUse: [{ matcher: Object.keys(EDIT_TOOLS).join('|'), hooks: [this.guardOwnFiles] }, { matcher: 'Bash', hooks: [this.guardPushCheck] }, { matcher: 'Read|Grep|Glob|WebFetch', hooks: [this.askSensitiveRead] }],
+      // Lead and SuperAgent mail reaches the running turn in its next tool result (ACH-149).
+      PostToolUse: [{ hooks: [this.deliverMidTurnMail] }],
+    };
+  }
+
+  /**
+   * After a main-thread tool call, urgent mail for the agent goes into that tool's result (ACH-149).
+   * A call inside a subagent (agent_id set) is skipped: its context never reaches the main thread.
+   */
+  deliverMidTurnMail: HookCallback = async input => {
+    if (input.hook_event_name !== 'PostToolUse' || input.agent_id) return {};
+    const mail = this.ctx.midTurnMail?.();
+    if (!mail) return {};
+    return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: mail } };
   };
 
   /** A shell command that would turn the push check off is refused, in every mode, and logged (ALL-D9). */

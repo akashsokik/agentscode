@@ -9,7 +9,7 @@ import type { Agent, AgentTask, Autonomy, ToolCall, TurnUsage } from '../../shar
 import { usageSince, usageTotal } from '../../shared/turnUsage.ts';
 import { clip, mcpSummary, toolResultText } from './describe.ts';
 import { commandPaths } from '../whereabouts.ts';
-import { systemInstructions, type Runner, type RunnerContext, type RunnerImage, type RunnerInput } from './runner.ts';
+import { type InterruptOptions, systemInstructions, type Runner, type RunnerContext, type RunnerImage, type RunnerInput } from './runner.ts';
 import { codexCommsConfig, COMMS_INSTRUCTIONS, hasEyes } from '../comms/tools.ts';
 
 const SANDBOX: Record<Autonomy, string> = {
@@ -130,11 +130,11 @@ export class CodexRunner implements Runner {
     else this.run({ text, task, images });
   }
 
-  async interrupt(): Promise<void> {
+  async interrupt(options: InterruptOptions = {}): Promise<void> {
     const child = this.child;
     if (!child) return;
     this.stopping = true;
-    this.queue = [];
+    if (!options.keepQueue) this.queue = [];
     child.kill('SIGINT');
     const killTimer = setTimeout(() => {
       if (this.child === child) child.kill('SIGKILL');
