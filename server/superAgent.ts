@@ -551,7 +551,7 @@ export class SuperStore {
     const made: SuperIssue[] = [];
     let counters = stored.issueKeys;
     const keys = stored.issues.map(g => g.key);
-    const batch = { id: randomUUID().slice(0, 8), leadId: input.leadId };
+    const batch = { id: randomUUID().slice(0, 8), leadId: input.leadId, ...(input.parentId ? { parentId: input.parentId } : {}) };
     for (const item of items) {
       const text = issueText(item.text);
       if (texts.has(text)) throw new HttpError(409, `"${clip1000(text).slice(0, 80)}" is already in the backlog.`);
@@ -679,11 +679,34 @@ export class SuperStore {
     return freed;
   }
 
-  /** Claims in progress, and reviews under way, whose lease ran out while their agent was not working: freed. */
-  expireClaims(working: (agentId: string) => boolean, now = Date.now()): SuperIssue[] {
+  /**
+   * After a restart (ACH-150, L3): every claim in progress and review under way held by an agent that
+   * `exists` gets a fresh lease, so time PodCode was down does not count against it. Returns the
+   * holders, for PodCode to ask each to resume or release.
+   */
+  refreshLeases(exists: (agentId: string) => boolean, now = Date.now()): string[] {
+    const stored = this.read();
+    const holders = new Set<string>();
+    let changed = false;
+    const issues = stored.issues.map(g => {
+      let next = g;
+      if (g.claim && g.status === 'in_progress' && exists(g.claim.agentId)) { next = { ...next, claim: { ...g.claim, leaseUntil: now + CLAIM_LEASE_MS } }; holders.add(g.claim.agentId); }
+      if (g.review && !g.review.verdict && g.status === 'in_review' && exists(g.review.agentId)) { next = { ...next, review: { ...g.review, leaseUntil: now + CLAIM_LEASE_MS } }; holders.add(g.review.agentId); }
+      if (next !== g) changed = true;
+      return next;
+    });
+    if (changed) this.write({ ...stored, issues });
+    return [...holders];
+  }
+
+  /**
+   * Claims in progress, and reviews under way, whose lease ran out while their agent was not working on
+   * them: freed. `working` is asked per claim (ACH-150, M2), so a busy agent keeps only what it works on.
+   */
+  expireClaims(working: (agentId: string, issueId: string) => boolean, now = Date.now()): SuperIssue[] {
     return [
-      ...this.freeClaims(g => g.status === 'in_progress' && now > g.claim.leaseUntil && !working(g.claim.agentId), 'lease expired', now),
-      ...this.freeReviews(r => now > r.leaseUntil && !working(r.agentId), 'review lease expired', now),
+      ...this.freeClaims(g => g.status === 'in_progress' && now > g.claim.leaseUntil && !working(g.claim.agentId, g.id), 'lease expired', now),
+      ...this.freeReviews((r, g) => now > r.leaseUntil && !working(r.agentId, g.id), 'review lease expired', now),
     ];
   }
 
@@ -730,13 +753,17 @@ export class SuperStore {
     return next;
   }
 
-  /** The agent is working: its claims in progress last another lease. Written at most once a minute per claim; true when written. */
-  renewClaims(agentId: string, now = Date.now()): boolean {
+  /**
+   * The agent is working: its claims in progress that `touched` picks (ACH-150, M2: the ones its turn
+   * works on; all of them by default) last another lease. Written at most once a minute per claim; true when written.
+   */
+  renewClaims(agentId: string, now = Date.now(), touched: (issueId: string) => boolean = () => true): boolean {
     const stored = this.read();
     let renewed = false;
     const due = (c: IssueClaim) => c.leaseUntil <= now + CLAIM_LEASE_MS - CLAIM_RENEW_EVERY_MS;
     const issues = stored.issues.map(g => {
       let next = g;
+      if (!touched(g.id)) return g;
       if (g.claim?.agentId === agentId && g.status === 'in_progress' && due(g.claim)) next = { ...next, claim: { ...g.claim, leaseUntil: now + CLAIM_LEASE_MS } };
       // A review under way renews the same way.
       if (g.review?.agentId === agentId && !g.review.verdict && g.status === 'in_review' && due(g.review)) next = { ...next, review: { ...g.review, leaseUntil: now + CLAIM_LEASE_MS } };
@@ -1178,7 +1205,7 @@ function withValidClaim(issue: SuperIssue): SuperIssue {
  * Whether an agent ever held this issue as its implementer (ACH-131): it claimed it (a review claim
  * does not count), was given it, or has it now. Such an agent may not claim the issue's review.
  */
-function builtBy(issue: SuperIssue, agentId: string): boolean {
+export function builtBy(issue: SuperIssue, agentId: string): boolean {
   if (issue.agentId === agentId) return true;
   return issue.activity.some(e => (e.kind === 'claim' && e.to === agentId && e.text !== 'review') || (e.kind === 'assignee' && (e.to === agentId || e.from === agentId)));
 }
@@ -1197,6 +1224,8 @@ function findIssue(issues: readonly SuperIssue[], ref: string): SuperIssue {
 
 /** How long a claim in progress lasts without its agent working (ACH-131). */
 export const CLAIM_LEASE_MS = 30 * 60_000;
+/** How long before a lease ends its holder is warned, when not working on it (ACH-150, M2). */
+export const CLAIM_WARN_MS = 5 * 60_000;
 /** A working agent's lease is rewritten at most this often: each renewal writes issues.json. */
 export const CLAIM_RENEW_EVERY_MS = 60_000;
 const PRIORITY_RANK: Record<IssuePriority, number> = { urgent: 0, high: 1, normal: 2, low: 3, none: 4 };

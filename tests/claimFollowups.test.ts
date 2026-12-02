@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { AgentManager, CLAIM_PROMPT_SUMMARY, namesKey } from '../server/manager.ts';
+import { Store } from '../server/store.ts';
+import { CLAIM_LEASE_MS, CLAIM_WARN_MS, type SuperStore } from '../server/superAgent.ts';
+import type { Agent, SuperIssue } from '../shared/types.ts';
+import { FakeRunner, harness, projectDir, settle } from './helpers.ts';
+
+// ACH-150: the claim follow-ups from Rhea's review (ACH-N140) that ACH-147 left open.
+// H2: a split's notice carries the sub-issues' briefs, and the batch records its parent.
+// M2: renewal and expiry per claim, with a notice before and after a lapse.
+// L2: a delegated review takes the review only where claim_issue would allow it.
+// L3: claims that outlive a restart keep a fresh lease, and their holders are asked to resume or release.
+
+const storeOf = (h: { manager: AgentManager }) => (h.manager as unknown as { superStore: SuperStore }).superStore;
+const tick = (h: { manager: AgentManager }) => (h.manager as unknown as { idleTick(): void }).idleTick();
+
+async function team(options: { claimClock?: () => number } = {}) {
+  const h = harness({}, options);
+  h.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
+  const bo = await h.manager.create({ name: 'Bo', engine: 'claude', projectId: web.id });
+  const rhea = await h.manager.create({ name: 'Rhea', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  const rex = await h.manager.create({ name: 'Rex', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  const sam = await h.manager.create({ name: 'Sam', engine: 'claude', projectId: web.id, role: 'reviewer' });
+  // A reviewer the SuperAgent made, not the user (ALL-D1).
+  h.store.agents.get(sam.id)!.createdBy = 'super';
+  const lea = await h.manager.create({ name: 'Lea', engine: 'claude', projectId: web.id, role: 'lead' });
+  const tokens = new Map<string, string>();
+  for (const agent of [ada, bo, rhea, rex, sam, lea]) {
+    h.manager.send(agent.id, 'Hello.');
+    await settle();
+    tokens.set(agent.id, h.runner(agent.id).ctx.commsToken!);
+  }
+  const call = (agent: Agent, tool: string, args: Record<string, unknown> = {}) => h.manager.commsTool(tokens.get(agent.id)!, tool, args) as Promise<Record<string, unknown>>;
+  const ready = async (agent: Agent) => ((await call(agent, 'list_ready_issues')).issues as SuperIssue[]).map(i => i.key);
+  const idle = async (agent: Agent) => { h.runner(agent.id).complete(); await settle(); };
+  const work = async (agent: Agent) => { h.manager.send(agent.id, 'Next.'); await settle(); tokens.set(agent.id, h.runner(agent.id).ctx.commsToken!); };
+  const issue = (id: string) => storeOf(h).issue(id);
+  const add = (text: string) => { h.manager.addIssue({ text, projectId: web.id }); return storeOf(h).issues().find(i => i.text === text)!; };
+  /** A tool call in the agent's current turn, as the engine reports it. */
+  const runs = (agent: Agent, command: string) => h.runner(agent.id).ctx.hooks.entry({ id: `tool-${Math.random()}`, kind: 'tool', text: '', tool: { name: 'Bash', summary: command, status: 'ok' } });
+  return { ...h, web, ada, bo, rhea, rex, sam, lea, call, ready, idle, work, issue, add, runs };
+}
+
+const sentTo = (runner: FakeRunner, pattern: RegExp) => runner.sent.filter(s => s.task?.summary === CLAIM_PROMPT_SUMMARY && pattern.test(s.text));
+
+test('L2: a review handed to its builder, a developer or a reviewer the SuperAgent made is sent, but takes no review and gives no verdict', async () => {
+  const t = await team();
+  const x = t.add('Ship dark mode');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'On its branch.' });
+  const review = { kind: 'review', task: 'Review it.', acceptance_criteria: 'Findings ranked.', issue: x.key };
+  for (const [agent, why] of [[t.ada, /Ada built/], [t.bo, /Bo is not a reviewer the user made/], [t.sam, /Sam is not a reviewer the user made/]] as const) {
+    const receipt = await t.call(t.lea, 'delegate_task', { ...review, to_agent_id: agent.id });
+    assert.match(String(receipt.issueNote), why);
+    assert.match(String(receipt.issueNote), /takes no review/);
+    assert.equal(t.issue(x.id).review, undefined, `${agent.name} holds no review`);
+    assert.ok((await t.ready(t.rhea)).includes(x.key), `a reviewer the user made is still offered it after the handoff to ${agent.name}`);
+  }
+  // The builder's report on her own review gives no verdict.
+  const own = t.store.messages.find(m => m.toAgentId === t.ada.id && m.delegation?.kind === 'review')!;
+  await t.call(t.ada, 'report_result', { message_id: own.id, outcome: 'passed', summary: 'Looks fine to me.', evidence: 'Read it.' });
+  assert.equal(t.issue(x.id).status, 'in_review');
+  assert.equal(t.issue(x.id).review, undefined);
+  // A reviewer the user made still takes it by handoff.
+  await t.call(t.lea, 'delegate_task', { ...review, to_agent_id: t.rex.id });
+  assert.equal(t.issue(x.id).review?.agentId, t.rex.id);
+  assert.ok(!(await t.ready(t.rhea)).includes(x.key));
+});
+
+test('H2: the split notice carries each sub-issue\'s brief, and the batch records the parent it splits', async () => {
+  const t = await team();
+  const parent = t.add('The whole engine');
+  await t.call(t.ada, 'claim_issue', { issue_id: parent.key });
+  const out = await t.call(t.lea, 'create_issues', { parent: parent.key, issues: [
+    { ref: 'note', title: 'Design note', text: 'Write the design note. Do not run a real prompt on the user\'s account.' },
+    { ref: 'adapter', title: 'Adapter', text: 'Build the adapter against the fake binary only.' },
+  ] }) as unknown as { created: { key: string; id: string }[] };
+  await t.idle(t.ada);
+  const [notice] = sentTo(t.runner(t.ada.id), /was split into/);
+  assert.ok(notice, 'Ada is told');
+  assert.match(notice.text, /their limits bind you from now on/);
+  assert.match(notice.text, new RegExp(`- ${out.created[0].key} "Design note": Write the design note\\. Do not run a real prompt on the user's account\\.`));
+  assert.match(notice.text, new RegExp(`- ${out.created[1].key} "Adapter": Build the adapter against the fake binary only\\.`));
+  for (const made of out.created) assert.equal(t.issue(made.id).batch?.parentId, parent.id);
+});
+
+test('namesKey matches a whole key only', () => {
+  assert.ok(namesKey('git checkout -b feat/ACH-150-claim-followups', 'ACH-150'));
+  assert.ok(namesKey('Refs: ach-150', 'ACH-150'));
+  assert.ok(namesKey('ACH-15', 'ACH-15'));
+  assert.ok(!namesKey('feat/ACH-150-x', 'ACH-15'), 'ACH-15 is not in ACH-150');
+  assert.ok(!namesKey('XACH-15 done', 'ACH-15'));
+});
+
+test('M2: with two claims, the one the turn works on is kept and renewed; the other lapses mid-turn, and its holder is told after', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Export to CSV');
+  const y = t.add('Import from CSV');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: y.key });
+  await t.idle(t.ada);
+  // A long turn on X only: its branch names X.
+  await t.work(t.ada);
+  t.runs(t.ada, `git checkout -b feat/${x.key}-export-csv`);
+  clock += CLAIM_LEASE_MS + 60_000;
+  tick(t);
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'X, worked on, is kept while she works');
+  assert.equal(t.issue(y.id).claim, undefined, 'Y, untouched, lapses although she is working');
+  assert.equal(t.issue(y.id).status, 'todo');
+  assert.equal(sentTo(t.runner(t.ada.id), /lapsed/).length, 0, 'not while she is mid-turn');
+  await t.idle(t.ada);
+  assert.ok(t.issue(x.id).claim!.leaseUntil >= clock + CLAIM_LEASE_MS - 1, 'X is renewed at the end of the turn');
+  const lapsed = sentTo(t.runner(t.ada.id), /lapsed/);
+  assert.equal(lapsed.length, 1);
+  assert.match(lapsed[0].text, new RegExp(`your claim on ${y.key} "Import from CSV" lapsed: .* it went back to todo\\. If you still have work on it, claim_issue ${y.key} again`));
+  await t.idle(t.ada);
+  tick(t);
+  assert.equal(sentTo(t.runner(t.ada.id), /lapsed/).length, 1, 'told once');
+});
+
+test('M2: one claim works as before: any work in the turn keeps it', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Only one');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  await t.work(t.ada);
+  t.runs(t.ada, 'npm test');
+  clock += CLAIM_LEASE_MS + 60_000;
+  tick(t);
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
+});
+
+test('M2: an idle holder is warned once before a lease ends; the warning alone renews nothing, claim_issue does', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Warn me');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  const lease = t.issue(x.id).claim!.leaseUntil;
+  clock = lease - CLAIM_WARN_MS - 60_000;
+  tick(t);
+  assert.equal(sentTo(t.runner(t.ada.id), /lapses in about/).length, 0, 'not before the warning window');
+  clock = lease - 4 * 60_000;
+  tick(t);
+  const warned = sentTo(t.runner(t.ada.id), /lapses in about/);
+  assert.equal(warned.length, 1);
+  assert.match(warned[0].text, new RegExp(`your claim on ${x.key} "Warn me" lapses in about 4 minutes: .* call claim_issue ${x.key} to keep it .* release_issue ${x.key} so someone else can take it`));
+  // The warning turn alone keeps nothing.
+  await t.idle(t.ada);
+  assert.equal(t.issue(x.id).claim!.leaseUntil, lease);
+  tick(t);
+  assert.equal(sentTo(t.runner(t.ada.id), /lapses in about/).length, 1, 'once per lease');
+  // claim_issue renews it.
+  await t.work(t.ada);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  assert.ok(t.issue(x.id).claim!.leaseUntil > lease);
+});
+
+test('L3: claims that outlive a restart keep a fresh lease, and their holder is asked once to resume or release', async () => {
+  const t = await team();
+  const x = t.add('Half built');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  // PodCode was down past the lease.
+  const stale = Date.now() - 60_000;
+  const s = storeOf(t);
+  (s as unknown as { write(state: unknown): void }).write({ ...(s as unknown as { read(): { issues: SuperIssue[] } }).read(), issues: s.issues().map(g => (g.id === x.id ? { ...g, claim: { ...g.claim!, leaseUntil: stale } } : g)) });
+  await t.manager.shutdown();
+  t.store.flush();
+
+  // A second manager on the same data, as after a restart (ALL-N27: init, not only mailbox.recover).
+  const store = new Store(t.store.dataDir);
+  store.load();
+  const runners = new Map<string, FakeRunner>();
+  const available = { available: true, path: '/usr/bin/false', version: '0.0.0' };
+  const restarted = new AgentManager(store, { broadcast: () => {} }, { claude: available, codex: available, orcacode: available, antigravity: available }, {
+    createRunner: ctx => { const r = new FakeRunner(ctx); runners.set(ctx.agent().id, r); return r; },
+    worktreesRoot: `${t.dir}/worktrees`,
+  });
+  restarted.init();
+  try {
+    await settle();
+    const now = storeOf({ manager: restarted }).issue(x.id);
+    assert.equal(now.claim?.agentId, t.ada.id, 'the claim outlived the restart');
+    assert.ok(now.claim!.leaseUntil > Date.now() + CLAIM_LEASE_MS - 60_000, 'with a fresh lease');
+    const ada = runners.get(t.ada.id)!;
+    const resume = ada.sent.filter(m => /PodCode restarted, and you still hold:/.test(m.text));
+    assert.equal(resume.length, 1);
+    assert.match(resume[0].text, new RegExp(`- ${x.key} "Half built": in progress`));
+    assert.match(resume[0].text, /or release_issue the ones you are not going on with/);
+    ada.complete();
+    await settle();
+    (restarted as unknown as { idleTick(): void }).idleTick();
+    await settle();
+    assert.equal(ada.sent.filter(m => /PodCode restarted, and you still hold:/.test(m.text)).length, 1, 'once');
+  } finally {
+    await restarted.shutdown();
+  }
+});

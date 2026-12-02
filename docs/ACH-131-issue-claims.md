@@ -438,3 +438,10 @@ stateDiagram-v2
   - one store operation each for the row actions and the tools: no agent clears a failure (retry or
     any status change), the SuperAgent retries like the user, and the user's cancel logs the release
     as cancel_issue does.
+
+## ACH-150: follow-ups from the claim review
+
+- Split (H2): the notice to the parent's holder carries each open sub-issue's brief (up to ten), so limits set only on a sub-issue reach the holder. A batch that splits an issue records it as `batch.parentId`.
+- Renewal per claim (M2): an agent holding one claim keeps it while it works, as before. With several, only the claims its turns work on are renewed and kept past their lease: a claim tool or handoff naming the issue, the key in a tool call or in the agent's words, or a branch carrying the key. Keys match whole (ACH-15 is not in ACH-150). Five minutes before a lease ends, a holder not working on it is warned once, as a turn of its own; that turn alone renews nothing, `claim_issue` does. A claim that lapses is told to its holder once, after its turn.
+- Delegated reviews (L2): a review handed with `delegate_task` to the issue's builder, or to an agent that is not a reviewer the user made, is still sent, with a note in the receipt. It takes no review, keeps no one else from being offered it, and its report gives no verdict.
+- Restart (L3): claims and reviews held by agents that still exist get a fresh lease at startup, so time PodCode was down does not lapse them. Each holder is asked once, when PodCode may start a turn for it, to resume or release.
