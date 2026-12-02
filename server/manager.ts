@@ -59,6 +59,7 @@ import { ClaudeRunner, SUPER_SIDE_COMMS, superSideTools } from './agents/claude.
 import { CodexRunner } from './agents/codex.ts';
 import { OrcacodeRunner } from './agents/orcacode.ts';
 import { ANTIGRAVITY_NO_SUPER, AntigravityRunner } from './agents/antigravity.ts';
+import { handoffBody, handoffNote, switchedText, type PendingHandoff } from './engineSwitch.ts';
 import { clip } from './agents/describe.ts';
 import {
   agentContext, CONTEXT_SECTIONS, contextSections, fullContext, memorySection, profileSection, refreshedContext, systemInstructions,
@@ -921,19 +922,33 @@ export class AgentManager {
     if (avatar === null) throw new HttpError(400, 'Unknown avatar: pick a shape, colour and eyes from the list.');
     if (avatar && agent.role === 'super') throw new HttpError(400, 'The SuperAgent keeps its own look.');
     if (avatar && isSuperPair(avatar)) throw new HttpError(400, 'That look is the SuperAgent\'s. Pick another shape or colour.');
+    // An engine switch (ACH-154), checked before anything changes; the same engine is no switch.
+    const target = patch.engine === undefined ? agent.engine : this.checkEngineSwitch(agent, patch.engine);
+    const switching = target !== agent.engine;
     const model = patch.model === undefined ? undefined : clip(String(patch.model).trim(), MODEL_MAX);
     const effort = patch.effort === undefined ? undefined : validEffort(patch.effort);
     const tier = patch.serviceTier === undefined ? undefined : String(patch.serviceTier).trim().slice(0, 40);
+    // A switch takes the new engine's defaults unless the patch names a model, effort or tier: the old
+    // engine's picks mean nothing to it.
+    const nextModel = model ?? (switching ? '' : agent.model);
     // A tier is kept only while the agent's model offers it, so a model switch never sends one it
     // lacks. Before the model list has loaded, nothing is known, so nothing is dropped or refused.
-    const catalog = this.models[agent.engine];
-    const offered = catalog.discovered ? serviceTiers({ model: model ?? agent.model }, catalog) : null;
-    if (tier && offered && !offered.some(t => t.id === tier)) throw new HttpError(400, `${(model ?? agent.model) || 'This model'} has no "${tier}" service tier.`);
-    const nextTier = tier ?? agent.serviceTier ?? '';
+    const catalog = this.models[target];
+    const offered = catalog.discovered ? serviceTiers({ model: nextModel }, catalog) : null;
+    if (tier && offered && !offered.some(t => t.id === tier)) throw new HttpError(400, `${nextModel || 'This model'} has no "${tier}" service tier.`);
+    const nextTier = tier ?? (switching ? '' : agent.serviceTier ?? '');
     const keptTier = !nextTier || !offered || offered.some(t => t.id === nextTier) ? nextTier : '';
     const runner = this.runners.get(id);
-    // Its projects: checked fully before anything else changes.
-    const projectIds = patch.projectIds === undefined ? undefined : this.checkProjectChange(agent, patch.projectIds);
+    // Its projects: checked fully before anything else changes, against the engine it will run on.
+    const projectIds = patch.projectIds === undefined ? undefined : this.checkProjectChange(agent, patch.projectIds, target);
+    // Whether the new engine can run here: installed, new enough, and able to reach its folders.
+    if (switching) {
+      const folders = projectIds === undefined ? agent.projectIds : projectIds;
+      const problem = engineProblem(target, this.engines[target], folders === null || folders.length > 1);
+      if (problem) throw new HttpError(400, problem);
+    }
+    // The handoff is read from the old session's transcript now, before the switch writes to it.
+    const handoff = switching ? this.handoffFor(agent, target) : null;
     if (name !== undefined) agent.name = name;
     // soul.md is the source of truth; the agent sees the change at its next turn.
     if (patch.instructions !== undefined) {
@@ -954,20 +969,25 @@ export class AgentManager {
       await runner?.setAutonomy(patch.autonomy);
       agent.autonomy = patch.autonomy;
     }
-    if (model !== undefined && model !== agent.model) {
-      agent.model = model;
-      // The window belongs to the model; the level still describes the transcript.
-      agent.context = dropContextWindow(agent.context);
-      await runner?.setModel(model).catch(() => {});
-    }
-    if (effort !== undefined && effort !== agent.effort) {
-      agent.effort = effort;
-      await runner?.setEffort(effort).catch(() => {});
-    }
-    if (keptTier !== (agent.serviceTier ?? '')) {
-      if (keptTier) agent.serviceTier = keptTier;
-      else delete agent.serviceTier;
-      await runner?.setServiceTier?.(keptTier).catch(() => {});
+    if (switching) {
+      // A new engine: its runner is rebuilt at the next turn, so nothing is set on the old one.
+      await this.switchEngine(agent, target, handoff!, { model: nextModel, effort: effort ?? '', tier: keptTier });
+    } else {
+      if (model !== undefined && model !== agent.model) {
+        agent.model = model;
+        // The window belongs to the model; the level still describes the transcript.
+        agent.context = dropContextWindow(agent.context);
+        await runner?.setModel(model).catch(() => {});
+      }
+      if (effort !== undefined && effort !== agent.effort) {
+        agent.effort = effort;
+        await runner?.setEffort(effort).catch(() => {});
+      }
+      if (keptTier !== (agent.serviceTier ?? '')) {
+        if (keptTier) agent.serviceTier = keptTier;
+        else delete agent.serviceTier;
+        await runner?.setServiceTier?.(keptTier).catch(() => {});
+      }
     }
     if (projectIds !== undefined) {
       await this.setProjects(agent, projectIds);
@@ -983,11 +1003,11 @@ export class AgentManager {
    * without --add-dir keeps one; a worktree stays with its start folder; and a start folder change,
    * which moves its sessions to another folder, waits until it is not mid-turn.
    */
-  private checkProjectChange(agent: Agent, raw: unknown): string[] | null {
+  private checkProjectChange(agent: Agent, raw: unknown, engine: EngineKind = agent.engine): string[] | null {
     if (agent.role === 'super') throw new HttpError(400, 'The SuperAgent works across every project.');
     const next = this.checkProjectIds(raw);
-    // Only reaching beyond one folder can newly fail (an OrcaCode without --add-dir).
-    if (agent.engine === 'orcacode' && (next === null || next.length > 1) && !this.engines.orcacode?.addDir) throw new HttpError(400, ORCACODE_NO_ADD_DIR);
+    // Only reaching beyond one folder can newly fail (an OrcaCode without --add-dir), on the engine it will run on.
+    if (engine === 'orcacode' && (next === null || next.length > 1) && !this.engines.orcacode?.addDir) throw new HttpError(400, ORCACODE_NO_ADD_DIR);
     const from = startProjectId(agent);
     const to = next === null ? null : next[0];
     if (to !== from && agent.worktree) {
@@ -1020,6 +1040,68 @@ export class AgentManager {
     const where = to === null ? 'its own folder, across all projects' : this.store.projects.get(to)?.name ?? 'its new start folder';
     this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: `Its projects changed, so it now starts in ${where}. The next message begins a fresh session there; earlier context is cleared.`, sessionStart: true });
     if (to !== null) this.seedWhereabouts(agent);
+  }
+
+  /**
+   * The engine an update switches to (ACH-154), checked: a known engine; never Antigravity for the
+   * SuperAgent (as createSuper); and never mid-turn. Mid-turn is refused, not queued: the switch begins
+   * a fresh session, so whoever asks decides when, as a start-folder change does. Whether the engine
+   * can run here is checked in update, once its projects are known.
+   */
+  private checkEngineSwitch(agent: Agent, raw: unknown): EngineKind {
+    if (!ALL_ENGINES.includes(raw as EngineKind)) throw new HttpError(400, 'Pick Claude Code, Codex, OrcaCode or Antigravity.');
+    const engine = raw as EngineKind;
+    if (engine === agent.engine) return engine;
+    if (agent.role === 'super' && engine === 'antigravity') throw new HttpError(400, ANTIGRAVITY_NO_SUPER);
+    if (this.runners.get(agent.id)?.busy || agent.status === 'working' || agent.status === 'waiting') {
+      throw new HttpError(409, `${agent.name} is in the middle of a turn. Switching its engine begins a fresh session, so wait until it finishes, or stop it.`);
+    }
+    return engine;
+  }
+
+  /**
+   * The handoff for a switch to `to`: a summary of the session that last ran, from PodCode's own
+   * transcript, with the issues it holds and its branch. A handoff still waiting (a second switch before
+   * any turn) keeps its summary, of that same session, and only its destination changes.
+   */
+  private handoffFor(agent: Agent, to: EngineKind): PendingHandoff {
+    const pending = this.homes.handoff(agent);
+    if (pending) return { ...pending, to };
+    const held = this.superStore.issues()
+      .filter(g => isOpenIssue(g) && (g.claim?.agentId ?? g.agentId) === agent.id)
+      .map(g => ({ key: g.key, title: g.title, status: g.status }));
+    return {
+      from: agent.engine, to,
+      body: handoffBody({ entries: this.store.readEntries(agent.id, 400), lastSummary: agent.lastSummary, held, branch: agent.worktree?.branch ?? null }),
+    };
+  }
+
+  /**
+   * Switch an agent's engine (ACH-154). It keeps its id, name, avatar, role, memory, standing
+   * instructions, permissions, issues and claims, channels and mailbox, projects and worktree, and a
+   * Stop the user pressed. Its runner is disposed and rebuilt on the new engine at the next turn, which
+   * begins a fresh session there (the old session id is dropped) opened with the handoff. No dream runs
+   * for the session that ended: it would be a paid call on the new engine.
+   */
+  private async switchEngine(agent: Agent, to: EngineKind, handoff: PendingHandoff, picks: { model: string; effort: string; tier: string }): Promise<void> {
+    const from = agent.engine;
+    this.tokens.delete(agent.id);
+    await this.runners.get(agent.id)?.dispose();
+    this.runners.delete(agent.id);
+    agent.engine = to;
+    agent.model = picks.model;
+    agent.effort = picks.effort;
+    if (picks.tier) agent.serviceTier = picks.tier;
+    else delete agent.serviceTier;
+    agent.sessionId = null;
+    delete agent.sessionCwd;
+    delete agent.context;
+    delete agent.threadUsage;
+    // An error was the old engine's.
+    if (agent.status === 'error') agent.status = 'idle';
+    agent.error = null;
+    this.homes.setHandoff(agent, handoff);
+    this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: switchedText(to), sessionStart: true, engineSwitch: { from, to } });
   }
 
   async remove(id: string, cleanup: WorktreeCleanup = 'keep'): Promise<void> {
@@ -1783,7 +1865,7 @@ export class AgentManager {
           commsToken,
           // Fresh team context, and any section of the instructions that changed since the session saw it.
           preparePrompt: text => {
-            const prepared = this.withHeldNotes(agentId, this.withIssueUpdates(agentId, this.withSideNotes(agentId, this.mailbox.preparePrompt(agentId, text))));
+            const prepared = this.withHandoff(agentId, this.withHeldNotes(agentId, this.withIssueUpdates(agentId, this.withSideNotes(agentId, this.mailbox.preparePrompt(agentId, text)))));
             const live = this.agent(agentId);
             const context = this.promptContext(live);
             const sections = contextSections(live, view(), context);
@@ -2487,18 +2569,18 @@ export class AgentManager {
     }
     if (tool === 'update_agent') {
       const parsed = updateAgentInput.safeParse(args);
-      if (!parsed.success) return fail('Give the agent and what to change (name, role, model or effort), and a why.');
+      if (!parsed.success) return fail('Give the agent and what to change (name, role, engine: claude, codex, orcacode or antigravity, model or effort), and a why.');
       const input = parsed.data;
       const agent = this.teammate(input.agent_id);
       // Paused: nothing of its own, not even a change to an agent (ALL-D9).
       if (this.store.settings.superPaused && caller.currentTask?.source !== 'user' && !this.inUserWorkMail(caller.id)) throw new HttpError(409, 'The user paused you. Start nothing on your own until they resume.');
-      const before = { name: agent.name, role: agent.role, model: agent.model, effort: agent.effort };
-      await this.update(agent.id, { ...(input.name ? { name: input.name } : {}), ...(input.role ? { role: input.role } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.effort !== undefined ? { effort: input.effort } : {}) });
+      const before = { name: agent.name, role: agent.role, model: agent.model, effort: agent.effort, engine: agent.engine };
+      await this.update(agent.id, { ...(input.name ? { name: input.name } : {}), ...(input.role ? { role: input.role } : {}), ...(input.engine ? { engine: input.engine } : {}), ...(input.model !== undefined ? { model: input.model } : {}), ...(input.effort !== undefined ? { effort: input.effort } : {}) });
       // A role it gave (a reviewer, say) does not count for the merge gate: only roles you set do.
       if (input.role && input.role !== before.role) { agent.roleSetBy = 'super'; this.store.save(); }
-      const changes = [input.name && `name ${before.name} to ${agent.name}`, input.role && `role to ${rolePreset(agent.role).name}`, input.model !== undefined && `model to ${agent.model || 'default'}`, input.effort !== undefined && `effort to ${agent.effort || 'default'}`].filter(Boolean);
+      const changes = [input.name && `name ${before.name} to ${agent.name}`, input.role && `role to ${rolePreset(agent.role).name}`, input.engine && input.engine !== before.engine && `engine ${ENGINE_LABELS[before.engine]} to ${ENGINE_LABELS[agent.engine]} (a fresh session)`, input.model !== undefined && `model to ${agent.model || 'default'}`, input.effort !== undefined && `effort to ${agent.effort || 'default'}`].filter(Boolean);
       this.recordSuper({ tool, why: input.why, undo: { kind: 'agent', agentId: agent.id, before }, summary: `Changed ${agent.name}: ${changes.join(', ') || 'nothing'}` });
-      return { updated: { id: agent.id, name: agent.name, role: agent.role, model: agent.model, effort: agent.effort } };
+      return { updated: { id: agent.id, name: agent.name, role: agent.role, engine: agent.engine, model: agent.model, effort: agent.effort } };
     }
     if (tool === 'new_session' || tool === 'stop_agent') {
       const parsed = agentCommandInput.safeParse(args);
@@ -4051,6 +4133,15 @@ export class AgentManager {
   private sideSettled(id: string, message: PeerMessage, reply: PeerMessage | null): void {
     if (!reply || !this.store.agents.has(id)) return;
     this.addEntry(id, { id: randomUUID(), kind: 'system', text: `Answered ${message.fromName} beside this turn: ${clip(reply.text.replace(/\s+/g, ' ').trim(), 300)}` });
+  }
+
+  /** After an engine switch (ACH-154), the handoff ahead of everything in the new session's first prompt, once. */
+  private withHandoff(id: string, text: string): string {
+    const agent = this.agent(id);
+    const handoff = this.homes.handoff(agent);
+    if (!handoff) return text;
+    this.homes.setHandoff(agent, null);
+    return handoffNote(handoff) + text;
   }
 
   /** Put the side answers given since the session's last turn ahead of this one, once. */

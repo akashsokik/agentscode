@@ -23,6 +23,11 @@ export function effectiveEffort(agent: Pick<Agent, 'effort'>, models: EngineMode
   return agent.effort || models?.defaultEffort || '';
 }
 
+/** An engine's model count for Settings > Engines: "1 model", "12 models" (ACH-152). */
+export function modelCount(n: number): string {
+  return `${n} ${n === 1 ? 'model' : 'models'}`;
+}
+
 /** The effort row's name: Reasoning, for every engine. */
 export function effortRowLabel(_engine: EngineKind): string {
   return 'Reasoning';

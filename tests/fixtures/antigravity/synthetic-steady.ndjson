@@ -1,0 +1,15 @@
+# Synthetic (ACH-151), hand-written, not recorded: a long turn with steady progress, one chunk at a time (replayed with FAKE_AGY_STEP_MS between them).
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}
+> {"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"steady-1"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"steady-1","prompt":[{"type":"text","text":"count"}]}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"1\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"2\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"3\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"4\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"5\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"6\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"7\n"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"steady-1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"8\n"}}}}
+< {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}

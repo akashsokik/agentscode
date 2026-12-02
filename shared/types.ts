@@ -10,8 +10,8 @@ import type { MachineRef, MachineView } from './machines.ts';
 export type EngineKind = 'claude' | 'codex' | 'orcacode' | 'antigravity';
 /** Every engine PodCode can run: what the server and create_agent accept (Antigravity: ACH-144). */
 export const ALL_ENGINES: EngineKind[] = ['claude', 'codex', 'orcacode', 'antigravity'];
-/** The engines the app's pickers offer. Antigravity joins once its picker entry is approved (ACH-145). */
-export const ENGINES: EngineKind[] = ['claude', 'codex', 'orcacode'];
+/** The engines the app's pickers offer: every engine, Antigravity included since ACH-152 (ACH-D171). */
+export const ENGINES: EngineKind[] = ALL_ENGINES;
 export const ENGINE_LABELS: Record<EngineKind, string> = { claude: 'Claude Code', codex: 'Codex', orcacode: 'OrcaCode', antigravity: 'Antigravity' };
 
 /** What an agent is for. Only a lead may delegate structured tasks to teammates. */
@@ -311,7 +311,7 @@ export type SuperUndo =
   | { kind: 'removeAgent'; agentId: string }
   | { kind: 'removeChannel'; channelId: string }
   | { kind: 'channel'; channelId: string; before: { name: string; topic: string; memberIds: string[] } }
-  | { kind: 'agent'; agentId: string; before: { name: string; role: AgentRole; model: string; effort: string } }
+  | { kind: 'agent'; agentId: string; before: { name: string; role: AgentRole; model: string; effort: string; /** Its engine then (ACH-154); undo switches back. Absent on older records. */ engine?: EngineKind } }
   /** An issue as it was before (null: the SuperAgent added it, so undo removes it). */
   /** removed: the user removed it in the Issues tab; undo puts it back as it was. */
   | { kind: 'issue'; issueId: string; before: SuperIssue | null; removed?: true }
@@ -855,6 +855,8 @@ export interface Entry {
   channel?: { id: string; postId: string };
   /** Marks a user-started fresh session. */
   sessionStart?: boolean;
+  /** An engine switch (ACH-154): the session that follows runs on `to`. */
+  engineSwitch?: { from: EngineKind; to: EngineKind };
   /** Images the user attached to this message. */
   images?: ImageAttachment[];
   /** What the user's message @mentioned, resolved when sent (shared/mentions.ts), for its chips. */
@@ -926,8 +928,16 @@ export interface Settings {
   browserEval: boolean;
   /** Wake the SuperAgent when agents finish, fail, get stuck or wait for the user. */
   superWake: boolean;
-  /** The most wake-ups an hour; past it, updates wait for the next hour. */
+  /**
+   * The most wake-ups an hour; past it, updates wait for the next hour. 0 means no cap (ACH-153,
+   * ALL-D19), as for superDailyBudgetUsd; superWake off is how to have no wake-ups at all.
+   */
   superMaxWakesPerHour: number;
+  /**
+   * Set on every settings file this build writes (ACH-153): 0 in superMaxWakesPerHour means no cap.
+   * A file without it is older, where 0 meant no wake-ups; Store turns that into superWake off.
+   */
+  wakeCapZeroIsUnlimited?: boolean;
   /** Quiet hours, "HH:MM" local time: no wake-ups and no notifications in between. Equal times mean none. */
   superQuietFrom: string;
   superQuietTo: string;
@@ -953,6 +963,7 @@ export const DEFAULT_SETTINGS: Settings = {
   browserEval: false,
   superWake: true,
   superMaxWakesPerHour: 6,
+  wakeCapZeroIsUnlimited: true,
   superQuietFrom: '22:00',
   superQuietTo: '08:00',
   superNotify: true,
@@ -1152,6 +1163,12 @@ export interface CreateAgentRequest {
 export interface AgentPatch {
   name?: string;
   autonomy?: Autonomy;
+  /**
+   * Switch the engine (ACH-154): the agent keeps who it is and starts a fresh session on it at its next
+   * turn, opened with a handoff summary of the old one. The model, effort and tier go with it ('' for
+   * the new engine's default unless given here). Refused mid-turn. The same engine is no switch.
+   */
+  engine?: EngineKind;
   model?: string;
   effort?: string;
   /** '' is Standard. */

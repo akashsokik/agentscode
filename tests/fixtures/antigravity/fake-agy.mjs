@@ -14,6 +14,7 @@
 //   FAKE_AGY_FIXTURE  the ndjson file (required)
 //   FAKE_AGY_PROMPT   how many recorded prompts to skip (each turn is a new process; 0 by default)
 //   FAKE_AGY_LOG      a file to log argv, the env names, and every message PodCode sent
+//   FAKE_AGY_STEP_MS  wait this long before each replayed step (a slow, steady turn)
 //   FAKE_AGY_IGNORE_CANCEL  set: session/cancel is logged but does nothing (a stalled agy), so only a kill ends it
 import fs from 'node:fs';
 import readline from 'node:readline';
@@ -71,6 +72,7 @@ async function prompt(id, exchange) {
   const stop = () => write({ jsonrpc: '2.0', id, result: { stopReason: 'cancelled', ...(usage ? { usage } : {}) } });
   if (!exchange) return void write({ jsonrpc: '2.0', id, result: { stopReason: 'end_turn' } });
   for (const [index, step] of exchange.steps.entries()) {
+    if (env.FAKE_AGY_STEP_MS) await new Promise(resolve => setTimeout(resolve, Number(env.FAKE_AGY_STEP_MS)));
     if (exchange.holdAt === index) return void cancelled.then(stop);
     if (step.method === 'session/request_permission') {
       const askId = nextId++;

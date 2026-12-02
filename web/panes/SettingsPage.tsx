@@ -26,6 +26,7 @@ import { AlwaysSafe, LevelActions, SoulSuggestion } from '../dialogs/AutonomySet
 import { APP_SECTIONS, type AppSettingsSection } from '../settingsSections.ts';
 import { setSettingsSection } from '../layout.ts';
 import { AWARENESS_HELP, AWARENESS_OPTIONS, searchSettings, sectionRows, type SettingEntry, type SettingsSearchResult } from '../settingsIndex.ts';
+import { modelCount } from '../composer/modelMenu.ts';
 
 function save(change: Partial<Settings>) {
   return attempt(() => api.updateSettings(change));
@@ -194,7 +195,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
       className={`${INPUT} ${opts.disabled ? 'text-content/35' : ''}`}
     /></div>
   );
-  const engineRow = (kind: EngineKind) => (engines?.[kind].available ? `v${engines[kind].version} at ${engines[kind].path}` : 'Not found on PATH');
+  const engineRow = (kind: EngineKind) => (engines?.[kind]?.available ? `v${engines[kind].version} at ${engines[kind].path}` : 'Not found on PATH');
 
   const askFirst = Object.fromEntries(ASK_FIRST_KEYS.map(key => [`ask-${key}`, (
     <Toggle label={`Ask first: ${key}`} on={settings.superAskFirst[key]} onChange={on => void save({ superAskFirst: { ...settings.superAskFirst, [key]: on } as AskFirst })} />
@@ -219,7 +220,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
     'share-activity': <Toggle label="Share current tasks" on={settings.shareActivity} onChange={shareActivity => void save({ shareActivity })} />,
     'team-snapshot': <Toggle label="Start with a team snapshot" on={settings.autoTeamContext} onChange={autoTeamContext => void save({ autoTeamContext })} />,
     'browser-eval': <Toggle label="Browser scripts" on={settings.browserEval} onChange={browserEval => void save({ browserEval })} />,
-    ...Object.fromEntries(ENGINES.map(kind => [`engine-${kind}`, <span className="text-[12px] text-content/45">{models?.[kind].discovered ? `${models[kind].models.length} models` : ''}</span>])),
+    ...Object.fromEntries(ENGINES.map(kind => [`engine-${kind}`, <span className="text-[12px] text-content/45">{models?.[kind]?.discovered ? modelCount(models[kind].models.length) : ''}</span>])),
     'refresh-models': (
       <SecondaryButton disabled={refreshing} onClick={async () => { setRefreshing(true); await refreshAllModels(); setRefreshing(false); }}>
         <RefreshCw className="size-3.5" strokeWidth={1.75} /> {refreshing ? 'Asking the CLIs…' : 'Refresh'}

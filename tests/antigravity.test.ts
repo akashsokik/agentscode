@@ -6,7 +6,7 @@ import { ALL_ENGINES, ENGINES, type Agent, type Entry } from '../shared/types.ts
 import { engineProblem } from '../shared/engines.ts';
 import { COMMS_INSTRUCTIONS, createAgentInput } from '../server/comms/tools.ts';
 import { HttpError } from '../server/errors.ts';
-import { parseAntigravityModels } from '../server/models.ts';
+import { discoverAntigravityModels, emptyModels, parseAntigravityModels, runWithoutStdin } from '../server/models.ts';
 import { defaultDreamEngine } from '../server/dream.ts';
 import { discoverCommands } from '../server/skills.ts';
 import type { ApprovalRequest, RunnerHooks, TurnResult } from '../server/agents/runner.ts';
@@ -376,7 +376,8 @@ test('agy\'s pieces: tool names, usage, errors, args and the MCP server shape', 
 
 test('`agy models` folds one model at four thinking levels into one model with four efforts', () => {
   const listed = 'Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\ngemini-4-hydrogen-medium   Gemini 4 Hydrogen (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
-  assert.deepEqual(parseAntigravityModels(listed), [{ value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: '', efforts: ['low', 'medium', 'high', 'xhigh'] }]);
+  assert.deepEqual(parseAntigravityModels(listed), [{ value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: '4 effort levels', efforts: ['low', 'medium', 'high', 'xhigh'] }]);
+  assert.equal(parseAntigravityModels('m1\tModel One\n')[0].description, '', 'one level or none: no hint');
   assert.deepEqual(parseAntigravityModels('Fetching available models...\n'), []);
 });
 
@@ -397,13 +398,46 @@ test('the engine in the server: create_agent takes it, the SuperAgent refuses it
   assert.deepEqual(discoverCommands('antigravity', h.dir, h.dir), []);
 });
 
-test('Antigravity stays out of the app\'s pickers until ACH-145, while the server and create_agent take it', () => {
-  assert.ok(!ENGINES.includes('antigravity'), 'the pickers (shared ENGINES) do not offer it yet');
-  assert.ok(ALL_ENGINES.includes('antigravity'));
-  assert.deepEqual(ALL_ENGINES.filter(e => e !== 'antigravity'), ENGINES);
+test('Antigravity is in the app\'s pickers (ACH-152, ACH-D171), and create_agent takes it', () => {
+  assert.ok(ENGINES.includes('antigravity'), 'the pickers (shared ENGINES) offer it');
+  assert.deepEqual(ENGINES, ALL_ENGINES);
+  assert.equal(ENGINES.at(-1), 'antigravity', 'a fourth group, after Claude Code, Codex and OrcaCode');
   assert.equal(createAgentInput.parse({ name: 'Gia', engine: 'antigravity', why: 'test' }).engine, 'antigravity');
-  // EngineIcon has no Antigravity logo yet and draws its plain fallback mark (no visible change elsewhere).
-  const icon = fs.readFileSync(new URL('../web/ui/EngineIcon.tsx', import.meta.url), 'utf8');
-  assert.match(icon, /const LOGOS: Partial<Record<EngineKind, string>> = \{ claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo \};/);
-  assert.match(icon, /if \(!logo\) return <span role="img" aria-label=\{ENGINE_NAMES\[engine\]\}/);
+});
+
+test('steady progress keeps a long turn alive past the watchdog period (ACH-151)', async () => {
+  // 8 chunks 120 ms apart: about a second, over three watchdog periods, never 300 ms without progress.
+  const r = runnerFor({ ...base }, { timings: { watchdogMs: 300 } });
+  await r.turn('synthetic-steady.ndjson', { FAKE_AGY_STEP_MS: '120' });
+  assert.equal(sent(r.log(), 'session/cancel').length, 0);
+  assert.equal(r.results[0].ok, true, r.results[0].error ?? '');
+  assert.equal(r.results[0].summary, '1\n2\n3\n4\n5\n6\n7\n8\n');
+});
+
+test('read-only fails closed: an unmapped agy write tool is refused unasked, and nothing is ever allowed always (ACH-151)', async () => {
+  const ro = runnerFor({ ...base, autonomy: 'readonly' }, { approve: () => ({ allow: true, always: true }) });
+  await ro.turn('synthetic-unmapped-write.ndjson');
+  // apply_patch is refused without asking; the read is asked, with no "always", and allowed once.
+  assert.deepEqual(ro.approvals.map(a => [a.toolName, a.canAlwaysAllow]), [['Read', false]]);
+  assert.deepEqual(answers(ro.log()).map(a => a.optionId), ['deny', 'allow']);
+
+  // Outside read-only, the same unmapped tool is asked about as usual, and "always" is offered.
+  const ask = runnerFor({ ...base, autonomy: 'ask' }, { approve: () => ({ allow: true, always: true }) });
+  await ask.turn('synthetic-unmapped-write.ndjson');
+  assert.deepEqual(ask.approvals.map(a => [a.toolName, a.canAlwaysAllow]), [['apply_patch', true], ['Read', true]]);
+  assert.deepEqual(answers(ask.log()).map(a => a.optionId), ['always', 'always']);
+});
+
+test('`agy models` runs with no stdin: an agy that waits on stdin returns at once with no models (ACH-151)', async () => {
+  const dir = tempDir('agy-models');
+  const bin = path.join(dir, 'agy');
+  // A signed-out agy that waits for input before it prints anything. With stdin closed it reads
+  // end-of-file at once and exits; with stdin left open it would wait for the 30 s timeout.
+  fs.writeFileSync(bin, '#!/usr/bin/env node\nprocess.stdin.resume();\nprocess.stdin.on("end", () => { process.stderr.write("Sign in to continue\\n"); process.exit(1); });\n');
+  fs.chmodSync(bin, 0o755);
+  const started = Date.now();
+  const models = await discoverAntigravityModels(bin);
+  assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started} ms`);
+  assert.deepEqual(models, emptyModels('antigravity'));
+  assert.equal(await runWithoutStdin(path.join(dir, 'missing'), ['models']), null, 'a binary that cannot start is null, not an error');
 });

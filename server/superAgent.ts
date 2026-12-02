@@ -1547,7 +1547,8 @@ export class SuperWatcher {
     const settings = this.host.settings();
     if (!settings.superWake) return 'wake-ups are off';
     if (inQuietHours(settings, new Date(this.now()))) return 'quiet hours';
-    if (this.host.store.wakesSince(this.now() - 3_600_000) >= Math.max(0, settings.superMaxWakesPerHour)) return 'the hourly wake budget is used';
+    // 0 means no cap (ACH-153, ALL-D19), as for the daily budget below.
+    if (settings.superMaxWakesPerHour > 0 && this.host.store.wakesSince(this.now() - 3_600_000) >= settings.superMaxWakesPerHour) return 'the hourly wake budget is used';
     return null;
   }
 

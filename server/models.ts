@@ -1,5 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -196,6 +196,34 @@ function runWithError(binPath: string, args: string[]): Promise<{ stdout: string
   });
 }
 
+/**
+ * A listing run with no stdin (ACH-151): stdin is /dev/null, so a CLI that would wait on it (a
+ * signed-out agy asking to sign in) reads end-of-file at once instead of hanging until the timeout.
+ * Null on a non-zero exit, a timeout or a failed start; never throws.
+ */
+export function runWithoutStdin(binPath: string, args: string[], timeoutMs = 30_000): Promise<string | null> {
+  return new Promise((resolve) => {
+    let out = '';
+    let done = false;
+    const finish = (value: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(binPath, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch {
+      return resolve(null);
+    }
+    const timer = setTimeout(() => { child.kill('SIGKILL'); finish(null); }, timeoutMs);
+    child.stdout?.on('data', (chunk: Buffer) => { if (out.length < 1024 * 1024) out += chunk.toString(); });
+    child.on('error', () => finish(null));
+    child.on('close', code => finish(code === 0 ? out : null));
+  });
+}
+
 async function run(binPath: string, args: string[]): Promise<string | null> {
   return (await runWithError(binPath, args)).stdout;
 }
@@ -221,18 +249,24 @@ export function parseAntigravityModels(text: string): ModelOption[] {
     if (level && !option.efforts.includes(level)) option.efforts.push(level);
     byBase.set(base, option);
   }
-  for (const option of byBase.values()) option.efforts.sort((a, b) => ANTIGRAVITY_LEVELS.indexOf(a) - ANTIGRAVITY_LEVELS.indexOf(b));
+  for (const option of byBase.values()) {
+    option.efforts.sort((a, b) => ANTIGRAVITY_LEVELS.indexOf(a) - ANTIGRAVITY_LEVELS.indexOf(b));
+    // The picker's hint for the model (ACH-152, as in the approved demo): "4 effort levels".
+    if (option.efforts.length > 1) option.description = `${option.efforts.length} effort levels`;
+  }
   return [...byBase.values()];
 }
 
 /** Antigravity's models from `agy models`, which lists them and sends no prompt. */
 export async function discoverAntigravityModels(binPath: string | null): Promise<EngineModels> {
   if (!binPath) return emptyModels('antigravity');
-  const listed = await run(binPath, ['models']);
+  // Runs at every server start: with no stdin, a signed-out agy cannot wait on a sign-in (ACH-151).
+  const listed = await runWithoutStdin(binPath, ['models']);
   if (listed === null) return emptyModels('antigravity');
   const models = parseAntigravityModels(listed);
   if (!models.length) return emptyModels('antigravity');
-  return { defaultLabel: 'CLI default', defaultEffort: null, models, efforts: unionEfforts(models), discovered: true };
+  // With one model, agy's default can only be that one, so the Default row names it (ACH-152).
+  return { defaultLabel: models.length === 1 ? models[0].label : 'CLI default', defaultEffort: null, models, efforts: unionEfforts(models), discovered: true };
 }
 
 /** A few words on why a provider's model list failed; never the error text itself, which can quote a key. */
