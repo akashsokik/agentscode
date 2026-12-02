@@ -40,6 +40,8 @@ import {
   type SuperAction,
   type SuperAsk,
   type AgentProduced,
+  type IssueClaim,
+  type IssueReview,
   type SuperIssue,
   type IssueActor,
   type IssueEvent,
@@ -90,7 +92,7 @@ import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.
 import { IDLE_PROCESS_MS, PORT } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
-import { CLAIM_RENEW_EVERY_MS, inQuietHours, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
+import { builtBy, CLAIM_RENEW_EVERY_MS, CLAIM_WARN_MS, inQuietHours, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
 import { HttpError } from './errors.ts';
 import type { Broadcaster } from './hub.ts';
 import { discoverAntigravityModels, discoverClaudeModels, discoverCodexModels, discoverOrcacodeModels, emptyModels } from './models.ts';
@@ -484,6 +486,9 @@ export class AgentManager {
     // Claims by agents that no longer exist go back to the queue (ACH-131).
     this.noteUnowned(this.superStore.freeClaims(g => !this.store.agents.has(g.claim.agentId), 'the agent no longer exists', this.claimClock()), undefined, 'the agent no longer exists');
     if (this.superStore.freeReviews(r => !this.store.agents.has(r.agentId), 'review: the agent no longer exists', this.claimClock()).length) this.publishSuper();
+    // The rest outlived the restart (ACH-150, L3): a fresh lease, so the time PodCode was down does not
+    // lapse them, and each holder is asked once to resume or release (settleClaims sends it when it may).
+    for (const agentId of this.superStore.refreshLeases(id => this.store.agents.has(id), this.claimClock())) this.resumePending.add(agentId);
     // A project's lead that is gone, or no longer on the project, is cleared (ACH-138).
     this.reconcileLeads();
     // Looks stored under the first set's shape names move to this set's, colour and eyes kept.
@@ -507,8 +512,8 @@ export class AgentManager {
     this.store.save();
     // The user's prompts that were waiting run again, in order, once; then the mail that outlived the restart.
     this.replayQueued(saved);
-    // Mail that outlived a restart (see Mailbox.recover) goes now.
-    setImmediate(() => this.mailbox.drainAll());
+    // Mail that outlived a restart (see Mailbox.recover) goes now; then the resume notices that may go.
+    setImmediate(() => { this.mailbox.drainAll(); this.settleClaims(); });
     // The SuperAgent's minute: updates that waited for it to be idle, and agents stuck too long.
     this.superTimer = setInterval(() => this.superTick(), 60_000);
     this.superTimer.unref?.();
@@ -1672,9 +1677,14 @@ export class AgentManager {
         // The recipient holds it now (ACH-147), as a claim would: an implementation takes the claim, a
         // review the review, so idle agents are not offered what someone already has as a task.
         const kind = assigns ? 'work' : input.kind === 'review' ? 'review' : null;
-        if (kind && !claimedMeanwhile && this.store.agents.has(receipt.toAgentId)) {
+        const barred = kind === 'review' && this.store.agents.has(receipt.toAgentId) ? this.reviewBarred(issue, receipt.toAgentId) : null;
+        if (barred) claimNote = `Sent, but ${barred}, so this takes no review of ${issue.key}: its report gives no verdict, and a reviewer the user made is still offered the review (ACH-150).`;
+        if (kind && !barred && !claimedMeanwhile && this.store.agents.has(receipt.toAgentId)) {
           try {
-            if (this.superStore.takeDelegatedClaim(issue.id, receipt.toAgentId, kind, isSuper ? { kind: 'super' } : { kind: 'agent', id }, Date.now())) this.publishSuper();
+            if (this.superStore.takeDelegatedClaim(issue.id, receipt.toAgentId, kind, isSuper ? { kind: 'super' } : { kind: 'agent', id }, Date.now())) {
+              this.touchClaim(receipt.toAgentId, issue.id);
+              this.publishSuper();
+            }
           } catch (err) {
             if (!(err instanceof HttpError && err.status === 404)) throw err;
           }
@@ -2862,6 +2872,8 @@ export class AgentManager {
       const messageId = e.ref.slice('delegation:'.length);
       const handoff = this.store.messages.find(m => m.id === messageId);
       if (handoff?.delegation?.kind !== 'review') continue;
+      // One to an agent here that may not review it (ACH-150, L2) holds nothing; a paired Mac checks its own.
+      if (this.store.agents.has(handoff.toAgentId) && this.reviewBarred(issue, handoff.toAgentId)) continue;
       const reported = this.store.messages.some(m => m.replyTo === messageId && m.report);
       return reported ? null : { messageId, agentId: handoff.toAgentId };
     }
@@ -2888,6 +2900,7 @@ export class AgentManager {
     this.settlingClaims = true;
     try {
       const now = this.claimClock();
+      for (const agentId of [...this.resumePending]) if (this.noticeResume(agentId)) this.resumePending.delete(agentId);
       for (const issue of this.superStore.issues()) {
         // The SuperAgent's assignment made a claim (ACH-147, M1): the agent is told it holds the issue, once.
         issue.activity.forEach((e, n) => {
@@ -2906,6 +2919,12 @@ export class AgentManager {
             try { this.superStore.takeDelegatedClaim(issue.id, handoff.agentId, 'review', { kind: 'podcode' }, now); } catch (err) { if (!(err instanceof HttpError)) throw err; }
           }
         }
+        issue.activity.forEach((e, n) => {
+          if (e.kind !== 'release' || !e.from || e.by.kind !== 'podcode' || (e.text !== 'lease expired' && e.text !== 'review lease expired')) return;
+          const key = `${issue.id}:${n}`;
+          if (this.splitNoticed.has(key) || e.at < this.noticesFrom) return;
+          if (this.noticeLapsed(issue, e.from, e.text === 'review lease expired')) this.splitNoticed.add(key);
+        });
         issue.activity.forEach((e, n) => {
           if (e.kind !== 'release' || !e.from || !e.text?.startsWith('split into ')) return;
           const key = `${issue.id}:${n}`;
@@ -2932,12 +2951,86 @@ export class AgentManager {
     return this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
   }
 
+  /** Agents whose next turn PodCode started to warn of a lapsing claim (ACH-150, M2); see claimTouched. */
+  private lapseWarnTurns = new Set<string>();
+  /** Leases already warned of: issue id, claim or review, and the lease's end. */
+  private lapseWarned = new Set<string>();
+
+  /**
+   * A claim or review whose lease ends within CLAIM_WARN_MS while its holder is not working on it
+   * (ACH-150, M2): the holder is told once per lease, as a turn of its own, under the notice holds.
+   * Held back (busy, paused, quiet hours), it is tried again on the next tick; a claim that lapses
+   * meanwhile is told by noticeLapsed.
+   */
+  private warnLapsing(): void {
+    const now = this.claimClock();
+    for (const issue of this.superStore.issues()) {
+      const leases: [IssueClaim | IssueReview | undefined, boolean][] = [[issue.status === 'in_progress' ? issue.claim : undefined, false], [issue.status === 'in_review' && !issue.review?.verdict ? issue.review : undefined, true]];
+      for (const [lease, review] of leases) {
+        if (!lease || lease.leaseUntil <= now || lease.leaseUntil - now > CLAIM_WARN_MS) continue;
+        const key = `${issue.id}:${review ? 'review' : 'claim'}:${lease.leaseUntil}`;
+        if (this.lapseWarned.has(key)) continue;
+        if (this.claimWorking(lease.agentId) && this.claimTouched(lease.agentId, issue.id)) continue;
+        const dev = this.store.agents.get(lease.agentId);
+        if (!dev) { this.lapseWarned.add(key); continue; }
+        if (this.noticeHeld(dev)) continue;
+        this.lapseWarned.add(key);
+        this.claimTurns.add(dev.id);
+        this.lapseWarnTurns.add(dev.id);
+        const minutes = Math.max(1, Math.round((lease.leaseUntil - now) / 60_000));
+        const what = review ? `your review of ${issue.key}` : `your claim on ${issue.key}`;
+        this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${dev.name}'s ${review ? 'review of' : 'claim on'} ${issue.key} lapses in about ${minutes} min.` });
+        this.runnerFor(dev).send(`PodCode (ACH-150): ${what} "${clip(issue.title, 100)}" lapses in about ${minutes} minute${minutes === 1 ? '' : 's'}: none of your recent turns worked on it. If you are still on it, call claim_issue ${issue.key} to keep it (that renews it) and go on; if not, release_issue ${issue.key}${review ? ' to give the review back' : ' so someone else can take it'}.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+        this.emitAgent(dev);
+      }
+    }
+  }
+
+  /** Holders of claims that outlived a restart, not yet asked to resume or release (ACH-150, L3). */
+  private resumePending = new Set<string>();
+
+  /**
+   * Asks an agent whose claims outlived a restart to resume or release them (ACH-150, L3), once, as a
+   * turn of its own; its work so far is on its branches. False when held (busy with replayed prompts,
+   * paused, quiet hours): settleClaims tries again on a later pass.
+   */
+  private noticeResume(agentId: string): boolean {
+    const dev = this.store.agents.get(agentId);
+    if (!dev) return true;
+    const held = this.heldIssues(agentId);
+    if (!held.length) return true;
+    if (this.noticeHeld(dev)) return false;
+    this.claimTurns.add(dev.id);
+    for (const issue of held) this.touchClaim(dev.id, issue.id);
+    const list = held.map(g => `- ${g.key} "${clip(g.title, 100)}": ${g.status === 'in_review' && g.review?.agentId === dev.id ? 'its review' : g.status.replace('_', ' ')}`).join('\n');
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `PodCode restarted; ${dev.name} still holds ${held.map(g => g.key).join(', ')}.` });
+    this.runnerFor(dev).send(`PodCode (ACH-150): PodCode restarted, and you still hold:\n${list}\nYour work so far is on each one's branch. Pick each up where you left off (pull first, check your branch), or release_issue the ones you are not going on with, so they go to someone else.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
+    return true;
+  }
+
+  /** Tells an agent its claim or review lapsed (ACH-150, M2), as a turn of its own. False when held. */
+  private noticeLapsed(issue: SuperIssue, agentId: string, review: boolean): boolean {
+    const dev = this.store.agents.get(agentId);
+    if (!dev) return true;
+    if (this.noticeHeld(dev)) return false;
+    this.claimTurns.add(dev.id);
+    this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${dev.name}'s ${review ? 'review of' : 'claim on'} ${issue.key} lapsed.` });
+    const now = this.issueNow(issue.id);
+    const taken = review ? now?.review : now?.claim;
+    const holder = taken && taken.agentId !== dev.id ? this.store.agents.get(taken.agentId)?.name ?? 'another agent' : null;
+    this.runnerFor(dev).send(`PodCode (ACH-150): ${review ? `your review of ${issue.key}` : `your claim on ${issue.key}`} "${clip(issue.title, 100)}" lapsed: no turn of yours worked on it for a whole lease, so ${review ? 'the review is open to other reviewers again' : 'it went back to todo'}. ${holder ? `${holder} holds it now, so leave it; message ${holder} if you have work on it to hand over.` : `If you still have work on it, claim_issue ${issue.key} again; otherwise leave it.`}`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.emitAgent(dev);
+    return true;
+  }
+
   /** Tells an agent the SuperAgent's assignment made an issue its claim (ACH-147, M1), as a turn of its own. False when held. */
   private noticeAssigned(issue: SuperIssue, agentId: string): boolean {
     const dev = this.store.agents.get(agentId);
     if (!dev) return true;
     if (this.noticeHeld(dev)) return false;
     this.claimTurns.add(dev.id);
+    this.touchClaim(dev.id, issue.id);
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was assigned to ${dev.name}; it holds the claim now.` });
     this.runnerFor(dev).send(`PodCode (ACH-147): the SuperAgent gave you ${issue.key} "${clip(issue.title, 100)}", and it is yours now: you hold its claim (${issue.status.replace('_', ' ')}). Work it on a branch named after ${issue.key}, citing the key in every commit, and submit_issue when it is ready; release_issue if you cannot take it.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(dev);
@@ -2949,9 +3042,13 @@ export class AgentManager {
     if (!dev) return true;
     if (this.noticeHeld(dev)) return false;
     this.claimTurns.add(dev.id);
-    const parts = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g)).map(g => g.key);
+    const children = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g));
+    const parts = children.map(g => g.key);
+    // Each sub-issue's brief, so its limits reach the holder in the notice itself (ACH-150, H2): ACH-143's
+    // "no real prompt" lived only in its sub-issue, and the parent's holder never read it.
+    const briefs = children.slice(0, 10).map(g => `- ${g.key} "${clip(g.title, 100)}": ${clip(g.text.replace(/\s+/g, ' '), 600)}`).join('\n');
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was split; PodCode released ${dev.name}'s claim on it.` });
-    this.runnerFor(dev).send(`PodCode (ACH-147): ${issue.key} "${clip(issue.title, 100)}" was ${why.replace(/; claim one of those instead$/, '')}, so your claim on the whole of it is released. Stop working on ${issue.key} as a whole. Read the sub-issues${parts.length ? ` (${parts.join(', ')})` : ''} before you go on: their briefs may set limits the parent did not. Then claim one that fits you with claim_issue, or release what you have.`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
+    this.runnerFor(dev).send(`PodCode (ACH-147): ${issue.key} "${clip(issue.title, 100)}" was ${why.replace(/; claim one of those instead$/, '')}, so your claim on the whole of it is released. Stop working on ${issue.key} as a whole. Read the sub-issues${parts.length ? ` (${parts.join(', ')})` : ''} before you go on: their briefs may set limits the parent did not. Then claim one that fits you with claim_issue, or release what you have.${briefs ? `\n\nThe sub-issues' briefs; their limits bind you from now on, whatever the parent said:\n${briefs}${children.length > 10 ? `\n- and ${children.length - 10} more: list_issues shows them.` : ''}` : ''}`, { summary: CLAIM_PROMPT_SUMMARY, source: 'system' });
     this.emitAgent(dev);
     return true;
   }
@@ -3012,6 +3109,8 @@ export class AgentManager {
     const now = this.claimClock();
     const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
     const brief = ({ activity, ...issue }: SuperIssue) => ({ ...issue, activityCount: activity.length });
+    // A claim tool on an issue is work on it (ACH-150, M2).
+    if (typeof args.issue_id === 'string') { const named = this.issueNow(args.issue_id) ?? (() => { try { return this.superStore.issueByRef(args.issue_id as string); } catch { return undefined; } })(); if (named) this.touchClaim(agent.id, named.id); }
     if (tool === 'list_ready_issues') {
       const parsed = listReadyIssuesInput.safeParse(args);
       if (!parsed.success) throw new HttpError(400, 'Optionally give labels (up to 10) and a limit from 1 to 50.');
@@ -3395,9 +3494,49 @@ export class AgentManager {
     return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
   }
 
-  /** Claims in progress past their lease whose agent is not working: back to the queue. */
+  /** Claims in progress past their lease whose agent is not working on them (ACH-150, M2): back to the queue. */
   private expireClaims(now = this.claimClock()): void {
-    if (this.superStore.expireClaims(id => this.claimWorking(id), now).length) this.publishSuper();
+    if (this.superStore.expireClaims((agentId, issueId) => this.claimWorking(agentId) && this.claimTouched(agentId, issueId), now).length) this.publishSuper();
+  }
+
+  /**
+   * Issues each agent's turns have worked on since its last turn ended (ACH-150, M2): a claim tool on
+   * one, a handoff or notice about it, or its key in a tool call (a branch, a commit) or in the agent's
+   * own words. Cleared when a turn ends, after that turn's renewal.
+   */
+  private claimTouches = new Map<string, Set<string>>();
+
+  /** The issues an agent holds now: claims in progress and reviews under way. */
+  private heldIssues(agentId: string): SuperIssue[] {
+    return this.superStore.issues().filter(g => (g.claim?.agentId === agentId && g.status === 'in_progress') || (g.review?.agentId === agentId && !g.review.verdict && g.status === 'in_review'));
+  }
+
+  /** Marks an issue as worked on by the agent's turn (ACH-150, M2). */
+  private touchClaim(agentId: string, issueId: string): void {
+    const set = this.claimTouches.get(agentId) ?? new Set<string>();
+    set.add(issueId);
+    this.claimTouches.set(agentId, set);
+  }
+
+  /** Marks every issue the agent holds whose key the text names (ACH-150, M2). */
+  private touchClaimsIn(agentId: string, text: string | undefined): void {
+    if (!text) return;
+    for (const issue of this.heldIssues(agentId)) if (namesKey(text, issue.key)) this.touchClaim(agentId, issue.id);
+  }
+
+  /**
+   * Whether the agent's work counts for this claim (ACH-150, M2): its only one always does, as before;
+   * with several, only one its turns touched, or whose key its branch carries.
+   */
+  private claimTouched(agentId: string, issueId: string): boolean {
+    if (this.claimTouches.get(agentId)?.has(issueId)) return true;
+    // A turn PodCode started to warn of a lapse keeps only what the agent then works on (claim_issue renews).
+    if (this.lapseWarnTurns.has(agentId)) return false;
+    const held = this.heldIssues(agentId);
+    if (held.length <= 1) return true;
+    const issue = held.find(g => g.id === issueId);
+    const branch = this.store.agents.get(agentId)?.workingIn?.branch;
+    return Boolean(issue && branch && namesKey(branch, issue.key));
   }
 
   /** An agent stopped or removed: its claims go back to the queue (one in review keeps its status). */
@@ -3609,6 +3748,7 @@ export class AgentManager {
    */
   private idleTick(): void {
     this.expireClaims();
+    this.warnLapsing();
     const woke = this.deliverWakes(CLAIM_PROMPTS_PER_TICK);
     this.promptIdleToClaim(CLAIM_PROMPTS_PER_TICK - woke);
   }
@@ -3719,6 +3859,20 @@ export class AgentManager {
     try { return this.superStore.issue(id); } catch { return undefined; }
   }
 
+  /**
+   * Why an agent may not hold an issue's review from a handoff (ACH-150, L2), or null: the checks
+   * claim_issue makes. It built the issue (no one reviews its own work), or it is not a reviewer the user
+   * made (ALL-D1). Such a handoff is still sent and logged, as a second opinion, but it takes no review,
+   * keeps no one else from being offered it, and its report gives no verdict.
+   */
+  private reviewBarred(issue: SuperIssue, agentId: string): string | null {
+    const to = this.store.agents.get(agentId);
+    if (!to) return 'it is not an agent on this Mac';
+    if (builtBy(issue, to.id)) return `${to.name} built ${issue.key}`;
+    if (!this.userReviewer(to)) return `${to.name} is not a reviewer the user made (ALL-D1)`;
+    return null;
+  }
+
   /** A lead handing out an issue someone else claimed: refused, as only the SuperAgent reassigns a claim. */
   private refuseClaimedHandOut(issue: SuperIssue, toAgentId: string): void {
     if (!issue.claim || issue.claim.agentId === toAgentId) return;
@@ -3732,7 +3886,7 @@ export class AgentManager {
     if (!force && (now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS || !this.claimWorking(agentId))) return;
     this.claimRenewedAt.set(agentId, now);
     try {
-      if (this.superStore.renewClaims(agentId, now)) this.publishSuper();
+      if (this.superStore.renewClaims(agentId, now, issueId => this.claimTouched(agentId, issueId))) this.publishSuper();
     } catch (err) {
       console.error('[issues] could not renew claims:', (err as Error).message);
     }
@@ -4191,6 +4345,9 @@ export class AgentManager {
       },
       entry: (draft) => {
         if (draft.kind === 'tool' && draft.tool) this.noteTool(agentId, draft.id, draft.tool);
+        // A held issue's key in a tool call or the agent's own words: its turn works on that claim (ACH-150).
+        if (draft.kind === 'tool' && draft.tool) this.touchClaimsIn(agentId, `${draft.tool.summary}\n${draft.tool.detail ?? ''}`);
+        else if (draft.kind === 'agent') this.touchClaimsIn(agentId, draft.text);
         if (live()) this.addEntry(agentId, draft);
       },
       activity: (text) => {
@@ -4730,8 +4887,10 @@ export class AgentManager {
     agent.lastActiveAt = now;
     agent.turnStartedAt = pending > 0 ? now : null;
     agent.turns += 1;
-    // Its claims last a lease from the end of the turn (ACH-131).
+    // Its claims last a lease from the end of the turn (ACH-131): the ones it worked on (ACH-150).
     this.renewClaims(agentId, true);
+    this.claimTouches.delete(agentId);
+    this.lapseWarnTurns.delete(agentId);
     // A PodCode turn is over: it no longer counts in flight, and what a claim prompt pointed at is free
     // to suggest to others now.
     const podcode = this.podcodeTurns.get(agentId);
@@ -4975,4 +5134,13 @@ function feedLine(issue: SuperIssue, e: IssueEvent, who: string): { kind: string
   // A report_result logged on the issue (logReportOnIssue): told only to the project's lead (ACH-138).
   if (e.kind === 'comment' && e.ref?.startsWith('report:')) return { kind: 'report', text: `${who} on ${name}: ${clip(e.text ?? '', 200)}` };
   return null;
+}
+
+/**
+ * Whether the text names the issue key as a whole key (ACH-150): ACH-15 is not in ACH-150 or ACH-153,
+ * nor in XACH-15. Any case, as keys are matched elsewhere; a branch's feat/ACH-15-slug names it.
+ */
+export function namesKey(text: string, key: string): boolean {
+  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^A-Za-z0-9])${escaped}(?![0-9])`, 'i').test(text);
 }

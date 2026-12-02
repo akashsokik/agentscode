@@ -432,7 +432,8 @@ export interface SuperIssue {
    */
   failed?: { at: number; agentId: string; reason: string };
   /** Made in a lead's batch (create_issues, ACH-133): it follows the batch, and is told once when all of it is done, failed or canceled. */
-  batch?: { id: string; leadId: string; finished?: true };
+  /** parentId: the issue the batch splits, when it splits one (ACH-150, H2). */
+  batch?: { id: string; leadId: string; parentId?: string; finished?: true };
   /** Assigned to the user rather than an agent. */
   forUser?: true;
   notes?: string;
