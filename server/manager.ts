@@ -307,6 +307,8 @@ export class AgentManager {
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode'), antigravity: emptyModels('antigravity') };
   /** Claude reports cost cumulatively per process; remember the last figure to get each turn's share. */
   private processCost = new Map<string, number>();
+  /** Engine switches reserve an idle agent before their first await, closing the turn-start race (ACH-158). */
+  private engineSwitching = new Set<string>();
   /** The git half of each agent's produced work (ACH-73), reused until its turn ends. */
   private producedCache = new ProducedCache();
   /** Credentials of side answers in flight, each for the agent it answers for; they reach only SUPER_SIDE_COMMS. */
@@ -905,6 +907,21 @@ export class AgentManager {
 
   async update(id: string, patch: AgentPatch): Promise<Agent> {
     const agent = this.agent(id);
+    if (this.engineSwitching.has(id) && patch.engine === undefined) throw new HttpError(409, `${agent.name}'s engine is already being switched.`);
+    const switching = patch.engine !== undefined && patch.engine !== agent.engine;
+    if (switching) {
+      if (this.engineSwitching.has(id)) throw new HttpError(409, `${agent.name}'s engine is already being switched.`);
+      // Reserve synchronously before the first await so a new task cannot slip between the mid-turn
+      // check and switch completion. The private updater repeats all validation before mutating state.
+      this.checkEngineSwitch(agent, patch.engine);
+      this.engineSwitching.add(id);
+    }
+    try { return await this.updateUnlocked(id, patch); }
+    finally { if (switching) this.engineSwitching.delete(id); }
+  }
+
+  private async updateUnlocked(id: string, patch: AgentPatch): Promise<Agent> {
+    const agent = this.agent(id);
     // A role you set counts as yours again (the SuperAgent's update_agent marks its own after this).
     if (patch.role !== undefined && patch.role !== agent.role) delete agent.roleSetBy;
     const name = patch.name === undefined ? undefined : this.agentName(patch.name, id);
@@ -1081,6 +1098,8 @@ export class AgentManager {
    */
   private async switchEngine(agent: Agent, to: EngineKind, handoff: PendingHandoff, picks: { model: string; effort: string; tier: string }): Promise<void> {
     const from = agent.engine;
+    // A fresh engine process starts its cost counter at zero; never subtract the old engine's total.
+    this.processCost.delete(agent.id);
     this.tokens.delete(agent.id);
     await this.runners.get(agent.id)?.dispose();
     this.runners.delete(agent.id);
@@ -1161,6 +1180,7 @@ export class AgentManager {
    * one is paired with: they are not that device's to name (ACH-105).
    */
   send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local'): void {
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     this.agent(id);
     const text = String(rawText ?? '').trim();
     const images = this.attachments.resolve(id, rawImages);
@@ -1253,6 +1273,7 @@ export class AgentManager {
     mentions: MentionRef[] = [],
   ): void {
     const agent = this.agent(id);
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     if (this.runners.get(id)?.accepting === false) throw new HttpError(409, 'The agent session is closing. Try again in a moment.');
     this.clearIdleTimer(id);
     const entryId = randomUUID();
@@ -2643,6 +2664,7 @@ export class AgentManager {
     const runner = this.runnerFor(agent);
     agent.lastActiveAt = Date.now();
     ensurePushGuard();
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     runner.send(prompt, { summary: 'Update from PodCode', source: 'system' });
     this.emitAgent(agent);
   }
