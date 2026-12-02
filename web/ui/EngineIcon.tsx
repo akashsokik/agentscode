@@ -1,14 +1,15 @@
 import claudeLogo from '../assets/claude.svg';
 import codexLogo from '../assets/codex.svg';
 import orcacodeLogo from '../assets/orcacode.svg';
+import antigravityLogo from '../assets/antigravity.svg';
 import { ENGINE_LABELS, type EngineKind } from '../../shared/types.ts';
 
-// Antigravity has no logo until its picker entry is approved (ACH-145); EngineIcon draws a plain mark for it.
-const LOGOS: Partial<Record<EngineKind, string>> = { claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo };
+// Antigravity's own mark in one colour (ACH-152, ACH-D171). Partial, so an engine added before its logo still draws.
+const LOGOS: Partial<Record<EngineKind, string>> = { claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo, antigravity: antigravityLogo };
 export const ENGINE_NAMES: Record<EngineKind, string> = ENGINE_LABELS;
 
 /** Single-color marks drawn in the text color, so they read on dark and light themes alike. */
-const MONOCHROME = new Set<EngineKind>(['orcacode']);
+const MONOCHROME = new Set<EngineKind>(['orcacode', 'antigravity']);
 
 /** A one-color SVG mark painted with currentColor (MonoCode's MonoIcon). */
 export function MonoMark({ src, label, className = 'size-4' }: { src: string; label: string; className?: string }) {
@@ -23,7 +24,7 @@ export function MonoMark({ src, label, className = 'size-4' }: { src: string; la
   );
 }
 
-/** Provider logo (from MonoCode's provider assets and the OrcaCode site; trademarks of their owners). */
+/** Provider logo (from MonoCode's provider assets, the OrcaCode site and the agy extension; trademarks of their owners). */
 export function EngineIcon({ engine, className = 'size-4' }: { engine: EngineKind; className?: string }) {
   const logo = LOGOS[engine];
   // An engine with no logo yet: a plain flat square in the text color, named for screen readers.

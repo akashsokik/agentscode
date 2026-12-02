@@ -10,8 +10,8 @@ import type { MachineRef, MachineView } from './machines.ts';
 export type EngineKind = 'claude' | 'codex' | 'orcacode' | 'antigravity';
 /** Every engine PodCode can run: what the server and create_agent accept (Antigravity: ACH-144). */
 export const ALL_ENGINES: EngineKind[] = ['claude', 'codex', 'orcacode', 'antigravity'];
-/** The engines the app's pickers offer. Antigravity joins once its picker entry is approved (ACH-145). */
-export const ENGINES: EngineKind[] = ['claude', 'codex', 'orcacode'];
+/** The engines the app's pickers offer: every engine, Antigravity included since ACH-152 (ACH-D171). */
+export const ENGINES: EngineKind[] = ALL_ENGINES;
 export const ENGINE_LABELS: Record<EngineKind, string> = { claude: 'Claude Code', codex: 'Codex', orcacode: 'OrcaCode', antigravity: 'Antigravity' };
 
 /** What an agent is for. Only a lead may delegate structured tasks to teammates. */

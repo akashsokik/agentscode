@@ -221,7 +221,11 @@ export function parseAntigravityModels(text: string): ModelOption[] {
     if (level && !option.efforts.includes(level)) option.efforts.push(level);
     byBase.set(base, option);
   }
-  for (const option of byBase.values()) option.efforts.sort((a, b) => ANTIGRAVITY_LEVELS.indexOf(a) - ANTIGRAVITY_LEVELS.indexOf(b));
+  for (const option of byBase.values()) {
+    option.efforts.sort((a, b) => ANTIGRAVITY_LEVELS.indexOf(a) - ANTIGRAVITY_LEVELS.indexOf(b));
+    // The picker's hint for the model (ACH-152, as in the approved demo): "4 effort levels".
+    if (option.efforts.length > 1) option.description = `${option.efforts.length} effort levels`;
+  }
   return [...byBase.values()];
 }
 
@@ -232,7 +236,8 @@ export async function discoverAntigravityModels(binPath: string | null): Promise
   if (listed === null) return emptyModels('antigravity');
   const models = parseAntigravityModels(listed);
   if (!models.length) return emptyModels('antigravity');
-  return { defaultLabel: 'CLI default', defaultEffort: null, models, efforts: unionEfforts(models), discovered: true };
+  // With one model, agy's default can only be that one, so the Default row names it (ACH-152).
+  return { defaultLabel: models.length === 1 ? models[0].label : 'CLI default', defaultEffort: null, models, efforts: unionEfforts(models), discovered: true };
 }
 
 /** A few words on why a provider's model list failed; never the error text itself, which can quote a key. */
