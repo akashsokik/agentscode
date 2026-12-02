@@ -347,3 +347,31 @@ test('the handoff: only the last session, its messages oldest first, bounded, th
   assert.match(note, /^PodCode note, not a new instruction from the user: your engine was switched, so this is a fresh session on Antigravity\. Your last session ran on Claude Code/);
   assert.ok(note.length <= HANDOFF_MAX + 800, 'the whole note stays about a page');
 });
+
+test('ACH-161: a turn start held by a switch waits for its end, with no setImmediate spin, then runs once', async () => {
+  const t = await withSession('claude');
+  t.manager.updateSettings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  const m = t.manager as unknown as { promptSentBack(issue: unknown, reviewer: string, findings: string): void; wakeForBatch(leadId: string, text: string): void };
+  let sentBackCalls = 0;
+  let batchCalls = 0;
+  const sentBack = m.promptSentBack.bind(t.manager);
+  const batch = m.wakeForBatch.bind(t.manager);
+  m.promptSentBack = (...args) => { sentBackCalls++; sentBack(...args); };
+  m.wakeForBatch = (...args) => { batchCalls++; batch(...args); };
+  // A switch that awaits for 40 ms.
+  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 40));
+  const switching = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
+  const issue = { id: 'i1', key: 'WEB-1', title: 'Fix the login bug', claim: { agentId: t.ada.id, claimedAt: 0, leaseUntil: 0 } };
+  m.promptSentBack(issue, 'Rex', 'The refresh path has no test.');
+  m.wakeForBatch(t.ada.id, 'Your batch is finished.');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(sentBackCalls, 1, 'no retries while the switch holds');
+  assert.equal(batchCalls, 1);
+  await switching;
+  await settle();
+  assert.equal(sentBackCalls, 2, 'run once more when the switch ends');
+  assert.equal(batchCalls, 2);
+  const codex = t.runner(t.ada.id);
+  assert.equal(codex.ctx.agent().engine, 'codex');
+  assert.ok(codex.sent.some(s => /Rex reviewed WEB-1 "Fix the login bug" and it failed/.test(s.text)), 'the sent-back prompt reaches the new engine');
+});
