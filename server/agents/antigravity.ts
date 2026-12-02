@@ -23,6 +23,12 @@ type Input = Record<string, unknown>;
 /** agy's ACP mode for each autonomy. Always set: agy's own default (since 1.5.7) is `auto`. */
 export const ANTIGRAVITY_MODES: Record<Autonomy, string> = { readonly: 'default', ask: 'default', edits: 'accept-edits', full: 'auto' };
 
+/**
+ * What a read-only agent may be asked about (ACH-151), under the transcript's names: reading, web
+ * search, and shell commands (asked every time, inside agy's sandbox). Everything else is refused.
+ */
+export const ANTIGRAVITY_READONLY_ASKABLE = new Set(['Read', 'WebSearch', 'Bash']);
+
 /** agy's own tools that start work outside PodCode's turns: calling one ends the turn. */
 export const ANTIGRAVITY_BLOCKED_TOOLS = new Set(['schedule', 'swarm']);
 
@@ -566,10 +572,13 @@ export class AntigravityRunner implements Runner {
     if (ANTIGRAVITY_BLOCKED_TOOLS.has(raw)) return answer('reject_once');
     // The SuperAgent never edits; read-only agents never write or edit files.
     if (agent.role === 'super') return answer('reject_once');
-    if (agent.autonomy === 'readonly' && (tool.name === 'Write' || tool.name === 'Edit')) return answer('reject_once');
+    // Read-only fails closed (ACH-151): only tools known not to write may even be asked about; any
+    // other agy tool, mapped or not, is refused unasked.
+    const readonly = agent.autonomy === 'readonly';
+    if (readonly && !ANTIGRAVITY_READONLY_ASKABLE.has(tool.name)) return answer('reject_once');
     // Full: PodCode answers yes to whatever agy still asks about.
     if (agent.autonomy === 'full') return answer('allow_once');
-    const readOnlyShell = agent.autonomy === 'readonly' && tool.name === 'Bash';
+    const readOnlyShell = readonly && tool.name === 'Bash';
     this.ctx.hooks.activity('Waiting for approval');
     this.asking++;
     this.stopWatchdog();
@@ -580,10 +589,11 @@ export class AntigravityRunner implements Runner {
         title: approvalTitle(tool.name, tool.input, this.ctx.cwd),
         detail: toolDetail(tool.name, tool.input, this.ctx.cwd),
         description: readOnlyShell ? 'Read-only: Antigravity asks before every shell command.' : '',
-        canAlwaysAllow: !readOnlyShell && Boolean(optionOf('allow_always')),
+        // agy keeps an "always" rule, which would outlive read-only: never offered there.
+        canAlwaysAllow: !readonly && Boolean(optionOf('allow_always')),
       }, signal);
       if (!this.openAsks.has(id)) return;
-      answer(decision.allow ? (decision.always && !readOnlyShell ? 'allow_always' : 'allow_once') : 'reject_once');
+      answer(decision.allow ? (decision.always && !readonly ? 'allow_always' : 'allow_once') : 'reject_once');
     } catch {
       if (this.openAsks.has(id)) answer('reject_once');
     } finally {
