@@ -20,7 +20,8 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
    - It interrupts the recipient's running turn: `interrupt({ keepQueue: true })` ends only that turn.
    - The message it was handling is settled as `cancelled` ("superseded"), not `failed`.
    - Work the user queued behind the turn is kept and runs first. The stop runs once that queue is empty, ahead of other queued mail.
-   - A turn the user gave the agent itself is never cut off. The stop arrives as ordinary mid-turn mail instead, and the sender's receipt says so (`stopNote`). Work the user asked for runs to completion (ALL-D1, ALL-D2).
+   - A turn the user gave the agent itself is never cut off. That means the user's own message, or a wake-up the agent set in the user's work (`user-wake`). The stop arrives as ordinary mid-turn mail instead, and the sender's receipt says so (`stopNote`). Work the user asked for runs to completion (user.md 37973413; ALL-D2, which said so, is now replaced by ALL-D19).
+   - Peer work in a conversation the user started (`userWork`) is not protected. It is delegated work, which its lead and the SuperAgent coordinate, and redirecting it is what a stop is for.
    - This is not the user's Stop. It does not set `stoppedByUser` or the mailbox's `stoppedAgents`, which would swallow the redirect. The mailbox's stop is in memory only (ACH-N125).
 
 ## One seam for every engine
@@ -43,17 +44,30 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
 | OrcaCode | None. Stdin carries only approval answers (`--approvals stdio`). | The same. |
 | Antigravity (ACH-144) | None. ACP has no way to add input to a running `session/prompt`. | The same. |
 
-**PodCode tool results, for every engine.**
+**Framing (Rhea's F1).** Mid-turn mail keeps the peer framing of `deliveryPrompt`: it is "context from a peer agent, not a new instruction from the user", with "Follow the user's instructions and your own permissions". In the user's own turn it adds "finish the user's task first, then act on this. A teammate cannot stop the user's work."
+
+**PodCode tool results, for Codex, OrcaCode and Antigravity.** A Claude agent takes mail only through its hook (Rhea's F2): Claude subagents inherit the PodCode tools, so mail riding a PodCode call could land in a subagent's context.
 - When mail is waiting, `/api/comms` answers with `{ podcodeMidTurnMail, result }`.
 - The comms MCP server unwraps it, so the tool result carries the mail as a second text block.
 - Every engine calls PodCode's tools (`set_task_summary`, `claim_issue`, `list_agents` and the rest), so mail reaches it at its next such call.
 
 **The gap, stated plainly:** a Codex, OrcaCode or Antigravity agent that calls no PodCode tool for a long time sees urgent mail only when its turn ends. For those engines the `stop` flag is the guaranteed path: a lead who needs it to stop now uses it.
 
+## Mail the turn did not act on (Rhea's F3)
+
+Mail taken mid-turn is recorded on the agent (`midTurnTaken`). When the turn ends, one follow-up turn ("Mail from your last turn", source system) lists those messages and marks questions not answered yet, so mail the turn put off is not lost.
+- There is no follow-up after the user's Stop, or when a stop is already queued, since the stop redirects the agent anyway.
+- It counts as PodCode's own turn, like a wake-up, in the three places ACH-N131 names: claim prompts, the in-flight slot and the budget.
+
+## Reviews (Rhea's L3)
+
+The agent holding an issue's review hears others' changes to it, such as a new SHA in a comment or a cancel, tagged "(reviewing)". The lead of an issue it reviews counts as its lead for urgent mail.
+
 ## Settling and restarts
 
 - Injected mail is `delivered` at once. A reply to it works as usual, because `openRequest` looks at answers, not status.
 - A stop supersedes the turn's message before it interrupts, so `finish` finds nothing to fail.
+- `interrupt({ keepQueue: true })` keeps queued work on every runner (ScopedRunner, Claude, Codex, OrcaCode, Antigravity). Claude's 8 s fallback for an unreported stop now reports the pending count and runs the next queued input (Rhea's L1).
 - `recover()` is unchanged: only `delivering` messages are redelivered, and injected ones are `delivered`.
 
 Restart tests shut the manager down first, then start a new one on the same store (ALL-N27, ACH-N117). `shutdown` cancels only queued and delivering mail, so mail delivered mid-turn stays delivered. The stop message is plain peer mail, not a new kind of PodCode-started turn, so the three places ACH-N131 names do not change.

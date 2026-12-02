@@ -243,6 +243,9 @@ export function userContent(text: string, images?: RunnerImage[]): UserContent {
  * One long-lived Claude Code process per agent, driven through the Agent SDK in
  * streaming-input mode. Tool permission prompts are routed to the IDE.
  */
+/** How long a stopped turn may go unreported before the runner ends it itself. */
+export const CLAUDE_STOP_FALLBACK_MS = 8000;
+
 export class ClaudeRunner implements Runner {
   private ctx: RunnerContext;
   private query: typeof query;
@@ -417,9 +420,13 @@ export class ClaudeRunner implements Runner {
       if (this.stopping && this.turnActive && this.q === q) {
         this.stopping = false;
         this.turnActive = false;
-        this.ctx.hooks.turnEnd({ ok: false, stopped: true, summary: '' });
+        // Work queued behind the turn (kept by a lead's stop, ACH-149) still runs, as after a reported stop.
+        this.ctx.hooks.turnEnd({ ok: false, stopped: true, summary: '', pending: this.queue.length });
+        const next = this.queue.shift();
+        if (next) this.send(next.text, next.task, next.images);
+        else this.ctx.hooks.ready?.();
       }
-    }, 8000);
+    }, CLAUDE_STOP_FALLBACK_MS);
   }
 
   async setAutonomy(autonomy: Autonomy): Promise<void> {
@@ -680,7 +687,6 @@ export class ClaudeRunner implements Runner {
     return problem ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: problem } } : {};
   };
 
-  /** A shell command that would turn the push check off is refused, in every mode, and logged (ALL-D9). */
   /** The SDK hooks for a session: file and push guards before tools, mid-turn mail after them. */
   sdkHooks(): Options['hooks'] {
     return {
@@ -701,6 +707,7 @@ export class ClaudeRunner implements Runner {
     return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: mail } };
   };
 
+  /** A shell command that would turn the push check off is refused, in every mode, and logged (ALL-D9). */
   private guardPushCheck: HookCallback = async input => {
     if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash') return {};
     const command = String((input.tool_input as { command?: unknown } | undefined)?.command ?? '');

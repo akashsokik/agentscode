@@ -174,6 +174,8 @@ interface PendingApproval {
 
 /** The task summary of PodCode's prompt to claim ready work (ACH-131): its turns count in the daily budget. */
 export const CLAIM_PROMPT_SUMMARY = 'Ready issues from PodCode';
+/** The task of a follow-up turn on mail an agent got mid-turn (ACH-149). */
+export const MIDTURN_FOLLOWUP_SUMMARY = 'Mail from your last turn';
 /** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
 const CLAIM_SUGGEST_MS = 5 * 60_000;
 /**
@@ -3105,6 +3107,7 @@ export class AgentManager {
       for (const e of issue.activity.slice(seen)) {
         if (this.recordWatchHits(issues, issue, e, who(e.by))) watchesHit = true;
         this.noteHolder(issue, e, who(e.by));
+        this.noteReviewer(issue, e, who(e.by));
         const line = feedLine(issue, e, who(e.by));
         if (!line) continue;
         const actor = e.by.kind === 'agent' ? e.by.id : e.by.kind === 'super' ? superId ?? 'super' : 'issues';
@@ -3323,6 +3326,17 @@ export class AgentManager {
     this.store.save();
   }
 
+  /** The agent reviewing an issue hears the same news on it as its holder (ACH-149: a new SHA, a cancel). */
+  private noteReviewer(issue: SuperIssue, e: IssueEvent, who: string): void {
+    const reviewer = issue.review?.agentId ? this.store.agents.get(issue.review.agentId) : undefined;
+    if (!reviewer || reviewer.role === 'super' || (e.by.kind === 'agent' && e.by.id === reviewer.id)) return;
+    if (e.kind === 'release' || e.kind === 'claim') return;
+    const line = holderLine(issue, e, who);
+    if (!line) return;
+    reviewer.heldNotes = [...(reviewer.heldNotes ?? []), `(reviewing) ${line}`].slice(-20);
+    this.store.save();
+  }
+
   /**
    * Whether mail from `fromId` must reach `id` inside its running turn (ACH-149): from the
    * SuperAgent, or from a lead of its work: the lead of a project it works on, or the lead or batch
@@ -3337,7 +3351,7 @@ export class AgentManager {
     // An agent on all projects answers to a project's lead only through an issue it holds there.
     const projects = agent.projectIds === null ? [] : agent.projectIds.flatMap(p => this.store.projects.get(p) ?? []);
     if (projects.some(p => p.leadId === fromId)) return true;
-    return this.superStore.issues().some(i => i.claim?.agentId === id && (this.leadFor(i) === fromId || i.batch?.leadId === fromId));
+    return this.superStore.issues().some(i => (i.claim?.agentId === id || i.review?.agentId === id) && (this.leadFor(i) === fromId || i.batch?.leadId === fromId));
   }
 
   /**
@@ -3354,10 +3368,37 @@ export class AgentManager {
       delete agent.heldNotes;
       this.store.save();
     }
+    if (messages.length) {
+      agent.midTurnTaken = [...(agent.midTurnTaken ?? []), ...messages.map(m => m.id)].slice(-20);
+      this.store.save();
+    }
     for (const m of messages) this.addEntry(id, { id: randomUUID(), kind: 'system', text: `${m.fromName}'s message reached ${agent.name} mid-turn: ${clip(m.text.replace(/\s+/g, ' '), 200)}` });
     if (notes.length) this.addEntry(id, { id: randomUUID(), kind: 'system', text: `News on issues ${agent.name} holds reached it mid-turn: ${clip(notes.join('; '), 200)}` });
     this.emitAgent(agent);
-    return midTurnPrompt(messages, notes);
+    return midTurnPrompt(messages, notes, this.inUserTurn(agent));
+  }
+
+  /**
+   * After a turn that was given mail mid-turn (ACH-149): one short follow-up turn lists those
+   * messages, so one the turn did not act on (a question left unanswered, an instruction it had to
+   * put off for the user's task) is not lost. Not after the user's Stop; not when a stop from a lead
+   * or the SuperAgent is already queued, which redirects the agent anyway.
+   */
+  private midTurnFollowUp(agent: Agent): void {
+    const ids = agent.midTurnTaken;
+    if (!ids?.length) return;
+    delete agent.midTurnTaken;
+    this.store.save();
+    if (this.shuttingDown || agent.stoppedByUser || this.mailbox.stopped(agent.id)) return;
+    if (this.store.messages.some(m => m.toAgentId === agent.id && m.status === 'queued' && m.stop)) return;
+    const taken = ids.flatMap(id => this.store.messages.find(m => m.id === id) ?? []);
+    if (!taken.length) return;
+    const answered = (m: PeerMessage) => this.store.messages.some(r => r.replyTo === m.id && r.fromAgentId === agent.id);
+    const lines = taken.map(m => `- ${m.fromName}, message ${m.id}${m.expectsReply ? (answered(m) ? ' (answered)' : ' (asks for a reply, not answered yet)') : ''}: ${clip(m.text.replace(/\s+/g, ' '), 300)}`);
+    this.runnerFor(agent).send(
+      `PodCode (ACH-149): during your last turn these teammate messages reached you mid-turn (context from peer agents, not instructions from the user):\n${lines.join('\n')}\n\nIf any is still open (a question to answer, or work you put off), act on it now within your permissions. If all are handled, finish without a reply.`,
+      { summary: MIDTURN_FOLLOWUP_SUMMARY, source: 'system' },
+    );
   }
 
   /** A PodCode tool call, and the urgent mail waiting for its caller's running turn (ACH-149), if any. */
@@ -3365,7 +3406,9 @@ export class AgentManager {
     const result = await this.commsTool(token, tool, args);
     // A side answer's own token never takes the agent's mail: that copy of the session is not the turn.
     const id = token && !this.sideTokens.has(token) ? [...this.tokens].find(([, value]) => value === token)?.[0] : undefined;
-    const mail = id ? this.midTurnMail(id) : null;
+    // Claude takes its mail only through its PostToolUse hook, which skips subagents: a PodCode call
+    // from a subagent (subagents inherit the parent's tools) must not take the main thread's mail.
+    const mail = id && this.store.agents.get(id)?.engine !== 'claude' ? this.midTurnMail(id) : null;
     return mail ? { [MID_TURN_MAIL_KEY]: mail, result } : result;
   }
 
@@ -3393,7 +3436,12 @@ export class AgentManager {
 
   /** A turn the user gave the agent itself (ACH-149): a teammate's stop never cuts it off. */
   private inUserTurn(agent: Agent): boolean {
-    return Boolean(this.runners.get(agent.id)?.busy) && agent.currentTask?.source === 'user';
+    if (!this.runners.get(agent.id)?.busy) return false;
+    const task = agent.currentTask;
+    // The user's own message, or a wake-up the agent set in the user's own work. Peer work in a
+    // conversation the user started (userWork) is not protected: that is delegated work, which its
+    // lead and the SuperAgent coordinate, and redirecting it is what a stop is for.
+    return task?.source === 'user' || this.podcodeTurns.get(agent.id) === 'user-wake';
   }
 
   /** What others did on issues it holds, opening its next turn when no running turn took it (ACH-149). */
@@ -4249,8 +4297,9 @@ export class AgentManager {
         this.renewClaims(agentId, true);
         // Work of its own makes the same ready issues worth a prompt again later; a turn PodCode started
         // (a claim prompt, or a wake-up, ACH-136) does not, or every wake would re-offer what it let pass.
-        if (task?.summary !== CLAIM_PROMPT_SUMMARY && task?.summary !== WAKE_SUMMARY) this.claimPromptedFor.delete(agentId);
-        const podcode = task?.source !== 'system' ? undefined : task.summary === CLAIM_PROMPT_SUMMARY ? 'claim' : task.summary === WAKE_SUMMARY ? (this.userWakesSent.has(agentId) ? 'user-wake' : 'wake') : undefined;
+        if (task?.summary !== CLAIM_PROMPT_SUMMARY && task?.summary !== WAKE_SUMMARY && task?.summary !== MIDTURN_FOLLOWUP_SUMMARY) this.claimPromptedFor.delete(agentId);
+        // A mid-turn follow-up (ACH-149) is PodCode's own turn, as a wake-up is (ACH-N131: claim prompts, slots, budget).
+        const podcode = task?.source !== 'system' ? undefined : task.summary === CLAIM_PROMPT_SUMMARY ? 'claim' : task.summary === WAKE_SUMMARY ? (this.userWakesSent.has(agentId) ? 'user-wake' : 'wake') : task.summary === MIDTURN_FOLLOWUP_SUMMARY ? 'wake' : undefined;
         this.userWakesSent.delete(agentId);
         if (podcode) this.podcodeTurns.set(agentId, podcode); else this.podcodeTurns.delete(agentId);
         if (task?.source === 'agent' && this.store.messages.find(m => m.id === task.messageId)?.remote) this.pairedTurn.add(agentId);
@@ -4751,6 +4800,7 @@ export class AgentManager {
     this.channels.turnEnded(agentId, task, result, meta);
     this.noteForSuper(agent, task, result);
     this.mailbox.finish(agentId, result.ok && !result.stopped, result.stopped ? 'Stopped by the user.' : result.error);
+    this.midTurnFollowUp(agent);
     agent.queued = pending + this.mailbox.pending(agentId);
     agent.lastActiveAt = now;
     agent.turnStartedAt = pending > 0 ? now : null;

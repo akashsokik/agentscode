@@ -92,6 +92,11 @@ export interface Agent {
    */
   heldNotes?: string[];
   /**
+   * Messages it was given inside its running turn (ACH-149): when the turn ends, one follow-up turn
+   * lists them, so any still open (a question, an instruction) is acted on. Cleared once sent.
+   */
+  midTurnTaken?: string[];
+  /**
    * Check-backs it asked for (ACH-136, schedule_checkback): each wakes it once, around `dueAt`, with
    * its note. At most 5; a user stop cancels them; kept across restarts.
    */
