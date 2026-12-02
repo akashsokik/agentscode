@@ -2,6 +2,7 @@ import { currentToolName, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX } from '../../shared/i
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { PRESSABLE_KEYS } from '../../shared/browser.ts';
+import { ALL_ENGINES, type EngineKind } from '../../shared/types.ts';
 import { MEMORY_TEXT_LIMIT, MEMORY_WHY_LIMIT } from '../agentHome.ts';
 import { REF_BODY_LIMIT, REF_BY_LIMIT, REF_LINK_LIMIT, REF_LINKS_MAX, REF_TITLE_LIMIT, REF_WHY_LIMIT } from '../projectRefs.ts';
 import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PORT } from '../config.ts';
@@ -138,6 +139,8 @@ export const updateAgentInput = z.object({
   agent_id: agentRef,
   name: z.string().trim().min(1).max(60).optional(),
   role: teamRole.optional(),
+  /** ACH-154: switch its engine; the model goes with it (the new engine's default unless given). */
+  engine: z.enum(ALL_ENGINES as [EngineKind, ...EngineKind[]]).optional(),
   model: z.string().trim().max(200).optional(),
   effort: z.string().trim().max(12).optional(),
   why,
@@ -591,7 +594,7 @@ function registerSuperTools(server: McpServer, invoke: Invoke): void {
     inputSchema: createAgentInput.shape,
   }, args => invoke('create_agent', args));
   server.registerTool('update_agent', {
-    description: `Rename an agent or change its role, model or effort. Never its permissions or standing instructions; only the user changes those. ${note}`,
+    description: `Rename an agent or change its role, engine, model or effort. A new engine (claude, codex, orcacode or antigravity) keeps the agent itself and starts a fresh session on it at its next turn, opened with a summary of the old one; it is refused while the agent is mid-turn, and the model goes with it (that engine's default unless you give one). Never its permissions or standing instructions; only the user changes those. ${note}`,
     inputSchema: updateAgentInput.shape,
   }, args => invoke('update_agent', args));
   server.registerTool('new_session', {
