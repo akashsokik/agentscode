@@ -376,7 +376,8 @@ test('agy\'s pieces: tool names, usage, errors, args and the MCP server shape', 
 
 test('`agy models` folds one model at four thinking levels into one model with four efforts', () => {
   const listed = 'Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\ngemini-4-hydrogen-medium   Gemini 4 Hydrogen (Medium)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
-  assert.deepEqual(parseAntigravityModels(listed), [{ value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: '', efforts: ['low', 'medium', 'high', 'xhigh'] }]);
+  assert.deepEqual(parseAntigravityModels(listed), [{ value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', description: '4 effort levels', efforts: ['low', 'medium', 'high', 'xhigh'] }]);
+  assert.equal(parseAntigravityModels('m1\tModel One\n')[0].description, '', 'one level or none: no hint');
   assert.deepEqual(parseAntigravityModels('Fetching available models...\n'), []);
 });
 
@@ -397,13 +398,9 @@ test('the engine in the server: create_agent takes it, the SuperAgent refuses it
   assert.deepEqual(discoverCommands('antigravity', h.dir, h.dir), []);
 });
 
-test('Antigravity stays out of the app\'s pickers until ACH-145, while the server and create_agent take it', () => {
-  assert.ok(!ENGINES.includes('antigravity'), 'the pickers (shared ENGINES) do not offer it yet');
-  assert.ok(ALL_ENGINES.includes('antigravity'));
-  assert.deepEqual(ALL_ENGINES.filter(e => e !== 'antigravity'), ENGINES);
+test('Antigravity is in the app\'s pickers (ACH-152, ACH-D171), and create_agent takes it', () => {
+  assert.ok(ENGINES.includes('antigravity'), 'the pickers (shared ENGINES) offer it');
+  assert.deepEqual(ENGINES, ALL_ENGINES);
+  assert.equal(ENGINES.at(-1), 'antigravity', 'a fourth group, after Claude Code, Codex and OrcaCode');
   assert.equal(createAgentInput.parse({ name: 'Gia', engine: 'antigravity', why: 'test' }).engine, 'antigravity');
-  // EngineIcon has no Antigravity logo yet and draws its plain fallback mark (no visible change elsewhere).
-  const icon = fs.readFileSync(new URL('../web/ui/EngineIcon.tsx', import.meta.url), 'utf8');
-  assert.match(icon, /const LOGOS: Partial<Record<EngineKind, string>> = \{ claude: claudeLogo, codex: codexLogo, orcacode: orcacodeLogo \};/);
-  assert.match(icon, /if \(!logo\) return <span role="img" aria-label=\{ENGINE_NAMES\[engine\]\}/);
 });

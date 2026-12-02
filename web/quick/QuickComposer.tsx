@@ -381,7 +381,7 @@ export function QuickComposer({ mode, onDismiss, onOpenAgent, onHeight, register
             <PickerList
               placeholder="Engine and model…"
               onClose={() => { setPicker(null); focusField(); }}
-              items={ENGINES.filter(e => snapshot?.engines[e].available).flatMap(engine => [
+              items={ENGINES.filter(e => snapshot?.engines[e]?.available).flatMap(engine => [
                 { key: `${engine}:`, label: `${ENGINE_NAMES[engine]} · Default`, hint: snapshot?.models[engine]?.defaultLabel || '', icon: <EngineIcon engine={engine} className="size-3.5" />, checked: live.kind === 'new' && live.engine === engine && !live.model, onPick: () => pick(asNew({ engine, model: '' })) },
                 ...(snapshot?.models[engine]?.models ?? []).map(m => ({
                   key: `${engine}:${m.value}`, label: `${ENGINE_NAMES[engine]} · ${m.label}`, hint: m.group ?? m.description, icon: <EngineIcon engine={engine} className="size-3.5" />,
