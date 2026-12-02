@@ -59,20 +59,45 @@ test('a mid-turn agent gets its lead\'s message in its next tool result, once', 
   assert.equal(t.message(sent.id).status, 'delivered');
   assert.equal(t.message(sent.id).midTurn, true);
   assert.equal(t.runner(t.ada.id).ctx.midTurnMail?.(), null, 'given once');
-  // Its turn ends: the message is not delivered again as a turn of its own; one follow-up turn
-  // lists it, so it is not lost if the turn did not act on it (Rhea's F3).
+  // Its turn ends: the message is not delivered again as a turn of its own. It asked for no reply, so
+  // nothing is open, and no follow-up turn is paid for (ACH-162, R1; it replaces F3's follow-up here).
+  const before = t.runner(t.ada.id).sent.length;
+  t.runner(t.ada.id).complete();
+  await settle();
+  assert.equal(t.runner(t.ada.id).sent.length, before);
+});
+
+test('ACH-162 (R1): the follow-up turn comes only for a question left unanswered, and lists it', async () => {
+  const t = await team();
+  const fyi = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'FYI: the agy ban is in force.', expects_reply: false });
+  const asked = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'Which branch has the fix?', expects_reply: true });
+  await settle();
+  assert.match(t.runner(t.ada.id).ctx.midTurnMail?.() ?? '', /Which branch has the fix\?/);
   const before = t.runner(t.ada.id).sent.length;
   t.runner(t.ada.id).complete();
   await settle();
   const after = t.runner(t.ada.id).sent.slice(before);
   assert.equal(after.length, 1);
   assert.equal(after[0].task?.summary, MIDTURN_FOLLOWUP_SUMMARY);
-  assert.match(after[0].text, new RegExp(`Lea, message ${sent.id}: Stop running agy prompts`));
-  assert.ok(!after[0].text.includes('PodCode teammate message (context'), 'not the message delivered again');
+  assert.match(after[0].text, new RegExp(`Lea, message ${asked.id} \\(asks for a reply, not answered yet\\): Which branch has the fix`));
+  assert.match(after[0].text, new RegExp(`Lea, message ${fyi.id}: FYI`), 'the rest are listed beside it');
+  assert.ok(!after[0].text.includes('PodCode teammate message (context'), 'not the messages delivered again');
   // Nothing new came in during the follow-up: no second one.
   t.runner(t.ada.id).complete();
   await settle();
   assert.equal(t.runner(t.ada.id).sent.length, before + 1);
+});
+
+test('ACH-162 (R1): a question answered mid-turn needs no follow-up turn', async () => {
+  const t = await team();
+  const asked = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'Which branch has the fix?', expects_reply: true });
+  await settle();
+  assert.match(t.runner(t.ada.id).ctx.midTurnMail?.() ?? '', /Which branch has the fix\?/);
+  await t.call(t.ada, 'reply', { message_id: asked.id, text: 'feat/fix' });
+  const before = t.runner(t.ada.id).sent.length;
+  t.runner(t.ada.id).complete();
+  await settle();
+  assert.equal(t.runner(t.ada.id).sent.length, before);
 });
 
 test('the SuperAgent\'s message is urgent too, and a reply to it works as usual', async () => {

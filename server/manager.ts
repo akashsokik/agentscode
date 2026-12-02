@@ -3639,6 +3639,9 @@ export class AgentManager {
   private midTurnFollowUp(agent: Agent): void {
     const ids = agent.midTurnTaken;
     if (!ids?.length) return;
+    // A turn starter like any other (ACH-162, ACH-N145): during an engine switch it waits for the switch
+    // to end, then runs on the new engine.
+    if (!this.canStartTurn(agent.id)) { this.afterSwitch(agent.id, () => this.midTurnFollowUp(agent)); return; }
     delete agent.midTurnTaken;
     this.store.save();
     if (this.shuttingDown || agent.stoppedByUser || this.mailbox.stopped(agent.id)) return;
@@ -3646,6 +3649,8 @@ export class AgentManager {
     const taken = ids.flatMap(id => this.store.messages.find(m => m.id === id) ?? []);
     if (!taken.length) return;
     const answered = (m: PeerMessage) => this.store.messages.some(r => r.replyTo === m.id && r.fromAgentId === agent.id);
+    // Nothing open (ACH-162, R1): every message was answered, or asked for no reply. No paid turn for that.
+    if (taken.every(m => !m.expectsReply || answered(m))) return;
     const lines = taken.map(m => `- ${m.fromName}, message ${m.id}${m.expectsReply ? (answered(m) ? ' (answered)' : ' (asks for a reply, not answered yet)') : ''}: ${clip(m.text.replace(/\s+/g, ' '), 300)}`);
     this.runnerFor(agent).send(
       `PodCode (ACH-149): during your last turn these teammate messages reached you mid-turn (context from peer agents, not instructions from the user):\n${lines.join('\n')}\n\nIf any is still open (a question to answer, or work you put off), act on it now within your permissions. If all are handled, finish without a reply.`,

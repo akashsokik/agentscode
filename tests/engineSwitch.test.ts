@@ -375,3 +375,29 @@ test('ACH-161: a turn start held by a switch waits for its end, with no setImmed
   assert.equal(codex.ctx.agent().engine, 'codex');
   assert.ok(codex.sent.some(s => /Rex reviewed WEB-1 "Fix the login bug" and it failed/.test(s.text)), 'the sent-back prompt reaches the new engine');
 });
+
+test('ACH-162: a mid-turn follow-up held by a switch waits for its end, then runs on the new engine', async () => {
+  const t = await withSession('claude');
+  const m = t.manager as unknown as { midTurnFollowUp(agent: unknown): void };
+  let calls = 0;
+  const followUp = m.midTurnFollowUp.bind(t.manager);
+  m.midTurnFollowUp = (agent) => { calls++; followUp(agent); };
+  // A lead's question that reached Ada mid-turn and was not answered.
+  t.store.messages.push({ id: 'm-asked', conversationId: 'c1', fromAgentId: 'lead-x', fromName: 'Lea', toAgentId: t.ada.id, text: 'Which branch has the fix?', expectsReply: true, status: 'delivered', ts: Date.now() } as never);
+  const ada = t.store.agents.get(t.ada.id)!;
+  ada.midTurnTaken = ['m-asked'];
+  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 40));
+  const switching = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
+  m.midTurnFollowUp(ada);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(calls, 1, 'no retries while the switch holds');
+  assert.equal(t.runners.get(t.ada.id)?.length, 1, 'nothing started on the old engine');
+  assert.deepEqual(ada.midTurnTaken, ['m-asked'], 'kept for after the switch');
+  await switching;
+  await settle();
+  assert.equal(calls, 2);
+  const codex = t.runner(t.ada.id);
+  assert.equal(codex.ctx.agent().engine, 'codex');
+  assert.ok(codex.sent.some(s => /Lea, message m-asked \(asks for a reply, not answered yet\): Which branch has the fix\?/.test(s.text)));
+  assert.equal(ada.midTurnTaken, undefined);
+});

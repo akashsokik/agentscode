@@ -113,3 +113,36 @@ test('Antigravity: a stop with keepQueue ends the hung turn and the queued messa
     if (saved === undefined) delete process.env.FAKE_AGY_FIXTURE; else process.env.FAKE_AGY_FIXTURE = saved;
   }
 });
+
+test('Claude (ACH-162, R2): after the 8 s fallback starts the next turn, the stopped turn\'s late result does not end it', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { ctx, results } = context({ ...base });
+    const runner = new ClaudeRunner(ctx) as unknown as Internals & Runner & { turnStartedAt: number; handle(message: unknown): void };
+    runner.send = () => { runner.turnActive = true; runner.turnStartedAt = Date.now(); };
+    runner.q = { interrupt: async () => {} };
+    runner.turnActive = true;
+    runner.turnStartedAt = Date.now() - 30_000;
+    runner.queue = [queued];
+    await runner.interrupt({ keepQueue: true });
+    mock.timers.tick(CLAUDE_STOP_FALLBACK_MS);
+    assert.equal(results.length, 1, 'the fallback ended the stopped turn');
+    assert.equal(runner.turnActive, true, 'and started the queued one');
+    // The stopped turn's own result arrives now: its run began 30 s ago, before this turn.
+    runner.handle({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [], duration_ms: 30_000, total_cost_usd: 0.05 });
+    assert.equal(results.length, 1, 'not taken as the new turn\'s end');
+    assert.equal(runner.turnActive, true);
+    // The new turn's result ends it.
+    runner.handle({ type: 'result', subtype: 'success', is_error: false, result: 'Done.', duration_ms: 50, total_cost_usd: 0.06 });
+    assert.equal(results.length, 2);
+    assert.equal(results[1].ok, true);
+    assert.equal(results[1].summary, 'Done.');
+    // With no fallback before it, a long result is the turn's, however long it ran.
+    runner.turnActive = true;
+    runner.turnStartedAt = Date.now();
+    runner.handle({ type: 'result', subtype: 'success', is_error: false, result: 'Long.', duration_ms: 600_000, total_cost_usd: 0.07 });
+    assert.equal(results.length, 3);
+  } finally {
+    mock.timers.reset();
+  }
+});
