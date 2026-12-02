@@ -3622,6 +3622,8 @@ export class AgentManager {
     }
     if (messages.length) {
       agent.midTurnTaken = [...(agent.midTurnTaken ?? []), ...messages.map(m => m.id)].slice(-20);
+      // Taken in the user's turn, each is put off until the user's task is done (ACH-149 F1, ACH-162).
+      if (this.inUserTurn(agent)) agent.midTurnDeferred = [...(agent.midTurnDeferred ?? []), ...messages.map(m => m.id)].slice(-20);
       this.store.save();
     }
     for (const m of messages) this.addEntry(id, { id: randomUUID(), kind: 'system', text: `${m.fromName}'s message reached ${agent.name} mid-turn: ${clip(m.text.replace(/\s+/g, ' '), 200)}` });
@@ -3642,15 +3644,19 @@ export class AgentManager {
     // A turn starter like any other (ACH-162, ACH-N145): during an engine switch it waits for the switch
     // to end, then runs on the new engine.
     if (!this.canStartTurn(agent.id)) { this.afterSwitch(agent.id, () => this.midTurnFollowUp(agent)); return; }
+    const deferred = new Set(agent.midTurnDeferred ?? []);
     delete agent.midTurnTaken;
+    delete agent.midTurnDeferred;
     this.store.save();
     if (this.shuttingDown || agent.stoppedByUser || this.mailbox.stopped(agent.id)) return;
     if (this.store.messages.some(m => m.toAgentId === agent.id && m.status === 'queued' && m.stop)) return;
     const taken = ids.flatMap(id => this.store.messages.find(m => m.id === id) ?? []);
     if (!taken.length) return;
     const answered = (m: PeerMessage) => this.store.messages.some(r => r.replyTo === m.id && r.fromAgentId === agent.id);
-    // Nothing open (ACH-162, R1): every message was answered, or asked for no reply. No paid turn for that.
-    if (taken.every(m => !m.expectsReply || answered(m))) return;
+    // Nothing open (ACH-162, R1): every message was answered, or asked for no reply and was taken outside
+    // a user's turn, where the prompt said to act on it at once. One put off for the user's task (any
+    // kind: leads send instructions with no reply) still gets its follow-up. No paid turn otherwise.
+    if (taken.every(m => answered(m) || (!m.expectsReply && !deferred.has(m.id)))) return;
     const lines = taken.map(m => `- ${m.fromName}, message ${m.id}${m.expectsReply ? (answered(m) ? ' (answered)' : ' (asks for a reply, not answered yet)') : ''}: ${clip(m.text.replace(/\s+/g, ' '), 300)}`);
     this.runnerFor(agent).send(
       `PodCode (ACH-149): during your last turn these teammate messages reached you mid-turn (context from peer agents, not instructions from the user):\n${lines.join('\n')}\n\nIf any is still open (a question to answer, or work you put off), act on it now within your permissions. If all are handled, finish without a reply.`,

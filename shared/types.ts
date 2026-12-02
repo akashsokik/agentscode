@@ -97,6 +97,11 @@ export interface Agent {
    */
   midTurnTaken?: string[];
   /**
+   * Those of midTurnTaken taken inside a user's turn (ACH-162): told to finish the user's task first,
+   * so the follow-up is their only reminder, whether or not they asked for a reply.
+   */
+  midTurnDeferred?: string[];
+  /**
    * Check-backs it asked for (ACH-136, schedule_checkback): each wakes it once, around `dueAt`, with
    * its note. At most 5; a user stop cancels them; kept across restarts.
    */

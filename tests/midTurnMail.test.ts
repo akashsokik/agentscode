@@ -59,12 +59,38 @@ test('a mid-turn agent gets its lead\'s message in its next tool result, once', 
   assert.equal(t.message(sent.id).status, 'delivered');
   assert.equal(t.message(sent.id).midTurn, true);
   assert.equal(t.runner(t.ada.id).ctx.midTurnMail?.(), null, 'given once');
-  // Its turn ends: the message is not delivered again as a turn of its own. It asked for no reply, so
-  // nothing is open, and no follow-up turn is paid for (ACH-162, R1; it replaces F3's follow-up here).
+  // Its turn ends: the message is not delivered again as a turn of its own; one follow-up turn
+  // lists it, so it is not lost if the turn did not act on it (Rhea's F3). It asked for no reply, but
+  // it was taken in the user's turn, told to wait for the user's task: it is not an FYI (ACH-162).
   const before = t.runner(t.ada.id).sent.length;
   t.runner(t.ada.id).complete();
   await settle();
-  assert.equal(t.runner(t.ada.id).sent.length, before);
+  const after = t.runner(t.ada.id).sent.slice(before);
+  assert.equal(after.length, 1);
+  assert.equal(after[0].task?.summary, MIDTURN_FOLLOWUP_SUMMARY);
+  assert.match(after[0].text, new RegExp(`Lea, message ${sent.id}: Stop running agy prompts`));
+  assert.ok(!after[0].text.includes('PodCode teammate message (context'), 'not the message delivered again');
+  // Nothing new came in during the follow-up: no second one.
+  t.runner(t.ada.id).complete();
+  await settle();
+  assert.equal(t.runner(t.ada.id).sent.length, before + 1);
+});
+
+test('ACH-162 (R1): a no-reply message taken outside a user\'s turn is an FYI: no follow-up turn', async () => {
+  const t = await team();
+  // Ada's user turn ends; Lea hands her work, so her running turn is a teammate's, not the user's.
+  t.runner(t.ada.id).complete();
+  await settle();
+  await t.call(t.lea, 'delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Tidy the logs.', acceptance_criteria: 'Tidy.' });
+  await settle();
+  assert.equal(t.store.agents.get(t.ada.id)?.currentTask?.source, 'agent');
+  const fyi = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'FYI: the agy ban is in force.', expects_reply: false });
+  await settle();
+  assert.match(t.runner(t.ada.id).ctx.midTurnMail?.() ?? '', /FYI: the agy ban is in force\./);
+  assert.equal(t.message(fyi.id).midTurn, true);
+  t.runner(t.ada.id).complete();
+  await settle();
+  assert.equal(t.runner(t.ada.id).sent.filter(s => s.task?.summary === MIDTURN_FOLLOWUP_SUMMARY).length, 0);
 });
 
 test('ACH-162 (R1): the follow-up turn comes only for a question left unanswered, and lists it', async () => {
