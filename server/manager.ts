@@ -312,6 +312,8 @@ export class AgentManager {
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode'), antigravity: emptyModels('antigravity') };
   /** Claude reports cost cumulatively per process; remember the last figure to get each turn's share. */
   private processCost = new Map<string, number>();
+  /** Engine switches reserve an idle agent before their first await, closing the turn-start race (ACH-158). */
+  private engineSwitching = new Set<string>();
   /** The git half of each agent's produced work (ACH-73), reused until its turn ends. */
   private producedCache = new ProducedCache();
   /** Credentials of side answers in flight, each for the agent it answers for; they reach only SUPER_SIDE_COMMS. */
@@ -371,7 +373,7 @@ export class AgentManager {
       idle: () => {
         const id = this.superId();
         const agent = id ? this.store.agents.get(id) : undefined;
-        return Boolean(agent) && !this.runners.get(id!)?.busy && agent!.status !== 'working' && agent!.status !== 'waiting';
+        return Boolean(agent) && this.canStartTurn(id!) && !this.runners.get(id!)?.busy && agent!.status !== 'working' && agent!.status !== 'waiting';
       },
       settings: () => this.store.settings,
       mailQueued: messageId => this.store.messages.some(m => m.id === messageId && m.status === 'queued'),
@@ -413,7 +415,7 @@ export class AgentManager {
       },
     });
     this.mailbox = new Mailbox(store, {
-      ready: id => this.store.agents.has(id) && !this.runners.get(id)?.busy,
+      ready: id => this.store.agents.has(id) && this.canStartTurn(id) && !this.runners.get(id)?.busy,
       send: (id, text, task) => {
         this.clearIdleTimer(id);
         // A turn started by mail about work the SuperAgent began on its own counts against its wake
@@ -914,6 +916,32 @@ export class AgentManager {
 
   async update(id: string, patch: AgentPatch): Promise<Agent> {
     const agent = this.agent(id);
+    if (this.engineSwitching.has(id)) throw new HttpError(409, `${agent.name}'s engine is already being switched.`);
+    const switching = patch.engine !== undefined && patch.engine !== agent.engine;
+    if (switching) {
+      if (this.engineSwitching.has(id)) throw new HttpError(409, `${agent.name}'s engine is already being switched.`);
+      // Reserve synchronously before the first await so a new task cannot slip between the mid-turn
+      // check and switch completion. The private updater repeats all validation before mutating state.
+      this.checkEngineSwitch(agent, patch.engine);
+      this.engineSwitching.add(id);
+    }
+    try { return await this.updateUnlocked(id, patch); }
+    finally {
+      if (switching) {
+        this.engineSwitching.delete(id);
+        const waiting = this.switchWaiters.get(id) ?? [];
+        this.switchWaiters.delete(id);
+        setImmediate(() => {
+          this.mailbox.drain(id);
+          // What waited for the switch to end runs once now (ACH-161), each re-checking it may start.
+          for (const run of waiting) run();
+        });
+      }
+    }
+  }
+
+  private async updateUnlocked(id: string, patch: AgentPatch): Promise<Agent> {
+    const agent = this.agent(id);
     // A role you set counts as yours again (the SuperAgent's update_agent marks its own after this).
     if (patch.role !== undefined && patch.role !== agent.role) delete agent.roleSetBy;
     const name = patch.name === undefined ? undefined : this.agentName(patch.name, id);
@@ -1090,6 +1118,8 @@ export class AgentManager {
    */
   private async switchEngine(agent: Agent, to: EngineKind, handoff: PendingHandoff, picks: { model: string; effort: string; tier: string }): Promise<void> {
     const from = agent.engine;
+    // A fresh engine process starts its cost counter at zero; never subtract the old engine's total.
+    this.processCost.delete(agent.id);
     this.tokens.delete(agent.id);
     await this.runners.get(agent.id)?.dispose();
     this.runners.delete(agent.id);
@@ -1170,6 +1200,7 @@ export class AgentManager {
    * one is paired with: they are not that device's to name (ACH-105).
    */
   send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local'): void {
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     this.agent(id);
     const text = String(rawText ?? '').trim();
     const images = this.attachments.resolve(id, rawImages);
@@ -1251,6 +1282,21 @@ export class AgentManager {
     };
   }
 
+  private canStartTurn(id: string): boolean {
+    return !this.engineSwitching.has(id);
+  }
+
+  /** Turn starts that waited for an agent's engine switch to end, run once when it does (ACH-161). */
+  private switchWaiters = new Map<string, (() => void)[]>();
+
+  /**
+   * Runs `run` once the agent's engine switch ends (ACH-161), in place of retrying with setImmediate,
+   * which spun the CPU for as long as the switch awaited. A failed switch ends it too.
+   */
+  private afterSwitch(id: string, run: () => void): void {
+    this.switchWaiters.set(id, [...(this.switchWaiters.get(id) ?? []), run]);
+  }
+
   /** Queue a user task: the transcript shows `text`, the engine gets `prompt`. */
   private startUserTask(
     id: string,
@@ -1262,6 +1308,7 @@ export class AgentManager {
     mentions: MentionRef[] = [],
   ): void {
     const agent = this.agent(id);
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     if (this.runners.get(id)?.accepting === false) throw new HttpError(409, 'The agent session is closing. Try again in a moment.');
     this.clearIdleTimer(id);
     const entryId = randomUUID();
@@ -2666,6 +2713,7 @@ export class AgentManager {
     const id = this.superId();
     if (!id) return;
     const agent = this.agent(id);
+    if (!this.canStartTurn(id)) return;
     this.clearIdleTimer(id);
     this.addEntry(id, { id: randomUUID(), kind: 'system', text: clip(line, 300) });
     const runner = this.runnerFor(agent);
@@ -2966,7 +3014,7 @@ export class AgentManager {
    * notice waits; settleClaims sends it on a later pass (a change or the idle tick).
    */
   private noticeHeld(dev: Agent): boolean {
-    return this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
+    return this.shuttingDown || !this.canStartTurn(dev.id) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
   }
 
   /** Agents whose next turn PodCode started to warn of a lapsing claim (ACH-150, M2); see claimTouched. */
@@ -3068,7 +3116,7 @@ export class AgentManager {
   private noticeAssigned(issue: SuperIssue, agentId: string): boolean {
     const dev = this.store.agents.get(agentId);
     if (!dev) return true;
-    if (this.noticeHeld(dev)) return false;
+    if (!this.canStartTurn(dev.id) || this.noticeHeld(dev)) return false;
     this.claimTurns.add(dev.id);
     this.touchClaim(dev.id, issue.id);
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} was assigned to ${dev.name}; it holds the claim now.` });
@@ -3080,7 +3128,7 @@ export class AgentManager {
   private noticeSplit(issue: SuperIssue, agentId: string, why: string): boolean {
     const dev = this.store.agents.get(agentId);
     if (!dev) return true;
-    if (this.noticeHeld(dev)) return false;
+    if (!this.canStartTurn(dev.id) || this.noticeHeld(dev)) return false;
     this.claimTurns.add(dev.id);
     const children = this.superStore.issues().filter(g => g.parentId === issue.id && isOpenIssue(g));
     const parts = children.map(g => g.key);
@@ -3504,6 +3552,7 @@ export class AgentManager {
   private wakeForBatch(leadId: string, text: string): void {
     const lead = this.store.agents.get(leadId);
     if (!lead || this.shuttingDown || lead.stoppedByUser || this.mailbox.stopped(leadId)) return;
+    if (!this.canStartTurn(leadId)) { this.afterSwitch(leadId, () => this.wakeForBatch(leadId, text)); return; }
     if (this.runners.get(leadId)?.busy || lead.status === 'working' || lead.status === 'waiting') return;
     this.addEntry(leadId, { id: randomUUID(), kind: 'system', text: clip(text, 300) });
     this.clearIdleTimer(leadId);
@@ -3792,7 +3841,7 @@ export class AgentManager {
    */
   private promptToClaim(agentId: string): boolean {
     const agent = this.store.agents.get(agentId);
-    if (!agent || this.shuttingDown || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
+    if (!agent || this.shuttingDown || !this.canStartTurn(agentId) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
     const now = this.claimClock();
     // A project's lead splits its work and its workers claim it (ACH-138, ALL-D18): it is never prompted
     // for an issue of a project it leads. It may still claim one by hand (claim_issue).
@@ -3847,6 +3896,7 @@ export class AgentManager {
   private promptSentBack(issue: SuperIssue, reviewer: string, findings: string): void {
     const dev = issue.claim ? this.store.agents.get(issue.claim.agentId) : undefined;
     if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    if (!this.canStartTurn(dev.id)) { this.afterSwitch(dev.id, () => this.promptSentBack(issue, reviewer, findings)); return; }
     const settings = this.store.settings;
     if (settings.superPaused || inQuietHours(settings, new Date()) || this.watcher.dailyHeld()) return;
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} failed review by ${reviewer}; PodCode sent it back to ${dev.name}.` });
@@ -3980,7 +4030,7 @@ export class AgentManager {
       const due = some(users) ? users : agent.role !== 'super' && some(podcode) ? podcode : null;
       if (!due) continue;
       const forUser = due === users;
-      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent, forUser)) continue;
+      if (started >= max || !this.canStartTurn(agent.id) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent, forUser)) continue;
       const keyOf = (id: string) => this.issueNow(id)?.key ?? 'a removed issue';
       const prompt = wakePrompt(due, keyOf, clockTime);
       this.consumeWakes(agent, due, now);
