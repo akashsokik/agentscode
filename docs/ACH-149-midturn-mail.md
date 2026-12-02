@@ -23,7 +23,7 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
 
 `Mailbox.takeUrgent(id)` takes, atomically, the queued messages to `id` that are urgent (`Delivery.urgent`).
 - It marks each one `delivered` with `midTurn: true` and persists that, so a restart never redelivers it.
-- Urgent mail is never side-answered: a side answer is the H1 problem itself.
+- Side answers (`drainSide`) are given only to the SuperAgent (`sideAnswer`), and mail to the SuperAgent is never urgent, so urgent mail is never answered from a copy of the session.
 - Because the take is synchronous, two tool calls finishing together cannot both get the same message.
 
 `AgentManager.midTurnMail(id)` returns the taken mail plus the holder's pending issue notes (`Agent.heldNotes`) as one text, or null.

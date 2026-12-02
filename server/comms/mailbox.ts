@@ -31,7 +31,7 @@ export interface Delivery {
   sideSettled?(agentId: string, message: PeerMessage, reply: PeerMessage | null, reason?: string): void;
   /**
    * Mail the recipient must see inside its running turn (ACH-149): from the SuperAgent or its lead.
-   * Such mail is taken by takeUrgent, never answered beside the turn.
+   * takeUrgent takes it. Side answers are for the SuperAgent alone, which never gets urgent mail.
    */
   urgent?(agentId: string, message: PeerMessage): boolean;
 }
@@ -604,8 +604,6 @@ export class Mailbox {
       if (candidate.toAgentId !== id || candidate.status !== 'queued') continue;
       // An answer to an agent on a paired Mac goes out through its turn (the manager forwards it), never beside it.
       if (!candidate.expectsReply || candidate.delegation || candidate.report || candidate.channelId || candidate.stop || isRemoteId(candidate.fromAgentId) || this.sideTried.has(candidate.id)) continue;
-      // The agent's own session must see urgent mail (ACH-149); an answer from a copy of it would not.
-      if (this.delivery.urgent?.(id, candidate)) continue;
       const conversation = this.store.conversations.find(c => c.id === candidate.conversationId);
       // The agent's own drain cancels mail whose conversation or sender is gone.
       if (!conversation || conversation.stopped || !this.knownSender(candidate.fromAgentId)) continue;

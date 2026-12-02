@@ -91,8 +91,13 @@ test('news on an issue it holds reaches the holder mid-turn; when idle, its next
   t.manager.addIssue({ text: 'Build the adapter', projectId: t.web.id });
   const issue = storeOf(t).issues().find(i => i.text === 'Build the adapter')!;
   await t.call(t.ada, 'claim_issue', { issue_id: issue.key });
-  // Its own doing is not news.
+  // Its own doing is not news: claiming it, nor releasing it.
   assert.equal(t.runner(t.ada.id).ctx.midTurnMail?.(), null);
+  t.manager.addIssue({ text: 'Dropped by Ada', projectId: t.web.id });
+  const own = storeOf(t).issues().find(i => i.text === 'Dropped by Ada')!;
+  await t.call(t.ada, 'claim_issue', { issue_id: own.key });
+  await t.call(t.ada, 'release_issue', { issue_id: own.key, note: 'not mine after all' });
+  assert.equal(t.store.agents.get(t.ada.id)?.heldNotes, undefined);
   await t.call(t.sup, 'update_issue', { issue_id: issue.key, status: 'canceled', comment: 'The design changed; drop it.', why: 'test' });
   const mail = t.runner(t.ada.id).ctx.midTurnMail?.() ?? '';
   assert.match(mail, new RegExp(`On issues you hold:`));
@@ -178,6 +183,8 @@ test('Claude\'s PostToolUse hook adds the mail; calls inside a subagent are skip
   assert.equal(given, 0, 'a subagent call does not take the mail');
   assert.deepEqual(await runner.deliverMidTurnMail(base as never, 'u1', { signal }), { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: 'MAIL' } });
   assert.deepEqual(await runner.deliverMidTurnMail(base as never, 'u2', { signal }), {});
+  // Wired into every session the runner starts.
+  assert.equal(runner.sdkHooks()?.PostToolUse?.[0]?.hooks[0], runner.deliverMidTurnMail);
 });
 
 test('the comms MCP server shows the mail as a second text block', async () => {
