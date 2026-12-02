@@ -1,0 +1,9 @@
+# Synthetic (ACH-151), hand-written, not recorded: agy asks about a write tool PodCode has no name for (apply_patch), then a file read; both offer allow_always.
+> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}
+> {"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"/work/demo","mcpServers":[]}}
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"unmapped-1"}}
+> {"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"unmapped-1","prompt":[{"type":"text","text":"patch it"}]}}
+< {"jsonrpc":"2.0","id":"p1","method":"session/request_permission","params":{"sessionId":"unmapped-1","toolCall":{"toolCallId":"call_u1","name":"apply_patch","rawInput":{"Patch":"*** a.txt"}},"options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"always","kind":"allow_always"},{"optionId":"deny","kind":"reject_once"}]}}
+< {"jsonrpc":"2.0","id":"p2","method":"session/request_permission","params":{"sessionId":"unmapped-1","toolCall":{"toolCallId":"call_r1","name":"read_file","rawInput":{"Path":"/work/demo/a.txt"}},"options":[{"optionId":"allow","kind":"allow_once"},{"optionId":"always","kind":"allow_always"},{"optionId":"deny","kind":"reject_once"}]}}
+< {"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}
