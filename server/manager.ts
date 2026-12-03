@@ -3056,6 +3056,29 @@ export class AgentManager {
   private claimToolWork = new Map<string, number>();
 
   /**
+   * Drops what the lapse warnings keep about claims and reviews that ended, or issues that closed
+   * (ACH-163): warned leases a renewal or lapse replaced, warned claims no longer held, and tool-call
+   * counts for an agent that no longer holds the issue. Run before each warning pass.
+   */
+  private pruneLapseMaps(): void {
+    const leases = new Set<string>();
+    const held = new Set<string>();
+    const holders = new Set<string>();
+    // Closing an issue clears its claim and review (SuperStore.updateIssue), so only held leases are listed.
+    for (const issue of this.superStore.issues()) {
+      for (const [lease, kind] of [[issue.claim, 'claim'], [issue.review, 'review']] as const) {
+        if (!lease) continue;
+        leases.add(`${issue.id}:${kind}:${lease.leaseUntil}`);
+        held.add(`${issue.id}:${kind}:${lease.agentId}:${lease.claimedAt}`);
+        holders.add(`${issue.id}:${lease.agentId}`);
+      }
+    }
+    for (const key of this.lapseWarned) if (!leases.has(key)) this.lapseWarned.delete(key);
+    for (const key of this.lapseWarnedProgress.keys()) if (!held.has(key)) this.lapseWarnedProgress.delete(key);
+    for (const key of this.claimToolWork.keys()) if (!holders.has(key)) this.claimToolWork.delete(key);
+  }
+
+  /**
    * The holder's progress on an issue (ACH-159): tool calls naming its key, plus the holder's own events
    * on it (post_progress, a comment, a status). claim_issue renewing it adds neither.
    */
@@ -3072,6 +3095,7 @@ export class AgentManager {
    */
   private warnLapsing(): void {
     const now = this.claimClock();
+    this.pruneLapseMaps();
     for (const issue of this.superStore.issues()) {
       const leases: [IssueClaim | IssueReview | undefined, boolean][] = [[issue.status === 'in_progress' ? issue.claim : undefined, false], [issue.status === 'in_review' && !issue.review?.verdict ? issue.review : undefined, true]];
       for (const [lease, review] of leases) {
