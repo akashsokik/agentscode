@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { copyText, type ClipboardWriter } from '../web/clipboard.ts';
+import { browserClipboard, copyTextWith as copyText, type ClipboardWriter } from '../web/copyTextWith.ts';
 
 // ACH-179: copy actions in menus confirm with the app's toast, and a refused or missing clipboard says
 // so instead of failing silently with an unhandled rejection.
@@ -37,13 +37,13 @@ test('no navigator.clipboard (an insecure origin, an old webview): the error toa
   const { toasts, notify } = recorder();
   try {
     Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true, writable: true });
-    assert.equal(await copyText('ACH-12', 'ACH-12', undefined, notify), false);
+    assert.equal(await copyText('ACH-12', 'ACH-12', browserClipboard(), notify), false);
     Object.defineProperty(globalThis, 'navigator', { value: undefined, configurable: true, writable: true });
-    assert.equal(await copyText('ACH-12', 'ACH-12', undefined, notify), false);
+    assert.equal(await copyText('ACH-12', 'ACH-12', browserClipboard(), notify), false);
     // And the browser's own clipboard is the default.
     const written: string[] = [];
     Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async (text: string) => { written.push(text); } } }, configurable: true, writable: true });
-    assert.equal(await copyText('ACH-7', 'ACH-7', undefined, notify), true);
+    assert.equal(await copyText('ACH-7', 'ACH-7', browserClipboard(), notify), true);
     assert.deepEqual(written, ['ACH-7']);
   } finally {
     if (saved) Object.defineProperty(globalThis, 'navigator', saved);
@@ -68,6 +68,9 @@ test('the six silent copy actions go through copyText, naming what they copy; in
     assert.doesNotMatch(source, /navigator\.clipboard/, `${file} copies only through copyText`);
     assert.match(source, /import \{ copyText \} from '\.\.\/clipboard\.ts';/);
   }
+  // copyText is that copy with the browser's clipboard and the app's toast.
+  assert.match(read('../web/clipboard.ts'), /export function copyText\(text: string, what: string\): Promise<boolean> \{\n  return copyTextWith\(text, what, browserClipboard\(\), toast\);\n\}/);
+  assert.match(read('../web/clipboard.ts'), /import \{ toast \} from '\.\/store\.ts';/);
   // Those with their own inline "Copied" are left as they are.
   assert.match(read('../web/issues/IssueInbox.tsx'), /navigator\.clipboard\?\.writeText\(issue\.key\)\.then\(\(\) => \{ setCopied\(true\)/);
 });
