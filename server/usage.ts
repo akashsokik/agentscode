@@ -220,6 +220,21 @@ export function parseAntigravityUsage(value: unknown): UsageWindow[] {
   return windows.sort((a, b) => a.minutes - b.minutes);
 }
 
+const QUOTA_UNITS: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 };
+
+/**
+ * The message agy prints when a turn runs into the plan's quota (ACH-169): "⚠ Individual quota
+ * reached. Please upgrade your subscription to increase your limits. Resets in 121h28m15s." As a
+ * window: the plan's weekly limit (the one bucket `agy usage --json` reports), all of it used, resetting
+ * after the time it gives. Null for any other text.
+ */
+export function parseAntigravityQuotaText(text: string, now: number): UsageWindow | null {
+  if (!/\bquota reached\b/i.test(text)) return null;
+  const after = /\bresets? in\s+((?:\d+\s*[dhms]\s*)+)/i.exec(text)?.[1];
+  const ms = after ? [...after.matchAll(/(\d+)\s*([dhms])/gi)].reduce((sum, [, n, unit]) => sum + Number(n) * QUOTA_UNITS[unit.toLowerCase()], 0) : 0;
+  return { usedPercent: 100, minutes: 10_080, ...(ms > 0 ? { resetsAt: now + ms } : {}) };
+}
+
 // ---- Claude ------------------------------------------------------------------
 
 /** Claude Code's Keychain item: one per config folder, named after a hash of it when one is set. */
@@ -425,6 +440,9 @@ export function fetchAntigravityUsage(binPath: string | null, timeoutMs = 20_000
       try {
         parsed = JSON.parse(trimmed);
       } catch {
+        // At the quota, agy may print its quota line instead: that is the state to show.
+        const reached = parseAntigravityQuotaText(combined, Date.now());
+        if (reached) return finish(null, [reached]);
         return finish(new UsageError(code === 0 ? 'Antigravity usage response was not JSON.' : 'Could not reach Antigravity usage. Try refreshing again.'));
       }
       try {
@@ -473,6 +491,18 @@ export class UsageTracker {
   has(engine: string): engine is EngineKind {
     const info = (this.engines() as Partial<Record<string, EngineInfo>>)[engine];
     return Boolean(info?.available && this.fetchers[engine as EngineKind]);
+  }
+
+  /**
+   * A limit a turn ran into (ACH-169, agy's quota line): shown at once, in place of the window of the
+   * same length; the engine's own next read replaces it.
+   */
+  noteLimit(engine: EngineKind, window: UsageWindow, now = Date.now()): void {
+    const slot = this.slot(engine);
+    slot.windows = [...(slot.windows ?? []).filter(w => w.minutes !== window.minutes || w.model !== window.model), window].sort((a, b) => a.minutes - b.minutes);
+    slot.updatedAt = now;
+    slot.error = undefined;
+    slot.unavailable = undefined;
   }
 
   /** The engine's usage, read again first when stale or when `force` asks. */

@@ -26,6 +26,7 @@ import {
   ALL_ENGINES,
   type EngineInfo,
   type EngineKind,
+  type UsageWindow,
   type EngineModels,
   type Delegation,
   type Entry,
@@ -62,6 +63,7 @@ import { CodexRunner } from './agents/codex.ts';
 import { OrcacodeRunner } from './agents/orcacode.ts';
 import { ANTIGRAVITY_NO_SUPER, AntigravityRunner } from './agents/antigravity.ts';
 import { handoffBody, handoffNote, switchedText, type PendingHandoff } from './engineSwitch.ts';
+import { parseAntigravityQuotaText } from './usage.ts';
 import { clip } from './agents/describe.ts';
 import {
   agentContext, CONTEXT_SECTIONS, contextSections, fullContext, memorySection, profileSection, refreshedContext, systemInstructions,
@@ -1241,6 +1243,12 @@ export class AgentManager {
    * can mention a paired Mac's agent (ACH-98); set where the server starts, null without machines.
    */
   pairedMentions: (() => { agents: Agent[]; projects: Project[] }) | null = null;
+
+  /**
+   * A turn ran into its engine's plan limit and said so (agy's quota line, ACH-169): handed to the
+   * usage footer's tracker, so the limit shows at once. Set where the server starts (server/index.ts).
+   */
+  engineLimitNoted: ((engine: EngineKind, window: UsageWindow) => void) | null = null;
 
   /** Each agent's tool calls that started and have not answered yet in its current turn: entry id to tool name (ACH-117). */
   private toolsInFlight = new Map<string, Map<string, string>>();
@@ -5152,6 +5160,10 @@ export class AgentManager {
     const now = Date.now();
     const task = agent.currentTask;
     agent.currentTask = null;
+    if (agent.engine === 'antigravity' && this.engineLimitNoted) {
+      const reached = parseAntigravityQuotaText([result.error, result.summary].filter(Boolean).join('\n'), now);
+      if (reached) this.engineLimitNoted('antigravity', reached);
+    }
     const durationMs = agent.turnStartedAt ? now - agent.turnStartedAt : undefined;
     let turnCost: number | undefined;
     if (typeof result.costUsd === 'number') {

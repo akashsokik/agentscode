@@ -5,8 +5,8 @@ import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { UsageWindow } from '../shared/types.ts';
 import { createApp } from '../server/app.ts';
-import { credentialBlob, expiredError, fetchAntigravityUsage, fetchCodexUsage, parseAntigravityUsage, parseClaudeUsage, parseCodexLimits, timestampMs, UsageError, UsageTracker } from '../server/usage.ts';
-import { harness, tempDir } from './helpers.ts';
+import { credentialBlob, expiredError, fetchAntigravityUsage, fetchCodexUsage, parseAntigravityQuotaText, parseAntigravityUsage, parseClaudeUsage, parseCodexLimits, timestampMs, UsageError, UsageTracker } from '../server/usage.ts';
+import { harness, projectDir, settle, tempDir } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
 // ---- parsing (ported from monocode-core/src/usage.rs) -------------------------------
@@ -284,4 +284,62 @@ process.stdin.on('end', () => {
 test('UsageFooter reads limits for claude, codex and antigravity', () => {
   const footer = fs.readFileSync(new URL('../web/ui/UsageFooter.tsx', import.meta.url), 'utf8');
   assert.match(footer, /const ENGINES:\s*EngineKind\[\]\s*=\s*\['claude',\s*'codex',\s*'antigravity'\]/);
+});
+
+// ACH-169: agy at its quota. The recorded output is real (`agy usage --json`, agy 1.5.23, 2026-12-03,
+// out of quota); the quota line is what agy said when a turn ran into it.
+const AGY_LIMIT_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'antigravity', 'usage-limit-reached.json');
+const AGY_QUOTA_LINE = '⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h28m15s.';
+const QUOTA_MS = (121 * 3600 + 28 * 60 + 15) * 1000;
+
+test('agy at its quota: the recorded usage reads 100% of the weekly limit, and so does its quota line', async () => {
+  const [weekly, ...more] = parseAntigravityUsage(JSON.parse(fs.readFileSync(AGY_LIMIT_FIXTURE, 'utf8')));
+  assert.equal(more.length, 0);
+  assert.deepEqual(weekly, { usedPercent: 100, minutes: 10_080, resetsAt: Date.parse('2026-12-08T21:28:34Z') });
+  const now = Date.UTC(2026, 11, 3, 20, 0);
+  assert.deepEqual(parseAntigravityQuotaText(AGY_QUOTA_LINE, now), { usedPercent: 100, minutes: 10_080, resetsAt: now + QUOTA_MS });
+  assert.deepEqual(parseAntigravityQuotaText('Individual quota reached. Resets in 5d 1h', now), { usedPercent: 100, minutes: 10_080, resetsAt: now + (5 * 24 + 1) * 3_600_000 });
+  assert.deepEqual(parseAntigravityQuotaText('Individual quota reached.', now), { usedPercent: 100, minutes: 10_080 }, 'no time given: no reset');
+  assert.equal(parseAntigravityQuotaText('The migration ran; 48,120 rows.', now), null);
+  // agy usage printing the quota line instead of JSON: that is the state, not an error.
+  const atQuota = fakeAgyUsage(`process.stdout.write(${JSON.stringify(`${AGY_QUOTA_LINE}\n`)}); process.exit(1);`);
+  const [read] = await fetchAntigravityUsage(atQuota, 10_000);
+  assert.equal(read.usedPercent, 100);
+  assert.equal(read.minutes, 10_080);
+  assert.ok(read.resetsAt && Math.abs(read.resetsAt - (Date.now() + QUOTA_MS)) < 60_000);
+});
+
+test('an agy turn that hits the quota shows the limit in the footer at once; the next read of agy usage replaces it', async () => {
+  const h = harness({ antigravity: { available: true, path: '/usr/bin/false', version: '1.5.23' } });
+  let reads = 0;
+  const tracker = new UsageTracker(() => h.manager.engineInfo(), { antigravity: async () => { reads++; return [{ usedPercent: 38, minutes: 10_080 }]; } });
+  // As server/index.ts wires it.
+  h.manager.engineLimitNoted = (engine, window) => tracker.noteLimit(engine, window);
+  const slot = () => (tracker as unknown as { slots: Map<string, { windows?: UsageWindow[] }> }).slots.get('antigravity')?.windows;
+  const web = h.manager.addProject({ path: projectDir(h.dir, 'web') });
+  const vic = await h.manager.create({ name: 'Vic', engine: 'antigravity', projectId: web.id });
+  const ada = await h.manager.create({ name: 'Ada', engine: 'claude', projectId: web.id });
+  // A Claude agent saying the same words is not agy's quota; an agy turn that went well notes nothing.
+  for (const agent of [ada, vic]) {
+    h.manager.send(agent.id, 'Run it.');
+    await settle();
+    h.runner(agent.id).complete(agent === ada ? false : true, agent === ada ? AGY_QUOTA_LINE : 'Done.');
+    await settle();
+  }
+  assert.equal(slot(), undefined);
+  h.manager.send(vic.id, 'Run the migration.');
+  await settle();
+  const runner = h.runner(vic.id);
+  runner.busy = false;
+  const before = Date.now();
+  runner.ctx.hooks.turnEnd({ ok: false, summary: '', error: AGY_QUOTA_LINE });
+  await settle();
+  const [noted] = slot() ?? [];
+  assert.equal(noted?.usedPercent, 100, 'limit reached, at once');
+  assert.ok(noted.resetsAt && noted.resetsAt >= before + QUOTA_MS && noted.resetsAt <= Date.now() + QUOTA_MS);
+  assert.equal(reads, 0, 'from the turn, not a read');
+  // The footer's next read is agy's own figure.
+  const usage = await tracker.usage('antigravity');
+  assert.equal(reads, 1);
+  assert.deepEqual(usage.windows, [{ usedPercent: 38, minutes: 10_080 }]);
 });

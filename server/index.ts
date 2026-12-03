@@ -49,6 +49,8 @@ const terminals = new Terminals(id => manager.project(id));
 // One reader of the engines' subscription usage for this Mac's windows and its paired devices
 // (ACH-97), so a device never makes it read the engines' logins a second time.
 const usage = new UsageTracker(() => manager.engineInfo());
+// A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
+manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
