@@ -42,6 +42,7 @@ import { commsIndex, repeatedPromptTurns } from '../peerText.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { agentLook, AVATAR_FILL } from '../../shared/avatar.ts';
 import { activityMotion } from '../activityMotion.ts';
+import { AgentMarkColour } from '../activityMarks.ts';
 import { AgentName } from '../ui/AgentName.tsx';
 import { useAgentDisplayName } from '../agentName.ts';
 
@@ -625,7 +626,7 @@ function LiveFoldTitle({ startedAt, paused, waitingLabel, agent, items }: { star
   const runningTool = items.findLast(e => e.kind === 'tool' && e.tool?.status === 'running')?.tool?.name;
   const motion = activityMotion(runningTool, agent.activity);
   const colour = AVATAR_FILL[agentLook(agent).color];
-  return <span className="inline-flex min-w-0 items-center gap-1.5">{!paused ? <span className="-my-0.5 inline-flex"><StatusMark state="pending" activity={{ motion, colour, size: 16 }} /></span> : null}<Shimmer className="min-w-0 truncate" duration={1}>{text}</Shimmer></span>;
+  return <span className="inline-flex min-w-0 items-center gap-1.5">{!paused ? <span className="-my-1 inline-flex"><StatusMark state="pending" activity={{ motion, colour, size: 20 }} /></span> : null}<Shimmer className="min-w-0 truncate" duration={1}>{text}</Shimmer></span>;
 }
 
 /**
@@ -1087,12 +1088,14 @@ function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWor
   // A turn not started yet (a message waiting its turn) has nothing under its prompt.
   const hasBody = showFoldLine || errors.length > 0 || approvals.length > 0 || rest.length > 0;
   return (
-    <div data-transcript-turn={turn.id} className={`transcript-turn flex min-w-0 flex-col${entering ? ' transcript-turn-enter' : ''}`}>
-      {prompt?.kind === 'user' ? <UserMessageBlock entry={prompt} caption={promptCaption} /> : null}
-      {/* A teammate's message opens its turn as yours does; the answer follows in the same flow. */}
-      {prompt?.kind === 'peer' && prompt.peer ? <PeerPrompt message={prompt.peer} arrivedAt={hasBody ? turn.startedAt : undefined} firstAt={repeatOf} /> : null}
-      {body}
-    </div>
+    <AgentMarkColour.Provider value={AVATAR_FILL[agentLook(agent).color]}>
+      <div data-transcript-turn={turn.id} className={`transcript-turn flex min-w-0 flex-col${entering ? ' transcript-turn-enter' : ''}`}>
+        {prompt?.kind === 'user' ? <UserMessageBlock entry={prompt} caption={promptCaption} /> : null}
+        {/* A teammate's message opens its turn as yours does; the answer follows in the same flow. */}
+        {prompt?.kind === 'peer' && prompt.peer ? <PeerPrompt message={prompt.peer} arrivedAt={hasBody ? turn.startedAt : undefined} firstAt={repeatOf} /> : null}
+        {body}
+      </div>
+    </AgentMarkColour.Provider>
   );
 }
 

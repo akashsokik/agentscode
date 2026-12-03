@@ -7,7 +7,9 @@
  * shared pending StatusMark instead of its mark. The geometry and colours are MonoCode's tab_tile.rs and
  * phase_tile.rs; the motion lives in styles.css (.activity-tile).
  */
-import type { CSSProperties, ReactNode } from 'react';
+import { useContext, type CSSProperties, type ReactNode } from 'react';
+import { AgentMarkColour } from '../activityMarks.ts';
+import { phaseMotion, type ActivityMotion } from '../activityMotion.ts';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import type { EngineKind } from '../../shared/types.ts';
 import type { PhaseKind } from '../activity.ts';
@@ -55,10 +57,13 @@ function phaseMark(kind: PhaseKind): ReactNode {
  * One tile. `folds` lets the host's hover bring the chevron in (the host carries `tile-host`);
  * `open` keeps it there, turned down.
  */
-function Tile({ face, mark, folds, open, spinning }: { face: TileFace; mark: ReactNode; folds: boolean; open: boolean; spinning: boolean }) {
+function Tile({ face, mark, folds, open, spinning, motion }: { face: TileFace; mark: ReactNode; folds: boolean; open: boolean; spinning: boolean; motion?: ActivityMotion }) {
+  // In a transcript, a running group shows its activity in the agent's colour (ACH-D177); elsewhere the spinner.
+  const colour = useContext(AgentMarkColour);
+  const working = colour && motion ? <StatusMark state="pending" activity={{ motion, colour, size: 14 }} /> : <StatusMark state="pending" className="size-3" />;
   return (
     <span aria-hidden className="activity-tile" data-face={spinning ? 'neutral' : face} data-folds={folds || undefined} data-open={(folds && open) || undefined}>
-      <span className="activity-tile-mark">{spinning ? <StatusMark state="pending" className="size-3" /> : mark}</span>
+      <span className="activity-tile-mark">{spinning ? working : mark}</span>
       {folds ? (
         <span className="activity-tile-chevron">
           <ChevronRight className="size-3.5" strokeWidth={2} />
@@ -70,7 +75,7 @@ function Tile({ face, mark, folds, open, spinning }: { face: TileFace; mark: Rea
 
 /** A work phase's tile: its kind's colour and glyph, or the spinner while it runs. */
 export function PhaseTile({ kind, folds = true, open = false, spinning = false }: { kind: PhaseKind; folds?: boolean; open?: boolean; spinning?: boolean }) {
-  return <Tile face={phaseFace(kind)} mark={phaseMark(kind)} folds={folds} open={open} spinning={spinning} />;
+  return <Tile face={phaseFace(kind)} mark={phaseMark(kind)} folds={folds} open={open} spinning={spinning} motion={phaseMotion(kind)} />;
 }
 
 /** A turn's tile: the provider that did the work, on its brand colour. */

@@ -34,6 +34,14 @@ export function activityMotion(runningTool: string | undefined, activity: string
   return 'thinking';
 }
 
+/** A transcript work group's motion, from its kind (web/activity.ts WorkKind): commands and subagents run, edits edit, research reads. */
+export function phaseMotion(kind: string): ActivityMotion {
+  if (kind === 'edit') return 'editing';
+  if (kind === 'research') return 'reading';
+  if (kind === 'run' || kind === 'agent' || kind === 'other') return 'running';
+  return 'thinking';
+}
+
 // ---- the dot fields (Pia's original motions, demo 2adda7d, docs/demos/ACH-167) -----------------
 
 export function fieldSize(motion: ActivityMotion): { cols: number; rows: number } {
@@ -109,7 +117,7 @@ export function stillLight(motion: ActivityMotion, col: number, row: number): nu
  */
 export function dotAlpha(value: number, light: boolean): number {
   const v = Math.min(1, Math.max(0, value));
-  return light ? Math.min(1, .24 + v * .9) : v;
+  return light ? Math.min(1, .3 + v * .9) : v;
 }
 
 /**
@@ -119,7 +127,7 @@ export function dotAlpha(value: number, light: boolean): number {
 export function markColour(hex: string, light: boolean): string {
   if (!light || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
   const n = Number.parseInt(hex.slice(1), 16);
-  const deepen = (c: number) => Math.round(c * .78);
+  const deepen = (c: number) => Math.round(c * .7);
   return `#${[n >> 16, (n >> 8) & 255, n & 255].map(c => deepen(c).toString(16).padStart(2, '0')).join('')}`;
 }
 

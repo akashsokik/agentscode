@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { ACTIVITY_MOTIONS, ActivityScheduler, FRAME_MS, SPRITE_CACHE_MAX, activityMotion, dotAlpha, fieldSize, frameAt, frameCount, markColour, stillLight, type SchedulerEnv } from '../web/activityMotion.ts';
+import { ACTIVITY_MOTIONS, ActivityScheduler, FRAME_MS, SPRITE_CACHE_MAX, activityMotion, phaseMotion, dotAlpha, fieldSize, frameAt, frameCount, markColour, stillLight, type SchedulerEnv } from '../web/activityMotion.ts';
 
 // ACH-168 (ACH-167, ACH-D176): the transcript's working row shows the agent's activity as one of four
 // dot motions in its colour, on one 50 ms scheduler that stops under Reduce Motion, hidden or off screen.
@@ -48,10 +48,10 @@ test('four distinct still glyphs, one frame per 50 ms tick, and a capped sprite 
 
 test('light theme lifts the dots and deepens the colour, flat; dark keeps the demo as is', () => {
   assert.equal(dotAlpha(.06, false), .06);
-  assert.ok(dotAlpha(.06, true) >= .24, 'resting dots are no longer specks on light');
+  assert.ok(dotAlpha(.06, true) >= .3, 'resting dots are no longer specks on light');
   assert.equal(dotAlpha(1, true), 1);
   assert.equal(markColour('#02b5a2', false), '#02b5a2');
-  assert.equal(markColour('#02b5a2', true), '#028d7e');
+  assert.equal(markColour('#02b5a2', true), '#017f71');
   assert.match(markColour('#686efe', true), /^#[0-9a-f]{6}$/);
 });
 
@@ -120,15 +120,26 @@ test('the scheduler: one timer while a mark shows; it stops when hidden, under R
   assert.equal(s.size, 0);
 });
 
-test('only the transcript\'s working row uses it; the canvas side runs on a timer, flat, with no animation frames', () => {
-  const users = ['web/panes/Transcript.tsx', 'web/sidebar/Sidebar.tsx', 'web/panes/CommsPane.tsx', 'web/mono/ActivityTile.tsx', 'web/quick/QuickComposer.tsx', 'web/ui/UsageFooter.tsx', 'web/App.tsx'];
-  for (const file of users) {
-    const uses = (read(file).match(/activity=\{\{/g) ?? []).length;
-    assert.equal(uses, file === 'web/panes/Transcript.tsx' ? 1 : 0, file);
-  }
-  assert.match(read('web/panes/Transcript.tsx'), /<StatusMark state="pending" activity=\{\{ motion, colour, size: 16 \}\} \/>/);
-  const dom = read('web/activityMarks.ts');
-  assert.doesNotMatch(dom, /requestAnimationFrame/);
+test('a work group\'s motion follows its kind', () => {
+  assert.deepEqual(['run', 'agent', 'other', 'edit', 'research', 'plan', 'note'].map(phaseMotion), ['running', 'running', 'running', 'editing', 'reading', 'thinking', 'thinking']);
+});
+
+test('no spinner is left for a working agent in the transcript or the sidebar agent marks; elsewhere the spinner stays', () => {
+  const transcript = read('web/panes/Transcript.tsx');
+  assert.equal((transcript.match(/state="pending"/g) ?? []).length, (transcript.match(/state="pending" activity=/g) ?? []).length, 'every pending mark in the transcript is an activity mark');
+  assert.match(transcript, /<StatusMark state="pending" activity=\{\{ motion, colour, size: 20 \}\} \/>/, 'the working row');
+  assert.match(transcript, /<AgentMarkColour\.Provider value=\{AVATAR_FILL\[agentLook\(agent\)\.color\]\}>/, 'tool groups (their tiles) inside a turn');
+  const tile = read('web/mono/ActivityTile.tsx');
+  assert.match(tile, /const working = colour && motion \? <StatusMark state="pending" activity=\{\{ motion, colour, size: 14 \}\} \/> : <StatusMark state="pending" className="size-3" \/>;/, 'outside a transcript (Activity) the tile keeps the spinner');
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, 14\)\} \/>/, 'AgentStateMark');
+  assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, compact \? 10 : 14\)\} label="Working" \/>/, 'the rail mark');
+  // Comms, tabs, the status bar, Quick and Activity keep the spinner (ACH-D178).
+  for (const file of ['web/panes/CommsPane.tsx', 'web/quick/QuickComposer.tsx', 'web/ui/UsageFooter.tsx', 'web/App.tsx']) assert.doesNotMatch(read(file), /activity=\{/, file);
+});
+
+test('the canvas side runs on a timer, flat, with no animation frames, and no new exported component', () => {
+  const dom = read('web/activityMarks.ts');  assert.doesNotMatch(dom, /requestAnimationFrame/);
   assert.match(dom, /window\.setInterval\(tick, ms\)/);
   assert.match(dom, /new IntersectionObserver/);
   assert.match(dom, /visibilitychange/);

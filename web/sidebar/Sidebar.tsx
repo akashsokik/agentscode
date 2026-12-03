@@ -25,6 +25,8 @@ import { Popover } from '../mono/Popover.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Select } from '../mono/settings.tsx';
 import { ContextMenu, openContextMenu, toggleMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
+import { agentLook, AVATAR_FILL } from '../../shared/avatar.ts';
+import { activityMotion } from '../activityMotion.ts';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRailAgents, railAgents, railAgentStatus, showsWorkspace, type RailAgentStatus } from './agentRail.ts';
@@ -186,7 +188,7 @@ function AgentStateMark({ agent, pending, now }: { agent: Agent; pending: boolea
     const since = agent.turnStartedAt ? relativeTime(agent.turnStartedAt, now) : 'now';
     return (
       <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-content/45" title="Working">
-        <StatusMark state="pending" className="size-3.5" />
+        <StatusMark state="pending" activity={workingMark(agent, 14)} />
         {since === 'now' ? null : since}
       </span>
     );
@@ -612,11 +614,16 @@ function openRailAgent(agent: Agent, e: MouseEvent<HTMLElement>): void {
   (e.metaKey || e.ctrlKey ? openToSide : open)({ kind: 'agent', agentId: agent.id });
 }
 
-/** An agent's status at the end of a rail row or in a rail icon's corner; `compact` scales the shared pending mark down. */
-function AgentRailMark({ status, compact = false }: { status: RailAgentStatus; compact?: boolean }) {
+/** A working agent's mark in the sidebar (ACH-D178): what it is doing, in its own colour, from its activity line. */
+function workingMark(agent: Agent, size: number) {
+  return { motion: activityMotion(undefined, agent.activity), colour: AVATAR_FILL[agentLook(agent).color], size };
+}
+
+/** An agent's status at the end of a rail row or in a rail icon's corner; `compact` scales the mark down. */
+function AgentRailMark({ status, agent, compact = false }: { status: RailAgentStatus; agent: Agent; compact?: boolean }) {
   switch (status) {
     case 'needs-you': return <NeedsYouDot />;
-    case 'working': return <StatusMark state="pending" className={compact ? 'size-2.5' : 'size-3.5'} label="Working" />;
+    case 'working': return <StatusMark state="pending" activity={workingMark(agent, compact ? 10 : 14)} label="Working" />;
     case 'failed': return <FailedDot />;
     case 'unread': return <UnreadDot />;
     default: return null;
@@ -1132,7 +1139,7 @@ function AgentRailIcon({ agent, selected, actions }: { agent: Agent; selected: b
       <RailIconButton
         label={`${agent.name}, works across all projects`}
         active={selected || Boolean(menu)}
-        dot={<AgentRailMark status={status} compact />}
+        dot={<AgentRailMark status={status} agent={agent} compact />}
         onClick={e => openRailAgent(agent, e)}
         onContextMenu={e => openContextMenu(e, setMenu)}
       >

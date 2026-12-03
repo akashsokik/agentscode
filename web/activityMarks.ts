@@ -1,10 +1,17 @@
-import { useEffect, type RefObject } from 'react';
+import { createContext, useEffect, type RefObject } from 'react';
 import { ActivityScheduler, SPRITE_CACHE_MAX, dotAlpha, dotLight, fieldSize, frameAt, frameCount, markColour, stillLight, type ActivityMotion } from './activityMotion.ts';
 
 // ACH-168 (ACH-D176): the canvas side of the transcript's activity marks. Each motion is baked once
 // per size, colour, theme and scale into a sprite strip; playing it is one clear and one drawImage per
 // mark per frame. One window-wide scheduler (activityMotion.ts) paints every mark on a 50 ms timer,
 // and stops while the window is hidden, Reduce Motion is on, or no mark is on screen.
+
+/**
+ * The working agent's colour, set by the transcript (ACH-D177): a shared part drawn inside it (a work
+ * group's tile) shows the activity mark in that colour; outside a transcript it is null and the part
+ * keeps the spinner (Activity, Comms).
+ */
+export const AgentMarkColour = createContext<string | null>(null);
 
 interface Track { atlas: HTMLCanvasElement; px: number; count: number }
 
