@@ -445,3 +445,10 @@ stateDiagram-v2
 - Renewal per claim (M2): an agent holding one claim keeps it while it works, as before. With several, only the claims its turns work on are renewed and kept past their lease: a claim tool or handoff naming the issue, the key in a tool call or in the agent's words, or a branch carrying the key. Keys match whole (ACH-15 is not in ACH-150). Five minutes before a lease ends, a holder not working on it is warned once, as a turn of its own; that turn alone renews nothing, `claim_issue` does. A claim is warned of again only after progress on it (ACH-159): a finished tool call naming its key, or the holder's own event on it, such as post_progress. One only re-claimed is left to lapse. A claim that lapses is told to its holder once, after its turn.
 - Delegated reviews (L2): a review handed with `delegate_task` to the issue's builder, or to an agent that is not a reviewer the user made, is still sent, with a note in the receipt. It takes no review, keeps no one else from being offered it, and its report gives no verdict.
 - Restart (L3): claims and reviews held by agents that still exist get a fresh lease at startup, so time PodCode was down does not lapse them. Each holder is asked once, when PodCode may start a turn for it, to resume or release.
+
+## ACH-164: a new verdict after a passed issue's branch moves
+
+A pass is given at one commit. When the branch moves afterwards (a merge of main, a conflict resolved), the pass can be renewed or withdrawn three ways:
+- The reviewer who passed it calls `review_issue` again with a new verdict, or first `claim_issue`s it for a delta review: the pass no longer stands until the new verdict. Any other reviewer is still refused while it stands.
+- A review handed out with `delegate_task` on a passed issue is a delta review: its recipient takes the review (the usual checks apply), and its report is the new verdict.
+- Its developer calls `submit_issue` again with a note saying what changed: the pass is dropped and the review is offered to reviewers again, as a new submission.

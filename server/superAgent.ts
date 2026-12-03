@@ -341,7 +341,17 @@ export class SuperStore {
         this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
         return { issue: next, renewed: true, review: true };
       }
-      if (old.review?.verdict) throw new HttpError(409, `${old.key} passed review by ${check.nameOf(old.review.agentId)}; it waits to be merged.`);
+      // The reviewer who passed it claims it again (ACH-164): a delta review, for a branch that moved since
+      // (a merge of main, a conflict resolved). The pass no longer stands until its new verdict.
+      if (old.review?.verdict && old.review.agentId === agentId) {
+        const next: SuperIssue = {
+          ...old, review: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now,
+          activity: [...old.activity, { at: now, by: { kind: 'agent', id: agentId }, kind: 'claim', to: agentId, text: 'review' }, { at: now, by: { kind: 'agent', id: agentId }, kind: 'comment', text: 'Reviewing again (delta review): the earlier pass waits for a new verdict.' }],
+        };
+        this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+        return { issue: next, renewed: false, review: true };
+      }
+      if (old.review?.verdict) throw new HttpError(409, `${old.key} passed review by ${check.nameOf(old.review.agentId)}; it waits to be merged. If its branch moved since, its reviewer claims it again for a delta review.`);
       if (old.review) throw new HttpError(409, `${old.key}'s review is claimed by ${check.nameOf(old.review.agentId)}.`);
       // No one reviews its own work, even after its claim was freed or its role changed (ACH-131).
       if (builtBy(old, agentId)) throw new HttpError(409, `${old.key} was yours to build; another reviewer reviews it.`);
@@ -431,9 +441,19 @@ export class SuperStore {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
     requireClaim(old, agentId);
-    if (old.status !== 'in_progress') throw new HttpError(409, `${old.key} is ${old.status.replace('_', ' ')}; only an issue in progress can be submitted.`);
     const by: IssueActor = { kind: 'agent', id: agentId };
     const text = clip1000(note);
+    // Passed, then its branch moved (ACH-164: a merge of main, a conflict resolved): its developer submits
+    // it again, the pass no longer stands, and the review is open again: a new submission, so
+    // reviewers are offered it (its reviewer can claim it as before).
+    if (old.status === 'in_review' && old.review?.verdict) {
+      if (!text) throw new HttpError(400, `Say what changed since ${old.key} passed review (the new commit), so the reviewer knows what to check.`);
+      const next: SuperIssue = { ...old, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'status', from: 'in_review', to: 'in_review', text: `resubmitted after a passed review: ${text}` }] };
+      delete next.review;
+      this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
+      return next;
+    }
+    if (old.status !== 'in_progress') throw new HttpError(409, `${old.key} is ${old.status.replace('_', ' ')}; only an issue in progress can be submitted.`);
     const events: IssueEvent[] = [{ at: now, by, kind: 'status', from: old.status, to: 'in_review', ...(text ? { text } : {}) }];
     const next: SuperIssue = { ...old, status: 'in_review', updatedAt: now, activity: [...old.activity, ...events] };
     this.write({ ...stored, issues: stored.issues.map(g => (g.id === old.id ? next : g)) });
@@ -630,8 +650,11 @@ export class SuperStore {
     const old = findIssue(stored.issues, ref);
     let next: SuperIssue;
     if (kind === 'review') {
-      if (old.status !== 'in_review' || old.review || builtBy(old, agentId)) return null;
-      next = { ...old, review: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'claim', to: agentId, text: 'review' }] };
+      // A passed review handed out again is a delta review (ACH-164): the recipient takes it, and the pass
+      // waits for its new verdict. One under way stays with its reviewer.
+      if (old.status !== 'in_review' || (old.review && !old.review.verdict) || builtBy(old, agentId)) return null;
+      const again: IssueEvent[] = old.review?.verdict ? [{ at: now, by, kind: 'comment', text: 'Review handed out again (delta review): the earlier pass waits for a new verdict.' }] : [];
+      next = { ...old, review: { agentId, claimedAt: now, leaseUntil: now + CLAIM_LEASE_MS }, updatedAt: now, activity: [...old.activity, { at: now, by, kind: 'claim', to: agentId, text: 'review' }, ...again] };
     } else {
       if (!(old.status === 'todo' || old.status === 'in_progress') || old.forUser || openChildren(stored.issues, old).length) return null;
       if (old.claim && old.claim.agentId !== agentId) return null;
@@ -733,7 +756,8 @@ export class SuperStore {
   reviewIssue(ref: string, agentId: string, verdict: 'passed' | 'failed', findings: string, now = Date.now()): SuperIssue {
     const stored = this.read();
     const old = findIssue(stored.issues, ref);
-    if (old.status !== 'in_review' || old.review?.agentId !== agentId || old.review.verdict) {
+    // The reviewer who passed it may give a new verdict at the branch's new tip (ACH-164), as with a review under way.
+    if (old.status !== 'in_review' || old.review?.agentId !== agentId) {
       if (heldBefore(old, agentId, true)) throw claimLost(old, agentId, true);
       throw new HttpError(409, `You do not hold the review of ${old.key}. claim_issue it first, while it is in review.`);
     }
