@@ -216,3 +216,9 @@ test('ACH-171: small corner and badge marks draw a coarse field at 12 px or less
   }
   assert.match(read('web/App.tsx'), /!attention && busy && working \? 'bottom-0\.5 right-0\.5' : 'right-1 top-1 scale-90'/, 'a pinned tab\'s mark sits whole in the bottom corner, off the avatar\'s face');
 });
+
+test('ACH-171: a working mark in a rail icon\'s corner sits at the bottom, off the avatar\'s face', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  assert.match(sidebar, /cx\('absolute flex', dotBottom \? 'bottom-0\.5 right-0\.5' : 'right-1 top-1'\)/);
+  for (const flag of [/dotBottom=\{status === 'working'\}/, /dotBottom=\{!waiting && working\}/, /dotBottom=\{summary\.working && !summary\.needsYou\}/]) assert.match(sidebar, flag);
+});

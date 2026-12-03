@@ -1083,10 +1083,12 @@ function PullRequestsIcon() {
   );
 }
 
-function RailIconButton({ label, active = false, dot, badge = 0, onClick, onContextMenu, children }: {
+function RailIconButton({ label, active = false, dot, dotBottom = false, badge = 0, onClick, onContextMenu, children }: {
   label: string;
   active?: boolean;
   dot?: ReactNode;
+  /** The dot is a working agent's activity mark: in the bottom corner, whole, off the avatar's face (ACH-171). */
+  dotBottom?: boolean;
   /** How many things behind this icon wait on you; shown as a count in place of the dot. */
   badge?: number;
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
@@ -1106,7 +1108,7 @@ function RailIconButton({ label, active = false, dot, badge = 0, onClick, onCont
       {children}
       {badge > 0 ? (
         <span role="img" aria-label={`${badge} ${badge === 1 ? 'needs' : 'need'} you`} className="absolute -right-0.5 -top-0.5 min-w-[15px] rounded-full bg-warning px-[3px] text-center text-[10px] font-semibold leading-[15px] tabular-nums text-black">{badge > 9 ? '9+' : badge}</span>
-      ) : dot ? <span className="absolute right-1 top-1 flex">{dot}</span> : null}
+      ) : dot ? <span className={cx('absolute flex', dotBottom ? 'bottom-0.5 right-0.5' : 'right-1 top-1')}>{dot}</span> : null}
     </button>
   );
 }
@@ -1120,6 +1122,7 @@ function ChannelRailIcon({ channel, selected, actions }: { channel: Channel; sel
         label={`#${channel.name}`}
         active={selected || Boolean(menu)}
         dot={waiting ? <NeedsYouDot /> : working ? <StatusMark state="pending" className="size-2.5" label="Working" activity={worker ? agentActivity(worker, 12) : undefined} /> : channel.unread ? <UnreadDot /> : null}
+        dotBottom={!waiting && working}
         onClick={e => (e.metaKey || e.ctrlKey ? openToSide : open)({ kind: 'channel', channelId: channel.id })}
         onContextMenu={e => openContextMenu(e, setMenu)}
       >
@@ -1139,6 +1142,7 @@ function AgentRailIcon({ agent, selected, actions }: { agent: Agent; selected: b
         label={`${agent.name}, works across all projects`}
         active={selected || Boolean(menu)}
         dot={<AgentRailMark status={status} agent={agent} compact />}
+        dotBottom={status === 'working'}
         onClick={e => openRailAgent(agent, e)}
         onContextMenu={e => openContextMenu(e, setMenu)}
       >
@@ -1161,6 +1165,7 @@ function ProjectRailIcon({ project, agents, selected, actions }: { project: Proj
         active={selected || Boolean(menu)}
         badge={summary.needsYou}
         dot={summary.working ? <StatusMark state="pending" className="size-2.5" label="Working" activity={firstWorkingActivity(agents, 12)} /> : null}
+        dotBottom={summary.working && !summary.needsYou}
         onClick={() => selectProject(project, agents.length, actions)}
         onContextMenu={e => openContextMenu(e, setMenu)}
       >
