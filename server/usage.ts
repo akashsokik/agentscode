@@ -8,9 +8,10 @@ import type { EngineInfo, EngineKind, EngineUsage, UsageWindow } from '../shared
 /**
  * Each engine's subscription usage (5-hour and weekly limits) for the footer, read the way
  * MonoCode reads it (monocode-core/src/usage.rs): Claude's from Anthropic's OAuth usage endpoint
- * with the token Claude Code keeps in the Keychain, Codex's from `codex app-server`. Credentials
- * are read only, never refreshed or written (the CLIs own their rotating refresh tokens), never
- * logged, and never leave this process except to the service that issued them.
+ * with the token Claude Code keeps in the Keychain, Codex's from `codex app-server`, and
+ * Antigravity's from read-only `agy usage --json`. Credentials are read only, never refreshed or
+ * written (the CLIs own their rotating refresh tokens), never logged, and never leave this process
+ * except to the service that issued them.
  */
 
 export class UsageError extends Error {
@@ -127,6 +128,96 @@ export function parseClaudeUsage(value: unknown): UsageWindow[] {
   }
   if (!windows.some(w => !w.model)) throw new UsageError('No Claude subscription usage available for this account.', true);
   return windows;
+}
+
+const ANTIGRAVITY_WINDOWS: Record<string, number> = {
+  hourly: 60,
+  hour: 60,
+  '1h': 60,
+  five_hour: 300,
+  '5h': 300,
+  session: 300,
+  daily: 1_440,
+  day: 1_440,
+  one_day: 1_440,
+  '1d': 1_440,
+  weekly: 10_080,
+  week: 10_080,
+  seven_day: 10_080,
+  '7d': 10_080,
+  monthly: 43_200,
+  month: 43_200,
+  thirty_day: 43_200,
+  '30d': 43_200,
+};
+
+const ANTIGRAVITY_AUTH_PATTERN = /auth(entication)? required|unauthori[sz]ed|unauthenticated|\b401\b|not (signed|logged) in|sign ?in|log ?in required|please log ?in/i;
+
+function antigravityWindowMinutes(bucket: Json): number | undefined {
+  const numeric = numberAt(bucket, ['windowDurationMins', 'window_duration_mins', 'window_minutes']);
+  if (numeric !== undefined && numeric > 0) return Math.round(numeric);
+  if (typeof bucket.window === 'number' && Number.isFinite(bucket.window) && bucket.window > 0) return Math.round(bucket.window);
+  if (typeof bucket.window === 'string') {
+    const mapped = ANTIGRAVITY_WINDOWS[bucket.window.trim().toLowerCase()];
+    if (mapped) return mapped;
+  }
+  const hint = `${typeof bucket.id === 'string' ? bucket.id : ''} ${typeof bucket.name === 'string' ? bucket.name : ''}`;
+  if (/weekly/i.test(hint)) return 10_080;
+  if (/daily/i.test(hint)) return 1_440;
+  if (/5[- ]?h|five[- ]?hour/i.test(hint)) return 300;
+  if (/monthly/i.test(hint)) return 43_200;
+  return undefined;
+}
+
+function antigravityUsedPercent(bucket: Json): number | undefined {
+  const remainingFraction = numberAt(bucket, ['remaining_fraction', 'remainingFraction']);
+  if (remainingFraction !== undefined) return Math.min(100, Math.max(0, (1 - remainingFraction) * 100));
+  const usedFraction = numberAt(bucket, ['used_fraction', 'usedFraction']);
+  if (usedFraction !== undefined) return Math.min(100, Math.max(0, usedFraction * 100));
+  const remainingPercent = numberAt(bucket, ['remaining_percent', 'remainingPercent']);
+  if (remainingPercent !== undefined) return Math.min(100, Math.max(0, 100 - remainingPercent));
+  const usedPercent = numberAt(bucket, ['usedPercent', 'used_percent', 'used_percentage', 'utilization']);
+  return usedPercent === undefined ? undefined : Math.min(100, Math.max(0, usedPercent));
+}
+
+function antigravityGroupModel(group: Json, groupCount: number): string | undefined {
+  if (groupCount <= 1 || typeof group.name !== 'string') return undefined;
+  const trimmed = group.name.trim().replace(/\s+models?$/i, '').trim();
+  return trimmed || undefined;
+}
+
+/**
+ * Antigravity's `agy usage --json` response: quota groups under `command.data.groups`, each with
+ * buckets carrying `window`, `remaining_fraction`, and `reset_time`.
+ */
+export function parseAntigravityUsage(value: unknown): UsageWindow[] {
+  if (!isObject(value)) throw new UsageError('Antigravity usage response was unexpected.');
+  if (typeof value.status === 'string' && value.status !== 'SUCCESS') {
+    const detail = [value.error, value.message, value.response].filter((v): v is string => typeof v === 'string').join(' ');
+    if (ANTIGRAVITY_AUTH_PATTERN.test(detail)) {
+      throw new UsageError('Antigravity is not signed in. Run `agy` in a terminal once, then refresh usage.', true);
+    }
+    throw new UsageError('Could not read Antigravity usage.');
+  }
+  const data = isObject(value.command) && isObject(value.command.data) ? value.command.data
+    : isObject(value.data) ? value.data
+    : value;
+  const groups = Array.isArray(data.groups) ? data.groups.filter(isObject) : [];
+  const windows: UsageWindow[] = [];
+  for (const group of groups) {
+    const model = antigravityGroupModel(group, groups.length);
+    for (const bucket of Array.isArray(group.buckets) ? group.buckets : []) {
+      if (!isObject(bucket)) continue;
+      const minutes = antigravityWindowMinutes(bucket);
+      const usedPercent = antigravityUsedPercent(bucket);
+      if (minutes === undefined || usedPercent === undefined) continue;
+      if (listed(windows, minutes, model)) continue;
+      const resetsAt = timestampMs(bucket.reset_time) ?? timestampMs(bucket.resetTime) ?? timestampMs(bucket.resets_at) ?? timestampMs(bucket.resetsAt);
+      windows.push({ usedPercent, minutes, ...(resetsAt ? { resetsAt } : {}), ...(model ? { model } : {}) });
+    }
+  }
+  if (!windows.length) throw new UsageError('No Antigravity subscription usage available for this account.', true);
+  return windows.sort((a, b) => a.minutes - b.minutes);
 }
 
 // ---- Claude ------------------------------------------------------------------
@@ -288,6 +379,63 @@ export function fetchCodexUsage(binPath: string | null, timeoutMs = 20_000): Pro
   });
 }
 
+// ---- Antigravity -------------------------------------------------------------
+
+/** Reads Antigravity plan limits via the read-only `agy usage --json` subcommand (stdin ignored, ACH-151). */
+export function fetchAntigravityUsage(binPath: string | null, timeoutMs = 20_000): Promise<UsageWindow[]> {
+  if (!binPath) return Promise.reject(new UsageError('Antigravity is not installed.', true));
+  return new Promise((resolve, reject) => {
+    const child = spawn(binPath, ['usage', '--json'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NO_COLOR: '1' } });
+    let done = false;
+    let stdout = '';
+    let stderr = '';
+    const finish = (error: UsageError | null, windows?: UsageWindow[]) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve(windows ?? []);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(new UsageError('Antigravity usage request timed out.'));
+    }, timeoutMs);
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      if (stdout.length < 1024 * 1024) stdout += chunk;
+    });
+    child.stderr?.on('data', (chunk: string) => {
+      if (stderr.length < 64 * 1024) stderr += chunk;
+    });
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      finish(error.code === 'ENOENT' ? new UsageError('Antigravity is not installed.', true) : new UsageError('Could not start Antigravity.'));
+    });
+    child.on('close', code => {
+      if (done) return;
+      const combined = `${stderr}\n${stdout}`;
+      if (ANTIGRAVITY_AUTH_PATTERN.test(combined)) {
+        return finish(new UsageError('Antigravity is not signed in. Run `agy` in a terminal once, then refresh usage.', true));
+      }
+      const trimmed = stdout.trim();
+      if (!trimmed) {
+        return finish(new UsageError(code === 0 ? 'Antigravity usage response was empty.' : 'Could not reach Antigravity usage. Try refreshing again.'));
+      }
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return finish(new UsageError(code === 0 ? 'Antigravity usage response was not JSON.' : 'Could not reach Antigravity usage. Try refreshing again.'));
+      }
+      try {
+        finish(null, parseAntigravityUsage(parsed));
+      } catch (err) {
+        finish(err instanceof UsageError ? err : new UsageError('Could not read Antigravity usage.'));
+      }
+    });
+  });
+}
+
 // ---- the tracker -----------------------------------------------------------------
 
 interface Slot {
@@ -317,6 +465,7 @@ export class UsageTracker {
     this.fetchers = fetchers ?? {
       claude: fetchClaudeUsage,
       codex: () => fetchCodexUsage(this.engines().codex?.path ?? null),
+      antigravity: () => fetchAntigravityUsage(this.engines().antigravity?.path ?? null),
     };
   }
 

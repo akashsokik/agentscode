@@ -22,7 +22,7 @@ import { Popover } from '../mono/Popover.tsx';
 import { EngineIcon, ENGINE_NAMES } from './EngineIcon.tsx';
 import { useNow } from './useNow.ts';
 
-const ENGINES: EngineKind[] = ['claude', 'codex'];
+const ENGINES: EngineKind[] = ['claude', 'codex', 'antigravity'];
 /** The server keeps a read for 15 minutes; asking it this often only keeps the countdowns honest. */
 const POLL_MS = 60_000;
 

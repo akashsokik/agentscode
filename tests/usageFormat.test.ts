@@ -58,4 +58,5 @@ test("a model's own limit applies to agents on that model only, one way", () => 
   assert.deepEqual(windowsFor(windows, ['Sonnet 5.5']).map(w => w.model), [undefined]);
   assert.equal(chipLabel(windowsFor(windows, ['Opus 5.5']), now), '13% wk · Opus 40% wk');
   assert.equal(limitName(10_080, 'Fable'), 'Fable weekly limit');
+  assert.equal(modelMatches('Gemini', ['gemini-4-hydrogen', 'Gemini 4 Hydrogen']), true);
 });

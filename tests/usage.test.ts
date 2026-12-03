@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { AddressInfo } from 'node:net';
 import type { UsageWindow } from '../shared/types.ts';
 import { createApp } from '../server/app.ts';
-import { credentialBlob, expiredError, fetchCodexUsage, parseClaudeUsage, parseCodexLimits, timestampMs, UsageError, UsageTracker } from '../server/usage.ts';
+import { credentialBlob, expiredError, fetchAntigravityUsage, fetchCodexUsage, parseAntigravityUsage, parseClaudeUsage, parseCodexLimits, timestampMs, UsageError, UsageTracker } from '../server/usage.ts';
 import { harness, tempDir } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
@@ -194,4 +194,94 @@ test('Codex lists a model that keeps its own limit apart from the account', () =
     [300, 30, 'GPT-5.3-Codex-Spark'],
     [10_080, 5, 'GPT-5.3-Codex-Spark'],
   ]);
+});
+
+// ---- Antigravity (`agy usage --json`) ------------------------------------------------------
+
+const AGY_USAGE_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'antigravity', 'usage.json');
+
+function fakeAgyUsage(scriptBody: string): string {
+  const dir = tempDir('agy-usage');
+  const file = path.join(dir, 'agy');
+  fs.writeFileSync(file, `#!/usr/bin/env node\n${scriptBody}\n`, { mode: 0o755 });
+  return file;
+}
+
+test('Antigravity parses recorded agy usage --json output and handles multi-group or empty responses', () => {
+  const recorded = JSON.parse(fs.readFileSync(AGY_USAGE_FIXTURE, 'utf8'));
+  const windows = parseAntigravityUsage(recorded);
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].minutes, 10_080);
+  assert.equal(Math.round(windows[0].usedPercent), 38);
+  assert.equal(windows[0].resetsAt, Date.parse('2026-12-08T21:28:34Z'));
+  assert.equal(windows[0].model, undefined);
+
+  const multi = parseAntigravityUsage({
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          { name: 'Gemini Models', buckets: [{ window: 'weekly', remaining_fraction: 0.62, reset_time: '2026-12-08T21:28:34Z' }, { window: 'five_hour', remaining_fraction: 1.2 }] },
+          { name: 'Claude Models', buckets: [{ window: 'weekly', remaining_fraction: -0.1 }] },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(multi.map(w => [w.minutes, Math.round(w.usedPercent), w.model]), [
+    [300, 0, 'Gemini'],
+    [10_080, 38, 'Gemini'],
+    [10_080, 100, 'Claude'],
+  ]);
+
+  assert.throws(() => parseAntigravityUsage({ status: 'SUCCESS', command: { data: { groups: [] } } }), (error: UsageError) => error.unavailable);
+  assert.throws(() => parseAntigravityUsage({ status: 'ERROR', error: 'Not signed in' }), (error: UsageError) => error.unavailable && /agy/.test(error.message));
+  assert.throws(() => parseAntigravityUsage('nope'), (error: UsageError) => !error.unavailable);
+});
+
+test('Antigravity usage runs read-only `agy usage --json` with stdin closed and serves /api/usage/antigravity', async () => {
+  const argvLog = path.join(tempDir('agy-usage-argv'), 'argv.json');
+  const bin = fakeAgyUsage(`
+const fs = require('node:fs');
+process.stdin.on('data', () => {});
+process.stdin.on('end', () => {
+  fs.writeFileSync(${JSON.stringify(argvLog)}, JSON.stringify(process.argv.slice(2)));
+  process.stdout.write(fs.readFileSync(${JSON.stringify(AGY_USAGE_FIXTURE)}, 'utf8'));
+});
+`);
+  const windows = await fetchAntigravityUsage(bin, 10_000);
+  assert.deepEqual(JSON.parse(fs.readFileSync(argvLog, 'utf8')), ['usage', '--json']);
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0].minutes, 10_080);
+
+  const signedOut = fakeAgyUsage(`process.stderr.write('Authentication required: please sign in\\n'); process.exit(1);`);
+  await assert.rejects(fetchAntigravityUsage(signedOut, 10_000), (error: UsageError) => error.unavailable && /agy/.test(error.message));
+
+  const transient = fakeAgyUsage(`process.stderr.write('503 service unavailable\\n'); process.exit(1);`);
+  await assert.rejects(fetchAntigravityUsage(transient, 10_000), (error: UsageError) => !error.unavailable);
+
+  await assert.rejects(fetchAntigravityUsage(null), (error: UsageError) => error.unavailable);
+
+  const h = harness({ antigravity: { available: true, path: bin, version: '1.5.21' } });
+  const tracker = new UsageTracker(() => h.manager.engineInfo());
+  assert.equal(tracker.has('antigravity'), true);
+  const server = createApp(h.manager, undefined, tracker, OPEN_AUTH).listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const port = (server.address() as AddressInfo).port;
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/usage/antigravity`);
+    assert.equal(res.status, 200);
+    const body = await res.json() as { windows: UsageWindow[]; updatedAt?: number };
+    assert.equal(body.windows.length, 1);
+    assert.equal(Math.round(body.windows[0].usedPercent), 38);
+    assert.ok(typeof body.updatedAt === 'number');
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/usage/antigravity/refresh`, { method: 'POST' })).status, 200);
+  } finally {
+    server.close();
+  }
+});
+
+test('UsageFooter reads limits for claude, codex and antigravity', () => {
+  const footer = fs.readFileSync(new URL('../web/ui/UsageFooter.tsx', import.meta.url), 'utf8');
+  assert.match(footer, /const ENGINES:\s*EngineKind\[\]\s*=\s*\['claude',\s*'codex',\s*'antigravity'\]/);
 });
