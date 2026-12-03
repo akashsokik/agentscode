@@ -27,7 +27,7 @@ import { Select } from '../mono/settings.tsx';
 import { ContextMenu, openContextMenu, toggleMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import { useNow } from '../ui/useNow.ts';
-import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRailAgents, railAgents, railAgentStatus, showsWorkspace, type RailAgentStatus } from './agentRail.ts';
+import { AGENT_GROUP_LABEL, agentRowSlot, workingWords, agentsSummary, groupAgents, machineRailAgents, railAgents, railAgentStatus, showsWorkspace, type RailAgentStatus } from './agentRail.ts';
 import { openAsks, openSuper } from '../super.ts';
 import { APP_SECTION_IDS, sectionForKey, sectionGroups, type AppSettingsSection } from '../settingsSections.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
@@ -186,7 +186,7 @@ function AgentStateMark({ agent, pending, now }: { agent: Agent; pending: boolea
   if (agent.status === 'working') {
     const since = agent.turnStartedAt ? relativeTime(agent.turnStartedAt, now) : 'now';
     return (
-      <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-content/45" title="Working">
+      <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-content/45" title={workingWords(agent, ts => relativeTime(ts, now))}>
         <StatusMark state="pending" activity={workingMark(agent, 14)} />
         {since === 'now' ? null : since}
       </span>
@@ -622,7 +622,7 @@ function workingMark(agent: Agent, size: number) {
 function AgentRailMark({ status, agent, compact = false }: { status: RailAgentStatus; agent: Agent; compact?: boolean }) {
   switch (status) {
     case 'needs-you': return <NeedsYouDot />;
-    case 'working': return <StatusMark state="pending" activity={workingMark(agent, compact ? 12 : 14)} label="Working" />;
+    case 'working': return <StatusMark state="pending" activity={workingMark(agent, compact ? 12 : 14)} label={workingWords(agent)} />;
     case 'failed': return <FailedDot />;
     case 'unread': return <UnreadDot />;
     default: return null;

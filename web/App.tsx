@@ -15,7 +15,7 @@ import { SuperQuickBar } from './ui/SuperQuickBar.tsx';
 import { openAsks, openSuper, superLabel, useSuperAgent, useSuperBridge } from './super.ts';
 import { useGitStatus } from './git.ts';
 import { closeOtherTabs, closeSettings, closeTab, closeTabsToRight, focusedAgentId, goBack, goForward, offersProjectColumn, open, openSettings, openToSide, pinTab, pruneTabs, reorderTab, setProject, setRightPanel, setSidebar, setSidebarView, setWorkspaceColumn, toggleMaximize, useLayout, useTabNav, type Pane, type Tab } from './layout.ts';
-import { showsWorkspace } from './sidebar/agentRail.ts';
+import { showsWorkspace, workingList } from './sidebar/agentRail.ts';
 import { othersToClose, rightToClose } from './tabs.ts';
 import { ContextMenu, openContextMenu, type MenuAnchor } from './ui/ContextMenu.tsx';
 import { AgentPane } from './panes/AgentPane.tsx';
@@ -404,7 +404,7 @@ function StatusFooter() {
           <StatusLabel tone="warning">{connection === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</StatusLabel>
         </span>
       )}
-      {working ? <span className="flex shrink-0 items-center gap-1 text-content/45" title={(agents ?? []).filter(a => a.status === 'working').map(a => a.name).join(', ')}><StatusMark state="pending" className="size-3" activity={firstWorkingActivity(agents, 12)} /><AvatarStack agents={(agents ?? []).filter(a => a.status === 'working')} size="size-3.5" />{working} working</span> : null}
+      {working ? <span className="flex shrink-0 items-center gap-1 text-content/45" title={workingList(agents ?? [])}><StatusMark state="pending" className="size-3" activity={firstWorkingActivity(agents, 12)} /><AvatarStack agents={(agents ?? []).filter(a => a.status === 'working')} size="size-3.5" />{working} working</span> : null}
       {waiting ? <span className="flex shrink-0 items-center gap-1 text-warning" title={(agents ?? []).filter(a => a.status === 'waiting').map(a => a.name).join(', ')}><AvatarStack agents={(agents ?? []).filter(a => a.status === 'waiting')} size="size-3.5" />{waiting} {waiting === 1 ? 'needs' : 'need'} you</span> : null}
       {/* This page is older than the build the server serves now (web/staleBuild.ts). */}
       <StaleBuildNotice />
