@@ -1,0 +1,71 @@
+{
+  "totalUs": 10809773,
+  "sources": [
+    {
+      "name": "(idle)",
+      "pctSamples": 92.31
+    },
+    {
+      "name": "(program)",
+      "pctSamples": 7.54
+    },
+    {
+      "name": "(garbage collector)",
+      "pctSamples": 0.12
+    },
+    {
+      "name": "",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "getAnimations",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/right/overviewData.ts",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "fetch",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js",
+      "pctSamples": 0
+    }
+  ],
+  "functions": [
+    {
+      "name": "(idle) @ (idle):0",
+      "pctSamples": 92.31
+    },
+    {
+      "name": "(program) @ (program):0",
+      "pctSamples": 7.54
+    },
+    {
+      "name": "(garbage collector) @ (garbage collector):0",
+      "pctSamples": 0.12
+    },
+    {
+      "name": "(anonymous) @ :1",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "getAnimations @ getAnimations:0",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "useOverviewData @ ../../../../../../Workspace/fun-projects/agent-comms-harness/web/right/overviewData.ts:17",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "fetch @ fetch:0",
+      "pctSamples": 0.01
+    },
+    {
+      "name": "createWorkInProgress @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:2668",
+      "pctSamples": 0
+    }
+  ]
+}

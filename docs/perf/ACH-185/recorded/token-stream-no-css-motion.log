@@ -1,0 +1,51 @@
+trace self time on the main thread (share of wall time):
+   40.01%  FunctionCall
+    3.09%  InlineNode::ShapeTextIncludingFirstLine
+    2.90%  LocalFrameView::performLayout
+    2.08%  Paint
+    1.77%  PaintArtifactCompositor::Update
+    1.67%  ScrollAnchor::FindAnchor
+    1.31%  V8.GC_HEAP_EXTERNAL_SECOND_PASS_CALLBACKS
+    1.09%  Blink.CompositingInputs.UpdateTime
+    0.83%  V8.GC_SCAVENGER_SCAVENGE_PARALLEL
+    0.55%  RunTask
+    0.54%  Blink.PrePaint.UpdateTime
+    0.52%  CullRectUpdate
+    0.50%  Layout
+    0.34%  Document::recalcStyle
+    0.24%  WebFrameWidgetImpl::UpdateLifecycle
+    0.24%  V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE
+    0.19%  V8.GC_MC_INCREMENTAL
+    0.18%  Commit
+    0.16%  v8.callFunction
+    0.16%  Document::rebuildLayoutTree
+probe after { streamEvents: 927, transcriptTurns: 150 }
+{"mode":"stream","seconds":12,"shown":"4 agent rows, 150 transcript turns, 3 panes show the last step","mainThreadBusy":"59.9%","script":"40.7%","layout":"8.1%","style":"0.5%","layouts":276,"styleRecalcs":243,"heapMB":103,"nodes":26808,"gpu-processCPU":"6.7%","rendererCPU":"81.0%"}
+running animations:
+top self time (share of samples):
+   35.8%  (idle) :0
+   14.6%  (program) :0
+    9.1%  (anonymous) main-SEpcTwxa.js:19
+    5.0%  ah main-SEpcTwxa.js:17
+    2.3%  dh main-SEpcTwxa.js:17
+    2.0%  (garbage collector) :0
+    1.5%  Rl styles-DXUOkd6Y.js:9
+    1.4%  gp styles-DXUOkd6Y.js:10
+    1.3%  Iv styles-DXUOkd6Y.js:21
+    1.1%  d styles-DXUOkd6Y.js:29
+    1.1%  set LockManager :0
+    1.0%  l styles-DXUOkd6Y.js:33
+    1.0%  o styles-DXUOkd6Y.js:29
+    0.9%  gl styles-DXUOkd6Y.js:9
+    0.8%  v styles-DXUOkd6Y.js:21
+    0.7%  wa styles-DXUOkd6Y.js:9
+    0.7%  g styles-DXUOkd6Y.js:21
+    0.7%  (anonymous) styles-DXUOkd6Y.js:17
+    0.7%  l styles-DXUOkd6Y.js:9
+    0.7%  _ styles-DXUOkd6Y.js:21
+    0.6%  t styles-DXUOkd6Y.js:21
+    0.6%  af styles-DXUOkd6Y.js:9
+    0.6%  Rv styles-DXUOkd6Y.js:21
+    0.5%  span styles-DXUOkd6Y.js:65
+    0.5%  c styles-DXUOkd6Y.js:21
+errors []

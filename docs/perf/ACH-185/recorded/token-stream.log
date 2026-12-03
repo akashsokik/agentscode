@@ -1,0 +1,54 @@
+trace self time on the main thread (share of wall time):
+   41.01%  FunctionCall
+    3.14%  InlineNode::ShapeTextIncludingFirstLine
+    2.97%  LocalFrameView::performLayout
+    2.03%  PaintArtifactCompositor::Update
+    1.98%  Paint
+    1.91%  Blink.CompositingInputs.UpdateTime
+    1.86%  Document::recalcStyle
+    1.69%  ScrollAnchor::FindAnchor
+    1.35%  V8.GC_HEAP_EXTERNAL_SECOND_PASS_CALLBACKS
+    0.76%  V8.GC_SCAVENGER_SCAVENGE_PARALLEL
+    0.63%  Blink.PrePaint.UpdateTime
+    0.60%  RunTask
+    0.52%  CullRectUpdate
+    0.47%  Layout
+    0.30%  V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE
+    0.23%  AnimationTimeline::serviceAnimations
+    0.21%  WebFrameWidgetImpl::UpdateLifecycle
+    0.19%  Commit
+    0.16%  v8.callFunction
+    0.16%  Document::rebuildLayoutTree
+probe after { streamEvents: 933, transcriptTurns: 150 }
+{"mode":"stream","seconds":12,"shown":"4 agent rows, 150 transcript turns, 3 panes show the last step","mainThreadBusy":"64.2%","script":"41.7%","layout":"8.3%","style":"2.3%","layouts":264,"styleRecalcs":678,"heapMB":41,"nodes":26806,"gpu-processCPU":"6.7%","rendererCPU":"87.2%"}
+running animations:
+  19 x avatar-lid-blink [opacity] on g.avatar-blink
+  3 x shimmer-window [transform] on span.shimmer-sweep
+  3 x shimmer-letters [transform] on span.shimmer-copy
+top self time (share of samples):
+   31.4%  (idle) :0
+   16.7%  (program) :0
+   10.0%  (anonymous) main-SEpcTwxa.js:19
+    5.0%  ah main-SEpcTwxa.js:17
+    2.2%  dh main-SEpcTwxa.js:17
+    1.9%  (garbage collector) :0
+    1.5%  gp styles-DXUOkd6Y.js:10
+    1.4%  Rl styles-DXUOkd6Y.js:9
+    1.4%  Iv styles-DXUOkd6Y.js:21
+    1.2%  set PaymentRequest :0
+    1.1%  d styles-DXUOkd6Y.js:29
+    1.1%  l styles-DXUOkd6Y.js:33
+    1.0%  gl styles-DXUOkd6Y.js:9
+    1.0%  o styles-DXUOkd6Y.js:29
+    0.9%  v styles-DXUOkd6Y.js:21
+    0.8%  l styles-DXUOkd6Y.js:9
+    0.8%  _ styles-DXUOkd6Y.js:21
+    0.8%  t styles-DXUOkd6Y.js:21
+    0.7%  wa styles-DXUOkd6Y.js:9
+    0.7%  (anonymous) styles-DXUOkd6Y.js:17
+    0.6%  _ styles-DXUOkd6Y.js:9
+    0.6%  af styles-DXUOkd6Y.js:9
+    0.6%  xu styles-DXUOkd6Y.js:9
+    0.6%  g styles-DXUOkd6Y.js:21
+    0.5%  span styles-DXUOkd6Y.js:65
+errors []

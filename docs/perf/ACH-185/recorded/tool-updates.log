@@ -1,0 +1,55 @@
+trace self time on the main thread (share of wall time):
+    4.42%  FunctionCall
+    3.37%  PaintArtifactCompositor::Update
+    2.55%  Document::recalcStyle
+    2.54%  Blink.CompositingInputs.UpdateTime
+    1.93%  Paint
+    0.51%  Blink.PrePaint.UpdateTime
+    0.44%  LocalFrameView::performLayout
+    0.34%  Layout
+    0.34%  RunTask
+    0.33%  AnimationTimeline::serviceAnimations
+    0.31%  Commit
+    0.27%  LocalFrameView::RunPaintLifecyclePhase
+    0.22%  V8.GC_HEAP_EXTERNAL_SECOND_PASS_CALLBACKS
+    0.21%  Layerize
+    0.18%  Blink.Paint.UpdateTime
+    0.17%  CullRectUpdate
+    0.17%  WebFrameWidgetImpl::UpdateLifecycle
+    0.17%  CanvasRenderingContext2D::FinalizeFrame
+    0.15%  AnimationHost::TickAnimations
+    0.14%  LayerTreeHost::DoUpdateLayers
+probe after { streamEvents: 0, transcriptTurns: 150 }
+{"mode":"busy","seconds":12,"shown":"4 agent rows, 150 transcript turns, 3 panes show the last step","mainThreadBusy":"20.1%","script":"4.4%","layout":"0.8%","style":"2.7%","layouts":314,"styleRecalcs":722,"heapMB":26,"nodes":11870,"gpu-processCPU":"12.8%","rendererCPU":"30.5%"}
+running animations:
+  19 x avatar-lid-blink [opacity] on g.avatar-blink
+  9 x word-fade-in [opacity] on span.
+  5 x shimmer-window [transform] on span.shimmer-sweep
+  5 x shimmer-letters [transform] on span.shimmer-copy
+top self time (share of samples):
+   77.5%  (idle) :0
+   18.2%  (program) :0
+    1.2%  dh main-SEpcTwxa.js:17
+    0.3%  (garbage collector) :0
+    0.3%  (anonymous) main-SEpcTwxa.js:19
+    0.2%  (anonymous) styles-DXUOkd6Y.js:17
+    0.1%  gp styles-DXUOkd6Y.js:10
+    0.1%  Rl styles-DXUOkd6Y.js:9
+    0.1%  af styles-DXUOkd6Y.js:9
+    0.1%  gl styles-DXUOkd6Y.js:9
+    0.1%  _ styles-DXUOkd6Y.js:9
+    0.1%  Ii styles-DXUOkd6Y.js:9
+    0.1%  h styles-DXUOkd6Y.js:9
+    0.1%  xu styles-DXUOkd6Y.js:9
+    0.1%  r styles-DXUOkd6Y.js:17
+    0.0%  Ah main-SEpcTwxa.js:19
+    0.0%  fp styles-DXUOkd6Y.js:10
+    0.0%  (anonymous) styles-DXUOkd6Y.js:9
+    0.0%  Iu styles-DXUOkd6Y.js:9
+    0.0%  Eh main-SEpcTwxa.js:19
+    0.0%  e.createElement styles-DXUOkd6Y.js:2
+    0.0%  Cl styles-DXUOkd6Y.js:9
+    0.0%  D styles-DXUOkd6Y.js:10
+    0.0%  wa styles-DXUOkd6Y.js:9
+    0.0%  jt styles-DXUOkd6Y.js:17
+errors []

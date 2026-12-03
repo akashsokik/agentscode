@@ -1,0 +1,37 @@
+trace self time on the main thread (share of wall time):
+    1.93%  Blink.CompositingInputs.UpdateTime
+    1.01%  Document::recalcStyle
+    0.38%  FunctionCall
+    0.31%  PaintArtifactCompositor::Update
+    0.27%  RunTask
+    0.26%  Blink.PrePaint.UpdateTime
+    0.21%  CanvasRenderingContext2D::FinalizeFrame
+    0.17%  AnimationTimeline::serviceAnimations
+    0.16%  Commit
+    0.13%  Document::updateStyle
+    0.12%  Paint
+    0.09%  Layout
+    0.09%  AnimationHost::TickAnimations
+    0.09%  LocalFrameView::NotifyResizeObservers
+    0.08%  LocalFrameView::performLayout
+    0.08%  LayerTreeHost::DoUpdateLayers
+    0.06%  PageAnimator::serviceScriptedAnimations
+    0.06%  IntersectionObserverController::computeIntersections
+    0.05%  v8.callFunction
+    0.05%  WebFrameWidgetImpl::UpdateLifecycle
+probe after { streamEvents: 0, transcriptTurns: 150 }
+{"mode":"idle","seconds":10,"shown":"4 agent rows, 150 transcript turns, 3 panes show the last step","mainThreadBusy":"5.9%","script":"0.4%","layout":"0.2%","style":"1.1%","layouts":30,"styleRecalcs":247,"heapMB":14,"nodes":11566,"gpu-processCPU":"13.4%","rendererCPU":"13.8%"}
+running animations:
+  19 x avatar-lid-blink [opacity] on g.avatar-blink
+  3 x shimmer-window [transform] on span.shimmer-sweep
+  3 x shimmer-letters [transform] on span.shimmer-copy
+top self time (share of samples):
+   92.3%  (idle) :0
+    7.5%  (program) :0
+    0.1%  (garbage collector) :0
+    0.0%  (anonymous) :1
+    0.0%  getAnimations :0
+    0.0%  _D main-SEpcTwxa.js:35
+    0.0%  fetch :0
+    0.0%  Ii styles-DXUOkd6Y.js:9
+errors []

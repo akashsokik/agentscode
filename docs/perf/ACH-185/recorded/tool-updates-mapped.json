@@ -1,0 +1,151 @@
+{
+  "totalUs": 13714586,
+  "sources": [
+    {
+      "name": "(idle)",
+      "pctSamples": 77.49
+    },
+    {
+      "name": "(program)",
+      "pctSamples": 18.21
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/panes/Transcript.tsx",
+      "pctSamples": 1.81
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js",
+      "pctSamples": 1.32
+    },
+    {
+      "name": "(garbage collector)",
+      "pctSamples": 0.34
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/@hugeicons/react/dist/esm/HugeiconsIcon.js",
+      "pctSamples": 0.13
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/ui/Avatar.tsx",
+      "pctSamples": 0.07
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react/cjs/react-jsx-runtime.production.js",
+      "pctSamples": 0.05
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react/cjs/react.production.js",
+      "pctSamples": 0.05
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/shared/mentions.ts",
+      "pctSamples": 0.04
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/store.ts",
+      "pctSamples": 0.04
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/shared/issueKeys.ts",
+      "pctSamples": 0.03
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/shared/avatar.ts",
+      "pctSamples": 0.03
+    },
+    {
+      "name": "clearRect",
+      "pctSamples": 0.02
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/ui/MentionText.tsx",
+      "pctSamples": 0.02
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/mono/icons.tsx",
+      "pctSamples": 0.02
+    },
+    {
+      "name": "querySelector",
+      "pctSamples": 0.02
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/web/sidebar/Sidebar.tsx",
+      "pctSamples": 0.01
+    }
+  ],
+  "functions": [
+    {
+      "name": "(idle) @ (idle):0",
+      "pctSamples": 77.49
+    },
+    {
+      "name": "(program) @ (program):0",
+      "pctSamples": 18.21
+    },
+    {
+      "name": "UserMessageBlock @ ../../../../../../Workspace/fun-projects/agent-comms-harness/web/panes/Transcript.tsx:145",
+      "pctSamples": 1.24
+    },
+    {
+      "name": "(garbage collector) @ (garbage collector):0",
+      "pctSamples": 0.34
+    },
+    {
+      "name": "useCallback @ ../../../../../../Workspace/fun-projects/agent-comms-harness/web/panes/Transcript.tsx:1246",
+      "pctSamples": 0.32
+    },
+    {
+      "name": "updateProperties @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:15035",
+      "pctSamples": 0.15
+    },
+    {
+      "name": "commitHostUpdate @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:9218",
+      "pctSamples": 0.13
+    },
+    {
+      "name": "workLoopSync @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:12583",
+      "pctSamples": 0.12
+    },
+    {
+      "name": "beginWork @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:7768",
+      "pctSamples": 0.12
+    },
+    {
+      "name": "reconcileChildFibersImpl @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:4078",
+      "pctSamples": 0.11
+    },
+    {
+      "name": "createWorkInProgress @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:2668",
+      "pctSamples": 0.09
+    },
+    {
+      "name": "forwardRef @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/@hugeicons/react/dist/esm/HugeiconsIcon.js:10",
+      "pctSamples": 0.08
+    },
+    {
+      "name": "reconcileChildrenArray @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:3905",
+      "pctSamples": 0.07
+    },
+    {
+      "name": "commitLayoutEffectOnFiber @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:9962",
+      "pctSamples": 0.07
+    },
+    {
+      "name": "jsxProd @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react/cjs/react-jsx-runtime.production.js:14",
+      "pctSamples": 0.05
+    },
+    {
+      "name": "TurnRow @ ../../../../../../Workspace/fun-projects/agent-comms-harness/web/panes/Transcript.tsx:587",
+      "pctSamples": 0.05
+    },
+    {
+      "name": "(anonymous) @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/@hugeicons/react/dist/esm/HugeiconsIcon.js:36",
+      "pctSamples": 0.05
+    },
+    {
+      "name": "setProp @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:14406",
+      "pctSamples": 0.04
+    }
+  ]
+}
