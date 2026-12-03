@@ -45,7 +45,8 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
   const all = useApp(s => s.snapshot?.super.issues);
   const blockers = openBlockers(all ?? [], issue);
   const since = claimSince(issue, now);
-  const hover = claimer ? claimHover(issue, claimer.name, now) : null;
+  const reviewer = useApp(s => (issue.review ? s.snapshot?.agents.find(a => a.id === issue.review!.agentId)?.name : undefined));
+  const hover = claimer ? claimHover(issue, claimer.name, now, reviewer) : null;
   // The same words in the card's label, for screen readers.
   const claimText = claimer ? claimWords(issue, claimer.name, now) : null;
   const blockText = blockedWords(blockers);

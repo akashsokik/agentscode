@@ -13,15 +13,23 @@ export function claimSince(issue: Pick<SuperIssue, 'claim'>, now: number): strin
 }
 
 /** The claim hover's two lines: who claimed it and when; then the lease, or that it holds through review. */
-export function claimHover(issue: Pick<SuperIssue, 'claim' | 'status'>, name: string, now: number): { who: string; note: string } | null {
+export function claimHover(issue: Pick<SuperIssue, 'claim' | 'status' | 'review' | 'activity'>, name: string, now: number, reviewerName?: string): { who: string; note: string } | null {
   if (!issue.claim) return null;
   const until = new Date(issue.claim.leaseUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  return {
-    who: `${name} claimed it ${relativeTime(issue.claim.claimedAt, now)} ago`,
+  let note: string;
+  if (issue.status === 'in_review') {
+    if (!issue.review) note = 'Waiting for a reviewer.';
+    else if (!issue.review.verdict) note = `${reviewerName ?? 'A reviewer'} is reviewing, since ${relativeTime(issue.review.claimedAt, now)} ago.`;
+    else {
+      const passedAt = issue.activity?.findLast(e => e.by.kind === 'agent' && e.by.id === issue.review!.agentId && e.kind === 'comment' && e.text?.startsWith('Review passed'))?.at;
+      const when = passedAt === undefined ? '' : ` at ${new Date(passedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      note = `Passed by ${reviewerName ?? 'the reviewer'}${when}; waiting to merge.`;
+    }
+  } else {
     // Past its lease the owner is mid-turn (PodCode frees a claim only between turns): no time gone by.
-    note: issue.status === 'in_review' ? 'Submitted for review. The claim holds until the review is done.'
-      : issue.claim.leaseUntil > now ? `The claim lasts until ${until} and renews while ${name} works on it.` : `The claim renews while ${name} works on it.`,
-  };
+    note = issue.claim.leaseUntil > now ? `The claim lasts until ${until} and renews while ${name} works on it.` : `The claim renews while ${name} works on it.`;
+  }
+  return { who: `${name} claimed it ${relativeTime(issue.claim.claimedAt, now)} ago`, note };
 }
 
 /** A row label's words for the claim (its aria-label and tooltip): "claimed by Lux 12m ago", or null. */
