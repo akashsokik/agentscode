@@ -255,6 +255,13 @@ export class ClaudeRunner implements Runner {
   private input: InputQueue | null = null;
   private queue: RunnerInput[] = [];
   private turnActive = false;
+  /**
+   * When the running turn started (ACH-162, R2): the turn's token. A result whose own run time
+   * (duration_ms) began before it belongs to an earlier turn, one the stop fallback already ended.
+   */
+  private turnStartedAt = 0;
+  /** Set when the stop fallback ended a turn the CLI had not reported: its late result may still come. */
+  private unreportedStop = false;
   private stopping = false;
   private restartWhenIdle = false;
   private startedWithBypass = false;
@@ -292,6 +299,7 @@ export class ClaudeRunner implements Runner {
     if (this.q && JSON.stringify(this.directories()) !== this.startedDirs) this.shutdown();
     if (!this.q) this.start();
     this.turnActive = true;
+    this.turnStartedAt = Date.now();
     this.lastText = '';
     this.ctx.hooks.turnStart(task);
     // Claude Code only runs a slash command when it starts the message, so send those as typed.
@@ -420,6 +428,8 @@ export class ClaudeRunner implements Runner {
       if (this.stopping && this.turnActive && this.q === q) {
         this.stopping = false;
         this.turnActive = false;
+        // Its result may still arrive, during the next turn: lateResult then drops it (ACH-162).
+        this.unreportedStop = true;
         // Work queued behind the turn (kept by a lead's stop, ACH-149) still runs, as after a reported stop.
         this.ctx.hooks.turnEnd({ ok: false, stopped: true, summary: '', pending: this.queue.length });
         const next = this.queue.shift();
@@ -638,6 +648,8 @@ export class ClaudeRunner implements Runner {
         const window = contextWindow(message.modelUsage, this.lastModel);
         if (window) hooks.context?.({ window });
         if (!this.turnActive) return; // already reported (forced stop)
+        // The stopped turn's own result, arriving after the fallback started this one (ACH-162, R2): not this turn's end.
+        if (this.lateResult(message)) return;
         const pending = this.queue.length;
         const ok = message.subtype === 'success' && !message.is_error;
         const stopped = this.stopping;
@@ -669,6 +681,18 @@ export class ClaudeRunner implements Runner {
       default:
         return;
     }
+  }
+
+  /**
+   * Whether a result belongs to a turn the stop fallback already ended (ACH-162, R2). Only after such a
+   * fallback, and once: the result's run began (now less its duration_ms) more than a second before the
+   * running turn started. A result with no duration, or one that began with this turn, is this turn's.
+   */
+  private lateResult(message: { duration_ms?: number }): boolean {
+    if (!this.unreportedStop) return false;
+    this.unreportedStop = false;
+    const duration = typeof message.duration_ms === 'number' ? message.duration_ms : null;
+    return duration !== null && Date.now() - duration < this.turnStartedAt - 1000;
   }
 
   /** ACH-D67: old saved WebFetch/domain or credential rules must not skip the user. Side forks

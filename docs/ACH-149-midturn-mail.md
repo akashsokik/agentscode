@@ -57,6 +57,9 @@ On 2026-12-01 Fen worked ACH-142 for a long turn with 8 messages unread, stop an
 
 Mail taken mid-turn is recorded on the agent (`midTurnTaken`). When the turn ends, one follow-up turn ("Mail from your last turn", source system) lists those messages and marks questions not answered yet, so mail the turn put off is not lost.
 - There is no follow-up after the user's Stop, or when a stop is already queued, since the stop redirects the agent anyway.
+- There is no follow-up when nothing is open (ACH-162, R1): every message taken was answered, or asked for no reply and was taken outside a user's turn, where it was acted on at once. A message taken in a user's turn was put off until the user's task was done, so it always gets the follow-up, reply or not: leads send instructions with no reply. That saves a paid turn on FYIs only.
+- During an engine switch the follow-up waits for the switch to end, then runs on the new engine (ACH-162; the ACH-158 guard and ACH-161's wait).
+- Claude's 8 s stop fallback (ACH-162, R2): the fallback ends a stopped turn the CLI never reported and starts the queued one. If the stopped turn's result then arrives late, it is recognised by its run time (`duration_ms`, which began before the new turn) and dropped, so it cannot end the new turn.
 - It counts as PodCode's own turn, like a wake-up, in the three places ACH-N131 names: claim prompts, the in-flight slot and the budget.
 
 ## Reviews (Rhea's L3)
