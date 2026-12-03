@@ -25,6 +25,7 @@ import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { AgentName } from '../ui/AgentName.tsx';
 import { agentDisplayName, useAgentDisplayName } from '../agentName.ts';
+import { agentActivity } from '../agentActivity.ts';
 
 
 const DELIVERY_LABEL: Record<ChannelDelivery['status'], string> = {
@@ -195,7 +196,7 @@ function ThreadCard({ thread, agents, now, open: isOpen, onOpen }: { thread: Thr
   const state = waiting.length
     ? { label: `${someNames(waiting.map(a => a.name))} ${waiting.length > 1 ? 'need' : 'needs'} you`, icon: <Clock className="size-4 shrink-0 text-warning" strokeWidth={1.75} /> }
     : working.length
-      ? { label: `${someNames(working.map(a => a.name))} working`, icon: <StatusMark state="pending" /> }
+      ? { label: `${someNames(working.map(a => a.name))} working`, icon: <StatusMark state="pending" activity={agentActivity(working[0], 16)} /> }
       : undefined;
   const title = `${count} ${count === 1 ? 'reply' : 'replies'}`;
   return (

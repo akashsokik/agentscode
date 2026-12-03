@@ -1,5 +1,5 @@
 import { createContext, useEffect, type RefObject } from 'react';
-import { ActivityScheduler, SPRITE_CACHE_MAX, dotAlpha, dotLight, fieldSize, frameAt, frameCount, markColour, stillLight, type ActivityMotion } from './activityMotion.ts';
+import { ActivityScheduler, SPRITE_CACHE_MAX, dotAlpha, dotLight, frameAt, frameCount, markColour, markGrid, stillLightAt, type ActivityMotion } from './activityMotion.ts';
 
 // ACH-168 (ACH-D176): the canvas side of the transcript's activity marks. Each motion is baked once
 // per size, colour, theme and scale into a sprite strip; playing it is one clear and one drawImage per
@@ -35,14 +35,16 @@ function track(motion: ActivityMotion, size: number, colour: string, light: bool
   atlas.width = px * (count + 1);
   atlas.height = px;
   const ctx = atlas.getContext('2d')!;
-  const { cols, rows } = fieldSize(motion);
-  const gap = size / 7, baseRadius = gap * .31, top = (size - gap * rows) / 2;
+  const grid = markGrid(motion, size);
+  const { cols, rows } = grid;
+  // Coarse marks: larger dots for their spacing, so each reads as a dot at 12 px.
+  const gap = size / cols, baseRadius = gap * (grid.coarse ? .4 : .31), top = (size - gap * rows) / 2;
   ctx.scale(px / size, px / size);
   ctx.fillStyle = markColour(colour, light);
   for (let f = 0; f <= count; f++) {
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const value = Math.min(1, f === count ? stillLight(motion, col, row) : dotLight(motion, col / (cols - 1), row / (rows - 1), f / count));
+        const value = Math.min(1, f === count ? stillLightAt(motion, col, row, grid) : dotLight(motion, col / (cols - 1), row / (rows - 1), f / count));
         if (value < .02) continue;
         ctx.globalAlpha = dotAlpha(value, light);
         ctx.beginPath();

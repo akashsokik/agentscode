@@ -25,8 +25,6 @@ import { Popover } from '../mono/Popover.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import { Select } from '../mono/settings.tsx';
 import { ContextMenu, openContextMenu, toggleMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
-import { agentLook, AVATAR_FILL } from '../../shared/avatar.ts';
-import { activityMotion } from '../activityMotion.ts';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import { useNow } from '../ui/useNow.ts';
 import { AGENT_GROUP_LABEL, agentRowSlot, agentsSummary, groupAgents, machineRailAgents, railAgents, railAgentStatus, showsWorkspace, type RailAgentStatus } from './agentRail.ts';
@@ -41,6 +39,7 @@ import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
 import { Submenu, SubmenuRow } from '../issues/issueParts.tsx';
 import { chooseLead, leadChoices, leadLine, leadTag, projectLead } from './projectLead.ts';
+import { agentActivity, firstWorkingActivity } from '../agentActivity.ts';
 
 export interface SidebarActions {
   /** null preselects No project; undefined starts from the current project. `machineId` makes it on that paired Mac (ACH-92). */
@@ -161,10 +160,10 @@ function ChannelMenu({ channel, anchor, actions, onClose }: { channel: Channel; 
 }
 
 /** Whether members are working in a channel right now, and whether one of them waits on you. */
-function useChannelActivity(channelId: string): { working: boolean; waiting: boolean } {
-  const working = useApp(s => Boolean(s.snapshot?.agents.some(a => a.currentTask?.channelId === channelId && a.status === 'working')));
+function useChannelActivity(channelId: string): { working: boolean; waiting: boolean; worker?: Agent } {
+  const worker = useApp(s => s.snapshot?.agents.find(a => a.currentTask?.channelId === channelId && a.status === 'working'));
   const waiting = useApp(s => Boolean(s.snapshot?.agents.some(a => a.currentTask?.channelId === channelId && a.status === 'waiting')));
-  return { working, waiting };
+  return { working: Boolean(worker), waiting, worker };
 }
 
 /** A channel with posts you have not opened: the accent pill a count would sit in. The server keeps no count, so it says "new". */
@@ -459,7 +458,7 @@ function MachineGroup({ machine, agents, agentId, pendingIds, actions }: { machi
         <span className="min-w-[3.5rem] flex-1 truncate text-sm font-medium leading-tight">{name}</span>
         {words ? <span data-machine-words className="min-w-0 truncate text-[11px] text-content/35">{words}</span> : null}
         <span className="flex shrink-0 items-center gap-1">
-          {folded && !away ? <SummaryMark needs={summary.needsYou} working={summary.working} /> : null}
+          {folded && !away ? <SummaryMark needs={summary.needsYou} working={summary.working} agents={agents} /> : null}
           {agents.length ? <span className="text-[11px] tabular-nums text-content/30">{agents.length}</span> : null}
           <Chevron className="size-2.5 shrink-0 opacity-50" strokeWidth={2} />
         </span>
@@ -492,7 +491,7 @@ function MachinesSection({ open, agentId, pendingIds, actions }: { open: boolean
   const groups = useMemo(() => machines.map(machine => ({ machine, agents: machineRailAgents((all ?? []).filter(a => machineOf(a) === machine.id)) })), [machines, all]);
   const summary = agentsSummary(groups.filter(g => g.machine.state === 'connected').flatMap(g => g.agents), pendingIds);
   return (
-    <RailSection id="machines" open={open} title="Machines" count={machines.length} mark={<SummaryMark needs={summary.needsYou} working={summary.working} />} addLabel="Add a machine" onAdd={() => openSettings('machines')}>
+    <RailSection id="machines" open={open} title="Machines" count={machines.length} mark={<SummaryMark needs={summary.needsYou} working={summary.working} agents={groups.filter(g => g.machine.state === 'connected').flatMap(g => g.agents)} />} addLabel="Add a machine" onAdd={() => openSettings('machines')}>
       {groups.map(({ machine, agents }) => <MachineGroup key={machine.id} machine={machine} agents={agents} agentId={agentId} pendingIds={pendingIds} actions={actions} />)}
     </RailSection>
   );
@@ -537,9 +536,9 @@ function RailSection({ id, open, title, count, mark, addLabel, onAdd, children }
 }
 
 /** What a folded section or a project says about its agents: how many need you, or that one is working. */
-function SummaryMark({ needs, working }: { needs: number; working: boolean }) {
+function SummaryMark({ needs, working, agents }: { needs: number; working: boolean; /** The agents it sums up: the first working one's mark shows (ACH-D179). */ agents?: readonly Agent[] }) {
   if (needs) return <span className="text-[11px] font-medium tabular-nums text-warning" title={`${needs} ${needs === 1 ? 'needs' : 'need'} you`}>{needs}</span>;
-  return working ? <StatusMark state="pending" className="size-3.5" /> : null;
+  return working ? <StatusMark state="pending" className="size-3.5" activity={firstWorkingActivity(agents, 14)} /> : null;
 }
 
 /** A rail row makes room at its end only for a status mark, or for the ... button while hovered (MonoCode's group-hover:pr-6). */
@@ -616,14 +615,14 @@ function openRailAgent(agent: Agent, e: MouseEvent<HTMLElement>): void {
 
 /** A working agent's mark in the sidebar (ACH-D178): what it is doing, in its own colour, from its activity line. */
 function workingMark(agent: Agent, size: number) {
-  return { motion: activityMotion(undefined, agent.activity), colour: AVATAR_FILL[agentLook(agent).color], size };
+  return agentActivity(agent, size);
 }
 
 /** An agent's status at the end of a rail row or in a rail icon's corner; `compact` scales the mark down. */
 function AgentRailMark({ status, agent, compact = false }: { status: RailAgentStatus; agent: Agent; compact?: boolean }) {
   switch (status) {
     case 'needs-you': return <NeedsYouDot />;
-    case 'working': return <StatusMark state="pending" activity={workingMark(agent, compact ? 10 : 14)} label="Working" />;
+    case 'working': return <StatusMark state="pending" activity={workingMark(agent, compact ? 12 : 14)} label="Working" />;
     case 'failed': return <FailedDot />;
     case 'unread': return <UnreadDot />;
     default: return null;
@@ -670,7 +669,7 @@ function AgentRailRow({ agent, selected, actions, away = false }: { agent: Agent
 
 /** A channel in the navigation column: a spinner while members work on it, a dot for unread replies. */
 function ChannelRailRow({ channel, selected, actions }: { channel: Channel; selected: boolean; actions: SidebarActions }) {
-  const { working, waiting } = useChannelActivity(channel.id);
+  const { working, waiting, worker } = useChannelActivity(channel.id);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   return (
     <div className="group relative" onContextMenu={e => openContextMenu(e, setMenu)}>
@@ -685,7 +684,7 @@ function ChannelRailRow({ channel, selected, actions }: { channel: Channel; sele
         <span className={cx('min-w-0 flex-1 truncate text-sm leading-tight', channel.unread ? 'font-semibold text-content' : 'font-medium')}>{channel.name}</span>
       </button>
       <RowStatus hidden={Boolean(menu)}>
-        {waiting ? <NeedsYouDot /> : working ? <StatusMark state="pending" className="size-3.5" /> : channel.unread ? <UnreadPill /> : null}
+        {waiting ? <NeedsYouDot /> : working ? <StatusMark state="pending" className="size-3.5" activity={worker ? agentActivity(worker, 14) : undefined} /> : channel.unread ? <UnreadPill /> : null}
       </RowStatus>
       <RowMore label={`#${channel.name} actions`} open={Boolean(menu)} onClick={e => toggleMenu(e, setMenu)} />
       {menu ? <ChannelMenu channel={channel} anchor={menu} actions={actions} onClose={() => setMenu(null)} /> : null}
@@ -729,7 +728,7 @@ function ProjectRailRow({ project, agents, pendingIds, selected, actions }: { pr
         <span className={cx('min-w-0 flex-1 truncate text-sm leading-tight', quiet ? 'font-normal' : 'font-medium')}>{project.name}</span>
         {/* Marks first, then who is inside; the ... button takes the spot on hover. */}
         <span className={cx('flex shrink-0 items-center gap-1.5 group-hover:hidden group-has-[[data-card-more]:focus-visible]:hidden', menu && 'hidden')}>
-          {!project.exists ? <span className="text-[11px] text-danger">missing</span> : <SummaryMark needs={summary.needsYou} working={summary.working} />}
+          {!project.exists ? <span className="text-[11px] text-danger">missing</span> : <SummaryMark needs={summary.needsYou} working={summary.working} agents={agents} />}
           {agents.length ? <AvatarStack agents={agents} max={3} size="size-4" ring="bg-transparent" /> : null}
         </span>
       </button>
@@ -776,7 +775,7 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
             open={isOpen}
             title="Channels"
             count={sorted.length}
-            mark={channelsWaiting ? <NeedsYouDot /> : channelsWorking ? <StatusMark state="pending" className="size-3.5" /> : sorted.some(c => c.unread) ? <UnreadDot /> : null}
+            mark={channelsWaiting ? <NeedsYouDot /> : channelsWorking ? <StatusMark state="pending" className="size-3.5" activity={firstWorkingActivity((agents ?? []).filter(a => a.currentTask?.channelId), 14)} /> : sorted.some(c => c.unread) ? <UnreadDot /> : null}
             addLabel="New channel"
             onAdd={actions.newChannel}
           >
@@ -786,13 +785,13 @@ function NavRail({ actions, projectId }: { actions: SidebarActions; projectId: s
       case 'agents':
         // Agents with no project, which work across all of them; a project's agents are in its workspace column.
         return (
-          <RailSection key={key} id="agents" open={isOpen} title="Agents" count={listed.length} mark={<SummaryMark needs={listedSummary.needsYou} working={listedSummary.working} />} addLabel="New agent with no project" onAdd={() => actions.newAgent(null)}>
+          <RailSection key={key} id="agents" open={isOpen} title="Agents" count={listed.length} mark={<SummaryMark needs={listedSummary.needsYou} working={listedSummary.working} agents={listed} />} addLabel="New agent with no project" onAdd={() => actions.newAgent(null)}>
             {listed.map(agent => <AgentRailRow key={agent.id} agent={agent} selected={agent.id === agentId} actions={actions} />)}
           </RailSection>
         );
       case 'projects':
         return (
-          <RailSection key={key} id="projects" open={isOpen} title="Projects" count={projects?.length ?? 0} mark={<SummaryMark needs={projectSummary.needsYou} working={projectSummary.working} />} addLabel="Add project" onAdd={actions.addProject}>
+          <RailSection key={key} id="projects" open={isOpen} title="Projects" count={projects?.length ?? 0} mark={<SummaryMark needs={projectSummary.needsYou} working={projectSummary.working} agents={(agents ?? []).filter(a => a.projectIds !== null)} />} addLabel="Add project" onAdd={actions.addProject}>
             {(projects ?? []).map(project => (
               <ProjectRailRow key={project.id} project={project} agents={(agents ?? []).filter(a => Boolean(a.projectIds?.includes(project.id)))} pendingIds={pendingIds} selected={project.id === projectId} actions={actions} />
             ))}
@@ -1113,14 +1112,14 @@ function RailIconButton({ label, active = false, dot, badge = 0, onClick, onCont
 }
 
 function ChannelRailIcon({ channel, selected, actions }: { channel: Channel; selected: boolean; actions: SidebarActions }) {
-  const { working, waiting } = useChannelActivity(channel.id);
+  const { working, waiting, worker } = useChannelActivity(channel.id);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   return (
     <>
       <RailIconButton
         label={`#${channel.name}`}
         active={selected || Boolean(menu)}
-        dot={waiting ? <NeedsYouDot /> : working ? <StatusMark state="pending" className="size-2.5" label="Working" /> : channel.unread ? <UnreadDot /> : null}
+        dot={waiting ? <NeedsYouDot /> : working ? <StatusMark state="pending" className="size-2.5" label="Working" activity={worker ? agentActivity(worker, 12) : undefined} /> : channel.unread ? <UnreadDot /> : null}
         onClick={e => (e.metaKey || e.ctrlKey ? openToSide : open)({ kind: 'channel', channelId: channel.id })}
         onContextMenu={e => openContextMenu(e, setMenu)}
       >
@@ -1161,7 +1160,7 @@ function ProjectRailIcon({ project, agents, selected, actions }: { project: Proj
         label={summary.needsYou ? `${project.name}, ${summary.needsYou} ${summary.needsYou === 1 ? 'needs' : 'need'} you` : project.name}
         active={selected || Boolean(menu)}
         badge={summary.needsYou}
-        dot={summary.working ? <StatusMark state="pending" className="size-2.5" label="Working" /> : null}
+        dot={summary.working ? <StatusMark state="pending" className="size-2.5" label="Working" activity={firstWorkingActivity(agents, 12)} /> : null}
         onClick={() => selectProject(project, agents.length, actions)}
         onContextMenu={e => openContextMenu(e, setMenu)}
       >

@@ -65,7 +65,7 @@ test('the pending chips on delegations and threads use the shared mark, with the
   assert.doesNotMatch(peer, /TerminalSpinner/, 'no spinner of its own');
   const posts = fs.readFileSync(new URL('../web/panes/ChannelPosts.tsx', import.meta.url), 'utf8');
   const card = posts.slice(posts.indexOf('function ThreadCard('), posts.indexOf('function ThreadCard(') + 1200);
-  assert.match(card, /working`, icon: <StatusMark state="pending" \/> \}/, 'a thread someone works on: the pending mark; its label stays in the title');
+  assert.match(card, /working`, icon: <StatusMark state="pending" activity=\{agentActivity\(working\[0\], 16\)\} \/> \}/, 'a thread someone works on: the first worker\'s activity mark (ACH-D179); its label stays in the title');
   assert.doesNotMatch(card, /<Loader\b/, 'no hand-picked loader');
 });
 

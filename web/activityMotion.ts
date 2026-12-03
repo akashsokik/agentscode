@@ -47,6 +47,27 @@ export function phaseMotion(kind: string): ActivityMotion {
 export function fieldSize(motion: ActivityMotion): { cols: number; rows: number } {
   return motion === 'reading' || motion === 'editing' ? { cols: 7, rows: 5 } : { cols: 7, rows: 7 };
 }
+/** At or below this size (px) a mark draws the coarse field: fewer, larger dots of the same motion (ACH-171). */
+export const COARSE_MAX_PX = 12;
+
+/**
+ * The dot grid a mark of `size` px draws: the full field, or for corner and badge marks a coarse one,
+ * 4 dots across, so a 12 px mark reads at 1x and 2x instead of blurring into mush. Same motion: the
+ * coarse dots sample the same light at their places.
+ */
+export function markGrid(motion: ActivityMotion, size: number): { cols: number; rows: number; coarse: boolean } {
+  const fine = fieldSize(motion);
+  if (size > COARSE_MAX_PX) return { ...fine, coarse: false };
+  return { cols: 4, rows: fine.rows === 7 ? 4 : 3, coarse: true };
+}
+
+/** A coarse dot's still light: the fine still glyph's dot nearest it. */
+export function stillLightAt(motion: ActivityMotion, col: number, row: number, grid: { cols: number; rows: number; coarse: boolean }): number {
+  if (!grid.coarse) return stillLight(motion, col, row);
+  const fine = fieldSize(motion);
+  return stillLight(motion, Math.round(col * (fine.cols - 1) / (grid.cols - 1)), Math.round(row * (fine.rows - 1) / (grid.rows - 1)));
+}
+
 /** One loop of the motion, in ms. */
 export function motionPeriod(motion: ActivityMotion): number {
   return motion === 'thinking' ? 2600 : motion === 'editing' ? 2200 : 2000;

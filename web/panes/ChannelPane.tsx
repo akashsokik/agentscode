@@ -26,6 +26,7 @@ import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { AgentName } from '../ui/AgentName.tsx';
+import { firstWorkingActivity } from '../agentActivity.ts';
 
 /** The thread open in each channel, so it is still open when you come back to the tab. */
 const openThreads = new Map<string, string>();
@@ -139,7 +140,7 @@ export function ChannelPane({ channelId, chrome }: { channelId: string; chrome: 
           <span className="shrink-0 text-content/45">#</span>
           <span className="shrink-0 text-content">{channel.name}</span>
           {channel.topic ? <TabLabel className="font-normal text-content/45">{channel.topic}</TabLabel> : null}
-          {running.length ? <StatusMark state="pending" className="size-3.5" /> : null}
+          {running.length ? <StatusMark state="pending" className="size-3.5" activity={firstWorkingActivity(running, 14)} /> : null}
         </span>
       }
       actions={

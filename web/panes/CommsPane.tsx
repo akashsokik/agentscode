@@ -21,6 +21,7 @@ import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { agentDisplayName } from '../agentName.ts';
+import { agentActivity } from '../agentActivity.ts';
 
 /** "1 message", "3 messages", "2 of 10 messages". */
 function count(n: number, noun: string, limit?: number): string {
@@ -73,8 +74,14 @@ const STATE_MARK: Record<Exclude<ThreadState, 'working'>, { icon: IconComponent;
   handled: { status: 'pass', quiet: true },
 };
 
-function StateIcon({ state, className = 'size-3' }: { state: ThreadState; className?: string }) {
-  if (state === 'working') return <StatusMark state="pending" className={className} />;
+/** Who works a thread now: the agent its delivering message went to. */
+function threadWorker(thread: Pick<CommsThread, 'messages'>, agents: readonly Agent[]): Agent | undefined {
+  const to = thread.messages.find(m => m.status === 'delivering')?.toAgentId;
+  return to ? agents.find(a => a.id === to) : undefined;
+}
+
+function StateIcon({ state, className = 'size-3', worker }: { state: ThreadState; className?: string; /** The agent working it: its activity mark (ACH-D179). */ worker?: Agent }) {
+  if (state === 'working') return <StatusMark state="pending" className={className} activity={worker ? agentActivity(worker, className.includes('3.5') ? 14 : 12) : undefined} />;
   const mark = STATE_MARK[state];
   if ('status' in mark) return <StatusMark state={mark.status} quiet={mark.quiet} className={className} />;
   const { icon: Icon, className: tone } = mark;
@@ -244,7 +251,7 @@ function ThreadCard({ thread, state, title, agents, now, active, unseen }: {
         </span>
       </>}
       meta={<>
-        <StateIcon state={state} />
+        <StateIcon state={state} worker={threadWorker(thread, agents)} />
         <span className={cx('shrink-0', stateWords(state))}>{STATE_LABEL[state]}</span>
         <span aria-hidden>·</span>
         <span className="min-w-0 truncate">
@@ -296,7 +303,7 @@ function ThreadView({ thread, state, title, agents, now }: { thread: CommsThread
       bar={
         <InboxBar backLabel="All conversations" onBack={() => open({ kind: 'comms' })}>
           <span className="flex shrink-0 items-center gap-1.5">
-            <StateIcon state={state} className="size-3.5" />
+            <StateIcon state={state} className="size-3.5" worker={threadWorker(thread, agents)} />
             <span className={stateWords(state) || 'text-content/70'}>{STATE_LABEL[state]}</span>
           </span>
           <span className="min-w-0 truncate">
@@ -380,7 +387,7 @@ function TailStop({ stop, agents, fresh, first, last }: { stop: TimelineTail; ag
   if (stop.kind === 'working') {
     const agent = agents.find(a => a.id === stop.agentId);
     return (
-      <TimelineStop first={first} last={last} fresh={fresh} node={<StatusMark state="pending" className="size-3.5" />}>
+      <TimelineStop first={first} last={last} fresh={fresh} node={<StatusMark state="pending" className="size-3.5" activity={agent ? agentActivity(agent, 14) : undefined} />}>
         <p className="flex h-5 min-w-0 items-center gap-1.5 font-sans text-[12px] text-content/50">
           <span className="shrink-0 font-medium text-content">{stop.name}</span>
           <span className="shrink-0">is working on {stop.forName}'s message</span>

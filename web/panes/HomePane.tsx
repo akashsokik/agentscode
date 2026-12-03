@@ -19,6 +19,7 @@ import { useNow } from '../ui/useNow.ts';
 import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
 import { HalftoneBackground } from '../ui/HalftoneBackground.tsx';
+import { agentActivity } from '../agentActivity.ts';
 
 const RECENT = 4;
 const CREW = 5;
@@ -199,7 +200,7 @@ function HomeComposer({ agents, team, superId }: { agents: readonly Agent[]; tea
 function AgentRow({ agent, pending, place, now }: { agent: Agent; pending: boolean; place: string; now: number }) {
   const what = agent.currentTask?.summary || agent.lastSummary || place;
   const state = pending || agent.status === 'waiting' ? <span className="font-medium text-warning">Needs you</span>
-    : agent.status === 'working' ? <span className="flex items-center gap-1.5 text-content/45"><StatusMark state="pending" className="size-3.5" />{agent.turnStartedAt ? relativeTime(agent.turnStartedAt, now) : ''}</span>
+    : agent.status === 'working' ? <span className="flex items-center gap-1.5 text-content/45"><StatusMark state="pending" className="size-3.5" activity={agentActivity(agent, 14)} />{agent.turnStartedAt ? relativeTime(agent.turnStartedAt, now) : ''}</span>
     : agent.status === 'error' ? <span className="text-danger">Failed</span>
     : <span className="text-content/35">{relativeTime(agent.lastActiveAt, now)}</span>;
   return (

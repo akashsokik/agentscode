@@ -26,6 +26,7 @@ import { Check, Globe, Folder, FolderPlus, FolderTree, GitCompare, MessageMultip
 import { Modal } from '../mono/Modal.tsx';
 import { StatusMark } from './StatusMark.tsx';
 import { AgentAvatar } from './Avatar.tsx';
+import { agentActivity } from '../agentActivity.ts';
 
 /** What the palette needs from the app shell: the dialogs it can open. */
 export interface PaletteActions {
@@ -72,7 +73,7 @@ const icon = (Icon: IconComponent) => <Icon className="size-4 text-content/60" s
 
 function agentStatus(agent: Agent, pending: boolean): { label: string; mark?: ReactNode } {
   if (pending || agent.status === 'waiting') return { label: 'Needs you', mark: <span aria-hidden className="size-1.5 rounded-full bg-warning" /> };
-  if (agent.status === 'working') return { label: agent.activity || 'Working', mark: <StatusMark state="pending" className="size-3.5" /> };
+  if (agent.status === 'working') return { label: agent.activity || 'Working', mark: <StatusMark state="pending" className="size-3.5" activity={agentActivity(agent, 14)} /> };
   if (agent.status === 'error') return { label: 'Failed' };
   return { label: '' };
 }

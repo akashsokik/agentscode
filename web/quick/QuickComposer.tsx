@@ -28,6 +28,7 @@ import { StatusMark } from '../ui/StatusMark.tsx';
 import { answerQuick, sendQuick, targetAgentId, teamStatus, type QuickTarget, type TeamMember, type TeamState } from './route.ts';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
+import { agentActivity } from '../agentActivity.ts';
 
 type Picker = 'target' | 'project' | 'model' | null;
 
@@ -603,7 +604,7 @@ function Reply({ target, agent, entries }: { target: QuickTarget; agent: Agent |
         {problem && !working ? <p className="text-[12px] text-danger">{problem.text}</p> : null}
         {working ? (
           <p className="mt-1 flex items-center gap-1.5 text-[12px] text-content/45">
-            <StatusMark state="pending" className="size-3.5" />
+            <StatusMark state="pending" className="size-3.5" activity={agentActivity(agent, 14)} />
             <span className="truncate">{agent.activity || 'Thinking'}</span>
           </p>
         ) : !reply && !problem ? <p className="text-[12px] text-content/40">Waiting to start…</p> : null}

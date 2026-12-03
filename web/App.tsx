@@ -57,6 +57,7 @@ import { AgentAvatar } from './ui/Avatar.tsx';
 import { AvatarStack } from './ui/AvatarStack.tsx';
 import { StaleBuildNotice } from './ui/StaleBuildNotice.tsx';
 import { StatusIcon } from './issues/issueParts.tsx';
+import { agentActivity, firstWorkingActivity, type AgentActivityMark } from './agentActivity.ts';
 
 const MAX_PANES = 3;
 
@@ -71,7 +72,7 @@ const GONE_ICON = <CircleDashed className="size-3.5 shrink-0 text-content/40" st
  * Icon, headline and meta line for a title tab, from live state. `busy` shows a spinner;
  * `attention` (an agent waiting on you) shows a dot instead, so it reads from across the bar.
  */
-function describeTab(tab: Tab, snapshot: Snapshot | null): { icon: ReactNode; headline: string; meta: string; busy?: boolean; attention?: boolean } {
+function describeTab(tab: Tab, snapshot: Snapshot | null): { icon: ReactNode; headline: string; meta: string; busy?: boolean; attention?: boolean; /** The working agent's mark (ACH-D179). */ working?: AgentActivityMark } {
   const c = tab.content;
   if (c.kind === 'agent') {
     const agent = snapshot?.agents.find(a => a.id === c.agentId);
@@ -83,6 +84,7 @@ function describeTab(tab: Tab, snapshot: Snapshot | null): { icon: ReactNode; he
       headline: agentDisplayName(agent, snapshot?.agents ?? []),
       meta: agent.currentTask?.summary || agent.lastSummary || projectLabel(agent.projectIds, snapshot?.projects),
       busy: agent.status === 'working',
+      working: agent.status === 'working' ? agentActivity(agent, 12) : undefined,
       attention: agent.status === 'waiting' || pending,
     };
   }
@@ -96,6 +98,7 @@ function describeTab(tab: Tab, snapshot: Snapshot | null): { icon: ReactNode; he
       headline: channel.name,
       meta: channel.topic || `${members} ${members === 1 ? 'member' : 'members'}`,
       busy: onIt.some(a => a.status === 'working'),
+      working: firstWorkingActivity(onIt, 12),
       attention: onIt.some(a => a.status === 'waiting'),
     };
   }
@@ -230,7 +233,7 @@ function TabBar({ onNewAgent, underLights }: { onNewAgent: () => void; underLigh
       >
         {displayed.map((entry, index) => {
           const tab = entry.item;
-          const { icon, headline, meta, busy, attention } = describeTab(tab, snapshot);
+          const { icon, headline, meta, busy, attention, working } = describeTab(tab, snapshot);
           const active = !entry.closing && focusedPane?.tabId === tab.id;
           const pinned = Boolean(tab.pinned);
           // A hairline ends the pinned group (ACH-D27); only when normal tabs follow.
@@ -239,7 +242,7 @@ function TabBar({ onNewAgent, underLights }: { onNewAgent: () => void; underLigh
           const moving = entry.closing || entry.opening;
           const status = attention
             ? <span aria-hidden className="size-1.5 rounded-full bg-warning" />
-            : busy ? <StatusMark state="pending" className="size-3.5" /> : null;
+            : busy ? <StatusMark state="pending" className="size-3.5" activity={working} /> : null;
           const dragProps = {
             draggable: !moving,
             onDragStart: (e: DragEvent) => { e.dataTransfer.setData(TAB_DRAG, tab.id); e.dataTransfer.effectAllowed = 'move'; },
@@ -265,7 +268,9 @@ function TabBar({ onNewAgent, underLights }: { onNewAgent: () => void; underLigh
                 className={`relative grid h-7.5 w-8.5 place-items-center self-center rounded-md transition-colors duration-150 ${active || menu?.tabId === tab.id ? 'bg-selection text-content' : 'text-content/50 hover:bg-content/5 hover:text-content'}`}
               >
                 <span className={`grid size-3.5 place-items-center ${active ? '' : 'opacity-55'}`}>{icon}</span>
-                {status ? <span className="pointer-events-none absolute right-1 top-1 grid scale-90 place-items-center">{status}</span> : null}
+                {/* A working agent's activity mark sits whole in the bottom corner, off the avatar's face (ACH-171);
+                    the needs-you dot keeps the top corner. */}
+                {status ? <span className={`pointer-events-none absolute grid place-items-center ${!attention && busy && working ? 'bottom-0.5 right-0.5' : 'right-1 top-1 scale-90'}`}>{status}</span> : null}
               </button>
               {groupEnd ? <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-content/10" /> : null}
             </div>
@@ -399,7 +404,7 @@ function StatusFooter() {
           <StatusLabel tone="warning">{connection === 'connecting' ? 'Connecting…' : 'Reconnecting…'}</StatusLabel>
         </span>
       )}
-      {working ? <span className="flex shrink-0 items-center gap-1 text-content/45" title={(agents ?? []).filter(a => a.status === 'working').map(a => a.name).join(', ')}><StatusMark state="pending" className="size-3" /><AvatarStack agents={(agents ?? []).filter(a => a.status === 'working')} size="size-3.5" />{working} working</span> : null}
+      {working ? <span className="flex shrink-0 items-center gap-1 text-content/45" title={(agents ?? []).filter(a => a.status === 'working').map(a => a.name).join(', ')}><StatusMark state="pending" className="size-3" activity={firstWorkingActivity(agents, 12)} /><AvatarStack agents={(agents ?? []).filter(a => a.status === 'working')} size="size-3.5" />{working} working</span> : null}
       {waiting ? <span className="flex shrink-0 items-center gap-1 text-warning" title={(agents ?? []).filter(a => a.status === 'waiting').map(a => a.name).join(', ')}><AvatarStack agents={(agents ?? []).filter(a => a.status === 'waiting')} size="size-3.5" />{waiting} {waiting === 1 ? 'needs' : 'need'} you</span> : null}
       {/* This page is older than the build the server serves now (web/staleBuild.ts). */}
       <StaleBuildNotice />

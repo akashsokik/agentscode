@@ -133,9 +133,11 @@ test('no spinner is left for a working agent in the transcript or the sidebar ag
   assert.match(tile, /const working = colour && motion \? <StatusMark state="pending" activity=\{\{ motion, colour, size: 14 \}\} \/> : <StatusMark state="pending" className="size-3" \/>;/, 'outside a transcript (Activity) the tile keeps the spinner');
   const sidebar = read('web/sidebar/Sidebar.tsx');
   assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, 14\)\} \/>/, 'AgentStateMark');
-  assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, compact \? 10 : 14\)\} label="Working" \/>/, 'the rail mark');
-  // Comms, tabs, the status bar, Quick and Activity keep the spinner (ACH-D178).
-  for (const file of ['web/panes/CommsPane.tsx', 'web/quick/QuickComposer.tsx', 'web/ui/UsageFooter.tsx', 'web/App.tsx']) assert.doesNotMatch(read(file), /activity=\{/, file);
+  assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, compact \? 12 : 14\)\} label="Working" \/>/, 'the rail mark');
+  // ACH-D179 widened it app-wide: Comms, tabs, the status bar and Quick mark agent work too; the
+  // usage refresh is not agent work and keeps the spinner (checked app-wide in the ACH-171 test).
+  for (const file of ['web/panes/CommsPane.tsx', 'web/quick/QuickComposer.tsx', 'web/App.tsx']) assert.match(read(file), /activity=\{/, file);
+  assert.doesNotMatch(read('web/ui/UsageFooter.tsx'), /activity=\{/);
 });
 
 test('the canvas side runs on a timer, flat, with no animation frames, and no new exported component', () => {
@@ -152,19 +154,65 @@ test('the canvas side runs on a timer, flat, with no animation frames, and no ne
   assert.doesNotMatch(mark, /export function ActivityCanvas/);
 });
 
-test('ACH-170: the pane\'s agent header over the transcript shows the activity mark; the right panel and tab keep the spinner', () => {
-  assert.match(read('web/panes/AgentPane.tsx'), /<AgentStatus agent=\{agent\} pending=\{approvals\.length > 0\} activityMark className=/);
+test('ACH-170, ACH-D179: AgentStatus (the pane header and the right panel) shows the activity mark while the agent works', () => {
   const status = read('web/ui/AgentStatus.tsx');
-  assert.match(status, /const activity = activityMark && state\.busy \? \{ motion: activityMotion\(undefined, agent\.activity\), colour: AVATAR_FILL\[agentLook\(agent\)\.color\], size: 14 \} : undefined;/);
+  assert.match(status, /const activity = state\.busy \? agentActivity\(agent, 14\) : undefined;/);
   assert.match(read('web/ui/common.tsx'), /\{busy \? <StatusMark state="pending" className="size-3\.5" activity=\{activity\} \/> : <span aria-hidden/);
-  assert.doesNotMatch(read('web/right/RightPanel.tsx'), /activityMark/, 'the right panel keeps the spinner');
 });
 
-test('ACH-171: every sidebar mark for one working agent is its activity mark; only summary and channel rows keep the spinner', () => {
+test('ACH-171, ACH-D179: no plain spinner for agent work anywhere in the app; only loading and refresh keep it', () => {
+  const files: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(new URL(`../${dir}`, import.meta.url), { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(`${dir}/${entry.name}`);
+      else if (entry.name.endsWith('.tsx')) files.push(`${dir}/${entry.name}`);
+    }
+  };
+  walk('web');
+  const plain = files.flatMap(file => read(file).split('\n').map((line, n) => ({ file, n: n + 1, line }))
+    .filter(({ line }) => /<StatusMark state="pending"/.test(line) && !/activity=/.test(line)));
+  // Not agent work (ACH-D179): refresh and loading buttons, sending, and a Quick team member that is not
+  // an agent on this Mac (no colour to draw it in).
+  const allowed: [string, RegExp][] = [
+    ['web/sidebar/SidebarUpdate.tsx', /busy \?/],
+    ['web/ui/UsageFooter.tsx', /refreshing \?/],
+    ['web/ui/common.tsx', /busy \? <StatusMark state="pending" className="size-3\.5" \/> : <Icon/],
+    ['web/quick/QuickComposer.tsx', /busy \? <StatusMark state="pending" className="size-3\.5" \/> : <ArrowUp/],
+    ['web/quick/QuickComposer.tsx', /if \(state === 'working'\) return <StatusMark/],
+    ['web/panes/ImageViews.tsx', /StatusMark/],
+    ['web/panes/StorageSettings.tsx', /label="(Measuring disk usage|Backing up selected items|Finding cleanup candidates|Emptying backups)"/],
+    ['web/dialogs/AboutGroup.tsx', /phase === 'checking'/],
+  ];
+  for (const { file, n, line } of plain) {
+    assert.ok(allowed.some(([f, re]) => f === file && re.test(line)), `${file}:${n} shows a plain spinner: ${line.trim()}`);
+  }
+  // The shared tile keeps its spinner only outside a transcript; inside, the agent's colour is set.
+  assert.match(read('web/mono/ActivityTile.tsx'), /const working = colour && motion \?/);
+  // AgentRailRow, the summaries (first working agent) and channels in the sidebar.
   const sidebar = read('web/sidebar/Sidebar.tsx');
-  assert.match(sidebar, /<StatusMark state=\{slot\.state\} label=\{slot\.words\} className="size-3\.5" activity=\{slot\.state === 'pending' \? workingMark\(agent, 14\) : undefined\} \/>/, 'AgentRailRow');
-  const spinners = sidebar.split('\n').filter(line => /<StatusMark state=("pending"|\{)/.test(line) && !/activity=/.test(line));
-  // A folded section's or project's summary, and channels (several agents each, so no one colour).
-  assert.equal(spinners.length, 5, spinners.join('\n'));
-  for (const line of spinners) assert.match(line, /return working \?|channel|channelsWorking|summary\.working/, line);
+  assert.match(sidebar, /activity=\{slot\.state === 'pending' \? workingMark\(agent, 14\) : undefined\}/);
+  assert.match(sidebar, /activity=\{firstWorkingActivity\(agents, 14\)\}/);
+});
+
+test('ACH-171: small corner and badge marks draw a coarse field at 12 px or less, and stay at least 12 px', async () => {
+  const { markGrid, stillLightAt, COARSE_MAX_PX } = await import('../web/activityMotion.ts');
+  assert.equal(COARSE_MAX_PX, 12);
+  for (const m of ACTIVITY_MOTIONS) {
+    assert.equal(markGrid(m, 14).coarse, false);
+    const grid = markGrid(m, 12);
+    assert.equal(grid.coarse, true);
+    assert.equal(grid.cols, 4);
+  }
+  const masks = ACTIVITY_MOTIONS.map(m => {
+    const grid = markGrid(m, 12);
+    let mask = '';
+    for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) mask += stillLightAt(m, c, r, grid) > .5 ? '#' : '.';
+    return mask;
+  });
+  assert.equal(new Set(masks).size, 4, 'the four still glyphs stay distinct when coarse');
+  // No mark below 12 px: the icon rail's corner and pinned tabs use 12.
+  for (const file of ['web/sidebar/Sidebar.tsx', 'web/App.tsx', 'web/agentActivity.ts', 'web/panes/CommsPane.tsx', 'web/right/AgentOverview.tsx']) {
+    for (const size of read(file).matchAll(/(?:agentActivity|firstWorkingActivity|workingMark)\([^)]*?(\d+)\)/g)) assert.ok(Number(size[1]) >= 12, `${file}: ${size[0]}`);
+  }
+  assert.match(read('web/App.tsx'), /!attention && busy && working \? 'bottom-0\.5 right-0\.5' : 'right-1 top-1 scale-90'/, 'a pinned tab\'s mark sits whole in the bottom corner, off the avatar\'s face');
 });
