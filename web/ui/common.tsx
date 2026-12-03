@@ -8,7 +8,7 @@ import { menuRowTone } from './menuRowTone.ts';
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode, type Ref } from 'react';
 import { Check, type IconComponent } from '../mono/icons.tsx';
 import { Shimmer } from '../mono/Shimmer.tsx';
-import { StatusMark } from './StatusMark.tsx';
+import { StatusMark, type StatusActivity } from './StatusMark.tsx';
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ');
@@ -141,9 +141,11 @@ const WORDS: Record<Tone, string> = {
  * `quiet` drops the words to the faintest ink and leaves the colour to the dot. Pass it
  * rather than a text colour in `className`, which would compete with the tone's.
  */
-export function StatusLabel({ tone = 'neutral', busy = false, quiet = false, shrink = false, title, className = '', children }: {
+export function StatusLabel({ tone = 'neutral', busy = false, activity, quiet = false, shrink = false, title, className = '', children }: {
   tone?: Tone;
   busy?: boolean;
+  /** While busy, the agent's activity mark instead of the spinner (the pane's agent header, ACH-170). */
+  activity?: StatusActivity;
   quiet?: boolean;
   /** May shrink below its text (the text truncates) instead of overflowing a narrow row. */
   shrink?: boolean;
@@ -153,7 +155,7 @@ export function StatusLabel({ tone = 'neutral', busy = false, quiet = false, shr
 }) {
   return (
     <span title={title} className={cx('inline-flex items-center gap-1.5 font-sans', shrink ? 'min-w-0 max-w-full' : 'shrink-0', quiet ? 'text-content/35' : WORDS[tone], className)}>
-      {busy ? <StatusMark state="pending" className="size-3.5" /> : <span aria-hidden className={cx('size-1.5 shrink-0 rounded-full', DOT[tone])} />}
+      {busy ? <StatusMark state="pending" className="size-3.5" activity={activity} /> : <span aria-hidden className={cx('size-1.5 shrink-0 rounded-full', DOT[tone])} />}
       {children}
     </span>
   );

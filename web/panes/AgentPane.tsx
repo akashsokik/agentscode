@@ -56,7 +56,7 @@ export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneCh
             : agent.projectIds.length === 0 ? (
               <button type="button" onClick={() => setSettings({ section: 'general' })} title="Its project choice could not be read, so it has none. Pick its projects in its settings." className="shrink-0 rounded-[5px] bg-content/7 px-1.5 text-[12px] font-normal text-content/70 hover:bg-content/12">No projects: pick some</button>
             ) : <AgentProjects agent={agent} />}
-          <AgentStatus agent={agent} pending={approvals.length > 0} className="min-w-0 font-normal" />
+          <AgentStatus agent={agent} pending={approvals.length > 0} activityMark className="min-w-0 font-normal" />
         </span>
       }
       actions={<HeaderButton icon={Settings} label="Agent settings" onClick={() => setSettings({})} />}

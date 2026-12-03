@@ -151,3 +151,11 @@ test('the canvas side runs on a timer, flat, with no animation frames, and no ne
   assert.match(mark, /^function ActivityCanvas/m);
   assert.doesNotMatch(mark, /export function ActivityCanvas/);
 });
+
+test('ACH-170: the pane\'s agent header over the transcript shows the activity mark; the right panel and tab keep the spinner', () => {
+  assert.match(read('web/panes/AgentPane.tsx'), /<AgentStatus agent=\{agent\} pending=\{approvals\.length > 0\} activityMark className=/);
+  const status = read('web/ui/AgentStatus.tsx');
+  assert.match(status, /const activity = activityMark && state\.busy \? \{ motion: activityMotion\(undefined, agent\.activity\), colour: AVATAR_FILL\[agentLook\(agent\)\.color\], size: 14 \} : undefined;/);
+  assert.match(read('web/ui/common.tsx'), /\{busy \? <StatusMark state="pending" className="size-3\.5" activity=\{activity\} \/> : <span aria-hidden/);
+  assert.doesNotMatch(read('web/right/RightPanel.tsx'), /activityMark/, 'the right panel keeps the spinner');
+});
