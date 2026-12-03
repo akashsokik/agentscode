@@ -40,8 +40,8 @@ export const NODE_RUNTIME: { command: string; env: Record<string, string> } = de
   ? { command: desktopNode, env: { ELECTRON_RUN_AS_NODE: '1' } }
   : { command: process.execPath, env: {} };
 
-/** Close an idle Claude process after this long; the next message resumes the session. */
-export const IDLE_PROCESS_MS = 20 * 60 * 1000;
+/** Release idle provider processes; the next message resumes the saved session. */
+export const IDLE_PROCESS_MS = 2 * 60 * 1000;
 
 const EXTRA_BIN_DIRS = [
   path.join(os.homedir(), '.local', 'bin'),

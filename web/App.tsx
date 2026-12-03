@@ -428,7 +428,7 @@ function StatusFooter() {
   );
 }
 
-function PaneView({ pane, tab, chrome, actions }: { pane: Pane; tab: Tab | undefined; chrome: PaneChrome; actions: SidebarActions }) {
+function PaneView({ pane, tab, chrome, actions, presented }: { pane: Pane; tab: Tab | undefined; chrome: PaneChrome; actions: SidebarActions; presented: boolean }) {
   if (!tab) return <HomePane chrome={chrome} actions={actions} />;
   const c = tab.content;
   switch (c.kind) {
@@ -442,7 +442,7 @@ function PaneView({ pane, tab, chrome, actions }: { pane: Pane; tab: Tab | undef
     case 'work': return <WorkPane chrome={chrome} />;
     case 'channel': return <ChannelPane key={pane.id + c.channelId} channelId={c.channelId} chrome={chrome} />;
     case 'walkthrough': return <WalkthroughPane key={pane.id + tab.id} agentId={c.agentId} id={c.id} chrome={chrome} />;
-    case 'browser': return <BrowserPane key={pane.id + tab.id} id={c.id} url={c.url} agentId={c.agentId ?? null} chrome={chrome} />;
+    case 'browser': return <BrowserPane key={pane.id + tab.id} id={c.id} url={c.url} agentId={c.agentId ?? null} chrome={chrome} presented={presented} />;
   }
 }
 
@@ -613,6 +613,7 @@ export function App() {
                   >
                     <PaneView
                       pane={pane}
+                      presented={!settingsOpen && (!maximized || maximized === pane.id)}
                       tab={layout.tabs.find(t => t.id === pane.tabId)}
                       actions={actions}
                       chrome={{

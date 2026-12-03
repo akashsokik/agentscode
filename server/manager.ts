@@ -312,7 +312,7 @@ export class AgentManager {
   private models: Record<EngineKind, EngineModels> = { claude: emptyModels('claude'), codex: emptyModels('codex'), orcacode: emptyModels('orcacode'), antigravity: emptyModels('antigravity') };
   /** Claude reports cost cumulatively per process; remember the last figure to get each turn's share. */
   private processCost = new Map<string, number>();
-  /** Engine switches reserve an idle agent before their first await, closing the turn-start race (ACH-158). */
+  /** Engine switches and session teardown reserve an agent before awaiting, closing the turn-start race (ACH-158). */
   private engineSwitching = new Set<string>();
   /** The git half of each agent's produced work (ACH-73), reused until its turn ends. */
   private producedCache = new ProducedCache();
@@ -927,16 +927,7 @@ export class AgentManager {
     }
     try { return await this.updateUnlocked(id, patch); }
     finally {
-      if (switching) {
-        this.engineSwitching.delete(id);
-        const waiting = this.switchWaiters.get(id) ?? [];
-        this.switchWaiters.delete(id);
-        setImmediate(() => {
-          this.mailbox.drain(id);
-          // What waited for the switch to end runs once now (ACH-161), each re-checking it may start.
-          for (const run of waiting) run();
-        });
-      }
+      if (switching) this.finishSwitch(id);
     }
   }
 
@@ -1064,8 +1055,9 @@ export class AgentManager {
     const to = startProjectId(agent);
     if (to === from) return;
     this.tokens.delete(agent.id);
-    await this.runners.get(agent.id)?.dispose();
-    this.runners.delete(agent.id);
+    const runner = this.runners.get(agent.id);
+    await runner?.dispose();
+    if (this.runners.get(agent.id) === runner) this.runners.delete(agent.id);
     agent.sessionId = null;
     delete agent.sessionCwd;
     delete agent.context;
@@ -1121,8 +1113,9 @@ export class AgentManager {
     // A fresh engine process starts its cost counter at zero; never subtract the old engine's total.
     this.processCost.delete(agent.id);
     this.tokens.delete(agent.id);
-    await this.runners.get(agent.id)?.dispose();
-    this.runners.delete(agent.id);
+    const runner = this.runners.get(agent.id);
+    await runner?.dispose();
+    if (this.runners.get(agent.id) === runner) this.runners.delete(agent.id);
     agent.engine = to;
     agent.model = picks.model;
     agent.effort = picks.effort;
@@ -1141,13 +1134,22 @@ export class AgentManager {
 
   async remove(id: string, cleanup: WorktreeCleanup = 'keep'): Promise<void> {
     const agent = this.agent(id);
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent session is closing or switching. Try again in a moment.');
+    this.engineSwitching.add(id);
+    try { await this.removeUnlocked(agent, cleanup); }
+    finally { this.finishSwitch(id); }
+  }
+
+  private async removeUnlocked(agent: Agent, cleanup: WorktreeCleanup): Promise<void> {
+    const id = agent.id;
     this.queues.clear(id);
     this.mailbox.stop(id);
     this.tokens.delete(id);
     this.cancelApprovals(id, 'The agent was removed.');
     this.dreamer.abort(id);
-    await this.runners.get(id)?.dispose();
-    this.runners.delete(id);
+    const runner = this.runners.get(id);
+    await runner?.dispose();
+    if (this.runners.get(id) === runner) this.runners.delete(id);
     this.toolsInFlight.delete(id);
     this.clearIdleTimer(id);
     // If removal fails (e.g. uncommitted changes without "discard"), the agent stays.
@@ -1283,18 +1285,31 @@ export class AgentManager {
   }
 
   private canStartTurn(id: string): boolean {
-    return !this.engineSwitching.has(id);
+    return !this.shuttingDown && !this.engineSwitching.has(id) && this.runners.get(id)?.accepting !== false;
   }
 
-  /** Turn starts that waited for an agent's engine switch to end, run once when it does (ACH-161). */
+  /** Turn starts that waited for an agent's engine switch or session teardown (ACH-161). */
   private switchWaiters = new Map<string, (() => void)[]>();
 
   /**
-   * Runs `run` once the agent's engine switch ends (ACH-161), in place of retrying with setImmediate,
-   * which spun the CPU for as long as the switch awaited. A failed switch ends it too.
+   * Runs `run` once the agent's switch/teardown ends (ACH-161), without retrying with setImmediate.
+   * A failed teardown stays closed: do not retain callbacks that can never safely start.
    */
   private afterSwitch(id: string, run: () => void): void {
+    if (!this.engineSwitching.has(id)) return;
     this.switchWaiters.set(id, [...(this.switchWaiters.get(id) ?? []), run]);
+  }
+
+  private finishSwitch(id: string): void {
+    this.engineSwitching.delete(id);
+    const waiting = this.switchWaiters.get(id) ?? [];
+    this.switchWaiters.delete(id);
+    setImmediate(() => {
+      if (!this.store.agents.has(id) || this.shuttingDown) return;
+      this.mailbox.drain(id);
+      // Each callback re-checks the gate (another switch may already have reserved the agent).
+      for (const run of waiting) run();
+    });
   }
 
   /** Queue a user task: the transcript shows `text`, the engine gets `prompt`. */
@@ -1368,14 +1383,23 @@ export class AgentManager {
   /** Forget the conversation; the next message starts a brand new session. */
   async newSession(id: string): Promise<void> {
     const agent = this.agent(id);
+    if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent session is closing or switching. Try again in a moment.');
     if (this.runners.get(id)?.busy) throw new HttpError(409, `${agent.name} is busy. Stop the current turn first.`);
+    this.engineSwitching.add(id);
+    try { await this.newSessionUnlocked(agent); }
+    finally { this.finishSwitch(id); }
+  }
+
+  private async newSessionUnlocked(agent: Agent): Promise<void> {
+    const id = agent.id;
     // Collaborations built on the old context end, but teammates can reach the agent again.
     this.mailbox.stop(id);
     this.mailbox.userTask(id);
     delete this.agent(id).stoppedByUser;
     this.tokens.delete(id);
-    await this.runners.get(id)?.dispose();
-    this.runners.delete(id);
+    const runner = this.runners.get(id);
+    await runner?.dispose();
+    if (this.runners.get(id) === runner) this.runners.delete(id);
     agent.sessionId = null;
     delete agent.context;
     delete agent.threadUsage;
@@ -1874,7 +1898,9 @@ export class AgentManager {
 
   private runnerFor(agent: Agent): ScopedRunner {
     const existing = this.runners.get(agent.id);
-    if (existing?.accepting) return existing;
+    // Only confirmed provider closure or successful disposal releases ownership.
+    // A non-accepting scope may still own a live provider (including failed teardown).
+    if (existing) return existing;
     const id = agent.id;
     const runner = new ScopedRunner({
       resolve: () => this.execution(id),
@@ -3694,7 +3720,9 @@ export class AgentManager {
     this.mailbox.supersede(target.id, `Superseded: ${sender.name} stopped this turn with a new instruction.`);
     this.addEntry(target.id, { id: randomUUID(), kind: 'system', text: `${sender.name} stopped this turn; its message runs once the work queued before it is done.` });
     // Only this turn ends: work the user queued behind it still runs first.
-    void runner.interrupt({ keepQueue: true });
+    void runner.interrupt({ keepQueue: true }).catch(error => {
+      console.error('[runner] redirected turn could not stop:', error);
+    });
   }
 
   /** A turn the user gave the agent itself (ACH-149): a teammate's stop never cuts it off. */
@@ -4682,6 +4710,7 @@ export class AgentManager {
         }),
       closed: (error) => {
         this.toolsInFlight.delete(agentId);
+        this.clearIdleTimer(agentId);
         this.runners.delete(agentId);
         this.tokens.delete(agentId);
         this.channels.sessionClosed(agentId, error);
@@ -5206,13 +5235,17 @@ export class AgentManager {
     const timer = setTimeout(() => {
       this.idleTimers.delete(agentId);
       const runner = this.runners.get(agentId);
-      if (runner && !runner.busy) {
-        runner.close();
-        this.runners.delete(agentId);
-        this.tokens.delete(agentId);
-        // The agent went quiet: a good time to dream, if the gate allows.
-        this.dream(agentId, 'idle');
+      if (!runner || this.shuttingDown) return;
+      if (runner.busy || this.engineSwitching.has(agentId)) {
+        // A provider still unwinding at the deadline must not lose its cleanup forever.
+        this.scheduleIdleClose(agentId);
+        return;
       }
+      // Keep the scoped queue while its child exits, so new user/peer work waits
+      // for teardown instead of spawning an overlapping replacement process.
+      void runner.retireIfIdle().then(retired => {
+        if (retired && this.runners.get(agentId) === runner && !runner.busy && !this.shuttingDown) this.dream(agentId, 'idle');
+      }).catch(error => console.error('[runner] idle provider could not close:', error));
     }, this.idleProcessMs);
     timer.unref();
     this.idleTimers.set(agentId, timer);
