@@ -31,6 +31,7 @@ function makeHome(): { rules: FolderRules; home: string; outside: string } {
   const outside = fs.realpathSync(tempDir('remote-outside'));
   for (const dir of ['Code/app', 'Code/plain', 'Documents', '.ssh', 'Library/Keychains', 'PodData/agents']) fs.mkdirSync(path.join(home, dir), { recursive: true });
   fs.writeFileSync(path.join(home, 'notes.txt'), 'a file\n');
+  fs.writeFileSync(path.join(home, '.ssh', 'config'), 'a hidden file\n');
   fs.symlinkSync(outside, path.join(home, 'Escape'));
   fs.symlinkSync(path.join(home, 'Code', 'app'), path.join(home, 'AppLink'));
   fs.symlinkSync(path.join(home, '.ssh'), path.join(home, 'Keys'));
@@ -259,6 +260,16 @@ test('add a project: an existing folder in the home, by its real path; never cre
       ['~/Library', { path: path.join(h.home, 'Library', 'Keychains') }, 400, 'folder-library'],
       ['~/library, another case of it', { path: path.join(h.home, 'library') }, 400, 'folder-library'],
       ['the data folder', { path: path.join(h.home, 'PodData', 'agents') }, 400, 'folder-data-dir'],
+      // Reserved by name, in any case, before whether anything is there: the same 400 on a disk that
+      // ignores case (macOS) and on one that does not (Linux, where ~/library is not ~/Library) (ACH-192).
+      ['~/LIBRARY, in capitals', { path: path.join(h.home, 'LIBRARY', 'Keychains') }, 400, 'folder-library'],
+      ['a missing folder in ~/library', { path: path.join(h.home, 'library', 'no-such-ach192') }, 400, 'folder-library'],
+      ['a missing hidden folder', { path: path.join(h.home, '.no-such-ach192') }, 400, 'folder-hidden'],
+      ['a missing folder in a hidden one', { path: path.join(h.home, '.ssh', 'no-such-ach192') }, 400, 'folder-hidden'],
+      ['a missing folder through a link to a hidden one', { path: path.join(h.home, 'Keys', 'no-such-ach192') }, 400, 'folder-hidden'],
+      ['a file in a hidden folder', { path: path.join(h.home, '.ssh', 'config') }, 400, 'folder-hidden'],
+      ['the data folder, another case of it', { path: path.join(h.home, 'poddata', 'agents') }, 400, 'folder-data-dir'],
+      ['a missing folder in the data folder', { path: path.join(h.home, 'PodData', 'no-such-ach192') }, 400, 'folder-data-dir'],
     ];
     for (const [label, body, status, code] of refusals) {
       const refused = await add(body);
@@ -309,6 +320,7 @@ test('the folder picker: folders only, inside the home, without hidden ones, Lib
       ['/', '/', 400, 'folder-outside-home'],
       ['hidden', path.join(h.home, '.ssh'), 400, 'folder-hidden'],
       ['Library', path.join(h.home, 'Library'), 400, 'folder-library'],
+      ['library, another case of it', path.join(h.home, 'library'), 400, 'folder-library'],
       ['the data folder', path.join(h.home, 'PodData'), 400, 'folder-data-dir'],
       ['relative', 'Code', 400, 'path-not-absolute'],
       ['missing', path.join(h.home, 'Nope'), 404, 'folder-not-found'],
