@@ -77,7 +77,7 @@ test('the build plan falls back to ad hoc, with the warning, when the identity i
 test('npm run dist:mac goes through the chooser; release.yml and build.mac keep their own signing', () => {
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; build: { mac: { identity?: unknown } } };
   // Through the heavy-job queue (ACH-165), which runs dist:mac:now.
-  assert.equal(pkg.scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now');
+  assert.equal(pkg.scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now --');
   assert.equal(pkg.scripts['dist:mac:now'], 'npm run build:desktop && node scripts/dist-mac.mjs');
   assert.equal(pkg.scripts['setup:dev-signing'], 'sh scripts/setup-dev-signing.sh');
   assert.equal(pkg.build.mac.identity, undefined, 'build.mac would apply to the release workflow too');

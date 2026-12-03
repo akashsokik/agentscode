@@ -12,7 +12,7 @@ const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string
 
 test('npm run dist:mac ad-hoc signs the app as itself when the "PodCode Dev" identity is not set up (ACH-104)', () => {
   // Through the heavy-job queue (ACH-165), which runs dist:mac:now.
-  assert.equal(pkg.scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now');
+  assert.equal(pkg.scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now --');
   assert.equal(pkg.scripts['dist:mac:now'], 'npm run build:desktop && node scripts/dist-mac.mjs');
   // identity "-": electron-builder 26 signs ad-hoc with the bundle's own identifier.
   assert.match(read('scripts/dist-mac.mjs'), /return \{ kind: 'adhoc', args: \['-c\.mac\.identity=-'\], warning: ADHOC_WARNING \};/);

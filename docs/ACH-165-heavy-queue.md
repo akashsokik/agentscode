@@ -12,5 +12,7 @@ Agents think in parallel, but a full test suite, a typecheck or a desktop build 
 - A crash frees its slot: a slot or ticket whose owner process is gone (kill -9, a closed terminal) is removed by the next one who looks.
 - A command already inside a slot of the same kind (`PODCODE_HEAVY_HELD`) runs straight away, so nothing waits on itself.
 - The SuperAgent's `run_check` runs `npm test` and `npm run typecheck`, so its checks take turns too.
-- Agents should run the full suite with `npm test`, not by calling `node --test` on every file, so the run queues. A single test file can still run directly.
+- Agents should run the full suite with `npm test`, not by calling `node --test` on every file, so the run queues. Flags pass through (`npm test -- --test-name-pattern=X`): each wrapped script ends with `--`, or the inner npm would take them as its own config and drop them. A single test file can still run directly.
+- A suite run over a file list (a reviewer leaving out tests/restartDesktop.test.ts, say) queues with `node scripts/heavy.mjs suite -- node --import ./tests/isolate.ts --test <files>`.
+- Known limits (follow-ups): the SuperAgent's run_check has a 5-minute npm timeout, and time spent queued counts against it. Liveness checks the pid only, so a dead holder's pid reused by another process keeps its slot until that process exits.
 - No UI.

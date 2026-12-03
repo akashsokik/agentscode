@@ -112,8 +112,29 @@ test('the command line: usage errors, and the npm scripts go through it', () => 
   const ok = spawnSync(process.execPath, [SCRIPT, 'suite', '--', process.execPath, '-e', 'process.exit(4)'], { encoding: 'utf8', env: envFor() });
   assert.equal(ok.status, 4);
   const scripts = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).scripts;
-  assert.equal(scripts.test, 'node scripts/heavy.mjs suite -- npm run -s test:now');
-  assert.equal(scripts.typecheck, 'node scripts/heavy.mjs suite -- npm run -s typecheck:now');
-  assert.equal(scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now');
+  assert.equal(scripts.test, 'node scripts/heavy.mjs suite -- npm run -s test:now --');
+  assert.equal(scripts.typecheck, 'node scripts/heavy.mjs suite -- npm run -s typecheck:now --');
+  assert.equal(scripts['dist:mac'], 'node scripts/heavy.mjs build -- npm run -s dist:mac:now --');
   assert.match(scripts['test:now'], /--test tests\/\*\.test\.ts/);
+});
+
+test('flags given to npm test reach the real command: the wrapped scripts end with --', () => {
+  // npm appends `npm test -- <args>` after the inner `npm run -s test:now`; without a closing --, that
+  // npm takes every --flag as its own config and drops it, so --test-name-pattern ran the whole suite.
+  const dir = tempDir('heavy-npm');
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  fs.copyFileSync(SCRIPT, path.join(dir, 'scripts', 'heavy.mjs'));
+  fs.writeFileSync(path.join(dir, 'echo.mjs'), 'console.log(JSON.stringify(process.argv.slice(2)));');
+  const pkg = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'probe', private: true, scripts: {
+    test: pkg.scripts.test.replace('test:now', 'echo:now'),
+    'echo:now': 'node echo.mjs',
+  } }));
+  const run = (args: string[]) => {
+    const out = spawnSync('npm', ['test', ...args], { cwd: dir, encoding: 'utf8', env: envFor() });
+    assert.equal(out.status, 0, out.stderr);
+    return JSON.parse(out.stdout.trim().split('\n').at(-1)!);
+  };
+  assert.deepEqual(run(['--', '--test-name-pattern=foo', 'tests/x.test.ts']), ['--test-name-pattern=foo', 'tests/x.test.ts']);
+  assert.deepEqual(run([]), []);
 });
