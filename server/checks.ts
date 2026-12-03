@@ -10,7 +10,7 @@
  * controls. npm scripts are the project's own code by design, so only a caller already allowed to
  * run anything (Full access) may run them; the manager enforces that.
  */
-import { execFile } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gitEnv } from './envHygiene.ts';
@@ -25,6 +25,16 @@ export type CheckCommand = (typeof CHECK_COMMANDS)[number];
 export const CHECK_OUTPUT_CAP = 12_000;
 const GIT_TIMEOUT_MS = 20_000;
 const NPM_TIMEOUT_MS = 5 * 60_000;
+/**
+ * How long an npm check may wait in the heavy-job queue (scripts/heavy.mjs, ACH-165) before it starts.
+ * Its own timeout runs from when it gets a slot, not from when it began waiting (ACH-166).
+ */
+export const HEAVY_QUEUE_MAX_MS = 30 * 60_000;
+/** The lines scripts/heavy.mjs prints on stderr when a run waits, then starts (HEAVY_WAITING, HEAVY_STARTED). */
+export const HEAVY_WAITING = '[heavy] waiting for a';
+export const HEAVY_STARTED = '[heavy] got a';
+/** Output kept in memory while a check runs; only its end (CHECK_OUTPUT_CAP) is returned. */
+const EXEC_KEEP = 1024 * 1024;
 
 /**
  * Git with nothing that runs other programs or writes: no fsmonitor hook, no pager, no external
@@ -76,7 +86,7 @@ export function checkArgs(command: string, options: CheckOptions = {}): { bin: '
   }
 }
 
-export type CheckExec = (bin: string, args: string[], options: { cwd: string; timeout: number; env: NodeJS.ProcessEnv }) => Promise<{ code: number; stdout: string; stderr: string; timedOut?: boolean }>;
+export type CheckExec = (bin: string, args: string[], options: { cwd: string; timeout: number; env: NodeJS.ProcessEnv }) => Promise<{ code: number; stdout: string; stderr: string; timedOut?: boolean; queued?: boolean }>;
 
 /**
  * The first key in the repository's own config (local and worktree, includes followed) that names a
@@ -97,12 +107,50 @@ export async function gitConfigProblem(cwd: string, exec: CheckExec, env: NodeJS
   return null;
 }
 
-const realExec: CheckExec = (bin, args, options) => new Promise(resolve => {
-  execFile(bin, args, { ...options, maxBuffer: 32 * 1024 * 1024 }, (error, stdout, stderr) => {
-    const err = error as (NodeJS.ErrnoException & { code?: number | string; killed?: boolean }) | null;
-    resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') + (err && typeof err.code === 'string' ? `\n${err.message}` : ''), timedOut: Boolean(err?.killed) });
+/**
+ * Runs a check with its timeout. While scripts/heavy.mjs says the run waits for a slot, the clock
+ * is the queue's (HEAVY_QUEUE_MAX_MS) instead; when it says the slot is taken, the check's own
+ * timeout starts afresh (ACH-166). `queued` says it timed out still waiting, so nothing ran.
+ */
+export const heavyAwareExec = (queueMaxMs = HEAVY_QUEUE_MAX_MS): CheckExec => (bin, args, options) => new Promise(resolve => {
+  let stdout = '';
+  let stderr = '';
+  let timedOut = false;
+  let waiting = false;
+  let timer: NodeJS.Timeout | undefined;
+  let child: ReturnType<typeof spawn>;
+  const arm = (ms: number) => { clearTimeout(timer); timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); }, ms); };
+  try {
+    child = spawn(bin, args, { cwd: options.cwd, env: options.env, stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (err) {
+    resolve({ code: -1, stdout: '', stderr: (err as Error).message });
+    return;
+  }
+  arm(options.timeout);
+  child.stdout!.on('data', chunk => { stdout = (stdout + chunk).slice(-EXEC_KEEP); });
+  child.stderr!.on('data', chunk => {
+    // Looked for in what came since, with a little before it, so a line split across chunks is seen.
+    const seen = stderr.slice(-200) + chunk;
+    stderr = (stderr + chunk).slice(-EXEC_KEEP);
+    const at = Math.max(seen.lastIndexOf(HEAVY_WAITING), seen.lastIndexOf(HEAVY_STARTED));
+    if (at === -1) return;
+    const nowWaiting = seen.startsWith(HEAVY_WAITING, at);
+    if (nowWaiting === waiting) return;
+    waiting = nowWaiting;
+    arm(waiting ? queueMaxMs : options.timeout);
   });
+  let settled = false;
+  const finish = (code: number, extra = '') => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    resolve({ code, stdout, stderr: stderr + extra, timedOut, queued: timedOut && waiting });
+  };
+  child.on('error', err => finish(-1, `\n${err.message}`));
+  child.on('close', code => finish(code ?? -1));
 });
+
+const realExec = heavyAwareExec();
 
 /** The end of the output, at most CHECK_OUTPUT_CAP characters, with a note when cut. */
 export function tail(text: string): { output: string; note?: string } {
@@ -135,6 +183,8 @@ export async function runCheck(projectPath: string, command: string, options: Ch
   const result = await exec(spec.bin, spec.args, { cwd: projectPath, timeout: spec.timeout, env });
   const combined = [result.stdout, result.stderr].filter(s => s.trim()).join('\n');
   const { output, note } = tail(combined);
-  const timeoutNote = result.timedOut ? `Stopped after ${Math.round(spec.timeout / 1000)}s.` : undefined;
+  const timeoutNote = !result.timedOut ? undefined
+    : result.queued ? 'Timed out while queued for a heavy-job slot (other agents\' suites or builds were running; ACH-165): it never started. Try again later.'
+    : `Stopped after ${Math.round(spec.timeout / 1000)}s.`;
   return { command, exitCode: result.code, output, ...(note || timeoutNote ? { note: [timeoutNote, note].filter(Boolean).join(' ') } : {}) };
 }
