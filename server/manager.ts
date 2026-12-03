@@ -123,7 +123,8 @@ import { ensurePushGuard, installPushGuard, issueOverride, mainLines, pushRemote
 import { readGit } from './work.ts';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
-import { NO_PROJECT_CODE } from '../shared/issueKeys.ts';
+import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
+import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit } from './comms/staleMail.ts';
 
 const AUTONOMIES: Autonomy[] = ['readonly', 'ask', 'edits', 'full'];
 
@@ -443,6 +444,9 @@ export class AgentManager {
       conversationChanged: conversation => this.hub.broadcast({ type: 'conversation', conversation }),
       inChannel: (channelId, agentId) => this.channels.isMember(channelId, agentId),
       channelPrompt: message => this.channels.mentionPrompt(message),
+      // ACH-175: mail about issues that moved after it was written says so, and a reviewer named in mail is noted.
+      issueNews: (message, keys) => issueNewsLine(keys, message.ts, this.superStore.issues()),
+      queued: message => this.reserveNamedReview(message),
     });
     this.channels = new Channels(store, this.mailbox, {
       broadcast: event => this.hub.broadcast(event),
@@ -1724,6 +1728,8 @@ export class AgentManager {
       if (issue && isSuper && assigns) this.issueHandOutGate(agent, undefined, input.to_agent_id);
       // A claimed issue is its claimant's (ACH-131): only the SuperAgent hands it to someone else.
       if (issue && assigns && !isSuper) this.refuseClaimedHandOut(issue, input.to_agent_id);
+      // One review thread per issue (ACH-175): checked before sending, since a sent handoff cannot be taken back.
+      if (issue && input.kind === 'review') this.refuseSecondReview(issue, input.to_agent_id, `${input.task}\n${input.acceptance_criteria}\n${input.context ?? ''}`);
       const delegation: Delegation = {
         kind: input.kind, task: input.task, acceptanceCriteria: input.acceptance_criteria, context: input.context, ...(project ? { project } : {}),
         ...(issue ? { issue: { id: issue.id, key: issue.key, title: issue.title } } : {}),
@@ -1774,7 +1780,8 @@ export class AgentManager {
         }
       }
       if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${receipt.toName}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
-      return claimNote ? { ...receipt, issueNote: claimNote } : receipt;
+      const mailNote = this.mailbox.receiptNote(receipt);
+      return claimNote || mailNote ? { ...receipt, ...(claimNote ? { issueNote: claimNote } : {}), ...(mailNote ? { mailNote } : {}) } : receipt;
     }
     if (tool === 'report_result') {
       const parsed = reportInput.safeParse(args);
@@ -1816,7 +1823,9 @@ export class AgentManager {
         : this.mailbox.send(id, parsed.data.to_agent_id, text, parsed.data.expects_reply, stopNow ? { stop: true } : {});
       if (stopNow && target) this.stopForRedirect(target, agent);
       if (isSuper) this.recordSuper({ tool, summary: `Messaged ${receipt.toName}: ${clip(parsed.data.text.replace(/\s+/g, ' '), 160)}`, why: '', ...(gate ? this.gatedMark(gate) : {}) });
-      return userTurn ? { ...receipt, stopNote: USER_TURN_STOP_NOTE } : receipt;
+      // A repeat or a replaced message (ACH-175): the sender is told, so it does not send it again.
+      const mailNote = this.mailbox.receiptNote(receipt);
+      return mailNote || userTurn ? { ...receipt, ...(mailNote ? { mailNote } : {}), ...(userTurn ? { stopNote: USER_TURN_STOP_NOTE } : {}) } : receipt;
     }
     const parsed = replyInput.safeParse(args);
     if (!parsed.success) throw new HttpError(400, `Provide the message ID and 1 to 10,000 characters of text, and a lesson of up to ${LESSON_LIMIT} if any.`);
@@ -1849,7 +1858,9 @@ export class AgentManager {
       return this.mailbox.reply(id, parsed.data.message_id, text, parsed.data.expects_reply, stopTarget ? { stop: true } : {});
     })();
     if (stopTarget) this.stopForRedirect(stopTarget, agent);
-    const noted = userTurn ? { ...sent, stopNote: USER_TURN_STOP_NOTE } : sent;
+    // A channel answer is a post, not a mail receipt: only mail can be a repeat (ACH-175).
+    const mailNote = 'conversationId' in sent ? this.mailbox.receiptNote(sent) : undefined;
+    const noted = mailNote || userTurn ? { ...sent, ...(mailNote ? { mailNote } : {}), ...(userTurn ? { stopNote: USER_TURN_STOP_NOTE } : {}) } : sent;
     if (!lesson) return noted;
     const error = lesson.commit();
     return { ...noted, lesson: lesson.id, ...(error ? { lessonError: error } : {}) };
@@ -3261,7 +3272,7 @@ export class AgentManager {
       const parsed = listReadyIssuesInput.safeParse(args);
       if (!parsed.success) throw new HttpError(400, 'Optionally give labels (up to 10) and a limit from 1 to 50.');
       this.expireClaims(now);
-      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
+      const { ready, blocked } = this.superStore.readyIssues(inScope, parsed.data.labels, { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) || this.reviewReservedElsewhere(issue, agent.id) });
       return {
         issues: ready.slice(0, parsed.data.limit).map(brief), more: Math.max(0, ready.length - parsed.data.limit), blocked,
         note: ready.length ? 'Most urgent first. Take one with claim_issue.' : 'Nothing is ready for you now.',
@@ -3930,7 +3941,7 @@ export class AgentManager {
     // for an issue of a project it leads. It may still claim one by hand (claim_issue).
     const leads = (issue: SuperIssue) => Boolean(issue.projectId) && this.store.projects.get(issue.projectId!)?.leadId === agent.id;
     const inScope = (issue: SuperIssue) => (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent)) && !leads(issue);
-    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) });
+    const { ready } = this.superStore.readyIssues(inScope, [], { agentId: agent.id, role: agent.role, reviews: this.userReviewer(agent), reviewTaken: issue => this.reviewDelegated(issue) || this.reviewReservedElsewhere(issue, agent.id) });
     if (!ready.length) return false;
     // The offers as they are now (ACH-147, M3): a review counts as new only with a new submission (its
     // developer's submit), never for a status flipped by hand, so one let pass is not offered again.
@@ -4202,6 +4213,63 @@ export class AgentManager {
     if (!issue.claim || issue.claim.agentId === toAgentId) return;
     const holder = this.store.agents.get(issue.claim.agentId)?.name ?? 'another agent';
     throw new HttpError(409, `${issue.key} is claimed by ${holder}. Only the SuperAgent hands a claimed issue to someone else; message ${holder}, or delegate a review instead.`);
+  }
+
+  /**
+   * One review thread per issue (ACH-175): a review handoff for an issue whose review is under way, or
+   * that passed and names no commit the pass did not see, is refused before it is sent. A delta review
+   * after the branch moved names its new commit (ACH-164), and goes.
+   */
+  private refuseSecondReview(issue: SuperIssue, toAgentId: string, text: string): void {
+    if (issue.status !== 'in_review' || !issue.review) return;
+    const holder = this.store.agents.get(issue.review.agentId)?.name ?? 'another reviewer';
+    if (!issue.review.verdict) {
+      throw new HttpError(409, issue.review.agentId === toAgentId
+        ? `${holder} already holds the review of ${issue.key}, so this was not sent (ACH-175). Message ${holder} with anything to add.`
+        : `The review of ${issue.key} is under way with ${holder}, so a second one was not sent (ACH-175). Message ${holder}, or wait for its verdict; if it stalls, its lease lapses and the review is offered again.`);
+    }
+    const seen = issue.activity.flatMap(e => commitsIn(`${e.text ?? ''} ${e.ref ?? ''}`));
+    if (commitsIn(text).some(sha => !seen.some(known => sameCommit(sha, known)))) return;
+    const passedAt = issue.activity.findLast(e => e.kind === 'comment' && e.text?.startsWith('Review passed'));
+    const at = commitsIn(passedAt?.text).at(-1);
+    throw new HttpError(409, `${issue.key} already passed review${at ? ` at ${at}` : ''} (${holder}) and waits to be merged, so a second review was not sent (ACH-175). For a delta review after its branch moved, name the new commit in the task.`);
+  }
+
+  /** Reviews the SuperAgent or a lead named a reviewer for in a message (ACH-175): issue id to that reviewer, until when. */
+  private reviewReservations = new Map<string, { agentId: string; until: number }>();
+
+  /**
+   * The SuperAgent or the issue's project lead names a reviewer in a message ("Rex, please review
+   * ACH-12"): that review is kept from other reviewers for REVIEW_RESERVE_MS, so PodCode does not
+   * offer it to someone else meanwhile (ACH-175). Narrow on purpose: the key and the word review in
+   * one line, an issue in review with no review under way, and a recipient that may review it.
+   */
+  private reserveNamedReview(message: PeerMessage): void {
+    if (message.delegation || message.report || message.side) return;
+    const to = this.store.agents.get(message.toAgentId);
+    const from = this.store.agents.get(message.fromAgentId);
+    if (!to || !from) return;
+    const codes = [NO_PROJECT_CODE, ...[...this.store.projects.values()].flatMap(p => (p.code ? [p.code] : []))];
+    const keys = new Set(message.text.split('\n').filter(line => /\breview/i.test(line)).flatMap(line => issueKeysIn(line, codes)));
+    if (!keys.size) return;
+    for (const issue of this.superStore.issues()) {
+      if (!keys.has(issue.key) || issue.status !== 'in_review' || issue.review) continue;
+      const lead = issue.projectId ? this.store.projects.get(issue.projectId)?.leadId : undefined;
+      if (from.id !== this.superId() && from.id !== lead) continue;
+      if (this.reviewBarred(issue, to.id)) continue;
+      this.reviewReservations.set(issue.id, { agentId: to.id, until: this.claimClock() + REVIEW_RESERVE_MS });
+    }
+  }
+
+  /** Whether the issue's review is kept for another reviewer the SuperAgent or a lead named (ACH-175). */
+  private reviewReservedElsewhere(issue: SuperIssue, agentId: string): boolean {
+    const held = this.reviewReservations.get(issue.id);
+    if (!held) return false;
+    if (held.until <= this.claimClock() || issue.status !== 'in_review' || issue.review) {
+      this.reviewReservations.delete(issue.id);
+      return false;
+    }
+    return held.agentId !== agentId;
   }
 
   /** The agent is working: its claims last another lease. `force` at a turn's start and end; activity at most once a minute, and not once the turn is stuck. */
