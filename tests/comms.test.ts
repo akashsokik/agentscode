@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Conversation, PeerMessage } from '../shared/types.ts';
 import {
-  commsThreads, inFilter, isUnseen, markSeen, matchesQuery, messageKind, parseSeen, plainLine, STATE_LABEL, threadState, threadTitle, timelineTail,
+  commsThreads, openConversationsOf, inFilter, isUnseen, markSeen, matchesQuery, messageKind, parseSeen, plainLine, STATE_LABEL, threadState, threadTitle, timelineTail,
 } from '../web/comms.ts';
 
 const T0 = new Date(2026, 10, 5, 9, 0, 0).getTime();
@@ -138,4 +138,17 @@ test('a stored seen record survives a round trip, and junk starts over', () => {
   assert.deepEqual(parseSeen('{"since":1,"items":{"a":"x","b":2}}', T0), { since: 1, items: { b: 2 } });
   assert.deepEqual(parseSeen('not json', T0), { since: T0, items: {} });
   assert.deepEqual(parseSeen('[1]', T0), { since: T0, items: {} });
+});
+
+
+test('stop warning counts open conversations involving the agent, not already-stopped ones', () => {
+  const messages = [
+    m({ id: 'from', conversationId: 'from', fromAgentId: 'ada' }),
+    m({ id: 'to', conversationId: 'to', toAgentId: 'ada' }),
+    m({ id: 'other', conversationId: 'other', fromAgentId: 'bo', toAgentId: 'cy' }),
+    m({ id: 'channel', conversationId: 'channel', fromAgentId: 'ada', channelId: 'ch' }),
+  ];
+  const conversations = [conv({ id: 'from' }), conv({ id: 'to' }), conv({ id: 'other' }), conv({ id: 'closed', stopped: true })];
+  assert.equal(openConversationsOf('ada', messages, conversations), 2);
+  assert.equal(openConversationsOf('nobody', messages, conversations), 0);
 });

@@ -7,6 +7,12 @@
 import type { Conversation, PeerMessage } from '../shared/types.ts';
 import { reportKind } from './peerText.ts';
 
+/** Open teammate conversations that stopping an agent will also stop (server/comms/mailbox.ts). */
+export function openConversationsOf(agentId: string, messages: readonly PeerMessage[], conversations: readonly Conversation[]): number {
+  const ids = new Set(messages.filter(m => m.fromAgentId === agentId || m.toAgentId === agentId).map(m => m.conversationId));
+  return conversations.filter(c => ids.has(c.id) && !c.stopped).length;
+}
+
 export interface CommsThread {
   id: string;
   conversation: Conversation | undefined;
