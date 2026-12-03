@@ -294,3 +294,67 @@ test('ACH-163: the lapse-warning records are dropped once a claim ends or its is
   tick(t);
   assert.deepEqual(sizes(), [0, 0, 0]);
 });
+
+/** Ada builds an issue and submits it; Rhea claims its review and passes it. */
+async function passed(t: Awaited<ReturnType<typeof team>>, text: string) {
+  const x = t.add(text);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'At abc1234.' });
+  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'passed', findings: 'Good at abc1234.' });
+  assert.equal(t.issue(x.id).review?.verdict, 'passed');
+  return x;
+}
+
+const status = (e: unknown) => (e as { status?: number }).status;
+
+test('ACH-164: the reviewer who passed an issue gives a new verdict at the moved tip, directly or by claiming it again', async () => {
+  const t = await team();
+  const x = await passed(t, 'Merge-moved branch');
+  // A new verdict straight away: failed at the new tip, so it goes back to its developer.
+  await t.call(t.rhea, 'review_issue', { issue_id: x.key, verdict: 'failed', findings: 'The merge at def5678 dropped the guard.' });
+  assert.equal(t.issue(x.id).status, 'in_progress');
+  assert.equal(t.issue(x.id).review, undefined);
+
+  // Another one passed, then claimed again for a delta review: the pass waits for the new verdict.
+  const y = await passed(t, 'Conflict resolved later');
+  const claimed = await t.call(t.rhea, 'claim_issue', { issue_id: y.key });
+  assert.equal(claimed.review, true);
+  assert.equal(t.issue(y.id).review?.agentId, t.rhea.id);
+  assert.equal(t.issue(y.id).review?.verdict, undefined, 'the stale pass no longer stands');
+  assert.match(t.issue(y.id).activity.at(-1)!.text ?? '', /Reviewing again \(delta review\)/);
+  await t.call(t.rhea, 'review_issue', { issue_id: y.key, verdict: 'passed', findings: 'Delta at 9abcdef: the resolution keeps both sides.' });
+  assert.equal(t.issue(y.id).review?.verdict, 'passed');
+  assert.equal(t.issue(y.id).status, 'in_review');
+  // Any other reviewer is still refused, with the way forward.
+  await assert.rejects(t.call(t.rex, 'claim_issue', { issue_id: y.key }), e => status(e) === 409 && /waits to be merged\. If its branch moved since, its reviewer claims it again/.test((e as Error).message));
+  await assert.rejects(t.call(t.rex, 'review_issue', { issue_id: y.key, verdict: 'failed', findings: 'x' }), e => status(e) === 409);
+});
+
+test('ACH-164: a delta review handed out on a passed issue is taken by its recipient, whose report is the new verdict', async () => {
+  const t = await team();
+  const x = await passed(t, 'Delta by handoff');
+  const handoff = await t.call(t.lea, 'delegate_task', { to_agent_id: t.rhea.id, kind: 'review', task: 'Delta review at 4cb1e75.', acceptance_criteria: 'Verdict at the new tip.', issue: x.key });
+  assert.equal(t.issue(x.id).review?.agentId, t.rhea.id);
+  assert.equal(t.issue(x.id).review?.verdict, undefined);
+  await t.call(t.rhea, 'report_result', { message_id: handoff.id, outcome: 'passed', summary: 'Delta passed at 4cb1e75.', evidence: 'Suite green.' });
+  assert.equal(t.issue(x.id).review?.verdict, 'passed');
+  assert.equal(t.issue(x.id).review?.agentId, t.rhea.id);
+});
+
+test('ACH-164: its developer resubmits a passed issue whose branch moved: the pass is dropped and reviewers are offered it again', async () => {
+  const t = await team();
+  const x = await passed(t, 'Resubmitted after merge');
+  await assert.rejects(t.call(t.ada, 'submit_issue', { issue_id: x.key }), e => status(e) === 400 && /Say what changed/.test((e as Error).message));
+  await t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'Merged main 20f2913; tip now ce3f8c3.' });
+  const now = t.issue(x.id);
+  assert.equal(now.status, 'in_review');
+  assert.equal(now.review, undefined);
+  assert.equal(now.claim?.agentId, t.ada.id, 'still hers');
+  assert.match(now.activity.at(-1)!.text ?? '', /resubmitted after a passed review: Merged main 20f2913; tip now ce3f8c3\./);
+  assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered to its reviewer again');
+  assert.ok((await t.ready(t.rex)).includes(x.key));
+  // A review under way (no verdict) is not resubmitted.
+  await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
+  await assert.rejects(t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'again' }), e => status(e) === 409);
+});
