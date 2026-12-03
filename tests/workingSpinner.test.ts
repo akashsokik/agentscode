@@ -30,7 +30,9 @@ test('ACH-57: StatusMark is the sole working spinner; no copied glyph, frame loo
 test('ACH-57: a running phase keeps the pending glyph when motion is reduced', () => {
   const tile = fs.readFileSync(new URL('../web/mono/ActivityTile.tsx', import.meta.url), 'utf8');
   const transcript = fs.readFileSync(new URL('../web/panes/Transcript.tsx', import.meta.url), 'utf8');
-  assert.match(tile, /spinning \? <StatusMark state="pending"/);
+  // A running phase's mark: the activity mark in a transcript (its still glyph under Reduce Motion, ACH-D177), else the spinner.
+  assert.match(tile, /spinning \? working : mark/);
+  assert.match(tile, /const working = colour && motion \? <StatusMark state="pending" activity=/);
   assert.match(transcript, /spinning=\{active\}/);
   assert.doesNotMatch(transcript, /spinning=\{active && !reducedMotion\(\)\}/);
 });

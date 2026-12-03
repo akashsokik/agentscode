@@ -40,6 +40,9 @@ import { Comms, DelegationRow, EDGE, GUTTER, PeerPrompt, PeerTrailRow } from './
 import { approvalKeyAction, approvalText } from '../approvalText.ts';
 import { commsIndex, repeatedPromptTurns } from '../peerText.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
+import { agentLook, AVATAR_FILL } from '../../shared/avatar.ts';
+import { activityMotion } from '../activityMotion.ts';
+import { AgentMarkColour } from '../activityMarks.ts';
 import { AgentName } from '../ui/AgentName.tsx';
 import { useAgentDisplayName } from '../agentName.ts';
 
@@ -612,11 +615,18 @@ function TurnRow({ folded, children }: { folded: boolean; children: ReactNode | 
   );
 }
 
-/** MonoCode's LiveFoldTitle: the shimmering clock while the agent works. */
-function LiveFoldTitle({ startedAt, paused, waitingLabel }: { startedAt?: number; paused: boolean; waitingLabel?: string }) {
+/**
+ * MonoCode's LiveFoldTitle: the shimmering clock while the agent works. Its mark is the agent's
+ * activity (ACH-D176): thinking, reading, editing or running tools, from its running tool call and
+ * its engine's activity line, in the agent's own colour.
+ */
+function LiveFoldTitle({ startedAt, paused, waitingLabel, agent, items }: { startedAt?: number; paused: boolean; waitingLabel?: string; agent: Agent; items: readonly Entry[] }) {
   const elapsedMs = useElapsedFrom(startedAt, paused);
   const text = paused ? (waitingLabel ?? 'waiting for approval') : formatWorkingDuration(elapsedMs, false);
-  return <span className="inline-flex min-w-0 items-center gap-1.5">{!paused ? <StatusMark state="pending" className="size-3" /> : null}<Shimmer className="min-w-0 truncate" duration={1}>{text}</Shimmer></span>;
+  const runningTool = items.findLast(e => e.kind === 'tool' && e.tool?.status === 'running')?.tool?.name;
+  const motion = activityMotion(runningTool, agent.activity);
+  const colour = AVATAR_FILL[agentLook(agent).color];
+  return <span className="inline-flex min-w-0 items-center gap-1.5">{!paused ? <span className="-my-1 inline-flex"><StatusMark state="pending" activity={{ motion, colour, size: 20 }} /></span> : null}<Shimmer className="min-w-0 truncate" duration={1}>{text}</Shimmer></span>;
 }
 
 /**
@@ -1030,7 +1040,7 @@ function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWor
           onToggle={onToggleWork}
           at={settled ? settledAt : undefined}
           title={live
-            ? <LiveFoldTitle startedAt={agent.turnStartedAt ?? turn.startedAt} paused={waiting} />
+            ? <LiveFoldTitle startedAt={agent.turnStartedAt ?? turn.startedAt} paused={waiting} agent={agent} items={turn.items} />
             : formatWorkingDuration(elapsedMs, true)}
         />
       </TurnRow>
@@ -1078,12 +1088,14 @@ function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWor
   // A turn not started yet (a message waiting its turn) has nothing under its prompt.
   const hasBody = showFoldLine || errors.length > 0 || approvals.length > 0 || rest.length > 0;
   return (
-    <div data-transcript-turn={turn.id} className={`transcript-turn flex min-w-0 flex-col${entering ? ' transcript-turn-enter' : ''}`}>
-      {prompt?.kind === 'user' ? <UserMessageBlock entry={prompt} caption={promptCaption} /> : null}
-      {/* A teammate's message opens its turn as yours does; the answer follows in the same flow. */}
-      {prompt?.kind === 'peer' && prompt.peer ? <PeerPrompt message={prompt.peer} arrivedAt={hasBody ? turn.startedAt : undefined} firstAt={repeatOf} /> : null}
-      {body}
-    </div>
+    <AgentMarkColour.Provider value={AVATAR_FILL[agentLook(agent).color]}>
+      <div data-transcript-turn={turn.id} className={`transcript-turn flex min-w-0 flex-col${entering ? ' transcript-turn-enter' : ''}`}>
+        {prompt?.kind === 'user' ? <UserMessageBlock entry={prompt} caption={promptCaption} /> : null}
+        {/* A teammate's message opens its turn as yours does; the answer follows in the same flow. */}
+        {prompt?.kind === 'peer' && prompt.peer ? <PeerPrompt message={prompt.peer} arrivedAt={hasBody ? turn.startedAt : undefined} firstAt={repeatOf} /> : null}
+        {body}
+      </div>
+    </AgentMarkColour.Provider>
   );
 }
 
