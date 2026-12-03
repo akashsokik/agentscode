@@ -37,6 +37,18 @@ function inside(parent: string, child: string): boolean {
   return child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
 }
 
+/** Folder names differ only in case on macOS's and Windows' usual disks, not on Linux's. */
+const CASE_FOLDS = process.platform === 'darwin' || process.platform === 'win32';
+
+/**
+ * For a path that does not exist: whether it would be in the home, by its nearest existing parent's real
+ * path, so a link out of the home (or into it) counts just as it does for a folder that exists.
+ */
+function missingInsideHome(input: string, home: string): boolean {
+  const fold = (p: string) => (CASE_FOLDS ? p.toLowerCase() : p);
+  return inside(fold(home), fold(realPathThroughParents(input)));
+}
+
 /**
  * Why a real path is refused, or null: outside the home, the home itself (unless `allowHome`),
  * hidden, ~/Library (any case: APFS is case-insensitive) or PodCode's data folder, inside it or
@@ -61,16 +73,22 @@ function refusal(real: string, rules: FolderRules, home: string, allowHome: bool
 export function checkRemoteFolder(input: unknown, rules: FolderRules, allowHome = false): FolderCheck {
   if (typeof input !== 'string' || !input || input.length > 4096 || input.includes('\0')) return refuse('path-not-absolute', 'Give a folder’s full path.');
   if (!path.isAbsolute(input)) return refuse('path-not-absolute', 'Give a folder’s full path, starting with /.');
+  const home = realHome(rules);
+  // Outside the home, the answer is the same 400 whatever is there (a folder, a file or nothing), so a
+  // device cannot learn what exists outside the home, on any platform (ACH-172: Linux has no /System,
+  // so a missing folder there came back 404, not 400).
+  const outside = () => refuse('folder-outside-home', 'Only folders inside the home folder can be used.');
   let real: string;
   try {
     real = fs.realpathSync.native(input);
   } catch {
-    return refuse('folder-not-found', 'That folder does not exist.');
+    return missingInsideHome(input, home) ? refuse('folder-not-found', 'That folder does not exist.') : outside();
   }
+  if (!inside(home, real)) return outside();
   let isDir = false;
   try { isDir = fs.statSync(real).isDirectory(); } catch { /* gone */ }
   if (!isDir) return refuse('not-a-folder', 'That is a file, not a folder.');
-  return refusal(real, rules, realHome(rules), allowHome) ?? { ok: true, path: real };
+  return refusal(real, rules, home, allowHome) ?? { ok: true, path: real };
 }
 
 /** The folders in one folder of the home, for the picker: names and real paths, never files. */

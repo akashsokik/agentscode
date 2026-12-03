@@ -241,9 +241,18 @@ test('add a project: an existing folder in the home, by its real path; never cre
       ['a link out of the home', { path: path.join(h.home, 'Escape') }, 400, 'folder-outside-home'],
       ['a folder outside the home', { path: h.outside }, 400, 'folder-outside-home'],
       ['.. out of the home', { path: path.join(h.home, 'Code', '..', '..') }, 400, 'folder-outside-home'],
+      // Outside the home it is the same 400 on every platform, whether a folder, a file or nothing is
+      // there: macOS's system folders, Linux's, a file, and folders that do not exist (ACH-172).
       ['a system folder', { path: '/System' }, 400, 'folder-outside-home'],
       ['/private/etc', { path: '/private/etc' }, 400, 'folder-outside-home'],
       ['/Library', { path: '/Library' }, 400, 'folder-outside-home'],
+      ['/etc', { path: '/etc' }, 400, 'folder-outside-home'],
+      ['/usr/bin', { path: '/usr/bin' }, 400, 'folder-outside-home'],
+      ['/', { path: '/' }, 400, 'folder-outside-home'],
+      ['a folder outside the home that does not exist', { path: '/no-such-folder-ach172' }, 400, 'folder-outside-home'],
+      ['a missing folder next to the home', { path: path.join(path.dirname(h.home), 'no-such-sibling-ach172') }, 400, 'folder-outside-home'],
+      ['a missing folder through a link out of the home', { path: path.join(h.home, 'Escape', 'no-such-folder-ach172') }, 400, 'folder-outside-home'],
+      ['a file outside the home', { path: '/etc/hosts' }, 400, 'folder-outside-home'],
       ['the home itself', { path: h.home }, 400, 'folder-is-home'],
       ['a hidden folder', { path: path.join(h.home, '.ssh') }, 400, 'folder-hidden'],
       ['a link to a hidden folder', { path: path.join(h.home, 'Keys') }, 400, 'folder-hidden'],
@@ -322,6 +331,10 @@ test('the folder picker: folders only, inside the home, without hidden ones, Lib
     assert.deepEqual(checkRemoteFolder(path.join(h.home, 'Code'), h.rules), { ok: true, path: path.join(h.home, 'Code') });
     assert.equal(checkRemoteFolder(h.home, h.rules).ok, false);
     assert.equal(checkRemoteFolder(h.home, h.rules, true).ok, true);
+    // A link outside the home that leads into it counts by where it leads, whether the folder exists or not (ACH-172).
+    fs.symlinkSync(path.join(h.home, 'Code'), path.join(h.outside, 'InLink'));
+    assert.deepEqual(checkRemoteFolder(path.join(h.outside, 'InLink'), h.rules), { ok: true, path: path.join(h.home, 'Code') });
+    assert.deepEqual(checkRemoteFolder(path.join(h.outside, 'InLink', 'Nope'), h.rules), { ok: false, status: 404, code: 'folder-not-found', error: 'That folder does not exist.' });
   } finally {
     await h.close();
   }
