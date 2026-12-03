@@ -613,8 +613,11 @@ export function matchDecisions(decisions: RefEntry[], text: string, max = HINT_M
 }
 
 /** The line added to a task or message: which decisions in force to check, or '' when none match. */
+/** How a decision hint starts; mail readers cut it off before reading the message's own issue keys (ACH-175). */
+export const DECISION_HINT_PREFIX = 'Decisions in force that may apply (check with ref_get): ';
+
 export function decisionHint(matches: RefEntry[]): string {
   if (!matches.length) return '';
   const clipTitle = (t: string) => (t.length > 50 ? `${t.slice(0, 49)}...` : t);
-  return `Decisions in force that may apply (check with ref_get): ${matches.map(d => `${d.id} ${clipTitle(d.title)}`).join('; ')}.`;
+  return `${DECISION_HINT_PREFIX}${matches.map(d => `${d.id} ${clipTitle(d.title)}`).join('; ')}.`;
 }

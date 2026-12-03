@@ -343,7 +343,8 @@ export class Mailbox {
     }
     this.store.messages.push(message);
     this.publish(message);
-    this.delivery.queued?.(message);
+    // The message is out: what the host notes about it must not turn that into an error.
+    try { this.delivery.queued?.(message); } catch (err) { console.error('[mail] queued hook:', (err as Error).message); }
     // Return the receipt before starting another agent; tool calls never wait for replies. Mail for
     // an agent on a paired device waits here until that device collects it.
     if (!toPeer) setImmediate(() => this.drain(toId));

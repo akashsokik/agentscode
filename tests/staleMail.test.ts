@@ -105,6 +105,20 @@ test('a newer message about the same issues replaces the sender\'s older one sti
   assert.deepEqual(delivered.map(d => d.task.messageId), [both.id, other.id, unrelated.id, newer.id]);
 });
 
+test('the decision hint PodCode adds is not what the message is about', async () => {
+  const seen: string[][] = [];
+  const { mailbox, busy } = setup((_m, keys) => { seen.push(keys); return null; });
+  busy.add('b');
+  const hint = '\n\nDecisions in force that may apply (check with ref_get): WEB-D3 WEB-5 look approved; WEB-D4 Review WEB-6 first.';
+  const first = mailbox.send('a', 'b', `Lunch at noon?${hint}`);
+  const second = mailbox.send('a', 'b', `Standup moved to 10.${hint}`);
+  assert.equal(first.status, 'queued', 'not replaced through the hint\'s keys');
+  assert.deepEqual(mailbox.issueKeys(second), []);
+  assert.equal(mailbox.newsFor(first), null);
+  assert.deepEqual(seen, [], 'no issue news asked for');
+  assert.deepEqual(mailbox.issueKeys({ text: `WEB-7: see below.${hint}` }), ['WEB-7']);
+});
+
 test('only queued plain mail is replaced: never an answer, one being handled, or a handoff', async () => {
   const { store, mailbox, busy } = setup();
   const handling = mailbox.send('a', 'b', 'WEB-5: what broke?');
@@ -144,6 +158,7 @@ test('the stale line says what moved after the message was written, with the com
   assert.equal(issueNewsLine(['WEB-5', 'WEB-6', 'WEB-9'], 20, issues), 'PodCode: after this message was written, WEB-5 was passed at 1a2b3c4d; WEB-6 is done. Check the issue before acting on what the message says about it.');
   assert.equal(issueNewsLine(['WEB-5'], 40, issues), null);
   assert.deepEqual(commitsIn('defaced 1796339120 abc1234 SHA-256 4CB1E75'), ['abc1234', '4cb1e75'], 'a commit has a digit and a letter');
+  assert.deepEqual(commitsIn('Thread 860c4208-2f37-4d28-8c12-d58ab8896763, commit 3ea12ec67874d56fed67f8df41423559e90bc4fa.'), ['3ea12ec67874d56fed67f8df41423559e90bc4fa'], 'no part of a UUID');
 });
 
 test('the line goes into the delivered prompt, mid-turn mail and a channel prompt, only when an issue moved', async () => {
@@ -251,6 +266,9 @@ test('a reviewer the SuperAgent or the lead names in a message keeps the review 
   // Until it lapses.
   t.clock.now += REVIEW_RESERVE_MS;
   assert.ok((await t.ready(t.rhea)).includes(x.key), 'offered again after 15 minutes');
+  // The decision hint's titles are not the lead naming anyone.
+  await t.call(t.lea, 'send_message', { to_agent_id: t.rex.id, text: `Thanks.\n\nDecisions in force that may apply (check with ref_get): WEB-D1 Review ${x.key} with Rex.` });
+  assert.ok((await t.ready(t.rhea)).includes(x.key));
   // Named to the one who built it: no reservation.
   await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: `Ada, review ${x.key} yourself.` });
   assert.ok((await t.ready(t.rhea)).includes(x.key));

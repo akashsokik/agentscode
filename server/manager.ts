@@ -124,7 +124,7 @@ import { readGit } from './work.ts';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
 import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
-import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit } from './comms/staleMail.ts';
+import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit, withoutDecisionHint } from './comms/staleMail.ts';
 
 const AUTONOMIES: Autonomy[] = ['readonly', 'ask', 'edits', 'full'];
 
@@ -4250,7 +4250,7 @@ export class AgentManager {
     const from = this.store.agents.get(message.fromAgentId);
     if (!to || !from) return;
     const codes = [NO_PROJECT_CODE, ...[...this.store.projects.values()].flatMap(p => (p.code ? [p.code] : []))];
-    const keys = new Set(message.text.split('\n').filter(line => /\breview/i.test(line)).flatMap(line => issueKeysIn(line, codes)));
+    const keys = new Set(withoutDecisionHint(message.text).split('\n').filter(line => /\breview/i.test(line)).flatMap(line => issueKeysIn(line, codes)));
     if (!keys.size) return;
     for (const issue of this.superStore.issues()) {
       if (!keys.has(issue.key) || issue.status !== 'in_review' || issue.review) continue;

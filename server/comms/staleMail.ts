@@ -1,5 +1,6 @@
 import type { PeerMessage, SuperIssue } from '../../shared/types.ts';
 import { issueKeysIn } from '../../shared/issueKeys.ts';
+import { DECISION_HINT_PREFIX } from '../projectRefs.ts';
 
 // ACH-175: mail that repeats or went stale before delivery. Identical mail within REPEAT_WINDOW_MS goes
 // once, a newer message about the same issues replaces one still queued, and mail about an issue that
@@ -15,16 +16,25 @@ export function plainMail(m: Pick<PeerMessage, 'delegation' | 'report' | 'stop' 
   return !m.delegation && !m.report && !m.stop && !m.side && !m.channelId;
 }
 
-/** The issues a message is about: keys in its text with a known code, and its handoff's issue. */
+/**
+ * The message as its sender wrote it: without the decision hint PodCode adds at its end, whose
+ * decision titles may name issues ("ACH-D173 ACH-157 look approved") the message is not about.
+ */
+export function withoutDecisionHint(text: string): string {
+  const at = text.lastIndexOf(`\n\n${DECISION_HINT_PREFIX}`);
+  return at < 0 ? text : text.slice(0, at);
+}
+
+/** The issues a message is about: keys its sender wrote with a known code, and its handoff's issue. */
 export function mailIssueKeys(m: Pick<PeerMessage, 'text' | 'delegation'>, codes: Iterable<string>): string[] {
-  const keys = issueKeysIn(m.text, codes);
+  const keys = issueKeysIn(withoutDecisionHint(m.text), codes);
   const handed = m.delegation?.issue?.key;
   return handed && !keys.includes(handed) ? [...keys, handed] : keys;
 }
 
 // A commit as agents write it: 7 to 40 hex characters with a digit and a letter, so neither a word
-// like "defaced" nor a timestamp counts.
-const COMMIT = /(?<![0-9a-z])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9a-z])/gi;
+// like "defaced" nor a timestamp counts, and not part of a UUID (a message or thread id).
+const COMMIT = /(?<![0-9a-z_-])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![0-9a-z_-])/gi;
 
 /** The commits a text names, lower case, in order. */
 export function commitsIn(text: string | undefined): string[] {
