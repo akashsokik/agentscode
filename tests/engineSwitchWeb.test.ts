@@ -38,6 +38,18 @@ test('the rail lists every engine in order, the agent\'s own marked current, and
   assert.equal(tabOf(engineTabs({ ...ana, engine: 'antigravity' }, { ...ALL, antigravity: info({ available: false }) }), 'antigravity').refusal, null);
 });
 
+test('a paired machine\'s SuperAgent: every other engine refused (its machine takes only model, effort and tier from here); its own still changes the model', () => {
+  const remote = { ...ana, role: 'super' as Agent['role'], machine: { id: 'mach_1a2b3c4d', name: 'Mac-mini.local' } };
+  const tabs = engineTabs(remote, ALL);
+  assert.equal(tabOf(tabs, 'claude').refusal, null, 'its own engine');
+  for (const engine of ['codex', 'orcacode', 'antigravity'] as const) assert.equal(tabOf(tabs, engine).refusal, 'The SuperAgent\'s engine cannot be changed from another machine.', engine);
+  assert.deepEqual(pickChange(remote, tabOf(tabs, 'claude'), row('sonnet')), { model: 'sonnet' });
+  assert.equal(pickChange(remote, tabOf(tabs, 'codex'), row('gpt-6')), null, 'no engine change sent (the remote PATCH would be 403 super-not-allowed)');
+  // Not for a local SuperAgent, nor for a paired machine's other agents (their engine may change).
+  assert.equal(tabOf(engineTabs({ ...ana, role: 'super' }, ALL), 'codex').refusal, null);
+  assert.equal(tabOf(engineTabs({ ...ana, machine: remote.machine }, ALL), 'codex').refusal, null);
+});
+
 test('picking: the own engine\'s model changes the model; another engine\'s switches to it; nothing when it cannot be picked', () => {
   const tabs = engineTabs(ana, { ...ALL, antigravity: info({ available: false }) });
   assert.deepEqual(pickChange(ana, tabOf(tabs, 'claude'), row('opus')), { model: 'opus' }, 'as before');

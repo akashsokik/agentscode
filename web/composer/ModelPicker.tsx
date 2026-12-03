@@ -98,8 +98,8 @@ export function ModelPicker({ agent, models, allModels, engines, onChange, onClo
   const entries = useMemo<Entry[]>(() => menuEntries({ model: agentModel, effort: agentEffort, serviceTier: agentTier }, models), [agentModel, agentEffort, agentTier, models]);
   const efforts = useMemo(() => effortRows({ model: agentModel, effort: agentEffort }, models), [agentModel, agentEffort, models]);
   const tiers = useMemo(() => tierRows({ model: agentModel, serviceTier: agentTier }, models), [agentModel, agentTier, models]);
-  const { engine: agentEngine, role: agentRole, name: agentName, projectIds: agentProjects } = agent;
-  const tabs = useMemo(() => engineTabs({ engine: agentEngine, role: agentRole, name: agentName, projectIds: agentProjects }, engines), [agentEngine, agentRole, agentName, agentProjects, engines]);
+  const { engine: agentEngine, role: agentRole, name: agentName, projectIds: agentProjects, machine: agentMachine } = agent;
+  const tabs = useMemo(() => engineTabs({ engine: agentEngine, role: agentRole, name: agentName, projectIds: agentProjects, machine: agentMachine }, engines), [agentEngine, agentRole, agentName, agentProjects, agentMachine, engines]);
   const own = tab === agentEngine;
   const tabModels = own ? models : allModels?.[tab];
   // Another engine's list highlights its Default first: the agent has no model on it yet.
