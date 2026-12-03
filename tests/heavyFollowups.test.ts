@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -94,4 +95,32 @@ test('L2: a live owner with its own start time keeps the slot; one written befor
   assert.equal(heavy.ownerAlive({ pid: process.pid, started: 'Thu Jan  1 00:00:00 1970' }), false);
   assert.equal(heavy.ownerAlive({ pid: process.pid }), true);
   assert.equal(heavy.ownerAlive(null), false);
+});
+
+test('L2: the start time is read in one locale, so a holder in another (a Terminal in en_GB or de_DE) keeps its slot', async () => {
+  const env = envFor();
+  const script = path.join(import.meta.dirname, '..', 'scripts', 'heavy.mjs');
+  for (const locale of ['en_GB.UTF-8', 'de_DE.UTF-8']) {
+    const holder = spawn(process.execPath, ['--input-type=module', '-e', `
+      const { acquire } = await import(${JSON.stringify(script)});
+      await acquire('build', { pollMs: 10 });
+      console.log('held');
+      setInterval(() => {}, 1000);
+    `], { env: { ...env, LC_ALL: locale, LANG: locale }, stdio: ['ignore', 'pipe', 'inherit'] });
+    try {
+      await new Promise<void>(resolve => holder.stdout!.on('data', d => { if (String(d).includes('held')) resolve(); }));
+      const owner = JSON.parse(fs.readFileSync(path.join(env.PODCODE_HEAVY_DIR!, 'build', 'slot-0', 'owner.json'), 'utf8'));
+      assert.match(owner.started, /^[A-Z][a-z]{2} [A-Z][a-z]{2} +\d+ \d\d:\d\d:\d\d \d{4}$/, `C-locale text from a ${locale} holder: ${owner.started}`);
+      assert.equal(heavy.ownerAlive(owner), true, `a live ${locale} holder is alive here`);
+      let got = false;
+      const taker = heavy.acquire('build', { env: { ...env, LC_ALL: 'C', LANG: 'C' }, pollMs: 10 }).then((release: Release) => { got = true; return release; });
+      await new Promise(resolve => setTimeout(resolve, 80));
+      assert.equal(got, false, `the ${locale} holder keeps the build slot`);
+      holder.kill('SIGKILL');
+      await new Promise(resolve => holder.on('exit', resolve));
+      (await taker)();
+    } finally {
+      holder.kill('SIGKILL');
+    }
+  }
 });

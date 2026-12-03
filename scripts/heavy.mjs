@@ -54,8 +54,10 @@ export function startTime(pid) {
   const cached = startTimes.get(pid);
   if (cached && Date.now() - cached.at < 2_000) return cached.value;
   let value = null;
+  // In the C locale, whatever the caller's: lstart's format follows it (en_GB puts the day first), and a
+  // holder and a taker in different locales must read the same text for the same process (ACH-166).
   try {
-    const out = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 5_000 });
+    const out = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', timeout: 5_000, env: { ...process.env, LC_ALL: 'C', LANG: 'C' } });
     value = (out.status === 0 ? out.stdout.trim() : '') || null;
   } catch { /* no ps */ }
   startTimes.set(pid, { value, at: Date.now() });
