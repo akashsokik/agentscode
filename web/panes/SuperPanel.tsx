@@ -12,6 +12,7 @@ import { ISSUE_STATUS_LABEL, heldText, migrateSeen, scheduleLabel, SUPER_TABS, s
 import { ISSUE_PRIORITY_LABEL, ISSUE_TITLE_MAX, isOpenIssue } from '../../shared/issues.ts';
 import { cleanSummary, compactAgo, decisionKind, decisionOrigin, decisionTimeline, focusAfterRemoval, issueGroups, issueMoves, keepArmed, routineGroups, routineWhen, shortWhen, type DecisionKind, type IssuesFilter, type TimelineFilter } from '../panelList.ts';
 import { attempt, toast, useApp } from '../store.ts';
+import { copyText } from '../clipboard.ts';
 import { useLayout } from '../layout.ts';
 import { ChipButton, INPUT, MenuDivider, MenuRow, PRIMARY, TextButton } from '../ui/common.tsx';
 import { Kbd } from '../ui/Kbd.tsx';
@@ -249,7 +250,7 @@ function DecisionItem({ action, now, expanded, onToggle }: { action: SuperAction
           <MenuRow icon={expanded ? ChevronUp : ChevronDown} title={expanded ? 'Close' : 'Open'} shortcut="Enter" onSelect={() => { close(); onToggle(); }} />
           <MenuRow icon={Undo2} title="Undo" disabled={!undoable || busy} onSelect={() => { close(); void undo(); }} />
           <MenuDivider />
-          <MenuRow icon={Copy} title="Copy summary" onSelect={() => { close(); void navigator.clipboard?.writeText(action.summary); }} />
+          <MenuRow icon={Copy} title="Copy summary" onSelect={() => { close(); void copyText(action.summary, 'the summary'); }} />
         </>
       )}
     >
@@ -279,7 +280,7 @@ function AnswerItem({ ask, now, expanded, onToggle }: { ask: SuperAsk; now: numb
       menu={close => (
         <>
           <MenuRow icon={expanded ? ChevronUp : ChevronDown} title={expanded ? 'Close' : 'Open'} shortcut="Enter" onSelect={() => { close(); onToggle(); }} />
-          <MenuRow icon={Copy} title="Copy question and answer" onSelect={() => { close(); void navigator.clipboard?.writeText(`${ask.question}\n${answer}`); }} />
+          <MenuRow icon={Copy} title="Copy question and answer" onSelect={() => { close(); void copyText(`${ask.question}\n${answer}`, 'the question and answer'); }} />
         </>
       )}
     >
@@ -536,7 +537,7 @@ function IssueItem({ issue, today, selected, moves, onRemoved, onSettled }: { is
           ) : null}
           <MenuDivider />
           <StatusPriorityRows issue={issue} close={close} onChanged={onSettled} />
-          <MenuRow icon={Copy} title={`Copy ${issue.key}`} onSelect={() => { close(); void navigator.clipboard?.writeText(issue.key); }} />
+          <MenuRow icon={Copy} title={`Copy ${issue.key}`} onSelect={() => { close(); void copyText(issue.key, issue.key); }} />
           <MenuDivider />
           <MenuRow icon={Trash2} title="Remove…" danger disabled={busy} onSelect={() => { close(); armFromMenu(); }} />
         </>

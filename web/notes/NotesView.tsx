@@ -7,6 +7,7 @@ import { open, useLayout } from '../layout.ts';
 import { ChevronLeft, ChevronsUpDown, Copy, ExternalLink, Search } from '../mono/icons.tsx';
 import { Popover } from '../mono/Popover.tsx';
 import { useApp } from '../store.ts';
+import { copyText } from '../clipboard.ts';
 import { Loading, MenuLabel, MenuRow } from '../ui/common.tsx';
 import { DetailButton, PanelEmpty, PanelList, PanelRow, PanelSection, PanelToolbar, RowIcon } from '../ui/PanelList.tsx';
 import { authorLabel, citedLabel, notesSections, noteSort } from '../panelList.ts';
@@ -144,7 +145,7 @@ function Row({ entry, words = [] }: { entry: RefSummary; words?: readonly string
       menu={close => (
         <>
           <MenuRow icon={ExternalLink} title="Open" shortcut="Enter" onSelect={() => { close(); openNote(entry.id); }} />
-          <MenuRow icon={Copy} title="Copy ID" onSelect={() => { close(); void navigator.clipboard?.writeText(entry.id); }} />
+          <MenuRow icon={Copy} title="Copy ID" onSelect={() => { close(); void copyText(entry.id, entry.id); }} />
         </>
       )}
     />
@@ -276,7 +277,7 @@ function NoteDetail({ id }: { id: string }) {
           <ChevronLeft className="size-3.5" strokeWidth={1.75} />
         </button>
         <h3 className="text-[13px] font-medium text-content">Notes</h3>
-        <span className="ml-auto"><RowIcon icon={Copy} label={`Copy ${id}`} onClick={() => void navigator.clipboard?.writeText(id)} /></span>
+        <span className="ml-auto"><RowIcon icon={Copy} label={`Copy ${id}`} onClick={() => void copyText(id, id)} /></span>
       </Header>
       <div className="min-h-0 flex-1 overflow-y-auto px-[18px] pb-6 font-sans">
         {error ? <p className="pt-4 text-[12px] text-content/55">{error}</p>
