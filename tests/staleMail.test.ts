@@ -157,7 +157,7 @@ test('the line goes into the delivered prompt, mid-turn mail and a channel promp
   mailbox.send('c', 'b', 'Nothing to do with issues.');
   await free('b');
   const text = delivered[0].text;
-  assert.ok(text.indexOf('was passed at 1a2b3c4d') < text.indexOf('Message:\nPlease review WEB-5'), 'before the message');
+  assert.match(text, /\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\. Check the issue before acting on what the message says about it\.\n\nMessage:\nPlease review WEB-5/, 'the line, just before the message');
   assert.deepEqual(seen, [{ keys: ['WEB-5'], ts: stale.ts }], 'asked only for mail about issues');
   await free('b');
   assert.doesNotMatch(delivered[1].text, /after this message was written/);
