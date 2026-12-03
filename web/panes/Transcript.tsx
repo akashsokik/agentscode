@@ -13,7 +13,7 @@
 import { formatKeys, type KeySpec } from '../keys.ts';
 import { Kbd } from '../ui/Kbd.tsx';
 import { IS_MAC } from '../platform.ts';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ENGINE_LABELS, type Agent, type Approval, type Entry, type ToolCall, type TurnMeta } from '../../shared/types.ts';
 import { EngineIcon } from '../ui/EngineIcon.tsx';
 import { turnMetricsText } from '../../shared/turnUsage.ts';
@@ -22,8 +22,8 @@ import { api } from '../api.ts';
 import { open, openToSide } from '../layout.ts';
 import { attempt, useApp } from '../store.ts';
 import { browserScreenshot, presentTool } from '../toolPresentation.ts';
-import { groupTurns, visibleSections, type Turn } from '../turns.ts';
-import { isAnchoring, openingAnchor, rememberedView, rememberView, type Opening } from '../transcriptView.ts';
+import { createTurnGrouper, visibleSections, type Turn } from '../turns.ts';
+import { createCommsSelector, formatTranscriptClock, isAnchoring, openingAnchor, rememberedView, rememberView, sameInactiveTurn, type Opening, type TurnRenderProps } from '../transcriptView.ts';
 import { distanceFromEnd, Follower, scrollsUp, WHEEL_HOLD_MS } from '../transcriptScroll.ts';
 import { Markdown } from '../ui/Markdown.tsx';
 import { MentionText } from '../ui/MentionText.tsx';
@@ -38,7 +38,7 @@ import { Shimmer } from '../mono/Shimmer.tsx';
 import { MessageImages } from './ImageViews.tsx';
 import { Comms, DelegationRow, EDGE, GUTTER, PeerPrompt, PeerTrailRow } from './PeerMessages.tsx';
 import { approvalKeyAction, approvalText } from '../approvalText.ts';
-import { commsIndex, repeatedPromptTurns } from '../peerText.ts';
+import { repeatedPromptTurns } from '../peerText.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { agentLook, AVATAR_FILL } from '../../shared/avatar.ts';
 import { activityMotion } from '../activityMotion.ts';
@@ -72,7 +72,7 @@ export function dayStamp(at: number, now = Date.now()): [string, string] {
 }
 
 function formatClockTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return formatTranscriptClock(epochMs);
 }
 
 function formatElapsed(elapsedMs: number | null): string | null {
@@ -981,21 +981,10 @@ function FoldItemView({ item, selfId }: { item: TurnItem; selfId: string }) {
   return <ActivityPhaseGroup entries={item.entries} active={false} selfId={selfId} />;
 }
 
-function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWork, caption, enter, repeatOf }: {
-  turn: Turn;
-  /** The same teammate message an earlier turn already ran, delivered again: when that turn started. */
-  repeatOf?: number;
-  agent: Agent;
-  live: boolean;
-  waiting: boolean;
-  approvals: Approval[];
-  workOpen: boolean;
-  onToggleWork: () => void;
-  /** Overrides the prompt's caption, for one that has not started yet. */
-  caption?: ReactNode;
-  /** A turn landing while you watch fades up into place. */
-  enter: boolean;
-}) {
+type TurnViewProps = Omit<TurnRenderProps, 'caption'> & { caption?: ReactNode };
+const NO_APPROVALS: Approval[] = [];
+
+const TurnView = memo(function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWork, caption, enter, repeatOf }: TurnViewProps) {
   const [entering] = useState(enter);
   const done = turn.items.findLast(e => e.kind === 'done');
   const errors = turn.items.filter(e => e.kind === 'error');
@@ -1037,7 +1026,7 @@ function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWor
           live={live}
           expandable={Boolean(fold)}
           open={Boolean(fold) && workOpen}
-          onToggle={onToggleWork}
+          onToggle={() => onToggleWork(turn.id)}
           at={settled ? settledAt : undefined}
           title={live
             ? <LiveFoldTitle startedAt={agent.turnStartedAt ?? turn.startedAt} paused={waiting} agent={agent} items={turn.items} />
@@ -1097,7 +1086,7 @@ function TurnView({ turn, agent, live, waiting, approvals, workOpen, onToggleWor
       </div>
     </AgentMarkColour.Provider>
   );
-}
+}, sameInactiveTurn);
 
 // ---- the transcript ----------------------------------------------------------
 
@@ -1171,6 +1160,7 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
   const [showAll, setShowAll] = useState(remembered?.showAll ?? false);
   /** Folds the user opened or closed; the rest stay closed. */
   const [toggled, setToggled] = useState<Map<string, boolean>>(() => remembered?.toggled ?? new Map());
+  const toggleWork = useCallback((id: string) => setToggled(map => new Map(map).set(id, !(map.get(id) ?? false))), []);
   const busy = agent.status === 'working' || agent.status === 'waiting';
 
   // Everything on screen when the transcript opens is history; only what lands after it animates.
@@ -1200,8 +1190,10 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
     if (opened.current !== null) rememberView(agent.id, { promptId: ownLatest, anchored: anchoring, showAll, toggled });
   });
 
-  const { sections, queued } = useMemo(() => groupTurns(entries ?? [], agent.id), [entries, agent.id]);
-  const comms = useMemo(() => commsIndex(entries ?? []), [entries]);
+  const [group] = useState(createTurnGrouper);
+  const [selectComms] = useState(createCommsSelector);
+  const { sections, queued } = useMemo(() => group(entries ?? [], agent.id), [entries, agent.id, group]);
+  const comms = useMemo(() => selectComms(entries ?? []), [entries, selectComms]);
   const repeats = useMemo(() => repeatedPromptTurns(sections.flatMap(s => (s.type === 'turn' ? [s.turn] : []))), [sections]);
   const { visible, hidden } = useMemo(() => visibleSections(sections, showAll), [sections, showAll]);
   const lastTurnId = useMemo(() => {
@@ -1211,6 +1203,12 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
   // Questions are answered above the composer, as in MonoCode; tool and plan approvals sit in the turn.
   const inline = approvals.filter(a => a.type !== 'question');
   const liveTurnShown = busy && lastTurnId !== undefined && visible.some(s => s.type === 'turn' && s.turn.id === lastTurnId);
+  const empty = entries?.length === 0 && !busy && !queued.length && !inline.length;
+  const lastTurn = visible.findLast(s => s.type === 'turn');
+  // The current turn shares its viewport with queued prompts below it. The anchor
+  // identity, not each streamed token, controls the geometry observer's lifetime.
+  const anchorPrompt = (busy ? undefined : queued.at(-1)) ?? (lastTurn?.type === 'turn' ? lastTurn.turn.prompt : undefined);
+  const anchorKey = anchoring && anchorPrompt?.kind === 'user' && !anchorPrompt.channel ? anchorPrompt.id : undefined;
 
   /** Set when the transcript changed while you were scrolled up; cleared once you are back at the bottom. */
   const [missed, setMissed] = useState(false);
@@ -1260,23 +1258,24 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
   }, []);
 
   useLayoutEffect(() => {
-    fit();
-    follow();
-  });
-
-  const empty = entries?.length === 0 && !busy && !queued.length && !inline.length;
-  useLayoutEffect(() => {
     const el = scroller.current;
     const inner = content.current;
     if (!el || !inner) return;
+    // Measure immediately on mount/anchor changes; later content growth (including
+    // images, folds and queued prompts) is a resize, not a reason to read on every render.
+    fit();
+    follow();
     const observer = new ResizeObserver(() => {
       fit();
       follow();
     });
     observer.observe(el);
     observer.observe(inner);
+    const anchor = inner.querySelector<HTMLElement>(':scope > .transcript-turn-anchor');
+    // Queued rows can shrink the anchor while the total content height stays fixed.
+    if (anchor) observer.observe(anchor);
     return () => observer.disconnect();
-  }, [empty, fit, follow]);
+  }, [empty, anchorKey, fit, follow]);
 
   /** A gesture whose direction is not known yet holds following briefly; then it is followed again unless it went up. */
   const holdTimer = useRef<number | undefined>(undefined);
@@ -1414,14 +1413,6 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
    * turn that answers it: turns are keyed by their prompt, and a prompt not started yet already
    * renders as the turn it will open. Moving between two lists would remount it mid-rise.
    */
-  const lastTurn = visible.findLast(s => s.type === 'turn');
-  /*
-   * The turn that fills the view is the latest one, when you started it here: the running one, or
-   * while the agent is idle, your prompt about to start. A message queued behind a running turn,
-   * yours or a teammate's, does not take the view from it; it sits under it (see fit()).
-   */
-  const anchorPrompt = (busy ? undefined : queued.at(-1)) ?? (lastTurn?.type === 'turn' ? lastTurn.turn.prompt : undefined);
-  const anchorKey = anchoring && anchorPrompt?.kind === 'user' && !anchorPrompt.channel ? anchorPrompt.id : undefined;
   const rows: ReactNode[] = [];
   const keys = new Set<string>();
   let previousDay = '';
@@ -1443,7 +1434,7 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
           waiting={options.live && agent.status === 'waiting'}
           approvals={options.approvals}
           workOpen={workOpen}
-          onToggleWork={() => setToggled(map => new Map(map).set(turn.id, !workOpen))}
+          onToggleWork={toggleWork}
           caption={options.caption}
           repeatOf={repeats.get(turn.id)}
           // Your own prompt rises instead.
@@ -1480,7 +1471,7 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
       continue;
     }
     const live = busy && section.turn.id === lastTurnId;
-    turnRow(section.turn, { live, approvals: live ? inline : [] });
+    turnRow(section.turn, { live, approvals: live ? inline : NO_APPROVALS });
   }
   if (!liveTurnShown) for (const approval of inline) rows.push(<ArrivingApproval key={approval.id} approval={approval} />);
   for (const entry of queued) {
@@ -1488,7 +1479,7 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
     const caption = entry.kind === 'user'
       ? entry.channel ? <ChannelCaption channelId={entry.channel.id} queued={busy} /> : busy ? 'Queued' : undefined
       : undefined;
-    turnRow({ id: entry.id, prompt: entry, items: [], startedAt: entry.ts }, { live: false, caption, approvals: [] });
+    turnRow({ id: entry.id, prompt: entry, items: [], startedAt: entry.ts }, { live: false, caption, approvals: NO_APPROVALS });
   }
 
   return (

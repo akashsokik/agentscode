@@ -1,0 +1,3 @@
+probe after { streamEvents: 843, transcriptTurns: 150 }
+{"mode":"stream","seconds":12,"shown":"4 agent rows, 150 transcript turns, 3 panes show the last step","mainThreadBusy":"39.4%","script":"21.6%","layout":"7.4%","style":"1.5%","layouts":247,"styleRecalcs":502,"heapMB":56,"nodes":26698,"gpu-processCPU":"6.2%","rendererCPU":"51.4%"}
+errors []

@@ -85,3 +85,27 @@ export function visibleSections(sections: Section[], showAll: boolean, cap = 80)
   const capped = Math.max(start, sections.length - cap);
   return { visible: sections.slice(capped), hidden: capped };
 }
+
+/**
+ * Per-transcript structural sharing. Grouping still runs in full (markers and late peer
+ * updates can move old prompts); only turns whose ordered entry references stayed the
+ * same are reused. Store entries are immutable, so a correction invalidates its turn.
+ */
+export function createTurnGrouper(): (entries: Entry[], selfId: string) => Grouped {
+  let previous: Grouped | undefined;
+  let owner: string | undefined;
+  return (entries, selfId) => {
+    const next = groupTurns(entries, selfId);
+    const old = owner === selfId ? previous : undefined;
+    const turns = new Map(old?.sections.flatMap(section => section.type === 'turn' ? [[section.turn.id, section.turn] as const] : []) ?? []);
+    next.sections = next.sections.map(section => {
+      if (section.type !== 'turn') return section;
+      const before = turns.get(section.turn.id), turn = section.turn;
+      if (!before || before.startedAt !== turn.startedAt || before.prompt !== turn.prompt || before.items.length !== turn.items.length || !before.items.every((entry, i) => entry === turn.items[i])) return section;
+      return { type: 'turn', turn: before };
+    });
+    previous = next;
+    owner = selfId;
+    return next;
+  };
+}

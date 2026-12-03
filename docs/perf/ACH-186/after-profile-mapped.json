@@ -1,0 +1,207 @@
+{
+  "totalUs": 13523600,
+  "sources": [
+    {
+      "name": "(idle)",
+      "pctSamples": 51.89
+    },
+    {
+      "name": "(program)",
+      "pctSamples": 25.98
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/create-tokenizer.js",
+      "pctSamples": 3.28
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js",
+      "pctSamples": 3.17
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/hast-util-to-jsx-runtime/lib/index.js",
+      "pctSamples": 2.45
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/unist-util-visit-parents/lib/index.js",
+      "pctSamples": 2.17
+    },
+    {
+      "name": "set LockManager",
+      "pctSamples": 1.17
+    },
+    {
+      "name": "(garbage collector)",
+      "pctSamples": 1.13
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-markdown/lib/index.js",
+      "pctSamples": 1.04
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark-extension-gfm-autolink-literal/lib/syntax.js",
+      "pctSamples": 0.88
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/initialize/text.js",
+      "pctSamples": 0.67
+    },
+    {
+      "name": "../../ach186/web/ui/Markdown.tsx",
+      "pctSamples": 0.55
+    },
+    {
+      "name": "../../ach186/web/panes/Transcript.tsx",
+      "pctSamples": 0.42
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark-util-character/index.js",
+      "pctSamples": 0.41
+    },
+    {
+      "name": "../../ach186/web/ui/rehypeWordFade.ts",
+      "pctSamples": 0.4
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/lowlight/node_modules/highlight.js/lib/core.js",
+      "pctSamples": 0.37
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/lowlight/node_modules/highlight.js/es/languages/sql.js",
+      "pctSamples": 0.36
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/mdast-util-find-and-replace/lib/index.js",
+      "pctSamples": 0.27
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/lowlight/node_modules/highlight.js/es/languages/swift.js",
+      "pctSamples": 0.26
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/lowlight/node_modules/highlight.js/es/languages/php.js",
+      "pctSamples": 0.23
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark-factory-space/index.js",
+      "pctSamples": 0.16
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark-extension-gfm-table/lib/syntax.js",
+      "pctSamples": 0.14
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/initialize/content.js",
+      "pctSamples": 0.13
+    },
+    {
+      "name": "../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/lowlight/node_modules/highlight.js/es/languages/less.js",
+      "pctSamples": 0.13
+    },
+    {
+      "name": "../../ach186/web/turns.ts",
+      "pctSamples": 0.11
+    }
+  ],
+  "functions": [
+    {
+      "name": "(idle) @ (idle):0",
+      "pctSamples": 51.89
+    },
+    {
+      "name": "(program) @ (program):0",
+      "pctSamples": 25.98
+    },
+    {
+      "name": "createElementProps @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/hast-util-to-jsx-runtime/lib/index.js:440",
+      "pctSamples": 1.42
+    },
+    {
+      "name": "set LockManager @ set LockManager:0",
+      "pctSamples": 1.17
+    },
+    {
+      "name": "(garbage collector) @ (garbage collector):0",
+      "pctSamples": 1.13
+    },
+    {
+      "name": "factory @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/unist-util-visit-parents/lib/index.js:483",
+      "pctSamples": 1.08
+    },
+    {
+      "name": "visit @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/unist-util-visit-parents/lib/index.js:506",
+      "pctSamples": 1.05
+    },
+    {
+      "name": "transform @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-markdown/lib/index.js:359",
+      "pctSamples": 1.03
+    },
+    {
+      "name": "consume @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/create-tokenizer.js:237",
+      "pctSamples": 0.79
+    },
+    {
+      "name": "go @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/create-tokenizer.js:230",
+      "pctSamples": 0.73
+    },
+    {
+      "name": "span @ ../../ach186/web/ui/Markdown.tsx:36",
+      "pctSamples": 0.54
+    },
+    {
+      "name": "createChildren @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/hast-util-to-jsx-runtime/lib/index.js:552",
+      "pctSamples": 0.53
+    },
+    {
+      "name": "propagateParentContextChanges @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:3223",
+      "pctSamples": 0.51
+    },
+    {
+      "name": "main @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/create-tokenizer.js:203",
+      "pctSamples": 0.5
+    },
+    {
+      "name": "updateSlot @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:3786",
+      "pctSamples": 0.47
+    },
+    {
+      "name": "atBreak @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/initialize/text.js:76",
+      "pctSamples": 0.46
+    },
+    {
+      "name": "previousEmail @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark-extension-gfm-autolink-literal/lib/syntax.js:811",
+      "pctSamples": 0.41
+    },
+    {
+      "name": "t @ ../../ach186/web/ui/rehypeWordFade.ts:15",
+      "pctSamples": 0.34
+    },
+    {
+      "name": "reconcileChildrenArray @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:3905",
+      "pctSamples": 0.33
+    },
+    {
+      "name": "element @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/hast-util-to-jsx-runtime/lib/index.js:172",
+      "pctSamples": 0.32
+    },
+    {
+      "name": "check @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark-util-character/index.js:243",
+      "pctSamples": 0.31
+    },
+    {
+      "name": "handler @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/mdast-util-find-and-replace/lib/index.js:113",
+      "pctSamples": 0.27
+    },
+    {
+      "name": "beginWork @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/react-dom/cjs/react-dom-client.production.js:7768",
+      "pctSamples": 0.26
+    },
+    {
+      "name": "(anonymous) @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/lowlight/node_modules/highlight.js/es/languages/sql.js:604",
+      "pctSamples": 0.26
+    },
+    {
+      "name": "start @ ../../../../../../Workspace/fun-projects/agent-comms-harness/node_modules/micromark/lib/create-tokenizer.js:360",
+      "pctSamples": 0.24
+    }
+  ]
+}
