@@ -658,7 +658,7 @@ function AgentRailRow({ agent, selected, actions, away = false }: { agent: Agent
         {/* One slot at the right, aligned on every row: the status mark while it works, needs you or
             failed (ACH-D45); otherwise how long ago it was active, in one unit. The ... button takes it on hover. */}
         <span title={slot.words} className={cx('flex h-5 w-6 shrink-0 items-center justify-end leading-none group-hover:invisible group-has-[[data-card-more]:focus-visible]:invisible', menu && 'invisible', away && 'invisible')}>
-          {slot.state ? <StatusMark state={slot.state} label={slot.words} className="size-3.5" />
+          {slot.state ? <StatusMark state={slot.state} label={slot.words} className="size-3.5" activity={slot.state === 'pending' ? workingMark(agent, 14) : undefined} />
             : <span className="text-[11px] tabular-nums text-content/40">{compactAgo(agent.lastActiveAt, now)}</span>}
         </span>
       </button>

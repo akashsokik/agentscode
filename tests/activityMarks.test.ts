@@ -159,3 +159,12 @@ test('ACH-170: the pane\'s agent header over the transcript shows the activity m
   assert.match(read('web/ui/common.tsx'), /\{busy \? <StatusMark state="pending" className="size-3\.5" activity=\{activity\} \/> : <span aria-hidden/);
   assert.doesNotMatch(read('web/right/RightPanel.tsx'), /activityMark/, 'the right panel keeps the spinner');
 });
+
+test('ACH-171: every sidebar mark for one working agent is its activity mark; only summary and channel rows keep the spinner', () => {
+  const sidebar = read('web/sidebar/Sidebar.tsx');
+  assert.match(sidebar, /<StatusMark state=\{slot\.state\} label=\{slot\.words\} className="size-3\.5" activity=\{slot\.state === 'pending' \? workingMark\(agent, 14\) : undefined\} \/>/, 'AgentRailRow');
+  const spinners = sidebar.split('\n').filter(line => /<StatusMark state=("pending"|\{)/.test(line) && !/activity=/.test(line));
+  // A folded section's or project's summary, and channels (several agents each, so no one colour).
+  assert.equal(spinners.length, 5, spinners.join('\n'));
+  for (const line of spinners) assert.match(line, /return working \?|channel|channelsWorking|summary\.working/, line);
+});
