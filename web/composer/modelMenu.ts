@@ -6,6 +6,7 @@
  */
 import { ALL_ENGINES, ENGINE_LABELS, type Agent, type AgentPatch, type EngineInfo, type EngineKind, type EngineModels, type ModelOption } from '../../shared/types.ts';
 import { engineProblem, serviceTiers, splitOrcacodeModel } from '../../shared/engines.ts';
+import { REMOTE_SUPER_FIELDS } from '../../shared/remote.ts';
 
 /** An effort level as MonoCode names it: "xhigh" is Extra High, the rest are capitalised. */
 export function effortName(value: string): string {
@@ -98,18 +99,20 @@ export interface EngineTab {
 }
 
 /** The rail: every engine in ENGINES order, the agent's own marked current, each with why it cannot be picked, if so. */
-export function engineTabs(agent: Pick<Agent, 'engine' | 'role' | 'name' | 'projectIds'>, engines: Partial<Record<EngineKind, EngineInfo>> | null | undefined): EngineTab[] {
+export function engineTabs(agent: Pick<Agent, 'engine' | 'role' | 'name' | 'projectIds' | 'machine'>, engines: Partial<Record<EngineKind, EngineInfo>> | null | undefined): EngineTab[] {
   return ALL_ENGINES.map(engine => ({ engine, label: ENGINE_LABELS[engine], current: engine === agent.engine, refusal: engine === agent.engine ? null : switchRefusal(agent, engine, engines) }));
 }
 
 /**
- * Why the agent cannot switch to this engine, by the server's own checks (ACH-155): the SuperAgent never
- * runs on Antigravity; the engine must be installed and usable (engineProblem, with the agent's folders).
+ * Why the agent cannot switch to this engine, by the server's own checks (ACH-155): a paired machine's
+ * SuperAgent takes only model, effort and tier from here (REMOTE_SUPER_FIELDS, ACH-160); the SuperAgent
+ * never runs on Antigravity; the engine must be installed and usable (engineProblem, with the agent's folders).
  * An engine the machine has not reported yet (a paired machine before it first connects) is not called
  * missing: the server checks it when the model is picked.
  */
-export function switchRefusal(agent: Pick<Agent, 'role' | 'name' | 'projectIds'>, engine: EngineKind, engines: Partial<Record<EngineKind, EngineInfo>> | null | undefined): string | null {
+export function switchRefusal(agent: Pick<Agent, 'role' | 'name' | 'projectIds' | 'machine'>, engine: EngineKind, engines: Partial<Record<EngineKind, EngineInfo>> | null | undefined): string | null {
   const label = ENGINE_LABELS[engine];
+  if (agent.role === 'super' && agent.machine && !REMOTE_SUPER_FIELDS.includes('engine')) return 'The SuperAgent\'s engine cannot be changed from another machine.';
   if (agent.role === 'super' && engine === 'antigravity') return 'The SuperAgent cannot run on Antigravity.';
   const info = engines?.[engine];
   if (!info) return null;
