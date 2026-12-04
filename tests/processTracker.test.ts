@@ -193,8 +193,11 @@ test('a signal that fails is logged and the rest still go; a failed cleanup neve
   const broken = new ProcessTracker({ ...f.options, startupMs: 0, log: () => {}, read: async () => { throw new Error('ps failed'); } });
   broken.processStarted(100);
   await broken.beginTurn();
-  await broken.endTurn().catch(() => []);
-  await broken.beginTurn();
+  // The next turn starts while that failing cleanup is still running: it begins all the same.
+  const cleanup = broken.endTurn();
+  const next = broken.beginTurn();
+  await assert.rejects(cleanup, /ps failed/);
+  await next;
 });
 
 test('a CLI with no new descendants needs no signal', async () => {
