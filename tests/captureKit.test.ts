@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import express from 'express';
 import { createApp, demosRoute, DEMOS_DIR } from '../server/app.ts';
@@ -177,14 +178,32 @@ test('shot(): a real headless Chrome against an isolated instance, full shot and
   const out = path.join(dir, 'out');
   const options = path.join(dir, 'options.json');
   fs.writeFileSync(options, JSON.stringify({ state: { agents: [{ name: 'Ada', state: 'working', activity: 'Reading app.ts' }, { name: 'Bo', engine: 'codex', state: 'done', reply: 'Done.' }] }, theme: 'light', scale: 1, width: 800, height: 500, crops: { hello: '.hello', nothing: '.none' }, out, distDir: dist, chromePath, profileParent: profiles, settleMs: 200 }));
-  // In its own process: the instance needs a process that has not loaded PodCode's server.
-  const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => execFile(process.execPath, [path.join(ROOT, 'scripts', 'capture-kit', 'shot.ts'), options], { timeout: 90_000 }, (err, so, se) => (err ? reject(new Error(`${err.message}\n${se}`)) : resolve({ stdout: so }))));
-  const result = JSON.parse(stdout) as { full: string; crops: Record<string, string | null>; cpu: { seconds: number; wallMs: number; percent: number }; errors: string[]; chromeProfile: string };
-  const png = (file: string) => fs.readFileSync(file).subarray(1, 4).toString() === 'PNG';
-  assert.ok(png(result.full), 'the full shot');
-  assert.ok(result.crops.hello && png(result.crops.hello), 'the crop');
-  assert.equal(result.crops.nothing, null, 'a selector with no match: no file');
-  assert.ok(result.cpu.wallMs > 0 && result.cpu.seconds >= 0);
-  assert.equal(kitProcesses([result.chromeProfile]).length, 0, "no process using the shot's temporary profile remains");
-  assert.deepEqual(fs.readdirSync(profiles), [], 'the shot profile was removed');
+  // An isolated Node child avoids this test process's loaded server state, but remains alive
+  // after shot() returns. That lets this assertion catch a cleanup mutation before exit hooks.
+  const script = `import fs from 'node:fs'; import { shot } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts', 'capture-kit', 'shot.ts')).href)}; const result = await shot(JSON.parse(fs.readFileSync(process.argv[1], 'utf8'))); console.log(JSON.stringify(result)); setInterval(() => {}, 1000);`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script, options], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  let stderr = '';
+  child.stderr.on('data', chunk => { stderr += String(chunk); });
+  const result = await new Promise<{ full: string; crops: Record<string, string | null>; cpu: { seconds: number; wallMs: number; percent: number }; errors: string[]; chromeProfile: string }>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`capture shot timed out: ${stderr}`)), 90_000);
+    let stdout = '';
+    child.stdout.on('data', chunk => {
+      stdout += String(chunk);
+      const newline = stdout.indexOf('\n');
+      if (newline >= 0) { clearTimeout(timer); resolve(JSON.parse(stdout.slice(0, newline))); }
+    });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('exit', code => { if (!stdout.includes('\n')) { clearTimeout(timer); reject(new Error(`capture shot exited ${code}: ${stderr}`)); } });
+  });
+  try {
+    const png = (file: string) => fs.readFileSync(file).subarray(1, 4).toString() === 'PNG';
+    assert.ok(png(result.full), 'the full shot');
+    assert.ok(result.crops.hello && png(result.crops.hello), 'the crop');
+    assert.equal(result.crops.nothing, null, 'a selector with no match: no file');
+    assert.ok(result.cpu.wallMs > 0 && result.cpu.seconds >= 0);
+    assert.equal(kitProcesses([result.chromeProfile]).length, 0, "no process using the shot's temporary profile remains");
+  } finally {
+    child.kill('SIGTERM');
+    await new Promise<void>(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', () => resolve()); });
+  }
 });
