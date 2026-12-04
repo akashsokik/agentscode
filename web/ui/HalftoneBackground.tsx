@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { useBackground } from '../avatarStyle.ts';
+import { useAsciiStyle, useBackground } from '../avatarStyle.ts';
+import { ASCII_FILL_FADE, fillsCentre, styleFrame, type AsciiStyle } from '../asciiStyles.ts';
 import { cx } from './common.tsx';
 import { dotSize, HALFTONE_GAP, HALFTONE_MARK, HALFTONE_REACH, markPlacement, runHalftone } from '../halftone.ts';
-import { asciiFrame, BACKGROUND_FADE, BACKGROUND_MOTION, backgroundStill, dotTone, fibonacciSphere, ORB_MAX_PX, ORB_POINTS, ORB_SHARE, ORB_TONES, orbFrame, toneAlpha, type AppBackground, type OrbFrame } from '../orb.ts';
+import { BACKGROUND_FADE, BACKGROUND_MOTION, backgroundStill, dotTone, fibonacciSphere, ORB_MAX_PX, ORB_POINTS, ORB_SHARE, ORB_TONES, orbFrame, toneAlpha, type AppBackground, type OrbFrame } from '../orb.ts';
 
 /**
  * The background behind the panes (ACH-240, ACH-D200), as Settings > Appearance > Background picks
@@ -16,11 +17,13 @@ import { asciiFrame, BACKGROUND_FADE, BACKGROUND_MOTION, backgroundStill, dotTon
  */
 export function HalftoneBackground({ active = true }: { active?: boolean }) {
   const background = useBackground();
+  const style = useAsciiStyle();
   if (background === 'none') return null;
+  const ascii = background === 'ascii' ? style : undefined;
   return (
     // Behind the panes: the centre is its own stacking context (isolate), so -z-10 sits under them.
-    <div aria-hidden data-background={background} className="pointer-events-none absolute inset-0 -z-10 grid place-items-center overflow-hidden [container-type:size]">
-      <BackgroundCanvas key={background} kind={background} active={active} />
+    <div aria-hidden data-background={background} data-ascii-style={ascii} className="pointer-events-none absolute inset-0 -z-10 grid place-items-center overflow-hidden [container-type:size]">
+      <BackgroundCanvas key={`${background}:${ascii ?? ''}`} kind={background} style={ascii ?? 'orb'} active={active} />
     </div>
   );
 }
@@ -56,14 +59,14 @@ export function orbPainter(): Paint {
   };
 }
 
-/** The orb in characters, in the app's mono font: one fillText per row. */
-export function asciiPainter(font: () => string): Paint {
+/** An ASCII style in characters, in the app's mono font: one fillText per row (ACH-241: the style's frame). */
+export function asciiPainter(font: () => string, style: AsciiStyle = 'orb'): Paint {
   return (ctx, width, height, t, colour, fade) => {
     const px = 11;
     ctx.font = `${px}px ${font()}`;
     const cw = ctx.measureText('M').width, ch = px * 1.18;
     const cols = Math.floor(width / cw), rows = Math.floor(height / ch);
-    const lines = asciiFrame(BACKGROUND_MOTION, t, cols, rows, ch / cw, 1);
+    const lines = styleFrame(style, t, cols, rows, ch / cw);
     ctx.fillStyle = colour;
     ctx.globalAlpha = fade;
     ctx.textBaseline = 'top';
@@ -111,7 +114,7 @@ function logoPainter(): { paint: Paint; resize: (width: number, height: number) 
   };
 }
 
-function BackgroundCanvas({ kind, active }: { kind: Exclude<AppBackground, 'none'>; active: boolean }) {
+function BackgroundCanvas({ kind, style, active }: { kind: Exclude<AppBackground, 'none'>; style: AsciiStyle; active: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const activeRef = useRef(active);
   const sync = useRef(() => {});
@@ -123,7 +126,7 @@ function BackgroundCanvas({ kind, active }: { kind: Exclude<AppBackground, 'none
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     const logo = kind === 'logo' ? logoPainter() : null;
-    const paint = logo ? logo.paint : kind === 'orb' ? orbPainter() : asciiPainter(() => getComputedStyle(canvas).fontFamily);
+    const paint = logo ? logo.paint : kind === 'orb' ? orbPainter() : asciiPainter(() => getComputedStyle(canvas).fontFamily, style);
     const still = backgroundStill(kind);
     let width = 0, height = 0, colour = '', colourAt = -Infinity, last = still;
 
@@ -132,7 +135,8 @@ function BackgroundCanvas({ kind, active }: { kind: Exclude<AppBackground, 'none
       // The theme's text colour, read again now and then so a theme switch follows.
       const now = performance.now();
       if (now - colourAt > 1000) { colour = getComputedStyle(canvas).color; colourAt = now; }
-      const fade = BACKGROUND_FADE[kind][document.documentElement.classList.contains('theme-light') ? 'light' : 'dark'];
+      const theme = document.documentElement.classList.contains('theme-light') ? 'light' : 'dark';
+      const fade = kind === 'ascii' && fillsCentre(style) ? ASCII_FILL_FADE[theme] : BACKGROUND_FADE[kind][theme];
       ctx.clearRect(0, 0, width, height);
       paint(ctx, width, height, t, colour, fade);
     };
@@ -185,9 +189,11 @@ function BackgroundCanvas({ kind, active }: { kind: Exclude<AppBackground, 'none
       motion.removeEventListener('change', restart);
       stop();
     };
-  }, [kind]);
+  }, [kind, style]);
 
-  // The orb and ASCII fill a centred square, at most ORB_MAX_PX; the logo's drift spans the centre.
+  // The orb, in dots or characters, fills a centred square, at most ORB_MAX_PX; the logo's drift and
+  // the other ASCII styles (ACH-241) span the whole centre.
   const square = `min(${ORB_SHARE * 100}cqmin, ${ORB_MAX_PX}px)`;
-  return <canvas ref={ref} className={cx('text-content', kind === 'ascii' && 'font-mono', kind === 'logo' && 'h-full w-full self-start')} style={kind === 'logo' ? undefined : { width: square, height: square }} />;
+  const full = kind === 'logo' || (kind === 'ascii' && fillsCentre(style));
+  return <canvas ref={ref} className={cx('text-content', kind === 'ascii' && 'font-mono', full && 'h-full w-full self-start')} style={full ? undefined : { width: square, height: square }} />;
 }

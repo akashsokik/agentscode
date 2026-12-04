@@ -1,0 +1,4 @@
+/* The app's own stylesheet, with every web/ source scanned, so the demo has exactly the app's classes and tokens. */
+@import "../../../web/styles.css";
+@source "../../../web";
+@source "./page.tsx";

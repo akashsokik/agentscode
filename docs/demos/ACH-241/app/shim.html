@@ -1,0 +1,33 @@
+<script>
+/* ACH-241 app shots only (docs/demos/ACH-241/app/shots.mjs injects this into a /tmp build; never in the app):
+   ?bg=orb|ascii|logo|none and ?ascii=<style> store the Background and ASCII style before the app loads;
+   ?issues=1 adds a few issues through the app's own API;
+   ?open=Ada,+Bo,Issues clicks those buttons in turn (+ is a Cmd-click: open beside). */
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get('bg')) localStorage.setItem('podcode:background', q.get('bg'));
+  if (q.get('ascii')) localStorage.setItem('podcode:asciiStyle', q.get('ascii'));
+  const want = (q.get('open') || '').split(',').filter(Boolean);
+  const issues = q.get('issues') === '1' ? [
+    'Composer drafts survive a reload', 'Board columns keep their scroll position when an issue moves',
+    'Comms rows show who is waiting on whom', 'Usage footer explains each limit on hover',
+    'Paste an image into a channel post', 'Transcript search highlights every match',
+    'Right panel remembers its width per project', 'Agent avatars in the status bar open the agent',
+  ] : [];
+  const find = name => {
+    const re = new RegExp(`^${name}(\\s|\\d|Developer|$)`);
+    return [...document.querySelectorAll('button')].find(e => re.test((e.textContent || '').trim()) || (e.getAttribute('aria-label') || '') === name);
+  };
+  const next = (i, tries) => {
+    if (i >= want.length) return;
+    const beside = want[i].startsWith('+');
+    const el = find(want[i].replace(/^\+/, ''));
+    if (el) { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: beside })); setTimeout(() => next(i + 1, 0), 600); }
+    else if (tries < 80) setTimeout(() => next(i, tries + 1), 100);
+  };
+  addEventListener('load', () => setTimeout(async () => {
+    for (const text of issues) await fetch('/api/super/issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, projectId: null }) }).catch(() => {});
+    next(0, 0);
+  }, 1200));
+})();
+</script>

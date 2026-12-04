@@ -1,0 +1,12 @@
+{
+  "frame": "about 680 x 460 CSS px at 2x",
+  "msPerFrame": {
+    "orb": 0.27,
+    "field": 0.62,
+    "contours": 0.55,
+    "gateway": 0.65,
+    "drift": 0.34,
+    "tunnel": 0.32
+  },
+  "fps": 15
+}
