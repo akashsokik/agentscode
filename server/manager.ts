@@ -3852,6 +3852,32 @@ export class AgentManager {
     this.claimTouches.set(agentId, set);
   }
 
+  /** Each folder's checked-out branch as read for claims (ACH-197), and when: kept a minute. */
+  private folderBranches = new Map<string, { at: number; branch: Promise<string | null> }>();
+
+  /**
+   * The branch checked out where a tool call worked marks the held issue it is named after
+   * (feat/ACH-188-…) as worked on (ACH-197), wherever that folder is: a project, a PodCode worktree,
+   * or a clone the agent made itself under /tmp, which whereabouts cannot place in a project, so
+   * workingIn has no branch for it. With several claims held, that was the only sign of which one a
+   * long turn worked on, and its lease ran out mid-turn.
+   */
+  private touchClaimsByBranch(agentId: string, paths: string[]): void {
+    const folder = existingFolder(paths.at(-1));
+    if (!folder) return;
+    const now = Date.now();
+    let read = this.folderBranches.get(folder);
+    if (!read || now - read.at > 60_000) {
+      read = { at: now, branch: gitRun(folder, ['branch', '--show-current'], 5_000).then(r => (r.ok && r.stdout.trim()) || null, () => null) };
+      this.folderBranches.set(folder, read);
+    }
+    void read.branch.then(branch => {
+      // Only while that turn runs: touches are cleared when a turn ends.
+      const status = this.store.agents.get(agentId)?.status;
+      if (branch && (status === 'working' || status === 'waiting')) this.touchClaimsIn(agentId, branch, true);
+    });
+  }
+
   /** Marks every issue the agent holds whose key the text names (ACH-150, M2). */
   private touchClaimsIn(agentId: string, text: string | undefined, toolCall = false): void {
     if (!text) return;
@@ -4757,7 +4783,7 @@ export class AgentManager {
         this.hub.broadcast({ type: 'agent', agent });
         this.renewClaims(agentId);
       },
-      touched: (paths) => this.noteWhereabouts(agentId, paths),
+      touched: (paths) => { this.noteWhereabouts(agentId, paths); this.touchClaimsByBranch(agentId, paths); },
       turnStart: (task) => {
         // From now on a restart cuts this prompt's turn rather than running it again (ACH-106).
         if (task?.entryId) this.queues.started(agentId, task.entryId);
@@ -5570,6 +5596,22 @@ function feedLine(issue: SuperIssue, e: IssueEvent, who: string): { kind: string
   if (e.kind === 'status' && e.to === 'done') return { kind: 'complete', text: `${name} is done (${who})` };
   // A report_result logged on the issue (logReportOnIssue): told only to the project's lead (ACH-138).
   if (e.kind === 'comment' && e.ref?.startsWith('report:')) return { kind: 'report', text: `${who} on ${name}: ${clip(e.text ?? '', 200)}` };
+  return null;
+}
+
+/** The folder a tool call worked in (ACH-197): the path itself if it is one, else the nearest folder above it that exists. */
+export function existingFolder(target: string | undefined): string | null {
+  if (!target || !path.isAbsolute(target)) return null;
+  let at = target;
+  for (let i = 0; i < 64; i++) {
+    try {
+      return fs.statSync(at).isDirectory() ? at : path.dirname(at);
+    } catch {
+      const up = path.dirname(at);
+      if (up === at) return null;
+      at = up;
+    }
+  }
   return null;
 }
 
