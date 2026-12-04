@@ -1,20 +1,28 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import path from 'node:path';
+import { COMMS_MCP_ENTRY } from './config.ts';
 
-export interface TrackedProcess { pid: number; ppid: number; command: string }
-export type ProcessReader = () => TrackedProcess[];
+const execFileAsync = promisify(execFile);
+export interface TrackedProcess { pid: number; ppid: number; command: string; identity?: string }
+export type ProcessReader = () => Promise<TrackedProcess[]>;
 export type ProcessSignal = (pid: number, signal: NodeJS.Signals) => void;
+type Descendant = { depth: number; identity: string };
 
-/** Tracks new descendants of one engine CLI, never the CLI or its existing descendants. */
+// One asynchronous process-table read shared by all agents, rather than one blocking `ps` per agent.
+const active = new Set<ProcessTracker>();
+let timer: ReturnType<typeof setInterval> | null = null;
+let sampleInFlight: Promise<void> | null = null;
+let sampleMs = 2000;
+
 export class ProcessTracker {
   private rootPid: number | null = null;
-  private baseline = new Map<number, string>();
-  private observed = new Map<number, string>();
-  private active = false;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private observed = new Map<number, Descendant>();
+  private turnActive = false;
   private readonly read: ProcessReader;
   private readonly signal: ProcessSignal;
   private readonly graceMs: number;
-  private readonly sampleMs: number;
+  private readonly intervalMs: number;
   private readonly wait: (ms: number) => Promise<void>;
   private readonly log: (message: string) => void;
 
@@ -22,93 +30,124 @@ export class ProcessTracker {
     this.read = options.read ?? readProcesses;
     this.signal = options.signal ?? ((pid, sig) => { try { process.kill(pid, sig); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; } });
     this.graceMs = options.graceMs ?? 750;
-    this.sampleMs = options.sampleMs ?? 250;
+    this.intervalMs = options.sampleMs ?? 2000;
     this.wait = options.wait ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
     this.log = options.log ?? (message => console.log(`[process-tracker] ${message}`));
   }
 
+  async readForSampler(): Promise<TrackedProcess[]> { return this.read(); }
+  reportReadError(error: unknown): void { this.log(`could not inspect child processes: ${String(error)}`); }
+
   processStarted(pid: number): void {
     if (pid <= 0) return;
     this.rootPid = pid;
-    // The CLI is spawned just after turnStart; take the turn baseline now, before it receives work.
-    if (this.active) {
-      this.baseline = descendantCommands(this.read(), pid);
-      this.observed.clear();
-      this.startSampling();
-    }
+    // Only direct children are baseline/session services (MCP servers, shells). They are never targets.
   }
 
   beginTurn(): void {
-    this.active = true;
+    this.turnActive = true;
     this.observed.clear();
-    if (this.rootPid) this.baseline = descendantCommands(this.read(), this.rootPid);
-    this.stopSampling();
-    if (this.rootPid) this.startSampling();
+    active.add(this);
+    startSharedSampler(this.intervalMs);
   }
 
   async endTurn(): Promise<number[]> {
-    this.active = false;
-    this.stopSampling();
+    this.turnActive = false;
+    active.delete(this);
+    stopSharedSamplerIfIdle();
+    await sampleAll();
     const rootPid = this.rootPid;
-    const baseline = new Map(this.baseline);
-    if (!rootPid) { this.baseline.clear(); this.observed.clear(); return []; }
-    const live = this.read();
-    const liveByPid = new Map(live.map(p => [p.pid, p.command]));
-    for (const [pid, command] of descendantCommands(live, rootPid)) this.observed.set(pid, command);
-    const targets = [...this.observed].filter(([pid, command]) => !baseline.has(pid) && liveByPid.get(pid) === command && !protectedProcess(command)).map(([pid]) => pid);
-    for (const pid of targets) this.signal(pid, 'SIGTERM');
+    const observedAtEnd = new Map(this.observed);
+    if (!rootPid) { this.observed.clear(); return []; }
+    const live = await this.read();
+    for (const [pid, descendant] of descendants(live, rootPid)) if (descendant.depth > 1) observedAtEnd.set(pid, descendant);
+    const liveByPid = new Map(live.map(p => [p.pid, p]));
+    const targets = [...observedAtEnd].filter(([pid, d]) => {
+      const current = liveByPid.get(pid);
+      return d.depth > 1 && current && identity(current) === d.identity && !protectedProcess(current.command);
+    }).map(([pid, d]) => ({ pid, identity: d.identity }));
+    for (const { pid } of targets) this.signal(pid, 'SIGTERM');
     if (targets.length) await this.wait(this.graceMs);
-    const remaining = new Set(this.read().map(p => p.pid));
-    const forced = targets.filter(pid => remaining.has(pid));
-    for (const pid of forced) this.signal(pid, 'SIGKILL');
+    const afterGrace = new Map((await this.read()).map(p => [p.pid, identity(p)]));
+    const forced = targets.filter(({ pid, identity: started }) => afterGrace.get(pid) === started);
+    for (const { pid } of forced) this.signal(pid, 'SIGKILL');
     if (targets.length) this.log(`stopped ${targets.length} leftover process${targets.length === 1 ? '' : 'es'}${forced.length ? ` (${forced.length} required SIGKILL)` : ''}`);
-    if (!this.active && this.rootPid === rootPid) { this.baseline.clear(); this.observed.clear(); }
-    return targets;
+    if (!this.turnActive) this.observed.clear();
+    return targets.map(({ pid }) => pid);
   }
 
-  private startSampling(): void {
-    if (!this.active || !this.rootPid) return;
-    this.sample();
-    this.timer = setInterval(() => this.sample(), this.sampleMs);
-    this.timer.unref?.();
+  /** Called only by the single shared sampler. */
+  record(processes: TrackedProcess[]): void {
+    if (!this.turnActive || !this.rootPid) return;
+    for (const [pid, d] of descendants(processes, this.rootPid)) if (d.depth > 1) this.observed.set(pid, d);
   }
-
-  private sample(): void {
-    if (!this.active || !this.rootPid) return;
-    try { for (const [pid, command] of descendantCommands(this.read(), this.rootPid)) this.observed.set(pid, command); }
-    catch (error) { this.log(`could not inspect child processes: ${String(error)}`); }
-  }
-
-  private stopSampling(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
 }
 
-function descendantCommands(processes: TrackedProcess[], root: number): Map<number, string> {
+function startSharedSampler(ms: number): void {
+  if (timer && ms >= sampleMs) return;
+  if (timer) clearInterval(timer);
+  sampleMs = Math.min(sampleMs, ms);
+  void sampleAll();
+  timer = setInterval(() => { void sampleAll(); }, sampleMs);
+  timer.unref?.();
+}
+
+function stopSharedSamplerIfIdle(): void {
+  if (active.size || !timer) return;
+  clearInterval(timer);
+  timer = null;
+  sampleMs = 2000;
+}
+
+async function sampleAll(): Promise<void> {
+  if (sampleInFlight) return sampleInFlight;
+  const readers = [...active];
+  if (!readers.length) return;
+  sampleInFlight = (async () => {
+    try {
+      const processes = await readers[0].readForSampler();
+      for (const tracker of readers) tracker.record(processes);
+    } catch (error) {
+      for (const tracker of readers) tracker.reportReadError(error);
+    }
+  })();
+  try { await sampleInFlight; } finally { sampleInFlight = null; }
+}
+
+function descendants(processes: TrackedProcess[], root: number): Map<number, Descendant> {
   const children = new Map<number, number[]>();
-  for (const p of processes) children.set(p.ppid, [...(children.get(p.ppid) ?? []), p.pid]);
   const byPid = new Map(processes.map(p => [p.pid, p]));
-  const found = new Map<number, string>();
-  const visit = (pid: number) => { for (const child of children.get(pid) ?? []) if (!found.has(child)) { found.set(child, byPid.get(child)?.command ?? ''); visit(child); } };
-  visit(root);
+  for (const p of processes) children.set(p.ppid, [...(children.get(p.ppid) ?? []), p.pid]);
+  const found = new Map<number, Descendant>();
+  const visit = (pid: number, depth: number) => {
+    for (const child of children.get(pid) ?? []) if (!found.has(child)) {
+      const p = byPid.get(child);
+      found.set(child, { depth, identity: p ? identity(p) : '' });
+      visit(child, depth + 1);
+    }
+  };
+  visit(root, 1);
   return found;
 }
 
+function identity(p: TrackedProcess): string { return p.identity ?? p.command; }
+
 function protectedProcess(command: string): boolean {
-  return /(?:^|\/)(?:PodCode(?:\.app(?:\/Contents\/MacOS\/[^\s]+)?|(?:\s|$))|com\.podcode\.restart\.[^\s]*)/i.test(command);
+  if (/com\.podcode\.restart\.[^\s]*/i.test(command)) return true;
+  const normalized = command.replaceAll('\\', '/').toLowerCase();
+  return normalized.includes(COMMS_MCP_ENTRY.replaceAll('\\', '/').toLowerCase())
+    || /(?:^|[\s/])podcode(?:\.exe|\.app(?:\/contents\/macos\/[^\s]+)?)(?:[\s]|$)/i.test(command);
 }
 
-function readProcesses(): TrackedProcess[] {
+async function readProcesses(): Promise<TrackedProcess[]> {
   if (process.platform === 'win32') {
-    const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Csv -NoTypeInformation'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
-    if (result.status !== 0) throw new Error(`Could not inspect child processes: ${result.stderr || result.error?.message || result.status}`);
-    return result.stdout.split(/\r?\n/).slice(1).filter(Boolean).map(line => {
-      const [pid, ppid, name] = line.replace(/^"|"$/g, '').split('","');
-      return { pid: Number(pid), ppid: Number(ppid), command: name ?? '' };
-    }).filter(p => p.pid > 0 && p.ppid > 0);
+    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,CreationDate | ConvertTo-Json -Compress'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
+    const rows = JSON.parse(stdout) as { ProcessId: number; ParentProcessId: number; Name: string; CommandLine: string | null; CreationDate: string }[];
+    return (Array.isArray(rows) ? rows : [rows]).map(p => ({ pid: p.ProcessId, ppid: p.ParentProcessId, command: `${p.Name ?? ''} ${p.CommandLine ?? ''}`, identity: `${p.CreationDate ?? ''}:${p.Name ?? ''}:${p.CommandLine ?? ''}` })).filter(p => p.pid > 0 && p.ppid > 0);
   }
-  const result = spawnSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8', timeout: 3000 });
-  if (result.status !== 0) throw new Error(`Could not inspect child processes: ${result.stderr || result.error?.message || result.status}`);
-  return result.stdout.split('\n').flatMap(line => {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
-    return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), command: m[3] }] : [];
+  const { stdout } = await execFileAsync('ps', ['-axo', 'pid=,ppid=,lstart=,command='], { encoding: 'utf8', timeout: 3000 });
+  return stdout.split('\n').flatMap(line => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\w+\s+\w+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/.exec(line);
+    return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), identity: `${m[3].replace(/\s+/g, ' ')}:${m[4]}`, command: m[4] }] : [];
   });
 }
