@@ -18,6 +18,8 @@ import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
+import { EngineUsageBoard } from './engineUsage.ts';
+import { ALL_ENGINES } from '../shared/types.ts';
 import { USER_TOKEN_MESSAGE, UserKey } from './userAuth.ts';
 
 // Antigravity's CLI is `agy` (ACH-144).
@@ -73,6 +75,16 @@ const machines = new Machines({
 });
 // A paired Mac's agents can be mentioned here (ACH-98), and messaged by this Mac's agents (ACH-112).
 linkMachines(manager, machines);
+// Agents see every engine's usage here and on paired machines (ACH-203, ACH-D185): engine_usage and
+// list_agents, from the footer's own cached reads; never a poll of their own.
+manager.engineUsage = new EngineUsageBoard({
+  installed: () => ALL_ENGINES.filter(engine => manager.engineInfo()[engine]?.available),
+  hasReader: engine => usage.has(engine),
+  read: engine => usage.usage(engine),
+  cached: engine => usage.cached(engine),
+  paired: () => machines.usageMachines(),
+  readPaired: (machineId, engine) => machines.usage(machineId, engine),
+});
 const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
