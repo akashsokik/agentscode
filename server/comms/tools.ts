@@ -8,7 +8,7 @@ import { REF_BODY_LIMIT, REF_BY_LIMIT, REF_LINK_LIMIT, REF_LINKS_MAX, REF_TITLE_
 import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PORT } from '../config.ts';
 
 export type CommsTool =
-  | 'list_agents' | 'send_message' | 'reply' | 'read_messages' | 'set_task_summary' | 'remember' | 'forget' | 'delegate_task' | 'list_delegations'
+  | 'list_agents' | 'engine_usage' | 'send_message' | 'reply' | 'read_messages' | 'set_task_summary' | 'remember' | 'forget' | 'delegate_task' | 'list_delegations'
   | 'report_result' | 'list_channels' | 'read_channel' | 'post_to_channel' | 'create_walkthrough' | 'openui_guide'
   | RefTool | ClaimTool | WakeTool | BrowserTool;
 /** Claiming issues (ACH-131): every agent may take ready work itself (docs/ACH-131-issue-claims.md). */
@@ -29,7 +29,7 @@ export const BROWSER_TOOLS: BrowserTool[] = [
   'browser_click', 'browser_type', 'browser_press', 'browser_eval',
 ];
 export const COMMS_TOOLS: CommsTool[] = [
-  'list_agents', 'send_message', 'reply', 'read_messages', 'set_task_summary', 'remember', 'forget', 'delegate_task', 'list_delegations',
+  'list_agents', 'engine_usage', 'send_message', 'reply', 'read_messages', 'set_task_summary', 'remember', 'forget', 'delegate_task', 'list_delegations',
   'report_result', 'list_channels', 'read_channel', 'post_to_channel', 'create_walkthrough', 'openui_guide',
   ...REF_TOOLS, ...CLAIM_TOOLS, ...WAKE_TOOLS, ...BROWSER_TOOLS,
 ];
@@ -437,9 +437,13 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     }
   };
   server.registerTool('list_agents', {
-    description: 'See teammates: ids, names, engines, roles, projects, branches, status, current task and queue counts. Only start new messages to agents with canMessage=true; use reply or report_result to answer requests you received.',
+    description: 'See teammates: ids, names, engines, roles, projects, branches, status, current task and queue counts, and usage: their engine\'s highest usage-window percent, atLimit and when it resets (or why unknown). Prefer teammates whose engine has room; atLimit means a turn would fail now. Only start new messages to agents with canMessage=true; use reply or report_result to answer requests you received.',
     inputSchema: {}, annotations: { readOnlyHint: true },
   }, args => invoke('list_agents', args));
+  server.registerTool('engine_usage', {
+    description: 'Every engine\'s subscription usage, on this machine and on paired machines that answer: each daily, weekly, 5-hour or model limit with percent used and reset time, the worst percent, and atLimit (a turn on that engine would fail now). state says when there is no reading (no reader, signed out, unreachable). Check it before handing out work. engine narrows it to one engine.',
+    inputSchema: { engine: z.enum(ALL_ENGINES as [EngineKind, ...EngineKind[]]).optional() }, annotations: { readOnlyHint: true },
+  }, args => invoke('engine_usage', args));
   server.registerTool('send_message', {
     description: 'Send a teammate a request or information. Returns a receipt immediately; the reply arrives as a later turn. Include relevant files, branch and file ownership. Do not poll or send acknowledgements. Mail from the SuperAgent or a lead reaches a working agent in its next tool result; stop: true (the SuperAgent and the recipient\'s lead only) also ends its running turn, and this message runs next. The same text to the same agent within a minute goes once, and a newer message about the same issue keys replaces yours still queued for that agent, so put everything it needs in the newer one.',
     inputSchema: sendInput.shape,

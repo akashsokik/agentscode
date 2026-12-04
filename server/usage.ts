@@ -517,6 +517,18 @@ export class UsageTracker {
     };
   }
 
+  /** What was last read for the engine, without reading (ACH-203: list_agents and the claim prompt); undefined before any read. */
+  cached(engine: EngineKind): EngineUsage | undefined {
+    const slot = this.slots.get(engine);
+    if (!slot || (!slot.windows && !slot.error && !slot.unavailable)) return undefined;
+    return {
+      windows: slot.windows ?? [],
+      ...(slot.updatedAt ? { updatedAt: slot.updatedAt } : {}),
+      ...(slot.error ? { error: slot.error } : {}),
+      ...(slot.unavailable ? { unavailable: true } : {}),
+    };
+  }
+
   private slot(engine: EngineKind): Slot {
     let slot = this.slots.get(engine);
     if (!slot) this.slots.set(engine, (slot = {}));

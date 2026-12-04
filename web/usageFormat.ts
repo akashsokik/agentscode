@@ -1,4 +1,7 @@
 import { ENGINE_LABELS, type EngineKind, type UsageWindow } from '../shared/types.ts';
+import { fullWindow, limitName, windowLabel } from '../shared/usageLimit.ts';
+
+export { fullWindow, limitName, windowLabel };
 
 /**
  * How the footer words subscription usage, after MonoCode's usage footer: a chip reads
@@ -21,25 +24,6 @@ export function duration(ms: number): string {
     return rest ? `${hours}h ${rest}m` : `${hours}h`;
   }
   return `${minutes}m`;
-}
-
-/** A window's short name: "5h", "wk". */
-export function windowLabel(minutes: number): string {
-  if (minutes === 300) return '5h';
-  if (minutes === 1_440) return '1d';
-  if (minutes === 10_080) return 'wk';
-  if (minutes === 43_200) return 'mo';
-  return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
-}
-
-/** A window's card title: "Weekly limit", or "Fable weekly limit" for a model's own. */
-export function limitName(minutes: number, model?: string): string {
-  const name = minutes === 1_440 ? 'Daily limit'
-    : minutes === 10_080 ? 'Weekly limit'
-    : minutes === 43_200 ? 'Monthly limit'
-    : minutes === 300 ? '5-hour limit'
-    : `${windowLabel(minutes)} limit`;
-  return model ? `${model} ${name.charAt(0).toLowerCase()}${name.slice(1)}` : name;
 }
 
 const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -105,15 +89,6 @@ export function untilLabel(at: number, now: number): string {
   const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
   const sameDay = when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth() && when.getDate() === today.getDate();
   return sameDay ? time : `${DAYS[when.getDay()]} ${when.getDate()} ${MONTHS[when.getMonth()]} ${time}`;
-}
-
-/**
- * The window that keeps the agent from working (ACH-183): one at 100% that has not reset yet. One with
- * no reset time comes first (nothing says when it ends), else the one that resets last.
- */
-export function fullWindow(windows: UsageWindow[], now: number): UsageWindow | undefined {
-  const full = windows.filter(w => w.usedPercent >= 100 && (w.resetsAt === undefined || w.resetsAt > now));
-  return full.find(w => w.resetsAt === undefined) ?? full.reduce<UsageWindow | undefined>((last, w) => (!last || w.resetsAt! > last.resetsAt! ? w : last), undefined);
 }
 
 /**

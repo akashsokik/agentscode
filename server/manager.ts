@@ -125,6 +125,7 @@ import { readGit } from './work.ts';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
 import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
+import { EngineUsageBoard, usageField } from './engineUsage.ts';
 import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit, withoutDecisionHint } from './comms/staleMail.ts';
 
 const AUTONOMIES: Autonomy[] = ['readonly', 'ask', 'edits', 'full'];
@@ -1254,6 +1255,8 @@ export class AgentManager {
    * usage footer's tracker, so the limit shows at once. Set where the server starts (server/index.ts).
    */
   engineLimitNoted: ((engine: EngineKind, window: UsageWindow) => void) | null = null;
+  /** Every engine's usage here and on paired machines (ACH-203), wired in server/index.ts; null in tests that leave it out. */
+  engineUsage: EngineUsageBoard | null = null;
 
   /** Each agent's tool calls that started and have not answered yet in its current turn: entry id to tool name (ACH-117). */
   private toolsInFlight = new Map<string, Map<string, string>>();
@@ -1575,6 +1578,7 @@ export class AgentManager {
       return this.eyesTool(caller, tool as EyesTool, args);
     }
     if (tool === 'list_agents') return this.listAgents(id);
+    if (tool === 'engine_usage') return this.engineUsageTool(args);
     if (tool === 'read_messages') return this.mailbox.history(id);
     if (tool === 'list_delegations') return this.mailbox.delegations(id);
     if (tool === 'list_channels') return this.channels.forAgent(id);
@@ -2813,7 +2817,9 @@ export class AgentManager {
 
   /** list_agents: this Mac's teammates, then the paired Macs' agents this agent sees, each with its machine and whether it can be messaged now. */
   private listAgents(id: string): unknown[] {
-    const local = this.mailbox.teammates(id);
+    // Each agent's engine usage, from what was last read (ACH-203): no read of its own.
+    const usage = (engine: EngineKind, machineId?: string) => (this.engineUsage ? { usage: usageField(this.engineUsage.summaryNow(engine, machineId)) } : {});
+    const local = this.mailbox.teammates(id).map(a => ({ ...a, ...usage(a.engine) }));
     const paired = this.pairedMail?.paired();
     if (!paired?.agents.length) return local;
     const source = this.agent(id);
@@ -2836,8 +2842,20 @@ export class AgentManager {
         activity: share ? a.activity : undefined,
         queued: a.queued,
         lastActiveAt: a.lastActiveAt,
+        // That machine's reading, never this Mac's under its name.
+        ...usage(a.engine, machineId || a.machine?.id || 'unknown-machine'),
       };
     })];
+  }
+
+  /** engine_usage (ACH-203): every engine's windows here and on paired machines that answer; `engine` narrows it. */
+  private async engineUsageTool(args: Record<string, unknown>): Promise<unknown> {
+    const engine = args.engine;
+    if (engine !== undefined && !(typeof engine === 'string' && (ALL_ENGINES as string[]).includes(engine))) {
+      throw new HttpError(400, `engine must be one of ${ALL_ENGINES.join(', ')}.`);
+    }
+    if (!this.engineUsage) throw new HttpError(503, 'Engine usage is not available in this PodCode.');
+    return { engines: await this.engineUsage.summaries(engine as EngineKind | undefined) };
   }
 
   /** A paired Mac's agent named by its id, or by its name when no agent here has that name and exactly one there does. */

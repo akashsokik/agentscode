@@ -6,7 +6,7 @@ import os from 'node:os';
 import WebSocket from 'ws';
 import { REMOTE_NOT_ALLOWED, remoteId, splitRemoteId, type AddMachineError, type MachineEditError, type MachineRef, type MachineRequestError, type MachineState, type MachineView } from '../shared/machines.ts';
 import { parsePairingLink, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_MESSAGES_PATH, REMOTE_PENDING_PATH, REMOTE_PROTOCOL, REMOTE_SUPER_FIELDS, remoteCollectedPath, splitPeerId, type RemoteCapability, type RemoteCollected, type RemoteHello, type RemoteMessageRequest, type RemotePairResponse, type RemoteServerBuild, type RemoteSnapshot } from '../shared/remote.ts';
-import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, Entry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import type { Agent, Approval, Conversation, EngineInfo, EngineKind, EngineModels, EngineUsage, Entry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import type { Hub } from './hub.ts';
 import { cleanMachineName, INSTANCE_ID, newMachineId, validToken, type MachineRecord, type MachineStore } from './machineStore.ts';
 import { BODY_ID_FIELDS, namespaceIds, remoteAgent, remoteApproval, remoteBrowserTab, remoteConversation, remoteEntry, remoteMessage, remoteProject, remoteTerminal, stripPrefix } from './machineView.ts';
@@ -839,6 +839,43 @@ export class Machines {
   }
 
   /** A machine's agent's transcript, newest last, for read_transcript (ACH-112). */
+  /** Paired machines that can tell their engines' usage now (ACH-203): connected, with the capability, and their installed engines. */
+  usageMachines(): { id: string; name: string; engines: EngineKind[] }[] {
+    return [...this.conns.values()]
+      .filter(conn => conn.state === 'connected' && Boolean(conn.capabilities?.includes('usage')))
+      .map(conn => ({
+        id: conn.id, name: friendlyMachineName(conn.name),
+        engines: (Object.entries(conn.engines ?? {}) as [EngineKind, EngineInfo][]).filter(([, info]) => info?.available).map(([kind]) => kind),
+      }));
+  }
+
+  /** A paired machine's usage for one engine (ACH-203), read there with its logins: its GET /api/usage/:engine. */
+  async usage(machineId: string, engine: EngineKind): Promise<EngineUsage> {
+    const conn = this.conn(machineId);
+    const key = 'GET /api/usage/:engine';
+    const blocked = this.unavailable(conn) ?? this.lacks(conn, key, undefined) ?? (conn.state !== 'connected' ? new MachineError(502, 'machine-unreachable', `${friendlyMachineName(conn.name)} is not connected yet. Try again in a moment.`) : null);
+    if (blocked) throw blocked;
+    const token = await this.store.token(conn.id);
+    if (!token) throw new MachineError(502, 'machine-unreachable', 'This machine\'s key cannot be opened here.');
+    let answer: CallResult;
+    try {
+      answer = await this.call(conn, { method: 'GET', path: `/api/usage/${encodeURIComponent(engine)}`, token, timeoutMs: this.timings.mailTimeoutMs, agent: conn.agent });
+    } catch (err) {
+      const { state, message } = await this.classify(err as NodeJS.ErrnoException, conn);
+      throw new MachineError(502, state === 'local-network-blocked' ? 'local-network-blocked' : 'machine-unreachable', message);
+    }
+    if (answer.status === 401) {
+      conn.revoked();
+      throw new MachineError(502, 'machine-revoked', conn.message ?? 'The other machine refused this device.');
+    }
+    const data = parseJson(answer.body) as EngineUsage | { error?: unknown } | null;
+    if (answer.status !== 200 || !data || !Array.isArray((data as EngineUsage).windows)) {
+      const error = (data as { error?: unknown } | null)?.error;
+      throw Object.assign(new Error(typeof error === 'string' ? error : `${friendlyMachineName(conn.name)} could not tell its ${engine} usage (${answer.status}).`), { status: answer.status === 404 ? 404 : 502 });
+    }
+    return data as EngineUsage;
+  }
+
   async entries(machineId: string, agentId: string): Promise<Entry[]> {
     const conn = this.conn(machineId);
     const blocked = this.unavailable(conn) ?? (conn.state !== 'connected' ? new MachineError(502, 'machine-unreachable', `${friendlyMachineName(conn.name)} is not connected yet. Try again in a moment.`) : null);

@@ -638,6 +638,13 @@ test('a machine\'s Pull requests and engine usage are read here, as results, thr
     assert.equal((await laptop.call('POST', `/api/machines/${id}/usage/claude/refresh`)).status, 200);
     assert.equal((await laptop.call('GET', `/api/machines/${id}/usage/codex`)).status, 404, 'its own 404: no usage for that engine there');
     assert.deepEqual(asked, ['prs refresh', 'detail okikorg/app#7', 'usage claude', 'usage claude refresh']);
+    // The same read for agents (ACH-203, engine_usage): through Machines, not the page's route.
+    assert.deepEqual(await laptop.machines.usage(id, 'claude'), meter);
+    await assert.rejects(laptop.machines.usage(id, 'codex'), (e: { status?: number }) => e.status === 404, 'no reader there: its 404');
+    const listed = laptop.machines.usageMachines();
+    assert.deepEqual(listed.map(m => m.id), [id]);
+    assert.ok(listed[0].engines.includes('claude'));
+    assert.equal(asked.at(-1), 'usage claude');
     // Only the device token went with them; never this Mac's user key.
     for (const headers of mini.seen) assert.equal(headers[USER_HEADER], undefined);
 
@@ -651,6 +658,10 @@ test('a machine\'s Pull requests and engine usage are read here, as results, thr
       assert.equal(old.status, 409, url);
       assert.equal(old.data.code, 'not-supported', url);
     }
+    assert.equal(asked.length, before);
+    // Nor for agents: it is not offered, and a read is refused without asking it.
+    assert.deepEqual(laptop.machines.usageMachines(), []);
+    await assert.rejects(laptop.machines.usage(id, 'claude'), (e: { status?: number }) => e.status === 409);
     assert.equal(asked.length, before);
   } finally {
     await laptop.close();
