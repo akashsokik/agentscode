@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import type { SuperEvent } from './superAgent.ts';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { cleanAutonomy } from '../shared/autonomy.ts';
 import { DEFAULT_SETTINGS, type Agent, type Channel, type ChannelPost, type Conversation, type Entry, type PeerMessage, type Project, type Settings } from '../shared/types.ts';
 import { DATA_DIR } from './config.ts';
@@ -26,6 +27,39 @@ const MAX_POSTS = 1000;
 const MAX_MESSAGES = 2000;
 
 /**
+ * Entries kept parsed per transcript (ACH-231): the most a frequent read asks for (a window's 500,
+ * a handoff's and read_transcript's 400). A read for more (the Dreamer's) reads the whole file.
+ */
+export const RECENT_ENTRIES = 500;
+
+/**
+ * A transcript as read so far (ACH-231): every id met, in order, and the newest RECENT_ENTRIES of them
+ * merged as a full read would merge them; an update to an older one stays out of every read, as it
+ * would in a full read's last RECENT_ENTRIES. `offset` is how far the file was read, `lastByte` the
+ * byte there (a file rewritten in place no longer has it), `partial` an unfinished last line.
+ */
+interface TranscriptCache {
+  ino: number;
+  offset: number;
+  lastByte: number;
+  partial: string;
+  decoder: StringDecoder;
+  seen: Set<string>;
+  recent: Map<string, Entry>;
+}
+
+/** A later line with the same id merges into the earlier entry, in the earlier one's place. */
+function upsertRecent(recent: Map<string, Entry>, seen: Set<string>, entry: Entry): void {
+  const id = entry.id;
+  const had = recent.get(id);
+  if (had !== undefined || recent.has(id)) { recent.set(id, { ...had, ...entry }); return; }
+  if (seen.has(id)) return;
+  seen.add(id);
+  recent.set(id, { ...entry });
+  if (recent.size > RECENT_ENTRIES) recent.delete(recent.keys().next().value as string);
+}
+
+/**
  * All durable state lives in ~/.podcode: one JSON file for agents, projects, settings,
  * channels and agent-to-agent mail, plus append-only JSONL files for each agent's
  * transcript and each channel's posts.
@@ -45,6 +79,10 @@ export class Store {
   private stateFile: string;
   private transcriptsDir: string;
   private channelsDir: string;
+  /** Each transcript as read so far (ACH-231), so a read parses only what was appended since. */
+  private transcripts = new Map<string, TranscriptCache>();
+  /** How much of a transcript one read takes at a time; small in tests. */
+  transcriptChunk = 4 * 1024 * 1024;
 
   constructor(dataDir = DATA_DIR) {
     this.dataDir = dataDir;
@@ -130,7 +168,64 @@ export class Store {
     fs.appendFileSync(this.transcriptPath(entry.agentId), `${JSON.stringify(entry)}\n`);
   }
 
+  /**
+   * The newest `limit` entries, oldest first, each merged with its later lines. Up to RECENT_ENTRIES
+   * comes from what was read before plus what was appended since (ACH-231): the server parsed a whole
+   * transcript (60 MB for a SuperAgent's) on every read, and a window reconnecting read them all.
+   */
   readEntries(agentId: string, limit = 500): Entry[] {
+    if (limit > RECENT_ENTRIES) return this.readAllEntries(agentId).slice(-limit);
+    const cache = this.syncTranscript(agentId);
+    if (!cache) return [];
+    let recent = cache.recent;
+    // An unfinished last line (a crash mid-write) counts if it parses, as in a full read, but stays unfinished.
+    if (cache.partial) {
+      try {
+        const entry = JSON.parse(cache.partial) as Entry;
+        recent = new Map(recent);
+        upsertRecent(recent, new Set(cache.seen), entry);
+      } catch { /* a torn final line; skip it */ }
+    }
+    return [...recent.values()].slice(-limit);
+  }
+
+  /** Reads what was appended to the transcript since the last read, or all of it when it was replaced, cut or rewritten. */
+  private syncTranscript(agentId: string): TranscriptCache | null {
+    const file = this.transcriptPath(agentId);
+    let stat: fs.Stats;
+    try { stat = fs.statSync(file); } catch { this.transcripts.delete(agentId); return null; }
+    let cache = this.transcripts.get(agentId);
+    if (cache && (cache.ino !== stat.ino || stat.size < cache.offset || !sameByte(file, cache.offset - 1, cache.lastByte))) cache = undefined;
+    if (!cache) {
+      cache = { ino: stat.ino, offset: 0, lastByte: -1, partial: '', decoder: new StringDecoder('utf8'), seen: new Set(), recent: new Map() };
+      this.transcripts.set(agentId, cache);
+    }
+    if (stat.size === cache.offset) return cache;
+    const fd = fs.openSync(file, 'r');
+    try {
+      const buffer = Buffer.allocUnsafe(Math.max(1, Math.min(this.transcriptChunk, stat.size - cache.offset)));
+      while (cache.offset < stat.size) {
+        const read = fs.readSync(fd, buffer, 0, Math.min(buffer.length, stat.size - cache.offset), cache.offset);
+        if (read <= 0) break;
+        cache.offset += read;
+        cache.lastByte = buffer[read - 1];
+        const lines = (cache.partial + cache.decoder.write(buffer.subarray(0, read))).split('\n');
+        cache.partial = lines.pop() ?? '';
+        for (const line of lines) {
+          if (!line) continue;
+          let entry: Entry;
+          try { entry = JSON.parse(line) as Entry; } catch { continue; } // a torn line after a crash; skip it
+          upsertRecent(cache.recent, cache.seen, entry);
+        }
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+    return cache;
+  }
+
+  /** The whole transcript, each entry merged with its later lines (a read for more than RECENT_ENTRIES). */
+  private readAllEntries(agentId: string): Entry[] {
     const file = this.transcriptPath(agentId);
     if (!fs.existsSync(file)) return [];
     const byId = new Map<string, Entry>();
@@ -143,10 +238,11 @@ export class Store {
         // a torn final line after a crash; skip it
       }
     }
-    return [...byId.values()].slice(-limit);
+    return [...byId.values()];
   }
 
   deleteTranscript(agentId: string): void {
+    this.transcripts.delete(agentId);
     fs.rmSync(this.transcriptPath(agentId), { force: true });
   }
 
@@ -214,7 +310,19 @@ export const NO_PROJECT_LEGACY = 'no-project';
  * could have several projects reads each agent at its narrowest: its start folder, or every project
  * only when it really has every project.
  */
-export function legacyProjectId(agent: Pick<Agent, 'projectIds'>): string | null {
+export /** Whether the file still has `byte` at `position` (true before anything was read). */
+function sameByte(file: string, position: number, byte: number): boolean {
+  if (position < 0) return true;
+  const fd = fs.openSync(file, 'r');
+  try {
+    const one = Buffer.alloc(1);
+    return fs.readSync(fd, one, 0, 1, position) === 1 && one[0] === byte;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function legacyProjectId(agent: Pick<Agent, 'projectIds'>): string | null {
   if (agent.projectIds === null) return null;
   return agent.projectIds[0] ?? NO_PROJECT_LEGACY;
 }
