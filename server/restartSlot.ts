@@ -52,6 +52,8 @@ export interface RestartDependencies {
   mail(): Promise<RestartMailSnapshot>;
   render(): Promise<RestartEvidence>;
   grants(since: number): Promise<RestartEvidence>;
+  /** Removes one of the slot's own build worktrees (ACH-224); without it, the folder is deleted. */
+  removeWorktree?(dir: string): Promise<void>;
 }
 const SHA = /^[a-f0-9]{40}$/;
 const CHECKS: RestartCheckName[] = ['target','build','bundle','idle','window_before','unlocked','backup','mail_before','restart','mail_after','served_commit','window_after','signature','render','grants'];
@@ -199,6 +201,55 @@ function lease(dir: string): (() => void) | null {
   };
 }
 
+/** Outgoing-app backups kept, from the newest runs (ACH-224); older ones the slot made are removed. */
+export const KEEP_BACKUPS = 3;
+const RUN_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const BUILD_DIR = /^build-[a-f0-9]{40}$/;
+const BACKUP_NAMES = ['previous.app', 'script-previous.app'];
+
+/**
+ * What the slot made and no longer needs (ACH-224): every build worktree but the newest, and the backups
+ * of all but the newest KEEP_BACKUPS runs. Only inside <dataDir>/restart-slot/<run id>/, only the names
+ * the slot gives (build-<sha>, previous.app, script-previous.app), as real folders, never through a link,
+ * never in a run still under way (`active`), and never the installed app.
+ */
+export function restartSlotLeftovers(options: RestartSlotOptions, active?: string): { builds: string[]; backups: string[] } {
+  const root = slotDir(options);
+  if (!fs.existsSync(root)) return { builds: [], backups: [] };
+  const realRoot = fs.realpathSync(root);
+  let installed = '';
+  try { installed = fs.realpathSync(options.appPath); } catch { /* not installed */ }
+  /** A real folder (not a link) at exactly `depth` below the slot folder, and not the installed app: its time. */
+  const ours = (file: string, depth: 1 | 2) => {
+    const stat = fs.lstatSync(file);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return null;
+    const real = fs.realpathSync(file);
+    const parent = depth === 1 ? path.dirname(real) : path.dirname(path.dirname(real));
+    if (parent !== realRoot || real === installed) return null;
+    return stat.mtimeMs;
+  };
+  const builds: { file: string; at: number }[] = [];
+  const runs: { files: string[]; at: number }[] = [];
+  for (const run of fs.readdirSync(root)) {
+    const dir = path.join(root, run);
+    if (!RUN_ID.test(run) || run === active || ours(dir, 1) === null) continue;
+    const backups: { file: string; at: number }[] = [];
+    for (const name of fs.readdirSync(dir)) {
+      const file = path.join(dir, name);
+      if (!BUILD_DIR.test(name) && !BACKUP_NAMES.includes(name)) continue;
+      const at = ours(file, 2);
+      if (at === null) continue;
+      (BUILD_DIR.test(name) ? builds : backups).push({ file, at });
+    }
+    if (backups.length) runs.push({ files: backups.map(b => b.file), at: Math.max(...backups.map(b => b.at)) });
+  }
+  const newest = (a: { at: number }, b: { at: number }) => b.at - a.at;
+  return {
+    builds: builds.sort(newest).slice(1).map(b => b.file),
+    backups: runs.sort(newest).slice(KEEP_BACKUPS).flatMap(r => r.files),
+  };
+}
+
 export class RestartSlot {
   readonly options: RestartSlotOptions;
   private deps: RestartDependencies;
@@ -310,7 +361,29 @@ export class RestartSlot {
       }
     } catch (error) {
       state.error = errorText(error); this.phase(state, 'needs_attention', state.error); return state;
-    } finally { release(); }
+    } finally {
+      if (state && terminal(state.phase)) await this.clean(state).catch(() => {});
+      release();
+    }
+  }
+  /**
+   * After a run is verified or failed (ACH-224): remove the older builds and backups the slot made
+   * (restartSlotLeftovers), keeping the newest build and KEEP_BACKUPS backups, and log what went.
+   */
+  private async clean(state: RestartState): Promise<void> {
+    const removed: string[] = [], failed: string[] = [];
+    let found: { builds: string[]; backups: string[] };
+    try { found = restartSlotLeftovers(this.options); } catch (error) { found = { builds: [], backups: [] }; failed.push(errorText(error)); }
+    for (const dir of found.builds) {
+      try { if (this.deps.removeWorktree) await this.deps.removeWorktree(dir); else fs.rmSync(dir, { recursive: true, force: true }); removed.push(dir); } catch (error) { failed.push(dir + ': ' + errorText(error)); }
+    }
+    for (const dir of found.backups) {
+      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); removed.push(dir); } catch (error) { failed.push(dir + ': ' + errorText(error)); }
+    }
+    if (!removed.length && !failed.length) return;
+    const detail = [removed.length ? 'Removed older restart builds and backups: ' + removed.join(', ') + '.' : '', failed.length ? 'Could not remove: ' + failed.join('; ') + '.' : ''].filter(Boolean).join(' ');
+    console.log('[restart-slot]', detail);
+    state.updatedAt = this.deps.now(); state.history.push({ at: state.updatedAt, phase: state.phase, detail }); state.history = state.history.slice(-100); save(this.options, state);
   }
   private async verify(state: RestartState, plan: RestartPlan): Promise<void> {
     const evidence = readJson(plan.afterPath) as RestartReceipt;
@@ -419,6 +492,13 @@ export function nativeRestartDependencies(options: RestartSlotOptions, execute: 
       return { health: h, unlocked, building };
     },
     backup: async (from, to) => { await successful('/usr/bin/ditto',[from,to],cwd,120_000); },
+    // A build is a worktree of the repo: git removes it and its record; a stale one is pruned (ACH-224).
+    removeWorktree: async dir => {
+      const removed = await run('git',['worktree','remove','--force',dir],cwd,60_000);
+      if (removed.code === 0) return;
+      fs.rmSync(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
+      await run('git',['worktree','prune'],cwd,30_000);
+    },
     restart: async (plan, config, jobDir) => {
       const script = path.join(plan.artifact.sourcePath,'scripts','restart-desktop.sh');
       if (!fs.readFileSync(script,'utf8').includes('slot_hook --before-quit') || !fs.readFileSync(script,'utf8').includes('slot_hook --after-start')) throw new Error('This target lacks managed restart hooks; refusing an unverified quit.');
