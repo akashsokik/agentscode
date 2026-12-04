@@ -71,6 +71,25 @@ test('three conversations waiting for one agent advance in one turn instead of t
   assert.equal(store.messages.filter(m => m.toAgentId === 'b' && m.status === 'queued').length, 0);
 });
 
+test('the 3-conversation scenario: two rounds with three askers take B two turns, not six', async () => {
+  // On main before ACH-189 the same exchange took B six turns, one per message (measured, see the issue).
+  const { store, mailbox, busy, turnsOf, end } = setup();
+  busy.add('b');
+  for (const from of ['a', 'c', 'd']) mailbox.send(from, 'b', `Question from ${from}`);
+  await end('b');
+  // B answers each, asking back, and ends its turn; each asker answers once.
+  const round1 = store.messages.filter(m => m.toAgentId === 'b' && m.status === 'delivering');
+  const asks = round1.map(m => mailbox.reply('b', m.id, `Answer to ${m.fromName}: which file?`, true));
+  busy.add('b');
+  for (const ask of asks) { mailbox.finish(ask.toAgentId, true); mailbox.reply(ask.toAgentId, ask.id, `src/${ask.toAgentId}.ts`); }
+  await end('b');
+  await end('b');
+  const toB = store.messages.filter(m => m.toAgentId === 'b');
+  assert.equal(toB.length, 6);
+  assert.ok(toB.every(m => m.status === 'delivered'));
+  assert.equal(turnsOf('b').length, 2);
+});
+
 test('a conversation keeps its order: its later message waits for the next turn, while others ride along', async () => {
   const { mailbox, busy, turnsOf, end } = setup();
   busy.add('b');
