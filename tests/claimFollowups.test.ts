@@ -110,7 +110,12 @@ test('M2: with two claims, the one the turn works on is kept and renewed; the ot
   // A long turn on X only: its branch names X.
   await t.work(t.ada);
   t.runs(t.ada, `git checkout -b feat/${x.key}-export-csv`);
-  clock += CLAIM_LEASE_MS + 60_000;
+  // Still working, with signs of life (ACH-198: a quiet turn would lose its claims).
+  for (const command of ['npm test', 'npm run typecheck']) {
+    clock += 10 * 60_000;
+    t.runs(t.ada, command);
+  }
+  clock += CLAIM_LEASE_MS + 60_000 - 20 * 60_000;
   tick(t);
   assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'X, worked on, is kept while she works');
   assert.equal(t.issue(y.id).claim, undefined, 'Y, untouched, lapses although she is working');
@@ -134,7 +139,11 @@ test('M2: one claim works as before: any work in the turn keeps it', async () =>
   await t.idle(t.ada);
   await t.work(t.ada);
   t.runs(t.ada, 'npm test');
-  clock += CLAIM_LEASE_MS + 60_000;
+  for (const command of ['npm run typecheck', 'git status']) {
+    clock += 10 * 60_000;
+    t.runs(t.ada, command);
+  }
+  clock += CLAIM_LEASE_MS + 60_000 - 20 * 60_000;
   tick(t);
   assert.equal(t.issue(x.id).claim?.agentId, t.ada.id);
 });
@@ -380,6 +389,8 @@ test('ACH-197: a live turn on its worktree branch selects one of several claims 
   agent.workingIn = undefined;
   const started = agent.turnStartedAt!;
   clock = started + CLAIM_LEASE_MS + 60_000;
+  // Still working (ACH-198: a turn silent this long would be stuck).
+  t.runs(t.ada, 'npm run typecheck');
   const manager = t.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
   manager.renewClaims(t.ada.id, true);
   manager.idleTick();
@@ -414,6 +425,8 @@ test('ACH-197: a long turn in a clone the agent made outside every project keeps
   for (let i = 0; i < 100 && !touches.get(h.ada.id)?.has(x.id); i++) await new Promise(r => setTimeout(r, 20));
   assert.equal(agent.workingIn, undefined, 'no whereabouts for a folder outside every project');
   clock = agent.turnStartedAt! + CLAIM_LEASE_MS + 60_000;
+  // Still working (ACH-198: a turn silent this long would be stuck).
+  h.runs(h.ada, 'npm run typecheck');
   const manager = h.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
   manager.renewClaims(h.ada.id, true);
   manager.idleTick();
@@ -464,4 +477,54 @@ test('ACH-197: an idle and a stopped holder do not keep an expired claim', async
   clock = stoppedLease + 1;
   tick(t);
   assert.equal(t.issue(y.id).claim, undefined, 'a stopped holder expires');
+});
+
+test('ACH-198: a long turn that keeps working keeps its claim past 45 minutes', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Long but busy');
+  await t.work(t.ada);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  // Over an hour in the same turn, with a tool call every 10 minutes.
+  for (let n = 0; n < 7; n++) {
+    clock += 10 * 60_000;
+    t.runs(t.ada, `npm test # run ${n}`);
+    tick(t);
+  }
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'kept: the turn is long, but not stuck');
+});
+
+test('ACH-198: a turn that goes quiet (Pia\'s 06:02 turn, hung on a process) loses its claim before 45 minutes', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Hung on a process');
+  await t.work(t.ada);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  clock += 10 * 60_000;
+  t.runs(t.ada, 'node scripts/benchmark.mjs');
+  // Then nothing: no output, no tool call. The lease (30 min from the claim) runs out at +30.
+  clock += 16 * 60_000;
+  tick(t);
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'quiet 16 minutes but within the lease (+26): kept');
+  clock += 14 * 60_000;
+  tick(t);
+  assert.equal(t.issue(x.id).claim, undefined, 'past the lease and quiet over 15 minutes: lapsed, though the turn is 40 minutes old');
+  assert.equal(t.issue(x.id).status, 'todo');
+});
+
+test('ACH-198: a long command that prints nothing (a tool call still running) is not quiet; one that hangs past 45 minutes is', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Long silent build');
+  await t.work(t.ada);
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  // A full suite starts and prints nothing until it ends.
+  t.runner(t.ada.id).ctx.hooks.entry({ id: 'suite', kind: 'tool', text: '', tool: { name: 'Bash', summary: 'npm test', status: 'running' } });
+  clock += 31 * 60_000;
+  tick(t);
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'past the lease, 31 minutes silent, but its command is still running: kept');
+  // It never returns (a hung process): at 45 silent minutes it is stuck after all.
+  clock += 15 * 60_000;
+  tick(t);
+  assert.equal(t.issue(x.id).claim, undefined, '46 minutes with nothing back: lapsed');
 });

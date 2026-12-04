@@ -11,6 +11,12 @@ import type { Settings } from './types.ts';
  */
 export const STUCK_WORKING_MS = 45 * 60_000;
 
+/**
+ * A working turn this long without a sign of life (no output, no tool call, no activity line) is stuck
+ * for its claims (ACH-198): they stop being kept or renewed. A long turn that keeps working keeps them.
+ */
+export const STUCK_QUIET_MS = 15 * 60_000;
+
 /** The system-wide shortcut for the quick bar, in Electron's accelerator form, and as the page shows it. */
 export const SUPER_GLOBAL_ACCELERATOR = 'CommandOrControl+Shift+Space';
 
