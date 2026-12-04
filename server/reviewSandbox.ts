@@ -175,6 +175,10 @@ function checkEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 export async function reviewSandbox(options: SandboxOptions): Promise<SandboxResult> {
   const repo = path.resolve(options.repo);
   const base = options.base ?? 'main';
+  // Checked before any git call (ACH-213): a SHA is 7 to 40 hex characters, as mergeIssue takes it, and
+  // neither it nor the base may read as a git option ("-…").
+  if (!/^[0-9a-f]{7,40}$/i.test(options.sha)) throw new Error('The submitted SHA must be 7 to 40 hex characters.');
+  if (!/^[A-Za-z0-9._][A-Za-z0-9._/-]*$/.test(base)) throw new Error(`Not a branch or commit to merge onto: ${base}`);
   const dir = fs.mkdtempSync(path.join(options.tmpRoot ?? os.tmpdir(), 'review-sandbox-'));
   const logs = path.join(dir, 'logs');
   fs.mkdirSync(logs);

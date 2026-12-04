@@ -72,6 +72,16 @@ test('success runs checks on a pinned no-ff merge and fast-forwards main only af
   assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), result.mergeSha);
   assert.equal(result.checks.length, 2);
   assert.notEqual(result.treeSha, '');
+  assert.equal(git(f.root, 'show', '-s', '--format=%s', result.mergeSha).trim(), `Merge feat/ACH-212: reviewed ${f.sha}`, 'no key given: none in the message');
+});
+
+test('the merge message names the issue it is for (ACH-213), and a key that is not one is refused', async () => {
+  const f = fixture();
+  const result = await mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, issueKey: 'ACH-213', check: checks });
+  assert.equal(git(f.root, 'show', '-s', '--format=%s', result.mergeSha).trim(), `Merge feat/ACH-212 (ACH-213): reviewed ${f.sha}`);
+  const g = fixture();
+  await assert.rejects(mergeIssue({ repo: g.root, branch: 'feat/ACH-212', sha: g.sha, issueKey: '--no-verify', check: checks }), /issue key/);
+  assert.equal(git(g.root, 'rev-parse', 'HEAD').trim(), g.base);
 });
 
 test('the shared checkout is blocked while a linked worktree and git -C targeting it are distinguished', () => {
