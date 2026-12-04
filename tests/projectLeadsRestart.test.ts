@@ -206,7 +206,8 @@ test('a burst of watcher notes is saved in one debounced state write', async t =
   const h = harness();
   await h.manager.createSuper();
   h.store.flush();
-  const flush = t.mock.method(h.store, 'flush');
+  // The debounced save writes through writeLater, async (ACH-237).
+  const flush = t.mock.method(h.store as unknown as { writeLater(): Promise<boolean> }, 'writeLater');
   t.mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const watcher = (h.manager as unknown as { watcher: { note(event: { agentId: string; key: string; text: string }): void } }).watcher;
@@ -216,6 +217,7 @@ test('a burst of watcher notes is saved in one debounced state write', async t =
     assert.equal(flush.mock.callCount(), 0);
     t.mock.timers.tick(1);
     assert.equal(flush.mock.callCount(), 1);
+    await h.store.idle();
     const saved = JSON.parse(fs.readFileSync(path.join(h.store.dataDir, 'state.json'), 'utf8')) as { superPending: { key: string }[] };
     assert.equal(saved.superPending.filter(n => n.key.startsWith('burst:')).length, 20);
   } finally {
