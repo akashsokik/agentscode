@@ -10,7 +10,7 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import type { Hub } from './hub.ts';
 import type { WorktreeCleanup } from '../shared/types.ts';
-import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT } from './config.ts';
+import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT, ROOT_DIR } from './config.ts';
 import { HttpError } from './errors.ts';
 import { isDetailRepo } from './github.ts';
 import { BRIDGE_HEADER, bridgeTokenMatches } from './browserBridge.ts';
@@ -85,6 +85,48 @@ function localOnly(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+/** The built demos /demos serves (ACH-217): docs/demos in this checkout; absent from a packaged app. */
+export const DEMOS_DIR = path.join(ROOT_DIR, 'docs', 'demos');
+
+/**
+ * /demos (ACH-217): built demos from `root` for PodCode's own browser, read-only. GET and HEAD only, no
+ * listing (a folder serves its index.html), no dot files, and nothing outside `root`: the real path,
+ * symlinks resolved, must sit inside root's real path. Pages get a sandboxed, opaque origin, so a
+ * demo's scripts run but can never use this origin's cookies or call the API as the app.
+ */
+export function demosRoute(root: string): RequestHandler {
+  return (req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.status(405).setHeader('Allow', 'GET, HEAD').type('text').send('Demos are read-only.');
+      return;
+    }
+    const refuse = (status: number, why: string) => { res.status(status).type('text').send(why); };
+    let rel: string;
+    try { rel = decodeURIComponent(req.path); } catch { refuse(400, 'Not a valid path.'); return; }
+    const parts = rel.split(/[\\/]+/).filter(Boolean);
+    if (rel.includes('\0') || parts.some(p => p === '..' || p.startsWith('.'))) { refuse(403, 'Only files inside docs/demos are served.'); return; }
+    let base: string;
+    try { base = fs.realpathSync(root); } catch { refuse(404, 'No demos here.'); return; }
+    let file: string;
+    try {
+      file = fs.realpathSync(path.join(base, ...parts));
+      if (fs.statSync(file).isDirectory()) file = fs.realpathSync(path.join(file, 'index.html'));
+    } catch { refuse(404, 'No such demo file.'); return; }
+    if (!file.startsWith(base + path.sep)) { refuse(403, 'Only files inside docs/demos are served.'); return; }
+    if (!fs.statSync(file).isFile()) { refuse(404, 'No such demo file.'); return; }
+    res.sendFile(file, {
+      dotfiles: 'allow', // checked above, on the request's own path; the data folder's dot path is not involved
+      headers: {
+        'Content-Security-Policy': "sandbox allow-scripts allow-popups; frame-ancestors 'self'",
+        // An opaque origin fetches its module scripts with CORS; demo files are public docs.
+        'Access-Control-Allow-Origin': '*',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      },
+    });
+  };
+}
+
 /**
  * Sends an image the server stored itself. The data folder is ~/.podcode, and Express refuses
  * any path with a dot folder in it unless told; the path is built from a checked attachment id
@@ -142,6 +184,8 @@ export function createApp(
       rendererError: rendererError(),
     });
   });
+  // Built demos for PodCode's own browser (ACH-217), read-only; outside /api, so no key, as pages and assets.
+  app.use('/demos', demosRoute(DEMOS_DIR));
   // The one-time sign-in link the server prints when no desktop app holds the key (npm run dev).
   app.get('/login', (req, res) => {
     if (!(auth instanceof UserKey) || !auth.redeemLoginCode(req.query.code)) {
