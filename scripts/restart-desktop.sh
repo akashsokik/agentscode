@@ -147,6 +147,20 @@ process.stdin.on('data', d => { raw += d; }).on('end', () => {
 }
 # The new app's window signed in to its server: /api/health says window:true (server/userAuth.ts).
 window_signed_in() { curl -s --max-time 3 "http://127.0.0.1:$PORT/api/health" | grep -q '"window":true'; }
+# The window's page threw an uncaught error or its renderer ended: /api/health's rendererError (ACH-201).
+# Prints its message and succeeds; fails when there is none, or the app is from before it. A signed-in
+# window is not proof the app rendered: the blank 0.4.2 builds signed in too (ACH-N160).
+renderer_error() {
+  curl -s --max-time 3 "http://127.0.0.1:$PORT/api/health" | node -e "
+let raw = '';
+process.stdin.on('data', d => { raw += d; }).on('end', () => {
+  try { const e = JSON.parse(raw).rendererError; if (e && typeof e.message === 'string') { console.log(e.message.replace(/\\s+/g, ' ').slice(0, 300)); return; } } catch {}
+  process.exit(1);
+});
+" 2>/dev/null
+}
+# How long a signed-in window's page gets to throw while it starts, in ticks, before the restart counts as done.
+RENDER_SETTLE_TICKS=5
 # The commit a bundle was built from (its build.json), or nothing.
 build_commit() { sed -n 's/.*"commit":"\([^"]*\)".*/\1/p' "$1/Contents/Resources/app/out/dist/build.json" 2>/dev/null | head -n 1; }
 # The running app is healthy and serves commit $1: /api/health says ok, and its build.json says $1.
@@ -211,7 +225,16 @@ restart() {
   # minutes (Gatekeeper checks the bundle; a locked screen holds the window back), so it gets 3.
   want=$(build_commit "$APP")
   i=0; while [ "$i" -lt 180 ] && ! window_signed_in; do wait_ticks 1; i=$((i + 1)); done
-  if window_signed_in; then say "Restarted onto $NEW."; return 0; fi
+  if window_signed_in; then
+    # Signed in, but did it render (ACH-201)? A page that threw while starting is blank: the previous app goes back.
+    wait_ticks "$RENDER_SETTLE_TICKS"
+    if failure=$(renderer_error); then
+      say "The new app's window signed in but its page failed: $failure. See renderer-errors.log in the app's user data folder. Putting the previous app back."
+      rollback
+      return $?
+    fi
+    say "Restarted onto $NEW."; return 0
+  fi
   # Healthy and serving the new build: up, with only its window late. Never rolled back (ACH-103).
   if serving "$want"; then
     say "Restarted onto $NEW: its server is healthy and serves $want, but its window has not signed in yet (a locked screen or a slow first launch). Left running; the previous app is in $PREV."

@@ -1,4 +1,5 @@
 import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
+import type { RendererError } from '../shared/rendererErrors.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
 import { ensurePushGuard, redeemOverride } from './pushGuard.ts';
 import { isOpenRoute, safeNext, USER_COOKIE, UserKey, type UserAuth } from './userAuth.ts';
@@ -110,6 +111,8 @@ export function createApp(
   remote?: RemoteControl,
   // Paired machines (ACH-88): their agents merged into this Mac's view, requests for them passed on.
   machines?: Machines,
+  // The desktop window's current page's last uncaught renderer error (ACH-201), for /api/health.
+  rendererError: () => RendererError | null = () => null,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -134,6 +137,9 @@ export function createApp(
     res.json({
       ok: true, busyAgents: agents.filter(a => a.status === 'working' || a.status === 'waiting').length,
       askingUser: manager.onlyAskingUser().length, queued, held, window: auth.windowSignedIn?.() ?? false,
+      // rendererError: the window's page threw an uncaught error or its renderer ended (ACH-201), so a
+      // signed-in window may still be blank; null when none. The restart verifier fails on it.
+      rendererError: rendererError(),
     });
   });
   // The one-time sign-in link the server prints when no desktop app holds the key (npm run dev).
@@ -637,13 +643,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError);
   // The app may embed its own views, but another localhost port must not frame
   // the signed-in shell. Apply before static serving, including /index.html.
   app.use((_req, res, next) => {

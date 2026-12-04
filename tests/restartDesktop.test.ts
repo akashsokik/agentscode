@@ -237,6 +237,32 @@ test('a new app whose window never signs in and that does not serve its build is
   } finally { w.cleanup(); }
 });
 
+test('a new app whose window signed in but whose page threw an uncaught error is rolled back (ACH-201)', MAC_ONLY, async () => {
+  const w = world('exits');
+  try {
+    // The blank 0.4.2 builds: the page redeemed its ticket (window:true), then React failed to start.
+    fs.writeFileSync(path.join(w.dir, 'health'), JSON.stringify({ ok: true, busyAgents: 0, queued: 0, window: true, rendererError: { kind: 'uncaught', message: "Uncaught TypeError: Cannot read properties of null (reading 'useSyncExternalStore')", at: '2026-12-04T13:00:00.000Z' } }));
+    const { code, out } = await w.run();
+    assert.equal(code, 1, out);
+    assert.match(out, /The new app's window signed in but its page failed: Uncaught TypeError: Cannot read properties of null \(reading 'useSyncExternalStore'\)\. See renderer-errors\.log .* Putting the previous app back\./);
+    assert.match(out, /Rolled back: the previous app is back at .* and running\./);
+    assert.equal(w.installed(), 'old');
+  } finally { w.cleanup(); }
+});
+
+test('a signed-in window with no renderer error (null, or an app from before it) is a restart done (ACH-201)', MAC_ONLY, async () => {
+  for (const health of [{ ok: true, busyAgents: 0, queued: 0, window: true, rendererError: null }, { ok: true, busyAgents: 0, queued: 0, window: true }]) {
+    const w = world('exits');
+    try {
+      fs.writeFileSync(path.join(w.dir, 'health'), JSON.stringify(health));
+      const { code, out } = await w.run();
+      assert.equal(code, 0, out);
+      assert.match(out, /Restarted onto /);
+      assert.equal(w.installed(), 'new');
+    } finally { w.cleanup(); }
+  }
+});
+
 test('a slow window on a healthy new app that serves its build: left running, never rolled back (ACH-103)', MAC_ONLY, async () => {
   const w = world('exits');
   try {

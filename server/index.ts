@@ -8,6 +8,7 @@ import { createServer } from './app.ts';
 import { Hub } from './hub.ts';
 import { RemoteAccess } from './remoteAccess.ts';
 import { MachineStore, plainSealer } from './machineStore.ts';
+import { rendererErrorFrom, type RendererError } from '../shared/rendererErrors.ts';
 import { parentPortSealer } from './machineSecrets.ts';
 import { Machines } from './machines.ts';
 import { linkMachines } from './pairedMail.ts';
@@ -40,11 +41,20 @@ const bridgeToken = writeBridgeToken(DATA_DIR);
 // parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
 // can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
 const userKey = new UserKey();
+/** The desktop window's current page's last uncaught renderer error (ACH-201); null when none, or no desktop app. */
+let rendererError: RendererError | null = null;
 const parentPort = (process as unknown as { parentPort?: { postMessage(message: unknown): void; on(event: 'message', listener: (event: { data?: { type?: string } }) => void): void } }).parentPort;
 if (parentPort) {
   const sendKey = () => parentPort.postMessage({ type: USER_TOKEN_MESSAGE, token: userKey.token });
   sendKey();
-  parentPort.on('message', event => { if (event?.data?.type === `${USER_TOKEN_MESSAGE}?`) sendKey(); });
+  parentPort.on('message', event => {
+    if (event?.data?.type === `${USER_TOKEN_MESSAGE}?`) sendKey();
+    // The main window's last uncaught renderer error, for /api/health (ACH-201).
+    const error = rendererErrorFrom(event?.data);
+    if (error === undefined) return;
+    rendererError = error;
+    if (error) console.error(`[renderer] ${error.kind === 'gone' ? error.message : `uncaught: ${error.message}${error.source ? ` (${error.source})` : ''}`}`);
+  });
 }
 
 const terminals = new Terminals(id => manager.project(id));
@@ -85,7 +95,7 @@ manager.engineUsage = new EngineUsageBoard({
   paired: () => machines.usageMachines(),
   readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
-const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines });
+const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError });
 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {

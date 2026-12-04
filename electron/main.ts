@@ -23,6 +23,8 @@ import { startSuperBridge, stopSuperBridge } from './superTray.ts';
 import { QuickWindow } from './quickWindow.ts';
 import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
+import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
+import { RendererErrorLog } from './rendererErrors.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
@@ -47,6 +49,15 @@ let server: UtilityProcess | null = null;
  * server runs in. Only the server this app forked can ask (its own message channel).
  */
 const localNetwork = new LocalNetworkCheck();
+// The main window's renderer errors (ACH-201): logged to renderer-errors.log in the user data dir; the
+// current page's last uncaught one goes to the server, whose /api/health reports it to the restart verifier.
+const rendererErrors = new RendererErrorLog({
+  file: path.join(app.getPath('userData'), 'renderer-errors.log'),
+  onChange: error => postRendererError(error),
+});
+function postRendererError(error: unknown): void {
+  try { server?.postMessage({ type: RENDERER_ERROR_MESSAGE, error }); } catch { /* the server has exited */ }
+}
 const lanRelays = new LanRelays({ probe: fresh => localNetwork.check(fresh) });
 let window: BrowserWindow | null = null;
 /**
@@ -154,6 +165,8 @@ function startServer(): void {
     if (message?.type === USER_TOKEN_MESSAGE && typeof message.token === 'string' && /^[a-f0-9]{64}$/.test(message.token)) useUserKey(message.token);
   });
   server.postMessage({ type: `${USER_TOKEN_MESSAGE}?` });
+  // A server started again (after a crash) still hears about the page that is showing (ACH-201).
+  if (rendererErrors.last) postRendererError(rendererErrors.last);
   bridge.useUtility(server);
   // In case the ready line is missed, ask the server itself.
   const started = Date.now();
@@ -444,6 +457,11 @@ function showWindow(): void {
   // The capture never outlives the page: a reload or navigation (the stale-page reload, Cmd+R), a
   // crashed renderer, or a closed window ends it even when the viewer had no chance to say so.
   contents.on('did-navigate', () => zoomKeys.pageGone(contents.id));
+  // Its renderer errors (ACH-201). Every console error is logged; an uncaught one, or a renderer that
+  // ended, is the page's error for /api/health until the main frame loads a page again.
+  contents.on('console-message', event => rendererErrors.console(event.level, event.message, event.sourceId, event.lineNumber));
+  contents.on('render-process-gone', (_event, details) => rendererErrors.gone(details.reason, details.exitCode));
+  contents.on('did-navigate', (_event, url) => rendererErrors.navigated(url));
   contents.on('render-process-gone', () => zoomKeys.pageGone(contents.id));
   contents.on('destroyed', () => zoomKeys.pageGone(contents.id));
   // Pairing links reach the page once it (and the preload listening for them) has loaded; a reload
