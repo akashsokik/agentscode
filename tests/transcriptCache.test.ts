@@ -59,6 +59,9 @@ test('equals a full read after every append: new entries, updates to recent and 
       for (const limit of limits) assert.deepEqual(t.store.readEntries('a1', limit), fullRead(t.file, limit), `batch ${batch}, limit ${limit}`);
     }
     assert.ok(n > RECENT_ENTRIES, `the test went past the window (${n} entries)`);
+    // Only the window stays parsed in memory, however long the transcript.
+    const cached = (t.store as unknown as { transcripts: Map<string, { recent: Map<string, Entry> }> }).transcripts.get('a1')!;
+    assert.equal(cached.recent.size, RECENT_ENTRIES);
     // More than the window: a full read, as before.
     assert.deepEqual(t.store.readEntries('a1', 5000), fullRead(t.file, 5000));
   } finally {
@@ -93,9 +96,10 @@ test('a transcript cut short, replaced, rewritten in place or deleted is read ag
     // Cut short.
     fs.writeFileSync(t.file, t.line({ id: 'n0', kind: 'agent', text: 'new' }));
     assert.deepEqual(t.store.readEntries('a1').map(e => e.id), ['n0']);
-    // Replaced by another file (a new inode), longer than what was read.
+    // Replaced by another file (a new inode), longer than what was read, with a newline at the same
+    // place: only the inode tells it apart.
     const other = `${t.file}.next`;
-    fs.writeFileSync(other, [0, 1, 2, 3].map(i => t.line({ id: `r${i}`, kind: 'agent', text: `replacement ${i}` })).join(''));
+    fs.writeFileSync(other, [0, 1, 2, 3].map(i => t.line({ id: `r${i}`, kind: 'agent', text: 'new' })).join(''));
     fs.renameSync(other, t.file);
     assert.deepEqual(t.store.readEntries('a1').map(e => e.id), ['r0', 'r1', 'r2', 'r3']);
     assert.deepEqual(t.store.readEntries('a1'), fullRead(t.file, RECENT_ENTRIES));
