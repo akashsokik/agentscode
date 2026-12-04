@@ -9,7 +9,9 @@ import { StatusMark } from '../ui/StatusMark.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrandMark } from '../ui/BrandMark.tsx';
 import { ArrowDownCircle, X } from '../mono/icons.tsx';
+import { SecondaryButton } from '../mono/SecondaryButton.tsx';
 import {
+  installNote,
   isUpdateActionable,
   releaseNotesUrl,
   updatedNotice,
@@ -108,23 +110,27 @@ export function SidebarUpdate({ snapshot }: { snapshot: UpdateSnapshot }) {
   const busy = snapshot.phase === 'downloading' || snapshot.phase === 'ready';
   // `busy` only flips once the app reports the download, so a second click could still land.
   const installing = useRef(false);
+  // Why a click did not start the update, with the download (ACH-239): a click never does nothing.
+  const [note, setNote] = useState<{ reason: string; downloadUrl: string } | null>(null);
+  useEffect(() => setNote(null), [snapshot.availableVersion]);
   const onClick = useCallback(async () => {
     const updates = desktopUpdates();
-    if (busy || installing.current || !updates) return;
+    if (busy || installing.current) return;
     installing.current = true;
     try {
-      await updates.install();
+      setNote(installNote(updates ? await updates.install().catch(() => undefined) : undefined, snapshot));
     } finally {
       installing.current = false;
     }
-  }, [busy]);
+  }, [busy, snapshot]);
 
   return (
+    <>
     <button
       type="button"
       onClick={onClick}
       disabled={busy}
-      title={snapshot.canInstall ? undefined : 'This build cannot update itself; shows how to install the new version.'}
+      title={snapshot.canInstall ? undefined : 'This build cannot update itself; click for the download.'}
       className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors ${
         busy ? 'bg-content/5 text-content/75 hover:bg-content/10 hover:text-content' : 'bg-accent/15 text-content hover:bg-accent/20'
       } disabled:cursor-default disabled:opacity-70`}
@@ -137,6 +143,16 @@ export function SidebarUpdate({ snapshot }: { snapshot: UpdateSnapshot }) {
         <span className="ml-auto block pl-2 text-[11px] text-content/40">v{snapshot.currentVersion}</span>
       </span>
     </button>
+    {note ? (
+      <div role="status" className="flex flex-col items-start gap-1.5 px-2 pb-1">
+        <p className="text-[11px] leading-snug text-content/55">{note.reason}</p>
+        <SecondaryButton onClick={() => window.open(note.downloadUrl, '_blank')}>
+          <ArrowDownCircle className="size-3.5" strokeWidth={1.75} aria-hidden />
+          Download{snapshot.availableVersion ? ` ${snapshot.availableVersion}` : ''}
+        </SecondaryButton>
+      </div>
+    ) : null}
+    </>
   );
 }
 
