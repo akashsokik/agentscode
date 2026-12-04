@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { WorkProject, WorkTab, WorkTarget, WorkView } from '../../shared/work.ts';
+import { createVisiblePoll, pollSignature, whenVisible, type VisiblePoll } from '../visiblePoll.ts';
 import { api } from '../api.ts';
 
 // The Work view's data (GET /api/work): loaded while a Work tab or pane is on screen, again every
@@ -33,7 +34,11 @@ export function useWork<T>(select: (s: WorkState) => T): T {
 }
 
 let inFlight: Promise<void> | null = null;
+let poll: VisiblePoll | null = null;
 export function loadWork(fresh = false): Promise<void> {
+  return poll ? poll.refresh(fresh) : readWork(fresh);
+}
+async function readWork(fresh = false): Promise<void> {
   if (inFlight) return inFlight;
   set({ loading: true });
   inFlight = Promise.all([
@@ -66,40 +71,42 @@ export function loadMachineWork(projectId: string, fresh = false): Promise<void>
 /** A view shows a paired Mac's project: read it now and with each load until the returned release. */
 export function wantMachineWork(projectId: string): () => void {
   wanted.set(projectId, (wanted.get(projectId) ?? 0) + 1);
-  if (!state.machine[projectId]?.project) void loadMachineWork(projectId);
+  const cancelInitial = !state.machine[projectId]?.project ? whenVisible(() => { void loadMachineWork(projectId); }) : () => {};
   return () => {
+    cancelInitial();
     const left = (wanted.get(projectId) ?? 1) - 1;
     if (left > 0) wanted.set(projectId, left); else wanted.delete(projectId);
   };
 }
 
 let watchers = 0;
-let timer: ReturnType<typeof setInterval> | null = null;
-/** How often a mounted Work view (or the right panel's Changes) reloads while the window is in view. */
+/** Base cadence, doubling to at most 80s while the semantic Work view is unchanged. */
 export const WORK_POLL_MS = 20_000;
-const onVisible = () => { if (document.visibilityState === 'visible') void loadWork(); };
 
-/** A Work view (or Changes) came on screen: load now, and every WORK_POLL_MS while one is mounted. */
+/** One data-source poller shared by every mounted Work/Changes view. */
 export function watchWork(): () => void {
   watchers++;
-  void loadWork();
-  if (watchers === 1) {
-    timer = setInterval(() => { if (document.visibilityState === 'visible') void loadWork(); }, WORK_POLL_MS);
-    document.addEventListener('visibilitychange', onVisible);
-  }
+  if (watchers === 1) poll = createVisiblePoll({
+    interval: WORK_POLL_MS,
+    read: async fresh => {
+      await readWork(fresh);
+      if (state.error) return undefined;
+      return pollSignature({
+        projects: state.view?.projects,
+        machine: [...wanted.keys()].map(id => ({ id, project: state.machine[id]?.project, error: state.machine[id]?.error })),
+      });
+    },
+  });
   return () => {
     watchers--;
-    if (watchers === 0) {
-      if (timer) clearInterval(timer);
-      timer = null;
-      document.removeEventListener('visibilitychange', onVisible);
-    }
+    if (watchers === 0) { poll?.stop(); poll = null; }
   };
 }
 
 /** Data for something that is not a Work view (the right panel's Changes dot): one load if none yet, no polling (ACH-81). */
-export function loadWorkOnce(): void {
-  if (!state.view && !inFlight) void loadWork();
+export function loadWorkOnce(): () => void {
+  if (state.view || inFlight) return () => {};
+  return whenVisible(() => { if (!state.view && !inFlight) void readWork(); });
 }
 
 /**

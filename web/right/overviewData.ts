@@ -3,6 +3,7 @@ import type { Agent } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { open, openToSide, setProject } from '../layout.ts';
 import { attempt, useApp } from '../store.ts';
+import { createVisiblePoll, pollSignature } from '../visiblePoll.ts';
 import { setWorkUi } from '../work/workData.ts';
 
 import { producedGroups, startOfDay, type OverviewTarget, type ProducedGroup, type ProducedSnapshot } from './overviewModel.ts';
@@ -21,26 +22,26 @@ export function useOverviewData(agent:Agent,team:boolean,now:number):{groups:Pro
   const [snapshots,setSnapshots]=useState<Record<string,ProducedSnapshot>>({});
   const opened=useRef({scope:'',ids:new Set<string>()});
   useEffect(()=>{
-    let alive=true,running=false;
+    let alive=true;
     const scope=`${team?'team':'agent'}:${agent.id}`;
     if(opened.current.scope!==scope)opened.current={scope,ids:new Set()};
     const load=async()=>{
-      if(running)return;running=true;
       const next:Record<string,ProducedSnapshot>={};let cursor=0;
-      const worker=async()=>{while(alive&&cursor<list.length){const a=list[cursor++];try{
+      const worker=async()=>{while(alive&&document.visibilityState!=='hidden'&&cursor<list.length){const a=list[cursor++];try{
         // An opening needs current disk state; turn-end/timer refreshes use the server cache.
         const fresh=!opened.current.ids.has(a.id);
-        opened.current.ids.add(a.id);
         const response=await fetch(`/api/agents/${encodeURIComponent(a.id)}/produced${fresh?'?fresh=1':''}`);
         if(!response.ok)continue;
         const data=await response.json() as ProducedSnapshot;
-        if(Array.isArray(data.commits)&&Array.isArray(data.walkthroughs)&&Array.isArray(data.reports))next[a.id]=data;
+        if(Array.isArray(data.commits)&&Array.isArray(data.walkthroughs)&&Array.isArray(data.reports)){next[a.id]=data;opened.current.ids.add(a.id);}
       }catch{/* Older backend or unavailable source: omit it. */}}};
       await Promise.all(Array.from({length:Math.min(3,list.length)},worker));
-      if(alive)setSnapshots(next);running=false;
+      if(!alive||document.visibilityState==='hidden'||cursor<list.length)return undefined;
+      setSnapshots(next);
+      return pollSignature(Object.fromEntries(Object.entries(next).map(([id,data])=>[id,pollSignature(data,['at'])])));
     };
-    void load();const timer=setInterval(()=>{if(document.visibilityState==='visible')void load();},15_000);
-    return()=>{alive=false;clearInterval(timer);};
+    const poll=createVisiblePoll({read:load,interval:15_000});
+    return()=>{alive=false;poll.stop();};
     // IDs/status/turns invalidate output; activity updates alone never trigger a git scan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[agent.id,team,signature]);

@@ -8,10 +8,12 @@ import type { WorkProject } from '../shared/work.ts';
 // is mounted. The panel itself, mounted on every tab, loads it once for the Changes dot and never polls.
 
 let calls = 0;
+const visibilityListeners = new Set<() => void>();
 const flush = async () => { for (let i = 0; i < 3; i++) await new Promise(r => setImmediate(r)); };
-Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} } });
+Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible', addEventListener(type: string, fn: () => void) { if (type === 'visibilitychange') visibilityListeners.add(fn); }, removeEventListener(type: string, fn: () => void) { visibilityListeners.delete(fn); } } });
+Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener() {}, removeEventListener() {} } });
 Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async () => { calls++; return new Response(JSON.stringify({ projects: [], at: 0 }), { status: 200, headers: { 'content-type': 'application/json' } }); } });
-mock.timers.enable({ apis: ['setInterval'] });
+mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
 // A browser module (it uses document): loaded by a path the server typecheck (no DOM lib) does not follow.
 const workData = '../web/work/workData.ts';
 const W = await import(workData) as { WORK_POLL_MS: number; loadWorkOnce(): void; watchWork(): () => void };
@@ -34,20 +36,43 @@ test('the Changes tab or a Work view open: a load now and one every 20 s, and no
   assert.equal(calls, 1);
   mock.timers.tick(W.WORK_POLL_MS);
   await flush();
-  mock.timers.tick(W.WORK_POLL_MS);
+  assert.equal(calls, 2);
+  mock.timers.tick(W.WORK_POLL_MS * 2);
   await flush();
-  assert.equal(calls, 3);
+  assert.equal(calls, 3, 'unchanged data backs off to twice the base');
   // Two views at once share one timer.
   const second = W.watchWork();
   await flush();
+  assert.equal(calls, 3, 'a second mounted view reuses the poller already in its backoff window');
   mock.timers.tick(W.WORK_POLL_MS);
   await flush();
-  assert.equal(calls, 5, 'one load for the second view, then one per tick, not two');
+  assert.equal(calls, 3, 'unchanged data keeps the shared backoff deadline');
+  mock.timers.tick(W.WORK_POLL_MS * 3);
+  await flush();
+  assert.equal(calls, 4, 'one timer is shared by both views');
   second();
   stop();
   mock.timers.tick(W.WORK_POLL_MS * 3);
   await flush();
-  assert.equal(calls, 5, 'closed: polling stops');
+  assert.equal(calls, 4, 'closed: polling stops');
+});
+
+test('work polling pauses while hidden and performs one refresh on return', async () => {
+  calls = 0;
+  const stop = W.watchWork();
+  await flush();
+  assert.equal(calls, 1);
+  const doc = (globalThis as unknown as { document: unknown }).document as unknown as { visibilityState: string };
+  doc.visibilityState = 'hidden';
+  for (const fn of visibilityListeners) fn();
+  mock.timers.tick(W.WORK_POLL_MS * 10);
+  await flush();
+  assert.equal(calls, 1, 'hidden window makes no requests');
+  doc.visibilityState = 'visible';
+  for (const fn of visibilityListeners) fn();
+  await flush();
+  assert.equal(calls, 2, 'return refreshes immediately once');
+  stop();
 });
 
 test('the right panel asks for one load only; the Changes tab and Work polls', () => {

@@ -52,14 +52,25 @@ export function useStaleBuild(): string | null {
     const input = () => { lastInput = Date.now(); };
     const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'focus'] as const;
     for (const e of events) window.addEventListener(e, input, { passive: true, capture: true });
-    const visibility = () => { if (document.visibilityState === 'visible') input(); check(); };
+    // This is a local safety check, not an HTTP poll: no signature/backoff. Hidden pages need
+    // no repeating wakeups, but still check once on hide (and on a mismatch mounting hidden)
+    // so a safe reload is not deferred until someone returns.
+    let timer: number | null = null;
+    const stopTimer = () => { if (timer !== null) window.clearInterval(timer); timer = null; };
+    const visibility = () => {
+      stopTimer();
+      if (document.visibilityState === 'visible') {
+        input(); // Returning is activity, before checking whether the page is idle.
+        timer = window.setInterval(check, 30_000);
+      }
+      check();
+    };
     document.addEventListener('visibilitychange', visibility);
-    const timer = window.setInterval(check, 30_000);
-    check();
+    visibility();
     return () => {
       for (const e of events) window.removeEventListener(e, input, { capture: true });
       document.removeEventListener('visibilitychange', visibility);
-      window.clearInterval(timer);
+      stopTimer();
     };
   }, [server]);
   return action === 'notice' && server ? server : null;
