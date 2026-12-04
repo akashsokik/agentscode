@@ -128,7 +128,13 @@ export class EngineUsageBoard {
         return summarize(e, { windows: [], error: (err as Error).message || 'Could not read usage.' }, this.clock());
       }
     }));
-    const paired = await Promise.all(this.source.paired().flatMap(m => m.engines.filter(wanted).map(async e => {
+    return [...local, ...await this.pairedSummaries(engine)];
+  }
+
+  /** Each paired machine's engines only, never this machine's readers (ACH-210, Rhea's N1 on ACH-204). */
+  async pairedSummaries(engine?: EngineKind): Promise<EngineUsageSummary[]> {
+    const wanted = (e: EngineKind) => !engine || e === engine;
+    return Promise.all(this.source.paired().flatMap(m => m.engines.filter(wanted).map(async e => {
       const where = { machine: m.name, machineId: m.id };
       this.pairedAskedAt.set(`${m.id}:${e}`, this.clock());
       try {
@@ -142,7 +148,6 @@ export class EngineUsageBoard {
         return { ...summarize(e, undefined, this.clock(), where), state: 'unreachable' as const, error: (err as Error).message || `${m.name} did not answer.` };
       }
     })));
-    return [...local, ...paired];
   }
 
   /** The engine's usage as last read, without reading: this machine's tracker, or a paired machine's last answer. */
@@ -153,6 +158,16 @@ export class EngineUsageBoard {
     }
     if (!this.source.hasReader(engine)) return summarize(engine, undefined, this.clock(), { hasReader: false });
     return summarize(engine, this.source.cached(engine), this.clock());
+  }
+
+  /**
+   * This machine's reading of one engine, through the tracker (which reads again only when its copy is
+   * stale); a failed read keeps what was there. For a reading at its limit that may have lifted (ACH-210).
+   */
+  async readLocal(engine: EngineKind): Promise<EngineUsageSummary> {
+    if (!this.source.hasReader(engine)) return this.summaryNow(engine);
+    try { await this.source.read(engine); } catch { /* the last reading stands */ }
+    return this.summaryNow(engine);
   }
 
   /** How long ago summaries() last asked the paired machine about the engine; undefined if never (ACH-204). */

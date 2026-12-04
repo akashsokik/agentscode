@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EngineUsageBoard, type UsageSource } from '../server/engineUsage.ts';
-import { AgentManager, CLAIM_PROMPT_SUMMARY, CLAIM_PROMPTS_PER_TICK, PAIRED_USAGE_FRESH_MS, PAIRED_USAGE_REFRESH_MIN_MS } from '../server/manager.ts';
+import { AgentManager, AT_LIMIT_REREAD_MS, CLAIM_PROMPT_SUMMARY, CLAIM_PROMPTS_PER_TICK, PAIRED_USAGE_FRESH_MS, PAIRED_USAGE_REFRESH_MIN_MS } from '../server/manager.ts';
 import { remoteId } from '../shared/machines.ts';
 import type { Agent, EngineKind, EngineUsage } from '../shared/types.ts';
 import { harness, projectDir, settle, type FakeRunner } from './helpers.ts';
@@ -21,16 +21,19 @@ const claimPrompts = (runner: FakeRunner) => runner.sent.filter(s => s.task?.sum
 function board(clock: () => number) {
   const here: Partial<Record<EngineKind, EngineUsage>> = {};
   const noReader = new Set<EngineKind>();
+  /** Local reads, in order; `next` is what the engine says on its next read. */
+  const reads: EngineKind[] = [];
+  const next: Partial<Record<EngineKind, EngineUsage>> = {};
   const paired: { machines: { id: string; name: string; engines: EngineKind[] }[]; usage: Partial<Record<EngineKind, EngineUsage>>; reads: number; passes: number } = { machines: [], usage: {}, reads: 0, passes: 0 };
   const source: UsageSource = {
     installed: () => ['claude', 'codex', 'orcacode', 'antigravity'],
     hasReader: e => !noReader.has(e),
-    read: async e => here[e] ?? { windows: [] },
+    read: async e => { reads.push(e); if (next[e]) { here[e] = next[e]; delete next[e]; } return here[e] ?? { windows: [] }; },
     cached: e => here[e],
     paired: () => { paired.passes++; return paired.machines; },
     readPaired: async (_m, e) => { paired.reads++; return paired.usage[e] ?? { windows: [] }; },
   };
-  return { board: new EngineUsageBoard(source, clock), here, noReader, paired };
+  return { board: new EngineUsageBoard(source, clock), here, noReader, paired, reads, next };
 }
 
 async function team() {
@@ -200,5 +203,94 @@ test('paired readings: a claim pass reads them once when missing or stale (Rhea\
   await settle();
   assert.equal(t.usage.paired.passes, passes + 1, 'once a minute, not every pass');
   assert.equal(t.usage.board.atLimit('claude', 'mach_0000dead'), false, 'no reading: room');
+  t.manager.shutdown();
+});
+
+// ---- ACH-210: Rhea's low notes on ACH-204 ----------------------------------------------------------
+
+test('ACH-210 N3: a full window with no reset time is read again once its reading is 15 minutes old, once per engine; a lifted limit prompts', async () => {
+  const t = await team();
+  const stuck: EngineUsage = { windows: [{ usedPercent: 100, minutes: 10_080 }], updatedAt: START };
+  t.usage.here.claude = stuck;
+  t.add('Ready work');
+  await t.idle(t.ada);
+  tick(t);
+  await settle();
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length, 0, 'at its limit');
+  assert.deepEqual(t.usage.reads, [], 'a fresh reading is not read again');
+  // Old, and still full on the next read: one read for the engine, however many passes and agents.
+  const rhea = await t.manager.create({ name: 'Rhea', engine: 'claude', projectId: t.web.id });
+  t.manager.send(rhea.id, 'Hello.');
+  await settle();
+  await t.idle(rhea);
+  t.at(START + AT_LIMIT_REREAD_MS + 1);
+  tick(t);
+  tick(t);
+  await settle();
+  assert.deepEqual(t.usage.reads, ['claude'], 'once per engine');
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length + claimPrompts(t.runner(rhea.id)).length, 0, 'still full');
+  // Within AT_LIMIT_REREAD_MS of that ask: not again, even though the reading is old.
+  t.at(START + 2 * AT_LIMIT_REREAD_MS);
+  tick(t);
+  await settle();
+  assert.deepEqual(t.usage.reads, ['claude']);
+  // Past it: read again, and this time the limit has lifted: a pass follows and prompts.
+  t.usage.next.claude = { windows: [{ usedPercent: 20, minutes: 10_080 }], updatedAt: START + 2 * AT_LIMIT_REREAD_MS + 2 };
+  t.at(START + 2 * AT_LIMIT_REREAD_MS + 2);
+  tick(t);
+  await settle();
+  await settle();
+  assert.deepEqual(t.usage.reads, ['claude', 'claude']);
+  assert.equal(claimPrompts(t.runner(t.ada.id)).length + claimPrompts(t.runner(rhea.id)).length, 1, 'freed by the read: one of them is prompted');
+  t.manager.shutdown();
+});
+
+test('ACH-210 N3: an engine with room, or one with no reader, is never read by the claim pass', async () => {
+  const t = await team();
+  t.usage.here.claude = { windows: [{ usedPercent: 90, minutes: 10_080 }], updatedAt: START };
+  t.usage.noReader.add('codex');
+  await t.idle(t.ada);
+  await t.idle(t.bo);
+  t.at(START + 3 * AT_LIMIT_REREAD_MS);
+  tick(t);
+  await settle();
+  assert.deepEqual(t.usage.reads, []);
+  t.manager.shutdown();
+});
+
+test('ACH-210 N1: the paired refresh reads only the paired machines, never this machine\'s engines', async () => {
+  const t = await team();
+  const studio = 'mach_0000abcd';
+  const zed = { ...t.store.agents.get(t.cy.id)!, id: remoteId(studio, 'zed'), name: 'Zed', engine: 'claude' as const, machine: { id: studio, name: 'Studio' } };
+  t.manager.pairedMail = { paired: () => ({ agents: [zed], projects: [] }), canMessage: () => true, send: async () => { throw new Error('not here'); }, entries: async () => [] } as never;
+  t.usage.paired.machines = [{ id: studio, name: 'Studio', engines: ['claude'] }];
+  t.usage.paired.usage.claude = FULL;
+  tick(t);
+  await settle();
+  assert.equal(t.usage.paired.reads, 1, 'the paired machine was asked');
+  assert.deepEqual(t.usage.reads, [], 'no local reader ran (Antigravity\'s would spawn agy usage)');
+  t.manager.shutdown();
+});
+
+test('ACH-210 N2: the teammates suggested have the recipient\'s role and share a project with it', async () => {
+  const t = await team();
+  t.usage.here.claude = FULL;
+  const api = t.manager.addProject({ path: projectDir(t.dir, 'api') });
+  // Codex, with room, but not fit for Ada's work: a reviewer here, a developer on another project.
+  for (const spec of [{ name: 'Rex', role: 'reviewer' as const, projectId: t.web.id }, { name: 'Dan', projectId: api.id }]) {
+    const agent = await t.manager.create({ engine: 'codex', ...spec });
+    t.manager.send(agent.id, 'Hello.');
+    await settle();
+  }
+  const sent = await t.call(t.lee, 'delegate_task', { to_agent_id: t.ada.id, kind: 'implementation', task: 'Add the export button.', acceptance_criteria: 'It exports.' });
+  const note = String(sent.engineNote);
+  assert.match(note, /On an engine with room: (Bo|Cy) \(Codex\), (Bo|Cy) \(Codex\)\.$/, note);
+  assert.doesNotMatch(note, /Rex|Dan/);
+  // A reviewer at its limit: other reviewers are suggested, not developers.
+  const rae = await t.manager.create({ name: 'Rae', engine: 'claude', projectId: t.web.id, role: 'reviewer' });
+  t.manager.send(rae.id, 'Hello.');
+  await settle();
+  const review = await t.call(t.lee, 'delegate_task', { to_agent_id: rae.id, kind: 'review', task: 'Review it.', acceptance_criteria: 'Reviewed.' });
+  assert.match(String(review.engineNote), /On an engine with room: Rex \(Codex\)\.$/);
   t.manager.shutdown();
 });
