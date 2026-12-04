@@ -341,7 +341,9 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
     res.json(manager.archivedAgents());
   });
   app.get('/api/agents/:id/entries', (req, res) => {
-    res.json(manager.entries(param(req, 'id')));
+    // ?from=<entry id>: a reconnecting window resumes from an entry it has (ACH-238).
+    const from = query(req, 'from');
+    res.json(from ? manager.entriesFrom(param(req, 'id'), from) : manager.entries(param(req, 'id')));
   });
   app.post('/api/agents/:id/messages', (req, res) => {
     manager.send(param(req, 'id'), req.body?.text, req.body?.images, req.body?.mentionHints, 'local', req.body?.sendId);

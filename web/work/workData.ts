@@ -80,8 +80,11 @@ export function wantMachineWork(projectId: string): () => void {
 }
 
 let watchers = 0;
-/** Base cadence, doubling to at most 80s while the semantic Work view is unchanged. */
-export const WORK_POLL_MS = 20_000;
+/**
+ * Base cadence, doubling to at most four times it while the semantic Work view is unchanged. A build
+ * is dozens of git calls (40 s on a busy repository), so not more often than a minute (ACH-238).
+ */
+export const WORK_POLL_MS = 60_000;
 
 /** One data-source poller shared by every mounted Work/Changes view. */
 export function watchWork(): () => void {
