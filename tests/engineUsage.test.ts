@@ -114,7 +114,10 @@ test('UsageTracker.cached never reads: undefined before the first read, then the
   });
   assert.equal(tracker.cached('claude'), undefined);
   assert.equal(reads, 0);
-  await tracker.usage('claude');
+  // While the first read is under way there is still nothing to show.
+  const first = tracker.usage('claude');
+  assert.equal(tracker.cached('claude'), undefined);
+  await first;
   assert.equal(reads, 1);
   assert.equal(tracker.cached('claude')!.windows[0].usedPercent, 100);
   tracker.cached('claude');
