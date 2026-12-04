@@ -10,6 +10,33 @@ import { attachmentUrl } from '../api.ts';
 import { AlertCircle, File, X } from '../mono/icons.tsx';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import { ImageViewer } from '../ui/ImageViewer.tsx';
+import { TextButton } from '../ui/common.tsx';
+import { failureLines, type PendingImage } from '../imageUploads.ts';
+
+/**
+ * Under the composer's images, one quiet line per image that could not attach (ACH-235, ACH-D190):
+ * "Couldn't attach: <reason>" with Retry and Remove, in the caption style of a message not sent yet.
+ * Nothing when every image attached or is still on its way.
+ */
+export function AttachFailures({ failed, onRetry, onRemove }: {
+  failed: readonly PendingImage[];
+  onRetry: (key: string) => void;
+  onRemove: (key: string) => void;
+}) {
+  const lines = failureLines(failed);
+  if (!lines.length) return null;
+  return (
+    <div className="flex flex-col gap-0.5 px-3 pt-2 font-sans text-xs text-content/50">
+      {lines.map(line => (
+        <div key={line.key} role="status" data-attach-state="failed" className="flex flex-wrap items-center gap-x-1">
+          <span>{line.text}</span>
+          <TextButton onClick={() => onRetry(line.key)}>Retry</TextButton>
+          <TextButton onClick={() => onRemove(line.key)}>Remove</TextButton>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** An image in the composer, before it is sent: uploading, ready or failed, with a way to remove it. */
 export function AttachmentChip({ name, preview, uploading, error, onRemove }: {
