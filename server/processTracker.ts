@@ -18,6 +18,7 @@ export class ProcessTracker {
   private rootPid: number | null = null;
   private observed = new Map<number, Descendant>();
   private turnActive = false;
+  private ending: Promise<number[]> | null = null;
   private readonly read: ProcessReader;
   private readonly signal: ProcessSignal;
   private readonly graceMs: number;
@@ -43,14 +44,23 @@ export class ProcessTracker {
     // Only direct children are baseline/session services (MCP servers, shells). They are never targets.
   }
 
-  beginTurn(): void {
+  async beginTurn(): Promise<void> {
+    if (this.ending) await this.ending;
     this.turnActive = true;
     this.observed.clear();
     active.add(this);
     startSharedSampler(this.intervalMs);
   }
 
-  async endTurn(): Promise<number[]> {
+  endTurn(): Promise<number[]> {
+    if (this.ending) return this.ending;
+    const ending = this.finishTurn();
+    this.ending = ending;
+    void ending.finally(() => { if (this.ending === ending) this.ending = null; });
+    return ending;
+  }
+
+  private async finishTurn(): Promise<number[]> {
     this.turnActive = false;
     active.delete(this);
     stopSharedSamplerIfIdle();
