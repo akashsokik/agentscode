@@ -16,6 +16,10 @@ import { harness, tempDir } from './helpers.ts';
 // with a message when no Chrome is found.
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+const kitProcesses = (profiles: readonly string[]) => {
+  const ps = execFileSync('ps', ['-Ao', 'command='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+  return ps.split('\n').filter(line => /Chrom(e|ium)/.test(line.split(' --')[0]) && profiles.some(profile => line.includes(`--user-data-dir=${profile}`)));
+};
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 async function listen(app: express.Express) {
@@ -132,6 +136,25 @@ test('launchChrome: a temporary profile, the DevTools endpoint from it, and clos
   }
 });
 
+test('capture cleanup assertion sees an intentionally unclosed kit Chrome but ignores an unrelated one', async () => {
+  const dir = tempDir('cleanup-scope');
+  const stub = stubChrome(dir);
+  const kitBinary = path.join(dir, 'Google Chrome kit');
+  const unrelated = path.join(dir, 'Google Chrome unrelated');
+  fs.copyFileSync(stub.bin, kitBinary); fs.chmodSync(kitBinary, 0o755);
+  fs.copyFileSync(stub.bin, unrelated); fs.chmodSync(unrelated, 0o755);
+  const profiles = path.join(dir, 'profiles'); fs.mkdirSync(profiles);
+  const kit = await launchChrome({ chromePath: kitBinary, profileParent: profiles });
+  const other = await launchChrome({ chromePath: unrelated, profileParent: profiles });
+  try {
+    assert.ok(kitProcesses([kit.profile]).length > 0, 'the assertion detects the deliberately skipped cleanup');
+    assert.equal(kitProcesses([other.profile]).length, 1, 'the unrelated process is independently attributable');
+    await kit.close();
+    assert.equal(kitProcesses([kit.profile]).length, 0, 'normal cleanup removes the kit process');
+    assert.ok(kitProcesses([other.profile]).length > 0, 'cleaning the kit does not stop another kit run');
+  } finally { await kit.close(); await other.close(); }
+});
+
 test('launchChrome: a Chrome that exits before DevTools opens leaves no profile behind, and says why', async () => {
   const dir = tempDir('chrome');
   const stub = stubChrome(dir, false);
@@ -149,18 +172,19 @@ test('shot(): a real headless Chrome against an isolated instance, full shot and
   const dist = path.join(dir, 'dist');
   fs.mkdirSync(dist);
   fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>PodCode</title><div id="root"><p class="hello" style="margin:40px;font:20px sans-serif">Hello from the kit</p></div>');
+  const profiles = path.join(dir, 'profiles');
+  fs.mkdirSync(profiles);
   const out = path.join(dir, 'out');
   const options = path.join(dir, 'options.json');
-  fs.writeFileSync(options, JSON.stringify({ state: { agents: [{ name: 'Ada', state: 'working', activity: 'Reading app.ts' }, { name: 'Bo', engine: 'codex', state: 'done', reply: 'Done.' }] }, theme: 'light', scale: 1, width: 800, height: 500, crops: { hello: '.hello', nothing: '.none' }, out, distDir: dist, chromePath, settleMs: 200 }));
+  fs.writeFileSync(options, JSON.stringify({ state: { agents: [{ name: 'Ada', state: 'working', activity: 'Reading app.ts' }, { name: 'Bo', engine: 'codex', state: 'done', reply: 'Done.' }] }, theme: 'light', scale: 1, width: 800, height: 500, crops: { hello: '.hello', nothing: '.none' }, out, distDir: dist, chromePath, profileParent: profiles, settleMs: 200 }));
   // In its own process: the instance needs a process that has not loaded PodCode's server.
   const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => execFile(process.execPath, [path.join(ROOT, 'scripts', 'capture-kit', 'shot.ts'), options], { timeout: 90_000 }, (err, so, se) => (err ? reject(new Error(`${err.message}\n${se}`)) : resolve({ stdout: so }))));
-  const result = JSON.parse(stdout) as { full: string; crops: Record<string, string | null>; cpu: { seconds: number; wallMs: number; percent: number }; errors: string[] };
+  const result = JSON.parse(stdout) as { full: string; crops: Record<string, string | null>; cpu: { seconds: number; wallMs: number; percent: number }; errors: string[]; chromeProfile: string };
   const png = (file: string) => fs.readFileSync(file).subarray(1, 4).toString() === 'PNG';
   assert.ok(png(result.full), 'the full shot');
   assert.ok(result.crops.hello && png(result.crops.hello), 'the crop');
   assert.equal(result.crops.nothing, null, 'a selector with no match: no file');
   assert.ok(result.cpu.wallMs > 0 && result.cpu.seconds >= 0);
-  // Nothing left: no process with a kit profile, and no kit folder.
-  const ps = execFileSync('ps', ['-Ao', 'command='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
-  assert.deepEqual(ps.split('\n').filter(l => l.includes('podcode-capture-chrome-') && /Chrom(e|ium)/.test(l.split(' --')[0]) && !/^\/bin\//.test(l)), [], 'no Chrome process of the kit is left');
+  assert.equal(kitProcesses([result.chromeProfile]).length, 0, "no process using the shot's temporary profile remains");
+  assert.deepEqual(fs.readdirSync(profiles), [], 'the shot profile was removed');
 });

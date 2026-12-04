@@ -31,6 +31,8 @@ export interface ShotOptions {
   /** A built web app (vite build). Without one, the kit builds into a temporary folder and removes it. */
   distDir?: string;
   chromePath?: string;
+  /** Parent for this shot's unique Chrome profile (tests use it to scope cleanup checks). */
+  profileParent?: string;
   /** How long the page settles after it loads, before the shots, in ms. */
   settleMs?: number;
 }
@@ -43,6 +45,7 @@ export interface ShotResult {
   cpu: { seconds: number; wallMs: number; percent: number };
   /** Uncaught errors the page threw. */
   errors: string[];
+  chromeProfile: string;
 }
 
 /** Builds the web app into a temporary folder; the caller removes it. */
@@ -70,7 +73,7 @@ export async function shot(options: ShotOptions): Promise<ShotResult> {
   try {
     const distDir = options.distDir ?? (built = buildWeb());
     instance = await startInstance(options.state, { distDir });
-    chrome = await launchChrome({ chromePath: options.chromePath });
+    chrome = await launchChrome({ chromePath: options.chromePath, profileParent: options.profileParent });
     browser = await connect(chrome.wsUrl);
     page = await browser.newPage();
     await page.viewport(options.width ?? 1440, options.height ?? 900, scale);
@@ -94,7 +97,7 @@ export async function shot(options: ShotOptions): Promise<ShotResult> {
     }
     const seconds = chrome.cpuSeconds() - cpuStart;
     const wallMs = Date.now() - wallStart;
-    return { full, crops, cpu: { seconds, wallMs, percent: wallMs ? Math.round((seconds * 1000 / wallMs) * 1000) / 10 : 0 }, errors: [...page.errors] };
+    return { full, crops, cpu: { seconds, wallMs, percent: wallMs ? Math.round((seconds * 1000 / wallMs) * 1000) / 10 : 0 }, errors: [...page.errors], chromeProfile: chrome.profile };
   } finally {
     await page?.close().catch(() => {});
     browser?.close();
