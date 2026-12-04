@@ -561,7 +561,8 @@ export class ClaudeRunner implements Runner {
       resume: agent.sessionId ?? undefined,
       pathToClaudeCodeExecutable: this.ctx.binPath ?? undefined,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.ctx.instructions?.() ?? systemInstructions(agent, project) },
-      spawnClaudeCodeProcess: spawnOptions => spawnClaudeCodeProcess(spawnOptions, pid => this.ctx.hooks.processStarted?.(pid)),
+      // Claude's CLI lives across turns: its start-up services are its own (ACH-225).
+      spawnClaudeCodeProcess: spawnOptions => spawnClaudeCodeProcess(spawnOptions, pid => this.ctx.hooks.processStarted?.(pid, true)),
       stderr: (data: string) => {
         this.stderrTail = (this.stderrTail + data).slice(-2000);
       },

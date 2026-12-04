@@ -103,7 +103,7 @@ export class ScopedRunner implements Runner {
           activity: text => { if (live() && this.current && !this.ended) hooks.activity(text); },
           touched: paths => { if (live() && this.current && !this.ended) hooks.touched?.(paths); },
           turnStart: task => { if (live()) hooks.turnStart(task); },
-          processStarted: pid => { if (live()) hooks.processStarted?.(pid); },
+          processStarted: (pid, longLived) => { if (live()) hooks.processStarted?.(pid, longLived); },
           turnEnd: result => {
             if (!live() || !this.current || this.ended) return;
             // A failed request must not leave a heavyweight provider warm for minutes.

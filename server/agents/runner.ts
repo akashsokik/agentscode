@@ -74,8 +74,11 @@ export interface RunnerHooks {
   /** Paths a tool call pointed at, absolute, so the manager can tell which codebase the agent is in. */
   touched?(paths: string[]): void;
   turnStart(task?: AgentTask): void;
-  /** The engine CLI process that owns this session, for per-turn descendant cleanup. */
-  processStarted?(pid: number): void;
+  /**
+   * The engine CLI process that owns this session, for per-turn descendant cleanup. `longLived`: it
+   * lives across turns (Claude's) rather than being started for one turn (ACH-225).
+   */
+  processStarted?(pid: number, longLived?: boolean): void;
   turnEnd(result: TurnResult): void;
   ready?(): void;
   /**

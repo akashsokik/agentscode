@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ProcessTracker, type TrackedProcess } from '../server/processTracker.ts';
 
@@ -84,12 +85,12 @@ function fake(start: TrackedProcess[] = [{ pid: 100, ppid: 1, command: 'fake-cli
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
-test('a service the CLI starts behind a wrapper in its first moments, during its first turn, survives; a later leftover does not', async () => {
+test('a service a long-lived CLI starts behind a wrapper in its first moments, during its first turn, survives; a later leftover does not', async () => {
   const f = fake();
   const tracker = new ProcessTracker({ ...f.options, startupMs: 15_000 });
-  // The first turn begins before the CLI is up, as a Claude session's does.
+  // The first turn begins before the CLI is up, as a Claude session's does; Claude's CLI lives across turns.
   await tracker.beginTurn();
-  tracker.processStarted(100);
+  tracker.processStarted(100, true);
   f.clock.now += 3_000;
   f.table.now = [...f.table.now, { pid: 101, ppid: 100, command: 'npx some-mcp-server' }, { pid: 102, ppid: 101, command: 'node some-mcp-server' }];
   await settle();
@@ -98,6 +99,59 @@ test('a service the CLI starts behind a wrapper in its first moments, during its
   await settle();
   assert.deepEqual(await tracker.endTurn(), [104], 'the test run left behind, not the MCP server');
   assert.deepEqual(f.signals, [[104, 'SIGTERM']]);
+});
+
+test('a CLI started for one turn (Codex, OrcaCode, Antigravity) gets no start-up window: its early leftover is stopped (ACH-225)', async () => {
+  const f = fake();
+  const tracker = new ProcessTracker({ ...f.options, startupMs: 15_000 });
+  await tracker.beginTurn();
+  tracker.processStarted(100);
+  f.clock.now += 1_000;
+  f.table.now = [...f.table.now, { pid: 101, ppid: 100, command: 'sh -c sleep 301; true' }, { pid: 102, ppid: 101, command: 'sleep 301' }];
+  await settle();
+  assert.deepEqual(await tracker.endTurn(), [102], 'a second into the turn, and still the turn\'s own');
+  // The next turn's new per-turn CLI: the same.
+  f.table.now = [{ pid: 200, ppid: 1, command: 'fake-cli' }];
+  await tracker.beginTurn();
+  tracker.processStarted(200);
+  f.table.now = [...f.table.now, { pid: 201, ppid: 200, command: 'sh -c x' }, { pid: 202, ppid: 201, command: 'x' }];
+  await settle();
+  assert.deepEqual(await tracker.endTurn(), [202]);
+});
+
+test('real processes: a per-turn CLI\'s leftover started a second into the turn is stopped, with the default window in force (Rhea\'s probe, ACH-225)', async () => {
+  const tracker = new ProcessTracker({ graceMs: 150, sampleMs: 50, log: () => {} });
+  await tracker.beginTurn();
+  // The runner starts the CLI for this turn; a second in, a tool leaves a process behind it.
+  const cli = spawn(process.execPath, ['-e', "setTimeout(() => { const c = require('child_process').spawn('sh', ['-c', 'sleep 301; true'], { stdio: 'ignore' }); console.log('wrapper:' + c.pid); }, 1000); setInterval(() => {}, 1000);"], { stdio: ['ignore', 'pipe', 'ignore'] });
+  assert.ok(cli.pid);
+  let wrapper = 0;
+  cli.stdout!.setEncoding('utf8').on('data', chunk => { const m = /wrapper:(\d+)/.exec(String(chunk)); if (m) wrapper = Number(m[1]); });
+  tracker.processStarted(cli.pid);
+  let leftover = 0;
+  try {
+    await waitFor(() => wrapper > 0, 'the tool process');
+    await waitFor(() => {
+      const row = execFileSync('ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).split('\n').map(l => l.trim().split(/\s+/)).find(([, ppid]) => Number(ppid) === wrapper);
+      leftover = Number(row?.[0] ?? 0);
+      return leftover > 0;
+    }, 'the leftover behind sh -c');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const stopped = await tracker.endTurn();
+    assert.ok(stopped.includes(leftover), `stopped ${stopped.join(',')}, leftover ${leftover}`);
+    await waitFor(() => !alive(leftover), 'the leftover to be gone');
+    assert.equal(alive(cli.pid!), true, 'the CLI itself is left to its runner');
+  } finally {
+    for (const pid of [leftover, wrapper]) if (pid > 0) { try { process.kill(pid, 'SIGKILL'); } catch {} }
+    cli.kill('SIGKILL');
+  }
+});
+
+test('only Claude\'s runner says its CLI is long-lived; the per-turn engines do not', () => {
+  const read = (file: string) => readFileSync(new URL(`../server/agents/${file}`, import.meta.url), 'utf8');
+  assert.match(read('claude.ts'), /spawnClaudeCodeProcess\(spawnOptions, pid => this\.ctx\.hooks\.processStarted\?\.\(pid, true\)\)/);
+  for (const file of ['codex.ts', 'orcacode.ts', 'antigravity.ts']) assert.match(read(file), /hooks\.processStarted\?\.\(child\.pid \?\? 0\);/, file);
+  assert.match(read('scoped.ts'), /processStarted: \(pid, longLived\) => \{ if \(live\(\)\) hooks\.processStarted\?\.\(pid, longLived\); \}/);
 });
 
 test('a process there before the turn is never stopped, at any depth (Rhea B1); one started during the turn is', async () => {

@@ -5196,7 +5196,7 @@ export class AgentManager {
         this.renewClaims(agentId);
       },
       touched: (paths) => { this.noteWhereabouts(agentId, paths); this.touchClaimsByBranch(agentId, paths); },
-      processStarted: pid => tracker.processStarted(pid),
+      processStarted: (pid, longLived) => tracker.processStarted(pid, longLived),
       turnStart: (task) => {
         void tracker.beginTurn();
         // From now on a restart cuts this prompt's turn rather than running it again (ACH-106).
