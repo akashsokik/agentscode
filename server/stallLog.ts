@@ -38,10 +38,10 @@ export class InFlight {
       op.ended = this.now();
       this.ended.push(op);
       if (this.ended.length > 400) this.ended = this.ended.slice(-200);
-      const sum = this.window.get(label) ?? { count: 0, ms: 0 };
+      const sum = this.window.get(op.label) ?? { count: 0, ms: 0 };
       sum.count++;
       sum.ms += op.ended - op.started;
-      this.window.set(label, sum);
+      this.window.set(op.label, sum);
     };
   }
 
