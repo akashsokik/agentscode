@@ -3076,6 +3076,8 @@ export class AgentManager {
     try {
       const now = this.claimClock();
       for (const agentId of [...this.resumePending]) if (this.noticeResume(agentId)) this.resumePending.delete(agentId);
+      // review_sandbox results held back (ACH-223) go once their reviewer may be prompted.
+      for (const agentId of [...this.sandboxPending.keys()]) this.deliverSandbox(agentId);
       for (const issue of this.superStore.issues()) {
         // The SuperAgent's assignment made a claim (ACH-147, M1): the agent is told it holds the issue, once.
         issue.activity.forEach((e, n) => {
@@ -5240,12 +5242,33 @@ export class AgentManager {
     } catch (err) {
       if (!(err instanceof HttpError && err.status === 404)) throw err;
     }
-    const reviewer = this.store.agents.get(agentId);
-    if (!reviewer) return;
-    this.addEntry(reviewer.id, { id: randomUUID(), kind: 'system', text: clip(line, 300) });
     const detail = { merged: result.merged, conflicts: result.conflicts, tree: result.tree, base: result.baseSha, checks: result.checks.map(c => ({ name: c.name, exitCode: c.exitCode, timedOut: c.timedOut || undefined, counts: c.counts, log: c.log, error: c.error })), logs: result.logs, ...(result.error ? { error: result.error } : {}) };
-    this.runnerFor(reviewer).send(`PodCode (ACH-213): the review_sandbox you started for ${issue.key} finished.\n${line}\n\nIn full (logs are files you can read):\n${JSON.stringify(detail, null, 2)}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.`, { summary: 'review_sandbox result', source: 'system' });
+    this.sandboxPending.set(agentId, [...(this.sandboxPending.get(agentId) ?? []), { line, prompt: `PodCode (ACH-213): the review_sandbox you started for ${issue.key} finished.\n${line}\n\nIn full (logs are files you can read):\n${JSON.stringify(detail, null, 2)}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.` }]);
+    this.deliverSandbox(agentId);
+  }
+
+  /** review_sandbox results waiting for their reviewer to be free (ACH-223), by agent. */
+  private sandboxPending = new Map<string, { line: string; prompt: string }[]>();
+
+  /**
+   * Starts the reviewer's turn with its review_sandbox results, under the rules every PodCode turn
+   * starter keeps (ACH-223, ACH-N145): not during an engine switch (it runs once the switch ends), and
+   * not while noticeHeld says so (busy, stopped, paused, quiet hours, the budget), when settleClaims
+   * tries again on a later pass. The result is on the issue meanwhile. True when nothing waits.
+   */
+  private deliverSandbox(agentId: string): boolean {
+    const waiting = this.sandboxPending.get(agentId);
+    const reviewer = this.store.agents.get(agentId);
+    if (!waiting?.length || !reviewer) { this.sandboxPending.delete(agentId); return true; }
+    if (this.engineSwitching.has(agentId)) { this.afterSwitch(agentId, () => { this.deliverSandbox(agentId); }); return false; }
+    if (this.noticeHeld(reviewer)) return false;
+    this.sandboxPending.delete(agentId);
+    for (const w of waiting) this.addEntry(reviewer.id, { id: randomUUID(), kind: 'system', text: clip(w.line, 300) });
+    this.clearIdleTimer(reviewer.id);
+    reviewer.lastActiveAt = Date.now();
+    this.runnerFor(reviewer).send(waiting.map(w => w.prompt).join('\n\n---\n\n'), { summary: 'review_sandbox result', source: 'system' });
     this.emitAgent(reviewer);
+    return true;
   }
 
   /**
@@ -5255,7 +5278,8 @@ export class AgentManager {
    */
   private startMerge(caller: Agent, issueRef: string, project: Project, branch: string, sha: string): unknown {
     const issue = this.superStore.issueByRef(issueRef);
-    if (issue.projectId !== project.id) throw new HttpError(409, `${issue.key} is not about ${project.name}.`);
+    // An issue of no project (an ALL- key) is merged in the project the merge names (ACH-223).
+    if (issue.projectId && issue.projectId !== project.id) throw new HttpError(409, `${issue.key} is not about ${project.name}.`);
     if (this.mergesRunning.has(issue.id)) throw new HttpError(409, `${issue.key} is already being merged. Its result comes as an update.`);
     this.mergesRunning.add(issue.id);
     void this.mergeRunner({ repo: project.path, branch, sha, issueKey: issue.key })
