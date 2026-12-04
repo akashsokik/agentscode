@@ -1,0 +1,39 @@
+name: ci
+
+# Typecheck and tests on Linux for every push to main and every pull request (ACH-173), so main stays
+# green before a tag. release.yml checks only on v* tags, which is where v0.4.0 and v0.4.1 first met
+# Linux-only failures (ACH-172, ACH-192). The steps are release.yml's check job, with the same pinned
+# actions and Node. A newer push to the same branch or pull request cancels the run it replaces.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  check:
+    name: typecheck and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
