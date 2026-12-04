@@ -43,14 +43,17 @@ function ActivityCanvas({ activity, label }: { activity: StatusActivity; label?:
   const size = activity.size ?? 16;
   useActivityMark(ref, activity.motion, activity.colour, size);
   return (
-    <canvas
-      ref={ref}
+    // The mark's window (ACH-187): the canvas behind it holds every frame side by side, and the
+    // compositor steps it along, so playing a mark costs the page no paint (web/activityMarks.ts).
+    <span
       data-activity={activity.motion}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       title={MOTION_LABEL[activity.motion]}
-      className="block shrink-0"
+      className="block shrink-0 overflow-hidden"
       style={{ width: size, height: size, contain: 'strict' }}
-    />
+    >
+      <canvas ref={ref} className="block" style={{ height: size }} />
+    </span>
   );
 }
 

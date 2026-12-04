@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { ACTIVITY_MOTIONS, ActivityScheduler, FRAME_MS, SPRITE_CACHE_MAX, activityMotion, phaseMotion, dotAlpha, fieldSize, frameAt, frameCount, markColour, stillLight, type SchedulerEnv } from '../web/activityMotion.ts';
+import { ACTIVITY_MOTIONS, FRAME_MS, SPRITE_CACHE_MAX, activityMotion, phaseMotion, dotAlpha, fieldSize, frameAt, frameCount, markAnimation, markColour, markPlay, motionPeriod, stillLight, stillTransform } from '../web/activityMotion.ts';
 
 // ACH-168 (ACH-167, ACH-D176): the transcript's working row shows the agent's activity as one of four
-// dot motions in its colour, on one 50 ms scheduler that stops under Reduce Motion, hidden or off screen.
+// dot motions in its colour, a frame every 50 ms in step, stopped under Reduce Motion, hidden or off screen.
 
 const read = (p: string) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -55,69 +55,32 @@ test('light theme lifts the dots and deepens the colour, flat; dark keeps the de
   assert.match(markColour('#686efe', true), /^#[0-9a-f]{6}$/);
 });
 
-function fakeEnv() {
-  const state = { hidden: false, reduced: false, timers: 0, started: 0 };
-  let tick: (() => void) | null = null;
-  const env: SchedulerEnv = {
-    every: (ms, fn) => { assert.equal(ms, 50); state.timers++; state.started++; tick = fn; return () => { state.timers--; tick = null; }; },
-    hidden: () => state.hidden,
-    reduced: () => state.reduced,
-  };
-  return { env, state, tick: () => tick?.() };
-}
+test('ACH-187: a mark steps its strip one frame per 50 ms on the compositor, showing the frame frameAt gives', () => {
+  for (const m of ACTIVITY_MOTIONS) {
+    for (const size of [12, 14, 20]) {
+      const count = frameCount(m);
+      const { keyframes, timing } = markAnimation(m, size);
+      assert.deepEqual(keyframes, [{ transform: 'translateX(0px)' }, { transform: `translateX(${-count * size}px)` }], `${m} ${size}`);
+      assert.deepEqual(timing, { duration: motionPeriod(m), iterations: Infinity, easing: `steps(${count})` });
+      assert.equal(timing.duration / count, FRAME_MS, 'a step is a frame');
+      // steps(n) (jump-end) holds frame floor(progress * n): on the document clock (startTime 0) that is frameAt.
+      for (let t = 0; t < 2 * timing.duration; t += 7) {
+        const progress = (t % timing.duration) / timing.duration;
+        assert.equal(Math.floor(progress * count), frameAt(m, t), `${m} at ${t} ms`);
+      }
+      // Reduce Motion: the strip's last place, the still glyph.
+      assert.equal(stillTransform(m, size), `translateX(${-count * size}px)`);
+    }
+  }
+});
 
-test('the scheduler: one timer while a mark shows; it stops when hidden, under Reduce Motion, or with nothing on screen', () => {
-  const { env, state, tick } = fakeEnv();
-  const painted: [string, boolean][] = [];
-  const s = new ActivityScheduler<string>(env, (t, still) => painted.push([t, still]));
-  s.add('a', true);
-  s.add('b', true);
-  assert.equal(state.timers, 1, 'one shared timer for both');
-  painted.length = 0;
-  tick();
-  assert.deepEqual(painted, [['a', false], ['b', false]]);
-
-  // Off screen: not painted; with none on screen, the timer stops.
-  s.setVisible('b', false);
-  painted.length = 0;
-  tick();
-  assert.deepEqual(painted, [['a', false]]);
-  s.setVisible('a', false);
-  assert.equal(s.running, false);
-  assert.equal(state.timers, 0);
-  s.setVisible('a', true);
-  assert.equal(state.timers, 1);
-
-  // Hidden window: stopped, and nothing painted.
-  state.hidden = true;
-  painted.length = 0;
-  s.sync();
-  assert.equal(state.timers, 0);
-  assert.deepEqual(painted, []);
-  state.hidden = false;
-  s.sync();
-  assert.equal(state.timers, 1);
-
-  // Reduce Motion: stopped, and each visible mark painted once as its still glyph.
-  state.reduced = true;
-  painted.length = 0;
-  s.sync();
-  assert.equal(state.timers, 0);
-  assert.deepEqual(painted, [['a', true]]);
-  state.reduced = false;
-  s.sync();
-  assert.equal(state.timers, 1);
-
-  // A tick that finds the window hidden stops the timer itself.
-  state.hidden = true;
-  tick();
-  assert.equal(state.timers, 0);
-  state.hidden = false;
-
-  s.remove('a');
-  s.remove('b');
-  assert.equal(s.running, false);
-  assert.equal(s.size, 0);
+test('ACH-187: a mark plays on screen in a visible window, pauses off screen or hidden, and is still under Reduce Motion', () => {
+  const play = (visible: boolean, hidden: boolean, reduced: boolean) => markPlay({ visible, hidden, reduced });
+  assert.equal(play(true, false, false), 'play');
+  assert.equal(play(false, false, false), 'pause', 'off screen');
+  assert.equal(play(true, true, false), 'pause', 'window hidden');
+  assert.equal(play(false, true, false), 'pause');
+  for (const [visible, hidden] of [[true, false], [false, false], [true, true]] as const) assert.equal(play(visible, hidden, true), 'still');
 });
 
 test('a work group\'s motion follows its kind', () => {
@@ -140,18 +103,22 @@ test('no spinner is left for a working agent in the transcript or the sidebar ag
   assert.doesNotMatch(read('web/ui/UsageFooter.tsx'), /activity=\{/);
 });
 
-test('the canvas side runs on a timer, flat, with no animation frames, and no new exported component', () => {
-  const dom = read('web/activityMarks.ts');  assert.doesNotMatch(dom, /requestAnimationFrame/);
-  assert.match(dom, /window\.setInterval\(tick, ms\)/);
+test('the canvas side is a compositor animation, flat, with no timer or animation frames, and no new exported component', () => {
+  const dom = read('web/activityMarks.ts');
+  assert.doesNotMatch(dom, /requestAnimationFrame|setInterval|setTimeout/, 'nothing repaints the marks on a timer (ACH-187)');
+  assert.doesNotMatch(dom, /shadow(Blur|Color)|create(Linear|Radial|Conic)Gradient|getContext\('webgl|\.filter\s*=/);
+  assert.match(dom, /getContext\('2d'\)/);
+  assert.match(dom, /mark\.animation = mark\.canvas\.animate\(keyframes, timing\);/);
+  assert.match(dom, /if \(mark\.animation\.startTime !== 0\) mark\.animation\.startTime = 0;/, 'every mark on the document clock, in step');
   assert.match(dom, /new IntersectionObserver/);
   assert.match(dom, /visibilitychange/);
   assert.match(dom, /prefers-reduced-motion: reduce/);
-  assert.doesNotMatch(dom, /shadow(Blur|Color)|create(Linear|Radial|Conic)Gradient|getContext\('webgl|\.filter\s*=/);
-  assert.match(dom, /getContext\('2d'\)/);
-  // No new exported component: the canvas is StatusMark's own.
+  assert.match(dom, /new MutationObserver\(changed\)/, 'a theme switch redraws');
+  // No new exported component: the canvas is StatusMark's own, inside a window one frame wide.
   const mark = read('web/ui/StatusMark.tsx');
   assert.match(mark, /^function ActivityCanvas/m);
   assert.doesNotMatch(mark, /export function ActivityCanvas/);
+  assert.match(mark, /className="block shrink-0 overflow-hidden"\n\s+style=\{\{ width: size, height: size, contain: 'strict' \}\}\n\s+>\n\s+<canvas ref=\{ref\} className="block" style=\{\{ height: size \}\} \/>/);
 });
 
 test('ACH-170, ACH-D179: AgentStatus (the pane header and the right panel) shows the activity mark while the agent works', () => {

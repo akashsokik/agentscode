@@ -1,0 +1,184 @@
+{
+ "errors": [],
+ "marks": [
+  {
+   "where": "sidebar-row",
+   "rect": "169,260,14,14",
+   "still": "03135562d873f209",
+   "stillAgain": "03135562d873f209",
+   "frames": [
+    "07fff7181095b063",
+    "0c2d2391715214f0",
+    "19b5b34febccf8b4",
+    "25b6502370ce258b",
+    "27bfa4b099539cd4",
+    "361a5ae864714e99",
+    "46fef621427443c3",
+    "483323ec858f30fe",
+    "66fda9a31f1851c5",
+    "678b7555a76aaa88",
+    "6c0b466ef591bfeb",
+    "7b76803b71131db0",
+    "7ed9671c551099fc",
+    "84ab28b7990e358c",
+    "98209e5f24acd3d2",
+    "9f37ff275891f338",
+    "ccd5b27f7fb68302",
+    "d8a5791786ec2178",
+    "f1da601547fb4fc3",
+    "f9161e9fc28f2503"
+   ],
+   "samples": 20
+  },
+  {
+   "where": "sidebar-row",
+   "rect": "169,293,14,14",
+   "still": "e09dea55266e8d4f",
+   "stillAgain": "e09dea55266e8d4f"
+  },
+  {
+   "where": "sidebar-row",
+   "rect": "169,326,14,14",
+   "still": "186ecc12ff9b5253",
+   "stillAgain": "186ecc12ff9b5253"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "469,13.5,12,12",
+   "still": "af1b4dd5fd60ec0a",
+   "stillAgain": "af1b4dd5fd60ec0a",
+   "frames": [
+    "0b4854f14b5776a4",
+    "35480700339d072e",
+    "3c6286920015df8c",
+    "d9c517febbb9f267"
+   ],
+   "samples": 289
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "695,13.5,12,12",
+   "still": "2fb5ff1307b91527",
+   "stillAgain": "2fb5ff1307b91527"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "921,13.5,12,12",
+   "still": "a4445941c0dacc5f",
+   "stillAgain": "a4445941c0dacc5f"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "337.4,50.5,14,14",
+   "still": "65253546d6c9e96e",
+   "stillAgain": "65253546d6c9e96e"
+  },
+  {
+   "where": "transcript",
+   "rect": "275.6,171.2,20,20",
+   "still": "7973eaae8edf5781",
+   "stillAgain": "7973eaae8edf5781",
+   "frames": [
+    "04d0b7cc505864f9",
+    "0ba1eb9e64a30cf2",
+    "0dfc7024e518efe0",
+    "11e9ee7080bc34c3",
+    "3585e437c929c4ca",
+    "3e9f336aed00749b",
+    "46d29c2fa5821376",
+    "53432777c5e723ce",
+    "548576015e1be43a",
+    "5790343e06315e2f",
+    "5ff41dd45403a79a",
+    "716ec4a45e807fa1",
+    "75ecdaae5c3d8faa",
+    "7da8482704cef3bb",
+    "8c405c4d41f72f0c",
+    "a765d25a920d181e",
+    "ad372aa2c90e9aef",
+    "af10c219349405ed",
+    "fa3f3942068cd521",
+    "ff29522f30be89c3"
+   ],
+   "samples": 20
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "690.1,50.5,14,14",
+   "still": "2865a65f0993d9d7",
+   "stillAgain": "2865a65f0993d9d7",
+   "frames": [
+    "0b9793c835a88918",
+    "1ba1982b0b1834de",
+    "3f9911180b5eb753",
+    "424cd433d39a2ad2",
+    "5f9535caab10b248",
+    "7004ea4c944c2441",
+    "7d39b7e59f512d58",
+    "80e224c61aef5f1f",
+    "8a5cca36f38ea174",
+    "8c368b901da0b8b9",
+    "91c749f34b2804eb",
+    "a79c54f2c3ada2fb",
+    "b121c13046ae8474",
+    "bede6ac3140fea89",
+    "c5b276dc96063b4b",
+    "ca2981b03abaa64c",
+    "ce75189c65548460",
+    "e3119b1f41b4d54e",
+    "edaa84e899e3ae4f",
+    "fdb07518ca169110"
+   ],
+   "samples": 20
+  },
+  {
+   "where": "transcript",
+   "rect": "628.3,171.2,20,20",
+   "still": "c022ae151de467f6",
+   "stillAgain": "c022ae151de467f6"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "1056.2,50.5,14,14",
+   "still": "b4c52070d243d1a3",
+   "stillAgain": "b4c52070d243d1a3"
+  },
+  {
+   "where": "transcript",
+   "rect": "994.3,171.2,20,20",
+   "still": "274bade02cdf2979",
+   "stillAgain": "274bade02cdf2979"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "1547.4,229,12,12",
+   "still": "583472a193520b15",
+   "stillAgain": "583472a193520b15"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "1547.4,259,12,12",
+   "still": "2fb5ff1307b91527",
+   "stillAgain": "2fb5ff1307b91527"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "1547.4,289,12,12",
+   "still": "a4445941c0dacc5f",
+   "stillAgain": "a4445941c0dacc5f"
+  },
+  {
+   "where": "block.shrink-0.overflow-hidden",
+   "rect": "371.3,980.5,12,12",
+   "still": "583472a193520b15",
+   "stillAgain": "583472a193520b15",
+   "frames": [
+    "62146c1c87f8c17b",
+    "76e817c0a9367e67",
+    "a4bbaa7f2a7d5315",
+    "dd50afba867574d2"
+   ],
+   "samples": 301
+  }
+ ]
+}

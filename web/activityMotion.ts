@@ -1,13 +1,13 @@
 // ACH-167/ACH-168 (ACH-D176): the transcript's working row shows what the agent is doing as one of
 // four original dot motions, in the agent's own colour. This file is the pure part: which motion an
-// activity is, the dot fields each motion draws, and the shared scheduler's rules. The canvas side is
+// activity is, the dot fields each motion draws, and how a mark plays (ACH-187). The canvas side is
 // web/activityMarks.ts. Everywhere else keeps the StatusMark pending spinner (ACH-D174, ACH-D45).
 
 export type ActivityMotion = 'thinking' | 'reading' | 'editing' | 'running';
 export const ACTIVITY_MOTIONS: readonly ActivityMotion[] = ['thinking', 'reading', 'editing', 'running'];
 export const MOTION_LABEL: Record<ActivityMotion, string> = { thinking: 'Thinking', reading: 'Reading files', editing: 'Editing files', running: 'Running tools' };
 
-/** The shared paint clock: 20 frames a second on a timer, never a requestAnimationFrame each frame (Rhea's L3). */
+/** A frame every 50 ms, 20 a second: stepped by the compositor, never a requestAnimationFrame each frame (Rhea's L3). */
 export const FRAME_MS = 50;
 /** Baked sprite tracks kept at once (motion, size, colour, theme, scale), least recently used dropped first. */
 export const SPRITE_CACHE_MAX = 32;
@@ -158,57 +158,33 @@ export function frameAt(motion: ActivityMotion, elapsed: number): number {
   return Math.floor((((elapsed % period) + period) % period) / period * frameCount(motion));
 }
 
-// ---- the shared scheduler -----------------------------------------------------------------------
+// ---- playing a mark (ACH-187) ---------------------------------------------------------------------
 
-export interface SchedulerEnv {
-  /** Calls `tick` every `ms`; returns a function that stops it. */
-  every(ms: number, tick: () => void): () => void;
-  /** The window or document is hidden (minimised, another space, background tab). */
-  hidden(): boolean;
-  /** Reduce Motion is on. */
-  reduced(): boolean;
+/**
+ * How a mark plays: its canvas holds the strip (every frame side by side, the still glyph last) behind
+ * a window one frame wide, and a transform animation steps the strip along one frame every 50 ms. The
+ * compositor runs it, so a playing mark costs the page no script, style or paint. Every mark starts on
+ * the document's clock (startTime 0), so all of them keep step, as on the one shared timer before
+ * (ACH-D179); a mark at time t shows frameAt(motion, t).
+ */
+export function markAnimation(motion: ActivityMotion, size: number): { keyframes: { transform: string }[]; timing: { duration: number; iterations: number; easing: string } } {
+  const count = frameCount(motion);
+  return {
+    keyframes: [{ transform: 'translateX(0px)' }, { transform: `translateX(${-count * size}px)` }],
+    timing: { duration: motionPeriod(motion), iterations: Infinity, easing: `steps(${count})` },
+  };
+}
+
+/** The still glyph's place in the strip, as a transform: for Reduce Motion. */
+export function stillTransform(motion: ActivityMotion, size: number): string {
+  return `translateX(${-frameCount(motion) * size}px)`;
 }
 
 /**
- * One timer for every activity mark in the window (ACH-D176). It runs only while some mark is on
- * screen, the window is visible and Reduce Motion is off; otherwise it is stopped, not idling. When it
- * stops for Reduce Motion, visible marks are painted once with their still glyph.
- * `paint(target, still)` draws one mark: the current frame, or the still glyph.
+ * What a mark does now (ACH-D179): plays while on screen in a visible window; under Reduce Motion it
+ * shows its still glyph; otherwise (off screen, window hidden) it is paused where it was.
  */
-export class ActivityScheduler<T> {
-  private targets = new Map<T, boolean>();
-  private stop: (() => void) | null = null;
-  private env: SchedulerEnv;
-  private paint: (target: T, still: boolean) => void;
-  constructor(env: SchedulerEnv, paint: (target: T, still: boolean) => void) {
-    this.env = env;
-    this.paint = paint;
-  }
-
-  get running(): boolean { return this.stop !== null; }
-  get size(): number { return this.targets.size; }
-
-  add(target: T, visible: boolean): void { this.targets.set(target, visible); this.sync(); }
-  remove(target: T): void { this.targets.delete(target); this.sync(); }
-  setVisible(target: T, visible: boolean): void {
-    if (!this.targets.has(target) || this.targets.get(target) === visible) return;
-    this.targets.set(target, visible);
-    this.sync();
-  }
-
-  /** Start or stop the timer for the current conditions, and paint what shows now. */
-  sync(): void {
-    const anyVisible = [...this.targets.values()].some(Boolean);
-    const hidden = this.env.hidden();
-    const reduced = this.env.reduced();
-    const animate = anyVisible && !hidden && !reduced;
-    if (animate && !this.stop) this.stop = this.env.every(FRAME_MS, () => this.tick());
-    if (!animate && this.stop) { this.stop(); this.stop = null; }
-    if (!hidden) for (const [target, visible] of this.targets) if (visible) this.paint(target, reduced);
-  }
-
-  private tick(): void {
-    if (this.env.hidden() || this.env.reduced()) { this.sync(); return; }
-    for (const [target, visible] of this.targets) if (visible) this.paint(target, false);
-  }
+export function markPlay(state: { visible: boolean; hidden: boolean; reduced: boolean }): 'play' | 'pause' | 'still' {
+  if (state.reduced) return 'still';
+  return state.visible && !state.hidden ? 'play' : 'pause';
 }

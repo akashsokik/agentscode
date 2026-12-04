@@ -1,0 +1,385 @@
+{
+ "before_build": "975ea51 (main, v0.4.2)",
+ "after_build": "c138e5b (this branch, rebased on 975ea51; same tree as the commit)",
+ "runner": "docs/perf/ACH-185/profile-all.mjs --plain --case=<case>, one case per run, before and after alternating, 3 rounds",
+ "summary": {
+  "static-working": {
+   "before-975ea51": {
+    "median": {
+     "rendererCPU": 12.3,
+     "gpu-processCPU": 16.4,
+     "mainThreadBusy": 6.9,
+     "script": 0.5,
+     "layout": 0.1,
+     "style": 1.4,
+     "layouts": 30.0,
+     "styleRecalcs": 243.0,
+     "heapMB": 14.0,
+     "nodes": 11566.0
+    },
+    "runs": [
+     {
+      "rendererCPU": "13.2%",
+      "gpu-processCPU": "17.8%",
+      "mainThreadBusy": "7.4%",
+      "script": "0.5%",
+      "layout": "0.1%",
+      "style": "1.4%",
+      "layouts": 30,
+      "styleRecalcs": 243,
+      "heapMB": 14,
+      "nodes": 11566
+     },
+     {
+      "rendererCPU": "12.3%",
+      "gpu-processCPU": "16.4%",
+      "mainThreadBusy": "6.9%",
+      "script": "0.5%",
+      "layout": "0.1%",
+      "style": "1.4%",
+      "layouts": 30,
+      "styleRecalcs": 246,
+      "heapMB": 14,
+      "nodes": 11566
+     },
+     {
+      "rendererCPU": "7.6%",
+      "gpu-processCPU": "10.5%",
+      "mainThreadBusy": "4.0%",
+      "script": "0.3%",
+      "layout": "0.1%",
+      "style": "0.8%",
+      "layouts": 30,
+      "styleRecalcs": 243,
+      "heapMB": 14,
+      "nodes": 11566
+     }
+    ],
+    "errors": [
+     "errors []",
+     "errors []",
+     "errors []"
+    ],
+    "feed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "after": {
+    "median": {
+     "rendererCPU": 4.0,
+     "gpu-processCPU": 8.6,
+     "mainThreadBusy": 0.8,
+     "script": 0.1,
+     "layout": 0.0,
+     "style": 0.1,
+     "layouts": 10.0,
+     "styleRecalcs": 28.0,
+     "heapMB": 14.0,
+     "nodes": 11582.0
+    },
+    "runs": [
+     {
+      "rendererCPU": "7.0%",
+      "gpu-processCPU": "15.8%",
+      "mainThreadBusy": "1.5%",
+      "script": "0.1%",
+      "layout": "0.1%",
+      "style": "0.2%",
+      "layouts": 10,
+      "styleRecalcs": 31,
+      "heapMB": 14,
+      "nodes": 11582
+     },
+     {
+      "rendererCPU": "3.6%",
+      "gpu-processCPU": "7.8%",
+      "mainThreadBusy": "0.7%",
+      "script": "0.0%",
+      "layout": "0.0%",
+      "style": "0.1%",
+      "layouts": 10,
+      "styleRecalcs": 28,
+      "heapMB": 14,
+      "nodes": 11582
+     },
+     {
+      "rendererCPU": "4.0%",
+      "gpu-processCPU": "8.6%",
+      "mainThreadBusy": "0.8%",
+      "script": "0.1%",
+      "layout": "0.0%",
+      "style": "0.1%",
+      "layouts": 10,
+      "styleRecalcs": 28,
+      "heapMB": 14,
+      "nodes": 11582
+     }
+    ],
+    "errors": [
+     "errors []",
+     "errors []",
+     "errors []"
+    ],
+    "feed": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "tool-updates": {
+   "before-975ea51": {
+    "median": {
+     "rendererCPU": 25.3,
+     "gpu-processCPU": 14.1,
+     "mainThreadBusy": 17.1,
+     "script": 1.6,
+     "layout": 0.5,
+     "style": 3.0,
+     "layouts": 305.0,
+     "styleRecalcs": 720.0,
+     "heapMB": 20.0,
+     "nodes": 11901.0
+    },
+    "runs": [
+     {
+      "rendererCPU": "25.3%",
+      "gpu-processCPU": "14.1%",
+      "mainThreadBusy": "17.1%",
+      "script": "1.6%",
+      "layout": "0.5%",
+      "style": "3.0%",
+      "layouts": 305,
+      "styleRecalcs": 720,
+      "heapMB": 20,
+      "nodes": 11901
+     },
+     {
+      "rendererCPU": "26.5%",
+      "gpu-processCPU": "15.2%",
+      "mainThreadBusy": "18.0%",
+      "script": "2.0%",
+      "layout": "0.5%",
+      "style": "3.1%",
+      "layouts": 306,
+      "styleRecalcs": 725,
+      "heapMB": 21,
+      "nodes": 11901
+     },
+     {
+      "rendererCPU": "24.3%",
+      "gpu-processCPU": "13.7%",
+      "mainThreadBusy": "16.4%",
+      "script": "1.5%",
+      "layout": "0.5%",
+      "style": "2.9%",
+      "layouts": 305,
+      "styleRecalcs": 714,
+      "heapMB": 20,
+      "nodes": 11901
+     }
+    ],
+    "errors": [
+     "errors []",
+     "errors []",
+     "errors []"
+    ],
+    "feed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "after": {
+    "median": {
+     "rendererCPU": 26.4,
+     "gpu-processCPU": 12.6,
+     "mainThreadBusy": 18.1,
+     "script": 1.4,
+     "layout": 0.5,
+     "style": 3.3,
+     "layouts": 291.0,
+     "styleRecalcs": 695.0,
+     "heapMB": 21.0,
+     "nodes": 11919.0
+    },
+    "runs": [
+     {
+      "rendererCPU": "23.6%",
+      "gpu-processCPU": "10.7%",
+      "mainThreadBusy": "16.0%",
+      "script": "1.3%",
+      "layout": "0.5%",
+      "style": "2.9%",
+      "layouts": 291,
+      "styleRecalcs": 694,
+      "heapMB": 23,
+      "nodes": 11919
+     },
+     {
+      "rendererCPU": "26.4%",
+      "gpu-processCPU": "12.6%",
+      "mainThreadBusy": "18.1%",
+      "script": "1.4%",
+      "layout": "0.5%",
+      "style": "3.3%",
+      "layouts": 291,
+      "styleRecalcs": 703,
+      "heapMB": 21,
+      "nodes": 11919
+     },
+     {
+      "rendererCPU": "27.4%",
+      "gpu-processCPU": "13.1%",
+      "mainThreadBusy": "18.9%",
+      "script": "1.5%",
+      "layout": "0.6%",
+      "style": "3.5%",
+      "layouts": 291,
+      "styleRecalcs": 695,
+      "heapMB": 21,
+      "nodes": 11919
+     }
+    ],
+    "errors": [
+     "errors []",
+     "errors []",
+     "errors []"
+    ],
+    "feed": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  "token-stream": {
+   "before-975ea51": {
+    "median": {
+     "rendererCPU": 56.2,
+     "gpu-processCPU": 7.2,
+     "mainThreadBusy": 42.8,
+     "script": 22.9,
+     "layout": 7.7,
+     "style": 1.9,
+     "layouts": 247.0,
+     "styleRecalcs": 544.0,
+     "heapMB": 56.0,
+     "nodes": 26698.0
+    },
+    "runs": [
+     {
+      "rendererCPU": "54.6%",
+      "gpu-processCPU": "7.2%",
+      "mainThreadBusy": "42.2%",
+      "script": "22.7%",
+      "layout": "7.7%",
+      "style": "1.9%",
+      "layouts": 244,
+      "styleRecalcs": 562,
+      "heapMB": 64,
+      "nodes": 26698
+     },
+     {
+      "rendererCPU": "56.2%",
+      "gpu-processCPU": "6.8%",
+      "mainThreadBusy": "42.9%",
+      "script": "23.7%",
+      "layout": "8.0%",
+      "style": "1.7%",
+      "layouts": 252,
+      "styleRecalcs": 500,
+      "heapMB": 48,
+      "nodes": 26698
+     },
+     {
+      "rendererCPU": "56.2%",
+      "gpu-processCPU": "7.2%",
+      "mainThreadBusy": "42.8%",
+      "script": "22.9%",
+      "layout": "7.7%",
+      "style": "1.9%",
+      "layouts": 247,
+      "styleRecalcs": 544,
+      "heapMB": 56,
+      "nodes": 26698
+     }
+    ],
+    "errors": [
+     "errors []",
+     "errors []",
+     "errors []"
+    ],
+    "feed": [
+     843,
+     843,
+     843
+    ]
+   },
+   "after": {
+    "median": {
+     "rendererCPU": 54.6,
+     "gpu-processCPU": 4.5,
+     "mainThreadBusy": 41.8,
+     "script": 22.2,
+     "layout": 7.6,
+     "style": 2.0,
+     "layouts": 240.0,
+     "styleRecalcs": 578.0,
+     "heapMB": 47.0,
+     "nodes": 26714.0
+    },
+    "runs": [
+     {
+      "rendererCPU": "53.9%",
+      "gpu-processCPU": "4.5%",
+      "mainThreadBusy": "41.6%",
+      "script": "22.0%",
+      "layout": "7.5%",
+      "style": "2.0%",
+      "layouts": 244,
+      "styleRecalcs": 578,
+      "heapMB": 46,
+      "nodes": 26714
+     },
+     {
+      "rendererCPU": "58.9%",
+      "gpu-processCPU": "4.5%",
+      "mainThreadBusy": "45.6%",
+      "script": "23.5%",
+      "layout": "8.0%",
+      "style": "2.4%",
+      "layouts": 239,
+      "styleRecalcs": 578,
+      "heapMB": 53,
+      "nodes": 26750
+     },
+     {
+      "rendererCPU": "54.6%",
+      "gpu-processCPU": "4.2%",
+      "mainThreadBusy": "41.8%",
+      "script": "22.2%",
+      "layout": "7.6%",
+      "style": "1.9%",
+      "layouts": 240,
+      "styleRecalcs": 578,
+      "heapMB": 47,
+      "nodes": 26714
+     }
+    ],
+    "errors": [
+     "errors []",
+     "errors []",
+     "errors []"
+    ],
+    "feed": [
+     843,
+     846,
+     846
+    ]
+   }
+  }
+ }
+}

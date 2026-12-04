@@ -1,10 +1,15 @@
 import { createContext, useEffect, type RefObject } from 'react';
-import { ActivityScheduler, SPRITE_CACHE_MAX, dotAlpha, dotLight, frameAt, frameCount, markColour, markGrid, stillLightAt, type ActivityMotion } from './activityMotion.ts';
+import { SPRITE_CACHE_MAX, dotAlpha, dotLight, frameCount, markAnimation, markColour, markGrid, markPlay, stillLightAt, stillTransform, type ActivityMotion } from './activityMotion.ts';
 
-// ACH-168 (ACH-D176): the canvas side of the transcript's activity marks. Each motion is baked once
-// per size, colour, theme and scale into a sprite strip; playing it is one clear and one drawImage per
-// mark per frame. One window-wide scheduler (activityMotion.ts) paints every mark on a 50 ms timer,
-// and stops while the window is hidden, Reduce Motion is on, or no mark is on screen.
+// ACH-168 (ACH-D176): the canvas side of the activity marks. Each motion is baked once per size,
+// colour, theme and scale into a sprite strip: its frames side by side, then the still glyph.
+//
+// ACH-187: a mark's canvas holds its whole strip, behind a window one frame wide (StatusMark), and a
+// transform animation steps the strip one frame every 50 ms. The compositor runs that animation, so a
+// playing mark costs the page no script, style, layout or paint: no window-wide timer repaints the
+// canvases 20 times a second any more. All marks start on the document's clock, so they keep step as
+// on the one shared timer before (ACH-D179); off screen or in a hidden window they pause, and under
+// Reduce Motion they show their still glyph (markPlay, web/activityMotion.ts).
 
 /**
  * The working agent's colour, set by the transcript (ACH-D177): a shared part drawn inside it (a work
@@ -13,20 +18,20 @@ import { ActivityScheduler, SPRITE_CACHE_MAX, dotAlpha, dotLight, frameAt, frame
  */
 export const AgentMarkColour = createContext<string | null>(null);
 
-interface Track { atlas: HTMLCanvasElement; px: number; count: number }
+interface Strip { atlas: HTMLCanvasElement; px: number; count: number }
 
-const tracks = new Map<string, Track>();
+const strips = new Map<string, Strip>();
 
 const isLight = () => document.documentElement.classList.contains('theme-light');
+const scale = () => Math.min(2, window.devicePixelRatio || 1);
 
 /** The strip for a motion: its frames, then the still glyph last. Least recently used beyond the cap are dropped. */
-function track(motion: ActivityMotion, size: number, colour: string, light: boolean): Track {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+function strip(motion: ActivityMotion, size: number, colour: string, light: boolean, dpr: number): Strip {
   const key = `${motion}:${size}:${colour}:${light ? 'l' : 'd'}:${dpr}`;
-  const cached = tracks.get(key);
+  const cached = strips.get(key);
   if (cached) {
-    tracks.delete(key);
-    tracks.set(key, cached);
+    strips.delete(key);
+    strips.set(key, cached);
     return cached;
   }
   const px = Math.round(size * dpr);
@@ -54,81 +59,122 @@ function track(motion: ActivityMotion, size: number, colour: string, light: bool
     }
   }
   const made = { atlas, px, count };
-  tracks.set(key, made);
-  while (tracks.size > SPRITE_CACHE_MAX) tracks.delete(tracks.keys().next().value!);
+  strips.set(key, made);
+  while (strips.size > SPRITE_CACHE_MAX) strips.delete(strips.keys().next().value!);
   return made;
 }
 
-interface Mark { canvas: HTMLCanvasElement; motion: ActivityMotion; colour: string; size: number; last: string }
+interface Mark {
+  canvas: HTMLCanvasElement;
+  motion: ActivityMotion;
+  colour: string;
+  size: number;
+  /** On screen, by the IntersectionObserver's last report (visible until its first). */
+  visible: boolean;
+  animation: Animation | null;
+  /** The theme and scale its canvas holds the strip for. */
+  drawn: string;
+}
 
-const started = typeof performance === 'undefined' ? 0 : performance.now();
+let started = false;
 let motionQuery: MediaQueryList | null = null;
 let observer: IntersectionObserver | null = null;
-let scheduler: ActivityScheduler<Mark> | null = null;
-const byCanvas = new Map<HTMLCanvasElement, Mark>();
+/** Every mark, by the element watched for it: its window. */
+const marks = new Map<Element, Mark>();
 
-function paint(mark: Mark, still: boolean): void {
+const reduced = () => Boolean(motionQuery?.matches);
+
+/** Put the mark's strip on its canvas, for the current theme and scale; nothing when it is there already. */
+function draw(mark: Mark): void {
   const light = isLight();
-  const t = track(mark.motion, mark.size, mark.colour, light);
-  const frame = still ? t.count : frameAt(mark.motion, performance.now() - started);
-  const key = `${t.px}:${light}:${frame}`;
-  if (key === mark.last) return;
-  mark.last = key;
-  if (mark.canvas.width !== t.px) { mark.canvas.width = t.px; mark.canvas.height = t.px; }
-  const ctx = mark.canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.clearRect(0, 0, t.px, t.px);
-  ctx.drawImage(t.atlas, frame * t.px, 0, t.px, t.px, 0, 0, t.px, t.px);
+  const s = strip(mark.motion, mark.size, mark.colour, light, scale());
+  const drawn = `${s.px}:${light ? 'l' : 'd'}`;
+  if (drawn === mark.drawn) return;
+  mark.drawn = drawn;
+  mark.canvas.width = s.px * (s.count + 1);
+  mark.canvas.height = s.px;
+  mark.canvas.style.width = `${mark.size * (s.count + 1)}px`;
+  mark.canvas.getContext('2d')?.drawImage(s.atlas, 0, 0);
 }
 
-/** The one scheduler, made on first use and wired to visibility, Reduce Motion, theme and on-screen changes. */
-function shared(): ActivityScheduler<Mark> {
-  if (scheduler) return scheduler;
+/** Play, pause or still the mark for the conditions now. */
+function apply(mark: Mark): void {
+  draw(mark);
+  const now = markPlay({ visible: mark.visible, hidden: document.hidden, reduced: reduced() });
+  if (now === 'still' || typeof mark.canvas.animate !== 'function') {
+    mark.animation?.cancel();
+    mark.animation = null;
+    mark.canvas.style.transform = stillTransform(mark.motion, mark.size);
+    return;
+  }
+  mark.canvas.style.transform = '';
+  if (!mark.animation) {
+    const { keyframes, timing } = markAnimation(mark.motion, mark.size);
+    mark.animation = mark.canvas.animate(keyframes, timing);
+  }
+  // On the document's clock from its start: every mark on the same frame, wherever it paused.
+  if (now === 'play') { if (mark.animation.startTime !== 0) mark.animation.startTime = 0; }
+  else if (mark.animation.playState !== 'paused') mark.animation.pause();
+}
+
+function changed(): void {
+  for (const mark of marks.values()) apply(mark);
+}
+
+/** The screen's scale can change (another display): a query for the current one fires once when it does. */
+function watchScale(): void {
+  window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener('change', () => { changed(); watchScale(); }, { once: true });
+}
+
+/** Made on first use: the watchers for on screen, visibility, Reduce Motion, theme and scale. */
+function start(): void {
+  if (started) return;
+  started = true;
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const made = new ActivityScheduler<Mark>({
-    every: (ms, tick) => { const id = window.setInterval(tick, ms); return () => window.clearInterval(id); },
-    hidden: () => document.hidden,
-    reduced: () => Boolean(motionQuery?.matches),
-  }, paint);
-  scheduler = made;
   observer = new IntersectionObserver(entries => {
     for (const entry of entries) {
-      const mark = byCanvas.get(entry.target as HTMLCanvasElement);
-      if (mark) made.setVisible(mark, entry.isIntersecting);
+      const mark = marks.get(entry.target);
+      if (!mark || mark.visible === entry.isIntersecting) continue;
+      mark.visible = entry.isIntersecting;
+      apply(mark);
     }
   });
-  document.addEventListener('visibilitychange', () => made.sync());
-  motionQuery.addEventListener('change', () => made.sync());
-  // A theme switch repaints in the other theme's colours, even when nothing is ticking (a still glyph).
-  new MutationObserver(() => { for (const mark of byCanvas.values()) mark.last = ''; made.sync(); })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-  return made;
+  document.addEventListener('visibilitychange', changed);
+  motionQuery.addEventListener('change', changed);
+  // A theme switch redraws in the other theme's colours, even when nothing plays (a still glyph).
+  new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  watchScale();
+}
+
+/** Play an activity mark on a canvas inside its window (the canvas's parent) until the returned function is called. */
+export function attachActivityMark(canvas: HTMLCanvasElement, motion: ActivityMotion, colour: string, size: number): () => void {
+  start();
+  const watched = canvas.parentElement ?? canvas;
+  const mark: Mark = { canvas, motion, colour, size, visible: true, animation: null, drawn: '' };
+  marks.set(watched, mark);
+  apply(mark);
+  observer!.observe(watched);
+  return () => {
+    observer?.unobserve(watched);
+    if (marks.get(watched) === mark) marks.delete(watched);
+    mark.animation?.cancel();
+  };
 }
 
 /**
  * Plays an activity mark on the canvas while it is mounted: the motion, in the agent's colour, at
- * `size` CSS pixels. Switching motion or colour repaints at once. Not a component: the StatusMark
- * slot owns the canvas (web/ui/StatusMark.tsx).
+ * `size` CSS pixels. Switching motion or colour redraws at once. Not a component: the StatusMark
+ * slot owns the canvas and its window (web/ui/StatusMark.tsx).
  */
 export function useActivityMark(ref: RefObject<HTMLCanvasElement | null>, motion: ActivityMotion, colour: string, size: number): void {
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
-    const s = shared();
-    const mark: Mark = { canvas, motion, colour, size, last: '' };
-    byCanvas.set(canvas, mark);
-    // Visible until the observer's first report says otherwise, so the first frame is never blank.
-    s.add(mark, true);
-    observer!.observe(canvas);
-    return () => {
-      observer?.unobserve(canvas);
-      byCanvas.delete(canvas);
-      s.remove(mark);
-    };
+    return canvas ? attachActivityMark(canvas, motion, colour, size) : undefined;
   }, [ref, motion, colour, size]);
 }
 
-/** For tests and the benchmark: whether the shared timer runs, and how many marks it holds. */
-export function activityMarkState(): { running: boolean; marks: number; sprites: number } {
-  return { running: Boolean(scheduler?.running), marks: scheduler?.size ?? 0, sprites: tracks.size };
+/** For tests and the benchmark: how many marks, how many play now, and how many strips are cached. */
+export function activityMarkState(): { marks: number; playing: number; sprites: number } {
+  const playing = [...marks.values()].filter(m => m.animation?.playState === 'running').length;
+  return { marks: marks.size, playing, sprites: strips.size };
 }

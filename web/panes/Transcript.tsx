@@ -45,6 +45,7 @@ import { activityMotion } from '../activityMotion.ts';
 import { AgentMarkColour } from '../activityMarks.ts';
 import { AgentName } from '../ui/AgentName.tsx';
 import { useAgentDisplayName } from '../agentName.ts';
+import { useNow } from '../ui/useNow.ts';
 
 /**
  * Whether something with this id is landing now, as opposed to having been on screen already or
@@ -92,13 +93,9 @@ function formatWorkingDuration(elapsedMs: number | null, done = false): string {
   return `${verb} for ${elapsed}`;
 }
 
+/** On the window's shared one-second clock (ACH-187), so every elapsed label moves on the same tick. */
 function useElapsedFrom(startedAt: number | undefined, paused: boolean): number | null {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (paused) return;
-    const id = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(id);
-  }, [paused]);
+  const now = useNow(1000, paused);
   return startedAt == null ? null : Math.max(0, now - startedAt);
 }
 
