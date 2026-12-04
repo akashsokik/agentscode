@@ -340,6 +340,14 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   app.get('/api/archive/agents', (_req, res) => {
     res.json(manager.archivedAgents());
   });
+  // "Update to X" on a local build (ACH-239): the restart slot builds and installs the newest main.
+  app.post('/api/update/local', async (req, res) => {
+    res.json(await manager.localUpdate(req.body?.version));
+  });
+  app.get('/api/update/local', (req, res) => {
+    const version = query(req, 'version');
+    res.json(manager.localUpdateStatus(/^\d+\.\d+\.\d+/.test(version) ? version : undefined));
+  });
   app.get('/api/agents/:id/entries', (req, res) => {
     // ?from=<entry id>: a reconnecting window resumes from an entry it has (ACH-238).
     const from = query(req, 'from');

@@ -134,6 +134,8 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'POST /api/storage/backups/empty': 'storage cleanup: deletes',
   // Agents' own credentials and scripts on this Mac.
   'GET /api/health': 'scripts on this machine',
+  'POST /api/update/local': 'this Mac\'s own app: rebuilds and restarts it (ACH-239)',
+  'GET /api/update/local': 'this Mac\'s own app update (ACH-239)',
   'POST /api/comms': 'agents\' tool calls, with their own tokens',
   'POST /api/push-guard/redeem': 'the git push guard in agents\' shells',
   'POST /api/push-guard/check': 'the git push guard in agents\' shells',

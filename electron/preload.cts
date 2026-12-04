@@ -13,14 +13,14 @@
 import type { DesktopBrowser } from '../shared/browser.ts';
 import type { DesktopPairing, DesktopSystem } from '../shared/machines.ts';
 import type { DesktopQuick, DesktopSuper, SuperCommand } from '../shared/superAgent.ts';
-import type { DesktopUpdates, UpdateSnapshot } from '../shared/updates.ts';
+import type { DesktopUpdates, InstallResult, UpdateSnapshot } from '../shared/updates.ts';
 import type { DesktopViewer } from '../shared/viewerKeys.ts';
 
 const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
 
 const updates: DesktopUpdates = {
   get: () => ipcRenderer.invoke('updates:get') as Promise<UpdateSnapshot>,
-  install: () => ipcRenderer.invoke('updates:install') as Promise<void>,
+  install: () => ipcRenderer.invoke('updates:install') as Promise<InstallResult | undefined>,
   onChange(callback) {
     const listener = (_event: unknown, snapshot: UpdateSnapshot) => callback(snapshot);
     ipcRenderer.on('updates:changed', listener);
