@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { HookCallbackMatcher, query } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallbackMatcher, query, SpawnOptions, SpawnedProcess } from '@anthropic-ai/claude-agent-sdk';
+import { spawn } from 'node:child_process';
 import type { Agent, ApprovalDecision } from '../shared/types.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DATA_DIR } from '../server/config.ts';
-import { ClaudeRunner, superReadAllowed, SUPER_DISALLOWED_TOOLS } from '../server/agents/claude.ts';
+import { ClaudeRunner, spawnClaudeCodeProcess, superReadAllowed, SUPER_DISALLOWED_TOOLS } from '../server/agents/claude.ts';
 import type { ApprovalRequest, EntryDraft, RunnerHooks, TurnResult } from '../server/agents/runner.ts';
 import { COMMS_SERVER } from '../server/config.ts';
 import { COMMS_TOOLS } from '../server/comms/tools.ts';
@@ -49,11 +50,13 @@ test('the Claude runner wires the comms server, instructions and turn results', 
   const entries: EntryDraft[] = [];
   const results: TurnResult[] = [];
   const approvals: ApprovalRequest[] = [];
+  const processIds: number[] = [];
   const hooks: RunnerHooks = {
     session: id => sessions.push(id),
     entry: entry => entries.push(entry),
     activity: () => {},
     turnStart: () => {},
+    processStarted: pid => processIds.push(pid),
     turnEnd: result => results.push(result),
     approval: async (request): Promise<ApprovalDecision> => { approvals.push(request); return { allow: false, message: 'not now' }; },
     closed: () => {},
@@ -90,6 +93,30 @@ test('the Claude runner wires the comms server, instructions and turn results', 
   assert.equal(results[0].ok, true);
   assert.equal(results[0].summary, 'All done.');
   assert.equal(results[0].costUsd, 0.02);
+
+  // The SDK adapter preserves its spawn options and reports the CLI pid without requiring a real SDK subprocess.
+  const controller = new AbortController();
+  const spawnOptions: SpawnOptions = {
+    command: process.execPath, args: ['claude', '--stream-json'], cwd: '/tmp/app',
+    env: { PATH: '/bin' }, signal: controller.signal,
+  };
+  const fakeProcess = {
+    pid: 4242, stdin: {}, stdout: {}, stderr: {}, killed: false, exitCode: null,
+    kill: () => true, on: () => {}, once: () => {}, off: () => {},
+  } as unknown as SpawnedProcess;
+  const spawnedPids: number[] = [];
+  let capturedSpawn: { command: string; args: string[]; options: Record<string, unknown> } | undefined;
+  const spawned = spawnClaudeCodeProcess(spawnOptions, pid => spawnedPids.push(pid), ((command: string, args: string[], options: Record<string, unknown>) => {
+    capturedSpawn = { command, args, options }; return fakeProcess as unknown as ReturnType<typeof spawn>;
+  }) as typeof spawn);
+  assert.equal(spawned, fakeProcess);
+  assert.deepEqual(spawnedPids, [4242]);
+  assert.equal(capturedSpawn?.command, spawnOptions.command);
+  assert.deepEqual(capturedSpawn?.args, spawnOptions.args);
+  assert.equal(capturedSpawn?.options.cwd, spawnOptions.cwd);
+  assert.equal(capturedSpawn?.options.env, spawnOptions.env);
+  assert.equal(capturedSpawn?.options.signal, spawnOptions.signal);
+  assert.deepEqual(capturedSpawn?.options.stdio, ['pipe', 'pipe', 'pipe']);
 
   // Tool permission prompts go to the IDE, and a denial carries the user's note back.
   const decision = await options.canUseTool('Bash', { command: 'rm -rf build' }, { signal: new AbortController().signal, suggestions: [] });
