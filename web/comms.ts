@@ -8,9 +8,33 @@ import type { Conversation, PeerMessage } from '../shared/types.ts';
 import { reportKind } from './peerText.ts';
 
 /** Open teammate conversations that stopping an agent will also stop (server/comms/mailbox.ts). */
-export function openConversationsOf(agentId: string, messages: readonly PeerMessage[], conversations: readonly Conversation[]): number {
+export function openConversationsOf(agentId: string, messages: readonly PeerMessage[], conversations: readonly Conversation[], rootId?: string): number {
   const ids = new Set(messages.filter(m => m.fromAgentId === agentId || m.toAgentId === agentId).map(m => m.conversationId));
-  return conversations.filter(c => ids.has(c.id) && !c.stopped).length;
+  return conversations.filter(c => (ids.has(c.id) || c.id === rootId) && !c.stopped).length;
+}
+
+export function stopConversationLabel(count: number): string {
+  return count === 1 ? 'Stop: also ends 1 teammate conversation'
+    : count > 1 ? `Stop: also ends ${count} teammate conversations`
+      : 'Stop';
+}
+
+/** A stable per-agent selector; unchanged inputs reuse the previous count. */
+export function createStopConversationCountSelector() {
+  let agentId: string | undefined;
+  let messages: readonly PeerMessage[] | undefined;
+  let conversations: readonly Conversation[] | undefined;
+  let rootId: string | undefined;
+  let count = 0;
+  return (nextAgentId: string, nextMessages: readonly PeerMessage[] = [], nextConversations: readonly Conversation[] = [], nextRootId?: string): number => {
+    if (agentId === nextAgentId && messages === nextMessages && conversations === nextConversations && rootId === nextRootId) return count;
+    agentId = nextAgentId;
+    messages = nextMessages;
+    conversations = nextConversations;
+    rootId = nextRootId;
+    count = openConversationsOf(agentId, messages, conversations, rootId);
+    return count;
+  };
 }
 
 export interface CommsThread {
