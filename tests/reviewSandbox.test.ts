@@ -115,6 +115,7 @@ test('cleanup after a failure: a command that cannot start, one that times out, 
   assert.deepEqual(result.checks.map(c => [c.name, c.exitCode, c.timedOut]), [['missing', null, false], ['slow', null, true]]);
   assert.match(result.checks[0].error ?? '', /ENOENT/);
   assert.match(result.checks[1].error ?? '', /Timed out/);
+  assert.ok(result.checks[1].ms < 15_000, `killed at its timeout, not left to run its minute (${result.checks[1].ms} ms)`);
   assert.equal(result.ok, false);
   p.untouched();
   // Something throwing midway: the result says so, and the worktree still goes.
