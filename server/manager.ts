@@ -5198,7 +5198,7 @@ export class AgentManager {
       touched: (paths) => { this.noteWhereabouts(agentId, paths); this.touchClaimsByBranch(agentId, paths); },
       processStarted: pid => tracker.processStarted(pid),
       turnStart: (task) => {
-        tracker.beginTurn();
+        void tracker.beginTurn();
         // From now on a restart cuts this prompt's turn rather than running it again (ACH-106).
         if (task?.entryId) this.queues.started(agentId, task.entryId);
         const agent = live();
