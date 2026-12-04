@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { noProjectFolder, type Agent, type AgentTask, type Conversation, type Delegation, type PeerMessage, type PeerMessageStatus, type Report } from '../../shared/types.ts';
 import { HttpError } from '../errors.ts';
-import { issueBranchName } from '../../shared/issueKeys.ts';
+import { issueBranchName, NO_PROJECT_CODE } from '../../shared/issueKeys.ts';
+import { mailIssueKeys, plainMail, REPEAT_WINDOW_MS } from './staleMail.ts';
 import { isAllProjects, sharesProject, startProjectId } from '../../shared/agentProjects.ts';
 import type { Store } from '../store.ts';
 import { isRemoteId } from '../../shared/machines.ts';
@@ -34,6 +35,13 @@ export interface Delivery {
    * takeUrgent takes it. Side answers are for the SuperAgent alone, which never gets urgent mail.
    */
   urgent?(agentId: string, message: PeerMessage): boolean;
+  /**
+   * One line for mail about issues (`keys`) that moved after it was written (ACH-175): a review
+   * verdict, a new status or a new commit. Null when none did. Given with the message as it starts.
+   */
+  issueNews?(message: PeerMessage, keys: string[]): string | null;
+  /** A new message was queued (ACH-175): the host may note a reviewer it names. */
+  queued?(message: PeerMessage): void;
 }
 
 export interface SideAnswer {
@@ -68,10 +76,14 @@ export class Mailbox {
   private sides = new Map<string, Set<string>>();
   /** Messages a side answer could not settle: they wait for the recipient's own turn. */
   private sideTried = new Set<string>();
+  /** What a sender should know about the receipt it is given (ACH-175): a repeat, or mail it replaced. Read once. */
+  private notes = new WeakMap<PeerMessage, string>();
+  private now: () => number;
 
-  constructor(store: Store, delivery: Delivery) {
+  constructor(store: Store, delivery: Delivery, clock: () => number = Date.now) {
     this.store = store;
     this.delivery = delivery;
+    this.now = clock;
   }
 
   /**
@@ -309,6 +321,12 @@ export class Mailbox {
     if (this.stoppedAgents.has(fromId) || this.stoppedAgents.has(toId)) throw new HttpError(409, 'Messaging is paused for this agent until the user sends it a new task.');
     const text = typeof rawText === 'string' ? rawText.trim() : '';
     if (!text || text.length > 10_000) throw new HttpError(400, 'Message must contain 1 to 10,000 characters.');
+    // The same text again within a minute (ACH-175): the earlier receipt, with nothing sent or counted.
+    const repeat = this.repeatOf(fromId, toId, text, expectsReply, replyTo, metadata);
+    if (repeat) {
+      this.notes.set(repeat, `Identical to the message you sent ${Math.max(1, Math.round((this.now() - repeat.ts) / 1000))} s ago (${repeat.id}), so it was not sent again.`);
+      return repeat;
+    }
 
     const conversation = this.conversationFor(fromId, toId, replyTo);
     if (!this.store.conversations.includes(conversation)) this.addRoot(fromId, conversation);
@@ -317,14 +335,77 @@ export class Mailbox {
       id: randomUUID(), conversationId: conversation.id, replyTo,
       fromAgentId: fromId, fromName: from.name, toAgentId: toId, toName,
       ...metadata,
-      text, expectsReply, ts: Date.now(), status: 'queued',
+      text, expectsReply, ts: this.now(), status: 'queued',
     };
+    const replaced = this.supersedeOlder(message);
+    if (replaced.length) {
+      this.notes.set(message, `It replaces your earlier message${replaced.length > 1 ? 's' : ''} ${replaced.map(m => m.id).join(', ')} about ${[...new Set(replaced.flatMap(m => this.issueKeys(m)))].join(', ')}, still queued, so ${toName} gets only this one: put everything it needs here.`);
+    }
     this.store.messages.push(message);
     this.publish(message);
+    // The message is out: what the host notes about it must not turn that into an error.
+    try { this.delivery.queued?.(message); } catch (err) { console.error('[mail] queued hook:', (err as Error).message); }
     // Return the receipt before starting another agent; tool calls never wait for replies. Mail for
     // an agent on a paired device waits here until that device collects it.
     if (!toPeer) setImmediate(() => this.drain(toId));
     return message;
+  }
+
+  /** The project codes issue keys use here, and ALL for issues of no project, so "SHA-256" is never one. */
+  private codes(): string[] {
+    return [NO_PROJECT_CODE, ...[...this.store.projects.values()].flatMap(p => (p.code ? [p.code] : []))];
+  }
+
+  /** The issues a message is about (ACH-175): keys in its text, and its handoff's issue. */
+  issueKeys(message: Pick<PeerMessage, 'text' | 'delegation'>): string[] {
+    return mailIssueKeys(message, this.codes());
+  }
+
+  /** What the sender should know about a receipt it was just given (ACH-175), once, or undefined. */
+  receiptNote(message: PeerMessage): string | undefined {
+    const note = this.notes.get(message);
+    this.notes.delete(message);
+    return note;
+  }
+
+  /**
+   * Plain mail identical to one the sender sent the recipient within REPEAT_WINDOW_MS, on the same
+   * thread and expecting the same, that did not fail or get cancelled (ACH-175). Handoffs, reports,
+   * stops, side answers and channel mentions have their own flows and always go.
+   */
+  private repeatOf(fromId: string, toId: string, text: string, expectsReply: boolean, replyTo: string | undefined, metadata: Metadata): PeerMessage | undefined {
+    if (!plainMail(metadata)) return undefined;
+    const since = this.now() - REPEAT_WINDOW_MS;
+    for (let i = this.store.messages.length - 1; i >= 0; i--) {
+      const m = this.store.messages[i];
+      if (m.ts < since) break;
+      if (m.fromAgentId === fromId && m.toAgentId === toId && m.replyTo === replyTo && m.text === text && m.expectsReply === expectsReply
+        && plainMail(m) && m.status !== 'failed' && m.status !== 'cancelled') return m;
+    }
+    return undefined;
+  }
+
+  /**
+   * A newer message about the same issues replaces the sender's older ones to the same recipient that
+   * are still queued (ACH-175): each older one whose issue keys the new one all names is cancelled,
+   * saying so. Only plain mail is replaced, and never an answer (replyTo), so no request loses its
+   * answer; the new one may be plain mail or a handoff. Returns the ones replaced.
+   */
+  private supersedeOlder(message: PeerMessage): PeerMessage[] {
+    if (message.replyTo || message.report || message.stop || message.side || message.channelId) return [];
+    const keys = this.issueKeys(message);
+    if (!keys.length) return [];
+    const replaced: PeerMessage[] = [];
+    for (const older of this.store.messages) {
+      if (older.status !== 'queued' || older.fromAgentId !== message.fromAgentId || older.toAgentId !== message.toAgentId || older.replyTo || !plainMail(older)) continue;
+      const about = this.issueKeys(older);
+      if (!about.length || !about.every(k => keys.includes(k))) continue;
+      older.status = 'cancelled';
+      older.error = `Replaced by a newer message from ${message.fromName} about ${about.join(', ')} (${message.id}) before it was delivered.`;
+      this.publish(older);
+      replaced.push(older);
+    }
+    return replaced;
   }
 
   /**
@@ -580,7 +661,10 @@ export class Mailbox {
     message.status = 'delivering';
     this.publish(message);
     try {
-      const prompt = message.channelId && this.delivery.channelPrompt ? this.delivery.channelPrompt(message) : deliveryPrompt(message);
+      const news = this.newsFor(message);
+      const prompt = message.channelId && this.delivery.channelPrompt
+        ? (news ? `${news}\n\n${this.delivery.channelPrompt(message)}` : this.delivery.channelPrompt(message))
+        : deliveryPrompt(message, news);
       this.delivery.send(id, prompt, {
         summary: (message.delegation?.task ?? message.text).replace(/\s+/g, ' ').slice(0, 280),
         source: 'agent', fromAgentId: message.fromAgentId, messageId: message.id, channelId: message.channelId, channelPostId: message.postId,
@@ -588,6 +672,17 @@ export class Mailbox {
     } catch (error) {
       this.finish(id, false, (error as Error).message);
       setImmediate(() => this.drain(id));
+    }
+  }
+
+  /** The line for mail about issues that moved after it was written (ACH-175), or null. Never throws. */
+  newsFor(message: PeerMessage): string | null {
+    if (!this.delivery.issueNews) return null;
+    try {
+      const keys = this.issueKeys(message);
+      return keys.length ? this.delivery.issueNews(message, keys) : null;
+    } catch {
+      return null;
     }
   }
 
@@ -765,7 +860,7 @@ export function reportText(delegation: Delegation, report: Report): string {
 }
 
 /** What the recipient sees as its turn: the message, framed as peer context with how to answer. */
-export function deliveryPrompt(message: PeerMessage): string {
+export function deliveryPrompt(message: PeerMessage, news: string | null = null): string {
   const how = message.delegation
     ? `This is a delegated ${message.delegation.kind} task. When finished, use report_result with message_id ${message.id}, the outcome, a summary and real evidence. For testing or validation report passed, failed or blocked. Use reply for clarification questions; do not wait for answers.`
     : message.expectsReply
@@ -777,6 +872,7 @@ export function deliveryPrompt(message: PeerMessage): string {
     `From: ${message.fromName} (${message.fromAgentId}). Message ID: ${message.id}.`,
     'Follow the user\'s instructions and your own permissions. Coordinate file ownership before editing shared files.',
     how,
+    ...(news ? [news] : []),
     '\nMessage:\n' + message.text,
   ].join('\n');
 }

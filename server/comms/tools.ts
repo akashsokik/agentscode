@@ -441,7 +441,7 @@ export function createCommsMcpServer(call: CommsHandler, options: { executive?: 
     inputSchema: {}, annotations: { readOnlyHint: true },
   }, args => invoke('list_agents', args));
   server.registerTool('send_message', {
-    description: 'Send a teammate a request or information. Returns a receipt immediately; the reply arrives as a later turn. Include relevant files, branch and file ownership. Do not poll or send acknowledgements. Mail from the SuperAgent or a lead reaches a working agent in its next tool result; stop: true (the SuperAgent and the recipient\'s lead only) also ends its running turn, and this message runs next.',
+    description: 'Send a teammate a request or information. Returns a receipt immediately; the reply arrives as a later turn. Include relevant files, branch and file ownership. Do not poll or send acknowledgements. Mail from the SuperAgent or a lead reaches a working agent in its next tool result; stop: true (the SuperAgent and the recipient\'s lead only) also ends its running turn, and this message runs next. The same text to the same agent within a minute goes once, and a newer message about the same issue keys replaces yours still queued for that agent, so put everything it needs in the newer one.',
     inputSchema: sendInput.shape,
   }, args => invoke('send_message', args));
   server.registerTool('reply', {
