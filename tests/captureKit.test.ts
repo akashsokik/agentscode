@@ -21,6 +21,10 @@ const kitProcesses = (profiles: readonly string[]) => {
   const ps = execFileSync('ps', ['-Ao', 'command='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
   return ps.split('\n').filter(line => /Chrom(e|ium)/.test(line.split(' --')[0]) && profiles.some(profile => line.includes(`--user-data-dir=${profile}`)));
 };
+const ownedProfileProcesses = (profiles: readonly string[]) => {
+  const ps = execFileSync('ps', ['-Ao', 'command='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+  return ps.split('\n').filter(line => profiles.some(profile => line.includes(`--user-data-dir=${profile}`)));
+};
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 async function listen(app: express.Express) {
@@ -151,7 +155,7 @@ test('capture cleanup assertion sees an intentionally unclosed kit Chrome but ig
     assert.ok(kitProcesses([kit.profile]).length > 0, 'the assertion detects the deliberately skipped cleanup');
     assert.equal(kitProcesses([other.profile]).length, 1, 'the unrelated process is independently attributable');
     await kit.close();
-    assert.equal(kitProcesses([kit.profile]).length, 0, 'normal cleanup removes the kit process');
+    assert.equal(ownedProfileProcesses([kit.profile]).length, 0, 'normal cleanup removes all kit-owned Chrome helpers');
     assert.ok(kitProcesses([other.profile]).length > 0, 'cleaning the kit does not stop another kit run');
   } finally { await kit.close(); await other.close(); }
 });
@@ -201,7 +205,8 @@ test('shot(): a real headless Chrome against an isolated instance, full shot and
     assert.ok(result.crops.hello && png(result.crops.hello), 'the crop');
     assert.equal(result.crops.nothing, null, 'a selector with no match: no file');
     assert.ok(result.cpu.wallMs > 0 && result.cpu.seconds >= 0);
-    assert.equal(kitProcesses([result.chromeProfile]).length, 0, "no process using the shot's temporary profile remains");
+    assert.equal(ownedProfileProcesses([result.chromeProfile]).length, 0, "no process using the shot's temporary profile remains");
+    assert.deepEqual(fs.readdirSync(profiles), [], 'the temporary profile was removed');
   } finally {
     child.kill('SIGTERM');
     await new Promise<void>(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', () => resolve()); });
