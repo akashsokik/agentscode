@@ -168,10 +168,11 @@ export class Store {
   }
 
   private async writeLater(): Promise<boolean> {
-    const body = this.snapshot();
-    const generation = this.generation;
     const tmp = `${this.stateFile}.tmp-async`;
     try {
+      // Inside the try: a state that cannot be written is logged, never an unhandled rejection.
+      const body = this.snapshot();
+      const generation = this.generation;
       await fsp.mkdir(this.dataDir, { recursive: true });
       await fsp.writeFile(tmp, body);
       // Sync from here: nothing can run between the check and the rename.

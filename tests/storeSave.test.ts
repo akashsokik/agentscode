@@ -93,3 +93,19 @@ test('store: load clears a temporary file a quit cut off, and keeps state.json',
   assert.deepEqual([...fresh(dir).projects.keys()], ['p1']);
   assert.deepEqual(leftovers(dir), []);
 });
+
+test('store: a state that cannot be written is logged, not an unhandled rejection; it saves once mended', async t => {
+  const dir = tempDir('store-bad-state');
+  const store = fresh(dir);
+  const errors = t.mock.method(console, 'error', () => {});
+  store.agents.set('bad', { id: 'bad', name: 'Bad' } as never); // no projectIds: the snapshot throws
+  store.save();
+  await store.idle();
+  assert.equal(errors.mock.callCount(), 1);
+  assert.ok(!fs.existsSync(path.join(dir, 'state.json')));
+  store.agents.delete('bad');
+  store.projects.set('p1', project('p1'));
+  store.save();
+  await store.idle();
+  assert.deepEqual([...fresh(dir).projects.keys()], ['p1']);
+});
