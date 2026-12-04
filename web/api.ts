@@ -178,7 +178,7 @@ export const api = {
   /** Answer one of its questions with a choice or your own words, or put it aside. */
   answerSuper: (askId: string, body: { answer: string } | { dismiss: true }) => request<SuperState>('POST', `/api/super/asks/${askId}`, body),
   /** The issues backlog: add, change, remove and reorder (0 first). Changes also arrive as `super` events. */
-  addIssue: (body: { text: string; projectId: string | null }) => request<SuperState>('POST', '/api/super/issues', body),
+  addIssue: (body: { text: string; projectId: string | null; status?: IssueStatus }) => request<SuperState>('POST', '/api/super/issues', body),
   updateIssue: (issueId: string, body: { text?: string; title?: string; projectId?: string | null; status?: IssueStatus; priority?: IssuePriority; dueDate?: string | null; labels?: string[]; assignee?: string | null; parentId?: string | null; relations?: { type: IssueRelationType; issueId: string }[]; comment?: string }) => request<SuperState>('PATCH', `/api/super/issues/${issueId}`, body),
   removeIssue: (issueId: string) => request<SuperState>('DELETE', `/api/super/issues/${issueId}`),
   moveIssue: (issueId: string, to: number) => request<SuperState>('POST', `/api/super/issues/${issueId}/move`, { to }),

@@ -2794,9 +2794,11 @@ export class AgentManager {
   // The user's own changes to the backlog. A new issue is news for the SuperAgent; the rest it sees
   // in its next update's issue list.
 
-  addIssue(body: { text?: unknown; projectId?: unknown }): SuperState {
+  addIssue(body: { text?: unknown; projectId?: unknown; status?: unknown }): SuperState {
     if (typeof body?.text !== 'string') throw new HttpError(400, 'Say what the issue is.');
-    const issue = this.superStore.addIssue({ text: body.text, projectId: this.issueProject(body.projectId), by: 'user' });
+    // A board column's add button (ACH-219) creates the issue in that column's status, in this one call;
+    // the store checks the status. Without one it is Todo, as before.
+    const issue = this.superStore.addIssue({ text: body.text, projectId: this.issueProject(body.projectId), by: 'user', ...(body.status !== undefined ? { status: body.status } : {}) });
     this.watcher.note({ agentId: 'user', key: `issue:${issue.id}`, text: `The user added an issue: "${issue.text}"` });
     return this.publishSuper();
   }
