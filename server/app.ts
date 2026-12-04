@@ -343,8 +343,8 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   app.get('/api/agents/:id/entries', (req, res) => {
     res.json(manager.entries(param(req, 'id')));
   });
-  app.post('/api/agents/:id/messages', (req, res) => {
-    manager.send(param(req, 'id'), req.body?.text, req.body?.images, req.body?.mentionHints, 'local', req.body?.sendId);
+  app.post('/api/agents/:id/messages', async (req, res) => {
+    await manager.send(param(req, 'id'), req.body?.text, req.body?.images, req.body?.mentionHints, 'local', req.body?.sendId);
     // The id said back tells the composer this server took its id (ACH-228); an older one says nothing.
     const id = sendId(req.body?.sendId);
     res.status(202).json({ ok: true, ...(id ? { id } : {}) });

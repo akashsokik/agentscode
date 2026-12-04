@@ -371,8 +371,8 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   });
   // A message to an agent, as the composer sends it locally, except that its @mentions name only this
   // machine's agents and projects, never those of machines paired with this one (ACH-105).
-  app.post('/api/agents/:id/messages', (req: Request, res: Response) => {
-    manager.send(String(req.params.id), req.body?.text, req.body?.images, req.body?.mentionHints, 'device', req.body?.sendId);
+  app.post('/api/agents/:id/messages', async (req: Request, res: Response) => {
+    await manager.send(String(req.params.id), req.body?.text, req.body?.images, req.body?.mentionHints, 'device', req.body?.sendId);
     const id = sendId(req.body?.sendId);
     res.status(202).json({ ok: true, ...(id ? { id } : {}) });
   });

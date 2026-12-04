@@ -32,8 +32,8 @@ test('only a UUID is taken as a send id', () => {
 test('a message keeps the composer\'s id, and a retry with the same id is taken once', async () => {
   const h = await team();
   const id = randomUUID();
-  h.manager.send(h.ada.id, 'Fix the flaky test', undefined, undefined, 'local', id);
-  h.manager.send(h.ada.id, 'Fix the flaky test', undefined, undefined, 'local', id);
+  await h.manager.send(h.ada.id, 'Fix the flaky test', undefined, undefined, 'local', id);
+  await h.manager.send(h.ada.id, 'Fix the flaky test', undefined, undefined, 'local', id);
   const users = h.manager.entries(h.ada.id).filter(e => e.kind === 'user');
   assert.deepEqual(users.map(e => e.id), [id], 'one entry, under the composer\'s id');
   assert.equal(h.runner(h.ada.id).sent.length, 1, 'one turn');
@@ -41,27 +41,27 @@ test('a message keeps the composer\'s id, and a retry with the same id is taken 
 
   // Two sends in a row with their own ids both go, in order.
   const next = randomUUID();
-  h.manager.send(h.ada.id, 'Then run the suite', undefined, undefined, 'local', next);
+  await h.manager.send(h.ada.id, 'Then run the suite', undefined, undefined, 'local', next);
   assert.deepEqual(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').map(e => e.id), [id, next]);
 });
 
 test('a retry after a restart is still taken once: the transcript\'s tail remembers', async () => {
   const h = await team();
   const id = randomUUID();
-  h.manager.send(h.ada.id, 'Once only', undefined, undefined, 'local', id);
+  await h.manager.send(h.ada.id, 'Once only', undefined, undefined, 'local', id);
   forgetSends(h.manager);
-  h.manager.send(h.ada.id, 'Once only', undefined, undefined, 'local', id);
+  await h.manager.send(h.ada.id, 'Once only', undefined, undefined, 'local', id);
   assert.equal(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').length, 1);
-  assert.equal(h.store.entryNearEnd(h.ada.id, id), true);
-  assert.equal(h.store.entryNearEnd(h.ada.id, randomUUID()), false);
-  assert.equal(h.store.entryNearEnd('no-such-agent', id), false);
+  assert.equal(await h.store.entryNearEnd(h.ada.id, id), true);
+  assert.equal(await h.store.entryNearEnd(h.ada.id, randomUUID()), false);
+  assert.equal(await h.store.entryNearEnd('no-such-agent', id), false);
 });
 
 test('a send the server refused can be sent again with the same id', async () => {
   const h = await team();
   const id = randomUUID();
-  assert.throws(() => h.manager.send(h.ada.id, '   ', undefined, undefined, 'local', id), /empty/);
-  h.manager.send(h.ada.id, 'Now with words', undefined, undefined, 'local', id);
+  await assert.rejects(h.manager.send(h.ada.id, '   ', undefined, undefined, 'local', id), /empty/);
+  await h.manager.send(h.ada.id, 'Now with words', undefined, undefined, 'local', id);
   assert.deepEqual(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').map(e => e.text), ['Now with words']);
 });
 
@@ -121,4 +121,41 @@ test('the routes take sendId and say it back', async () => {
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test('the tail is read asynchronously, and sends keep their order meanwhile, with or without an id', async () => {
+  const h = await team();
+  const first = randomUUID(), second = randomUUID();
+  const a = h.manager.send(h.ada.id, 'one', undefined, undefined, 'local', first);
+  assert.ok(a instanceof Promise);
+  assert.equal(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').length, 0, 'nothing is written before the tail check ends');
+  const b = h.manager.send(h.ada.id, 'two', undefined, undefined, 'local', second);
+  // A send with no id waits in line behind them, not ahead.
+  const c = h.manager.send(h.ada.id, 'three');
+  await Promise.all([a, b, c]);
+  assert.deepEqual(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').map(e => e.text), ['one', 'two', 'three']);
+  // With the line empty again, a send with no id goes at once, as before.
+  void h.manager.send(h.ada.id, 'four');
+  assert.equal(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').at(-1)?.text, 'four');
+});
+
+test('a retry that arrives while the first send is still being checked gets its outcome, never a second turn', async () => {
+  const h = await team();
+  const id = randomUUID();
+  const first = h.manager.send(h.ada.id, 'Once', undefined, undefined, 'local', id);
+  const retry = h.manager.send(h.ada.id, 'Once', undefined, undefined, 'local', id);
+  assert.equal(retry, first, 'the same outcome');
+  await Promise.all([first, retry]);
+  assert.equal(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').length, 1);
+  assert.equal(h.runner(h.ada.id).sent.length, 1);
+
+  // A failure is shared too, and does not stop the sends behind it.
+  const bad = randomUUID();
+  const refused = h.manager.send(h.ada.id, '   ', undefined, undefined, 'local', bad);
+  const again = h.manager.send(h.ada.id, '   ', undefined, undefined, 'local', bad);
+  const next = h.manager.send(h.ada.id, 'Still goes', undefined, undefined, 'local', randomUUID());
+  await assert.rejects(refused, /empty/);
+  await assert.rejects(again, /empty/);
+  await next;
+  assert.equal(h.manager.entries(h.ada.id).filter(e => e.kind === 'user').at(-1)?.text, 'Still goes');
 });
