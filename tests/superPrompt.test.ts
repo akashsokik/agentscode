@@ -87,8 +87,10 @@ test('the defaults stay generic and within budget', () => {
   // ACH-138 (project leads, ALL-D18): one sentence on who reports to whom (SUPER_LEADS, 161 characters),
   // role 5240 -> 5402 and the whole prompt 13065 -> 13227. Who leads what is in the leads section,
   // which a fresh SuperAgent with no leads does not have.
-  assert.ok(role.length <= 5460, `role ${role.length} characters`);
-  assert.ok(fresh().length <= 13_270, `whole ${fresh().length} characters`);
+  // ACH-205 (engine room, ACH-D185): one line on checking each engine's usage before staffing
+  // (ENGINE_ROOM, 209 characters), role 5402 -> 5612 and the whole prompt 13227 -> 13437.
+  assert.ok(role.length <= 5670, `role ${role.length} characters`);
+  assert.ok(fresh().length <= 13_490, `whole ${fresh().length} characters`);
 });
 
 test('an update turn monitors: agents claim, it watches, and assigns only for a stall, an urgent item or the user\'s ask (ACH-131, ALL-D17)', () => {

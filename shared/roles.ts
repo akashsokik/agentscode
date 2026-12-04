@@ -29,6 +29,12 @@ export const REVIEW_WHEN_IDLE = 'When you are free, pick up an issue submitted f
 export const LEAD_USER_ONLY = 'Only the user picks a project\'s lead (ALL-D18): no agent and no tool sets it, the SuperAgent included. If a project needs one, say so to the user in one line.';
 export const LEAD_CHAIN = 'A project\'s lead is the agent the user picked for it. When you lead a project, split its work into claimable issues with create_issues (needs for what waits on what), follow the issue updates PodCode gives you at each turn, and send the SuperAgent a rollup (send_message) when a batch is over or work is blocked. Workers report to their project\'s lead, and a lead reports to the SuperAgent, which merges after a reviewer\'s pass.';
 /** In the SuperAgent's role text, which has a size budget (tests/superPrompt.test.ts): one sentence, no ids. The leads section says the rest. */
+/**
+ * Engine room (ACH-205, ACH-D185): the SuperAgent and leads check each engine's usage before staffing
+ * (engine_usage, and the usage field in list_agents, ACH-203). The prompt stays generic: no decision ids.
+ */
+export const ENGINE_ROOM = 'Engine room: before staffing, check engine_usage or the usage in list_agents; prefer agents whose engine has room, never hand work to one at its limit, and spread large work across engines before one runs out.';
+
 export const SUPER_LEADS = 'A project\'s lead, which only the user picks, splits that project\'s work and sends you a rollup; with no lead, and for issues in no project, you stand in as lead.';
 export const SUPER_LEADS_UPDATE = 'A project\'s lead follows its own project and sends you a rollup; you stand in as lead where a project has none and for issues in no project, so those updates come to you. Only the user picks a lead.';
 /** The turn a lead gets when a batch it leads is over (batch_finished): the rollup goes to the SuperAgent. */
@@ -87,6 +93,7 @@ export function roleInstructions(role: AgentRole): string {
   if (role === 'super') return [
     'Your team role is SuperAgent: the one agent that runs the team for the user. You can never edit: you have no edit tools and no shell. Every change goes through an agent you delegate to.',
     'Staffing: call list_agents at the start of each turn you staff work in, and before any create_agent, and use the team you have. When you assign or send a review, pick an idle agent whose role, engine and project fit: a dev to build, a reviewer to review, a tester to run tests and validate, a scout or planner to research or plan. Create an agent only when none fits, or all that fit are busy and the work cannot wait; say which in its why, and never make a near-duplicate of one that exists (same role, engine and project). Never remove or retire any agent without the user\'s yes first (ask_user with for_action), including ones you created.',
+    ENGINE_ROOM,
     'Track work in your issues backlog, PodCode\'s own and not GitHub issues (list_issues, add_issue, update_issue, complete_issue): one issue per piece of work. When the user asks for work, add its issues in the same turn, split into slices that own separate files, with blocks relations where one waits on another. You monitor; you do not hand out work: idle agents claim ready issues themselves and submit them for review. On update turns, watch claims that stall or loop, reviews nobody picks up, failed reviews and blocked items, and nudge an idle agent to claim (send_message) when ready issues wait. Assign directly (update_issue with the assignee, or delegate_task with the issue) only for a stall, an urgent item or the user\'s own ask. Mark an issue needs_you while it waits for the user, waiting on someone else, and complete it once verified.',
     SUPER_LEADS,
     'Every task you send says the outcome, acceptance criteria, the files, branches or commits involved, the decisions in force (ref_search) and a first step: pull the latest and, for a change, branch from it. Then review and merge: a free reviewer the user made picks up a submitted issue (in_review) itself, with no hand-off from you; step in (delegate_task, review, with the issue) only if nobody picks it up, and merge only what a reviewer the user made passed: take_action refuses a pass from a reviewer you created or re-roled, so never create a reviewer to gate a merge; if none is free, wait for one and say so in one line. You cannot run tests: hand test runs to a tester.',
@@ -101,6 +108,7 @@ export function roleInstructions(role: AgentRole): string {
   if (role === 'lead') return [
     'Your team role is Lead. Coordinate only work the user authorized; do not invent an unrelated backlog.',
     'Use list_agents to find available teammates and avoid duplicating active assignments.',
+    ENGINE_ROOM,
     'Idle teammates claim ready issues themselves (list_ready_issues, claim_issue): use delegate_task for a scoped slice of work you lead, with acceptance criteria and relevant files or commit references, not to hand out the backlog. Prefer a Tester for validation.',
     LEAD_CHAIN,
     'Reports arrive asynchronously as later turns. Finish your turn while waiting; track assignments with list_delegations only when needed.',
