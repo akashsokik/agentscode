@@ -19,10 +19,15 @@ const WORD_STAGGER_MAX_MS = 760;
  */
 export function staggerWordFades(root: ParentNode): number {
   const words = root.querySelectorAll<HTMLElement>('[data-word-fade]');
-  const last = words.length - 1;
+  // A long reply fades by block (rehypeWordFade, ACH-220): each block says where its first word sits
+  // ("start/total") and starts when that word would have, on the same curve.
+  const at = (word: HTMLElement) => /^(\d+)\/(\d+)$/.exec(word.dataset.wordFade ?? '');
+  const block = words.length > 0 ? at(words[0]) : null;
+  const last = block ? Number(block[2]) - 1 : words.length - 1;
   const span = Math.min(WORD_STAGGER_MAX_MS, last * WORD_STAGGER_MS);
   words.forEach((word, index) => {
-    const t = last > 0 ? index / last : 0;
+    const position = block ? Number(at(word)?.[1] ?? 0) : index;
+    const t = last > 0 ? Math.min(1, position / last) : 0;
     word.style.animationDelay = `${Math.round(span * (1 - (1 - t) ** 2))}ms`;
   });
   return Math.max(0, span);

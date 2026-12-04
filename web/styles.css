@@ -745,6 +745,12 @@ html.theme-light .segmented-active {
     transform: translateX(-75%);
   }
 }
+/* Off screen (web/offscreenPause.ts, ACH-220): a looping animation pauses where it is, and resumes
+   from there when it is back in view, so nothing looks different. */
+[data-offscreen],
+[data-offscreen] * {
+  animation-play-state: paused !important;
+}
 /* Reduced motion (ACH-118): no band and no animation; the label rests at its 40%, as the working
    spinner and the avatars stop. */
 @media (prefers-reduced-motion: reduce) {

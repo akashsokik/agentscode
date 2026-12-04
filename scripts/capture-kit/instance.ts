@@ -4,7 +4,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { AgentManager } from '../../server/manager.ts';
-import type { Runner, RunnerContext } from '../../server/agents/runner.ts';
+import type { Runner, RunnerContext, RunnerHooks } from '../../server/agents/runner.ts';
 import type { AgentRole, AgentTask, EngineInfo, EngineKind, Settings, UsageWindow } from '../../shared/types.ts';
 
 // ACH-217: an isolated PodCode for captures, in this process: its own data dir and a free port, the
@@ -43,6 +43,8 @@ export interface Instance {
   /** The instance's folder (its data dir and project folders), removed by close(). */
   dir: string;
   manager: AgentManager;
+  /** A seeded agent's runner hooks, to drive it after the start (entries, activity: a busy state, ACH-220); null for an idle one. */
+  hooks(name: string): RunnerHooks | null;
   /** A one-time sign-in link that lands on `to` (default "/"). */
   loginUrl(to?: string): string;
   close(): Promise<void>;
@@ -125,6 +127,7 @@ export async function startInstance(seed: Seed, options: { distDir?: string } = 
     await manager.shutdown();
     fs.rmSync(dir, { recursive: true, force: true });
   };
+  const byName = new Map<string, string>();
   try {
     await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => resolve()); });
     const projects = new Map<string, string>();
@@ -138,6 +141,7 @@ export async function startInstance(seed: Seed, options: { distDir?: string } = 
       const projectId = spec.project ? projects.get(spec.project) : first;
       if (!projectId) throw new Error(`${spec.name}: no project named ${spec.project}.`);
       const agent = await manager.create({ name: spec.name, engine: spec.engine ?? 'claude', projectId, ...(spec.role ? { role: spec.role } : {}) });
+      byName.set(spec.name, agent.id);
       const state = spec.state ?? 'idle';
       if (state === 'idle') continue;
       manager.send(agent.id, spec.prompt ?? 'Look into the failing check.');
@@ -157,6 +161,7 @@ export async function startInstance(seed: Seed, options: { distDir?: string } = 
   const origin = `http://127.0.0.1:${port}`;
   return {
     port, origin, dir, manager, close,
+    hooks: name => { const id = byName.get(name); return (id && runners.get(id)?.ctx.hooks) || null; },
     loginUrl: (to = '/') => `${origin}/login?code=${auth.newLoginCode()}&to=${encodeURIComponent(to)}`,
   };
 }
