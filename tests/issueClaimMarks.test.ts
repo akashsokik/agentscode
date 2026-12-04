@@ -18,7 +18,7 @@ const vite = await createServer({
 // Typed here, not with typeof import(): that would pull web/format.ts's .tsx into the tests' tsconfig.
 const claims = await vite.ssrLoadModule('/web/issues/issueClaims.ts') as {
   claimSince(issue: Pick<SuperIssue, 'claim'>, now: number): string | null;
-  claimHover(issue: Pick<SuperIssue, 'claim' | 'status'>, name: string, now: number): { who: string; note: string } | null;
+  claimHover(issue: Pick<SuperIssue, 'claim' | 'status' | 'review' | 'activity'>, name: string, now: number, reviewerName?: string): { who: string; note: string } | null;
   blockedNote(count: number): string;
   claimWords(issue: Pick<SuperIssue, 'claim'>, name: string, now: number): string | null;
   blockedWords(blockers: readonly Pick<SuperIssue, 'key'>[]): string | null;
@@ -48,7 +48,27 @@ test('the claim mark carries the time since the claim; a direct assignment has n
   const live = claimHover(claimed, 'Lux', NOW)!;
   assert.equal(live.who, 'Lux claimed it 12m ago');
   assert.match(live.note, /^The claim lasts until \S.* and renews while Lux works on it\.$/);
-  assert.deepEqual(claimHover({ ...claimed, status: 'in_review' }, 'Gus', NOW + 28 * MIN), { who: 'Gus claimed it 40m ago', note: 'Submitted for review. The claim holds until the review is done.' });
+  const reviewing = issue('3', 'in_review', {
+    agentId: 'dev', claim: { agentId: 'dev', claimedAt: NOW - 12 * MIN, leaseUntil: NOW + 18 * MIN },
+    review: { agentId: 'kai', claimedAt: NOW - 4 * MIN, leaseUntil: NOW + 26 * MIN },
+  });
+  assert.deepEqual(claimHover(reviewing, 'Ada', NOW, 'Kai'), {
+    who: 'Ada claimed it 12m ago', note: 'Kai is reviewing, since 4m ago.',
+  });
+  assert.deepEqual(claimHover({ ...reviewing, review: undefined }, 'Ada', NOW), {
+    who: 'Ada claimed it 12m ago', note: 'Waiting for a reviewer.',
+  });
+  const passed = { ...reviewing, review: { ...reviewing.review!, verdict: 'passed' as const }, activity: [{ at: NOW - MIN, by: { kind: 'agent' as const, id: 'kai' }, kind: 'comment' as const, text: 'Review passed: clean' }] };
+  const passedAt = new Date(NOW - MIN).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  assert.deepEqual(claimHover(passed, 'Ada', NOW, 'Kai'), {
+    who: 'Ada claimed it 12m ago', note: `Passed by Kai at ${passedAt}; waiting to merge.`,
+  });
+  assert.deepEqual(claimHover(passed, 'Ada', NOW, undefined), {
+    who: 'Ada claimed it 12m ago', note: `Passed by the reviewer at ${passedAt}; waiting to merge.`,
+  });
+  const legacyPassed = { ...passed, activity: [] };
+  assert.equal(claimHover(legacyPassed, 'Ada', NOW, 'Kai')?.note, 'Passed by Kai; waiting to merge.', 'legacy or missing review timestamps stay useful');
+  assert.deepEqual(claimHover({ ...claimed, status: 'in_review' }, 'Gus', NOW + 28 * MIN), { who: 'Gus claimed it 40m ago', note: 'Waiting for a reviewer.' });
   assert.equal(claimHover(assigned, 'Ivy', NOW), null);
   // Past its lease the owner is mid-turn (PodCode frees a claim only between turns): it renews, with no past time.
   assert.deepEqual(claimHover({ ...claimed, claim: { ...claimed.claim!, leaseUntil: NOW - MIN } }, 'Lux', NOW), { who: 'Lux claimed it 12m ago', note: 'The claim renews while Lux works on it.' });
