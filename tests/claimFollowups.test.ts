@@ -370,9 +370,10 @@ test('ACH-197: a live turn on its worktree branch selects one of several claims 
   await t.call(t.ada, 'claim_issue', { issue_id: other.key });
   await t.idle(t.ada);
   const agent = t.store.agents.get(t.ada.id)!;
-  agent.workingIn = undefined;
   agent.worktree = { path: t.web.path, cwd: t.web.path, branch: `feat/${x.key}-long-task`, base: 'main', baseCommit: 'abc', repoRoot: t.web.path, gitDir: `${t.web.path}/.git` };
   await t.work(t.ada);
+  // The agent may be in /tmp or another worktree, so path-based whereabouts cannot resolve its branch.
+  agent.workingIn = undefined;
   const started = agent.turnStartedAt!;
   clock = started + CLAIM_LEASE_MS + 60_000;
   const manager = t.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
