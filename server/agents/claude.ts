@@ -10,7 +10,10 @@ import {
   type Query,
   type SDKMessage,
   type SDKUserMessage,
+  type SpawnOptions,
+  type SpawnedProcess,
 } from '@anthropic-ai/claude-agent-sdk';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,6 +27,23 @@ import { COMMS_SERVER, DATA_DIR } from '../config.ts';
 import { MACHINES_FILE } from '../machineStore.ts';
 import { REMOTE_FILE } from '../remoteAccess.ts';
 import { parseCommand } from '../../shared/commands.ts';
+
+/** The SDK spawn adapter reports Claude's long-lived CLI pid to per-turn cleanup. */
+export function spawnClaudeCodeProcess(
+  options: SpawnOptions,
+  processStarted: (pid: number) => void,
+  spawnProcess: typeof spawn = spawn,
+): SpawnedProcess {
+  const child = spawnProcess(options.command, options.args, {
+    cwd: options.cwd,
+    env: options.env as NodeJS.ProcessEnv,
+    signal: options.signal,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  processStarted(child.pid ?? 0);
+  return child;
+}
 
 const MODE: Record<Autonomy, PermissionMode> = {
   readonly: 'plan',
@@ -541,6 +561,7 @@ export class ClaudeRunner implements Runner {
       resume: agent.sessionId ?? undefined,
       pathToClaudeCodeExecutable: this.ctx.binPath ?? undefined,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.ctx.instructions?.() ?? systemInstructions(agent, project) },
+      spawnClaudeCodeProcess: spawnOptions => spawnClaudeCodeProcess(spawnOptions, pid => this.ctx.hooks.processStarted?.(pid)),
       stderr: (data: string) => {
         this.stderrTail = (this.stderrTail + data).slice(-2000);
       },

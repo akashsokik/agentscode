@@ -214,6 +214,7 @@ export class CodexRunner implements Runner {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child = child;
+    hooks.processStarted?.(child.pid ?? 0);
     hooks.activity('Thinking');
 
     child.stdin?.on('error', () => {
