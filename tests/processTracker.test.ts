@@ -81,7 +81,7 @@ function fake(start: TrackedProcess[] = [{ pid: 100, ppid: 1, command: 'fake-cli
   const clock = { now: 1_000_000 };
   // A polite process exits on TERM; a test that wants one to stay says so in its wait.
   const signal = (pid: number, sig: NodeJS.Signals) => { signals.push([pid, sig]); if (sig === 'SIGTERM') table.now = table.now.filter(p => p.pid !== pid); };
-  return { table, signals, clock, options: { read: async () => table.now, signal, wait: async () => {}, sampleMs: 5, log: () => {}, now: () => clock.now } };
+  return { table, signals, clock, options: { read: async () => table.now, signal, wait: async () => {}, sampleMs: 5, log: () => {}, now: () => clock.now, stdoutOf: async () => null } };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
