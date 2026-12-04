@@ -11,6 +11,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -541,6 +542,11 @@ export class ClaudeRunner implements Runner {
       resume: agent.sessionId ?? undefined,
       pathToClaudeCodeExecutable: this.ctx.binPath ?? undefined,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: this.ctx.instructions?.() ?? systemInstructions(agent, project) },
+      spawnClaudeCodeProcess: ({ command, args, cwd, env, signal }) => {
+        const child = spawn(command, args, { cwd, env, signal, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+        this.ctx.hooks.processStarted?.(child.pid ?? 0);
+        return child;
+      },
       stderr: (data: string) => {
         this.stderrTail = (this.stderrTail + data).slice(-2000);
       },

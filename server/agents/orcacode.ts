@@ -282,6 +282,7 @@ export class OrcacodeRunner implements Runner {
       stdio: [asks ? 'pipe' : 'ignore', 'pipe', 'pipe'],
     });
     this.child = child;
+    hooks.processStarted?.(child.pid ?? 0);
     this.approvals = new AbortController();
     hooks.activity('Thinking');
 

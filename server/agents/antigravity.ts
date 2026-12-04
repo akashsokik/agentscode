@@ -343,6 +343,7 @@ export class AntigravityRunner implements Runner {
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child = child;
+    hooks.processStarted?.(child.pid ?? 0);
     this.approvals = new AbortController();
     const peer = new AcpPeer(child, (method, params) => this.onNotify(method, params), (id, method, params) => void this.onRequest(id, method, params));
     this.peer = peer;

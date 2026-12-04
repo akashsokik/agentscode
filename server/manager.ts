@@ -64,6 +64,7 @@ import { CodexRunner } from './agents/codex.ts';
 import { OrcacodeRunner } from './agents/orcacode.ts';
 import { ANTIGRAVITY_NO_SUPER, AntigravityRunner } from './agents/antigravity.ts';
 import { handoffBody, handoffNote, switchedText, type PendingHandoff } from './engineSwitch.ts';
+import { ProcessTracker } from './processTracker.ts';
 import { parseAntigravityQuotaText } from './usage.ts';
 import { clip } from './agents/describe.ts';
 import {
@@ -5161,6 +5162,7 @@ export class AgentManager {
 
   private hooksFor(agentId: string): RunnerHooks {
     const live = () => this.store.agents.get(agentId);
+    const tracker = new ProcessTracker({ log: message => console.info(`[${agentId}] ${message}`) });
     return {
       session: (sessionId) => {
         const agent = live();
@@ -5194,7 +5196,9 @@ export class AgentManager {
         this.renewClaims(agentId);
       },
       touched: (paths) => { this.noteWhereabouts(agentId, paths); this.touchClaimsByBranch(agentId, paths); },
+      processStarted: pid => tracker.processStarted(pid),
       turnStart: (task) => {
+        tracker.beginTurn();
         // From now on a restart cuts this prompt's turn rather than running it again (ACH-106).
         if (task?.entryId) this.queues.started(agentId, task.entryId);
         const agent = live();
@@ -5226,7 +5230,11 @@ export class AgentManager {
         if (task?.source === 'agent' && this.store.messages.find(m => m.id === task.messageId)?.remote) this.pairedTurn.add(agentId);
         else this.pairedTurn.delete(agentId);
       },
-      turnEnd: (result) => { this.toolsInFlight.delete(agentId); this.onTurnEnd(agentId, result); },
+      turnEnd: (result) => {
+        this.toolsInFlight.delete(agentId);
+        void tracker.endTurn().catch(error => console.warn(`[${agentId}] Could not clean up turn processes: ${String(error)}`));
+        this.onTurnEnd(agentId, result);
+      },
       context: (reading) => {
         const agent = live();
         if (!agent) return;
