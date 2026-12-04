@@ -53,6 +53,11 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const [filterMenu, setFilterMenu] = useState<{ anchor: PopoverAnchor; start?: IssueProperty; opener: Element | null } | null>(null);
   const [displayMenu, setDisplayMenu] = useState<{ anchor: PopoverAnchor; opener: Element | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const addFromPalette = () => setAdding(true);
+    window.addEventListener('podcode:add-issue', addFromPalette);
+    return () => window.removeEventListener('podcode:add-issue', addFromPalette);
+  }, []);
   // The header's buttons, found in the pane when a key or a closed menu needs them (they take no ref).
   const trigger = (name: 'filter' | 'display' | 'add') => root.current?.closest('section')?.querySelector<HTMLElement>(`[data-issues-${name}]`) ?? null;
 

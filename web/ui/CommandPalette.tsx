@@ -37,6 +37,7 @@ export interface PaletteActions {
   removeAgent: (agentId: string) => void;
   newChannel: () => void;
   channelSettings: (channelId: string) => void;
+  addIssue: () => void;
 }
 
 type Group = 'Agents' | 'Channels' | 'Actions' | 'Projects' | 'Theme';
@@ -128,6 +129,7 @@ function useCommands(actions: PaletteActions): Command[] {
     action({ id: 'new-agent', title: 'New agent', keywords: 'create add session', icon: Plus, shortcut: SHORTCUT_KEYS.newAgent, priority: 3, run: () => actions.newAgent(layout.projectId ?? undefined) });
     action({ id: 'new-channel', title: 'New channel', keywords: 'create add room', icon: MessageSquarePlus, priority: 3, run: actions.newChannel });
     action({ id: 'add-project', title: 'Add project', keywords: 'open folder create new', icon: FolderPlus, priority: 3, run: actions.addProject });
+    action({ id: 'add-issue', title: 'Add issue', keywords: 'create new task backlog ticket', icon: Plus, priority: 3, run: actions.addIssue });
     action({ id: 'comms', title: 'Open Comms', keywords: 'messages conversations delegations', icon: MessageMultiple, priority: 2, run: side => (side ? openToSide : open)({ kind: 'comms' }) });
 
     // The focused agent or channel, by name, so "ada" finds what you can do to Ada.
