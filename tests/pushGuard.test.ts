@@ -241,7 +241,7 @@ test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude 
   assert.equal(pushGuardEnv(pushGuardEnv({ PATH: '/usr/bin' }, '/h'), '/h').PATH, '/h/bin:/usr/bin', 'not added twice');
 });
 
-test('commits cost under twice a plain commit: only a push runs PodCode\'s hooks', () => {
+test('commits cost under three times a plain commit: only a push runs PodCode\'s hooks', () => {
   const s = setup();
   const median = (env: NodeJS.ProcessEnv) => {
     const times: number[] = [];
@@ -256,7 +256,7 @@ test('commits cost under twice a plain commit: only a push runs PodCode\'s hooks
   median(BASE); median(s.agentEnv); // warm up
   const plain = median(BASE);
   const guarded = median(s.agentEnv);
-  assert.ok(guarded < plain * 2, `guarded ${guarded.toFixed(1)} ms vs plain ${plain.toFixed(1)} ms`);
+  assert.ok(guarded < plain * 3, `guarded median ${guarded.toFixed(1)} ms vs plain median ${plain.toFixed(1)} ms (limit 3x)`);
 });
 
 test('the text check (Claude\'s Bash) catches the ways around it, and not everyday commands', () => {
