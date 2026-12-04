@@ -1,8 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { isOpenIssue } from '../../shared/issues.ts';
+import { isOpenIssue, ISSUE_STATUS_LABEL } from '../../shared/issues.ts';
+import type { IssueStatus } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { CircleDashed, ListFilter, Plus, SlidersHorizontal } from '../mono/icons.tsx';
 import type { PopoverAnchor } from '../mono/Popover.tsx';
+import { Segmented } from '../mono/settings.tsx';
 import { PaneFrame, type PaneChrome } from '../panes/PaneFrame.tsx';
 import { Composer } from '../panes/SuperPanel.tsx';
 import { attempt, useApp } from '../store.ts';
@@ -13,6 +15,7 @@ import { useNow } from '../ui/useNow.ts';
 import { DisplayMenu, FilterChips, FilterMenu } from './IssueFilters.tsx';
 import { IssueCard, IssueInboxDetail } from './IssueInbox.tsx';
 import { BoardOverview, useOverviewPick } from './BoardOverview.tsx';
+import { IssueBoard } from './IssueBoard.tsx';
 import { restoreFocus } from './issueParts.tsx';
 import { propertyKey } from './view/issueViewModel.ts';
 import type { PropertySidebarHandle } from './view/PropertySidebar.tsx';
@@ -21,8 +24,8 @@ import { isPageKey } from './pageKeys.ts';
 import { agentDisplayName } from '../agentName.ts';
 import { takeAddIssue, useAddIssueRequest } from './addIssueRequest.ts';
 import {
-  activeFilters, displayedIssues, inView, ISSUE_VIEWS, issuesPage, localDay, neighbourAfterLeaving, readDisplay, revealIssue, saveDisplay, issueToShow,
-  type IssueFilters, type IssueNames, type IssueProperty, type IssuesDisplay, type IssuesViewName,
+  activeFilters, boardColumns, displayedIssues, inView, ISSUE_VIEWS, issuesPage, localDay, neighbourAfterLeaving, readDisplay, revealIssue, saveDisplay, issueToShow,
+  type IssueFilters, type IssueNames, type IssueProperty, type IssuesDisplay, type IssuesLayout, type IssuesViewName,
 } from './issuesView.ts';
 
 // The Issues page (ACH-D42, ACH-D43): every issue across the projects, in the views All, Active,
@@ -49,6 +52,8 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const [filters, setFilters] = useState<IssueFilters>({});
   const [display, setDisplayState] = useState<IssuesDisplay>(() => readDisplay());
   const [adding, setAdding] = useState(false);
+  /** A board column's add button: the status the new issue takes. */
+  const [addTo, setAddTo] = useState<IssueStatus | null>(null);
   const [projectId, setProjectId] = useState('');
   // Each menu remembers what had focus when it opened, to give it back on close.
   const [filterMenu, setFilterMenu] = useState<{ anchor: PopoverAnchor; start?: IssueProperty; opener: Element | null } | null>(null);
@@ -86,7 +91,7 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const movedTo = useRef<string | undefined>(undefined);
   const detailOpen = Boolean(asked) && !peek;
   const lastFocusedCard = useRef<string | undefined>(undefined);
-  const focusCard = (id: string) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-inbox-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: false }));
+  const focusCard = (id: string) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-inbox-id="${CSS.escape(id)}"], [data-board-card="${CSS.escape(id)}"] [data-card-face]`)?.focus({ preventScroll: false }));
   /**
    * Focus where the selection is: its card, or the detail when the card is hidden (a narrow pane
    * showing the detail), never a hidden element (Hal's audit, ACH-23).
@@ -149,11 +154,26 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const filtering = Boolean(query.trim() || activeFilters(filters).length);
 
   const setDisplay = (next: IssuesDisplay) => { setDisplayState(next); saveDisplay(next); };
+  // List or Board (ACH-207, ACH-D186): kept with the Display options, so it lasts across restarts. The
+  // board opens on its columns, not on the issue the list last showed.
+  const setLayout = (layout: IssuesLayout) => { if (layout === 'board') setPeek(true); setDisplay({ ...display, layout }); };
+  const board = display.layout === 'board';
+  const picked = overview.picked ? new Set(overview.picked.items.map(g => g.id)) : null;
+  const columns = board ? boardColumns(issues, { filters, display }, today).map(c => (picked ? { ...c, items: c.items.filter(g => picked.has(g.id)) } : c)) : [];
   const openFilter = (start?: IssueProperty, anchor: PopoverAnchor = trigger('filter')) => setFilterMenu({ anchor, start, opener: document.activeElement });
   const openDisplay = (anchor: PopoverAnchor) => setDisplayMenu({ anchor, opener: document.activeElement });
   const closeFilter = () => { restoreFocus(filterMenu?.opener ?? null, trigger('filter')); setFilterMenu(null); };
   const closeDisplay = () => { restoreFocus(displayMenu?.opener ?? null, trigger('display')); setDisplayMenu(null); };
-  const closeAdd = () => { setAdding(false); trigger('add')?.focus(); };
+  const closeAdd = () => { setAdding(false); setAddTo(null); trigger('add')?.focus(); };
+  /** Add an issue; from a board column's add button, it then takes that column's status. */
+  const addIssue = async (text: string) => {
+    const before = new Set((issues ?? []).map(g => g.id));
+    const state = await attempt(() => api.addIssue({ text, projectId: projectId || null }));
+    if (!state) return false;
+    const made = addTo ? state.issues.find(g => !before.has(g.id)) : undefined;
+    if (made && addTo && made.status !== addTo) await attempt(() => api.updateIssue(made.id, { status: addTo }));
+    return true;
+  };
   /** The next issue up or down from the selected one, selected; its id, for the list to focus. */
   const move = (step: -1 | 1) => {
     const at = listed.findIndex(g => g.id === selected?.id);
@@ -195,11 +215,23 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   );
   const actions = (
     <>
+      <span className="flex shrink-0">
+        <Segmented<IssuesLayout> label="Issues view" value={display.layout} onChange={setLayout} options={[{ value: 'list', label: 'List' }, { value: 'board', label: 'Board' }]} />
+      </span>
       <HeaderButton data-issues-filter icon={ListFilter} label="Filter" title="Filter (F)" active={Boolean(filterMenu) || activeFilters(filters).length > 0} onClick={e => (filterMenu ? closeFilter() : openFilter(undefined, e.currentTarget))} />
       <HeaderButton data-issues-display icon={SlidersHorizontal} label="Display options" title="Display options (⇧V)" active={Boolean(displayMenu)} onClick={e => (displayMenu ? closeDisplay() : openDisplay(e.currentTarget))} />
-      <HeaderButton data-issues-add icon={Plus} label="Add an issue" title="Add an issue" active={adding} onClick={() => (adding ? closeAdd() : setAdding(true))} />
+      <HeaderButton data-issues-add icon={Plus} label="Add an issue" title="Add an issue" active={adding} onClick={() => (adding ? closeAdd() : (setAddTo(null), setAdding(true)))} />
     </>
   );
+
+  const composer = adding ? (
+    <Composer placeholder={addTo ? `Add an issue to ${ISSUE_STATUS_LABEL[addTo]}` : 'Add an issue'} label="New issue" onClose={closeAdd} onAdd={addIssue}>
+      <select aria-label="Project" value={projectId} onChange={e => setProjectId(e.target.value)} className="h-5 max-w-40 truncate rounded bg-content/5 px-1 text-[11px] text-content/65 outline-none">
+        <option value="">Any project</option>
+        {(projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </Composer>
+  ) : null;
 
   const empty = overview.picked ? undefined : !page.shown
     ? (filtering && page.inView ? 'No issues match. Clear the search or the filters to see more.' : EMPTY_VIEW[view])
@@ -217,6 +249,21 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
           <Empty icon={CircleDashed} title="No issues yet" action={<DetailButton onClick={() => setAdding(true)}>Add issue</DetailButton>}>
             Issues are what you want done. The SuperAgent works through them top down, giving each to a free agent.
           </Empty>
+        ) : board ? (
+          // The board (ACH-207): the overview line, filter chips and add row above the columns; a card
+          // opens its issue's detail across the pane, and Back (or Esc) returns to the board.
+          detailOpen && selected ? (
+            <div className="flex min-h-0 flex-1"><IssueInboxDetail key={selected.id} issue={selected} issues={issues} now={now} sidebar={sidebar} onBack={back} /></div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="shrink-0 border-b border-stroke pt-1.5">
+                <BoardOverview issues={issues} agents={agents ?? []} now={now} value={overview.kind} onChange={overview.pick} />
+                <FilterChips filters={filters} names={names} onChange={setFilters} onEdit={(property, el) => openFilter(property, el)} />
+                {composer}
+              </div>
+              <IssueBoard columns={columns} all={issues} display={display} now={now} onOpen={select} onAdd={status => { setAddTo(status); setAdding(true); }} />
+            </div>
+          )
         ) : (
           <InboxLayout
             detailOpen={detailOpen}
@@ -227,14 +274,7 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
               <InboxSearch value={query} onChange={setQuery} placeholder="Filter issues" />
               <BoardOverview issues={issues} agents={agents ?? []} now={now} value={overview.kind} onChange={overview.pick} />
               <FilterChips filters={filters} names={names} onChange={setFilters} onEdit={(property, el) => openFilter(property, el)} />
-              {adding ? (
-                <Composer placeholder="Add an issue" label="New issue" onClose={closeAdd} onAdd={async text => Boolean(await attempt(() => api.addIssue({ text, projectId: projectId || null })))}>
-                  <select aria-label="Project" value={projectId} onChange={e => setProjectId(e.target.value)} className="h-5 max-w-40 truncate rounded bg-content/5 px-1 text-[11px] text-content/65 outline-none">
-                    <option value="">Any project</option>
-                    {(projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </Composer>
-              ) : null}
+              {composer}
             </>}
             list={(
               <InboxList label="Issues" onMove={move} empty={empty}>
