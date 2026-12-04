@@ -1,25 +1,25 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { STATUS_MARKS, statusTone, statusWord, statusWordsTone, type StatusState } from '../web/ui/statusMarks.ts';
+import { COARSE_MAX_PX, LOADING_COLOUR, LOADING_MOTION } from '../web/activityMotion.ts';
+import { markPx, STATUS_MARKS, statusTone, statusWord, statusWordsTone, type StatusState } from '../web/ui/statusMarks.ts';
 
 // ACH-D45: one status mark in MonoCode's style (InboxPrChecks checkMark), never a bare tick or cross.
 
 test('each state uses MonoCode\'s circled glyph and the theme colour', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(STATUS_MARKS).map(([s, m]) => [s, m.glyph])), {
-    pass: 'CheckCircle', fail: 'CircleX', pending: 'LoaderCircle', cancel: 'Minus', skip: 'CircleDashed', unknown: 'CircleHelp', warn: 'AlertCircle',
+    pass: 'CheckCircle', fail: 'CircleX', pending: 'ActivityMark', cancel: 'Minus', skip: 'CircleDashed', unknown: 'CircleHelp', warn: 'AlertCircle',
   });
   assert.equal(STATUS_MARKS.pass.tone, 'text-success');
   assert.equal(STATUS_MARKS.fail.tone, 'text-danger');
-  assert.match(STATUS_MARKS.pending.tone, /animate-spin/);
+  assert.equal(STATUS_MARKS.pending.tone, 'text-content', 'pending is the dots mark in the neutral text colour (ACH-D192), no spin');
   for (const m of Object.values(STATUS_MARKS)) assert.ok(!['Check', 'X', 'CheckCheck'].includes(m.glyph as string), 'never a bare tick, cross or double tick');
 });
 
 test('quiet drops the colour but keeps the glyph; words colour only failures and warnings', () => {
   assert.equal(statusTone('pass', true), 'text-content/40');
-  assert.match(statusTone('pending', true), /animate-spin/);
-  assert.match(statusTone('pending', true), /motion-reduce:animate-none/, 'no spin under prefers-reduced-motion');
-  assert.match(statusTone('pending'), /motion-reduce:animate-none/);
+  assert.equal(statusTone('pending', true), 'text-content/40');
+  for (const state of Object.keys(STATUS_MARKS) as StatusState[]) assert.doesNotMatch(statusTone(state), /animate-/, `${state}: no CSS animation (ACH-D192)`);
   assert.equal(statusWordsTone('fail'), 'text-danger');
   assert.equal(statusWordsTone('warn'), 'text-warning');
   assert.equal(statusWordsTone('pass'), 'text-content/55');
@@ -74,4 +74,23 @@ test('a channel post\'s delivery line uses the shared pending mark, no spinner o
   assert.doesNotMatch(src, /TerminalSpinner/, 'no TerminalSpinner left in ChannelPosts');
   assert.match(src, /<StatusText key=\{status\} state="pending">\{n\} \{DELIVERY_LABEL\[status\]\.toLowerCase\(\)\}<\/StatusText>/, 'the counts row');
   assert.match(src, /<StatusText state="pending">\{DELIVERY_LABEL\[d\.status\]\}<\/StatusText>/, 'each agent, keeping its label');
+});
+
+test('ACH-229, ACH-D192: pending is the app\'s one loading mark, the thinking dots in the neutral text colour, at the row\'s icon size', () => {
+  assert.equal(LOADING_MOTION, 'thinking');
+  assert.equal(LOADING_COLOUR, 'var(--color-content)', 'the text colour as the theme sets it, resolved on the page');
+  // Each site keeps its icon size; never below the coarse field's 12 px (ACH-171); the default size-4 is 16.
+  assert.deepEqual(['size-2.5', 'size-3', 'size-3.5', 'size-4', 'size-10', '', 'mt-0.5 size-3.5', 'size-3.5 shrink-0', 'max-size-3'].map(markPx), [12, 12, 14, 16, 40, 16, 14, 14, 16]);
+  assert.equal(COARSE_MAX_PX, 12);
+  const mark = fs.readFileSync(new URL('../web/ui/StatusMark.tsx', import.meta.url), 'utf8');
+  assert.match(mark, /if \(state === 'pending'\) return <ActivityCanvas activity=\{activity \?\? \{ motion: LOADING_MOTION, colour: LOADING_COLOUR, size: markPx\(className\) \}\} label=\{label\} named=\{Boolean\(activity\)\} \/>;/, 'every pending mark is the engine\'s; an agent\'s activity when given');
+  assert.match(mark, /title=\{named \? MOTION_LABEL\[activity\.motion\] : undefined\}/, 'loading is not named "Thinking" on hover');
+  assert.doesNotMatch(mark, /LoaderCircle|animate-spin/);
+  assert.doesNotMatch(fs.readFileSync(new URL('../web/styles.css', import.meta.url), 'utf8'), /--animate-spin|spin-turns/, 'the spin token went with the spinner');
+});
+
+test('ACH-229: the Comms delegation chip sits centred on its line, in a flex parent, not on the text baseline', () => {
+  const peer = fs.readFileSync(new URL('../web/panes/PeerMessages.tsx', import.meta.url), 'utf8');
+  assert.match(peer, /<span className="ml-2 flex shrink-0 items-center text-\[12px\]"><StateChip state=\{state\} \/><\/span>/);
+  assert.doesNotMatch(peer, /<span className="ml-2 text-\[12px\]"><StateChip/);
 });

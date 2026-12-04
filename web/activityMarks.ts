@@ -25,6 +25,27 @@ const strips = new Map<string, Strip>();
 const isLight = () => document.documentElement.classList.contains('theme-light');
 const scale = () => Math.min(2, window.devicePixelRatio || 1);
 
+/** Theme colours (`var(--x)`) as the page computes them, by theme: the loading mark's neutral text colour (ACH-229). */
+const themeColours = new Map<string, string>();
+let colourProbe: HTMLElement | null = null;
+
+/** The colour to draw: an agent's hex as is; a theme colour resolved for the theme now, so a theme switch redraws it in the other one. */
+function drawnColour(colour: string, light: boolean): string {
+  if (!colour.startsWith('var(')) return colour;
+  const key = `${colour}:${light ? 'l' : 'd'}`;
+  const known = themeColours.get(key);
+  if (known) return known;
+  if (!colourProbe) {
+    colourProbe = document.createElement('span');
+    colourProbe.hidden = true;
+    (document.body ?? document.documentElement).appendChild(colourProbe);
+  }
+  colourProbe.style.color = colour;
+  const resolved = getComputedStyle(colourProbe).color;
+  if (resolved) themeColours.set(key, resolved);
+  return resolved || colour;
+}
+
 /** The strip for a motion: its frames, then the still glyph last. Least recently used beyond the cap are dropped. */
 function strip(motion: ActivityMotion, size: number, colour: string, light: boolean, dpr: number): Strip {
   const key = `${motion}:${size}:${colour}:${light ? 'l' : 'd'}:${dpr}`;
@@ -87,8 +108,9 @@ const reduced = () => Boolean(motionQuery?.matches);
 /** Put the mark's strip on its canvas, for the current theme and scale; nothing when it is there already. */
 function draw(mark: Mark): void {
   const light = isLight();
-  const s = strip(mark.motion, mark.size, mark.colour, light, scale());
-  const drawn = `${s.px}:${light ? 'l' : 'd'}`;
+  const colour = drawnColour(mark.colour, light);
+  const s = strip(mark.motion, mark.size, colour, light, scale());
+  const drawn = `${s.px}:${light ? 'l' : 'd'}:${colour}`;
   if (drawn === mark.drawn) return;
   mark.drawn = drawn;
   mark.canvas.width = s.px * (s.count + 1);
@@ -162,8 +184,8 @@ export function attachActivityMark(canvas: HTMLCanvasElement, motion: ActivityMo
 }
 
 /**
- * Plays an activity mark on the canvas while it is mounted: the motion, in the agent's colour, at
- * `size` CSS pixels. Switching motion or colour redraws at once. Not a component: the StatusMark
+ * Plays an activity mark on the canvas while it is mounted: the motion, in the agent's colour (or a
+ * theme colour, `var(--x)`, for the loading mark), at `size` CSS pixels. Switching motion or colour redraws at once. Not a component: the StatusMark
  * slot owns the canvas and its window (web/ui/StatusMark.tsx).
  */
 export function useActivityMark(ref: RefObject<HTMLCanvasElement | null>, motion: ActivityMotion, colour: string, size: number): void {

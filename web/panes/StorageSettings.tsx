@@ -71,7 +71,7 @@ export function StorageSettings() {
   return <>
     <div className="mb-6 flex flex-wrap items-center gap-3 text-[12px] text-content/45">
       <span>{data ? `Measured ${new Date(data.measuredAt).toLocaleString()}` : 'Measuring disk usage'}</span>
-      <SecondaryButton disabled={busy} onClick={() => void load(true)}>{busy ? <StatusMark state="pending" label="Measuring disk usage" /> : <RefreshCw className="size-3.5" />}Refresh</SecondaryButton>
+      <SecondaryButton disabled={busy} onClick={() => void load(true)}>{busy ? <StatusMark state="pending" className="size-3.5" label="Measuring disk usage" /> : <RefreshCw className="size-3.5" />}Refresh</SecondaryButton>
     </div>
     {error ? <p role="alert" className="mb-4 text-[13px] text-danger">{error}</p> : null}
     {data?.status !== 'complete' && data ? <p role="status" className="mb-4 text-[13px] text-content/60">{data.status === 'error' ? 'The data folder could not be measured. The totals below are incomplete.' : `Some folders could not be measured (${data.errors}). Totals are partial; try Refresh.`}</p> : null}
@@ -135,10 +135,10 @@ function StorageCleanupDialog({ onClose, onChanged }: { onClose: () => void; onC
     finally { setBusy(false); }
   };
   return <Modal title={result ? 'Clean up result' : confirm ? 'Confirm selected items' : 'Review clean up'} size="md" fitViewport onClose={() => { if (!busy) onClose(); }}
-    footer={<div className="flex justify-end gap-2"><SecondaryButton disabled={busy} onClick={onClose}>{result ? 'Done' : 'Cancel'}</SecondaryButton>{!result ? <SecondaryButton danger={confirm} disabled={loading || busy || !chosen.length || Boolean(error)} onClick={() => confirm ? void run() : setConfirm(true)}>{busy ? <StatusMark state="pending" label="Backing up selected items" /> : null}{confirm ? 'Back up and remove selected' : `Review ${chosen.length} selected`}</SecondaryButton> : null}</div>}>
+    footer={<div className="flex justify-end gap-2"><SecondaryButton disabled={busy} onClick={onClose}>{result ? 'Done' : 'Cancel'}</SecondaryButton>{!result ? <SecondaryButton danger={confirm} disabled={loading || busy || !chosen.length || Boolean(error)} onClick={() => confirm ? void run() : setConfirm(true)}>{busy ? <StatusMark state="pending" className="size-3.5" label="Backing up selected items" /> : null}{confirm ? 'Back up and remove selected' : `Review ${chosen.length} selected`}</SecondaryButton> : null}</div>}>
     <div className="px-4 py-4"><p className="text-[13px] leading-relaxed text-content/60">Build outputs move to backups and free space only after Empty backups. Clean merged worktrees are removed after their Git backup reference and recovery manifest are saved. Every selected item is checked again before removal.</p>
     {error ? <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p> : null}
-    {loading ? <div className="mt-4 flex items-center gap-2 text-[12px] text-content/50"><StatusMark state="pending" label="Finding cleanup candidates" />Finding candidates</div> : null}
+    {loading ? <div className="mt-4 flex items-center gap-2 text-[12px] text-content/50"><StatusMark state="pending" className="size-3.5" label="Finding cleanup candidates" />Finding candidates</div> : null}
     {!loading && !result ? <>
       {!candidates.length && !error ? <p className="mt-4 text-[13px] text-content/50">No eligible clean, idle worktrees or build outputs.</p> : null}
       <div className="mt-4 divide-y divide-stroke">{(confirm ? chosen : candidates).map(c => <label key={c.id} className="flex items-start gap-3 py-3">
@@ -166,7 +166,7 @@ function EmptyBackupsDialog({ onClose, onChanged }: { onClose: () => void; onCha
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
-  return <Modal title={done ? 'Storage-cleanup backups emptied' : 'Permanently empty backups?'} size="sm" onClose={() => { if (!busy) onClose(); }} footer={<div className="flex justify-end gap-2"><SecondaryButton disabled={busy} onClick={onClose}>{done ? 'Done' : 'Cancel'}</SecondaryButton>{!done ? <SecondaryButton danger disabled={busy} onClick={() => void run()}>{busy ? <StatusMark state="pending" label="Emptying backups" /> : null}Permanently empty backups</SecondaryButton> : null}</div>}>
+  return <Modal title={done ? 'Storage-cleanup backups emptied' : 'Permanently empty backups?'} size="sm" onClose={() => { if (!busy) onClose(); }} footer={<div className="flex justify-end gap-2"><SecondaryButton disabled={busy} onClick={onClose}>{done ? 'Done' : 'Cancel'}</SecondaryButton>{!done ? <SecondaryButton danger disabled={busy} onClick={() => void run()}>{busy ? <StatusMark state="pending" className="size-3.5" label="Emptying backups" /> : null}Permanently empty backups</SecondaryButton> : null}</div>}>
     <div className="px-4 py-4"><p className="text-[13px] leading-relaxed text-content/60">{done ? 'The request finished. Other backups and Git backup references are kept. Refresh shows the remaining disk usage.' : 'This permanently removes recognised storage-cleanup backup folders. Build outputs in those backups cannot be restored afterwards. Other backups and Git backup references are kept.'}</p>
     {error ? <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p> : null}
     </div>

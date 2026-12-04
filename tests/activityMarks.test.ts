@@ -177,6 +177,23 @@ test('ACH-171: small corner and badge marks draw a coarse field at 12 px or less
     return mask;
   });
   assert.equal(new Set(masks).size, 4, 'the four still glyphs stay distinct when coarse');
+  // ACH-229, ACH-D192: none stills to nothing at 12 px. The coarse dots sample the glyphs' inner dots,
+  // and thinking's cross, on the centre line a 4-wide field has no dot on, shows the centre dot.
+  const rows = (mask: string, cols: number) => mask.match(new RegExp(`.{${cols}}`, 'g'))!.join('|');
+  assert.deepEqual(Object.fromEntries(ACTIVITY_MOTIONS.map((m, i) => [m, rows(masks[i], 4)])), {
+    thinking: '....|.##.|.##.|....', // the centre dot
+    reading: '####|....|####', // two lines
+    editing: '##..|###.|#...', // a ragged text block
+    running: '#..#|.##.|.##.|#..#', // the diagonal cross
+  });
+  for (const [i, m] of ACTIVITY_MOTIONS.entries()) assert.ok(masks[i].includes('#'), `${m} is never blank`);
+  // The fine field is as it was: every motion's still glyph is lit at 14 px and up.
+  for (const m of ACTIVITY_MOTIONS) {
+    const grid = markGrid(m, 14);
+    let lit = 0;
+    for (let r = 0; r < grid.rows; r++) for (let c = 0; c < grid.cols; c++) lit += stillLightAt(m, c, r, grid) > .5 ? 1 : 0;
+    assert.ok(lit > 0, m);
+  }
   // No mark below 12 px: the icon rail's corner and pinned tabs use 12.
   for (const file of ['web/sidebar/Sidebar.tsx', 'web/App.tsx', 'web/agentActivity.ts', 'web/panes/CommsPane.tsx', 'web/right/AgentOverview.tsx']) {
     for (const size of read(file).matchAll(/(?:agentActivity|firstWorkingActivity|workingMark)\([^)]*?(\d+)\)/g)) assert.ok(Number(size[1]) >= 12, `${file}: ${size[0]}`);
