@@ -1,10 +1,18 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>ACH-239: the update row on a local build</title>
-<style>body{font:14px -apple-system,system-ui,sans-serif;margin:24px;background:#f4f4f4;color:#222}figure{display:inline-block;margin:0 24px 24px 0;vertical-align:top}img{width:215px;border-radius:8px}figcaption{margin-top:6px;color:#666;font-size:12px}</style>
-<h1 style="font-size:16px">ACH-239: clicking "Update to 0.4.3" on a local build (signed PodCode Dev)</h1>
-<p>The real sidebar row, rendered offscreen. Before: unchanged. After a click: why it can't update itself, and Download, which opens the v0.4.3 release.</p>
-<figure><img src="dark-before.png" alt="Dark, before"><figcaption>Dark, before</figcaption></figure>
-<figure><img src="dark-after-click.png" alt="Dark, after a click"><figcaption>Dark, after a click</figcaption></figure>
-<figure><img src="light-before.png" alt="Light, before"><figcaption>Light, before</figcaption></figure>
-<figure><img src="light-after-click.png" alt="Light, after a click"><figcaption>Light, after a click</figcaption></figure>
+<title>ACH-239: Update to X on a local build</title>
+<style>body{font:14px -apple-system,system-ui,sans-serif;margin:24px;background:#f4f4f4;color:#222}figure{display:inline-block;margin:0 20px 20px 0;vertical-align:top}img{width:215px;border-radius:8px}figcaption{margin-top:6px;color:#666;font-size:12px;max-width:215px}</style>
+<h1 style="font-size:16px">ACH-239: "Update to 0.4.3" on a local build (signed PodCode Dev)</h1>
+<p>The real sidebar row, rendered offscreen. A click has the restart slot build and install the newest local main (ACH-D195), keeping the build's signature and grants (ACH-D139). Each phase shows inline; a failure keeps the Download fallback.</p>
+<figure><img src="dark-1-before.png" alt="dark, Before a click"><figcaption>Dark: Before a click</figcaption></figure>
+<figure><img src="dark-2-building.png" alt="dark, Building from local main"><figcaption>Dark: Building from local main</figcaption></figure>
+<figure><img src="dark-3-waiting.png" alt="dark, Waiting for named agents"><figcaption>Dark: Waiting for named agents</figcaption></figure>
+<figure><img src="dark-4-restarting.png" alt="dark, Installing and restarting"><figcaption>Dark: Installing and restarting</figcaption></figure>
+<figure><img src="dark-5-current.png" alt="dark, Already includes the release"><figcaption>Dark: Already includes the release</figcaption></figure>
+<figure><img src="dark-6-failed.png" alt="dark, Failed: reason and Download"><figcaption>Dark: Failed: reason and Download</figcaption></figure>
+<figure><img src="light-1-before.png" alt="light, Before a click"><figcaption>Light: Before a click</figcaption></figure>
+<figure><img src="light-2-building.png" alt="light, Building from local main"><figcaption>Light: Building from local main</figcaption></figure>
+<figure><img src="light-3-waiting.png" alt="light, Waiting for named agents"><figcaption>Light: Waiting for named agents</figcaption></figure>
+<figure><img src="light-4-restarting.png" alt="light, Installing and restarting"><figcaption>Light: Installing and restarting</figcaption></figure>
+<figure><img src="light-5-current.png" alt="light, Already includes the release"><figcaption>Light: Already includes the release</figcaption></figure>
+<figure><img src="light-6-failed.png" alt="light, Failed: reason and Download"><figcaption>Light: Failed: reason and Download</figcaption></figure>

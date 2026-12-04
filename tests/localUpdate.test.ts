@@ -42,7 +42,7 @@ test('the row says each phase of a local update plainly, naming whom it waits fo
   assert.deepEqual(localUpdateFromSlot(view('needs_attention', [], 'Restart to abcdef1 failed: the build check failed: npm run dist exited 1.'), '0.4.3', [], 0).detail, 'Restart to abcdef1 failed: the build check failed: npm run dist exited 1.');
   // The label and whether the row stays busy.
   assert.equal(localUpdateLabel({ phase: 'building' }, '0.4.3'), 'Building 0.4.3…');
-  assert.equal(localUpdateLabel({ phase: 'waiting' }, '0.4.3'), '0.4.3 ready to install');
+  assert.equal(localUpdateLabel({ phase: 'waiting' }, '0.4.3'), 'Ready to install');
   assert.equal(localUpdateLabel({ phase: 'restarting' }, '0.4.3'), 'Restarting…');
   for (const phase of ['none', 'current', 'done', 'failed'] as const) { assert.equal(localUpdateLabel({ phase }, '0.4.3'), null, phase); assert.equal(isLocalUpdateActive({ phase }), false, phase); }
   for (const phase of ['building', 'waiting', 'restarting'] as const) assert.equal(isLocalUpdateActive({ phase }), true, phase);

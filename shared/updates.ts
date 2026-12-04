@@ -194,7 +194,8 @@ export function isLocalUpdateActive(status: Pick<LocalUpdateStatus, 'phase'>): b
 export function localUpdateLabel(status: Pick<LocalUpdateStatus, 'phase'>, version?: string): string | null {
   const what = version ?? 'the update';
   if (status.phase === 'building') return `Building ${what}…`;
-  if (status.phase === 'waiting') return `${what[0].toUpperCase()}${what.slice(1)} ready to install`;
+  // Short: the sidebar is narrow, and the row shows the version beside it.
+  if (status.phase === 'waiting') return 'Ready to install';
   if (status.phase === 'restarting') return 'Restarting…';
   return null;
 }
