@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -89,7 +89,7 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     if (!fs.existsSync(dependencies) && fs.existsSync(sharedDependencies) && fs.readFileSync(path.join(repo, 'package-lock.json'), 'utf8') === fs.readFileSync(path.join(worktree, 'package-lock.json'), 'utf8')) {
       fs.symlinkSync(sharedDependencies, dependencies, 'dir');
     }
-    const merge = await command(run, worktree, lock.token, '-c', 'core.hooksPath=/dev/null', 'merge', '--no-ff', '--no-edit', options.sha);
+    const merge = await command(run, worktree, lock.token, '-c', 'core.hooksPath=/dev/null', 'merge', '--no-ff', '-m', `Merge ${branch} (ACH-212): reviewed ${options.sha}`, options.sha);
     if (merge.code !== 0) fail(`Verified merge failed: ${merge.stderr.trim()}`);
     const tree = await command(run, worktree, lock.token, 'rev-parse', 'HEAD^{tree}');
     if (tree.code !== 0 || tree.stdout.trim() !== expectedTree) fail('The merged worktree tree does not match merge-tree preview.');
@@ -112,9 +112,20 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
 }
 
 async function defaultCheck(name: 'typecheck' | 'test', cwd: string): Promise<MergeCheck> {
-  const args = ['run', name];
-  const result = await exec('npm', args, cwd, 15 * 60_000);
   const log = path.join(os.tmpdir(), `podcode-merge-${name}-${randomUUID()}.log`);
-  fs.writeFileSync(log, `${result.stdout}${result.stderr}`);
-  return { name, exitCode: result.code, log };
+  const child = spawn('npm', ['run', name], { cwd, detached: true, env: gitEnv({ GIT_TERMINAL_PROMPT: '0' }), stdio: ['ignore', 'pipe', 'pipe'] });
+  const output: Buffer[] = [];
+  child.stdout.on('data', chunk => output.push(Buffer.from(chunk)));
+  child.stderr.on('data', chunk => output.push(Buffer.from(chunk)));
+  const timeoutMs = 15 * 60_000;
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try { process.kill(-child.pid!, 'SIGTERM'); } catch { /* exited between timer and signal */ }
+    setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* exited */ } }, 5_000).unref();
+  }, timeoutMs);
+  const exitCode = await new Promise<number>(resolve => child.once('close', code => resolve(timedOut ? 124 : code ?? 1)));
+  clearTimeout(timer);
+  fs.writeFileSync(log, Buffer.concat(output));
+  return { name, exitCode, log };
 }

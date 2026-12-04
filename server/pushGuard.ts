@@ -141,25 +141,9 @@ for a in "$@"; do
     *) sub="$a"; break;;
   esac
 done
-# PodCode's merge lock lives beside the project gitdir. Block checkout/switch/merge commands
-# only when the lock belongs to another process; the merger itself uses a dedicated pinned worktree.
-probe="$PWD"
-gd=""
-while [ -n "$probe" ]; do
-  if [ -d "$probe/.git" ]; then gd="$probe/.git"; break; fi
-  if [ -f "$probe/.git" ]; then
-    gd=$(sed -n 's/^gitdir: *//p' "$probe/.git" | head -1)
-    case "$gd" in /*) ;; *) gd="$probe/$gd";; esac
-    if [ -f "$gd/commondir" ]; then
-      gd=$(cd "$gd" 2>/dev/null && cd "$(cat commondir)" 2>/dev/null && pwd)
-    fi
-    break
-  fi
-  parent=$(dirname "$probe")
-  [ "$parent" = "$probe" ] && break
-  probe="$parent"
-done
-if [ -x "$hooks/bin/podcode-merge-lock" ]; then "$hooks/bin/podcode-merge-lock" "$sub" || exit $?; fi
+# Guard the checkout named by git's -C option (or the current cwd). The hook itself
+# distinguishes the shared checkout from linked worktrees before checking the repo lock.
+if [ -x "$hooks/bin/podcode-merge-lock" ]; then "$hooks/bin/podcode-merge-lock" "$@" || exit $?; fi
 case "$sub" in
   push) [ -n "$flagged" ] && no "$flagged";;
   send-pack|http-push) no "git $sub writes to a remote without the push check";;

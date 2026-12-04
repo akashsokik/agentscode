@@ -74,7 +74,7 @@ test('success runs checks on a pinned no-ff merge and fast-forwards main only af
   assert.notEqual(result.treeSha, '');
 });
 
-test('foreign checkout in shared repository is blocked while merge lock is held', () => {
+test('the shared checkout is blocked while a linked worktree and git -C targeting it are distinguished', () => {
   const f = fixture(); const hooks = path.join(f.root, '.podcode-hooks');
   installPushGuard(hooks, { realGit: '/usr/bin/git' });
   const common = path.join(f.root, '.git');
@@ -82,5 +82,11 @@ test('foreign checkout in shared repository is blocked while merge lock is held'
   const env = pushGuardEnv({ ...process.env, PATH: `${hooks}/bin:${process.env.PATH}`, PODCODE_HOME: path.join(f.root, 'podcode') }, hooks);
   fs.writeFileSync(path.join(common, 'podcode-merge.lock'), `someone-else\n${process.pid}\n`);
   assert.throws(() => execFileSync('git', ['checkout', 'feat/ACH-212'], { cwd: f.root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }), /shared checkout is locked during verified merge/);
+  assert.throws(() => execFileSync('git', ['-C', f.root, 'checkout', 'feat/ACH-212'], { cwd: os.tmpdir(), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }), /shared checkout is locked during verified merge/, 'honors -C even when invoked from elsewhere');
+  const linked = path.join(os.tmpdir(), `ach212-linked-${Date.now()}`);
+  git(f.root, 'worktree', 'add', '--detach', linked, 'main');
+  try {
+    execFileSync('git', ['checkout', '--detach', 'HEAD'], { cwd: linked, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 });
+  } finally { git(f.root, 'worktree', 'remove', '--force', linked); }
   assert.equal(git(f.root, 'branch', '--show-current').trim(), 'main');
 });

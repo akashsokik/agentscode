@@ -1,31 +1,40 @@
 #!/bin/sh
 # Called by PodCode's git shim before ref-changing commands.
 set -eu
-cmd=${1:-}
-case "$cmd" in checkout|switch|merge|pull|rebase|reset|cherry-pick|revert) ;; *) exit 0;; esac
-repo=$(pwd -P)
-gitdir=""
-while :; do
-  if [ -d "$repo/.git" ]; then gitdir="$repo/.git"; break; fi
-  if [ -f "$repo/.git" ]; then
-    gitdir=$(sed -n 's/^gitdir: *//p' "$repo/.git" | head -1)
-    case "$gitdir" in /*) ;; *) gitdir="$repo/$gitdir";; esac
-    if [ -f "$gitdir/commondir" ]; then gitdir=$(cd "$gitdir" && cd "$(cat commondir)" && pwd -P); fi
-    break
-  fi
-  parent=$(dirname "$repo")
-  [ "$parent" = "$repo" ] && exit 0
-  repo=$parent
+repo=$PWD
+cmd=
+# Parse only Git's global options needed to find the effective cwd and subcommand.
+while [ "$#" -gt 0 ]; do
+  arg=$1; shift
+  case "$arg" in
+    -C) [ "$#" -gt 0 ] || exit 0; repo=$1; shift;;
+    -C*) repo=${arg#-C};;
+    -c|--config-env) [ "$#" -gt 0 ] || exit 0; shift;;
+    --git-dir|--work-tree) [ "$#" -gt 0 ] || exit 0; shift;;
+    --git-dir=*|--work-tree=*|-*) ;;
+    *) cmd=$arg; break;;
+  esac
 done
-[ -n "$gitdir" ] || exit 0
+case "$cmd" in checkout|switch|merge|pull|rebase|reset|cherry-pick|revert) ;; *) exit 0;; esac
+repo=$(cd "$repo" 2>/dev/null && pwd -P) || exit 0
+# Find the repository root from the resolved target cwd. A linked worktree has .git
+# as a file and is intentionally not blocked, even though it shares the common gitdir.
+probe=$repo
+while [ -n "$probe" ]; do
+  if [ -f "$probe/.git" ]; then exit 0; fi
+  if [ -d "$probe/.git" ]; then gitdir="$probe/.git"; break; fi
+  parent=$(dirname "$probe")
+  [ "$parent" = "$probe" ] && exit 0
+  probe=$parent
+done
+[ -n "${gitdir:-}" ] || exit 0
 lock="$gitdir/podcode-merge.lock"
 [ -f "$lock" ] || exit 0
 owner=$(sed -n '1p' "$lock")
 owner_pid=$(sed -n '2p' "$lock")
 [ -n "${PODCODE_MERGE_LOCK_TOKEN:-}" ] && [ "$PODCODE_MERGE_LOCK_TOKEN" = "$owner" ] && exit 0
-alive=""
-case "$owner_pid" in ''|*[!0-9]*) ;; *) kill -0 "$owner_pid" 2>/dev/null && alive=1;; esac
-if [ -n "$alive" ]; then
+case "$owner_pid" in ''|*[!0-9]*) exit 0;; esac
+if kill -0 "$owner_pid" 2>/dev/null; then
   echo "PodCode refused git $cmd: the shared checkout is locked during verified merge." >&2
   exit 1
 fi
