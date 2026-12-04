@@ -358,3 +358,19 @@ test('ACH-164: its developer resubmits a passed issue whose branch moved: the pa
   await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
   await assert.rejects(t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'again' }), e => status(e) === 409);
 });
+
+
+test('ACH-197: a 40-minute turn whose task names its held issue keeps and renews that claim', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Forty minute task');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  await t.work(t.ada);
+  // The task PodCode started is explicitly tied to the claimed issue.
+  t.store.agents.get(t.ada.id)!.currentTask = { summary: `Implement ${x.key}: Forty minute task`, source: 'user' };
+  const started = t.store.agents.get(t.ada.id)!.turnStartedAt!;
+  const issueStore = storeOf(t);
+  issueStore.renewClaims(t.ada.id, started + 40 * 60_000, id => id === x.id && namesKey(t.store.agents.get(t.ada.id)!.currentTask!.summary, x.key), issue => namesKey(t.store.agents.get(t.ada.id)!.currentTask!.summary, issue.key));
+  assert.ok(issueStore.issue(x.id).claim!.leaseUntil >= started + 70 * 60_000 - 1, 'an issue-naming active turn renews the lease past 40 minutes');
+});

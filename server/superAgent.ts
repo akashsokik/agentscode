@@ -781,13 +781,13 @@ export class SuperStore {
    * The agent is working: its claims in progress that `touched` picks (ACH-150, M2: the ones its turn
    * works on; all of them by default) last another lease. Written at most once a minute per claim; true when written.
    */
-  renewClaims(agentId: string, now = Date.now(), touched: (issueId: string) => boolean = () => true): boolean {
+  renewClaims(agentId: string, now = Date.now(), touched: (issueId: string) => boolean = () => true, working: (issue: SuperIssue) => boolean = () => false): boolean {
     const stored = this.read();
     let renewed = false;
     const due = (c: IssueClaim) => c.leaseUntil <= now + CLAIM_LEASE_MS - CLAIM_RENEW_EVERY_MS;
     const issues = stored.issues.map(g => {
       let next = g;
-      if (!touched(g.id)) return g;
+      if (!touched(g.id) || !working(g)) return g;
       if (g.claim?.agentId === agentId && g.status === 'in_progress' && due(g.claim)) next = { ...next, claim: { ...g.claim, leaseUntil: now + CLAIM_LEASE_MS } };
       // A review under way renews the same way.
       if (g.review?.agentId === agentId && !g.review.verdict && g.status === 'in_review' && due(g.review)) next = { ...next, review: { ...g.review, leaseUntil: now + CLAIM_LEASE_MS } };
