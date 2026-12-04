@@ -374,7 +374,12 @@ test('M3, Pause: in a turn of its own, take_action, delegate_task, send_message,
   t.manager.send(t.sup.id, 'Restart PodCode now.');
   await settle();
   const userTurn = t.runners.get(t.sup.id)!.at(-1)!;
-  const r = await t.manager.commsTool(userTurn.ctx.commsToken!, 'take_action', { kind: 'restart', summary: 'Restart', why: 'You asked.', agent: 'Ada', task: 'restart', undo: 'previous build' }) as { verdict: string };
+  // ACH-215: a restart arms the restart slot, stood in here (no test starts a real worker).
+  const slotState = { version: 1 as const, id: '11111111-2222-3333-4444-555555555555', requestedAt: 1, updatedAt: 1, phase: 'queued' as const, built: {}, checks: {}, history: [] };
+  t.manager.restartSlotPaths = () => ({ appPath: '/Applications/PodCode.app', runtime: '/usr/bin/true' });
+  t.manager.restartSlotStart = () => ({ state: slotState });
+  t.manager.restartSlotRead = () => slotState;
+  const r = await t.manager.commsTool(userTurn.ctx.commsToken!, 'take_action', { kind: 'restart', summary: 'Restart', why: 'You asked.', agent: 'Ada', task: 'restart', undo: 'previous build', project: t.manager.snapshot().projects[0].name }) as { verdict: string };
   assert.equal(r.verdict, 'act', 'work you asked for still goes');
   t.manager.updateSettings({ superPaused: false });
   assert.equal((t.manager as unknown as { watcher: { held(): string | null } }).watcher.held(), null);

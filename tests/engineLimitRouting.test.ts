@@ -151,8 +151,14 @@ test('3: take_action that starts work carries the warning; merges, restarts, pus
   const costly = await call({ kind: 'costly', summary: 'Start the benchmark', why: 'Asked for.', agent: 'Ada', task: 'Run the benchmark suite.', undo: 'Stop it.' });
   assert.equal(costly.done, 'costly');
   assert.match(String(costly.engineNote), /^Ada's engine, Claude Code, is at its Weekly limit until it resets at /);
+  // ACH-215: a restart arms the restart slot, stood in here (no test starts a real worker).
+  const slotState = { version: 1 as const, id: '11111111-2222-3333-4444-555555555555', requestedAt: 1, updatedAt: 1, phase: 'queued' as const, built: {}, checks: {}, history: [] };
+  t.manager.restartSlotPaths = () => ({ appPath: '/Applications/PodCode.app', runtime: '/usr/bin/true' });
+  t.manager.restartSlotStart = () => ({ state: slotState });
+  t.manager.restartSlotRead = () => slotState;
+  const project = t.manager.snapshot().projects[0].name;
   for (const kind of ['restart', 'push'] as const) {
-    const ops = await call({ kind, summary: `${kind} step`, why: 'Merged.', agent: 'Ada', task: `Do the ${kind}.`, undo: 'Reverse it.' });
+    const ops = await call({ kind, summary: `${kind} step`, why: 'Merged.', agent: 'Ada', task: `Do the ${kind}.`, undo: 'Reverse it.', ...(kind === 'restart' ? { project } : {}) });
     assert.equal(ops.done, kind);
     assert.equal(ops.engineNote, undefined, kind);
   }

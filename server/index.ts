@@ -1,5 +1,6 @@
 // First: move the data folder to ~/.podcode if this is the first PodCode start (server/boot.ts).
 import './boot.ts';
+import { launchRestartWorker } from './restartSlot.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, PORT, detectEngine } from './config.ts';
@@ -63,6 +64,8 @@ const terminals = new Terminals(id => manager.project(id));
 const usage = new UsageTracker(() => manager.engineInfo());
 // A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
+// take_action restart arms the restart slot's detached worker (ACH-215); only the real server does.
+manager.restartSlotStart = launchRestartWorker;
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);

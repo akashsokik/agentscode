@@ -1122,6 +1122,16 @@ export class SuperStore {
     return found;
   }
 
+  /** A log entry changed in place (ACH-215: a restart's entry follows its slot): only these fields. */
+  updateAction(id: string, patch: Pick<SuperAction, 'summary' | 'restartSlot'>): SuperAction {
+    const stored = this.read();
+    const action = stored.log.find(a => a.id === id);
+    if (!action) throw new HttpError(404, 'That decision is gone from the log.');
+    const next = { ...action, ...patch };
+    this.write({ ...stored, log: stored.log.map(a => (a.id === id ? next : a)) });
+    return next;
+  }
+
   markUndone(id: string, now = Date.now()): SuperAction {
     const stored = this.read();
     const action = stored.log.find(a => a.id === id);
