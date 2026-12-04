@@ -114,7 +114,7 @@ import { BrowserBridge, BROWSER_WRITE_OPS, compactConsole, type BrowserOp } from
 import { blockedReason, normalizeAddress } from '../shared/browser.ts';
 import { createWalkthrough, deleteWalkthrough, listWalkthroughs, readWalkthrough, summaryOf, walkthroughImage, walkthroughMarkdown, type StepRoot } from './walkthroughs.ts';
 import { migrateAgentProjects, type Store } from './store.ts';
-import { isAllProjects, normalizeProjectIds, startProjectId, worksOn } from '../shared/agentProjects.ts';
+import { isAllProjects, normalizeProjectIds, sharesProject, startProjectId, worksOn } from '../shared/agentProjects.ts';
 import { createWorktree, removeWorktree } from './worktrees.ts';
 import { WorkOwners } from './workOwners.ts';
 import { listArchive, type ArchivedAgent } from './agentArchive.ts';
@@ -188,6 +188,12 @@ export const CLAIM_PROMPT_SUMMARY = 'Ready issues from PodCode';
  */
 export const PAIRED_USAGE_FRESH_MS = 5 * 60_000;
 export const PAIRED_USAGE_REFRESH_MIN_MS = 60_000;
+/**
+ * ACH-210 (Rhea's N3 on ACH-204): an engine at its limit whose reading is older than this is read again
+ * by the claim pass (a window at 100% with no reset time otherwise holds its agents until something
+ * reads), at most once per engine in that time.
+ */
+export const AT_LIMIT_REREAD_MS = 15 * 60_000;
 /** take_action kinds that start work on an agent (ACH-204): they carry the engine-limit warning; merges, restarts, pushes and the rest do not. */
 const ACTIONS_THAT_ASSIGN_WORK: readonly ActionKind[] = ['costly'];
 /** The task of a follow-up turn on mail an agent got mid-turn (ACH-149). */
@@ -2401,7 +2407,7 @@ export class AgentManager {
     });
     if (approval) this.superStore.consumeAsk(approval.id, entry.id);
     // Work handed to an agent whose engine is at its limit carries the warning (ACH-204); ops steps do not.
-    const engineNote = ACTIONS_THAT_ASSIGN_WORK.includes(kind) ? this.engineLimitNote({ id: target.id, name: target.name, engine: target.engine, machineId: target.machine?.id }, caller.id) : null;
+    const engineNote = ACTIONS_THAT_ASSIGN_WORK.includes(kind) ? this.engineLimitNote(target, caller.id) : null;
     return { done: kind, by: target.name, verdict, receipt, ...(engineNote ? { engineNote } : {}) };
   }
 
@@ -4057,6 +4063,7 @@ export class AgentManager {
     // Notices held back (paused, quiet hours, budget, busy) go out once they may (ACH-147).
     this.settleClaims();
     this.refreshPairedUsage();
+    this.rereadAtLimit();
     let started = 0;
     for (const agent of [...this.store.agents.values()]) {
       if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;
@@ -4096,30 +4103,63 @@ export class AgentManager {
     });
     if (!stale) return;
     this.pairedUsageAskedAt = now;
-    this.pairedUsageRefresh = board.summaries().then(() => {}, err => { console.error('[issues] could not read paired engine usage:', (err as Error).message); })
+    this.pairedUsageRefresh = board.pairedSummaries().then(() => {}, err => { console.error('[issues] could not read paired engine usage:', (err as Error).message); })
       .finally(() => { this.pairedUsageRefresh = null; });
+  }
+
+  /** Engines being read again because their at-limit reading went old, and when each was last asked (ACH-210). */
+  private atLimitRereads = new Set<EngineKind>();
+  private atLimitAskedAt = new Map<EngineKind, number>();
+
+  /**
+   * The claim pass reads again each engine here that holds an agent it may prompt at its limit with a
+   * reading older than AT_LIMIT_REREAD_MS: once per engine per pass, none while one runs, and not again
+   * within AT_LIMIT_REREAD_MS of the last ask. A read that lifts the limit runs another pass.
+   */
+  private rereadAtLimit(): void {
+    const board = this.engineUsage;
+    if (!board) return;
+    const now = this.claimClock();
+    const engines = new Set<EngineKind>();
+    for (const agent of this.store.agents.values()) {
+      if (agent.machine || engines.has(agent.engine) || this.atLimitRereads.has(agent.engine) || this.claimPromptHeld(agent)) continue;
+      const full = this.engineAtLimit(agent.engine);
+      if (!full) continue;
+      const readAt = full.updatedAt ? Date.parse(full.updatedAt) : -Infinity;
+      if (now - readAt <= AT_LIMIT_REREAD_MS || now - (this.atLimitAskedAt.get(agent.engine) ?? -Infinity) < AT_LIMIT_REREAD_MS) continue;
+      engines.add(agent.engine);
+    }
+    for (const engine of engines) {
+      this.atLimitAskedAt.set(engine, now);
+      this.atLimitRereads.add(engine);
+      void board.readLocal(engine)
+        .then(summary => { if (!summary.atLimit) this.scheduleClaimPrompts(); }, err => { console.error('[issues] could not read engine usage:', (err as Error).message); })
+        .finally(() => this.atLimitRereads.delete(engine));
+    }
   }
 
   /** engineLimitNote for a recipient by id: an agent here, or a paired machine's (its engine from that machine's list). */
   private recipientEngineNote(toId: string, senderId: string): string | null {
     const local = this.store.agents.get(toId);
-    if (local) return this.engineLimitNote({ id: local.id, name: local.name, engine: local.engine, machineId: local.machine?.id }, senderId);
+    if (local) return this.engineLimitNote(local, senderId);
     const remote = isRemoteId(toId) ? this.pairedMail?.paired()?.agents.find(a => a.id === toId) : undefined;
     if (!remote) return null;
-    return this.engineLimitNote({ id: remote.id, name: remote.name, engine: remote.engine, machineId: splitRemoteId(remote.id)?.machineId }, senderId);
+    return this.engineLimitNote(remote, senderId, splitRemoteId(remote.id)?.machineId);
   }
 
   /**
    * One line for whoever hands work to an agent whose engine is at its limit (ACH-204): the engine,
-   * the limit and when it resets, and up to three teammates here on an engine with room. Null with room.
+   * the limit and when it resets, and up to three teammates here on an engine with room who could take
+   * the same work: the recipient's role, on a project it works on (ACH-210, Rhea's N2 on ACH-204; a
+   * paired agent's projects are that machine's, so only its role counts). Null with room.
    */
-  private engineLimitNote(to: { id: string; name: string; engine: EngineKind; machineId?: string }, senderId: string): string | null {
-    const full = this.engineAtLimit(to.engine, to.machineId);
+  private engineLimitNote(to: Agent, senderId: string, pairedMachineId?: string): string | null {
+    const full = this.engineAtLimit(to.engine, pairedMachineId ?? to.machine?.id);
     if (!full) return null;
     const window = full.windows.find(w => w.usedPercent >= 100 && !w.resetPassed && w.resetsAt === full.resetsAt);
     const until = full.resetsAt ? `until it resets at ${full.resetsAt}` : 'with no reset time given';
     const room = [...this.store.agents.values()]
-      .filter(a => a.id !== to.id && a.id !== senderId && a.role !== 'super' && !a.stoppedByUser && !this.engineAtLimit(a.engine, a.machine?.id))
+      .filter(a => a.id !== to.id && a.id !== senderId && a.role !== 'super' && a.role === to.role && (pairedMachineId !== undefined || sharesProject(a, to)) && !a.stoppedByUser && !this.engineAtLimit(a.engine, a.machine?.id))
       .sort((a, b) => Number(a.status === 'working') - Number(b.status === 'working'))
       .slice(0, 3)
       .map(a => `${a.name} (${ENGINE_LABELS[a.engine]})`);
