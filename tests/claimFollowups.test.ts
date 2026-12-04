@@ -360,17 +360,41 @@ test('ACH-164: its developer resubmits a passed issue whose branch moved: the pa
 });
 
 
-test('ACH-197: a 40-minute turn whose task names its held issue keeps and renews that claim', async () => {
+
+test('ACH-197: a live turn on its issue branch keeps and renews the claim past its 30-minute lease', async () => {
   let clock = Date.now();
   const t = await team({ claimClock: () => clock });
-  const x = t.add('Forty minute task');
+  const x = t.add('Long branch task');
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
   await t.idle(t.ada);
+  const agent = t.store.agents.get(t.ada.id)!;
+  agent.workingIn = { projectId: t.web.id, root: t.web.path, branch: `feat/${x.key}-long-task`, at: Date.now() };
   await t.work(t.ada);
-  // The task PodCode started is explicitly tied to the claimed issue.
-  t.store.agents.get(t.ada.id)!.currentTask = { summary: `Implement ${x.key}: Forty minute task`, source: 'user' };
-  const started = t.store.agents.get(t.ada.id)!.turnStartedAt!;
-  const issueStore = storeOf(t);
-  issueStore.renewClaims(t.ada.id, started + 40 * 60_000, id => id === x.id && namesKey(t.store.agents.get(t.ada.id)!.currentTask!.summary, x.key), issue => namesKey(t.store.agents.get(t.ada.id)!.currentTask!.summary, issue.key));
-  assert.ok(issueStore.issue(x.id).claim!.leaseUntil >= started + 70 * 60_000 - 1, 'an issue-naming active turn renews the lease past 40 minutes');
+  const started = agent.turnStartedAt!;
+  clock = started + CLAIM_LEASE_MS + 60_000;
+  const manager = t.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
+  manager.renewClaims(t.ada.id, true);
+  manager.idleTick();
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'the live branch names the issue being worked');
+  assert.ok(t.issue(x.id).claim!.leaseUntil > clock, 'manager renewal extended the lease before expiry');
+  await t.idle(t.ada);
+});
+
+test('ACH-197: an idle and a stopped holder do not keep an expired claim', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Idle claim');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  clock = t.issue(x.id).claim!.leaseUntil + 1;
+  tick(t);
+  assert.equal(t.issue(x.id).claim, undefined, 'an idle holder expires');
+  const y = t.add('Stopped claim');
+  await t.call(t.bo, 'claim_issue', { issue_id: y.key });
+  await t.idle(t.bo);
+  const stoppedLease = t.issue(y.id).claim!.leaseUntil;
+  await t.manager.stop(t.bo.id);
+  clock = stoppedLease + 1;
+  tick(t);
+  assert.equal(t.issue(y.id).claim, undefined, 'a stopped holder expires');
 });

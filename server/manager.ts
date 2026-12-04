@@ -3121,7 +3121,7 @@ export class AgentManager {
         if (!lease || lease.leaseUntil <= now || lease.leaseUntil - now > CLAIM_WARN_MS) continue;
         const key = `${issue.id}:${review ? 'review' : 'claim'}:${lease.leaseUntil}`;
         if (this.lapseWarned.has(key)) continue;
-        if ((this.claimWorking(lease.agentId) || this.claimNamedByUserTurn(lease.agentId, issue.id)) && this.claimTouched(lease.agentId, issue.id)) continue;
+        if (this.claimWorkingOnIssue(lease.agentId, issue.id)) continue;
         const dev = this.store.agents.get(lease.agentId);
         if (!dev) { this.lapseWarned.add(key); continue; }
         // Warned of this claim before, and no progress since (only re-claimed): no second paid turn, it lapses (ACH-159).
@@ -3815,7 +3815,7 @@ export class AgentManager {
    * Working, for a claim's sake: mid-turn (working or waiting), in a turn not yet stuck. A turn past
    * STUCK_WORKING_MS no longer keeps or renews its claims, so they run out like any lease.
    */
-  private claimWorking(id: string, issueId?: string): boolean {
+  private claimWorking(id: string): boolean {
     const agent = this.store.agents.get(id);
     if (!agent) return false;
     // A handoff waiting in its queue (ACH-147): it is about to work on what it holds, so the lease holds.
@@ -3823,16 +3823,14 @@ export class AgentManager {
     return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
   }
 
-  /** A long user task explicitly naming a held issue is its active work, not a generic stuck turn. */
-  private claimNamedByUserTurn(agentId: string, issueId: string): boolean {
-    const agent = this.store.agents.get(agentId);
-    const issue = this.superStore.issue(issueId);
-    return Boolean(agent?.currentTask?.source === 'user' && issue && namesKey(agent.currentTask.summary, issue.key));
+  /** A live turn is issue work if its selected branch is that issue, or the turn touched its key. */
+  private claimWorkingOnIssue(agentId: string, issueId: string): boolean {
+    return this.claimWorking(agentId) && this.claimTouched(agentId, issueId);
   }
 
   /** Claims in progress past their lease whose agent is not working on them (ACH-150, M2): back to the queue. */
   private expireClaims(now = this.claimClock()): void {
-    if (this.superStore.expireClaims((agentId, issueId) => (this.claimWorking(agentId) || this.claimNamedByUserTurn(agentId, issueId)) && this.claimTouched(agentId, issueId), now).length) this.publishSuper();
+    if (this.superStore.expireClaims((agentId, issueId) => this.claimWorkingOnIssue(agentId, issueId), now).length) this.publishSuper();
   }
 
   /**
@@ -3870,15 +3868,14 @@ export class AgentManager {
    * with several, only one its turns touched, or whose key its branch carries.
    */
   private claimTouched(agentId: string, issueId: string): boolean {
-    if (this.claimNamedByUserTurn(agentId, issueId)) return true;
     if (this.claimTouches.get(agentId)?.has(issueId)) return true;
     // A turn PodCode started to warn of a lapse keeps only what the agent then works on (claim_issue renews).
     if (this.lapseWarnTurns.has(agentId)) return false;
     const held = this.heldIssues(agentId);
-    if (held.length <= 1) return true;
     const issue = held.find(g => g.id === issueId);
     const branch = this.store.agents.get(agentId)?.workingIn?.branch;
-    return Boolean(issue && branch && namesKey(branch, issue.key));
+    if (issue && branch && namesKey(branch, issue.key)) return true;
+    return held.length <= 1;
   }
 
   /** An agent stopped or removed: its claims go back to the queue (one in review keeps its status). */
@@ -4283,10 +4280,11 @@ export class AgentManager {
   /** The agent is working: its claims last another lease. `force` at a turn's start and end; activity at most once a minute, and not once the turn is stuck. */
   private renewClaims(agentId: string, force = false): void {
     const now = this.claimClock();
-    if (!force && (now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS || !this.claimWorking(agentId))) return;
+    if (!force && now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS) return;
+    if (!this.claimWorking(agentId) && !this.heldIssues(agentId).some(issue => this.claimWorkingOnIssue(agentId, issue.id))) return;
     this.claimRenewedAt.set(agentId, now);
     try {
-      if (this.superStore.renewClaims(agentId, now, issueId => this.claimTouched(agentId, issueId), issue => this.claimWorking(agentId) || this.claimNamedByUserTurn(agentId, issue.id))) this.publishSuper();
+      if (this.superStore.renewClaims(agentId, now, issueId => this.claimTouched(agentId, issueId), issue => this.claimWorkingOnIssue(agentId, issue.id))) this.publishSuper();
     } catch (err) {
       console.error('[issues] could not renew claims:', (err as Error).message);
     }
