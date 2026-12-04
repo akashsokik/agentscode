@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
-import { InFlight, RotatingFile, StallWatchdog, inspectorProfile, keepServerOutput, trackRequests } from '../server/stallLog.ts';
+import { InFlight, RotatingFile, StallWatchdog, inspectorProfile, keepServerOutput, redactSecrets, trackRequests } from '../server/stallLog.ts';
 import { tempDir } from './helpers.ts';
 
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
@@ -251,6 +251,28 @@ test("the server's stdout and stderr go to server.log as well as on, stamped per
     undo();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("server.log never keeps the dev sign-in link's code or a token; the terminal still shows them", () => {
+  const dir = tempDir('server-log-secrets');
+  const seen: string[] = [];
+  const out = { write(chunk: string) { seen.push(chunk); return true; } };
+  const undo = keepServerOutput(dir, { streams: { out, err: { write: () => true } } });
+  try {
+    const link = 'Sign in a browser (one use, lasts 12 h; the desktop app needs none): http://127.0.0.1:4321/login?code=abc123def&to=/issues\n';
+    out.write(link);
+    out.write('curl -H "authorization: Bearer s3cr3t-token" http://127.0.0.1:4320/api/state?token=t0k&x=1\n');
+    assert.deepEqual(seen, [link, 'curl -H "authorization: Bearer s3cr3t-token" http://127.0.0.1:4320/api/state?token=t0k&x=1\n'], 'the terminal gets it unchanged');
+    const file = read(path.join(dir, 'server.log'));
+    for (const secret of ['abc123def', 's3cr3t-token', 't0k&']) assert.ok(!file.includes(secret), `${secret} stays out of server.log`);
+    assert.match(file, /\/login\?code=<redacted>&to=\/issues/);
+    assert.match(file, /Bearer <redacted>"/);
+    assert.match(file, /\?token=<redacted>&x=1/);
+  } finally {
+    undo();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.equal(redactSecrets('PodCode is open at http://localhost:4320'), 'PodCode is open at http://localhost:4320');
 });
 
 test('ops end once, and recent ones are bounded', () => {

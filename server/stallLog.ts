@@ -299,8 +299,19 @@ export async function inspectorProfile(ms: number): Promise<object> {
 type Writable = { write: (...args: never[]) => boolean };
 
 /**
- * Copies what the server writes to stdout and stderr into <dir>/server.log, rotated by size, as well
- * as passing it on (the installed app's main process drops it). Returns a function that undoes it.
+ * What must never reach a file agents can read: the one-time sign-in link `npm run dev` prints
+ * (/login?code=...), shown only in that terminal (server/userAuth.ts), and any token or key.
+ */
+export function redactSecrets(text: string): string {
+  return text
+    .replace(/([?&](?:code|token|key|secret|password)=)[^&\s"'<>]+/gi, '$1<redacted>')
+    .replace(/(\bBearer\s+)[^\s"'<>]+/gi, '$1<redacted>');
+}
+
+/**
+ * Copies what the server writes to stdout and stderr into <dir>/server.log, rotated by size and with
+ * secrets redacted, as well as passing it on unchanged (the installed app's main process drops it).
+ * Returns a function that undoes it.
  */
 export function keepServerOutput(dir: string, options: { maxBytes?: number; streams?: { out: Writable; err: Writable }; wallClock?: () => Date } = {}): () => void {
   const log = new RotatingFile(path.join(dir, 'server.log'), options.maxBytes ?? 2 * 1024 * 1024);
@@ -313,7 +324,7 @@ export function keepServerOutput(dir: string, options: { maxBytes?: number; stre
       try {
         const text = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) || chunk instanceof Uint8Array ? Buffer.from(chunk).toString('utf8') : String(chunk);
         const stamp = clock().toISOString();
-        const lines = text.replace(/\n$/, '').split('\n').map(line => `${stamp} ${name}: ${line}\n`).join('');
+        const lines = redactSecrets(text).replace(/\n$/, '').split('\n').map(line => `${stamp} ${name}: ${line}\n`).join('');
         log.append(lines);
       } catch { /* logging must never break the write itself */ }
       return (original as (...args: unknown[]) => boolean).call(this ?? stream, chunk, ...rest);
