@@ -19,6 +19,7 @@ import type { PropertySidebarHandle } from './view/PropertySidebar.tsx';
 import { showIssueInList } from './openIssue.ts';
 import { isPageKey } from './pageKeys.ts';
 import { agentDisplayName } from '../agentName.ts';
+import { takeAddIssue, useAddIssueRequest } from './addIssueRequest.ts';
 import {
   activeFilters, displayedIssues, inView, ISSUE_VIEWS, issuesPage, localDay, neighbourAfterLeaving, readDisplay, revealIssue, saveDisplay, issueToShow,
   type IssueFilters, type IssueNames, type IssueProperty, type IssuesDisplay, type IssuesViewName,
@@ -53,11 +54,11 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const [filterMenu, setFilterMenu] = useState<{ anchor: PopoverAnchor; start?: IssueProperty; opener: Element | null } | null>(null);
   const [displayMenu, setDisplayMenu] = useState<{ anchor: PopoverAnchor; opener: Element | null } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  // The palette's Add issue (ALL-3, ACH-209): the focused Issues pane takes the request, once.
+  const addRequest = useAddIssueRequest();
   useEffect(() => {
-    const addFromPalette = () => setAdding(true);
-    window.addEventListener('podcode:add-issue', addFromPalette);
-    return () => window.removeEventListener('podcode:add-issue', addFromPalette);
-  }, []);
+    if (takeAddIssue(chrome.focused)) setAdding(true);
+  }, [addRequest, chrome.focused]);
   // The header's buttons, found in the pane when a key or a closed menu needs them (they take no ref).
   const trigger = (name: 'filter' | 'display' | 'add') => root.current?.closest('section')?.querySelector<HTMLElement>(`[data-issues-${name}]`) ?? null;
 

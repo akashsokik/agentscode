@@ -58,6 +58,7 @@ import { AvatarStack } from './ui/AvatarStack.tsx';
 import { StaleBuildNotice } from './ui/StaleBuildNotice.tsx';
 import { StatusIcon } from './issues/issueParts.tsx';
 import { agentActivity, firstWorkingActivity, type AgentActivityMark } from './agentActivity.ts';
+import { requestAddIssue } from './issues/addIssueRequest.ts';
 
 const MAX_PANES = 3;
 
@@ -569,7 +570,8 @@ export function App() {
       const project = paletteProjects.find(p => p.id === (layout.projectId ?? paletteProjects[0]?.id));
       if (project) setProject(project.id);
       open({ kind: 'issues' });
-      setTimeout(() => window.dispatchEvent(new Event('podcode:add-issue')), 0);
+      // The focused Issues pane takes it when it renders focused (ACH-209): no timer, one composer.
+      requestAddIssue();
     },
     palette: () => setDialog({ kind: 'palette' }),
   };
