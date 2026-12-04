@@ -38,6 +38,7 @@ import {
   type Project,
   type Settings,
   type Snapshot,
+  type RestartSlotLink,
   type SuperAction,
   type SuperAsk,
   type AgentProduced,
@@ -124,6 +125,7 @@ import { ensurePushGuard, installPushGuard, issueOverride, mainLines, pushRemote
 import { readGit } from './work.ts';
 import { reviewSandbox, type SandboxOptions, type SandboxResult } from './reviewSandbox.ts';
 import { mergeIssue, type MergeIssueOptions, type MergeIssueResult } from './mergeIssue.ts';
+import { readRestartState, type RestartCheckName, type RestartSlotOptions, type RestartState } from './restartSlot.ts';
 import { spawn as spawnProcess } from 'node:child_process';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
@@ -199,6 +201,73 @@ export const PAIRED_USAGE_REFRESH_MIN_MS = 60_000;
 export const AT_LIMIT_REREAD_MS = 15 * 60_000;
 /** take_action kinds that start work on an agent (ACH-204): they carry the engine-limit warning; merges, restarts, pushes and the rest do not. */
 const ACTIONS_THAT_ASSIGN_WORK: readonly ActionKind[] = ['costly'];
+
+// ---- the restart slot's Decisions entry (ACH-215) ------------------------------------------------
+
+/** How often an open restart entry is brought in step with its slot's state file. */
+const RESTART_POLL_MS = 3000;
+/** The slot's checks, in its order, as the entry names them. */
+const RESTART_CHECKS: readonly [RestartCheckName, string][] = [
+  ['target', 'target'], ['build', 'build'], ['bundle', 'bundle guard'], ['idle', 'no agent mid-turn'], ['window_before', 'signed-in window'],
+  ['unlocked', 'screen unlocked'], ['backup', 'backup'], ['mail_before', 'mail before the quit'], ['restart', 'restart'], ['mail_after', 'mail after the start'],
+  ['served_commit', 'served commit'], ['window_after', 'window after the start'], ['signature', 'signature'], ['render', 'render'], ['grants', 'grants'],
+];
+const checkName = (name: string) => RESTART_CHECKS.find(([n]) => n === name)?.[1] ?? name;
+
+/** The installed app the slot replaces, and a stable Node outside it for the worker (never Electron's). */
+function restartPaths(): { appPath: string; runtime: string | null } {
+  const runtime = ['/opt/homebrew/bin/node', '/usr/local/bin/node'].find(p => fs.existsSync(p)) ?? null;
+  return { appPath: '/Applications/PodCode.app', runtime };
+}
+
+/** The slot's state as the entry keeps it: phase, target, each check, the backup, and whether it is final. */
+function restartLink(state: RestartState, repo: string): RestartSlotLink {
+  const checks = RESTART_CHECKS.map(([name]) => {
+    const check = state.checks[name];
+    return { name, status: check?.status ?? 'pending', detail: clip((check?.detail ?? '').replace(/\s+/g, ' ').trim(), 300) };
+  });
+  const backup = state.checks.backup?.status === 'passed' ? state.checks.backup.detail : undefined;
+  return {
+    id: state.id, repo, phase: state.phase, ...(state.target ? { target: state.target } : {}), checks,
+    ...(backup ? { backup } : {}), done: state.phase === 'complete' || state.phase === 'needs_attention',
+  };
+}
+
+/**
+ * The entry's one line for the slot's state: armed, building, waiting (on what), restarting, checking,
+ * verified, or failed: the check that failed, and where the last good build is.
+ */
+function restartLine(state: RestartState): string {
+  const to = state.target ? state.target.slice(0, 7) : 'the newest main';
+  const ordered = RESTART_CHECKS.map(([name]) => ({ name, check: state.checks[name] }));
+  const waiting = ordered.find(c => c.check?.status === 'waiting');
+  const failed = ordered.find(c => c.check?.status === 'failed');
+  const passed = ordered.filter(c => c.check?.status === 'passed').length;
+  const said = (detail: string | undefined) => clip((detail ?? '').replace(/\s+/g, ' ').trim(), 160);
+  switch (state.phase) {
+    case 'queued': return 'Restart to the newest main: armed. The slot builds it, waits for no agent mid-turn and a signed-in window, then restarts PodCode and checks it.';
+    case 'building': return `Restart to ${to}: building it.`;
+    case 'waiting': return `Restart to ${to}: built, waiting${waiting ? ` for ${checkName(waiting.name)} (${said(waiting.check?.detail)})` : ''}.`;
+    case 'restarting': return `Restart to ${to}: restarting PodCode.`;
+    case 'verifying': return `Restart to ${to}: restarted, checking it (${passed} of ${RESTART_CHECKS.length} checks passed).`;
+    case 'complete': return `Restart to ${to}: verified, all ${RESTART_CHECKS.length} checks passed.`;
+    case 'needs_attention': {
+      const what = failed ? `the ${checkName(failed.name)} check failed: ${said(failed.check?.detail)}` : said(state.error) || 'it stopped';
+      const swapped = state.checks.restart?.status === 'passed';
+      const backup = state.checks.backup?.status === 'passed' ? state.checks.backup.detail : '';
+      const fallback = swapped
+        ? (backup ? `The last good build is the backup at ${backup}.` : 'PodCode was replaced, and no backup was recorded.')
+        : `Nothing was replaced: the installed app is still the last good build${backup ? ` (backed up at ${backup} too)` : ''}.`;
+      return `Restart to ${to} failed: ${what}. ${fallback}`;
+    }
+  }
+}
+
+/** The SuperAgent's one update when a restart is final: the line, then every check that did not simply pass. */
+function restartReport(summary: string, link: RestartSlotLink): string {
+  const notable = link.checks.filter(c => c.status !== 'passed').map(c => `${checkName(c.name)}: ${c.status}${c.detail ? ` (${c.detail})` : ''}`);
+  return `${summary}${notable.length ? ` Checks not passed: ${notable.join('; ')}.` : ''}`;
+}
 /** The task of a follow-up turn on mail an agent got mid-turn (ACH-149). */
 export const MIDTURN_FOLLOWUP_SUMMARY = 'Mail from your last turn';
 /** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
@@ -548,6 +617,8 @@ export class AgentManager {
     // The SuperAgent's minute: updates that waited for it to be idle, and agents stuck too long.
     this.superTimer = setInterval(() => this.superTick(), 60_000);
     this.superTimer.unref?.();
+    // A restart replaces this server: its entry is picked up again here (ACH-215).
+    this.watchRestart();
   }
 
   /**
@@ -1276,6 +1347,17 @@ export class AgentManager {
   sandboxRunner: (options: SandboxOptions) => Promise<SandboxResult> = reviewSandbox;
   /** take_action merge's in-process merge (ACH-213); tests stand one in. */
   mergeRunner: (options: MergeIssueOptions) => Promise<MergeIssueResult> = mergeIssue;
+  /**
+   * take_action restart's slot (ACH-215): starting its detached worker, and reading its state file.
+   * The real worker is wired only where the server starts (server/index.ts): a manager made anywhere
+   * else, a test above all, can never start one and restart the real app; tests stand both in.
+   */
+  restartSlotStart: ((options: RestartSlotOptions) => { state: RestartState }) | null = null;
+  restartSlotRead: (options: RestartSlotOptions) => RestartState | null = readRestartState;
+  /** The installed app the slot replaces, and a Node outside it that runs the worker. */
+  restartSlotPaths: () => { appPath: string; runtime: string | null } = restartPaths;
+  /** Keeps a restart's Decisions entry in step with its slot while one is under way. */
+  private restartTimer: ReturnType<typeof setInterval> | null = null;
   /** Sandbox runs under way, by issue and SHA; merges under way, by issue (ACH-213). */
   private sandboxesRunning = new Set<string>();
   private mergesRunning = new Set<string>();
@@ -2403,6 +2485,8 @@ export class AgentManager {
     if (verdict === 'act' && FULL_ACTIONS.some(a => a.kind === kind) && !input.undo && !input.no_undo) {
       throw new HttpError(400, 'Say how to undo it (undo), or why it cannot be undone (no_undo).');
     }
+    // PodCode's own restart goes through the restart slot (ACH-215, ACH-176 b), not an agent's hand-made verifier.
+    if (kind === 'restart') return this.armRestart(input, project, target, { forUser, verdict, approval });
     let receipt: unknown;
     if (kind === 'merge' && input.issue && project) {
       // Named by its issue (ACH-213): PodCode merges it itself (merge_issue), locked, at exactly that
@@ -2453,6 +2537,110 @@ export class AgentManager {
   private gatedMark(gate: { gated: string[]; forUser: boolean }): Partial<SuperAction> {
     if (!gate.gated.length) return {};
     return { gated: gate.gated, ...(!gate.forUser ? { autonomy: this.store.settings.superAutonomy } : {}) };
+  }
+
+  // ---- the restart slot (ACH-215, ACH-176 b) --------------------------------------------------------
+
+  /** The slot's paths for a repository: its data under this data folder, the installed app, a Node outside it. */
+  private restartOptions(repo: string): RestartSlotOptions {
+    const { appPath, runtime } = this.restartSlotPaths();
+    if (!runtime) throw new HttpError(409, 'The restart slot needs Node installed outside PodCode (Homebrew or /usr/local); none was found.');
+    return { repo, dataDir: this.store.dataDir, appPath, runtime, origin: `http://127.0.0.1:${PORT}` };
+  }
+
+  /** The restart entry still following its slot, newest first; none once it is verified or failed. */
+  private openRestartEntry(): SuperAction | undefined {
+    return this.superStore.view(null).log.find(a => a.restartSlot && !a.restartSlot.done);
+  }
+
+  /**
+   * take_action restart: arms the restart slot (server/restartSlot.ts). It builds the newest local main
+   * once, waits for no agent mid-turn and a signed-in window, restarts PodCode and checks it; its one
+   * Decisions entry follows it in place. Asked again while it is armed, no second slot or entry: the
+   * slot follows the newest main by itself until it starts the restart.
+   */
+  private armRestart(input: TakeActionInput, named: Project | undefined, target: Agent, how: { forUser: boolean; verdict: 'act' | 'ask'; approval: SuperAsk | undefined }): unknown {
+    // PodCode's own source: the project named, or the one project that holds PodCode's restart scripts.
+    const own = [...this.store.projects.values()].filter(p => fs.existsSync(path.join(p.path, 'scripts', 'restart-desktop.sh')) && fs.existsSync(path.join(p.path, 'server', 'restartSlot.ts')));
+    const project = named ?? (own.length === 1 ? own[0] : undefined);
+    if (!project) throw new HttpError(400, 'A restart names its project: PodCode\'s own source, whose newest main it builds.');
+    if (!this.restartSlotStart) throw new HttpError(409, 'The restart slot runs only in the PodCode app; it is not set up here.');
+    const start = this.restartSlotStart;
+    const options = this.restartOptions(project.path);
+    // The open entry as the slot stands now: a run that finished since is final, and a new one starts.
+    if (this.openRestartEntry()) this.syncRestart();
+    const open = this.openRestartEntry();
+    if (open?.restartSlot) {
+      const late = open.restartSlot.phase === 'restarting' || open.restartSlot.phase === 'verifying';
+      if (how.approval) this.superStore.consumeAsk(how.approval.id, open.id);
+      return {
+        done: 'restart', verdict: how.verdict, receipt: { restart: open.restartSlot.phase, entry: open.id },
+        note: late
+          ? `A restart to ${open.restartSlot.target?.slice(0, 7) ?? 'main'} is under way now. Ask again once it is verified, to go to a newer main.`
+          : 'A restart is armed already. It builds the newest local main by itself, so it takes the newer commits: no second restart.',
+      };
+    }
+    let started: RestartState;
+    try {
+      started = start(options).state;
+    } catch (err) {
+      throw new HttpError(409, `The restart slot did not start: ${(err as Error).message}`);
+    }
+    const settings = this.store.settings;
+    const entry = this.recordSuper({
+      tool: 'take_action', why: input.why, summary: restartLine(started),
+      ...(how.forUser ? { forUser: true } : {}),
+      ...(how.verdict === 'act' ? { autonomy: settings.superAutonomy } : {}),
+      ...(input.undo ? { undo: { kind: 'reverse' as const, how: input.undo, agentId: target.id } } : input.no_undo ? { noUndo: input.no_undo } : {}),
+      restartSlot: restartLink(started, project.path),
+    });
+    if (how.approval) this.superStore.consumeAsk(how.approval.id, entry.id);
+    this.watchRestart();
+    return {
+      done: 'restart', verdict: how.verdict, receipt: { restart: started.phase, entry: entry.id },
+      note: 'The restart slot builds the newest local main, waits for no agent mid-turn and a signed-in window, restarts PodCode and checks it. Its Decisions entry follows it, and the result comes to you as an update.',
+    };
+  }
+
+  /** Follow the open restart entry, every few seconds, until its slot is done; from start-up too. */
+  private watchRestart(): void {
+    if (this.restartTimer || !this.openRestartEntry()) return;
+    this.restartTimer = setInterval(() => this.syncRestart(), RESTART_POLL_MS);
+    this.restartTimer.unref?.();
+    this.syncRestart();
+  }
+
+  /**
+   * One pass (ACH-215): the open restart entry's line and checks from its slot's state file, changed in
+   * place. Once the slot is verified or failed the entry is final and the SuperAgent hears it once.
+   */
+  syncRestart(): void {
+    const entry = this.openRestartEntry();
+    const link = entry?.restartSlot;
+    if (!entry || !link) {
+      if (this.restartTimer) clearInterval(this.restartTimer);
+      this.restartTimer = null;
+      return;
+    }
+    let state: RestartState | null = null;
+    let unread = '';
+    try {
+      state = this.restartSlotRead(this.restartOptions(link.repo));
+    } catch (err) {
+      unread = (err as Error).message;
+    }
+    const next: Pick<SuperAction, 'summary' | 'restartSlot'> = state && state.id === link.id
+      ? { summary: restartLine(state), restartSlot: restartLink(state, link.repo) }
+      // Its record is gone, replaced or unreadable: say so once, and stop following it.
+      : { summary: `Restart: its slot record is ${unread ? `unreadable (${clip(unread, 160)})` : 'gone or replaced by another run'}, so it is no longer followed. Check PodCode by hand.`, restartSlot: { ...link, done: true } };
+    if (next.summary === entry.summary && JSON.stringify(next.restartSlot) === JSON.stringify(link)) return;
+    this.superStore.updateAction(entry.id, next);
+    this.publishSuper();
+    if (next.restartSlot?.done) {
+      // Through the watcher, as merge_issue's result: kept until the SuperAgent may take a turn, and across a restart.
+      this.watcher.note({ agentId: 'restart_slot', key: `restart:${link.id}`, text: restartReport(next.summary, next.restartSlot) });
+      this.syncRestart();
+    }
   }
 
   /** Approvals a take_action is using right now (M1): never two at once. */

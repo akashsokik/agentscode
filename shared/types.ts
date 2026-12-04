@@ -345,6 +345,28 @@ export interface SuperAction {
   gated?: string[];
   /** Why a step it took on its own has no Undo. */
   noUndo?: string;
+  /**
+   * take_action restart (ACH-215): the restart slot run this entry follows (server/restartSlot.ts). The
+   * entry's summary and these checks are kept in step with the slot's state file, in place, until it is done.
+   */
+  restartSlot?: RestartSlotLink;
+}
+
+/** A restart's Decisions entry and the slot run behind it (ACH-215). */
+export interface RestartSlotLink {
+  /** The slot run's id, and the repository it builds (PodCode's own source). */
+  id: string;
+  repo: string;
+  /** Its phase: queued, building, waiting, restarting, verifying, complete or needs_attention. */
+  phase: string;
+  /** The main commit it targets, once resolved. */
+  target?: string;
+  /** Each check, in the slot's order: passed, failed, waiting or pending, with what it found. */
+  checks: { name: string; status: string; detail: string }[];
+  /** The outgoing app's backup, once made: the last good build. */
+  backup?: string;
+  /** Verified or failed: the entry is final and the SuperAgent was told. */
+  done: boolean;
 }
 
 /**
