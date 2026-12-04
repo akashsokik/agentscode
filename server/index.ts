@@ -23,6 +23,13 @@ import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
 import { ALL_ENGINES } from '../shared/types.ts';
 import { USER_TOKEN_MESSAGE, UserKey } from './userAuth.ts';
+import { StallWatchdog, keepServerOutput } from './stallLog.ts';
+
+// The server's own output into <dataDir>/logs/server.log (the installed app drops it), and a line in
+// logs/stalls.log for every event-loop stall, naming what was running (ACH-230).
+const LOGS_DIR = path.join(DATA_DIR, 'logs');
+keepServerOutput(LOGS_DIR);
+const watchdog = new StallWatchdog({ dir: LOGS_DIR }).start();
 
 // Antigravity's CLI is `agy` (ACH-144).
 const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode'), detectEngine('agy')]);
@@ -129,6 +136,7 @@ server.listen(PORT, HOST, () => {
 });
 
 async function shutdown(): Promise<void> {
+  watchdog.stop();
   machines.close();
   await remote.stop();
   remoteAccess.flush();

@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import test from 'node:test';
+import express from 'express';
+import { InFlight, RotatingFile, StallWatchdog, inspectorProfile, keepServerOutput, trackRequests } from '../server/stallLog.ts';
+import { tempDir } from './helpers.ts';
+
+const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
+const busy = (ms: number) => { const until = Date.now() + ms; while (Date.now() < until) { /* a synthetic stall */ } };
+const waitFor = async (check: () => boolean, ms = 5000) => {
+  const until = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > until) throw new Error('timed out waiting');
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+};
+
+test('a synthetic stall writes a line naming the route that blocked the loop (ACH-230)', async () => {
+  const dir = tempDir('stall-route');
+  const registry = new InFlight();
+  const app = express();
+  app.use(express.json());
+  app.use(trackRequests(registry, req => (req.path === '/api/comms' ? `tool ${req.body?.tool} by Lux` : null)));
+  app.get('/api/agents/:id/entries', (_req, res) => { busy(600); res.json({ ok: true }); });
+  app.post('/api/comms', (_req, res) => { busy(600); res.json({ ok: true }); });
+  app.get('/api/health', (_req, res) => res.json({ ok: true }));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const watchdog = new StallWatchdog({ dir, registry, thresholdMs: 300, intervalMs: 20, profileOverMs: Infinity }).start();
+  try {
+    const log = path.join(dir, 'stalls.log');
+    assert.match(read(log), /watchdog started \(pid \d+\)/);
+    // The route blocks the loop itself; the line names it whether it is still open or just ended.
+    await (await fetch(`${base}/api/agents/abc/entries`)).json();
+    await waitFor(() => /stall/.test(read(log)));
+    const first = read(log).split('\n').find(l => / stall /.test(l))!;
+    assert.match(first, /^\S+Z stall \d+\.\d s: the event loop was blocked\./);
+    assert.match(first, /GET \/api\/agents\/abc\/entries \(\d+\.\d s\)/, 'the blocking route is named, with how long it ran');
+    await (await fetch(`${base}/api/comms`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tool: 'list_issues' }) })).json();
+    await waitFor(() => /tool list_issues by Lux/.test(read(log)));
+    // A calm request leaves no line.
+    const before = read(log);
+    await (await fetch(`${base}/api/health`)).json();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(read(log), before);
+  } finally {
+    watchdog.stop();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a stall lists what was still running and what ended during it, longest first', () => {
+  let now = 0;
+  const registry = new InFlight(() => now);
+  const dir = tempDir('stall-clock');
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, intervalMs: 100, thresholdMs: 1000, profileOverMs: Infinity, utilization: () => 0 });
+  try {
+    watchdog.start();
+    const endWork = registry.begin('GET /api/work');
+    now = 30;
+    const endEntries = registry.begin('GET /api/agents/x/entries');
+    registry.begin('tool send_message by SuperAgent');
+    now = 100; watchdog.tick();
+    now = 4100;
+    endEntries();
+    watchdog.tick();
+    endWork();
+    const line = read(path.join(dir, 'stalls.log')).split('\n').find(l => / stall /.test(l))!;
+    assert.match(line, /stall 3\.9 s/);
+    assert.match(line, /In flight: GET \/api\/work \(4\.1 s\), tool send_message by SuperAgent \(4\.1 s\)\./);
+    assert.match(line, /Ended during it: GET \/api\/agents\/x\/entries \(4\.1 s\)\./);
+    // A tick on time writes nothing more.
+    const before = read(path.join(dir, 'stalls.log'));
+    now = 4200; watchdog.tick();
+    assert.equal(read(path.join(dir, 'stalls.log')), before);
+  } finally {
+    watchdog.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a busy window (many shorter blocks) is logged with what took the time', () => {
+  let now = 0;
+  const registry = new InFlight(() => now);
+  const dir = tempDir('stall-busy');
+  let share = 0.95;
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, intervalMs: 100, busyWindowMs: 10_000, utilization: () => share, profileOverMs: Infinity });
+  try {
+    watchdog.start();
+    for (let i = 0; i < 3; i++) { const end = registry.begin('GET /api/agents/s/entries'); now += 400; end(); }
+    const end = registry.begin('GET /api/work'); now += 200; end();
+    registry.begin('tool list_issues by SuperAgent');
+    for (now = 1300; now <= 10_000; now += 100) watchdog.tick();
+    const log = read(path.join(dir, 'stalls.log'));
+    assert.match(log, /busy 95% of the last 10\.0 s\. In flight: tool list_issues by SuperAgent \(\d+\.\d s\)\. Ended in it, by total time: GET \/api\/agents\/s\/entries x3 \(1\.2 s\), GET \/api\/work x1 \(0\.2 s\)\./);
+    // A calm window writes nothing.
+    share = 0.2;
+    const before = read(path.join(dir, 'stalls.log'));
+    for (; now <= 20_100; now += 100) watchdog.tick();
+    assert.equal(read(path.join(dir, 'stalls.log')), before);
+  } finally {
+    watchdog.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a stall over 3 s records one CPU profile an hour, keeping a few files', async () => {
+  let now = 0;
+  let wall = Date.parse('2026-12-04T15:47:00Z');
+  const dir = tempDir('stall-profile');
+  const recorded: number[] = [];
+  const watchdog = new StallWatchdog({
+    dir, now: () => now, wallClock: () => new Date(wall), intervalMs: 100, utilization: () => 0, maxProfiles: 2, profileMs: 1234,
+    profiler: async ms => { recorded.push(ms); return { nodes: [{ id: 1 }], startTime: 0, endTime: ms }; },
+  });
+  const stall = async (ms: number) => { now += 100 + ms; wall += 100 + ms; watchdog.tick(); await watchdog.profileDone; };
+  try {
+    watchdog.start();
+    await stall(1500); // a stall, but under 3 s: no profile
+    assert.deepEqual(recorded, []);
+    await stall(3500);
+    assert.deepEqual(recorded, [1234]);
+    const profiles = path.join(dir, 'profiles');
+    const files = fs.readdirSync(profiles);
+    assert.equal(files.length, 1);
+    assert.match(files[0], /^stall-2026-12-04T15-47-05-\d{3}Z\.cpuprofile$/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(profiles, files[0]), 'utf8')).nodes, [{ id: 1 }]);
+    const log = read(path.join(dir, 'stalls.log'));
+    assert.match(log, /cpu profile: recording 1\.2 s after a 3\.5 s stall/);
+    assert.match(log, /cpu profile written: profiles\/stall-.*\.cpuprofile/);
+    // Within the hour: no second profile.
+    await stall(5000);
+    assert.equal(recorded.length, 1);
+    // Later hours: one each, and only the newest two are kept.
+    for (let i = 0; i < 3; i++) { now += 60 * 60_000; wall += 60 * 60_000; await stall(3200); }
+    assert.equal(recorded.length, 4);
+    const kept = fs.readdirSync(profiles).sort();
+    assert.equal(kept.length, 2);
+    assert.ok(kept.every(f => f > files[0]), 'the oldest profiles went');
+  } finally {
+    watchdog.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a failed profile is logged, and the watchdog keeps going', async () => {
+  let now = 0;
+  const dir = tempDir('stall-profile-fail');
+  const watchdog = new StallWatchdog({ dir, now: () => now, intervalMs: 100, utilization: () => 0, profiler: async () => { throw new Error('Inspector is not available'); } });
+  try {
+    watchdog.start();
+    now += 4100; watchdog.tick(); await watchdog.profileDone;
+    assert.match(read(path.join(dir, 'stalls.log')), /cpu profile failed: Inspector is not available/);
+    now += 1100 + 100; watchdog.tick();
+    assert.equal(read(path.join(dir, 'stalls.log')).split('\n').filter(l => / stall /.test(l)).length, 2);
+  } finally {
+    watchdog.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the in-process inspector records a real CPU profile without opening a port', async () => {
+  const profile = await inspectorProfile(50) as { nodes?: unknown[]; startTime?: number; endTime?: number };
+  assert.ok(Array.isArray(profile.nodes) && profile.nodes.length > 0);
+  assert.ok(typeof profile.startTime === 'number' && typeof profile.endTime === 'number' && profile.endTime > profile.startTime);
+});
+
+test('logs rotate by size, keeping one older file', () => {
+  const dir = tempDir('stall-rotate');
+  try {
+    const file = new RotatingFile(path.join(dir, 'stalls.log'), 100);
+    for (let i = 0; i < 5; i++) file.append(`${String(i).repeat(39)}\n`);
+    const current = read(path.join(dir, 'stalls.log'));
+    const older = read(path.join(dir, 'stalls.1.log'));
+    assert.ok(current.length <= 100 && older.length <= 100);
+    assert.equal(current, `${'4'.repeat(39)}\n`);
+    assert.equal(older, `${'2'.repeat(39)}\n${'3'.repeat(39)}\n`);
+    // A fresh writer picks up the existing size instead of growing the file past its limit.
+    const again = new RotatingFile(path.join(dir, 'stalls.log'), 100);
+    again.append(`${'5'.repeat(39)}\n`);
+    again.append(`${'6'.repeat(39)}\n`);
+    assert.equal(read(path.join(dir, 'stalls.log')), `${'6'.repeat(39)}\n`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the server's stdout and stderr go to server.log as well as on, stamped per line", () => {
+  const dir = tempDir('server-log');
+  const seen: string[] = [];
+  const out = { write(chunk: string | Uint8Array) { seen.push(`out:${String(chunk)}`); return true; } };
+  const err = { write(chunk: string | Uint8Array) { seen.push(`err:${String(chunk)}`); return true; } };
+  const undo = keepServerOutput(dir, { streams: { out, err }, wallClock: () => new Date('2026-12-04T16:00:00Z') });
+  try {
+    out.write('PodCode is open\nsecond line\n');
+    err.write(Buffer.from('[process-tracker] could not inspect child processes\n'));
+    assert.deepEqual(seen, ['out:PodCode is open\nsecond line\n', 'err:[process-tracker] could not inspect child processes\n']);
+    assert.equal(read(path.join(dir, 'server.log')), [
+      '2026-12-04T16:00:00.000Z out: PodCode is open',
+      '2026-12-04T16:00:00.000Z out: second line',
+      '2026-12-04T16:00:00.000Z err: [process-tracker] could not inspect child processes',
+      '',
+    ].join('\n'));
+    undo();
+    out.write('after\n');
+    assert.doesNotMatch(read(path.join(dir, 'server.log')), /after/);
+    assert.equal(seen.at(-1), 'out:after\n');
+  } finally {
+    undo();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ops end once, and recent ones are bounded', () => {
+  let now = 0;
+  const registry = new InFlight(() => now);
+  const end = registry.begin('GET /x');
+  now = 10; end(); now = 20; end();
+  assert.deepEqual(registry.endedSince(0), [{ label: 'GET /x', ms: 10 }]);
+  assert.deepEqual(registry.takeWindow(), [{ label: 'GET /x', count: 1, ms: 10 }]);
+  assert.deepEqual(registry.takeWindow(), []);
+  for (let i = 0; i < 1000; i++) registry.begin(`GET /${i}`)();
+  assert.ok(registry.endedSince(0).length <= 400);
+  assert.deepEqual(registry.running(), []);
+});

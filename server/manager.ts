@@ -4054,6 +4054,13 @@ export class AgentManager {
     return mail ? { [MID_TURN_MAIL_KEY]: mail, result } : result;
   }
 
+  /** Whose comms call this is, by name, for the stall log (ACH-230); null for a token no agent holds. */
+  commsCaller(token: string): string | null {
+    if (!token) return null;
+    const id = this.sideTokens.get(token) ?? [...this.tokens].find(([, value]) => value === token)?.[0];
+    return id ? this.store.agents.get(id)?.name ?? null : null;
+  }
+
   /** Who may stop another agent's turn with a message (ACH-149): the SuperAgent and that agent's lead. */
   private checkStop(sender: Agent, target: Agent | undefined): void {
     if (!target) throw new HttpError(400, 'stop works only on a message to an agent on this Mac, outside channels.');
