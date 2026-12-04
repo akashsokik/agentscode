@@ -1,0 +1,8 @@
+{
+  "size": "760 px square at 2x (the largest the orb draws)",
+  "msPerFrame": {
+    "orb": 0.75,
+    "ascii": 0.66
+  },
+  "fps": 15
+}
