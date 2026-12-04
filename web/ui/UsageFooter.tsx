@@ -11,11 +11,11 @@ import { StatusMark } from './StatusMark.tsx';
 import { useAgentModels, useMachines } from '../remote/machinesStore.ts';
 import { canDo } from '../remote/machines.ts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { EngineKind, EngineUsage, UsageWindow } from '../../shared/types.ts';
+import type { EngineKind, UsageWindow } from '../../shared/types.ts';
 import { api, ApiError } from '../api.ts';
 import { modelLabel } from '../format.ts';
 import { focusedAgentId, useLayout } from '../layout.ts';
-import { useApp } from '../store.ts';
+import { setUsageReading, useApp, usageKey, type UsageReading } from '../store.ts';
 import { chipLabel, limitName, percent, resetLabel, tightest, updatedLabel, usageTone, windowsFor } from '../usageFormat.ts';
 import { RefreshCw } from '../mono/icons.tsx';
 import { Popover } from '../mono/Popover.tsx';
@@ -25,11 +25,6 @@ import { useNow } from './useNow.ts';
 const ENGINES: EngineKind[] = ['claude', 'codex', 'antigravity'];
 /** The server keeps a read for 15 minutes; asking it this often only keeps the countdowns honest. */
 const POLL_MS = 60_000;
-
-interface Reading {
-  usage?: EngineUsage;
-  fetching: boolean;
-}
 
 /** Whose usage the footer shows: the engine, and the names its model goes by, to pick its own limits. */
 interface Subject {
@@ -71,7 +66,7 @@ function WindowCard({ window: w, now }: { window: UsageWindow; now: number }) {
   );
 }
 
-function UsageDetails({ subject, reading, windows, now }: { subject: Subject; reading: Reading; windows: UsageWindow[]; now: number }) {
+function UsageDetails({ subject, reading, windows, now }: { subject: Subject; reading: UsageReading; windows: UsageWindow[]; now: number }) {
   const usage = reading.usage;
   const updated = reading.fetching ? 'Updating…' : updatedLabel(usage?.updatedAt, now);
   return (
@@ -98,7 +93,7 @@ function UsageDetails({ subject, reading, windows, now }: { subject: Subject; re
   );
 }
 
-function UsageChip({ subject, reading, now }: { subject: Subject; reading: Reading; now: number }) {
+function UsageChip({ subject, reading, now }: { subject: Subject; reading: UsageReading; now: number }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const usage = reading.usage;
@@ -171,9 +166,8 @@ export function UsageFooter({ fallback }: { fallback: ReactNode }) {
   const subject = useSubject(available);
   const engine = subject?.engine;
   const machineId = subject?.machineId;
-  // Per Mac and engine: this Mac's are keyed by engine, a paired Mac's by its id and engine.
-  const keyOf = (id: string | undefined, kind: EngineKind) => (id ? `${id}:${kind}` : kind);
-  const [readings, setReadings] = useState<Partial<Record<string, Reading>>>({});
+  // Per Mac and engine (usageKey), in the app's store so the composer sees what is read here (ACH-183).
+  const readings = useApp(s => s.usage);
   // This Mac's server from before usage (its route 404s) hides the chip everywhere; a paired Mac's
   // 404 (no usage for that engine there) hides only its own.
   const [missing, setMissing] = useState(false);
@@ -182,17 +176,17 @@ export function UsageFooter({ fallback }: { fallback: ReactNode }) {
   const now = useNow(30_000);
 
   const read = useCallback((id: string | undefined, kind: EngineKind, force: boolean): Promise<void> => {
-    const key = id ? `${id}:${kind}` : kind;
-    setReadings(r => ({ ...r, [key]: { ...r[key], fetching: true } }));
+    const key = usageKey(id, kind);
+    setUsageReading(key, r => ({ ...r, fetching: true }));
     const ask = id ? (force ? api.refreshMachineUsage(id, kind) : api.machineUsage(id, kind)) : (force ? api.refreshUsage(kind) : api.usage(kind));
     return ask.then(
-      usage => setReadings(r => ({ ...r, [key]: { usage, fetching: false } })),
+      usage => setUsageReading(key, () => ({ usage, fetching: false })),
       (error: unknown) => {
         if (error instanceof ApiError && error.status === 404) {
           if (id) setMissingThere(m => new Set(m).add(key));
           else setMissing(true);
         }
-        setReadings(r => ({ ...r, [key]: { usage: r[key]?.usage ?? { windows: [], error: 'Could not reach PodCode for usage.' }, fetching: false } }));
+        setUsageReading(key, r => ({ usage: r?.usage ?? { windows: [], error: 'Could not reach PodCode for usage.' }, fetching: false }));
       },
     );
   }, []);
@@ -205,10 +199,10 @@ export function UsageFooter({ fallback }: { fallback: ReactNode }) {
     return () => window.clearInterval(timer);
   }, [machineId, engine, read]);
 
-  if (missing || !subject || missingThere.has(keyOf(subject.machineId, subject.engine))) return <>{fallback}</>;
+  if (missing || !subject || missingThere.has(usageKey(subject.machineId, subject.engine))) return <>{fallback}</>;
   return (
     <span role="group" aria-label="Subscription usage" className="flex shrink-0 items-center gap-1">
-      <UsageChip key={keyOf(subject.machineId, subject.engine)} subject={subject} reading={readings[keyOf(subject.machineId, subject.engine)] ?? { fetching: true }} now={now} />
+      <UsageChip key={usageKey(subject.machineId, subject.engine)} subject={subject} reading={readings[usageKey(subject.machineId, subject.engine)] ?? { fetching: true }} now={now} />
       <button
         type="button"
         aria-label="Refresh usage"

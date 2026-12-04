@@ -2,7 +2,7 @@ import { authenticatedSocket } from './browserAuth.ts';
 import { useSyncExternalStore } from 'react';
 import { refsHeard } from './notes/refsState.ts';
 import { memoryHere } from './remote/machines.ts';
-import type { Agent, AgentDreams, Approval, Channel, ChannelPost, Conversation, DreamStatsReport, Entry, MemoryEntry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
+import type { Agent, AgentDreams, Approval, Channel, ChannelPost, Conversation, DreamStatsReport, EngineKind, EngineUsage, Entry, MemoryEntry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import { api } from './api.ts';
 
 export interface Toast {
@@ -27,11 +27,16 @@ export interface AppState {
   /** Dreaming numbers for every agent and for the agents with dreaming on and off, once asked for. */
   dreamStats: DreamStatsReport | null;
   toasts: Toast[];
+  /**
+   * Subscription usage as last read, per engine on this Mac ("claude") or on a paired Mac
+   * ("<machine id>:claude"): the footer polls it (UsageFooter), the composer reads it (ACH-183).
+   */
+  usage: Record<string, UsageReading>;
   /** The build of the page the server now serves (the 'build' event); undefined until it says (web/staleBuild.ts). */
   serverBuild?: string | null;
 }
 
-let state: AppState = { connection: 'connecting', snapshot: null, entries: {}, posts: {}, terminals: [], memory: {}, dreams: {}, dreamStats: null, toasts: [] };
+let state: AppState = { connection: 'connecting', snapshot: null, entries: {}, posts: {}, terminals: [], memory: {}, dreams: {}, dreamStats: null, toasts: [], usage: {} };
 const listeners = new Set<() => void>();
 
 function setState(update: (current: AppState) => AppState): void {
@@ -51,6 +56,23 @@ export function useApp<T>(selector: (s: AppState) => T): T {
 
 export function getState(): AppState {
   return state;
+}
+
+// ---- usage (ACH-183) --------------------------------------------------------
+
+/** One engine's usage as last read, and whether a read is under way. */
+export interface UsageReading {
+  usage?: EngineUsage;
+  fetching: boolean;
+}
+
+/** Where a reading is kept: by engine on this Mac, by machine and engine for a paired Mac's. */
+export function usageKey(machineId: string | undefined, engine: EngineKind): string {
+  return machineId ? `${machineId}:${engine}` : engine;
+}
+
+export function setUsageReading(key: string, update: (current: UsageReading | undefined) => UsageReading): void {
+  setState(s => ({ ...s, usage: { ...s.usage, [key]: update(s.usage[key]) } }));
 }
 
 // ---- toasts ---------------------------------------------------------------
