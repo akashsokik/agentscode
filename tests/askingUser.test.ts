@@ -25,7 +25,7 @@ test('askingUser: only a turn waiting on a question with nothing else running; a
     h.manager.send(oz.id, 'Make the light theme better.');
     const runner = h.runner(oz.id);
     const hooks = runner.ctx.hooks;
-    assert.deepEqual(await health(port), { ok: true, busyAgents: 1, askingUser: 0, queued: 0, held: 0, window: false } as unknown as Awaited<ReturnType<typeof health>>, 'working: busy, not asking');
+    assert.deepEqual(await health(port), { ok: true, busyAgents: 1, askingUser: 0, queued: 0, held: 0, window: false, rendererError: null } as unknown as Awaited<ReturnType<typeof health>>, 'working: busy, not asking');
 
     // It asks the user: the question's own tool call is in flight, and nothing else.
     hooks.entry({ id: 'ask-1', kind: 'tool', text: '', tool: { name: 'AskUserQuestion', summary: 'Which shade?', status: 'running' } });
