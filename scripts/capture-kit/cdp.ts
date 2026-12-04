@@ -11,6 +11,8 @@ export interface Page {
   send<T = Record<string, unknown>>(method: string, params?: Record<string, unknown>): Promise<T>;
   /** Uncaught exceptions the page threw. */
   errors: string[];
+  /** Listens to one protocol event of this page. */
+  on(method: string, handler: (params: Record<string, unknown>) => void): void;
   viewport(width: number, height: number, scale: number): Promise<void>;
   /** prefers-color-scheme, and a script that runs before the page's own on every load. */
   colorScheme(scheme: 'dark' | 'light'): Promise<void>;
@@ -65,6 +67,7 @@ export async function connect(wsUrl: string): Promise<Browser> {
       });
       const page: Page = {
         send, errors,
+        on(method, handler) { listeners.add(m => { if (m.sessionId === sessionId && m.method === method) handler(m.params ?? {}); }); },
         async viewport(width, height, scale) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false }); },
         async colorScheme(scheme) { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }); },
         async beforeLoad(source) { await send('Page.addScriptToEvaluateOnNewDocument', { source }); },
