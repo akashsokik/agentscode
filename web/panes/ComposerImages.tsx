@@ -7,7 +7,7 @@ import { useCallback, useRef, useState, type ClipboardEvent, type DragEvent, typ
 import type { ChannelPost } from '../../shared/types.ts';
 import { api, channelAttachmentUrl } from '../api.ts';
 import { imageFiles, MAX_IMAGES, pastedImages } from '../attachments.ts';
-import { AttachmentChip, MessageImages } from './ImageViews.tsx';
+import { AttachFailures, AttachmentChip, MessageImages } from './ImageViews.tsx';
 import { useComposerImages } from './useComposerImages.ts';
 
 const dragHasFiles = (data: DataTransfer | null) => Array.from(data?.types ?? []).includes('Files');
@@ -86,8 +86,8 @@ export function useChannelImages(channelId: string, draftKey: string, refocus?: 
 export type ChannelImages = ReturnType<typeof useChannelImages>;
 
 /**
- * Above the text box: a "drop to attach" overlay while dragging, the images as chips, and any
- * upload problem. Renders nothing when there is nothing to show.
+ * Above the text box: a "drop to attach" overlay while dragging, the images as chips, a line for
+ * each one that could not attach (with Retry), and any notice. Renders nothing when there is nothing to show.
  */
 export function ComposerImageTray({ images }: { images: ChannelImages }) {
   return (
@@ -111,6 +111,7 @@ export function ComposerImageTray({ images }: { images: ChannelImages }) {
           ))}
         </div>
       ) : null}
+      <AttachFailures failed={images.failed} onRetry={images.retry} onRemove={images.remove} />
       {images.error ? <p role="alert" className="px-3 pt-2 font-sans text-xs text-danger">{images.error}</p> : null}
     </>
   );

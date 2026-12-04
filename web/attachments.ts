@@ -3,45 +3,14 @@
  * server's limits (server/attachments.ts) before it is uploaded.
  */
 
-/** Matches MAX_IMAGE_BYTES in server/attachments.ts. */
-export const MAX_IMAGE_BYTES = 3_750_000;
-/** Matches MAX_IMAGES_PER_MESSAGE in server/attachments.ts. */
-export const MAX_IMAGES = 4;
+// Which files a paste or a drop carries, and their names, need no DOM: they live in imageFiles.ts
+// (so node tests can use them, ACH-235) and are re-exported here for the composers.
+export { imageFiles, imageName, MAX_IMAGE_BYTES, MAX_IMAGES, pastedImages } from './imageFiles.ts';
+import { MAX_IMAGE_BYTES } from './imageFiles.ts';
+
 const ACCEPTED = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** A shrunk image keeps this long edge, about what the models look at anyway. */
 const MAX_EDGE = 2000;
-
-/** Image files in a clipboard or drop, in order. */
-export function imageFiles(data: DataTransfer | null): File[] {
-  if (!data) return [];
-  const files: File[] = [];
-  for (const item of Array.from(data.items ?? [])) {
-    if (item.kind !== 'file' || !item.type.startsWith('image/')) continue;
-    const file = item.getAsFile();
-    if (file) files.push(file);
-  }
-  if (!files.length) for (const file of Array.from(data.files ?? [])) if (file.type.startsWith('image/')) files.push(file);
-  return files;
-}
-
-/**
- * The images a paste should attach. A screenshot or a copied image comes alone, and Finder puts the
- * file names beside the files. A spreadsheet or slide app puts a picture of the selection beside its
- * text, and then the text is what was meant, so nothing is attached.
- */
-export function pastedImages(data: DataTransfer | null): File[] {
-  const files = imageFiles(data);
-  if (!files.length) return [];
-  const text = data?.getData('text/plain').trim() ?? '';
-  if (!text) return files;
-  const names = new Set(files.map(f => f.name));
-  return text.split(/\r?\n/).every(line => names.has(line.trim())) ? files : [];
-}
-
-/** A name for an image that came without one (screenshots paste as "image.png"). */
-export function imageName(file: File): string {
-  return file.name && file.name !== 'image.png' ? file.name : `pasted-image.${file.type.split('/')[1] || 'png'}`;
-}
 
 function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> {
   return new Promise(resolve => canvas.toBlob(resolve, type, quality));

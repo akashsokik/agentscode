@@ -45,7 +45,7 @@ import { Popover } from '../mono/Popover.tsx';
 import { QuestionForm } from '../mono/QuestionForm.tsx';
 import { isOtherOption, questionsFromUnknown, selectedAnswerLabels, type UserQuestionReply } from '../mono/userQuestion.ts';
 import { imageFiles, MAX_IMAGES, pastedImages } from '../attachments.ts';
-import { AttachmentChip } from './ImageViews.tsx';
+import { AttachFailures, AttachmentChip } from './ImageViews.tsx';
 import { useComposerImages } from './useComposerImages.ts';
 import { registerDraftStore } from '../draftStore.ts';
 import { friendlyMachineName } from '../../shared/machineName.ts';
@@ -398,6 +398,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
             ))}
           </div>
         ) : null}
+        <AttachFailures failed={images.failed} onRetry={images.retry} onRemove={key => { images.remove(key); field.current?.focus(); }} />
         {images.error ? <p role="alert" className="px-3 pt-2 font-sans text-xs text-danger">{images.error}</p> : null}
         <textarea
           data-draft // a composer: its text is a draft, kept across a reload (web/draftStore.ts)

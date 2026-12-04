@@ -94,11 +94,12 @@ export function channelAttachmentUrl(channelId: string, image: Pick<ImageAttachm
 }
 
 /** Upload one image's bytes; the server reads the type from them. */
-async function upload(url: string, image: Blob, name: string): Promise<ImageAttachment> {
+async function upload(url: string, image: Blob, name: string, signal?: AbortSignal): Promise<ImageAttachment> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) },
     body: image,
+    signal,
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, (data as { error?: string }).error ?? `Upload failed (${response.status}).`);
@@ -148,7 +149,7 @@ export const api = {
   send: (id: string, text: string, images?: ImageAttachment[], mentionHints?: MentionHint[]) =>
     request<{ ok: true }>('POST', `/api/agents/${id}/messages`, { text, images: imageRefs(images), ...(mentionHints?.length ? { mentionHints } : {}) }),
   /** Upload one image for the agent's next message. */
-  attach: (id: string, image: Blob, name: string) => upload(`/api/agents/${id}/attachments`, image, name),
+  attach: (id: string, image: Blob, name: string, signal?: AbortSignal) => upload(`/api/agents/${id}/attachments`, image, name, signal),
   stop: (id: string) => request<{ ok: true }>('POST', `/api/agents/${id}/stop`),
   seen: (id: string) => request<{ ok: true }>('POST', `/api/agents/${id}/seen`),
   newSession: (id: string) => request<{ ok: true }>('POST', `/api/agents/${id}/new-session`),
@@ -208,7 +209,7 @@ export const api = {
   post: (id: string, text: string, mentions: string[], threadId?: string, images?: ImageAttachment[], mentionHints?: MentionHint[]) =>
     request<ChannelPost>('POST', `/api/channels/${id}/posts`, { text, mentions, threadId, images: imageRefs(images), ...(mentionHints?.length ? { mentionHints } : {}) }),
   /** Upload one image for the user's next post in the channel. */
-  attachToChannel: (id: string, image: Blob, name: string) => upload(`/api/channels/${id}/attachments`, image, name),
+  attachToChannel: (id: string, image: Blob, name: string, signal?: AbortSignal) => upload(`/api/channels/${id}/attachments`, image, name, signal),
   channelSeen: (id: string) => request<{ ok: true }>('POST', `/api/channels/${id}/seen`),
 
   /** With `machineId`, a folder that already exists in that paired Mac's home (ACH-92); it is never created there. */
