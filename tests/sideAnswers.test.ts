@@ -317,6 +317,9 @@ test('the Claude runner answers beside a turn from a fork of the session, with t
   assert.equal(fork.options.resume, 'session-1');
   assert.equal(fork.options.forkSession, true);
   assert.equal(fork.options.persistSession, false);
+  // The session's CLI reports its pid to turn-end cleanup; the fork's must not take its place (ACH-233).
+  assert.equal(typeof main.options.spawnClaudeCodeProcess, 'function');
+  assert.equal(fork.options.spawnClaudeCodeProcess, undefined);
   // The cache is keyed on the tools and the system prompt: the fork repeats the session's.
   for (const key of ['systemPrompt', 'tools', 'disallowedTools', 'mcpServers', 'model', 'cwd', 'settingSources', 'strictMcpConfig']) {
     assert.deepEqual(fork.options[key], main.options[key], key);

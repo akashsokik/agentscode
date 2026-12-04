@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ProcessTracker, type TrackedProcess } from '../server/processTracker.ts';
+import { tempDir } from './helpers.ts';
 
 // ACH-216 (part (a) of ACH-177), by Eli and finished by Lux: when an agent's turn ends, processes that
 // turn started under its engine CLI and left running are stopped (TERM, then KILL after a grace). Never
@@ -81,7 +82,7 @@ function fake(start: TrackedProcess[] = [{ pid: 100, ppid: 1, command: 'fake-cli
   const clock = { now: 1_000_000 };
   // A polite process exits on TERM; a test that wants one to stay says so in its wait.
   const signal = (pid: number, sig: NodeJS.Signals) => { signals.push([pid, sig]); if (sig === 'SIGTERM') table.now = table.now.filter(p => p.pid !== pid); };
-  return { table, signals, clock, options: { read: async () => table.now, signal, wait: async () => {}, sampleMs: 5, log: () => {}, now: () => clock.now } };
+  return { table, signals, clock, options: { read: async () => table.now, signal, wait: async () => {}, sampleMs: 5, log: () => {}, now: () => clock.now, stdoutOf: async () => null } };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
 
@@ -267,5 +268,180 @@ test('a CLI with no new descendants needs no signal', async () => {
     assert.deepEqual(signals, []);
   } finally {
     cli.kill('SIGKILL');
+  }
+});
+
+// ACH-233: Claude Code runs run_in_background (and Monitor) commands in a shell it starts, with the
+// output in a file, and reports on them in a later turn. The turn-end cleanup leaves those trees alone
+// and stops them when their CLI exits, or after an hour with no new output.
+
+/** A long-lived CLI (100) with a background task's shell (103, output in a file) and an MCP server behind `sh -c` (106, a pipe). */
+function backgroundTable(f: ReturnType<typeof fake>) {
+  f.table.now = [...f.table.now,
+    { pid: 103, ppid: 100, command: '/bin/zsh -c source snapshot.sh && eval \'npm test\'' },
+    { pid: 104, ppid: 103, command: 'node --test' },
+    { pid: 105, ppid: 104, command: 'node tests/a.test.ts' },
+    { pid: 106, ppid: 100, command: 'sh -c npx playwright-mcp' },
+    { pid: 107, ppid: 106, command: 'chrome --headless' },
+  ];
+}
+
+test('a background task (a shell still running at turn end, its output in a file) keeps running; the CLI\'s other leftovers stop (ACH-233)', async () => {
+  const f = fake();
+  const logged: string[] = [];
+  const asked: number[] = [];
+  const tracker = new ProcessTracker({ ...f.options, startupMs: 0, log: m => { logged.push(m); }, stdoutOf: async pid => { asked.push(pid); return pid === 103 ? '/tmp/claude/tasks/b1.output' : null; } });
+  tracker.processStarted(100, true);
+  await tracker.beginTurn();
+  backgroundTable(f);
+  // A tool the CLI runs directly (not a shell), with a leftover under it.
+  f.table.now = [...f.table.now, { pid: 111, ppid: 100, command: '/usr/local/bin/node some-tool.js' }, { pid: 112, ppid: 111, command: 'chrome --headless' }];
+  await settle();
+  assert.deepEqual((await tracker.endTurn()).sort(), [107, 112], 'the headless browsers, not the test run');
+  assert.deepEqual(f.signals.sort(), [[107, 'SIGTERM'], [112, 'SIGTERM']]);
+  assert.deepEqual(asked.sort(), [103, 106], 'only the shells with leftovers under them are looked at');
+  assert.ok(logged.some(m => /^left 2 processes of 1 background task running \((104, 105|105, 104)\): they stop when the CLI exits or after 60 min without output$/.test(m)), logged.join('\n'));
+});
+
+test('a CLI started for one turn gets no background exemption: its whole tree stops as before (ACH-233)', async () => {
+  const f = fake();
+  const tracker = new ProcessTracker({ ...f.options, startupMs: 0, stdoutOf: async () => '/tmp/out' });
+  tracker.processStarted(100);
+  await tracker.beginTurn();
+  backgroundTable(f);
+  await settle();
+  assert.deepEqual((await tracker.endTurn()).sort(), [104, 105, 107]);
+});
+
+test('a spared background task stops when its CLI exits, the shell and all under it; a task that ended is forgotten (ACH-233)', async () => {
+  const f = fake();
+  const logged: string[] = [];
+  const tracker = new ProcessTracker({ ...f.options, startupMs: 0, log: m => { logged.push(m); }, watchMs: 60_000, stdoutOf: async pid => (pid === 103 || pid === 108 ? `/tmp/claude/tasks/${pid}.output` : null) });
+  tracker.processStarted(100, true);
+  await tracker.beginTurn();
+  backgroundTable(f);
+  f.table.now = [...f.table.now, { pid: 108, ppid: 100, command: 'bash -c sleep 5' }, { pid: 109, ppid: 108, command: 'sleep 5' }];
+  await settle();
+  await tracker.endTurn();
+  f.signals.length = 0;
+  // The second task ends by itself; a worker starts under the first since the turn ended.
+  f.table.now = [...f.table.now.filter(p => p.pid !== 108 && p.pid !== 109), { pid: 110, ppid: 105, command: 'node worker' }];
+  await tracker.checkBackground();
+  assert.equal(f.signals.length, 0, 'the CLI runs: nothing stops');
+  // The CLI exits; its background shell lives on under launchd.
+  f.table.now = f.table.now.filter(p => p.pid !== 100).map(p => (p.pid === 103 ? { ...p, ppid: 1 } : p));
+  await tracker.checkBackground();
+  assert.deepEqual(f.signals.map(([pid]) => pid).sort(), [103, 104, 105, 110]);
+  assert.ok(f.signals.every(([, sig]) => sig === 'SIGTERM'));
+  assert.ok(logged.includes('stopped 4 processes of background tasks: their CLI exited'), logged.join('\n'));
+  // Nothing left to watch.
+  f.signals.length = 0;
+  await tracker.checkBackground();
+  assert.equal(f.signals.length, 0);
+});
+
+test('a spared background task with no new output for an hour is stopped; one still writing is not (ACH-233)', async () => {
+  const dir = tempDir('bg-idle');
+  const f = fake();
+  f.clock.now = Date.now();
+  const quiet = `${dir}/quiet.output`;
+  const busy = `${dir}/busy.output`;
+  fs.writeFileSync(quiet, 'started\n');
+  fs.writeFileSync(busy, 'started\n');
+  const logged: string[] = [];
+  const tracker = new ProcessTracker({ ...f.options, startupMs: 0, log: m => { logged.push(m); }, watchMs: 60_000, stdoutOf: async pid => (pid === 103 ? quiet : pid === 108 ? busy : null) });
+  try {
+    tracker.processStarted(100, true);
+    await tracker.beginTurn();
+    backgroundTable(f);
+    f.table.now = [...f.table.now, { pid: 108, ppid: 100, command: 'zsh -c npm run dev' }, { pid: 109, ppid: 108, command: 'node vite' }];
+    await settle();
+    await tracker.endTurn();
+    f.signals.length = 0;
+    // 59 minutes on, both quiet: not yet.
+    const at = (minutes: number) => f.clock.now + minutes * 60_000;
+    fs.utimesSync(quiet, new Date(f.clock.now), new Date(f.clock.now));
+    fs.utimesSync(busy, new Date(f.clock.now), new Date(f.clock.now));
+    f.clock.now = at(59);
+    await tracker.checkBackground();
+    assert.equal(f.signals.length, 0);
+    // At 61 minutes: the dev server wrote a line two minutes ago, the test run nothing since its start.
+    fs.utimesSync(busy, new Date(at(0) - 2 * 60_000), new Date(at(0) - 2 * 60_000));
+    f.clock.now = at(2);
+    await tracker.checkBackground();
+    assert.deepEqual(f.signals.map(([pid]) => pid).sort(), [103, 104, 105]);
+    assert.ok(logged.includes('stopped 3 processes of a background task with no output for 60 min'), logged.join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('where stdout cannot be told (Windows), a still-running shell is taken as a background task and never stopped for quiet (ACH-233)', async () => {
+  const f = fake();
+  f.clock.now = Date.now();
+  const tracker = new ProcessTracker({ ...f.options, startupMs: 0, idleMs: 1, stdoutOf: async pid => (pid === 103 ? undefined : null) });
+  tracker.processStarted(100, true);
+  await tracker.beginTurn();
+  backgroundTable(f);
+  await settle();
+  assert.deepEqual(await tracker.endTurn(), [107]);
+  f.signals.length = 0;
+  f.clock.now += 24 * 60 * 60_000;
+  await tracker.checkBackground();
+  assert.equal(f.signals.length, 0);
+});
+
+test('real processes: a background task\'s tree outlives the turn and stops when its CLI exits; a leftover under a pipe shell stops at turn end (ACH-233)', async () => {
+  const dir = tempDir('bg-real');
+  const output = `${dir}/task.output`;
+  const leftoverScript = 'setInterval(() => {}, 1000)';
+  // A fake long-lived CLI: on "start" it runs a background task (a shell with its output in a file, as
+  // Claude Code does) and a tool command whose shell talks over a pipe and leaves a process behind.
+  const cliScript = `
+    const { spawn } = require('node:child_process');
+    const fs = require('node:fs');
+    const readline = require('node:readline');
+    readline.createInterface({ input: process.stdin }).on('line', line => {
+      if (line !== 'start') return;
+      const out = fs.openSync(${JSON.stringify(output)}, 'a');
+      const task = spawn('sh', ['-c', 'sleep 300 & echo bgchild:$!; wait'], { stdio: ['ignore', out, out] });
+      console.log('task:' + task.pid);
+      const shell = spawn('sh', ['-c', ${JSON.stringify(`"${process.execPath}" -e '${leftoverScript}' & echo leftover:$!; wait`)}], { stdio: ['ignore', 'pipe', 'ignore'] });
+      console.log('shell:' + shell.pid);
+      shell.stdout.on('data', chunk => process.stdout.write(chunk));
+    });
+    setInterval(() => {}, 1000);
+  `;
+  const cli = spawn(process.execPath, ['-e', cliScript], { stdio: ['pipe', 'pipe', 'ignore'] });
+  assert.ok(cli.pid);
+  const lines: string[] = [];
+  cli.stdout!.setEncoding('utf8').on('data', chunk => lines.push(...String(chunk).split(/\r?\n/).filter(Boolean)));
+  const pidOf = (label: string, from: string[] = lines) => Number(from.find(line => line.startsWith(`${label}:`))?.slice(label.length + 1));
+  const bgChild = () => pidOf('bgchild', fs.existsSync(output) ? fs.readFileSync(output, 'utf8').split('\n') : []);
+  const logged: string[] = [];
+  const tracker = new ProcessTracker({ graceMs: 150, sampleMs: 20, startupMs: 0, watchMs: 50, log: m => { logged.push(m); } });
+  try {
+    tracker.processStarted(cli.pid, true);
+    await tracker.beginTurn();
+    cli.stdin!.write('start\n');
+    await waitFor(() => pidOf('task') > 0 && pidOf('shell') > 0 && pidOf('leftover') > 0 && bgChild() > 0, 'the task and the tool command');
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const stopped = await tracker.endTurn();
+    const leftover = pidOf('leftover');
+    await waitFor(() => !alive(leftover), 'the leftover to stop');
+    assert.deepEqual(stopped, [leftover], 'only the pipe shell\'s leftover');
+    assert.equal(alive(bgChild()), true, 'the background task\'s process');
+    assert.equal(alive(pidOf('task')), true, 'the background task\'s shell');
+    assert.ok(logged.some(m => m.startsWith('left 1 process of 1 background task running')), logged.join('\n'));
+    // The CLI exits: its background task goes, shell and all.
+    cli.kill('SIGKILL');
+    await waitFor(() => !alive(bgChild()) && !alive(pidOf('task')), 'the background task to stop once its CLI exited', 10_000);
+    // Logged once the grace for a KILL has passed.
+    await waitFor(() => logged.some(m => /^stopped 2 processes of background tasks: their CLI exited/.test(m)), `the stop logged: ${logged.join(' | ')}`);
+  } finally {
+    for (const pid of [pidOf('leftover'), bgChild(), pidOf('task'), pidOf('shell')]) if (pid > 0) { try { process.kill(pid, 'SIGKILL'); } catch {} }
+    cli.kill('SIGKILL');
+    await new Promise<void>(resolve => (cli.exitCode !== null || cli.signalCode !== null ? resolve() : cli.once('close', () => resolve())));
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

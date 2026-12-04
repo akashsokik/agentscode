@@ -360,10 +360,13 @@ export class ClaudeRunner implements Runner {
     input.push({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null });
     let stderr = '';
     const servers = this.started.mcpServers;
+    // Spawned the SDK's own way: a side answer's CLI is not the session's, so it must not take the
+    // session's place in turn-end cleanup (ACH-233), where it would hide the CLI's background tasks.
+    const { spawnClaudeCodeProcess: _sessionSpawn, ...started } = this.started;
     const q = this.query({
       prompt: input,
       options: {
-        ...this.started,
+        ...started,
         // As the session runs now, not as its process started: the user may have switched since, and the cache is per model.
         model: agent.model || undefined,
         effort: (agent.effort || undefined) as EffortLevel | undefined,
