@@ -3121,7 +3121,7 @@ export class AgentManager {
         if (!lease || lease.leaseUntil <= now || lease.leaseUntil - now > CLAIM_WARN_MS) continue;
         const key = `${issue.id}:${review ? 'review' : 'claim'}:${lease.leaseUntil}`;
         if (this.lapseWarned.has(key)) continue;
-        if (this.claimWorking(lease.agentId) && this.claimTouched(lease.agentId, issue.id)) continue;
+        if (this.claimWorkingOnIssue(lease.agentId, issue.id)) continue;
         const dev = this.store.agents.get(lease.agentId);
         if (!dev) { this.lapseWarned.add(key); continue; }
         // Warned of this claim before, and no progress since (only re-claimed): no second paid turn, it lapses (ACH-159).
@@ -3823,9 +3823,14 @@ export class AgentManager {
     return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
   }
 
+  /** A live turn is issue work if its selected branch is that issue, or the turn touched its key. */
+  private claimWorkingOnIssue(agentId: string, issueId: string): boolean {
+    return this.claimWorking(agentId) && this.claimTouched(agentId, issueId);
+  }
+
   /** Claims in progress past their lease whose agent is not working on them (ACH-150, M2): back to the queue. */
   private expireClaims(now = this.claimClock()): void {
-    if (this.superStore.expireClaims((agentId, issueId) => this.claimWorking(agentId) && this.claimTouched(agentId, issueId), now).length) this.publishSuper();
+    if (this.superStore.expireClaims((agentId, issueId) => this.claimWorkingOnIssue(agentId, issueId), now).length) this.publishSuper();
   }
 
   /**
@@ -3845,6 +3850,32 @@ export class AgentManager {
     const set = this.claimTouches.get(agentId) ?? new Set<string>();
     set.add(issueId);
     this.claimTouches.set(agentId, set);
+  }
+
+  /** Each folder's checked-out branch as read for claims (ACH-197), and when: kept a minute. */
+  private folderBranches = new Map<string, { at: number; branch: Promise<string | null> }>();
+
+  /**
+   * The branch checked out where a tool call worked marks the held issue it is named after
+   * (feat/ACH-188-…) as worked on (ACH-197), wherever that folder is: a project, a PodCode worktree,
+   * or a clone the agent made itself under /tmp, which whereabouts cannot place in a project, so
+   * workingIn has no branch for it. With several claims held, that was the only sign of which one a
+   * long turn worked on, and its lease ran out mid-turn.
+   */
+  private touchClaimsByBranch(agentId: string, paths: string[]): void {
+    const folder = existingFolder(paths.at(-1));
+    if (!folder) return;
+    const now = Date.now();
+    let read = this.folderBranches.get(folder);
+    if (!read || now - read.at > 60_000) {
+      read = { at: now, branch: gitRun(folder, ['branch', '--show-current'], 5_000).then(r => (r.ok && r.stdout.trim()) || null, () => null) };
+      this.folderBranches.set(folder, read);
+    }
+    void read.branch.then(branch => {
+      // Only while that turn runs: touches are cleared when a turn ends.
+      const status = this.store.agents.get(agentId)?.status;
+      if (branch && (status === 'working' || status === 'waiting')) this.touchClaimsIn(agentId, branch, true);
+    });
   }
 
   /** Marks every issue the agent holds whose key the text names (ACH-150, M2). */
@@ -3867,10 +3898,11 @@ export class AgentManager {
     // A turn PodCode started to warn of a lapse keeps only what the agent then works on (claim_issue renews).
     if (this.lapseWarnTurns.has(agentId)) return false;
     const held = this.heldIssues(agentId);
-    if (held.length <= 1) return true;
     const issue = held.find(g => g.id === issueId);
-    const branch = this.store.agents.get(agentId)?.workingIn?.branch;
-    return Boolean(issue && branch && namesKey(branch, issue.key));
+    const agent = this.store.agents.get(agentId);
+    const branch = agent?.workingIn?.branch ?? agent?.worktree?.branch;
+    if (issue && branch && namesKey(branch, issue.key)) return true;
+    return held.length <= 1;
   }
 
   /** An agent stopped or removed: its claims go back to the queue (one in review keeps its status). */
@@ -4275,10 +4307,11 @@ export class AgentManager {
   /** The agent is working: its claims last another lease. `force` at a turn's start and end; activity at most once a minute, and not once the turn is stuck. */
   private renewClaims(agentId: string, force = false): void {
     const now = this.claimClock();
-    if (!force && (now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS || !this.claimWorking(agentId))) return;
+    if (!force && now - (this.claimRenewedAt.get(agentId) ?? 0) < CLAIM_RENEW_EVERY_MS) return;
+    if (!this.claimWorking(agentId) && !this.heldIssues(agentId).some(issue => this.claimWorkingOnIssue(agentId, issue.id))) return;
     this.claimRenewedAt.set(agentId, now);
     try {
-      if (this.superStore.renewClaims(agentId, now, issueId => this.claimTouched(agentId, issueId))) this.publishSuper();
+      if (this.superStore.renewClaims(agentId, now, issueId => this.claimTouched(agentId, issueId), issue => this.claimWorkingOnIssue(agentId, issue.id))) this.publishSuper();
     } catch (err) {
       console.error('[issues] could not renew claims:', (err as Error).message);
     }
@@ -4750,7 +4783,7 @@ export class AgentManager {
         this.hub.broadcast({ type: 'agent', agent });
         this.renewClaims(agentId);
       },
-      touched: (paths) => this.noteWhereabouts(agentId, paths),
+      touched: (paths) => { this.noteWhereabouts(agentId, paths); this.touchClaimsByBranch(agentId, paths); },
       turnStart: (task) => {
         // From now on a restart cuts this prompt's turn rather than running it again (ACH-106).
         if (task?.entryId) this.queues.started(agentId, task.entryId);
@@ -5563,6 +5596,22 @@ function feedLine(issue: SuperIssue, e: IssueEvent, who: string): { kind: string
   if (e.kind === 'status' && e.to === 'done') return { kind: 'complete', text: `${name} is done (${who})` };
   // A report_result logged on the issue (logReportOnIssue): told only to the project's lead (ACH-138).
   if (e.kind === 'comment' && e.ref?.startsWith('report:')) return { kind: 'report', text: `${who} on ${name}: ${clip(e.text ?? '', 200)}` };
+  return null;
+}
+
+/** The folder a tool call worked in (ACH-197): the path itself if it is one, else the nearest folder above it that exists. */
+export function existingFolder(target: string | undefined): string | null {
+  if (!target || !path.isAbsolute(target)) return null;
+  let at = target;
+  for (let i = 0; i < 64; i++) {
+    try {
+      return fs.statSync(at).isDirectory() ? at : path.dirname(at);
+    } catch {
+      const up = path.dirname(at);
+      if (up === at) return null;
+      at = up;
+    }
+  }
   return null;
 }
 

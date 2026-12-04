@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
-import { AgentManager, CLAIM_PROMPT_SUMMARY, namesKey } from '../server/manager.ts';
+import { AgentManager, CLAIM_PROMPT_SUMMARY, existingFolder, namesKey } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import { CLAIM_LEASE_MS, CLAIM_WARN_MS, type SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
@@ -357,4 +361,107 @@ test('ACH-164: its developer resubmits a passed issue whose branch moved: the pa
   // A review under way (no verdict) is not resubmitted.
   await t.call(t.rhea, 'claim_issue', { issue_id: x.key });
   await assert.rejects(t.call(t.ada, 'submit_issue', { issue_id: x.key, note: 'again' }), e => status(e) === 409);
+});
+
+
+
+test('ACH-197: a live turn on its worktree branch selects one of several claims when whereabouts has no branch', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Long branch task');
+  const other = t.add('Unrelated claim');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: other.key });
+  await t.idle(t.ada);
+  const agent = t.store.agents.get(t.ada.id)!;
+  agent.worktree = { path: t.web.path, cwd: t.web.path, branch: `feat/${x.key}-long-task`, base: 'main', baseCommit: 'abc', repoRoot: t.web.path, gitDir: `${t.web.path}/.git` };
+  await t.work(t.ada);
+  // The agent may be in /tmp or another worktree, so path-based whereabouts cannot resolve its branch.
+  agent.workingIn = undefined;
+  const started = agent.turnStartedAt!;
+  clock = started + CLAIM_LEASE_MS + 60_000;
+  const manager = t.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
+  manager.renewClaims(t.ada.id, true);
+  manager.idleTick();
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'the worktree branch identifies the active issue despite missing workingIn');
+  assert.ok(t.issue(x.id).claim!.leaseUntil > clock, 'manager renewal extended the active claim');
+  assert.equal(t.issue(other.id).claim, undefined, 'unrelated claim is not kept');
+  await t.idle(t.ada);
+});
+
+test('ACH-197: a long turn in a clone the agent made outside every project keeps the one of several claims its branch names', async t => {
+  let clock = Date.now();
+  const h = await team({ claimClock: () => clock });
+  const x = h.add('Polling in a clone of its own');
+  const other = h.add('Another claim');
+  await h.call(h.ada, 'claim_issue', { issue_id: x.key });
+  await h.call(h.ada, 'claim_issue', { issue_id: other.key });
+  await h.idle(h.ada);
+  // As Pia did on ACH-188: a clone of its own under the temp folder, on the issue's branch. No PodCode
+  // worktree, outside every project, so whereabouts (workingIn) has no branch for it.
+  const clone = fs.mkdtempSync(path.join(os.tmpdir(), 'ach197-clone-'));
+  t.after(() => fs.rmSync(clone, { recursive: true, force: true }));
+  execFileSync('git', ['init', '-q', '-b', `feat/${x.key}-visible-polling`, clone]);
+  fs.mkdirSync(path.join(clone, 'web'));
+  const agent = h.store.agents.get(h.ada.id)!;
+  agent.worktree = null;
+  await h.work(h.ada);
+  agent.workingIn = undefined;
+  // Its tool calls work in the clone; their text never names the key ("ach188", not "ACH-188").
+  h.runs(h.ada, `cd ${clone} && npm test`);
+  h.runner(h.ada.id).ctx.hooks.touched?.([path.join(clone, 'web', 'polling.ts')]);
+  const touches = (h.manager as unknown as { claimTouches: Map<string, Set<string>> }).claimTouches;
+  for (let i = 0; i < 100 && !touches.get(h.ada.id)?.has(x.id); i++) await new Promise(r => setTimeout(r, 20));
+  assert.equal(agent.workingIn, undefined, 'no whereabouts for a folder outside every project');
+  clock = agent.turnStartedAt! + CLAIM_LEASE_MS + 60_000;
+  const manager = h.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
+  manager.renewClaims(h.ada.id, true);
+  manager.idleTick();
+  assert.equal(h.issue(x.id).claim?.agentId, h.ada.id, 'the clone\'s branch names the issue the turn works on');
+  assert.ok(h.issue(x.id).claim!.leaseUntil > clock, 'and its lease is renewed');
+  assert.equal(h.issue(other.id).claim, undefined, 'the other claim, not worked on, lapses');
+  await h.idle(h.ada);
+});
+
+test('ACH-197: the folder a tool call worked in, and a branch read after its turn ended counts for nothing', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach197-folder-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'a.ts'), '');
+  assert.equal(existingFolder(dir), dir);
+  assert.equal(existingFolder(path.join(dir, 'a.ts')), dir, 'a file: its folder');
+  assert.equal(existingFolder(path.join(dir, 'new', 'deep', 'b.ts')), dir, 'not made yet: the nearest folder that exists');
+  assert.equal(existingFolder('relative/path'), null);
+  assert.equal(existingFolder(undefined), null);
+  // An idle holder: a late read of its folder's branch touches nothing.
+  let clock = Date.now();
+  const h = await team({ claimClock: () => clock });
+  const x = h.add('Late branch read');
+  const y = h.add('Second claim');
+  await h.call(h.ada, 'claim_issue', { issue_id: x.key });
+  await h.call(h.ada, 'claim_issue', { issue_id: y.key });
+  await h.idle(h.ada);
+  execFileSync('git', ['init', '-q', '-b', `feat/${x.key}-late`, dir]);
+  const manager = h.manager as unknown as { touchClaimsByBranch(agentId: string, paths: string[]): void; claimTouches: Map<string, Set<string>> };
+  manager.touchClaimsByBranch(h.ada.id, [path.join(dir, 'a.ts')]);
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(manager.claimTouches.get(h.ada.id)?.has(x.id) ?? false, false);
+});
+
+test('ACH-197: an idle and a stopped holder do not keep an expired claim', async () => {
+  let clock = Date.now();
+  const t = await team({ claimClock: () => clock });
+  const x = t.add('Idle claim');
+  await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.idle(t.ada);
+  clock = t.issue(x.id).claim!.leaseUntil + 1;
+  tick(t);
+  assert.equal(t.issue(x.id).claim, undefined, 'an idle holder expires');
+  const y = t.add('Stopped claim');
+  await t.call(t.bo, 'claim_issue', { issue_id: y.key });
+  await t.idle(t.bo);
+  const stoppedLease = t.issue(y.id).claim!.leaseUntil;
+  await t.manager.stop(t.bo.id);
+  clock = stoppedLease + 1;
+  tick(t);
+  assert.equal(t.issue(y.id).claim, undefined, 'a stopped holder expires');
 });
