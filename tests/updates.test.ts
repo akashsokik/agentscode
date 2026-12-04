@@ -81,7 +81,7 @@ test('the updater answers every click, logs to a file, and the row shows the ans
   assert.doesNotMatch(body, /return;/, 'no bare return: every path answers');
   assert.match(body, /const refused = installRefusal\(snapshot, Boolean\(options && available\)\);/);
   assert.match(updater, /canInstall = process\.platform !== 'darwin' \|\| \/\^Developer ID Application\/\.test\(signer \?\? ''\);/);
-  assert.match(updater, /new RotatingFile\(path\.join\(resolveDataDir\(\), 'logs', 'updater\.log'\)/);
+  assert.match(updater, /const writeLog = updaterLog\(resolveDataDir\(\)\);/);
   assert.match(updater, /autoUpdater\.logger = fileLogger;/);
   assert.match(read('electron/main.ts'), /ipcMain\.handle\('updates:install', event => \(fromApp\(event\) \? installUpdate\(\) : undefined\)\);/);
   const row = read('web/sidebar/SidebarUpdate.tsx');

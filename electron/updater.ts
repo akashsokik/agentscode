@@ -18,7 +18,7 @@ import path from 'node:path';
 import { app, clipboard, dialog, shell, type BrowserWindow } from 'electron';
 import electronUpdater, { type UpdateInfo } from 'electron-updater';
 import { resolveDataDir } from '../server/dataDir.ts';
-import { RotatingFile } from '../server/stallLog.ts';
+import { updaterLog } from '../server/updaterLog.ts';
 import { downloadUrl, installBlockedReason, installRefusal, MAC_INSTALL_COMMAND, releaseNotesUrl, type InstallResult, type UpdateSnapshot } from '../shared/updates.ts';
 
 const { autoUpdater } = electronUpdater;
@@ -42,11 +42,11 @@ let canInstall = false;
 let signer: string | undefined;
 
 /** The updater's own log (ACH-239): the installed app sends the main process's console nowhere. */
-const logFile = new RotatingFile(path.join(resolveDataDir(), 'logs', 'updater.log'), 512 * 1024);
+const writeLog = updaterLog(resolveDataDir());
 function log(level: 'info' | 'warn' | 'error', ...parts: unknown[]): void {
   const text = parts.map(p => (p instanceof Error ? p.message : typeof p === 'string' ? p : JSON.stringify(p))).join(' ');
   (level === 'error' ? console.error : level === 'warn' ? console.warn : console.log)('[updater]', text);
-  try { logFile.append(`${new Date().toISOString()} ${level}: ${text}\n`); } catch { /* a log that cannot be written must not stop an update */ }
+  writeLog(level, text);
 }
 const fileLogger = { info: (...a: unknown[]) => log('info', ...a), warn: (...a: unknown[]) => log('warn', ...a), error: (...a: unknown[]) => log('error', ...a), debug: () => {} };
 let available: UpdateInfo | null = null;

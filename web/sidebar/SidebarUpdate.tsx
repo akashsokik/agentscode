@@ -10,8 +10,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrandMark } from '../ui/BrandMark.tsx';
 import { ArrowDownCircle, X } from '../mono/icons.tsx';
 import { SecondaryButton } from '../mono/SecondaryButton.tsx';
+import { api } from '../api.ts';
 import {
+  DEV_SIGNER,
+  downloadUrl,
   installNote,
+  isLocalUpdateActive,
+  LOCAL_UPDATE_POLL_MS,
+  localUpdateLabel,
+  type LocalUpdateStatus,
   isUpdateActionable,
   releaseNotesUrl,
   updatedNotice,
@@ -107,22 +114,45 @@ export function SidebarUpdateFooter() {
 }
 
 export function SidebarUpdate({ snapshot }: { snapshot: UpdateSnapshot }) {
-  const busy = snapshot.phase === 'downloading' || snapshot.phase === 'ready';
+  const version = snapshot.availableVersion;
+  // A local build (signed PodCode Dev, ACH-D139) updates through the restart slot, which builds and
+  // installs the newest local main and keeps its grants (ACH-239, ACH-D195); a release build installs.
+  const local = !snapshot.canInstall && snapshot.signer === DEV_SIGNER;
+  const [status, setStatus] = useState<LocalUpdateStatus | null>(null);
+  const running = local && status !== null && isLocalUpdateActive(status);
+  const busy = snapshot.phase === 'downloading' || snapshot.phase === 'ready' || running;
   // `busy` only flips once the app reports the download, so a second click could still land.
   const installing = useRef(false);
   // Why a click did not start the update, with the download (ACH-239): a click never does nothing.
   const [note, setNote] = useState<{ reason: string; downloadUrl: string } | null>(null);
-  useEffect(() => setNote(null), [snapshot.availableVersion]);
+  useEffect(() => setNote(null), [version]);
+  // A local update armed earlier (or by the SuperAgent's restart) shows as it stands, and is followed while it goes.
+  useEffect(() => {
+    if (!local) return;
+    let stopped = false;
+    void api.localUpdateStatus(version).then(next => { if (!stopped && next.phase !== 'none') setStatus(next); }, () => {});
+    return () => { stopped = true; };
+  }, [local, version]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => { void api.localUpdateStatus(version).then(setStatus, () => {}); }, LOCAL_UPDATE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [running, version]);
   const onClick = useCallback(async () => {
-    const updates = desktopUpdates();
     if (busy || installing.current) return;
     installing.current = true;
     try {
+      if (local) {
+        setStatus({ phase: 'building', detail: `Starting the update to ${version ?? 'the new version'}.` });
+        setStatus(await api.localUpdate(version).catch((error: Error) => ({ phase: 'failed' as const, detail: error.message || 'The update could not start.' })));
+        return;
+      }
+      const updates = desktopUpdates();
       setNote(installNote(updates ? await updates.install().catch(() => undefined) : undefined, snapshot));
     } finally {
       installing.current = false;
     }
-  }, [busy, snapshot]);
+  }, [busy, local, snapshot, version]);
 
   return (
     <>
@@ -130,7 +160,7 @@ export function SidebarUpdate({ snapshot }: { snapshot: UpdateSnapshot }) {
       type="button"
       onClick={onClick}
       disabled={busy}
-      title={snapshot.canInstall ? undefined : 'This build cannot update itself; click for the download.'}
+      title={snapshot.canInstall ? undefined : local ? 'Builds and installs the newest local main, then restarts.' : 'This build cannot update itself; click for the download.'}
       className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors ${
         busy ? 'bg-content/5 text-content/75 hover:bg-content/10 hover:text-content' : 'bg-accent/15 text-content hover:bg-accent/20'
       } disabled:cursor-default disabled:opacity-70`}
@@ -139,11 +169,22 @@ export function SidebarUpdate({ snapshot }: { snapshot: UpdateSnapshot }) {
         {busy ? <StatusMark state="pending" className="size-4" /> : <ArrowDownCircle className="size-4 text-accent" aria-hidden />}
       </span>
       <span className="flex min-w-0 flex-1 items-center">
-        <span className="block truncate text-[12px] font-medium leading-tight">{updateLabel(snapshot)}</span>
+        <span className="block truncate text-[12px] font-medium leading-tight">{(local && status && localUpdateLabel(status, version)) || updateLabel(snapshot)}</span>
         <span className="ml-auto block pl-2 text-[11px] text-content/40">v{snapshot.currentVersion}</span>
       </span>
     </button>
-    {note ? (
+    {local && status && status.phase !== 'none' ? (
+      <div role="status" className="flex flex-col items-start gap-1.5 px-2 pb-1">
+        <p className="text-[11px] leading-snug text-content/55">{status.detail}</p>
+        {status.phase === 'failed' ? (
+          <SecondaryButton onClick={() => window.open(downloadUrl(version), '_blank')}>
+            <ArrowDownCircle className="size-3.5" strokeWidth={1.75} aria-hidden />
+            Download{version ? ` ${version}` : ''}
+          </SecondaryButton>
+        ) : null}
+      </div>
+    ) : null}
+    {!local && note ? (
       <div role="status" className="flex flex-col items-start gap-1.5 px-2 pb-1">
         <p className="text-[11px] leading-snug text-content/55">{note.reason}</p>
         <SecondaryButton onClick={() => window.open(note.downloadUrl, '_blank')}>

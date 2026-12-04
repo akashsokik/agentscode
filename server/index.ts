@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, PORT, detectEngine } from './config.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
+import { readBuildInfo } from './buildStamp.ts';
 import { Hub } from './hub.ts';
 import { RemoteAccess } from './remoteAccess.ts';
 import { MachineStore, plainSealer } from './machineStore.ts';
@@ -73,6 +74,8 @@ const usage = new UsageTracker(() => manager.engineInfo());
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
 // take_action restart arms the restart slot's detached worker (ACH-215); only the real server does.
 manager.restartSlotStart = launchRestartWorker;
+// The update row's local update compares this build with the release it was offered (ACH-239).
+manager.buildInfo = () => readBuildInfo(DIST_DIR);
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);

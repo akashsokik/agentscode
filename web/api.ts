@@ -46,6 +46,7 @@ import type { RefDetail, RefSearchHit, RefsIndex } from '../shared/refs.ts';
 import type { PrDetail, PrPageData } from '../shared/prs.ts';
 import type { CleanupRequest, CleanupResult, WorkChanges, WorkDiff, WorkTarget, WorkView } from '../shared/work.ts';
 import type { EntriesAnswer } from './transcriptResume.ts';
+import type { LocalUpdateStatus } from '../shared/updates.ts';
 
 /**
  * Where files and git commands run: an agent's workspace, or a project folder, or (git only) a checkout
@@ -147,6 +148,9 @@ export const api = {
   updateAgent: (id: string, patch: AgentPatch) => request<Agent>('PATCH', `/api/agents/${id}`, patch),
   removeAgent: (id: string, worktree: WorktreeCleanup = 'keep') => request<void>('DELETE', `/api/agents/${id}?worktree=${worktree}`),
   entries: (id: string) => request<Entry[]>('GET', `/api/agents/${id}/entries`),
+  /** "Update to X" on a local build (ACH-239): the restart slot builds and installs the newest local main. */
+  localUpdate: (version: string | undefined) => request<LocalUpdateStatus>('POST', '/api/update/local', { version }),
+  localUpdateStatus: (version: string | undefined) => request<LocalUpdateStatus>('GET', `/api/update/local${version ? `?${new URLSearchParams({ version })}` : ''}`),
   /** From one entry on (ACH-238); an older server or a paired Mac's may answer with the whole list. */
   entriesFrom: (id: string, from: string) => request<EntriesAnswer>('GET', `/api/agents/${id}/entries?${new URLSearchParams({ from })}`),
   /**

@@ -125,3 +125,79 @@ export function updatedNotice(lastSeen: string | null, current: string): string 
   if (!lastSeen || !current || lastSeen === current) return null;
   return current;
 }
+
+/**
+ * "Update to X" on a local build (ACH-239, ACH-D195): such a build (signed PodCode Dev, ACH-D139)
+ * cannot take the release, so the click has the restart slot build and install the newest local main,
+ * which keeps its signature and grants. Its phases, as the update row shows them.
+ */
+export type LocalUpdatePhase = 'none' | 'current' | 'building' | 'waiting' | 'restarting' | 'done' | 'failed';
+export interface LocalUpdateStatus {
+  phase: LocalUpdatePhase;
+  /** What the row says. */
+  detail: string;
+  /** The main commit it builds, once known. */
+  target?: string;
+  /** The agents whose turns it waits for, by name. */
+  waitingOn?: string[];
+}
+
+/** "Ada", "Ada and Bo", "Ada, Bo and Cy", "Ada, Bo, Cy and 2 more". */
+export function nameList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  if (names.length <= 3) return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
+}
+
+/**
+ * The row's view of a restart-slot run (ACH-239): `slot` is the run's phase and checks as its Decisions
+ * entry has them (null for none), `busy` the agents mid-turn now, `queued` the messages waiting.
+ */
+export function localUpdateFromSlot(
+  slot: { phase: string; target?: string; checks: { name: string; status: string; detail: string }[]; summary: string } | null,
+  version: string,
+  busy: readonly string[],
+  queued: number,
+): LocalUpdateStatus {
+  if (!slot) return { phase: 'none', detail: '' };
+  const target = slot.target ? { target: slot.target } : {};
+  const short = slot.target ? ` (main ${slot.target.slice(0, 7)})` : '';
+  switch (slot.phase) {
+    case 'queued':
+    case 'building':
+      return { phase: 'building', detail: `Building ${version} from your local main${short}.`, ...target };
+    case 'waiting': {
+      const idle = slot.checks.find(c => c.name === 'idle');
+      if (idle?.status !== 'passed' && busy.length) {
+        return { phase: 'waiting', detail: `Built. Waiting for ${nameList(busy)} to finish ${busy.length === 1 ? 'its turn' : 'their turns'}, then it installs and restarts.`, waitingOn: [...busy], ...target };
+      }
+      if (idle?.status !== 'passed' && queued > 0) return { phase: 'waiting', detail: `Built. Waiting for ${queued} queued message${queued === 1 ? '' : 's'} to go out, then it installs and restarts.`, ...target };
+      const other = slot.checks.find(c => c.status === 'waiting' && c.name !== 'idle');
+      return { phase: 'waiting', detail: other ? `Built. Waiting: ${other.detail}` : 'Built. Waiting for a quiet moment to install and restart.', ...target };
+    }
+    case 'restarting':
+    case 'verifying':
+      return { phase: 'restarting', detail: 'Installing and restarting PodCode.', ...target };
+    case 'complete':
+      return { phase: 'done', detail: 'Updated: PodCode restarted on the new build.', ...target };
+    default:
+      return { phase: 'failed', detail: slot.summary || 'The update stopped.', ...target };
+  }
+}
+
+/** A local update under way: the row stays busy and follows it. */
+export function isLocalUpdateActive(status: Pick<LocalUpdateStatus, 'phase'>): boolean {
+  return status.phase === 'building' || status.phase === 'waiting' || status.phase === 'restarting';
+}
+
+/** The row's label while a local update goes; null keeps "Update to X". */
+export function localUpdateLabel(status: Pick<LocalUpdateStatus, 'phase'>, version?: string): string | null {
+  const what = version ?? 'the update';
+  if (status.phase === 'building') return `Building ${what}…`;
+  if (status.phase === 'waiting') return `${what[0].toUpperCase()}${what.slice(1)} ready to install`;
+  if (status.phase === 'restarting') return 'Restarting…';
+  return null;
+}
+
+/** The update row follows a local update this often while it goes. */
+export const LOCAL_UPDATE_POLL_MS = 3000;

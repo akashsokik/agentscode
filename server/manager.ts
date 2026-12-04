@@ -127,6 +127,9 @@ import { readGit } from './work.ts';
 import { reviewSandbox, type SandboxOptions, type SandboxResult } from './reviewSandbox.ts';
 import { mergeIssue, type MergeIssueOptions, type MergeIssueResult } from './mergeIssue.ts';
 import { readRestartState, type RestartCheckName, type RestartSlotOptions, type RestartState } from './restartSlot.ts';
+import { updaterLog } from './updaterLog.ts';
+import { localUpdateFromSlot, type LocalUpdateStatus } from '../shared/updates.ts';
+import type { BuildInfo } from '../shared/buildInfo.ts';
 import { spawn as spawnProcess } from 'node:child_process';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
@@ -208,6 +211,8 @@ const ACTIONS_THAT_ASSIGN_WORK: readonly ActionKind[] = ['costly'];
 
 /** How often an open restart entry is brought in step with its slot's state file. */
 const RESTART_POLL_MS = 3000;
+/** How long the update row still shows a finished local update (ACH-239). */
+const LOCAL_UPDATE_SHOWN_MS = 6 * 60 * 60_000;
 /** The slot's checks, in its order, as the entry names them. */
 const RESTART_CHECKS: readonly [RestartCheckName, string][] = [
   ['target', 'target'], ['build', 'build'], ['bundle', 'bundle guard'], ['idle', 'no agent mid-turn'], ['window_before', 'signed-in window'],
@@ -2627,10 +2632,15 @@ export class AgentManager {
    * Decisions entry follows it in place. Asked again while it is armed, no second slot or entry: the
    * slot follows the newest main by itself until it starts the restart.
    */
+  /** PodCode's own source: the one project that holds PodCode's restart scripts. */
+  private ownProject(): Project | undefined {
+    const own = [...this.store.projects.values()].filter(p => fs.existsSync(path.join(p.path, 'scripts', 'restart-desktop.sh')) && fs.existsSync(path.join(p.path, 'server', 'restartSlot.ts')));
+    return own.length === 1 ? own[0] : undefined;
+  }
+
   private armRestart(input: TakeActionInput, named: Project | undefined, target: Agent, how: { forUser: boolean; verdict: 'act' | 'ask'; approval: SuperAsk | undefined }): unknown {
     // PodCode's own source: the project named, or the one project that holds PodCode's restart scripts.
-    const own = [...this.store.projects.values()].filter(p => fs.existsSync(path.join(p.path, 'scripts', 'restart-desktop.sh')) && fs.existsSync(path.join(p.path, 'server', 'restartSlot.ts')));
-    const project = named ?? (own.length === 1 ? own[0] : undefined);
+    const project = named ?? this.ownProject();
     if (!project) throw new HttpError(400, 'A restart names its project: PodCode\'s own source, whose newest main it builds.');
     if (!this.restartSlotStart) throw new HttpError(409, 'The restart slot runs only in the PodCode app; it is not set up here.');
     const start = this.restartSlotStart;
@@ -2668,6 +2678,70 @@ export class AgentManager {
       done: 'restart', verdict: how.verdict, receipt: { restart: started.phase, entry: entry.id },
       note: 'The restart slot builds the newest local main, waits for no agent mid-turn and a signed-in window, restarts PodCode and checks it. Its Decisions entry follows it, and the result comes to you as an update.',
     };
+  }
+
+  /** The app's own build (version and commit, from the build.json beside the page); server/index.ts sets it. */
+  buildInfo: () => Partial<BuildInfo> | null = () => null;
+  private writeUpdateLog: ((level: 'info' | 'warn' | 'error', text: string) => void) | null = null;
+  private logUpdate(level: 'info' | 'warn' | 'error', text: string): void {
+    (this.writeUpdateLog ??= updaterLog(this.store.dataDir))(level, text);
+    console.log(`[update] ${text}`);
+  }
+
+  /**
+   * "Update to X" on a local build (ACH-239, ACH-D195). Such a build (signed PodCode Dev, ACH-D139)
+   * cannot take the release without losing its grants and the restart slot's signature pin, so the
+   * click arms the restart slot to build and install the newest local main instead: the slot's own
+   * build, idle wait, swap with a backup, and checks. Not when this build already has `version`, or
+   * local main does not; never a second run while one is armed. Answers the row's view either way.
+   */
+  async localUpdate(version: unknown): Promise<LocalUpdateStatus> {
+    const v = typeof version === 'string' && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/.test(version) ? version : undefined;
+    const fail = (detail: string): LocalUpdateStatus => {
+      this.logUpdate('warn', `local update${v ? ` to ${v}` : ''} not started: ${detail}`);
+      return { phase: 'failed', detail };
+    };
+    const project = this.ownProject();
+    if (!project) return fail('PodCode\'s own source is not one of the projects here, so it cannot build the update.');
+    if (v) {
+      const git = (args: string[]) => gitRun(project.path, args, 5000).catch(() => ({ ok: false, stdout: '' }));
+      const release = await git(['rev-parse', '--verify', '--quiet', `refs/tags/v${v}^{commit}`]).then(r => (r.ok ? r.stdout.trim() : ''));
+      const installed = this.buildInfo()?.commit;
+      const has = async (commit: string, ref: string) => (await git(['merge-base', '--is-ancestor', commit, ref])).ok;
+      if (release && installed && await has(release, installed)) {
+        this.logUpdate('info', `local update to ${v}: this build (${installed}) already includes it`);
+        return { phase: 'current', detail: `This build already includes ${v}.` };
+      }
+      if (release && !await has(release, 'refs/heads/main')) return fail(`Your local main does not include ${v} yet. Pull main first, or download the release.`);
+    }
+    if (this.openRestartEntry()) this.syncRestart();
+    if (!this.openRestartEntry()) {
+      if (!this.restartSlotStart) return fail('The restart slot runs only in the PodCode app; it is not set up here.');
+      let started: RestartState;
+      try {
+        started = this.restartSlotStart(this.restartOptions(project.path)).state;
+      } catch (err) {
+        return fail(`The restart slot did not start: ${(err as Error).message}`);
+      }
+      this.recordSuper({
+        tool: 'update', summary: restartLine(started), forUser: true, restartSlot: restartLink(started, project.path),
+        why: `The user clicked "Update to ${v ?? 'the new version'}" on a local build: the restart slot builds and installs the newest local main (ACH-239).`,
+      });
+      this.watchRestart();
+      this.logUpdate('info', `local update${v ? ` to ${v}` : ''}: restart slot armed (${started.id})`);
+    } else {
+      this.logUpdate('info', `local update${v ? ` to ${v}` : ''}: a restart is armed already; following it`);
+    }
+    return this.localUpdateStatus(v);
+  }
+
+  /** The update row's view of the newest restart run (ACH-239): its phase, and whom it waits for, by name. */
+  localUpdateStatus(version?: string): LocalUpdateStatus {
+    const entry = this.superStore.view(null).log.find(a => a.restartSlot);
+    // A finished run shows for a while after it ends, not for ever.
+    if (!entry?.restartSlot || (entry.restartSlot.done && Date.now() - entry.at > LOCAL_UPDATE_SHOWN_MS)) return { phase: 'none', detail: '' };
+    const busy = [...this.store.agents.values()].filter(a => a.status === 'working' || a.status === 'waiting').map(a => a.name);
+    return localUpdateFromSlot({ ...entry.restartSlot, summary: entry.summary }, version ?? 'the update', busy, this.queueCounts().queued);
   }
 
   /** Follow the open restart entry, every few seconds, until its slot is done; from start-up too. */
