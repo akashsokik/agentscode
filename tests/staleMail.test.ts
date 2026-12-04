@@ -3,12 +3,15 @@ import path from 'node:path';
 import test from 'node:test';
 import type { Agent, AgentTask, IssueEvent, PeerMessage, SuperIssue } from '../shared/types.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
-import { Mailbox, deliveryPrompt, midTurnPrompt } from '../server/comms/mailbox.ts';
+import { Mailbox, deliveryPrompt } from '../server/comms/mailbox.ts';
 import { commitsIn, issueNewsLine, movedSince, REPEAT_WINDOW_MS, REVIEW_RESERVE_MS } from '../server/comms/staleMail.ts';
-import { AgentManager } from '../server/manager.ts';
+import { AgentManager, compactMidTurnMail } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import type { SuperStore } from '../server/superAgent.ts';
 import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import fs from 'node:fs';
+
+const read = (rel: string) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 
 // ACH-175: identical mail within a minute goes once; a newer message about the same issues replaces
 // the sender's older one still queued; mail about an issue that moved after it was written says so;
@@ -176,7 +179,12 @@ test('the line goes into the delivered prompt, mid-turn mail and a channel promp
   assert.deepEqual(seen, [{ keys: ['WEB-5'], ts: stale.ts }], 'asked only for mail about issues');
   await free('b');
   assert.doesNotMatch(delivered[1].text, /after this message was written/);
-  assert.match(midTurnPrompt([stale], [], false, m => mailbox.newsFor(m)), /Answer with the reply tool and message_id .*\.\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\. .*\nMessage:\nPlease review WEB-5/);
+  // Mid-turn mail, as ACH-190's compact block: the line sits between the message's header and its text.
+  const hint = '\n\nDecisions in force that may apply (check with ref_get): WEB-D2 Ship small.';
+  const midTurn = compactMidTurnMail([{ ...stale, text: `${stale.text}${hint}` }], [], false, new Set(), m => mailbox.newsFor(m));
+  assert.match(midTurn, new RegExp(`\\n- From A, message ${stale.id} \\(answer with the reply tool and message_id ${stale.id}\\):\\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\\. Check the issue before acting on what the message says about it\\.\\nPlease review WEB-5 at 1a2b3c4d\\.\\n\\nDecisions in force`));
+  assert.doesNotMatch(compactMidTurnMail([stale], [], false, new Set()), /after this message was written/, 'no news given, no line');
+  assert.match(read('../server/manager.ts'), /return compactMidTurnMail\(messages, notes, this\.inUserTurn\(agent\), seen, m => this\.mailbox\.newsFor\(m\)\);/, 'the manager gives it the news');
   assert.doesNotMatch(deliveryPrompt(stale), /after this message was written/, 'no line without news');
   // A channel mention: the line goes above the channel's own prompt.
   const store = new Store(path.join(tempDir('stale-mail'), 'data'));
