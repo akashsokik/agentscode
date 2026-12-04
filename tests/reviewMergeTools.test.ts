@@ -289,7 +289,7 @@ test('ACH-223 L1: an issue of no project (an ALL- key) is merged in the project 
   await t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: all.key, summary: `Merge ${branch}` }));
   assert.deepEqual(calls, [{ repo: t.dir, branch, sha, issueKey: all.key }]);
   // An issue of another project is still refused.
-  const other = t.manager.addProject({ path: projectDir(t.dir, '..', 'api') });
+  const other = t.manager.addProject({ path: projectDir(path.dirname(t.dir), 'api') });
   t.manager.addIssue({ text: 'API thing', projectId: other.id });
   const api = t.store.issues().find(i => i.text === 'API thing')!;
   await assert.rejects(t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: api.key })), e => status(e) === 409 && /is not about web/.test((e as Error).message));
