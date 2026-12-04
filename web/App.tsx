@@ -555,7 +555,8 @@ export function App() {
   if (settingsOpen && !settingsWasOpen.current) settingsOpens.current += 1;
   settingsWasOpen.current = settingsOpen;
 
-  const actions: SidebarActions = {
+  const paletteProjects = snapshot?.projects ?? [];
+  const actions: SidebarActions & { addIssue: () => void } = {
     newAgent: (projectId, machineId) => setDialog({ kind: 'newAgent', projectId, machineId }),
     addProject: () => setDialog({ kind: 'addProject' }),
     settings: () => openSettings(),
@@ -564,6 +565,12 @@ export function App() {
     removeAgent: agentId => setDialog({ kind: 'removeAgent', agentId }),
     newChannel: () => setDialog({ kind: 'newChannel' }),
     channelSettings: channelId => setDialog({ kind: 'channelSettings', channelId }),
+    addIssue: () => {
+      const project = paletteProjects.find(p => p.id === (layout.projectId ?? paletteProjects[0]?.id));
+      if (project) setProject(project.id);
+      open({ kind: 'issues' });
+      setTimeout(() => window.dispatchEvent(new Event('podcode:add-issue')), 0);
+    },
     palette: () => setDialog({ kind: 'palette' }),
   };
   const superQuick = () => setDialog(d => (d?.kind === 'superQuick' ? null : { kind: 'superQuick' }));
