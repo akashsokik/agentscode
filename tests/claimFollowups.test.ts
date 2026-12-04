@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { AgentManager, CLAIM_PROMPT_SUMMARY, namesKey } from '../server/manager.ts';
+import { AgentManager, CLAIM_PROMPT_SUMMARY, existingFolder, namesKey } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import { CLAIM_LEASE_MS, CLAIM_WARN_MS, type SuperStore } from '../server/superAgent.ts';
 import type { Agent, SuperIssue } from '../shared/types.ts';
@@ -421,6 +421,30 @@ test('ACH-197: a long turn in a clone the agent made outside every project keeps
   assert.ok(h.issue(x.id).claim!.leaseUntil > clock, 'and its lease is renewed');
   assert.equal(h.issue(other.id).claim, undefined, 'the other claim, not worked on, lapses');
   await h.idle(h.ada);
+});
+
+test('ACH-197: the folder a tool call worked in, and a branch read after its turn ended counts for nothing', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach197-folder-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'a.ts'), '');
+  assert.equal(existingFolder(dir), dir);
+  assert.equal(existingFolder(path.join(dir, 'a.ts')), dir, 'a file: its folder');
+  assert.equal(existingFolder(path.join(dir, 'new', 'deep', 'b.ts')), dir, 'not made yet: the nearest folder that exists');
+  assert.equal(existingFolder('relative/path'), null);
+  assert.equal(existingFolder(undefined), null);
+  // An idle holder: a late read of its folder's branch touches nothing.
+  let clock = Date.now();
+  const h = await team({ claimClock: () => clock });
+  const x = h.add('Late branch read');
+  const y = h.add('Second claim');
+  await h.call(h.ada, 'claim_issue', { issue_id: x.key });
+  await h.call(h.ada, 'claim_issue', { issue_id: y.key });
+  await h.idle(h.ada);
+  execFileSync('git', ['init', '-q', '-b', `feat/${x.key}-late`, dir]);
+  const manager = h.manager as unknown as { touchClaimsByBranch(agentId: string, paths: string[]): void; claimTouches: Map<string, Set<string>> };
+  manager.touchClaimsByBranch(h.ada.id, [path.join(dir, 'a.ts')]);
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(manager.claimTouches.get(h.ada.id)?.has(x.id) ?? false, false);
 });
 
 test('ACH-197: an idle and a stopped holder do not keep an expired claim', async () => {
