@@ -1,4 +1,4 @@
-import type { UsageWindow } from '../shared/types.ts';
+import { ENGINE_LABELS, type EngineKind, type UsageWindow } from '../shared/types.ts';
 
 /**
  * How the footer words subscription usage, after MonoCode's usage footer: a chip reads
@@ -93,4 +93,41 @@ export function updatedLabel(updatedAt: number | undefined, now: number): string
   if (updatedAt === undefined) return 'Not read yet';
   const ms = now - updatedAt;
   return ms < 60_000 ? 'Updated just now' : `Updated ${duration(ms)} ago`;
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** When a limit resets, in local time: "21:28" today, "Tue 8 Dec 21:28" on another day. */
+export function untilLabel(at: number, now: number): string {
+  const when = new Date(at);
+  const today = new Date(now);
+  const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+  const sameDay = when.getFullYear() === today.getFullYear() && when.getMonth() === today.getMonth() && when.getDate() === today.getDate();
+  return sameDay ? time : `${DAYS[when.getDay()]} ${when.getDate()} ${MONTHS[when.getMonth()]} ${time}`;
+}
+
+/**
+ * The window that keeps the agent from working (ACH-183): one at 100% that has not reset yet. One with
+ * no reset time comes first (nothing says when it ends), else the one that resets last.
+ */
+export function fullWindow(windows: UsageWindow[], now: number): UsageWindow | undefined {
+  const full = windows.filter(w => w.usedPercent >= 100 && (w.resetsAt === undefined || w.resetsAt > now));
+  return full.find(w => w.resetsAt === undefined) ?? full.reduce<UsageWindow | undefined>((last, w) => (!last || w.resetsAt! > last.resetsAt! ? w : last), undefined);
+}
+
+/**
+ * The composer's placeholder while the agent's engine is at a usage limit (ACH-183, wording approved
+ * in ACH-D184), or null: "Antigravity's weekly limit is used up until Tue 8 Dec 21:28, so a message to
+ * Vic would fail. Switch engine from the model picker." PodCode does not hold a message until the
+ * reset, so it says the message would fail rather than offering to queue it. Pass the windows that
+ * bind the agent's model (windowsFor).
+ */
+export function limitPlaceholder(engine: EngineKind, windows: UsageWindow[], now: number, agentName: string): string | null {
+  const w = fullWindow(windows, now);
+  if (!w) return null;
+  const name = limitName(w.minutes, w.model);
+  const limit = w.model ? name : `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  const until = w.resetsAt === undefined ? '' : ` until ${untilLabel(w.resetsAt, now)}`;
+  return `${ENGINE_LABELS[engine]}'s ${limit} is used up${until}, so a message to ${agentName} would fail. Switch engine from the model picker.`;
 }

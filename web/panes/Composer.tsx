@@ -32,7 +32,9 @@ import {
   type Token,
 } from '../composer/tokens.ts';
 import { api } from '../api.ts';
-import { attempt, useApp } from '../store.ts';
+import { attempt, useApp, usageKey } from '../store.ts';
+import { limitPlaceholder, windowsFor } from '../usageFormat.ts';
+import { modelLabel } from '../format.ts';
 import { ChipButton, TextButton, MenuLabel, MenuRow } from '../ui/common.tsx';
 import { AccessPicker } from '../mono/AccessPicker.tsx';
 import { ContextMeter } from '../mono/ContextMeter.tsx';
@@ -142,6 +144,11 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
   const images = useComposerImages(agent.id);
   const [dragging, setDragging] = useState(false);
   const busy = agent.status === 'working' || agent.status === 'waiting';
+  // At a usage limit (ACH-183, ACH-D184): the placeholder says so, from the reading the footer polls.
+  // Sending stays allowed. Past the window's reset, or once a reading is under 100%, it goes back.
+  const usage = useApp(s => s.usage[usageKey(machine?.id, agent.engine)]?.usage);
+  const label = modelLabel(agent, models);
+  const atLimit = usage ? limitPlaceholder(agent.engine, windowsFor(usage.windows, [agent.model, label === 'Default' ? '' : label].filter(Boolean)), Date.now(), agent.name) : null;
   const canSend = (Boolean(text.trim()) || images.ready.length > 0) && !images.uploading && !sending;
 
   useEffect(() => { drafts.set(agent.id, text); }, [agent.id, text]);
@@ -423,7 +430,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
               void send();
             }
           }}
-          placeholder={busy ? `Queue a message for ${agent.name}…` : `Ask ${agent.name}… @ for files, / for commands`}
+          placeholder={atLimit ?? (busy ? `Queue a message for ${agent.name}…` : `Ask ${agent.name}… @ for files, / for commands`)}
           className="scrollbar-none relative min-h-16 max-h-40 w-full resize-none overflow-x-hidden whitespace-pre-wrap wrap-break-word bg-transparent px-3 pb-1.5 pt-3.5 font-sans text-sm leading-5.5 text-content outline-none placeholder:text-content/40"
         />
         <div data-composer-toolbar className="flex items-center gap-1 px-2 pb-2.5">
