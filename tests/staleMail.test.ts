@@ -102,10 +102,12 @@ test('a newer message about the same issues replaces the sender\'s older one sti
   assert.equal(other.status, 'queued', 'another sender');
   assert.equal(unrelated.status, 'queued', 'no issue key (SHA-256 is not one)');
   assert.equal(mailbox.receiptNote(newer), `It replaces your earlier message ${old.id} about WEB-5, still queued, so B gets only this one: put everything it needs here.`);
-  await free('b');
-  assert.deepEqual(delivered.map(d => d.task.messageId), [both.id]);
-  for (let i = 0; i < 3; i++) await free('b');
-  assert.deepEqual(delivered.map(d => d.task.messageId), [both.id, other.id, unrelated.id, newer.id]);
+  // Delivered, in whatever turns they share (ACH-189): the replaced one never goes.
+  for (let i = 0; i < 5; i++) await free('b');
+  assert.deepEqual([both, other, unrelated, newer].map(m => m.status), ['delivered', 'delivered', 'delivered', 'delivered']);
+  assert.equal(old.status, 'cancelled');
+  assert.equal(delivered[0].task.messageId, both.id, 'the oldest leads');
+  assert.ok(delivered.every(d => !d.text.includes('start with the parser')), 'the replaced text never reached B');
 });
 
 test('the decision hint PodCode adds is not what the message is about', async () => {
@@ -172,13 +174,20 @@ test('the line goes into the delivered prompt, mid-turn mail and a channel promp
   });
   busy.add('b');
   const stale = mailbox.send('a', 'b', 'Please review WEB-5 at 1a2b3c4d.');
-  mailbox.send('c', 'b', 'Nothing to do with issues.');
   await free('b');
+  mailbox.send('c', 'b', 'Nothing to do with issues.');
   const text = delivered[0].text;
   assert.match(text, /\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\. Check the issue before acting on what the message says about it\.\n\nMessage:\nPlease review WEB-5/, 'the line, just before the message');
   assert.deepEqual(seen, [{ keys: ['WEB-5'], ts: stale.ts }], 'asked only for mail about issues');
   await free('b');
   assert.doesNotMatch(delivered[1].text, /after this message was written/);
+  // Mail from several conversations in one turn (ACH-189): each message carries its own line.
+  const again = mailbox.send('a', 'b', 'WEB-5 once more.');
+  const plain = mailbox.send('c', 'b', 'Unrelated again.');
+  await free('b');
+  assert.equal(delivered[2].task.messageId, again.id);
+  assert.match(delivered[2].text, new RegExp(`Message ID: ${again.id}\\. Answer with the reply tool and message_id ${again.id}\\.\\nPodCode: after this message was written, WEB-5 was passed at 1a2b3c4d\\. Check the issue before acting on what the message says about it\\.\\nMessage:\\nWEB-5 once more\\.`));
+  assert.match(delivered[2].text, new RegExp(`Message ID: ${plain.id}\\. Answer with the reply tool and message_id ${plain.id}\\.\\nMessage:\\nUnrelated again\\.`), 'no line for mail about no issue');
   // Mid-turn mail, as ACH-190's compact block: the line sits between the message's header and its text.
   const hint = '\n\nDecisions in force that may apply (check with ref_get): WEB-D2 Ship small.';
   const midTurn = compactMidTurnMail([{ ...stale, text: `${stale.text}${hint}` }], [], false, new Set(), m => mailbox.newsFor(m));

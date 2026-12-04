@@ -54,9 +54,11 @@ test('send returns a queued receipt before delivery starts', async () => {
   assert.equal(receipt.status, 'delivering');
 });
 
-test('a recipient handles one peer message at a time', async () => {
+test('a recipient handles one peer turn at a time; mail that arrives meanwhile waits for the next', async () => {
+  // Mail already waiting from several conversations shares one turn (ACH-189, tests/batchedMail.test.ts).
   const { mailbox, delivered, busy } = setup([agent('a'), agent('b'), agent('c')]);
   mailbox.send('a', 'c', 'first');
+  await settle();
   mailbox.send('b', 'c', 'second');
   await settle();
   assert.equal(delivered.length, 1);
@@ -286,8 +288,10 @@ test('clean shutdown preserves queued and in-flight mail on disk and accepts lat
   const report = next.report('b', request.id, { outcome: 'done', summary: 'Built.', evidence: 'Tests passed.' });
   assert.equal(report.conversationId, request.conversationId);
   next.drainAll();
-  assert.ok(replayed.includes(inFlight.id));
+  assert.ok(replayed.includes(inFlight.id), 'recovered work leads its turn');
+  assert.ok(!replayed.includes(queued.id), 'queued work does not start a turn of its own');
+  // Queued mail from another conversation goes in the same turn, after it (ACH-189).
+  assert.equal(saved.messages.find(m => m.id === queued.id)?.status, 'delivering', 'queued work follows recovered work');
   next.finish('c', true);
-  next.drain('c');
-  assert.ok(replayed.includes(queued.id), 'queued work follows recovered work');
+  assert.equal(saved.messages.find(m => m.id === queued.id)?.status, 'delivered');
 });
