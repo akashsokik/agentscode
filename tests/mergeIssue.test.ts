@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { mergeIssue } from '../server/mergeIssue.ts';
+import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
+
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
+function fixture() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ach212-'));
+  git(root, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(root, 'base.txt'), 'base\n');
+  git(root, 'add', 'base.txt'); git(root, 'commit', '-qm', 'base');
+  const base = git(root, 'rev-parse', 'HEAD').trim();
+  git(root, 'checkout', '-qb', 'feat/ACH-212');
+  fs.writeFileSync(path.join(root, 'feature.txt'), 'feature\n');
+  git(root, 'add', 'feature.txt'); git(root, 'commit', '-qm', 'feature');
+  const sha = git(root, 'rev-parse', 'HEAD').trim();
+  git(root, 'checkout', '-q', 'main');
+  return { root, base, sha };
+}
+const checks = async (name: 'typecheck' | 'test', cwd: string, timeout: number) => ({ name, exitCode: 0, log: path.join(cwd, `${name}.log`) });
+
+test('moved branch SHA is refused before creating a verifier or changing main', async () => {
+  const f = fixture();
+  git(f.root, 'checkout', '-q', 'feat/ACH-212'); fs.writeFileSync(path.join(f.root, 'later.txt'), 'later'); git(f.root, 'add', 'later.txt'); git(f.root, 'commit', '-qm', 'later'); git(f.root, 'checkout', '-q', 'main');
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, check: checks }), /no longer points/);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), f.base);
+});
+
+test('dirty, off-main, and MERGE_HEAD shared checkout states are refused', async () => {
+  const f = fixture();
+  fs.writeFileSync(path.join(f.root, 'dirty'), 'x');
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, check: checks }), /must be clean/);
+  fs.rmSync(path.join(f.root, 'dirty'));
+  git(f.root, 'checkout', '-q', 'feat/ACH-212');
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, check: checks }), /must be on main/);
+  git(f.root, 'checkout', '-q', 'main');
+  fs.writeFileSync(path.join(f.root, '.git', 'MERGE_HEAD'), `${f.sha}\n`);
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, check: checks }), /merge is already in progress/);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), f.base);
+});
+
+test('a merge-tree conflict leaves main unchanged and cleans the verifier', async () => {
+  const f = fixture();
+  git(f.root, 'checkout', '-q', 'main'); fs.writeFileSync(path.join(f.root, 'base.txt'), 'main edit\n'); git(f.root, 'add', 'base.txt'); git(f.root, 'commit', '-qm', 'main edit');
+  const main = git(f.root, 'rev-parse', 'HEAD').trim();
+  git(f.root, 'checkout', '-q', 'feat/ACH-212'); fs.writeFileSync(path.join(f.root, 'base.txt'), 'feature edit\n'); git(f.root, 'add', 'base.txt'); git(f.root, 'commit', '-qm', 'conflict');
+  const sha = git(f.root, 'rev-parse', 'HEAD').trim(); git(f.root, 'checkout', '-q', 'main');
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha, check: checks }), /conflict/);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), main);
+  assert.deepEqual(git(f.root, 'worktree', 'list', '--porcelain').trim().split('\n').length, 3, 'only main and feature registrations remain');
+});
+
+test('a failing check leaves main untouched and removes the pinned worktree', async () => {
+  const f = fixture();
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, check: async (name, cwd) => ({ name, exitCode: name === 'test' ? 1 : 0, log: path.join(cwd, `${name}.log`) }) }), /test failed/);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), f.base);
+  assert.equal(git(f.root, 'worktree', 'list', '--porcelain').trim().split('\n').length, 3);
+});
+
+test('success runs checks on a pinned no-ff merge and fast-forwards main only afterward', async () => {
+  const f = fixture(); const seen: string[] = [];
+  const result = await mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, check: async (name, cwd) => {
+    seen.push(git(cwd, 'rev-parse', 'HEAD').trim());
+    assert.equal(git(cwd, 'show', '-s', '--format=%P', 'HEAD').trim().split(' ').length, 2);
+    return { name, exitCode: 0, log: `${name}.log` };
+  } });
+  assert.deepEqual(seen, [result.mergeSha, result.mergeSha]);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), result.mergeSha);
+  assert.equal(result.checks.length, 2);
+  assert.notEqual(result.treeSha, '');
+});
+
+test('the shared checkout is blocked while a linked worktree and git -C targeting it are distinguished', () => {
+  const f = fixture(); const hooks = path.join(f.root, '.podcode-hooks');
+  installPushGuard(hooks, { realGit: '/usr/bin/git' });
+  const common = path.join(f.root, '.git');
+  fs.writeFileSync(path.join(common, 'podcode-merge.lock'), 'someone-else\n999999999\n');
+  const env = pushGuardEnv({ ...process.env, PATH: `${hooks}/bin:${process.env.PATH}`, PODCODE_HOME: path.join(f.root, 'podcode') }, hooks);
+  fs.writeFileSync(path.join(common, 'podcode-merge.lock'), `someone-else\n${process.pid}\n`);
+  assert.throws(() => execFileSync('git', ['checkout', 'feat/ACH-212'], { cwd: f.root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }), /shared checkout is locked during verified merge/);
+  assert.throws(() => execFileSync('git', ['-C', f.root, 'checkout', 'feat/ACH-212'], { cwd: os.tmpdir(), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }), /shared checkout is locked during verified merge/, 'honors -C even when invoked from elsewhere');
+  const linked = path.join(os.tmpdir(), `ach212-linked-${Date.now()}`);
+  git(f.root, 'worktree', 'add', '--detach', linked, 'main');
+  try {
+    execFileSync('git', ['checkout', '--detach', 'HEAD'], { cwd: linked, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 });
+  } finally { git(f.root, 'worktree', 'remove', '--force', linked); }
+  assert.equal(git(f.root, 'branch', '--show-current').trim(), 'main');
+});

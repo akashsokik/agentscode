@@ -141,6 +141,9 @@ for a in "$@"; do
     *) sub="$a"; break;;
   esac
 done
+# Guard the checkout named by git's -C option (or the current cwd). The hook itself
+# distinguishes the shared checkout from linked worktrees before checking the repo lock.
+if [ -x "$hooks/bin/podcode-merge-lock" ]; then "$hooks/bin/podcode-merge-lock" "$@" || exit $?; fi
 case "$sub" in
   push) [ -n "$flagged" ] && no "$flagged";;
   send-pack|http-push) no "git $sub writes to a remote without the push check";;
@@ -267,6 +270,7 @@ function writeAll(target: Installed): string[] {
   const bin = path.join(dir, 'bin');
   const zdot = path.join(dir, 'zsh');
   const envSh = path.join(dir, 'env.sh');
+  const mergeLock = path.join(bin, 'podcode-merge-lock');
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(zdot, { recursive: true });
   // One-time tokens used to be files here; none is trusted now (PodCode keeps them in memory).
@@ -275,6 +279,8 @@ function writeAll(target: Installed): string[] {
   for (const name of CLIENT_HOOKS) if (put(path.join(dir, name), name === 'pre-push' ? prePush : PROXY, 0o755)) changed.push(name);
   if (put(path.join(bin, 'git'), SHIM(realGit, dir, url, cksum(prePush)), 0o755)) changed.push('bin/git');
   if (put(envSh, ENV_SH(bin), 0o644)) changed.push('env.sh');
+  const mergeHook = path.resolve(import.meta.dirname, '../scripts/hooks/podcode-merge-lock');
+  if (fs.existsSync(mergeHook) && put(path.join(mergeLock), fs.readFileSync(mergeHook, 'utf8'), 0o755)) changed.push('bin/podcode-merge-lock');
   for (const name of ['.zshenv', '.zprofile', '.zshrc', '.zlogin']) if (put(path.join(zdot, name), ZSH_FILE(name, zdot, bin), 0o644)) changed.push(`zsh/${name}`);
   return changed;
 }
@@ -318,8 +324,9 @@ export function pushGuardEnv(env: NodeJS.ProcessEnv = process.env, dir = install
   const bin = path.join(dir, 'bin');
   const zdot = path.join(dir, 'zsh');
   const envSh = path.join(dir, 'env.sh');
+  const mergeLock = path.join(bin, 'podcode-merge-lock');
   const rest = (env.PATH ?? '').split(path.delimiter).filter(p => p && p !== bin);
-  const out: NodeJS.ProcessEnv = { ...env, PATH: [bin, ...rest].join(path.delimiter), BASH_ENV: envSh, ZDOTDIR: zdot };
+  const out: NodeJS.ProcessEnv = { ...env, PATH: [bin, ...rest].join(path.delimiter), BASH_ENV: envSh, ZDOTDIR: zdot, PODCODE_MERGE_HOOK: path.join(bin, 'podcode-merge-lock') };
   // The user's own startup files, to run first. Inside another PodCode's agent shell (a server
   // started there, or tests), BASH_ENV and ZDOTDIR are that PodCode's own: keep the user's they
   // already recorded rather than record PodCode's as the user's, which would source itself forever.
