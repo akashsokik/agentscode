@@ -133,6 +133,7 @@ import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
 import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { EngineUsageBoard, usageField, type EngineUsageSummary } from './engineUsage.ts';
 import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit, withoutDecisionHint } from './comms/staleMail.ts';
+import { sendId } from '../shared/sendId.ts';
 
 const AUTONOMIES: Autonomy[] = ['readonly', 'ask', 'edits', 'full'];
 
@@ -1297,10 +1298,15 @@ export class AgentManager {
    * `origin`: 'device' for a message a paired device sent through the remote listener. Its mentions
    * resolve against this machine's own agents and projects only, never those of the machines this
    * one is paired with: they are not that device's to name (ACH-105).
+   * `rawSendId`: the id the composer picked when Enter was pressed (ACH-228). It becomes the entry's
+   * id, and a send with an id already taken is a retry of one that went in: nothing happens again.
    */
-  send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local'): void {
+  send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local', rawSendId?: unknown): void {
     if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     this.agent(id);
+    // Before anything else: the first send already used its images and started its turn.
+    const entryId = sendId(rawSendId);
+    if (entryId && this.sendTaken(id, entryId)) return;
     const text = String(rawText ?? '').trim();
     const images = this.attachments.resolve(id, rawImages);
     if (!text && !images.length) throw new HttpError(400, 'Message is empty.');
@@ -1321,7 +1327,21 @@ export class AgentManager {
     const base = this.withSkills(id, text) || `(The user sent ${pictures} with no text.)`;
     const prompt = context ? `${base}\n\n${context}` : base;
     const summary = text ? clip(text.replace(/\s+/g, ' '), 280) : `Sent ${pictures}`;
-    this.startUserTask(id, text, prompt, { summary, source: 'user' }, undefined, images, mentions);
+    this.startUserTask(id, text, prompt, { summary, source: 'user' }, undefined, images, mentions, entryId);
+    if (entryId) this.noteSend(entryId);
+  }
+
+  /** Sends taken lately, by their composer-picked ids (ACH-228): a retry is found here without reading the transcript. */
+  private sendsTaken = new Set<string>();
+
+  private sendTaken(agentId: string, id: string): boolean {
+    return this.sendsTaken.has(id) || this.store.entryNearEnd(agentId, id);
+  }
+
+  private noteSend(id: string): void {
+    this.sendsTaken.add(id);
+    // Oldest first out; the transcript's tail still answers for one that fell off.
+    if (this.sendsTaken.size > 1000) this.sendsTaken.delete(this.sendsTaken.values().next().value as string);
   }
 
   /** Store an image for this agent's next message; the message names it by the returned id. */
@@ -1444,12 +1464,14 @@ export class AgentManager {
     channel?: { id: string; postId: string },
     images: { attachment: ImageAttachment; path: string }[] = [],
     mentions: MentionRef[] = [],
+    /** The composer's id for the message (ACH-228); else a new one. */
+    givenId?: string,
   ): void {
     const agent = this.agent(id);
     if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     if (this.runners.get(id)?.accepting === false) throw new HttpError(409, 'The agent session is closing. Try again in a moment.');
     this.clearIdleTimer(id);
-    const entryId = randomUUID();
+    const entryId = givenId ?? randomUUID();
     this.addEntry(id, {
       id: entryId, kind: 'user', text, channel,
       images: images.length ? images.map(i => i.attachment) : undefined,
@@ -1641,9 +1663,14 @@ export class AgentManager {
     this.channelAttachments.remove(channel.id);
   }
   channelPosts(id: string): ChannelPost[] { return this.channels.posts(id); }
-  postToChannel(id: string, text: unknown, mentions: unknown, threadId?: unknown, images?: unknown, hints?: unknown): ChannelPost {
+  /** `rawSendId`: the composer's id for the post (ACH-228); a post already made with it is returned as is. */
+  postToChannel(id: string, text: unknown, mentions: unknown, threadId?: unknown, images?: unknown, hints?: unknown, rawSendId?: unknown): ChannelPost {
     const channel = this.channels.get(id);
-    return this.channels.postAsUser(channel.id, text, mentions, threadId, this.channelAttachments.resolve(channel.id, images), parseHints(hints));
+    const postId = sendId(rawSendId);
+    // Before its images are resolved: the first send already used them.
+    const taken = postId ? this.channels.userPost(channel.id, postId) : undefined;
+    if (taken) return taken;
+    return this.channels.postAsUser(channel.id, text, mentions, threadId, this.channelAttachments.resolve(channel.id, images), parseHints(hints), postId);
   }
   /** Store an image for the user's next post in this channel; the post names it by the returned id. */
   saveChannelAttachment(id: string, body: unknown, name?: unknown): ImageAttachment {

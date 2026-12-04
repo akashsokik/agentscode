@@ -27,6 +27,7 @@ import { BrowserStreams, bridgeStreamPort } from './browserStreams.ts';
 import type { ServerEvent } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
+import { sendId } from '../shared/sendId.ts';
 
 /**
  * The remote listener (ACH-85, docs/ACH-85-threat-model.md, docs/ACH-85-remote-api.md): a second
@@ -371,8 +372,9 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   // A message to an agent, as the composer sends it locally, except that its @mentions name only this
   // machine's agents and projects, never those of machines paired with this one (ACH-105).
   app.post('/api/agents/:id/messages', (req: Request, res: Response) => {
-    manager.send(String(req.params.id), req.body?.text, req.body?.images, req.body?.mentionHints, 'device');
-    res.status(202).json({ ok: true });
+    manager.send(String(req.params.id), req.body?.text, req.body?.images, req.body?.mentionHints, 'device', req.body?.sendId);
+    const id = sendId(req.body?.sendId);
+    res.status(202).json({ ok: true, ...(id ? { id } : {}) });
   });
   // Removing an agent with every worktree option a local remove has (kept by default), but never the SuperAgent.
   app.delete('/api/agents/:id', async (req: Request, res: Response) => {

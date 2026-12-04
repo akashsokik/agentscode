@@ -20,7 +20,7 @@ import { Shimmer } from '../mono/Shimmer.tsx';
 import { TabLabel } from '../mono/TabLabel.tsx';
 import { StatusMark } from '../ui/StatusMark.tsx';
 import { ChannelComposer } from './ChannelComposer.tsx';
-import { ActivityLine, JumpToLatest, PostList, useFollowLatest } from './ChannelPosts.tsx';
+import { ActivityLine, JumpToLatest, PostList, useFollowLatest, usePendingPosts } from './ChannelPosts.tsx';
 import { ChannelThread } from './ChannelThread.tsx';
 import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
@@ -114,7 +114,9 @@ export function ChannelPane({ channelId, chrome }: { channelId: string; chrome: 
   const working = members.filter(m => m.currentTask?.channelId === channelId && (m.status === 'working' || m.status === 'waiting'));
   const { main, threads } = useMemo(() => buildThreads(posts ?? []), [posts]);
   const root = threadId ? main.find(p => p.id === threadId) : undefined;
-  const follow = useFollowLatest(main.length);
+  // Your posts show at once, before the server has them (ACH-228).
+  const shown = usePendingPosts(channelId, main);
+  const follow = useFollowLatest(shown.posts.length);
 
   useEffect(() => { void loadPosts(channelId); }, [channelId]);
   useEffect(() => {
@@ -157,9 +159,9 @@ export function ChannelPane({ channelId, chrome }: { channelId: string; chrome: 
             <div ref={follow.ref} onScroll={follow.onScroll} className="agent-transcript min-h-0 flex-1 overflow-y-auto">
               {/* MonoCode's bottom-aligned chat column: a short channel sits on the composer, the way a chat does. */}
               <div className="mx-auto flex min-h-full w-full min-w-0 max-w-3xl flex-col justify-end pb-4 pt-2">
-                <ChannelIntro channel={channel} empty={posts !== undefined && !main.length} onAddMembers={members.length ? undefined : () => setEditing(true)} />
+                <ChannelIntro channel={channel} empty={posts !== undefined && !shown.posts.length} onAddMembers={members.length ? undefined : () => setEditing(true)} />
                 {posts === undefined ? <div className="px-4 py-8 text-center font-sans text-sm text-content/40"><Shimmer duration={1.6}>Loading…</Shimmer></div> : null}
-                <PostList posts={main} agents={agents} threads={threads} openThreadId={root?.id} onOpenThread={setThreadId} />
+                <PostList posts={shown.posts} sending={shown.sending} agents={agents} threads={threads} openThreadId={root?.id} onOpenThread={setThreadId} />
                 <ActivityLine working={running} waiting={waiting} />
               </div>
             </div>

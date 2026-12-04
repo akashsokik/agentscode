@@ -10,7 +10,9 @@ import type { Agent, Channel, ChannelPost } from '../../shared/types.ts';
 import type { Thread } from '../threads.ts';
 import { X } from '../mono/icons.tsx';
 import { ChannelComposer } from './ChannelComposer.tsx';
-import { ActivityLine, JumpToLatest, PostList, threadActivity, useFollowLatest } from './ChannelPosts.tsx';
+import { ActivityLine, JumpToLatest, PostList, threadActivity, useFollowLatest, usePendingPosts } from './ChannelPosts.tsx';
+
+const NO_REPLIES: ChannelPost[] = [];
 
 export function ChannelThread({ channel, root, thread, members, agents, focused, onClose }: {
   channel: Channel;
@@ -22,8 +24,10 @@ export function ChannelThread({ channel, root, thread, members, agents, focused,
   focused: boolean;
   onClose: () => void;
 }) {
-  const replies = thread?.replies ?? [];
-  const follow = useFollowLatest(replies.length);
+  const replies = thread?.replies ?? NO_REPLIES;
+  // Your replies show at once, before the server has them (ACH-228).
+  const shown = usePendingPosts(channel.id, replies, root.id);
+  const follow = useFollowLatest(shown.posts.length);
   const activity = threadActivity([root, ...replies], agents);
   const count = replies.filter(r => r.kind !== 'event').length;
   const close = useRef(onClose);
@@ -62,7 +66,7 @@ export function ChannelThread({ channel, root, thread, members, agents, focused,
             <span className="px-1.5 font-sans text-[12px] text-content/55">{count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span>
             <div className="h-px min-w-4 flex-1 bg-content/12" />
           </div>
-          <PostList posts={replies} agents={agents} inThread after={root} />
+          <PostList posts={shown.posts} sending={shown.sending} agents={agents} inThread after={root} />
           <ActivityLine {...activity} />
         </div>
         <JumpToLatest count={follow.newPosts} onClick={follow.jump} />

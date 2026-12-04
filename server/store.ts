@@ -146,6 +146,25 @@ export class Store {
     return [...byId.values()].slice(-limit);
   }
 
+  /**
+   * Whether an entry with this id was written near the end of the agent's transcript: a retried send
+   * (ACH-228) lands within moments of the first, so its tail is enough, and a restart in between
+   * does not lose it. Reads at most `bytes` from the end; the id is a UUID, so a text match is exact.
+   */
+  entryNearEnd(agentId: string, id: string, bytes = 1024 * 1024): boolean {
+    let fd: number;
+    try { fd = fs.openSync(this.transcriptPath(agentId), 'r'); } catch { return false; }
+    try {
+      const size = fs.fstatSync(fd).size;
+      const length = Math.min(size, bytes);
+      const tail = Buffer.alloc(length);
+      fs.readSync(fd, tail, 0, length, size - length);
+      return tail.toString('utf8').includes(`"id":${JSON.stringify(id)}`);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
   deleteTranscript(agentId: string): void {
     fs.rmSync(this.transcriptPath(agentId), { force: true });
   }

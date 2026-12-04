@@ -6,7 +6,10 @@
  * A root with replies gets a LaunchedSessionCard that opens its thread, and agents still on a
  * post show as MonoTurnHeader's live rows: the pill, then the shimmering work ticker.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { pendingPosts, type ShownSend } from '../outbox.ts';
+import { usePendingSends } from '../sendQueue.ts';
+import { useApp } from '../store.ts';
 import type { Agent, ChannelDelivery, ChannelPost } from '../../shared/types.ts';
 import { cost, duration, relativeTime, someNames } from '../format.ts';
 import { open, openToSide } from '../layout.ts';
@@ -21,6 +24,7 @@ import { channelAttachmentUrl } from '../api.ts';
 import { PostImages } from './ComposerImages.tsx';
 import { MessageImages } from './ImageViews.tsx';
 import { CopyTurnButton, DaySeparator, UserMessageBlock } from './Transcript.tsx';
+import { SendCaption } from './SendCaption.tsx';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AvatarStack } from '../ui/AvatarStack.tsx';
 import { AgentName } from '../ui/AgentName.tsx';
@@ -252,7 +256,7 @@ function pendingDeliveries(post: ChannelPost): ChannelDelivery[] {
 }
 
 /** One post in MonoCode's chat layout. `grouped` drops the header under the previous post by the same author. */
-function PostRow({ post, agents, grouped, thread, now, openThreadId, onOpenThread }: {
+function PostRow({ post, agents, grouped, thread, now, openThreadId, onOpenThread, shown }: {
   post: ChannelPost;
   agents: Agent[];
   grouped: boolean;
@@ -260,6 +264,8 @@ function PostRow({ post, agents, grouped, thread, now, openThreadId, onOpenThrea
   now: number;
   openThreadId?: string;
   onOpenThread?: (rootId: string) => void;
+  /** Set while the server does not have this post yet (ACH-228): its caption says so. */
+  shown?: ShownSend<ChannelPost>;
 }) {
   if (post.kind === 'event') {
     return <div className="px-4 py-1.5 text-center font-sans text-xs text-content/45">{post.text}</div>;
@@ -267,7 +273,7 @@ function PostRow({ post, agents, grouped, thread, now, openThreadId, onOpenThrea
   const agent = post.agentId ? agents.find(a => a.id === post.agentId) : undefined;
   const label = LABEL[post.kind];
   // Only top-level posts start threads; a reply whose root is not loaded is shown, not threaded.
-  const canThread = Boolean(onOpenThread) && !post.threadId && !post.inReplyTo;
+  const canThread = Boolean(onOpenThread) && !post.threadId && !post.inReplyTo && !shown;
   const reply = canThread ? () => onOpenThread!(post.id) : undefined;
   const pending = pendingDeliveries(post);
   const card = thread && reply ? <ThreadCard thread={thread} agents={agents} now={now} open={openThreadId === post.id} onOpen={reply} /> : null;
@@ -279,7 +285,7 @@ function PostRow({ post, agents, grouped, thread, now, openThreadId, onOpenThrea
         entry={{ id: post.id, agentId: '', text: post.text, ts: post.ts, mentions: post.mentions }}
         // Above the bubble, as MonoCode shows a message's images; a post can be images alone.
         media={post.images?.length ? <MessageImages images={post.images} url={image => channelAttachmentUrl(post.channelId, image)} /> : null}
-        caption={pending.length ? <Deliveries to={pending} agents={agents} /> : undefined}
+        caption={shown ? <SendCaption shown={shown} /> : pending.length ? <Deliveries to={pending} agents={agents} /> : undefined}
         footer={card ? <div className="flex max-w-full justify-end pt-2">{card}</div> : null}
         actions={reply ? <ReplyAction onReply={reply} /> : null}
       />
@@ -328,7 +334,7 @@ function PostRow({ post, agents, grouped, thread, now, openThreadId, onOpenThrea
  * `onOpenThread` for the main list; a thread panel passes `inThread`. `after` is the post shown
  * just above this list (a thread's root), so the first post only gets a separator on a new day.
  */
-export function PostList({ posts, agents, threads, openThreadId, onOpenThread, inThread = false, after }: {
+export function PostList({ posts, agents, threads, openThreadId, onOpenThread, inThread = false, after, sending }: {
   posts: readonly ChannelPost[];
   agents: Agent[];
   threads?: ReadonlyMap<string, Thread>;
@@ -337,6 +343,8 @@ export function PostList({ posts, agents, threads, openThreadId, onOpenThread, i
   onOpenThread?: (rootId: string) => void;
   inThread?: boolean;
   after?: ChannelPost;
+  /** Your posts the server does not have yet, by id (usePendingPosts). */
+  sending?: ReadonlyMap<string, ShownSend<ChannelPost>>;
 }) {
   const now = useNow();
   let previous: ChannelPost | undefined;
@@ -353,12 +361,27 @@ export function PostList({ posts, agents, threads, openThreadId, onOpenThread, i
         return (
           <div key={post.id}>
             {newDay ? <DaySeparator at={post.ts} /> : null}
-            <PostRow post={post} agents={agents} grouped={grouped} thread={threads?.get(post.id)} now={now} openThreadId={openThreadId} onOpenThread={inThread ? undefined : onOpenThread} />
+            <PostRow post={post} agents={agents} grouped={grouped} thread={threads?.get(post.id)} now={now} openThreadId={openThreadId} onOpenThread={inThread ? undefined : onOpenThread} shown={sending?.get(post.id)} />
           </div>
         );
       })}
     </>
   );
+}
+
+/**
+ * `posts` with your posts the server does not have yet after them (ACH-228, ACH-D190): top-level
+ * ones, or one thread's (`threadId`). Each has the id its post will have, so it keeps its row when
+ * the real one arrives, and one already posted is never shown twice.
+ */
+export function usePendingPosts(channelId: string, posts: readonly ChannelPost[], threadId?: string): { posts: readonly ChannelPost[]; sending?: ReadonlyMap<string, ShownSend<ChannelPost>> } {
+  const all = useApp(s => s.posts[channelId]);
+  const sends = usePendingSends({ kind: 'channel', channelId });
+  return useMemo(() => {
+    const shown = pendingPosts(sends, all, channelId, threadId);
+    if (!shown.length) return { posts };
+    return { posts: [...posts, ...shown.map(item => item.row)], sending: new Map(shown.map(item => [item.row.id, item])) };
+  }, [sends, all, posts, channelId, threadId]);
 }
 
 /**

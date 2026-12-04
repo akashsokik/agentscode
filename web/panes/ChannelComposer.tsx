@@ -17,12 +17,13 @@ import { ArrowUp, ImagePlus } from '../mono/icons.tsx';
 import { ToolButton } from './Composer.tsx';
 import { ComposerImageTray, useChannelImages } from './ComposerImages.tsx';
 import { registerDraftStore } from '../draftStore.ts';
+import { postToChannel } from '../sendQueue.ts';
 
 /** Drafts by key, shared across mounts: a composer that closes and reopens picks up where it was. */
 const drafts = new Map<string, string>();
 // Counted as unsent text, and kept across a reload in this tab (web/draftStore.ts).
 registerDraftStore('channel', drafts);
-/** The composers mounted on each draft key, told when a send that finished changes their draft. */
+/** The composers mounted on each draft key, told when a post from another one clears their draft. */
 const draftListeners = new Map<string, Set<(text: string) => void>>();
 
 /**
@@ -38,7 +39,6 @@ export function ChannelComposer({ channel, members, threadId }: { channel: Chann
   const [caret, setCaret] = useState(0);
   const [highlight, setHighlight] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
-  const [sending, setSending] = useState(false);
   /** A post that starts three or more agents needs a second Enter; this is the text that was armed. */
   const [armed, setArmed] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -135,29 +135,28 @@ export function ChannelComposer({ channel, members, threadId }: { channel: Chann
 
   const invite = (agent: Agent) => void attempt(() => api.updateChannel(channel.id, { memberIds: [...channel.memberIds, agent.id] }));
 
-  const send = async () => {
+  const send = () => {
     const sent = text;
     const value = sent.trim();
     // Images still uploading would be left behind, so Post waits for them.
-    if ((!value && !images.ready.length) || images.uploading || sending) return;
+    if ((!value && !images.ready.length) || images.uploading) return;
     // Starting many sessions at once costs real money; ask once, the way Agent Office does for @all.
-    if (recipients(value).length >= 3 && armed !== value) {
+    const to = recipients(value);
+    if (to.length >= 3 && armed !== value) {
       setArmed(value);
       return;
     }
     setArmed(null);
-    setSending(true);
-    const attached = images.ready;
-    const ok = await attempt(() => api.post(channel.id, value, recipients(value), threadId, attached, hints.for(value)));
-    setSending(false);
-    if (ok) {
-      images.clear();
-      hints.clear();
-      // This composer may have closed while the post was in flight, and another opened on the same
-      // draft. Clear only what was posted from the shared draft, then update whichever one is mounted.
-      const rest = settleDraft(drafts, draftKey, sent);
-      for (const listener of draftListeners.get(draftKey) ?? []) listener(rest);
-    }
+    // The post shows at once and goes in the background, in order (ACH-228, ACH-D190); who it starts
+    // is settled now, as the line under the box said when Enter was pressed.
+    const mentionHints = hints.for(value);
+    postToChannel(channel.id, threadId, { text: value, recipients: to, ...(images.ready.length ? { images: images.ready } : {}), ...(mentionHints.length ? { mentionHints } : {}) });
+    images.clear();
+    hints.clear();
+    // Another composer may be open on the same draft (a thread panel): clear only what was posted
+    // from the shared draft, then update whichever one is mounted.
+    const rest = settleDraft(drafts, draftKey, sent);
+    for (const listener of draftListeners.get(draftKey) ?? []) listener(rest);
   };
 
   const trackCaret = () => setCaret(field.current?.selectionStart ?? 0);
@@ -197,7 +196,7 @@ export function ChannelComposer({ channel, members, threadId }: { channel: Chann
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void send();
+              send();
             }
           }}
           placeholder={threadId ? 'Reply in thread' : `Message #${channel.name}`}
@@ -215,8 +214,8 @@ export function ChannelComposer({ channel, members, threadId }: { channel: Chann
               type="button"
               title={mentioned.length ? 'Post and start' : 'Post'}
               aria-label={mentioned.length ? 'Post and start' : 'Post'}
-              disabled={!hasContent || images.uploading || sending}
-              onClick={() => void send()}
+              disabled={!hasContent || images.uploading}
+              onClick={send}
               className="composer-send primary-action grid size-6.5 place-items-center rounded-md transition-[background-color,transform] duration-150 active:scale-[0.94] disabled:cursor-default disabled:active:scale-100"
             >
               <ArrowUp className="size-3.5" strokeWidth={2.25} />

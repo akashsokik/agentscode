@@ -5,6 +5,7 @@ import { api, walkthroughImageUrl, walkthroughMarkdownUrl, type Root } from '../
 import { openToSide } from '../layout.ts';
 import { AlertCircle, ArrowUp, ChevronLeft, ChevronRight, Code, Copy, File, FileDiff, GitBranch, ImagePlus, Route, StickyNote, Terminal, Workflow, type IconComponent } from '../mono/icons.tsx';
 import { toast, useApp } from '../store.ts';
+import { sendToAgent } from '../sendQueue.ts';
 import { cx, Empty, HeaderButton, Loading } from '../ui/common.tsx';
 import { Markdown } from '../ui/Markdown.tsx';
 import { MermaidDiagram } from '../ui/MermaidDiagram.tsx';
@@ -240,20 +241,14 @@ function CommandStep({ step, agentName }: { step: WalkthroughStep; agentName: st
 function AskBox({ walkthrough, agentId, index, step }: { walkthrough: Walkthrough; agentId: string; index: number; step: WalkthroughStep }) {
   const agentExists = useApp(s => Boolean(s.snapshot?.agents.some(a => a.id === agentId)));
   const [text, setText] = useState('');
-  const [sending, setSending] = useState(false);
   if (!agentExists) return null;
-  const send = async () => {
-    if (!text.trim() || sending) return;
-    setSending(true);
-    try {
-      await api.send(agentId, stepQuestion(walkthrough.title, index, step, text));
-      setText('');
-      toast(`Asked ${walkthrough.agentName} about step ${index + 1}.`, 'info');
-    } catch (err) {
-      toast((err as Error).message);
-    } finally {
-      setSending(false);
-    }
+  // It goes through the outbox (ACH-228): in the agent's transcript at once, in order with what
+  // else you sent it, and kept there with Retry if it cannot go.
+  const send = () => {
+    if (!text.trim()) return;
+    sendToAgent(agentId, { text: stepQuestion(walkthrough.title, index, step, text) });
+    setText('');
+    toast(`Asked ${walkthrough.agentName} about step ${index + 1}.`, 'info');
   };
   return (
     <div className="mt-6 flex items-end gap-2 rounded-lg border border-content/10 px-3 py-2 focus-within:border-content/20">
@@ -261,15 +256,15 @@ function AskBox({ walkthrough, agentId, index, step }: { walkthrough: Walkthroug
         value={text}
         rows={1}
         onChange={e => setText(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
+        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
         placeholder={`Ask ${walkthrough.agentName} about this step`}
         aria-label="Ask about this step"
         className="max-h-32 min-h-6 flex-1 resize-none bg-transparent py-0.5 font-sans text-[13px] leading-6 text-content outline-none placeholder:text-content/35 [field-sizing:content]"
       />
       <button
         type="button"
-        onClick={() => void send()}
-        disabled={!text.trim() || sending}
+        onClick={send}
+        disabled={!text.trim()}
         aria-label="Send question"
         className="grid size-6 shrink-0 place-items-center rounded-md bg-content text-background-base transition-opacity duration-150 disabled:opacity-25"
       >
