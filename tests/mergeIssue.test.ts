@@ -7,10 +7,15 @@ import test from 'node:test';
 import { mergeCheckEnv, mergeIssue } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
 
-const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
+const FIXTURE_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', env: FIXTURE_ENV, stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ach212-'));
   git(root, 'init', '-q', '-b', 'main');
+  // Persist identity in the throwaway repo config: mergeIssue makes its merge commit in a linked
+  // worktree, where author/committer env from this helper is not inherited on Linux CI.
+  git(root, 'config', 'user.name', 'ACH-226 Test');
+  git(root, 'config', 'user.email', 'ach-226@example.invalid');
   fs.writeFileSync(path.join(root, 'base.txt'), 'base\n');
   git(root, 'add', 'base.txt'); git(root, 'commit', '-qm', 'base');
   const base = git(root, 'rev-parse', 'HEAD').trim();
