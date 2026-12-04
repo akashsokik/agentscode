@@ -5269,7 +5269,8 @@ export class AgentManager {
         } catch (err) {
           if (!(err instanceof HttpError && err.status === 404)) throw err;
         }
-        if (caller.role === 'super') this.wakeSuper(`Update from PodCode: ${issue.key}, ${line}`, `${issue.key}: ${line}`);
+        // Through the watcher: kept until the SuperAgent may take a turn (busy, paused, quiet hours), and across a restart.
+        if (caller.role === 'super') this.watcher.note({ agentId: 'merge_issue', key: `merge:${issue.id}`, text: `${issue.key}: ${line}` });
       })
       .finally(() => this.mergesRunning.delete(issue.id));
     return { merging: { issue: issue.key, branch, sha }, note: `PodCode merges ${branch} at ${sha.slice(0, 7)} itself (merge_issue): locked, checked in a pinned worktree, then main is fast-forwarded. The result goes on ${issue.key} and comes to you as an update. Complete the issue after it merges.` };

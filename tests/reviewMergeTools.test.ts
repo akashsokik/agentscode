@@ -125,6 +125,12 @@ test('1. review_sandbox runs on the submitted branch and SHA for the reviewer ho
   assert.match(t.now().activity.at(-1)!.text ?? '', /: conflicts with main in a\.txt\. Nothing was run\.$/);
 });
 
+test('the SuperAgent is told about the issue field: its take_action text says how a merge runs in PodCode', () => {
+  const tools = fs.readFileSync(new URL('../server/comms/tools.ts', import.meta.url), 'utf8');
+  assert.match(tools, /For a merge, also give issue \(its id or key\): PodCode then merges it itself \(merge_issue\), locked, at the branch's tip, checked in a pinned worktree before main moves, instead of handing it to the agent/);
+  assert.match(tools, /server\.registerTool\('review_sandbox', \{/);
+});
+
 test('1. review_sandbox needs a recorded submission', async () => {
   const t = await team();
   git(t.dir, 'branch', '-m', t.branch, 'fix/unrelated');
@@ -187,14 +193,20 @@ test('2. take_action merge named by its issue merges in-process with mergeIssue 
   assert.deepEqual((done.receipt as { merging: unknown }).merging, { issue: t.issue.key, branch: t.branch, sha: t.sha });
   assert.deepEqual(calls, [{ repo: t.dir, branch: t.branch, sha: t.sha, issueKey: t.issue.key }]);
   await assert.rejects(t.as('sup', 'take_action', merge(t, { issue: t.issue.key })), e => status(e) === 409 && /already being merged/.test((e as Error).message));
-  const superBefore = t.runners.get(t.sup.id)!.flatMap(r => r.sent).length;
-  t.runners.get(t.sup.id)!.at(-1)!.complete(); await settle();
+  // It finishes while the SuperAgent is still in its turn: the update waits for it, not lost.
+  const watcher = (t.manager as unknown as { watcher: { pending: { key: string; text: string }[]; flush(): boolean } }).watcher;
   finish({ mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: 'a' }, { name: 'test', exitCode: 0, log: 'b' }], logs: ['a', 'b'] });
   await settle();
   assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`);
+  assert.ok(watcher.pending.some(e => e.key === `merge:${t.issue.id}` && e.text.startsWith(`${t.issue.key}: Merged `)), 'kept for the SuperAgent');
+  const superBefore = t.runners.get(t.sup.id)!.flatMap(r => r.sent).length;
+  t.runners.get(t.sup.id)!.at(-1)!.complete(); await settle();
+  assert.equal(watcher.flush(), true);
+  await settle();
   const superSent = t.runners.get(t.sup.id)!.flatMap(r => r.sent);
-  assert.ok(superSent.length > superBefore, 'the SuperAgent hears the result');
-  assert.match(superSent.at(-1)!.text, new RegExp(`Update from PodCode: ${t.issue.key}, Merged `));
+  assert.ok(superSent.length > superBefore, 'the SuperAgent hears the result once it is free');
+  assert.match(superSent.at(-1)!.text, new RegExp(`${t.issue.key}: Merged ${t.branch} at ${t.sha.slice(0, 7)}`));
+  t.tokens.sup = t.runners.get(t.sup.id)!.at(-1)!.ctx.commsToken!;
   // A failure says main was not changed.
   await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
   fail(new Error('test failed in the pinned merge worktree; main was not changed.'));
