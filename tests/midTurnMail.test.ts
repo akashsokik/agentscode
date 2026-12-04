@@ -422,17 +422,33 @@ test('ACH-190: mid-turn mail is one compact block; decisions are listed once per
   assert.ok(afterTokens < beforeTokens * 0.65, `${afterTokens} vs ${beforeTokens}`);
 });
 
-test('ACH-190: a message answered with send_message (not reply) counts as answered: no follow-up turn', async () => {
+test('ACH-194: an instruction put off in a user turn keeps its follow-up when the agent sends its sender an unrelated note', async () => {
+  const t = await team();
+  // Ada's turn is the user's (team() starts it): Lea's instruction is put off until the user's task is done.
+  const put = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'Rebase on main before you submit.', expects_reply: false });
+  await settle();
+  assert.match(t.runner(t.ada.id).ctx.midTurnMail?.() ?? '', /finish the user's task first/);
+  // Something else for Lea, not an answer to the instruction.
+  await t.call(t.ada, 'send_message', { to_agent_id: t.lea.id, text: 'FYI: the user asked me to rename the settings page.', expects_reply: false });
+  const before = t.runner(t.ada.id).sent.length;
+  t.runner(t.ada.id).complete();
+  await settle();
+  const followUp = t.runner(t.ada.id).sent.slice(before).find(s => s.task?.summary === MIDTURN_FOLLOWUP_SUMMARY);
+  assert.ok(followUp, 'the put-off instruction still gets its follow-up');
+  assert.match(followUp!.text, new RegExp(`Lea, message ${put.id}: Rebase on main before you submit\\.`));
+});
+
+test('ACH-194: a question answered only with send_message (no reply to it) is still open', async () => {
   const t = await team();
   const asked = await t.call(t.lea, 'send_message', { to_agent_id: t.ada.id, text: 'Which branch has the fix?', expects_reply: true });
   await settle();
-  assert.match(t.runner(t.ada.id).ctx.midTurnMail?.() ?? '', /Which branch has the fix\?/);
+  t.runner(t.ada.id).ctx.midTurnMail?.();
   await t.call(t.ada, 'send_message', { to_agent_id: t.lea.id, text: 'feat/fix, at abc1234.', expects_reply: false });
   const before = t.runner(t.ada.id).sent.length;
   t.runner(t.ada.id).complete();
   await settle();
-  assert.equal(t.runner(t.ada.id).sent.filter((s, i) => i >= before && s.task?.summary === MIDTURN_FOLLOWUP_SUMMARY).length, 0);
-  assert.ok(asked.id);
+  const followUp = t.runner(t.ada.id).sent.slice(before).find(s => s.task?.summary === MIDTURN_FOLLOWUP_SUMMARY);
+  assert.match(followUp?.text ?? '', new RegExp(`Lea, message ${asked.id} \\(asks for a reply, not answered yet\\)`));
 });
 
 test('ACH-190: the follow-up lists only what is still open, short, and says how many were answered', async () => {

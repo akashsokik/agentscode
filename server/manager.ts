@@ -3728,9 +3728,9 @@ export class AgentManager {
     if (this.store.messages.some(m => m.toAgentId === agent.id && m.status === 'queued' && m.stop)) return;
     const taken = ids.flatMap(id => this.store.messages.find(m => m.id === id) ?? []);
     if (!taken.length) return;
-    // Answered (ACH-162, widened by ACH-190): a reply to it, or any message the agent sent its sender after
-    // it arrived (agents often answer with send_message, not reply).
-    const answered = (m: PeerMessage) => this.store.messages.some(r => r.fromAgentId === agent.id && (r.replyTo === m.id || (r.toAgentId === m.fromAgentId && r.ts >= m.ts && r.id !== m.id)));
+    // Answered (ACH-162; ACH-194 undoes ACH-190's widening): only the agent's reply to that very message.
+    // Any other note to the same sender could be about something else, and a put-off instruction would be lost.
+    const answered = (m: PeerMessage) => this.store.messages.some(r => r.fromAgentId === agent.id && r.replyTo === m.id);
     // Nothing open (ACH-162, R1): every message was answered, or asked for no reply and was taken outside
     // a user's turn, where the prompt said to act on it at once. One put off for the user's task (any
     // kind: leads send instructions with no reply) still gets its follow-up. No paid turn otherwise.
