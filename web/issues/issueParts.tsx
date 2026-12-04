@@ -9,6 +9,7 @@ import { STATUS_MARKS, type StatusState } from '../ui/statusMarks.ts';
 import { Popover } from '../mono/Popover.tsx';
 import { menuKeyTarget } from '../ui/menuFocus.ts';
 import { attempt } from '../store.ts';
+import { copyText } from '../clipboard.ts';
 import { cx, MenuDivider, MenuLabel, MenuRow, MenuRowRole } from '../ui/common.tsx';
 import { dueBucket } from './issuesView.ts';
 
@@ -209,7 +210,7 @@ export function IssueMenu({ issue, close, onOpen }: { issue: SuperIssue; close: 
       {onOpen ? <MenuRow icon={Maximize2} title="Open" shortcut="Enter" onSelect={() => { close(); onOpen(); }} /> : null}
       <StatusPriorityRows issue={issue} close={close} />
       <MenuDivider />
-      <MenuRow icon={Copy} title={`Copy ${issue.key}`} onSelect={() => { close(); void navigator.clipboard?.writeText(issue.key); }} />
+      <MenuRow icon={Copy} title={`Copy ${issue.key}`} onSelect={() => { close(); void copyText(issue.key, issue.key); }} />
       {isOpenIssue(issue) ? <MenuRow icon={Minus} title="Cancel issue" onSelect={() => { close(); void attempt(() => api.updateIssue(issue.id, { status: 'canceled' })); }} /> : null}
       <MenuRow icon={Trash2} title="Remove…" danger onSelect={() => setConfirming(true)} />
     </MenuPage>
