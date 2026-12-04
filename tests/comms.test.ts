@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Conversation, PeerMessage } from '../shared/types.ts';
 import {
-  commsThreads, openConversationsOf, inFilter, isUnseen, markSeen, matchesQuery, messageKind, parseSeen, plainLine, STATE_LABEL, threadState, threadTitle, timelineTail,
+  commsThreads, createStopConversationCountSelector, openConversationsOf, stopConversationLabel, inFilter, isUnseen, markSeen, matchesQuery, messageKind, parseSeen, plainLine, STATE_LABEL, threadState, threadTitle, timelineTail,
 } from '../web/comms.ts';
 
 const T0 = new Date(2026, 10, 5, 9, 0, 0).getTime();
@@ -151,4 +151,11 @@ test('stop warning counts open conversations involving the agent, not already-st
   const conversations = [conv({ id: 'from' }), conv({ id: 'to' }), conv({ id: 'other' }), conv({ id: 'closed', stopped: true })];
   assert.equal(openConversationsOf('ada', messages, conversations), 2);
   assert.equal(openConversationsOf('nobody', messages, conversations), 0);
+  assert.equal(openConversationsOf('ada', messages, [conv({ id: 'from', stopped: true }), ...conversations.slice(1)]), 1, 'a stopped conversation is skipped');
+  assert.equal(stopConversationLabel(0), 'Stop');
+  assert.equal(stopConversationLabel(1), 'Stop: also ends 1 teammate conversation');
+  assert.equal(stopConversationLabel(2), 'Stop: also ends 2 teammate conversations');
+  const select = createStopConversationCountSelector();
+  assert.equal(select('ada', messages, conversations), 2);
+  assert.equal(select('ada', messages, conversations), 2, 'same data returns memoized count');
 });
