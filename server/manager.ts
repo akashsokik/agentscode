@@ -1300,13 +1300,47 @@ export class AgentManager {
    * one is paired with: they are not that device's to name (ACH-105).
    * `rawSendId`: the id the composer picked when Enter was pressed (ACH-228). It becomes the entry's
    * id, and a send with an id already taken is a retry of one that went in: nothing happens again.
+   *
+   * A send with an id first checks the transcript's tail, which is read asynchronously so a large
+   * transcript never stalls the server. Meanwhile the agent's later sends wait behind it, so they
+   * keep their order, and a retry that arrives meanwhile gets the first one's outcome. A send with no
+   * id and nothing in line goes at once, as before: the returned promise is already settled.
    */
-  send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local', rawSendId?: unknown): void {
+  send(id: string, rawText: unknown, rawImages?: unknown, rawHints?: unknown, origin: MessageOrigin = 'local', rawSendId?: unknown): Promise<void> {
     if (this.engineSwitching.has(id)) throw new HttpError(409, 'The agent engine is switching. Try again in a moment.');
     this.agent(id);
-    // Before anything else: the first send already used its images and started its turn.
     const entryId = sendId(rawSendId);
-    if (entryId && this.sendTaken(id, entryId)) return;
+    const line = this.sendLines.get(id);
+    if (!entryId && !line) {
+      this.deliverSend(id, rawText, rawImages, rawHints, origin);
+      return Promise.resolve();
+    }
+    const running = entryId ? this.sendsUnderWay.get(entryId) : undefined;
+    if (running) return running;
+    const run = (line ?? Promise.resolve()).then(async () => {
+      // Before anything else: the first send already used its images and started its turn.
+      if (entryId && (this.sendsTaken.has(entryId) || await this.store.entryNearEnd(id, entryId))) return;
+      this.deliverSend(id, rawText, rawImages, rawHints, origin, entryId);
+      if (entryId) this.noteSend(entryId);
+    });
+    // The line goes on after a send that failed; its caller hears of the failure through `run`.
+    const settled = run.catch(() => {});
+    this.sendLines.set(id, settled);
+    if (entryId) this.sendsUnderWay.set(entryId, run);
+    void settled.then(() => {
+      if (this.sendLines.get(id) === settled) this.sendLines.delete(id);
+      if (entryId && this.sendsUnderWay.get(entryId) === run) this.sendsUnderWay.delete(entryId);
+    });
+    return run;
+  }
+
+  /** Each agent's sends still being checked, last first: a new one waits behind it (send). */
+  private sendLines = new Map<string, Promise<void>>();
+  /** Sends with an id under way: a retry meanwhile gets the same outcome, never a second turn. */
+  private sendsUnderWay = new Map<string, Promise<void>>();
+
+  /** The message itself: checked, its mentions resolved, and its turn started (send). */
+  private deliverSend(id: string, rawText: unknown, rawImages: unknown, rawHints: unknown, origin: MessageOrigin, entryId?: string): void {
     const text = String(rawText ?? '').trim();
     const images = this.attachments.resolve(id, rawImages);
     if (!text && !images.length) throw new HttpError(400, 'Message is empty.');
@@ -1328,15 +1362,10 @@ export class AgentManager {
     const prompt = context ? `${base}\n\n${context}` : base;
     const summary = text ? clip(text.replace(/\s+/g, ' '), 280) : `Sent ${pictures}`;
     this.startUserTask(id, text, prompt, { summary, source: 'user' }, undefined, images, mentions, entryId);
-    if (entryId) this.noteSend(entryId);
   }
 
   /** Sends taken lately, by their composer-picked ids (ACH-228): a retry is found here without reading the transcript. */
   private sendsTaken = new Set<string>();
-
-  private sendTaken(agentId: string, id: string): boolean {
-    return this.sendsTaken.has(id) || this.store.entryNearEnd(agentId, id);
-  }
 
   private noteSend(id: string): void {
     this.sendsTaken.add(id);
