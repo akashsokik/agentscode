@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentTask, ImageAttachment } from '../shared/types.ts';
 
@@ -12,6 +13,12 @@ import type { AgentTask, ImageAttachment } from '../shared/types.ts';
  * cut turn instead of running it again, so no prompt ever runs twice. Images are kept as their
  * attachment and stored file path, never their bytes. The file is written whole and renamed into
  * place, so a crash leaves the old or the new version, never half of one.
+ *
+ * Saving (ACH-232): a change is written about `delayMs` later, off the event loop, one write at a
+ * time; changes made meanwhile go in the next one. Synchronous writes on every turn start and end
+ * were among the top functions in the stall profile. flush() writes now, synchronously; freeze()
+ * (PodCode closing) flushes, so the next start sees what waited and ran at that moment. A crash
+ * loses at most the last `delayMs` of changes, as state.json's own debounced save does.
  */
 
 export interface PendingPrompt {
@@ -42,10 +49,19 @@ export class PromptQueues {
   /** While PodCode shuts down, nothing changes: what was waiting or running then is what the next start sees. */
   private frozen = false;
   private log: (line: string) => void;
+  private delayMs: number;
+  private timer: NodeJS.Timeout | null = null;
+  /** The write under way, if any: one at a time. */
+  private writing: Promise<void> | null = null;
+  /** A change not yet on disk. */
+  private dirty = false;
+  /** Bumped by every write; an async write whose number is stale never lands (a flush came after it). */
+  private generation = 0;
 
-  constructor(file: string, log: (line: string) => void = line => console.error(line)) {
+  constructor(file: string, log: (line: string) => void = line => console.error(line), options: { delayMs?: number } = {}) {
     this.file = file;
     this.log = log;
+    this.delayMs = options.delayMs ?? 250;
   }
 
   /**
@@ -83,7 +99,9 @@ export class PromptQueues {
     return new Map([...this.agents].map(([id, list]) => [id, list.map(p => ({ ...p }))]));
   }
 
+  /** PodCode is closing: what is in memory now goes to disk now, and nothing changes after. */
   freeze(): void {
+    this.flush();
     this.frozen = true;
   }
 
@@ -138,17 +156,66 @@ export class PromptQueues {
   }
 
   private save(): void {
+    this.dirty = true;
+    // A write under way picks this change up when it ends.
+    if (this.timer || this.writing) return;
+    this.timer = setTimeout(() => { this.timer = null; void this.writeLater(); }, this.delayMs);
+    this.timer.unref?.();
+  }
+
+  /** The debounced write, off the event loop; one at a time, and again if anything changed meanwhile. */
+  private async writeLater(): Promise<void> {
+    if (!this.dirty || this.writing) return;
+    this.dirty = false;
+    const generation = ++this.generation;
+    const body = JSON.stringify({ version: 1, agents: Object.fromEntries(this.agents) } satisfies QueueFile);
+    const tmp = `${this.file}.tmp-async`;
+    this.writing = (async () => {
+      try {
+        await fsp.mkdir(path.dirname(this.file), { recursive: true });
+        // The user's own words: readable by this user only.
+        await fsp.writeFile(tmp, body, { mode: 0o600 });
+        await fsp.chmod(tmp, 0o600);
+        // A flush since this write began wrote newer content: never put this older one over it.
+        // Checked and renamed in one synchronous step, so no flush can come in between.
+        if (generation !== this.generation) { fs.rmSync(tmp, { force: true }); return; }
+        fs.renameSync(tmp, this.file);
+      } catch (err) {
+        this.log(`[queues] could not save ${path.basename(this.file)}: ${(err as Error).message}`);
+      }
+    })();
+    await this.writing;
+    this.writing = null;
+    if (this.dirty && !this.timer && !this.frozen) {
+      this.timer = setTimeout(() => { this.timer = null; void this.writeLater(); }, this.delayMs);
+      this.timer.unref?.();
+    }
+  }
+
+  /** Write what is in memory now, synchronously (closing, a test, or a caller that must see it on disk). */
+  flush(): void {
+    if (this.timer) { clearTimeout(this.timer); this.timer = null; }
+    if (!this.dirty && !this.writing) return;
+    this.dirty = false;
+    this.generation++;
     const data: QueueFile = { version: 1, agents: Object.fromEntries(this.agents) };
     const tmp = `${this.file}.tmp`;
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      // The user's own words: readable by this user only.
       fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
       // `mode` applies only when the file is created: a .tmp left by a crash keeps its own.
       fs.chmodSync(tmp, 0o600);
       fs.renameSync(tmp, this.file);
     } catch (err) {
       this.log(`[queues] could not save ${path.basename(this.file)}: ${(err as Error).message}`);
+    }
+  }
+
+  /** Resolves once no write is waiting or under way (tests). */
+  async idle(): Promise<void> {
+    while (this.timer || this.writing) {
+      if (this.writing) await this.writing;
+      else await new Promise(resolve => setTimeout(resolve, this.delayMs + 5));
     }
   }
 }

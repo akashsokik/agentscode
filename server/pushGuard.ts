@@ -254,14 +254,34 @@ function isGuardFile(file: string): boolean {
 interface Installed { dir: string; url: string; realGit: string }
 let installed: Installed | null = null;
 
-/** Write one file if it is not what it should be; true when it was changed. */
+/**
+ * Write one file if it is not what it should be; true when its content or mode was changed. It runs
+ * before every agent turn (ensurePushGuard), so an unchanged file costs a stat and, only when its
+ * size matches, a read: no write and no chmod (ACH-232: synchronous writes and chmods on every turn
+ * start were the top functions in the stall profile).
+ */
 function put(file: string, body: string, mode: number): boolean {
+  let stat: fs.Stats | null = null;
+  try { stat = fs.statSync(file); } catch { /* not there yet */ }
   let current: string | null = null;
-  try { current = fs.readFileSync(file, 'utf8'); } catch { /* not there yet */ }
-  const changed = current !== body;
-  if (changed) fs.writeFileSync(file, body);
-  fs.chmodSync(file, mode);
-  return changed;
+  if (stat?.isFile() && stat.size === Buffer.byteLength(body)) {
+    try { current = fs.readFileSync(file, 'utf8'); } catch { /* unreadable: rewritten */ }
+  }
+  const contentChanged = current !== body;
+  if (contentChanged) fs.writeFileSync(file, body);
+  const modeChanged = !stat || (stat.mode & 0o777) !== mode;
+  if (modeChanged) fs.chmodSync(file, mode);
+  return contentChanged || (stat !== null && modeChanged);
+}
+
+/** The merge-lock hook's text, read once (it ships with this build and never changes while it runs). */
+let mergeHookBody: string | null | undefined;
+function mergeHook(): string | null {
+  if (mergeHookBody === undefined) {
+    const file = path.resolve(import.meta.dirname, '../scripts/hooks/podcode-merge-lock');
+    try { mergeHookBody = fs.readFileSync(file, 'utf8'); } catch { mergeHookBody = null; }
+  }
+  return mergeHookBody;
 }
 
 function writeAll(target: Installed): string[] {
@@ -273,14 +293,12 @@ function writeAll(target: Installed): string[] {
   const mergeLock = path.join(bin, 'podcode-merge-lock');
   fs.mkdirSync(bin, { recursive: true });
   fs.mkdirSync(zdot, { recursive: true });
-  // One-time tokens used to be files here; none is trusted now (PodCode keeps them in memory).
-  fs.rmSync(path.join(dir, 'overrides'), { recursive: true, force: true });
   const prePush = PRE_PUSH(url);
   for (const name of CLIENT_HOOKS) if (put(path.join(dir, name), name === 'pre-push' ? prePush : PROXY, 0o755)) changed.push(name);
   if (put(path.join(bin, 'git'), SHIM(realGit, dir, url, cksum(prePush)), 0o755)) changed.push('bin/git');
   if (put(envSh, ENV_SH(bin), 0o644)) changed.push('env.sh');
-  const mergeHook = path.resolve(import.meta.dirname, '../scripts/hooks/podcode-merge-lock');
-  if (fs.existsSync(mergeHook) && put(path.join(mergeLock), fs.readFileSync(mergeHook, 'utf8'), 0o755)) changed.push('bin/podcode-merge-lock');
+  const mergeHookText = mergeHook();
+  if (mergeHookText !== null && put(mergeLock, mergeHookText, 0o755)) changed.push('bin/podcode-merge-lock');
   for (const name of ['.zshenv', '.zprofile', '.zshrc', '.zlogin']) if (put(path.join(zdot, name), ZSH_FILE(name, zdot, bin), 0o644)) changed.push(`zsh/${name}`);
   return changed;
 }
@@ -292,6 +310,9 @@ function writeAll(target: Installed): string[] {
  */
 export function installPushGuard(dir: string, options: { url?: string; realGit?: string } = {}): string {
   const target: Installed = { dir, url: options.url ?? '', realGit: options.realGit ?? findRealGit(dir) };
+  // One-time tokens used to be files here; none is trusted now (PodCode keeps them in memory). Once
+  // at install, not before every turn.
+  fs.rmSync(path.join(dir, 'overrides'), { recursive: true, force: true });
   writeAll(target);
   installed = target;
   return dir;
