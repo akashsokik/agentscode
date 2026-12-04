@@ -5,6 +5,8 @@
 // fixture.mjs; a stand-in WebSocket gives the snapshot (ACH-121's harness). No PodCode server runs.
 //   npx vite build --outDir /tmp/ach183-dist --emptyOutDir
 //   CDP_PORT=<port> node docs/demos/ACH-183/shots.mjs /tmp/ach183-dist
+// With --built, on a build of the change itself: nothing is set by the script, and each shot checks the
+// app's own placeholder is the approved wording (ACH-D184).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +78,11 @@ const still = async () => {
   for (let k = 0; k < 4; k++) { await page.sleep(120); await page.eval('new Promise(r => requestAnimationFrame(() => r(1)))'); }
 };
 
-const SHOTS = [
+const built = process.argv.includes('--built');
+const SHOTS = built ? [
+  { name: '5-built', width: 900, expect: 'accurate' },
+  { name: '6-built-narrow', width: 560, expect: 'accurate' },
+] : [
   { name: '1-before', width: 900 },
   { name: '2-after-brief-wording', width: 900, wording: 'brief' },
   { name: '3-after-accurate-wording', width: 900, wording: 'accurate' },
@@ -98,11 +104,12 @@ for (const theme of ['dark', 'light']) for (const shot of SHOTS) {
   }
   const seen = await page.eval(`JSON.stringify({ placeholder: document.querySelector('textarea[placeholder]')?.getAttribute('placeholder'), chip: document.querySelector('[data-usage-chip]')?.textContent, overflow: (() => { const t = document.querySelector('textarea[placeholder]'); return t ? t.scrollHeight > t.clientHeight : null; })() })`);
   lines.push(`${theme} ${shot.name} (${shot.width}px): ${seen}`);
+  if (shot.expect && JSON.parse(seen).placeholder !== WORDINGS[shot.expect]) throw new Error(`${shot.name}: the app's placeholder is not the approved wording: ${seen}`);
   const file = path.join(out, `${shot.name}-${theme}.png`);
   await page.shot(file);
   files.push(path.relative(here, file));
 }
-fs.writeFileSync(path.join(here, 'shots.log'), `${lines.join('\n')}\n`);
+fs.writeFileSync(path.join(here, built ? 'shots-built.log' : 'shots.log'), `${lines.join('\n')}\n`);
 console.log(files.join('\n'));
 console.log(lines.join('\n'));
 console.log('page errors', JSON.stringify(page.errors));
