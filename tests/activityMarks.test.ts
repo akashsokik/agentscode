@@ -133,7 +133,7 @@ test('no spinner is left for a working agent in the transcript or the sidebar ag
   assert.match(tile, /const working = colour && motion \? <StatusMark state="pending" activity=\{\{ motion, colour, size: 14 \}\} \/> : <StatusMark state="pending" className="size-3" \/>;/, 'outside a transcript (Activity) the tile keeps the spinner');
   const sidebar = read('web/sidebar/Sidebar.tsx');
   assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, 14\)\} \/>/, 'AgentStateMark');
-  assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, compact \? 12 : 14\)\} label="Working" \/>/, 'the rail mark');
+  assert.match(sidebar, /<StatusMark state="pending" activity=\{workingMark\(agent, compact \? 12 : 14\)\} label=\{workingWords\(agent\)\} \/>/, 'the rail mark');
   // ACH-D179 widened it app-wide: Comms, tabs, the status bar and Quick mark agent work too; the
   // usage refresh is not agent work and keeps the spinner (checked app-wide in the ACH-171 test).
   for (const file of ['web/panes/CommsPane.tsx', 'web/quick/QuickComposer.tsx', 'web/App.tsx']) assert.match(read(file), /activity=\{/, file);

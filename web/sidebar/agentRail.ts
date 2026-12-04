@@ -81,9 +81,25 @@ export function agentsSummary(agents: readonly Pick<Agent, 'id' | 'status'>[], p
  * works or failed (ACH-D45), with its words for the tooltip and screen readers; otherwise no mark,
  * and the row shows how long ago it was active. Pure, tested.
  */
-export function agentRowSlot(agent: Pick<Agent, 'status' | 'turnStartedAt' | 'lastActiveAt'>, pending: boolean, ago: (ts: number) => string): { state: 'warn' | 'pending' | 'fail' | null; words: string } {
+export function agentRowSlot(agent: Pick<Agent, 'status' | 'turnStartedAt' | 'lastActiveAt'> & { activity?: string }, pending: boolean, ago: (ts: number) => string): { state: 'warn' | 'pending' | 'fail' | null; words: string } {
   if (pending || agent.status === 'waiting') return { state: 'warn', words: 'Needs you' };
-  if (agent.status === 'working') return { state: 'pending', words: agent.turnStartedAt ? `Working for ${ago(agent.turnStartedAt)}` : 'Working' };
+  if (agent.status === 'working') return { state: 'pending', words: workingWords(agent, ago) };
   if (agent.status === 'error') return { state: 'fail', words: 'Failed' };
   return { state: null, words: `Active ${ago(agent.lastActiveAt)} ago` };
+}
+
+/**
+ * What a working agent is doing, for a hover and a screen reader (ACH-181): its live activity line and
+ * how long it has worked ("Reading note.txt · working for 2m"), or today's words when it sent no line.
+ */
+export function workingWords(agent: Pick<Agent, 'turnStartedAt'> & { activity?: string }, ago?: (ts: number) => string): string {
+  const doing = agent.activity?.trim();
+  const since = agent.turnStartedAt && ago ? ago(agent.turnStartedAt) : '';
+  if (doing) return since ? `${doing} · working for ${since}` : doing;
+  return since ? `Working for ${since}` : 'Working';
+}
+
+/** The status bar's "N working" hover (ACH-181): each working agent and what it is doing, "Ada: Reading note.txt, Dee". */
+export function workingList(agents: readonly Pick<Agent, 'name' | 'status' | 'activity'>[]): string {
+  return agents.filter(a => a.status === 'working').map(a => (a.activity?.trim() ? `${a.name}: ${a.activity.trim()}` : a.name)).join(', ');
 }
