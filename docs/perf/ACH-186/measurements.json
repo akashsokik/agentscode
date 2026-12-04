@@ -1,0 +1,212 @@
+{
+  "baseCommit": "ca1b6b45525fff1d9ada8743e218df6047c9c0e9",
+  "workload": "ACH-185 token-stream: 3 panes,50turns each,60 cumulative entryevents/s,2sfeedwarmup+12smeasurement",
+  "samples": {
+    "before": [
+      {
+        "browser": "Chrome/158.0.8127.108",
+        "mode": "stream",
+        "seconds": 12,
+        "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+        "mainThreadBusy": "58.5%",
+        "script": "38.7%",
+        "layout": "7.5%",
+        "style": "1.9%",
+        "layouts": 264,
+        "styleRecalcs": 650,
+        "heapMB": 54,
+        "nodes": 26698,
+        "gpu-processCPU": "6.3%",
+        "rendererCPU": "77.7%"
+      },
+      {
+        "browser": "Chrome/158.0.8127.108",
+        "mode": "stream",
+        "seconds": 12,
+        "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+        "mainThreadBusy": "58.2%",
+        "script": "39.0%",
+        "layout": "7.5%",
+        "style": "1.7%",
+        "layouts": 276,
+        "styleRecalcs": 578,
+        "heapMB": 47,
+        "nodes": 26698,
+        "gpu-processCPU": "5.9%",
+        "rendererCPU": "77.0%"
+      },
+      {
+        "browser": "Chrome/158.0.8127.108",
+        "mode": "stream",
+        "seconds": 12,
+        "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+        "mainThreadBusy": "58.5%",
+        "script": "38.8%",
+        "layout": "7.5%",
+        "style": "1.9%",
+        "layouts": 264,
+        "styleRecalcs": 641,
+        "heapMB": 54,
+        "nodes": 26698,
+        "gpu-processCPU": "6.3%",
+        "rendererCPU": "77.3%"
+      }
+    ],
+    "after": [
+      {
+        "browser": "Chrome/158.0.8127.108",
+        "mode": "stream",
+        "seconds": 12,
+        "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+        "mainThreadBusy": "39.5%",
+        "script": "21.9%",
+        "layout": "7.4%",
+        "style": "1.5%",
+        "layouts": 253,
+        "styleRecalcs": 492,
+        "heapMB": 67,
+        "nodes": 26698,
+        "gpu-processCPU": "5.8%",
+        "rendererCPU": "51.3%"
+      },
+      {
+        "browser": "Chrome/158.0.8127.108",
+        "mode": "stream",
+        "seconds": 12,
+        "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+        "mainThreadBusy": "39.4%",
+        "script": "21.6%",
+        "layout": "7.4%",
+        "style": "1.5%",
+        "layouts": 247,
+        "styleRecalcs": 502,
+        "heapMB": 56,
+        "nodes": 26698,
+        "gpu-processCPU": "6.2%",
+        "rendererCPU": "51.4%"
+      },
+      {
+        "browser": "Chrome/158.0.8127.108",
+        "mode": "stream",
+        "seconds": 12,
+        "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+        "mainThreadBusy": "40.0%",
+        "script": "21.7%",
+        "layout": "7.5%",
+        "style": "1.7%",
+        "layouts": 253,
+        "styleRecalcs": 513,
+        "heapMB": 64,
+        "nodes": 26698,
+        "gpu-processCPU": "6.3%",
+        "rendererCPU": "52.2%"
+      }
+    ]
+  },
+  "singleRunSteps": {
+    "after-a": {
+      "browser": "Chrome/158.0.8127.108",
+      "mode": "stream",
+      "seconds": 12,
+      "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+      "mainThreadBusy": "40.8%",
+      "script": "22.4%",
+      "layout": "7.5%",
+      "style": "2.0%",
+      "layouts": 275,
+      "styleRecalcs": 721,
+      "heapMB": 67,
+      "nodes": 26698,
+      "gpu-processCPU": "6.3%",
+      "rendererCPU": "52.9%"
+    },
+    "clock-a": {
+      "browser": "Chrome/158.0.8127.108",
+      "mode": "stream",
+      "seconds": 12,
+      "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+      "mainThreadBusy": "39.2%",
+      "script": "21.7%",
+      "layout": "7.4%",
+      "style": "1.9%",
+      "layouts": 261,
+      "styleRecalcs": 607,
+      "heapMB": 48,
+      "nodes": 26698,
+      "gpu-processCPU": "5.9%",
+      "rendererCPU": "51.1%"
+    },
+    "final-a": {
+      "browser": "Chrome/158.0.8127.108",
+      "mode": "stream",
+      "seconds": 12,
+      "shown": "4 agent rows, 150 transcript turns, 3 panes show the last step",
+      "mainThreadBusy": "39.5%",
+      "script": "21.9%",
+      "layout": "7.4%",
+      "style": "1.5%",
+      "layouts": 253,
+      "styleRecalcs": 492,
+      "heapMB": 67,
+      "nodes": 26698,
+      "gpu-processCPU": "5.8%",
+      "rendererCPU": "51.3%"
+    }
+  },
+  "counterInstrumentation": {
+    "seconds": 12,
+    "before": {
+      "historyTurnRenders": 35427,
+      "historyTurnCommits": 35427,
+      "userMessageRenders": 36150,
+      "userMessageCommits": 36150,
+      "liveTurnRenders": 723,
+      "liveTurnCommits": 723,
+      "rootCommits": 504
+    },
+    "after": {
+      "historyTurnRenders": 0,
+      "historyTurnCommits": 0,
+      "userMessageRenders": 723,
+      "userMessageCommits": 723,
+      "liveTurnRenders": 723,
+      "liveTurnCommits": 723,
+      "rootCommits": 521
+    }
+  },
+  "functional": {
+    "initialTurns": 50,
+    "liveProse": true,
+    "anchor": true,
+    "followAtBottom": true,
+    "readerPositionPreserved": true,
+    "lateHistoryCorrection": true,
+    "approvalAppearsResolves": true,
+    "settledAnswer": true,
+    "foldAvailable": true,
+    "initialTextLength": 15788,
+    "geometry": {
+      "scrollTop": 18245,
+      "scrollHeight": 22139,
+      "clientHeight": 756
+    },
+    "visibleText": [
+      "const x = 49;\n",
+      "Synthetic prompt after history loaded.",
+      "11:06",
+      "11:06",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position.",
+      "Streaming grows the reply without moving an older reading position."
+    ]
+  }
+}
