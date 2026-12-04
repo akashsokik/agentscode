@@ -47,7 +47,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): { data: T |
 
 /** Read-only file viewer with syntax highlighting and line numbers. */
 export function FilePane({ root, path, chrome }: { root: Root; path: string; chrome: PaneChrome }) {
-  const { data, error } = useLoad<FileContent>(() => api.readFile(root, path), [JSON.stringify(root), path]);
+  const { data, error, reload } = useLoad<FileContent>(() => api.readFile(root, path), [JSON.stringify(root), path]);
   const html = useMemo(() => {
     if (!data || data.binary) return null;
     const lang = languageOf(path);
@@ -65,7 +65,7 @@ export function FilePane({ root, path, chrome }: { root: Root; path: string; chr
     <PaneFrame
       chrome={chrome}
       title={<span className="flex min-w-0 items-center gap-2"><File className="size-3.5 shrink-0 text-content/50" strokeWidth={1.75} /><span className="truncate text-content">{fileName(path)}</span><span className="min-w-0 truncate font-normal text-content/40">{path}</span></span>}
-      actions={<HeaderButton icon={FileDiffIcon} label="Open diff" onClick={() => open({ kind: 'diff', root, path })} />}
+      actions={<><HeaderButton icon={RefreshCw} label="Refresh file" onClick={reload} /><HeaderButton icon={FileDiffIcon} label="Open diff" onClick={() => open({ kind: 'diff', root, path })} /></>}
     >
       {error ? <Empty icon={AlertCircle} title="Could not open the file">{error}</Empty>
         : !data ? <Loading className="grid flex-1 place-items-center" />
