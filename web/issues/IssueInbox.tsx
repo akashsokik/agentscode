@@ -6,7 +6,7 @@ import { open } from '../layout.ts';
 import { Check, Copy, Route } from '../mono/icons.tsx';
 import { HoverCard, useHoverCard } from '../ui/HoverCard.tsx';
 import { blockedNote, blockedWords, claimHover, claimSince, claimWords, openBlockers } from './issueClaims.ts';
-import { isMenuKey } from '../panelList.ts';
+import { isMenuKey, TIME_SLOT } from '../panelList.ts';
 import { WhoAvatar } from '../notes/parts.tsx';
 import { useApp } from '../store.ts';
 import { ContextMenu, openContextMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
@@ -89,7 +89,7 @@ export function IssueCard({ issue, active, onSelect, properties, today, now }: {
               <span ref={setClaimAt} {...claimCard.chipEvents} tabIndex={0} aria-describedby={claimCard.open ? claimCard.cardId : undefined} data-mark="claim" className="ml-auto flex min-w-0 items-center gap-1 rounded outline-none">
                 <WhoAvatar name={claimer.name} agentId={claimer.id} className="size-3.5" />
                 <span className="truncate">{claimer.name}</span>
-                <span className="shrink-0 tabular-nums text-content/35">· {since}</span>
+                <span aria-hidden className="shrink-0 text-content/35">·</span><span className={`${TIME_SLOT} tabular-nums text-content/35`}>{since}</span>
               </span>
             ) : show('assignee') && who ? (
               <span className="ml-auto flex min-w-0 items-center gap-1">

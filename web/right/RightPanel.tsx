@@ -4,7 +4,7 @@ import type { Agent, GitStatus } from '../../shared/types.ts';
 import { AgentOverview } from './AgentOverview.tsx';
 import { ChangesView, changesRoot, PanelChanges, useChangesAgent } from './ChangesView.tsx';
 import { rolePreset } from '../../shared/roles.ts';
-import { cost, relativeTime } from '../format.ts';
+import { cost } from '../format.ts';
 import { useGitStatus } from '../git.ts';
 import { focusedAgentId, focusedChannelId, open, openToSide, setHiddenPanelTabs, setRightPanel, setRightView, useLayout, type Layout } from '../layout.ts';
 import { useApp } from '../store.ts';
@@ -22,6 +22,7 @@ import { Segmented } from '../mono/settings.tsx';
 import { MessageStatus } from '../panes/CommsPane.tsx';
 import { DecisionsView, IssuesView, RoutinesView, useSuperTabs } from '../panes/SuperPanel.tsx';
 import { useNow } from '../ui/useNow.ts';
+import { compactAgo, TIME_SLOT } from '../panelList.ts';
 import { AgentAvatar } from '../ui/Avatar.tsx';
 import { AgentName } from '../ui/AgentName.tsx';
 
@@ -69,7 +70,8 @@ function CommsFeed({ agent }: { agent: Agent | undefined }) {
                   <AgentAvatar agent={agents?.find(a => a.id === message.toAgentId) ?? { id: message.toAgentId }} animate={false} className="mr-1 inline-block size-3.5 align-[-0.2em]" />{message.toName}
                   {message.channelId ? <span className="font-normal text-content/45"> in #{channels?.find(c => c.id === message.channelId)?.name ?? 'deleted-channel'}</span> : null}
                 </span>
-                <time dateTime={new Date(message.ts).toISOString()} title={new Date(message.ts).toLocaleString()} className="ml-auto shrink-0 text-[11px] tabular-nums text-content/40">{relativeTime(message.ts, now)}</time>
+                {/* The time only once it is no longer being worked on: its mark says so meanwhile (ACH-D193). */}
+                {message.status === 'delivering' ? null : <time dateTime={new Date(message.ts).toISOString()} title={new Date(message.ts).toLocaleString()} className={`ml-auto ${TIME_SLOT} text-[11px] tabular-nums text-content/40`}>{compactAgo(message.ts, now)}</time>}
               </div>
               <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-content/55">
                 {message.report ? `${outcomeWords(message.report.outcome, reportKind(message, messages?.find(m => m.id === message.replyTo)))}: ${messagePreview(message)}` : message.delegation ? `${kindWords(message.delegation.kind)}: ${taskTitle(message.delegation.task)}` : messagePreview(message)}

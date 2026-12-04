@@ -117,9 +117,10 @@ test('the rows draw both marks as approved; the card\'s marks open their hovers 
     const label = /label=\{`\$\{issue\.key\} \$\{ISSUE_STATUS_LABEL\[issue\.status\]\}: [^\n]*/.exec(source)?.[0] ?? '';
     assert.ok(label.includes('${claimText ? `, ${claimText}` : ') && label.includes('${blockText ? `, ${blockText}` : \'\'}'), `${name}: in its label`);
   }
-  // The card: "Blocked" beside the status word; the claimer's avatar, name and "· 12m" in the assignee spot.
+  // The card: "Blocked" beside the status word; the claimer's avatar, name and "· 12m" in the assignee
+  // spot, the time in the fixed slot (ACH-D193).
   assert.match(card, /<Route className="size-3" strokeWidth=\{1\.75\} \/>Blocked/);
-  assert.match(card, /show\('assignee'\) && since && claimer \? \([\s\S]{0,400}<WhoAvatar name=\{claimer\.name\} agentId=\{claimer\.id\} className="size-3\.5" \/>[\s\S]{0,120}\{claimer\.name\}[\s\S]{0,120}text-content\/35">· \{since\}/);
+  assert.match(card, /show\('assignee'\) && since && claimer \? \([\s\S]{0,400}<WhoAvatar name=\{claimer\.name\} agentId=\{claimer\.id\} className="size-3\.5" \/>[\s\S]{0,120}\{claimer\.name\}[\s\S]{0,120}text-content\/35">·<\/span><span className=\{`\$\{TIME_SLOT\} tabular-nums text-content\/35`\}>\{since\}/);
   // Its marks take keyboard focus and name their hover card (the shared flat card, ACH-D58), which lists
   // each open blocker's key and title.
   for (const mark of ['blocked', 'claim']) {

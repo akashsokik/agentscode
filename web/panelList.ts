@@ -15,6 +15,13 @@ export function shortWhen(at: number, now: number): string {
 }
 
 /**
+ * The right-hand slot that holds a row's working mark or its time, never both (ACH-D193): a fixed
+ * width, right-aligned, so a mark coming and going or a time's digits changing never shift the row.
+ * The time in it is compactAgo, in tabular numerals.
+ */
+export const TIME_SLOT = 'flex w-6 shrink-0 items-center justify-end leading-none';
+
+/**
  * How long ago, in one unit only: "now", "5m", "2h", "1d" (ACH-49). For a narrow column of times
  * that must line up; format.ts's relativeTime adds the minutes ("2h 6m") where there is room.
  */

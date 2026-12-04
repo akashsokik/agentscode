@@ -4,12 +4,16 @@
 import { openBlockers } from '../../shared/issues.ts';
 import type { SuperIssue } from '../../shared/types.ts';
 import { relativeTime } from '../format.ts';
+import { compactAgo } from '../panelList.ts';
 
 export { openBlockers };
 
-/** The claim mark's time: how long ago the agent claimed it ("12m"), or null without a claim. A direct assignment has none. */
+/**
+ * The claim mark's time: how long ago the agent claimed it, in one unit ("12m", "2h") for the row's
+ * fixed time slot (ACH-D193), or null without a claim. A direct assignment has none.
+ */
 export function claimSince(issue: Pick<SuperIssue, 'claim'>, now: number): string | null {
-  return issue.claim ? relativeTime(issue.claim.claimedAt, now) : null;
+  return issue.claim ? compactAgo(issue.claim.claimedAt, now) : null;
 }
 
 /** The claim hover's two lines: who claimed it and when; then the lease, or that it holds through review. */

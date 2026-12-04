@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { checksLabel, isHttpUrl, isOpen, PR_VIEWS, prsInView, viewCounts, type PrCheck, type PrDetail, type PrReview, type PrView, type PullRequest } from '../../shared/prs.ts';
 import { api } from '../api.ts';
 import { relativeTime } from '../format.ts';
+import { compactAgo, TIME_SLOT } from '../panelList.ts';
 import { open } from '../layout.ts';
 import { Copy, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, RefreshCw } from '../mono/icons.tsx';
 import { WhoAvatar } from '../notes/parts.tsx';
@@ -185,7 +186,8 @@ function PrCard({ pr, now, active }: { pr: PullRequest; now: number; active: boo
           <PullRequestChip id={pr.id} number={pr.number} title={pr.title} state={pr.state} inert />
           <span className="min-w-0 truncate text-content/40">{pr.repo}</span>
         </span>
-        <time dateTime={new Date(when).toISOString()} title={new Date(when).toLocaleString()} className="shrink-0 text-[11px] tabular-nums text-content/45">{relativeTime(when, now)}</time>
+        {/* The time only once its checks stop running: their mark says so meanwhile (ACH-D193). */}
+        {checks.tone === 'pending' ? null : <time dateTime={new Date(when).toISOString()} title={new Date(when).toLocaleString()} className={cx(TIME_SLOT, 'text-[11px] tabular-nums text-content/45')}>{compactAgo(when, now)}</time>}
       </>}
       meta={<>
         <StatusText state={SUMMARY_STATE[checks.tone]} quiet={checks.tone === 'muted'}>{checks.text}</StatusText>

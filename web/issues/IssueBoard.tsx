@@ -4,7 +4,7 @@ import type { IssueStatus, SuperIssue } from '../../shared/types.ts';
 import { api } from '../api.ts';
 import { Plus, Route } from '../mono/icons.tsx';
 import { WhoAvatar } from '../notes/parts.tsx';
-import { isMenuKey } from '../panelList.ts';
+import { isMenuKey, TIME_SLOT } from '../panelList.ts';
 import { attempt, useApp } from '../store.ts';
 import { cx, HeaderButton } from '../ui/common.tsx';
 import { ContextMenu, openContextMenu, type MenuAnchor } from '../ui/ContextMenu.tsx';
@@ -289,7 +289,7 @@ function CardFace({ issue, all, display, now, className, onOpen, onKeyDown }: {
           <span ref={setClaimAt} {...claimCard.chipEvents} tabIndex={0} aria-describedby={claimCard.open ? claimCard.cardId : undefined} data-mark="claim" className="ml-auto flex min-w-0 items-center gap-1 rounded outline-none">
             <WhoAvatar name={claimer.name} agentId={claimer.id} className="size-3.5" />
             <span className="truncate">{claimer.name}</span>
-            <span className="shrink-0 tabular-nums text-content/35">· {since}</span>
+            <span aria-hidden className="shrink-0 text-content/35">·</span><span className={`${TIME_SLOT} tabular-nums text-content/35`}>{since}</span>
           </span>
         ) : show('assignee') && who ? (
           <span className="ml-auto flex min-w-0 items-center gap-1">

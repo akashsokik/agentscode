@@ -7,6 +7,7 @@ import {
 } from '../comms.ts';
 import { markThreadsSeen, useCommsSeen } from '../commsSeen.ts';
 import { relativeTime, STATUS_LABEL } from '../format.ts';
+import { compactAgo, TIME_SLOT } from '../panelList.ts';
 import { open } from '../layout.ts';
 import { attempt, useApp } from '../store.ts';
 import { useNow } from '../ui/useNow.ts';
@@ -246,7 +247,8 @@ function ThreadCard({ thread, state, title, agents, now, active, unseen }: {
             <MessageMultiple className="size-3" strokeWidth={1.75} />
             {thread.messages.length}
           </span>
-          <time dateTime={new Date(thread.lastTs).toISOString()} title={new Date(thread.lastTs).toLocaleString()} className="text-[11px] tabular-nums text-content/45">{relativeTime(thread.lastTs, now)}</time>
+          {/* The time only once no one works on it: its mark says so meanwhile (ACH-D193). */}
+          {state === 'working' ? null : <time dateTime={new Date(thread.lastTs).toISOString()} title={new Date(thread.lastTs).toLocaleString()} className={cx(TIME_SLOT, 'text-[11px] tabular-nums text-content/45')}>{compactAgo(thread.lastTs, now)}</time>}
           {unseen ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null}
         </span>
       </>}
@@ -307,7 +309,7 @@ function ThreadView({ thread, state, title, agents, now }: { thread: CommsThread
             <span className={stateWords(state) || 'text-content/70'}>{STATE_LABEL[state]}</span>
           </span>
           <span className="min-w-0 truncate">
-            {first.delegation ? `Delegation · ${first.delegation.kind}` : messageKind(first)} · started {ago(thread.conversation?.createdAt ?? first.ts, now)} by {starterName}
+            {first.delegation ? `Delegation · ${first.delegation.kind}` : messageKind(first)} · started {state === 'working' ? '' : `${ago(thread.conversation?.createdAt ?? first.ts, now)} `}by {starterName}
           </span>
           <span className="ml-auto flex shrink-0 items-center gap-2 tabular-nums text-content/45">
             {limit ? <BudgetMeter used={thread.messages.length} limit={limit} /> : null}

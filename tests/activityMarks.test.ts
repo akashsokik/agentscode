@@ -90,7 +90,7 @@ test('a work group\'s motion follows its kind', () => {
 test('no spinner is left for a working agent in the transcript or the sidebar agent marks; elsewhere the spinner stays', () => {
   const transcript = read('web/panes/Transcript.tsx');
   assert.equal((transcript.match(/state="pending"/g) ?? []).length, (transcript.match(/state="pending" activity=/g) ?? []).length, 'every pending mark in the transcript is an activity mark');
-  assert.match(transcript, /<StatusMark state="pending" activity=\{\{ motion, colour, size: 20 \}\} \/>/, 'the working row');
+  assert.match(transcript, /<StatusMark state="pending" activity=\{\{ motion, colour, size: 20 \}\} label="Working" \/>/, 'the working row: the mark alone, named for a screen reader (ACH-D193)');
   assert.match(transcript, /<AgentMarkColour\.Provider value=\{AVATAR_FILL\[agentLook\(agent\)\.color\]\}>/, 'tool groups (their tiles) inside a turn');
   const tile = read('web/mono/ActivityTile.tsx');
   assert.match(tile, /const working = colour && motion \? <StatusMark state="pending" activity=\{\{ motion, colour, size: 14 \}\} \/> : <StatusMark state="pending" className="size-3" \/>;/, 'outside a transcript (Activity) the tile keeps the spinner');

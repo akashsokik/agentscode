@@ -212,3 +212,21 @@ test('shot(): a real headless Chrome against an isolated instance, full shot and
     await new Promise<void>(resolve => { if (child.exitCode !== null) resolve(); else child.once('exit', () => resolve()); });
   }
 });
+
+test('ACH-234: seeded teammate messages leave one conversation at work and an answered one idle', async () => {
+  // Its own Node process: the server reads its port and data folder when its modules load.
+  const script = `import { startInstance } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts', 'capture-kit', 'instance.ts')).href)};
+const instance = await startInstance({ agents: [{ name: 'Dee', state: 'working' }, { name: 'Eve' }, { name: 'Ada', state: 'working' }, { name: 'Fay' }],
+  messages: [{ from: 'Dee', to: 'Eve', text: 'Check the board drop path.' }, { from: 'Ada', to: 'Fay', text: 'Look at the log.', answered: true }] });
+try {
+  const { messages, agents } = instance.manager.snapshot();
+  console.log(JSON.stringify({ messages: messages.map(m => [m.fromName, m.toName, m.status]), agents: Object.fromEntries(agents.map(a => [a.name, a.status])) }));
+} finally { await instance.close(); }`;
+  const out = await new Promise<string>((resolve, reject) => {
+    execFile(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, timeout: 60_000 }, (error, stdout, stderr) => (error ? reject(new Error(`${error.message}\n${stderr}`)) : resolve(stdout)));
+  });
+  const seen = JSON.parse(out.trim().split('\n').at(-1)!) as { messages: [string, string, string][]; agents: Record<string, string> };
+  assert.deepEqual(seen.messages.sort(), [['Ada', 'Fay', 'delivered'], ['Dee', 'Eve', 'delivering']]);
+  assert.equal(seen.agents.Eve, 'working', 'its turn on the message runs');
+  assert.notEqual(seen.agents.Fay, 'working', 'answered: its turn ended');
+});

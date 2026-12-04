@@ -211,7 +211,8 @@ function ThreadCard({ thread, agents, now, open: isOpen, onOpen }: { thread: Thr
       {state?.icon ?? <Chatting className="size-4 shrink-0 text-content/45" strokeWidth={1.75} />}
       <span className="min-w-0 truncate text-[13px] text-content">
         {title}
-        <span className="text-content/45"> · {last === 'now' ? 'just now' : `${last} ago`}</span>
+        {/* The time only once no one works in it: the mark says so meanwhile (ACH-D193). */}
+        {working.length && !waiting.length ? null : <span className="tabular-nums text-content/45"> · {last === 'now' ? 'just now' : `${last} ago`}</span>}
       </span>
       {repliers.length ? (
         <span className="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1 rounded-full border border-content/10 bg-content/5 px-2 py-0.5 text-[12px] text-content/65">

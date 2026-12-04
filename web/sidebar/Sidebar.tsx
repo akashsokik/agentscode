@@ -3,7 +3,7 @@ import type { Agent, Channel, Project, TreeEntry } from '../../shared/types.ts';
 import { rolePreset } from '../../shared/roles.ts';
 import { api, type Root } from '../api.ts';
 import { modelLabel, relativeTime, shortPath } from '../format.ts';
-import { compactAgo } from '../panelList.ts';
+import { compactAgo, TIME_SLOT } from '../panelList.ts';
 import { closeSettings, closeTab, focusedAgentId, focusedChannelId, focusedKind, open, openRailSection, openSettings, openToSide, RAIL_SECTIONS, setOpenSection, setProject, setRail, setSectionFolded, setWorkspaceColumn, setSettingsSection, setSidebarView, useLayout, type Layout, type RailSectionId, type RailSectionKey } from '../layout.ts';
 import { ChangesView } from '../right/RightPanel.tsx';
 import { attempt, useApp } from '../store.ts';
@@ -178,25 +178,24 @@ function UnreadDot() {
 
 /**
  * How an agent is doing, at the right of its name in a card or a sidebar row, always in the same
- * place: Needs you, a spinner with how long it has worked, Failed, or how long ago it was active
- * (with the unread dot when it has news).
+ * place: Needs you, its activity mark while it works, Failed, or how long ago it was active (with the
+ * unread dot when it has news). The mark and the time never show together (ACH-D193): one slot of
+ * fixed width holds either, the time in one unit with tabular numerals, so neither shifts the row.
  */
 function AgentStateMark({ agent, pending, now }: { agent: Agent; pending: boolean; now: number }) {
   if (pending || agent.status === 'waiting') return <span className="text-[11px] font-medium text-warning">Needs you</span>;
   if (agent.status === 'working') {
-    const since = agent.turnStartedAt ? relativeTime(agent.turnStartedAt, now) : 'now';
     return (
-      <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-content/45" title={workingWords(agent, ts => relativeTime(ts, now))}>
+      <span className={TIME_SLOT} title={workingWords(agent, ts => relativeTime(ts, now))}>
         <StatusMark state="pending" activity={workingMark(agent, 14)} />
-        {since === 'now' ? null : since}
       </span>
     );
   }
   if (agent.status === 'error') return <span className="text-[11px] text-danger">Failed</span>;
   return (
-    <span className="flex items-center gap-1.5 text-[11px] tabular-nums text-content/40">
+    <span className="flex items-center gap-1.5">
       {agent.unread ? <UnreadDot /> : null}
-      {relativeTime(agent.lastActiveAt, now)}
+      <span className={cx(TIME_SLOT, 'text-[11px] tabular-nums text-content/40')}>{compactAgo(agent.lastActiveAt, now)}</span>
     </span>
   );
 }
