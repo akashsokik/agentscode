@@ -223,8 +223,8 @@ test('a conversation whose first queued message is a handoff is not jumped by it
   assert.equal(handoff.status, 'queued');
 });
 
-test('a failed, stopped or redirected batched turn settles every message it carried; a restart redelivers them', async () => {
-  const { store, mailbox, busy, end } = setup();
+test('a failed or redirected batched turn settles its lead as before, and puts mail from other conversations back in the queue', async () => {
+  const { store, mailbox, busy, turnsOf, end } = setup();
   busy.add('b');
   const one = mailbox.send('a', 'b', 'One.');
   const two = mailbox.send('c', 'b', 'Two.');
@@ -232,35 +232,49 @@ test('a failed, stopped or redirected batched turn settles every message it carr
   mailbox.drain('b');
   await settle();
   assert.deepEqual([one.status, two.status], ['delivering', 'delivering']);
+  // The turn fails: its lead fails, as it did alone; the other conversation's message goes again.
   await end('b', false);
-  assert.deepEqual([one.status, two.status], ['failed', 'failed']);
-  assert.deepEqual([one.error, two.error], ['boom', 'boom']);
-  // A lead's stop ends the turn: both are superseded.
+  assert.deepEqual([one.status, one.error], ['failed', 'boom']);
+  assert.equal(two.status, 'delivering', 'back in the queue, and the next turn takes it');
+  assert.equal(turnsOf('b').at(-1)!.task.messageId, two.id);
+  await end('b');
+  assert.equal(two.status, 'delivered');
+  // A lead's stop redirects the agent: the message it was handling is superseded, as before; one it
+  // already answered counts as delivered; the rest waits for a later turn, not lost.
   busy.add('b');
   const three = mailbox.send('a', 'b', 'Three.');
-  const four = mailbox.send('c', 'b', 'Four.');
+  const four = mailbox.send('c', 'b', 'Four?');
+  const five = mailbox.send('d', 'b', 'Five?');
   busy.delete('b');
   mailbox.drain('b');
   await settle();
+  assert.deepEqual([three.status, four.status, five.status], ['delivering', 'delivering', 'delivering']);
+  mailbox.reply('b', five.id, 'Five: done.');
   mailbox.supersede('b', 'Redirected by the lead.');
-  assert.deepEqual([three.status, four.status], ['cancelled', 'cancelled']);
-  // A restart mid-turn: both go again, marked.
+  assert.deepEqual([three.status, three.error], ['cancelled', 'Redirected by the lead.']);
+  assert.deepEqual([four.status, four.error], ['queued', undefined]);
+  assert.equal(five.status, 'delivered');
+  // A restart mid-turn: every message it carried goes again, marked.
+  busy.delete('b');
+  mailbox.finish('b', true);
   busy.add('b');
-  const five = mailbox.send('a', 'b', 'Five.');
-  const six = mailbox.send('c', 'b', 'Six.');
+  const six = mailbox.send('a', 'b', 'Six.');
   busy.delete('b');
   mailbox.drain('b');
   await settle();
-  assert.deepEqual([five.status, six.status], ['delivering', 'delivering']);
+  assert.deepEqual([four.status, six.status], ['delivering', 'delivering']);
   mailbox.recover();
-  assert.deepEqual([five.status, six.status, five.redelivered, six.redelivered], ['queued', 'queued', true, true]);
-  // The user's stop cancels what the turn carried.
+  assert.deepEqual([four.status, six.status, four.redelivered, six.redelivered], ['queued', 'queued', true, true]);
+  // The user's stop cancels everything the turn carried.
   const seven = mailbox.send('d', 'e', 'Seven.');
   const eight = mailbox.send('f', 'e', 'Eight.');
-  store.agents.get('e')!.status = 'idle';
   await settle();
+  assert.deepEqual([seven.status, eight.status], ['delivering', 'delivering']);
   mailbox.stop('e');
   assert.deepEqual([seven.status, eight.status], ['cancelled', 'cancelled']);
+  mailbox.finish('e', false, 'Stopped by the user.');
+  assert.deepEqual([seven.status, eight.status], ['cancelled', 'cancelled'], 'and they stay cancelled');
+  assert.equal(store.messages.filter(m => m.toAgentId === 'e' && m.status === 'queued').length, 0);
 });
 
 test('the batch prompt: framing once, each message with its own id, reply rule and stale-issue line', () => {

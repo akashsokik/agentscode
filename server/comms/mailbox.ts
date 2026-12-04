@@ -584,19 +584,30 @@ export class Mailbox {
     const message = this.active.get(id);
     this.active.delete(id);
     this.roots.delete(id);
-    for (const m of [message, ...this.takeCompanions(id)]) {
-      if (!m || m.status !== 'delivering') continue;
-      m.status = ok ? 'delivered' : 'failed';
-      m.error = ok ? undefined : error || 'The receiving agent could not finish this.';
-      this.publish(m);
+    if (message && message.status === 'delivering') {
+      message.status = ok ? 'delivered' : 'failed';
+      message.error = ok ? undefined : error || 'The receiving agent could not finish this.';
+      this.publish(message);
     }
+    this.settleCompanions(id, ok);
   }
 
-  /** The messages that rode along with the agent's active one (ACH-189), taken off the agent. */
-  private takeCompanions(id: string): PeerMessage[] {
+  /**
+   * The messages that rode along with the agent's turn (ACH-189), once it ends. Delivered with it when
+   * it finished. When it did not (it failed, or a stop redirected it), the failure was its lead's, as
+   * before batching: each companion still being delivered goes back to the queue for a later turn,
+   * unless the agent already answered it.
+   */
+  private settleCompanions(id: string, ok: boolean): void {
     const list = this.companions.get(id) ?? [];
     this.companions.delete(id);
-    return list;
+    for (const m of list) {
+      if (m.status !== 'delivering') continue;
+      const answered = this.store.messages.some(r => r.replyTo === m.id && r.fromAgentId === id);
+      m.status = ok || answered ? 'delivered' : 'queued';
+      m.error = undefined;
+      this.publish(m);
+    }
   }
 
   /**
@@ -639,12 +650,12 @@ export class Mailbox {
     const message = this.active.get(id);
     if (!message) return;
     this.active.delete(id);
-    for (const m of [message, ...this.takeCompanions(id)]) {
-      if (m.status !== 'delivering') continue;
-      m.status = 'cancelled';
-      m.error = reason;
-      this.publish(m);
-    }
+    // Mail from other conversations that rode along is not what the stop redirects (ACH-189).
+    this.settleCompanions(id, false);
+    if (message.status !== 'delivering') return;
+    message.status = 'cancelled';
+    message.error = reason;
+    this.publish(message);
   }
 
   /** Start the next queued message for an agent, if it is free. */
