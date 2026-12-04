@@ -26,6 +26,7 @@ import { readBuildId } from './buildStamp.ts';
 import { registerRemoteAdminRoutes, type RemoteControl } from './remoteControl.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import type { LocalView, Machines } from './machines.ts';
+import { trackRequests } from './stallLog.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -164,6 +165,13 @@ export function createApp(
   app.use(localOnly);
   app.use(userOnly(auth));
   app.use(express.json({ limit: '2mb' }));
+  // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.
+  app.use(trackRequests(undefined, req => {
+    if (req.method !== 'POST' || req.path !== '/api/comms') return null;
+    const auth = req.headers.authorization ?? '';
+    const tool = typeof req.body?.tool === 'string' ? req.body.tool.slice(0, 60) : 'unknown';
+    return `tool ${tool} by ${manager.commsCaller(auth.startsWith('Bearer ') ? auth.slice(7) : '') ?? 'an unknown caller'}`;
+  }));
 
   // For scripts (scripts/restart-desktop.sh): that the server answers, how many agents are busy and how many
   // messages wait behind their turns (a restart must not cut those, ACH-103); nothing else.
