@@ -83,7 +83,7 @@ import { isRemoteId, remoteId, splitRemoteId, type MachineRef } from '../shared/
 import { splitPeerId, type RemoteMessageRequest } from '../shared/remote.ts';
 import {
   addIssueInput, listIssuesInput, type ListIssuesInput, type UpdateIssueInput, agentCommandInput, proposeRoutineInput, askUserInput, completeIssueInput, updateIssueInput, BROWSER_TOOLS, browserInputs, COMMS_TOOLS, createAgentInput, createChannelInput, readTranscriptInput, SUPER_BROWSER_TOOLS,
-  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, cancelIssueInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
+  SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, cancelIssueInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, reviewSandboxInput, submitIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
@@ -122,6 +122,9 @@ import { mentionsBranch } from '../shared/work.ts';
 import { forbiddenGit, gatedVerbs } from '../shared/gitGuard.ts';
 import { ensurePushGuard, installPushGuard, issueOverride, mainLines, pushRemotes } from './pushGuard.ts';
 import { readGit } from './work.ts';
+import { reviewSandbox, type SandboxOptions, type SandboxResult } from './reviewSandbox.ts';
+import { mergeIssue, type MergeIssueOptions, type MergeIssueResult } from './mergeIssue.ts';
+import { spawn as spawnProcess } from 'node:child_process';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
 import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
@@ -1269,6 +1272,13 @@ export class AgentManager {
    * usage footer's tracker, so the limit shows at once. Set where the server starts (server/index.ts).
    */
   engineLimitNoted: ((engine: EngineKind, window: UsageWindow) => void) | null = null;
+  /** review_sandbox's run (ACH-213); tests stand one in. */
+  sandboxRunner: (options: SandboxOptions) => Promise<SandboxResult> = reviewSandbox;
+  /** take_action merge's in-process merge (ACH-213); tests stand one in. */
+  mergeRunner: (options: MergeIssueOptions) => Promise<MergeIssueResult> = mergeIssue;
+  /** Sandbox runs under way, by issue and SHA; merges under way, by issue (ACH-213). */
+  private sandboxesRunning = new Set<string>();
+  private mergesRunning = new Set<string>();
   /** Every engine's usage here and on paired machines (ACH-203), wired in server/index.ts; null in tests that leave it out. */
   engineUsage: EngineUsageBoard | null = null;
 
@@ -1710,6 +1720,8 @@ export class AgentManager {
       return { created: summaryOf(walkthrough), folder: path.join(this.walkthroughDir(agent.id), walkthrough.id), note: 'The user can open it from your transcript in PodCode.' };
     }
     if (BROWSER_TOOLS.includes(tool as BrowserTool)) return this.browserTool(agent, tool as BrowserTool, args);
+    // submit_issue records the branch and full SHA it hands in (ACH-213), then submits as before.
+    if (tool === 'submit_issue' && agent.role !== 'super') return this.submitWithCommit(agent, args);
     if (CLAIM_TOOLS.includes(tool as ClaimTool)) return this.claimTool(agent, tool as ClaimTool, args);
     if (WAKE_TOOLS.includes(tool as WakeTool)) return this.wakeTool(agent, tool as WakeTool, args);
     if (isSuper && SUPER_TOOLS.includes(tool as SuperTool)) return this.superCommand(agent, tool as SuperTool, args);
@@ -2310,11 +2322,21 @@ export class AgentManager {
   private async takeApprovedAction(caller: Agent, input: TakeActionInput, kind: ActionKind, verdict: 'act' | 'ask', forUser: boolean, target: Agent, approval: SuperAsk | undefined): Promise<unknown> {
     const settings = this.store.settings;
     const project = input.project ? this.projectRef(input.project) : undefined;
+    /** merge: the commit the branch is at now, which is what is merged (ACH-213). */
+    let mergeTip = '';
     if (kind === 'merge') {
       if (!input.branch || !input.commit || !project) throw new HttpError(400, 'A merge names its project, branch and the exact commit the reviewer passed.');
       const tip = await readGit(['rev-parse', '--verify', '--quiet', `refs/heads/${input.branch}^{commit}`], project.path);
       if (!tip.ok) throw new HttpError(409, `There is no branch ${input.branch} in ${project.name}.`);
-      if (!tip.out.trim().toLowerCase().startsWith(input.commit.toLowerCase())) throw new HttpError(409, `${input.branch} is at ${tip.out.trim().slice(0, 7)} now, not ${input.commit.slice(0, 7)}: it changed since the review. Have the new commits reviewed first.`);
+      // The commit that passed, in full; the branch must still be at it, or carry the same change rebased
+      // onto a newer main: the same patch-id (ACH-213). Anything else moved since the pass.
+      const named = await readGit(['rev-parse', '--verify', '--quiet', `${input.commit}^{commit}`], project.path);
+      if (!named.ok) throw new HttpError(409, `There is no commit ${input.commit} in ${project.name}.`);
+      const passedSha = named.out.trim().toLowerCase();
+      mergeTip = tip.out.trim().toLowerCase();
+      if (mergeTip !== passedSha && !(await samePatch(project.path, passedSha, mergeTip))) {
+        throw new HttpError(409, `${input.branch} is at ${mergeTip.slice(0, 7)} now, not ${input.commit.slice(0, 7)}: it changed since the review, and not only by a rebase of the same change onto a newer main. Have the new commits reviewed first.`);
+      }
       const short = input.commit.slice(0, 7).toLowerCase();
       // Only a passing answer to a review request for this branch and commit, from a reviewer you
       // made whose role the SuperAgent did not set on its own.
@@ -2335,13 +2357,12 @@ export class AgentManager {
       //   issue back, so it never counts);
       // - the pass's findings name this branch and the full 40-character SHA the branch is at now
       //   (checked above: the tip is input.commit), so a pass on an earlier commit never counts.
-      const tipSha = tip.out.trim().toLowerCase();
       const passedByClaim = !passed && this.superStore.issues().some(issue => {
         if (issue.projectId !== project.id || issue.status !== 'in_review' || issue.review?.verdict !== 'passed') return false;
         const reviewer = this.store.agents.get(issue.review.agentId);
         if (!reviewer || reviewer.role !== 'reviewer' || reviewer.createdBy === 'super' || reviewer.roleSetBy === 'super') return false;
         const verdict = [...issue.activity].reverse().find(e => e.kind === 'comment' && e.by.kind === 'agent' && e.by.id === reviewer.id && e.text?.startsWith('Review passed'))?.text ?? '';
-        return mentionsBranch(verdict, input.branch!) && /^[0-9a-f]{40}$/.test(tipSha) && verdict.toLowerCase().includes(tipSha);
+        return mentionsBranch(verdict, input.branch!) && /^[0-9a-f]{40}$/.test(passedSha) && verdict.toLowerCase().includes(passedSha);
       });
       if (!passed && !passedByClaim) throw new HttpError(409, `No reviewer you made has passed ${input.branch} at ${short} yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report), or the branch and the full commit SHA (review_issue's findings).`);
     }
@@ -2383,7 +2404,11 @@ export class AgentManager {
       throw new HttpError(400, 'Say how to undo it (undo), or why it cannot be undone (no_undo).');
     }
     let receipt: unknown;
-    if (kind === 'remove_user_agent') {
+    if (kind === 'merge' && input.issue && project) {
+      // Named by its issue (ACH-213): PodCode merges it itself (merge_issue), locked, at exactly that
+      // commit, checked in a pinned worktree before main moves; the result comes back as an update.
+      receipt = this.startMerge(caller, input.issue, project, input.branch!, mergeTip);
+    } else if (kind === 'remove_user_agent') {
       if (this.runners.get(target.id)?.busy) throw new HttpError(409, `${target.name} is working. Stop it first.`);
       await this.remove(target.id, 'keep');
       receipt = { removed: { id: target.id, name: target.name } };
@@ -3300,6 +3325,49 @@ export class AgentManager {
    * ready issues in its scope and claims, releases or submits one. Scope: its own projects; issues
    * in no project only for all-projects agents. Every store call checks and writes in one go.
    */
+  /**
+   * submit_issue (ACH-213): records what is handed in, first in its note ("Submitted <branch> at <sha>."),
+   * so review_sandbox and the merge gate know the exact commit. The branch is the one given, else the
+   * issue's own, else the one branch in its project named after its key; the SHA is that branch's tip,
+   * in full. A branch or SHA given that does not match is refused; when none resolves, it is submitted
+   * as before, with no record.
+   */
+  private async submitWithCommit(agent: Agent, args: Record<string, unknown>): Promise<unknown> {
+    const parsed = submitIssueInput.safeParse(args);
+    if (!parsed.success) throw new HttpError(400, 'Give the issue, and optionally a note, the branch and the commit (7 to 40 hex characters) you hand in.');
+    const { branch: given, sha, ...rest } = parsed.data;
+    const issue = (() => { try { return this.superStore.issueByRef(rest.issue_id); } catch { return undefined; } })();
+    const project = issue?.projectId ? this.store.projects.get(issue.projectId) : undefined;
+    let record = '';
+    if (issue && project) {
+      let branch = given?.replace(/^refs\/heads\//, '') ?? issue.branch;
+      if (!branch) {
+        const refs = await readGit(['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], project.path);
+        const named = refs.ok ? refs.out.split('\n').map(r => r.trim()).filter(r => r && namesKey(r, issue.key)) : [];
+        if (named.length === 1) branch = named[0];
+        else if (named.length > 1 && sha) {
+          for (const candidate of named) {
+            const at = await readGit(['rev-parse', '--verify', '--quiet', `refs/heads/${candidate}^{commit}`], project.path);
+            if (at.ok && at.out.trim().toLowerCase().startsWith(sha.toLowerCase())) branch = candidate;
+          }
+        }
+        if (!branch && sha) throw new HttpError(409, `No single branch named after ${issue.key} is at ${sha.slice(0, 7)} in ${project.name}: give the branch too.`);
+      }
+      if (branch) {
+        const tip = await readGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`], project.path);
+        if (!tip.ok) {
+          if (given) throw new HttpError(409, `There is no branch ${branch} in ${project.name}.`);
+        } else {
+          const full = tip.out.trim().toLowerCase();
+          if (sha && !full.startsWith(sha.toLowerCase())) throw new HttpError(409, `${branch} is at ${full.slice(0, 7)}, not ${sha.slice(0, 7)}: submit the commit the branch is at.`);
+          record = submissionRecord(branch, full);
+        }
+      }
+    }
+    const note = record ? `${record}${rest.note ? ` ${rest.note}` : ''}` : rest.note;
+    return this.claimTool(agent, 'submit_issue', { ...rest, ...(note ? { note } : {}) });
+  }
+
   private claimTool(agent: Agent, tool: ClaimTool, args: Record<string, unknown>): unknown {
     if (agent.role === 'super') throw new HttpError(403, 'The SuperAgent hands out issues (update_issue, delegate_task); it does not claim them.');
     const now = this.claimClock();
@@ -5132,8 +5200,84 @@ export class AgentManager {
     return project;
   }
 
+  /**
+   * review_sandbox (ACH-213): runs reviewSandbox on the commit an issue's developer submitted (its
+   * recorded branch and SHA): trial-merged onto main, with the merged tree's typecheck, suite and bundle
+   * guard. It takes minutes, longer than a tool call may wait, so it runs in the background: the result
+   * goes on the issue and comes to the reviewer as a new turn. For the reviewer holding the issue's
+   * review, at Full access (it runs the project's own scripts, as run_check's npm checks do).
+   */
+  private reviewSandboxTool(agent: Agent, args: Record<string, unknown>): unknown {
+    const parsed = reviewSandboxInput.safeParse(args);
+    if (!parsed.success) throw new HttpError(400, 'Give the issue (id or key) whose review you hold.');
+    if (agent.role === 'super') throw new HttpError(403, 'The SuperAgent does not run project code: the reviewer holding the review runs review_sandbox.');
+    if (agent.autonomy !== 'full') throw new HttpError(403, 'review_sandbox runs the project\'s own scripts (its tests and build), so only an agent at Full access may run it.');
+    const issue = this.superStore.issueByRef(parsed.data.issue_id);
+    if (issue.status !== 'in_review' || issue.review?.agentId !== agent.id || issue.review.verdict) {
+      throw new HttpError(409, `You do not hold the review of ${issue.key}. claim_issue it while it is in review, then run review_sandbox.`);
+    }
+    const project = issue.projectId ? this.store.projects.get(issue.projectId) : undefined;
+    if (!project) throw new HttpError(409, `${issue.key} is about no project, so there is no repository to merge it in.`);
+    const submitted = lastSubmission(issue);
+    if (!submitted) throw new HttpError(409, `${issue.key} has no submitted branch and commit on record. Ask its developer to submit_issue again: it records them now.`);
+    const key = `${issue.id}:${submitted.sha}`;
+    if (this.sandboxesRunning.has(key)) throw new HttpError(409, `review_sandbox is already running for ${issue.key} at ${submitted.sha.slice(0, 7)}. Its result comes as a new turn.`);
+    this.sandboxesRunning.add(key);
+    void this.sandboxRunner({ repo: project.path, sha: submitted.sha })
+      .catch((err: unknown): SandboxResult => ({ sha: submitted.sha, base: 'main', baseSha: '', merged: false, conflicts: [], tree: null, checks: [], mutations: [], ok: false, logs: '', error: (err as Error).message }))
+      .then(result => this.sandboxDone(agent.id, issue, submitted, result))
+      .finally(() => this.sandboxesRunning.delete(key));
+    return { started: true, issue: issue.key, branch: submitted.branch, sha: submitted.sha, note: `review_sandbox merges ${submitted.branch} at ${submitted.sha.slice(0, 7)} onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on ${issue.key} and comes to you as a new turn. Do not wait for it.` };
+  }
+
+  /** A review_sandbox run ended (ACH-213): one line on the issue, and the full result to the reviewer as a turn. */
+  private sandboxDone(agentId: string, issue: SuperIssue, submitted: { branch: string; sha: string }, result: SandboxResult): void {
+    if (this.shuttingDown) return;
+    const line = sandboxLine(issue.key, submitted, result);
+    try {
+      this.superStore.updateIssue(issue.id, { activityText: line }, Date.now(), { kind: 'podcode' });
+      this.publishSuper();
+    } catch (err) {
+      if (!(err instanceof HttpError && err.status === 404)) throw err;
+    }
+    const reviewer = this.store.agents.get(agentId);
+    if (!reviewer) return;
+    this.addEntry(reviewer.id, { id: randomUUID(), kind: 'system', text: clip(line, 300) });
+    const detail = { merged: result.merged, conflicts: result.conflicts, tree: result.tree, base: result.baseSha, checks: result.checks.map(c => ({ name: c.name, exitCode: c.exitCode, timedOut: c.timedOut || undefined, counts: c.counts, log: c.log, error: c.error })), logs: result.logs, ...(result.error ? { error: result.error } : {}) };
+    this.runnerFor(reviewer).send(`PodCode (ACH-213): the review_sandbox you started for ${issue.key} finished.\n${line}\n\nIn full (logs are files you can read):\n${JSON.stringify(detail, null, 2)}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.`, { summary: 'review_sandbox result', source: 'system' });
+    this.emitAgent(reviewer);
+  }
+
+  /**
+   * take_action merge named by its issue (ACH-213): mergeIssue, in the background (its checks take
+   * minutes): locked, at exactly `sha`, checked in a pinned worktree, main fast-forwarded only after.
+   * The result goes on the issue and to the SuperAgent as an update; on any failure main is unchanged.
+   */
+  private startMerge(caller: Agent, issueRef: string, project: Project, branch: string, sha: string): unknown {
+    const issue = this.superStore.issueByRef(issueRef);
+    if (issue.projectId !== project.id) throw new HttpError(409, `${issue.key} is not about ${project.name}.`);
+    if (this.mergesRunning.has(issue.id)) throw new HttpError(409, `${issue.key} is already being merged. Its result comes as an update.`);
+    this.mergesRunning.add(issue.id);
+    void this.mergeRunner({ repo: project.path, branch, sha, issueKey: issue.key })
+      .then(result => `Merged ${branch} at ${sha} into local main as ${result.mergeSha} (merge_issue, ACH-213): ${result.checks.map(c => `${c.name} ${c.exitCode}`).join(', ')} in the pinned worktree. Not pushed.`,
+        (err: unknown) => `merge_issue did not merge ${branch} at ${sha.slice(0, 7)}: ${(err as Error).message} Main was not changed.`)
+      .then(line => {
+        if (this.shuttingDown) return;
+        try {
+          this.superStore.updateIssue(issue.id, { activityText: line }, Date.now(), { kind: 'podcode' });
+          this.publishSuper();
+        } catch (err) {
+          if (!(err instanceof HttpError && err.status === 404)) throw err;
+        }
+        if (caller.role === 'super') this.wakeSuper(`Update from PodCode: ${issue.key}, ${line}`, `${issue.key}: ${line}`);
+      })
+      .finally(() => this.mergesRunning.delete(issue.id));
+    return { merging: { issue: issue.key, branch, sha }, note: `PodCode merges ${branch} at ${sha.slice(0, 7)} itself (merge_issue): locked, checked in a pinned worktree, then main is fast-forwarded. The result goes on ${issue.key} and comes to you as an update. Complete the issue after it merges.` };
+  }
+
   private async eyesTool(agent: Agent, tool: EyesTool, args: Record<string, unknown>): Promise<unknown> {
     const bad = (message: string) => { throw new HttpError(400, message); };
+    if (tool === 'review_sandbox') return this.reviewSandboxTool(agent, args);
     if (tool === 'app_screenshot') return this.appScreenshot(agent, args);
     if (tool === 'run_check') {
       const parsed = runCheckInput.safeParse(args);
@@ -5766,6 +5910,57 @@ export function existingFolder(target: string | undefined): string | null {
     }
   }
   return null;
+}
+
+/** How submit_issue records what was handed in (ACH-213); lastSubmission reads it back. */
+export function submissionRecord(branch: string, sha: string): string {
+  return `Submitted ${branch} at ${sha}.`;
+}
+
+/**
+ * The branch and full SHA an issue was last submitted at (ACH-213): its latest move into review by an
+ * agent whose text holds the record (a resubmission wraps it: "resubmitted after a passed review: …").
+ */
+export function lastSubmission(issue: Pick<SuperIssue, 'activity'>): { branch: string; sha: string } | null {
+  for (const e of [...issue.activity].reverse()) {
+    if (e.kind !== 'status' || e.to !== 'in_review' || e.by.kind !== 'agent') continue;
+    const match = /Submitted (\S+) at ([0-9a-f]{40})\./.exec(e.text ?? '');
+    return match ? { branch: match[1], sha: match[2] } : null;
+  }
+  return null;
+}
+
+/** A change's patch-id (ACH-213): its diff from where it left main, as `git patch-id --stable` reads it; null when there is none. */
+async function patchIdOf(repo: string, sha: string): Promise<string | null> {
+  const base = await readGit(['merge-base', 'main', sha], repo);
+  if (!base.ok) return null;
+  const diff = await readGit(['diff', '--no-ext-diff', '--no-textconv', '--patch', base.out.trim(), sha], repo);
+  if (!diff.ok || !diff.out.trim()) return null;
+  return new Promise(resolve => {
+    const child = spawnProcess('git', ['patch-id', '--stable'], { cwd: repo, stdio: ['pipe', 'pipe', 'ignore'] });
+    let out = '';
+    const timer = setTimeout(() => child.kill('SIGKILL'), 15_000);
+    child.stdout.on('data', chunk => { out += chunk; });
+    child.on('error', () => { clearTimeout(timer); resolve(null); });
+    child.on('close', code => { clearTimeout(timer); resolve(code === 0 ? out.trim().split(/\s+/)[0] || null : null); });
+    child.stdin.on('error', () => {});
+    child.stdin.end(diff.out);
+  });
+}
+
+/** Whether two commits carry the same change: one rebased onto a newer main (ACH-213, same patch-id). */
+async function samePatch(repo: string, a: string, b: string): Promise<boolean> {
+  const [x, y] = await Promise.all([patchIdOf(repo, a), patchIdOf(repo, b)]);
+  return Boolean(x) && x === y;
+}
+
+/** review_sandbox's one-line result for the issue (ACH-213). */
+export function sandboxLine(key: string, submitted: { branch: string; sha: string }, result: SandboxResult): string {
+  const at = `review_sandbox for ${key}, ${submitted.branch} at ${submitted.sha.slice(0, 10)}`;
+  if (result.conflicts.length) return `${at}: conflicts with main in ${result.conflicts.join(', ')}. Nothing was run.`;
+  if (!result.merged) return `${at}: could not run: ${result.error ?? 'the trial merge failed'}.`;
+  const checks = result.checks.map(c => `${c.name} ${c.timedOut ? 'timed out' : c.exitCode === null ? 'did not run' : `exit ${c.exitCode}`}${c.counts ? ` (${c.counts.pass}/${c.counts.tests} passed${c.counts.fail ? `, ${c.counts.fail} failed` : ''})` : ''}`).join(', ');
+  return `${at}: merged onto main ${result.baseSha.slice(0, 7)} (tree ${result.tree?.slice(0, 7)}); ${checks}. ${result.ok ? 'All checks passed.' : 'Not all checks passed.'} Logs: ${result.logs}`;
 }
 
 /**
