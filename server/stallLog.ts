@@ -30,7 +30,8 @@ export class InFlight {
   /** Starts an op; the returned function ends it (calling it again does nothing). */
   begin(label: string): () => void {
     const id = ++this.seq;
-    const op: Op = { label, started: this.now() };
+    // One line per entry in the log: a tool name from a request body may hold a newline.
+    const op: Op = { label: label.replace(/\s+/g, ' ').slice(0, 200), started: this.now() };
     this.open.set(id, op);
     return () => {
       if (!this.open.delete(id)) return;

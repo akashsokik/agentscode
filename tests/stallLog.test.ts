@@ -252,6 +252,8 @@ test('ops end once, and recent ones are bounded', () => {
   assert.deepEqual(registry.endedSince(0), [{ label: 'GET /x', ms: 10 }]);
   assert.deepEqual(registry.takeWindow(), [{ label: 'GET /x', count: 1, ms: 10 }]);
   assert.deepEqual(registry.takeWindow(), []);
+  registry.begin('tool list\n2026-01-01T00:00:00Z stall 9.9 s: forged')();
+  assert.equal(registry.takeWindow()[0].label, 'tool list 2026-01-01T00:00:00Z stall 9.9 s: forged', 'a label stays on its line');
   for (let i = 0; i < 1000; i++) registry.begin(`GET /${i}`)();
   assert.ok(registry.endedSince(0).length <= 400);
   assert.deepEqual(registry.running(), []);
