@@ -152,3 +152,44 @@ test('answeringInThread: queued or working deliveries in the thread, once each, 
   assert.deepEqual(answeringInThread(list, 'other', me).map(a => a.name), ['Eli', 'Fay']);
   assert.deepEqual(answeringInThread(list, 'missing', me), []);
 });
+
+/** The prompt's thread section: the lines from "Thread <root>, root and replies" up to the next blank or non-post line. */
+function threadSection(prompt: string): string[] {
+  const lines = prompt.split('\n');
+  const start = lines.findIndex(l => /^Thread \S+, root and replies/.test(l));
+  if (start === -1) return [];
+  const out: string[] = [];
+  for (const l of lines.slice(start + 1)) { if (!/^(\[|\()/.test(l)) break; out.push(l); }
+  return out;
+}
+
+test('ACH-196: a turn on a reply does not list that reply again in its thread section; its siblings are there', async t => {
+  const h = await team();
+  t.after(() => h.manager.shutdown());
+  const root = h.manager.postToChannel(h.channel.id, 'Release plan', []);
+  const earlier = h.manager.postToChannel(h.channel.id, 'Earlier note in the thread', [], root.id);
+  // The user asks Bo in the thread: Bo's turn starts on this post.
+  const ask = h.manager.postToChannel(h.channel.id, '@Bo which part do you take?', [h.bo.id], root.id);
+  await settle();
+  const prompt = h.runner(h.bo.id).sent.at(-1)!.text;
+  const section = threadSection(prompt);
+  assert.ok(section.some(l => l.includes(`(post id ${root.id})`)), 'the root');
+  assert.ok(section.some(l => l.includes(`(post id ${earlier.id})`)), 'an earlier reply');
+  assert.ok(!section.some(l => l.includes(`(post id ${ask.id})`)), 'not the post being answered: the prompt shows it as the message');
+  assert.match(prompt, /which part do you take\?/, 'which is still in the prompt, once, as the message');
+});
+
+test('ACH-196: a long thread keeps its root and newest replies, and says how many earlier ones are not shown', async t => {
+  const h = await team();
+  t.after(() => h.manager.shutdown());
+  const root = h.manager.postToChannel(h.channel.id, 'Long thread', []);
+  for (let n = 1; n <= 25; n++) h.manager.postToChannel(h.channel.id, `Note ${n}`, [], root.id);
+  h.manager.postToChannel(h.channel.id, '@Bo sum it up', [h.bo.id], root.id);
+  await settle();
+  const section = threadSection(h.runner(h.bo.id).sent.at(-1)!.text);
+  assert.ok(section[0].includes(`(post id ${root.id})`), 'the root first');
+  assert.equal(section[1], `(6 earlier replies not shown; read_channel with thread ${root.id} reads them.)`);
+  assert.equal(section.length, 2 + 19, 'root, the note line, the newest 19 replies');
+  assert.match(section.at(-1)!, /Note 25/);
+  assert.doesNotMatch(section.join('\n'), /Note 6 /);
+});
