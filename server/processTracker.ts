@@ -356,9 +356,15 @@ async function readProcesses(): Promise<TrackedProcess[]> {
     const rows = JSON.parse(stdout) as { ProcessId: number; ParentProcessId: number; Name: string; CommandLine: string | null; CreationDate: string }[];
     return (Array.isArray(rows) ? rows : [rows]).map(p => ({ pid: p.ProcessId, ppid: p.ParentProcessId, command: `${p.Name ?? ''} ${p.CommandLine ?? ''}`, identity: `${p.CreationDate ?? ''}:${p.Name ?? ''}:${p.CommandLine ?? ''}` })).filter(p => p.pid > 0 && p.ppid > 0);
   }
-  const { stdout } = await execFileAsync('ps', ['-axo', 'pid=,ppid=,lstart=,command='], { encoding: 'utf8', timeout: 3000 });
-  return stdout.split('\n').flatMap(line => {
+  // In the C locale, whatever the server's (ACH-242): lstart follows LC_TIME, and en_GB puts the day
+  // before the month ("Fri  4 Dec ..."), which matched nothing here, so the tracker read no processes
+  // and stopped nothing.
+  const { stdout } = await execFileAsync('ps', ['-axo', 'pid=,ppid=,lstart=,command='], { encoding: 'utf8', timeout: 3000, env: { ...process.env, LC_ALL: 'C', LANG: 'C' } });
+  const rows = stdout.split('\n').flatMap(line => {
     const m = /^\s*(\d+)\s+(\d+)\s+(\w+\s+\w+\s+\d+\s+[\d:]+\s+\d+)\s+(.*)$/.exec(line);
     return m ? [{ pid: Number(m[1]), ppid: Number(m[2]), identity: `${m[3].replace(/\s+/g, ' ')}:${m[4]}`, command: m[4] }] : [];
   });
+  // A table ps printed but this cannot read is an error, never an empty machine: said, not silent.
+  if (!rows.length && stdout.trim()) throw new Error(`could not read ps output (first line: ${stdout.split('\n')[0].slice(0, 120)})`);
+  return rows;
 }
