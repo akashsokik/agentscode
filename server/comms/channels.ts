@@ -192,8 +192,15 @@ export class Channels {
    * The user posts. Mentions are agent ids the client resolved from @names. Images were already
    * checked against this channel's uploads; a post may be images alone.
    */
-  postAsUser(id: string, rawText: unknown, rawMentions: unknown, rawThreadId?: unknown, images: PostImage[] = [], hints: MentionHint[] = []): ChannelPost {
+  /** The user's post in this channel with this id, if it was made (ACH-228: a retried send finds its first). */
+  userPost(channelId: string, id: string): ChannelPost | undefined {
+    return this.store.posts.get(channelId)?.findLast(p => p.id === id && p.from === 'user');
+  }
+
+  /** `givenId`: the composer's id for the post (ACH-228), checked unused by the caller; else a new one. */
+  postAsUser(id: string, rawText: unknown, rawMentions: unknown, rawThreadId?: unknown, images: PostImage[] = [], hints: MentionHint[] = [], givenId?: string): ChannelPost {
     const channel = this.get(id);
+    if (givenId && this.findPost(givenId)) throw new HttpError(409, 'That post id is taken.');
     const text = String(rawText ?? '').trim();
     if (!text && !images.length) throw new HttpError(400, 'Message is empty.');
     if (text.length > 100_000) throw new HttpError(400, 'Message is too long.');
@@ -212,7 +219,7 @@ export class Channels {
       to: recipients.map(a => ({ agentId: a.id, name: a.name, status: 'queued' })),
       ...(images.length ? { images: images.map(i => i.attachment) } : {}),
       ...(mentioned.length ? { mentions: mentioned } : {}),
-    });
+    }, givenId);
     const summary = text ? oneLine(text, 280) : `Posted ${pictures(images.length)}`;
     // One missing workspace should not keep the post from the other recipients.
     for (const agent of recipients) {
@@ -605,12 +612,12 @@ export class Channels {
     this.host.broadcast({ type: 'channel', channel });
   }
 
-  private save(channel: Channel, draft: Omit<ChannelPost, 'id' | 'channelId' | 'ts'>): ChannelPost {
+  private save(channel: Channel, draft: Omit<ChannelPost, 'id' | 'channelId' | 'ts'>, id: string = randomUUID()): ChannelPost {
     // All reply paths, including final output, errors and approval notices, share one root.
     if (draft.threadId !== undefined || draft.inReplyTo !== undefined) {
       draft = { ...draft, threadId: this.root(channel, draft.threadId ?? draft.inReplyTo).id };
     }
-    const post: ChannelPost = { id: randomUUID(), channelId: channel.id, ts: Date.now(), ...draft };
+    const post: ChannelPost = { id, channelId: channel.id, ts: Date.now(), ...draft };
     this.store.savePost(post);
     channel.lastPostAt = post.ts;
     if (post.from === 'agent') channel.unread = true;

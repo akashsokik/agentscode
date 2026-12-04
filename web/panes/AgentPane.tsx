@@ -4,6 +4,7 @@ import { AgentProjects } from './AgentProjects.tsx';
 import { api } from '../api.ts';
 import { ALL_PROJECTS } from '../projects.ts';
 import { attempt, loadEntries, useApp } from '../store.ts';
+import { sendToAgent } from '../sendQueue.ts';
 import { AgentSettingsDialog, type AgentSettingsSection } from '../dialogs/AgentSettingsDialog.tsx';
 import { SoulProposalNotice } from '../dialogs/Dreaming.tsx';
 import { AgentStatus } from '../ui/AgentStatus.tsx';
@@ -27,7 +28,8 @@ export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneCh
   const question = approvals.find(a => a.type === 'question');
   // Open, and on which section: undefined opens the one you had last for this agent.
   const [settings, setSettings] = useState<{ section?: AgentSettingsSection } | null>(null);
-  const answer = useMemo(() => (text: string) => void attempt(() => api.send(agentId, text)), [agentId]);
+  // A choice clicked in a reply goes like a typed message: shown at once, sent in order (ACH-228).
+  const answer = useMemo(() => (text: string) => void sendToAgent(agentId, { text }), [agentId]);
 
   useEffect(() => {
     void loadEntries(agentId);

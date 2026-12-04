@@ -27,6 +27,7 @@ import { registerRemoteAdminRoutes, type RemoteControl } from './remoteControl.t
 import { isRemoteId } from '../shared/machines.ts';
 import type { LocalView, Machines } from './machines.ts';
 import { trackRequests } from './stallLog.ts';
+import { sendId } from '../shared/sendId.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -343,8 +344,10 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
     res.json(manager.entries(param(req, 'id')));
   });
   app.post('/api/agents/:id/messages', (req, res) => {
-    manager.send(param(req, 'id'), req.body?.text, req.body?.images, req.body?.mentionHints);
-    res.status(202).json({ ok: true });
+    manager.send(param(req, 'id'), req.body?.text, req.body?.images, req.body?.mentionHints, 'local', req.body?.sendId);
+    // The id said back tells the composer this server took its id (ACH-228); an older one says nothing.
+    const id = sendId(req.body?.sendId);
+    res.status(202).json({ ok: true, ...(id ? { id } : {}) });
   });
   // An image pasted or attached in the composer: raw bytes in, an attachment the next message can name out.
   app.post('/api/agents/:id/attachments', express.raw({ type: () => true, limit: '4mb' }), (req, res) => {
@@ -562,7 +565,7 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
     res.json(manager.channelPosts(param(req, 'id')));
   });
   app.post('/api/channels/:id/posts', (req, res) => {
-    res.status(201).json(manager.postToChannel(param(req, 'id'), req.body?.text, req.body?.mentions, req.body?.threadId, req.body?.images, req.body?.mentionHints));
+    res.status(201).json(manager.postToChannel(param(req, 'id'), req.body?.text, req.body?.mentions, req.body?.threadId, req.body?.images, req.body?.mentionHints, req.body?.sendId));
   });
   // An image pasted or attached in a channel composer, for the user's next post there.
   app.post('/api/channels/:id/attachments', express.raw({ type: () => true, limit: '4mb' }), (req, res) => {

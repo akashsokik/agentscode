@@ -25,10 +25,16 @@ import { EngineIcon, ENGINE_NAMES } from '../ui/EngineIcon.tsx';
 import { Markdown } from '../ui/Markdown.tsx';
 import { ArrowUp, ChevronDown, Folder, Plus, Search, Sparkles, X } from '../mono/icons.tsx';
 import { StatusMark } from '../ui/StatusMark.tsx';
-import { answerQuick, sendQuick, targetAgentId, teamStatus, type QuickTarget, type TeamMember, type TeamState } from './route.ts';
+import { answerQuick, sendQuick, targetAgentId, teamStatus, type QuickApi, type QuickTarget, type TeamMember, type TeamState } from './route.ts';
+import { pendingEntries, type ShownSend } from '../outbox.ts';
+import { queuedSend, usePendingSends } from '../sendQueue.ts';
+import { SendCaption } from '../panes/SendCaption.tsx';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
 import { agentActivity } from '../agentActivity.ts';
+
+/** The server, with messages to an agent going through the outbox (ACH-228). */
+const QUICK_API: QuickApi = { ...api, send: queuedSend };
 
 type Picker = 'target' | 'project' | 'model' | null;
 
@@ -87,7 +93,11 @@ export function QuickComposer({ mode, onDismiss, onOpenAgent, onHeight, register
   const live: QuickTarget = target.kind === 'agent' && snapshot && !agents.some(a => a.id === target.agentId) ? { kind: 'super' } : target;
   const replyId = targetAgentId(live, superId);
   const replier = agents.find(a => a.id === replyId);
-  const entries = useApp(s => (replyId ? s.entries[replyId] : undefined));
+  const stored = useApp(s => (replyId ? s.entries[replyId] : undefined));
+  // What was just sent shows as asked at once, marked, before the server has it (ACH-228).
+  const sends = usePendingSends({ kind: 'agent', agentId: replyId ?? '' });
+  const pending = useMemo(() => (replyId ? pendingEntries(sends, stored, replyId, false) : []), [sends, stored, replyId]);
+  const entries = useMemo(() => (pending.length ? [...(stored ?? []), ...pending.map(p => p.row)] : stored), [stored, pending]);
   const project = live.kind === 'new' ? snapshot?.projects.find(p => p.id === live.projectId) : undefined;
 
   // The same @ picker as the agent composer: agents, projects and files (the target's workspace, or
@@ -185,7 +195,9 @@ export function QuickComposer({ mode, onDismiss, onOpenAgent, onHeight, register
     setBusy(true);
     setError('');
     try {
-      const { agentId } = await sendQuick(live, draft, { agents, superId }, api, hints.for(draft));
+      // To an agent there is, it shows at once and goes in the background (ACH-228); a new agent, or a
+      // SuperAgent set up on the way, needs its id from the server first.
+      const { agentId } = await sendQuick(live, draft, { agents, superId }, QUICK_API, hints.for(draft));
       setDraft('');
       setCaret(0);
       hints.clear();
@@ -283,7 +295,7 @@ export function QuickComposer({ mode, onDismiss, onOpenAgent, onHeight, register
             <p role="status" data-quick-held className="mx-3.5 mt-2.5 shrink-0 rounded-[10px] bg-content/[0.03] px-3 py-2 text-[12px] leading-relaxed text-content/60">{heldText(snapshot.super.held)}</p>
           ) : null}
           <Asks asks={openAsks(snapshot.super.asks)} />
-          <Reply target={live} agent={replier} entries={entries} />
+          <Reply target={live} agent={replier} entries={entries} pending={pending} />
         </>
       )}
 
@@ -576,7 +588,7 @@ function Asks({ asks }: { asks: SuperAsk[] }) {
 }
 
 /** The latest exchange with the target: your last message and its reply as it streams. */
-function Reply({ target, agent, entries }: { target: QuickTarget; agent: Agent | undefined; entries: Entry[] | undefined }) {
+function Reply({ target, agent, entries, pending }: { target: QuickTarget; agent: Agent | undefined; entries: Entry[] | undefined; pending: ShownSend<Entry>[] }) {
   const exchange = useMemo(() => {
     const list = entries ?? [];
     const lastUser = list.findLastIndex(e => e.kind === 'user');
@@ -591,6 +603,7 @@ function Reply({ target, agent, entries }: { target: QuickTarget; agent: Agent |
   if (!agent) return null;
   const working = agent.status === 'working';
   const { asked, reply, problem } = exchange;
+  const sending = asked ? pending.find(p => p.row.id === asked.id) : undefined;
   if (!asked && !reply && !working) {
     return target.kind === 'super'
       ? <p className="shrink-0 px-5 pt-3 text-[12px] leading-relaxed text-content/45">It watches every agent, decides next steps by what it knows about you, and asks when it needs you. It never edits code itself.</p>
@@ -599,6 +612,7 @@ function Reply({ target, agent, entries }: { target: QuickTarget; agent: Agent |
   return (
     <div className="mx-3.5 mt-2.5 flex min-h-0 shrink flex-col rounded-[10px] bg-content/[0.03]">
       {asked ? <p className="truncate px-3 pt-2 text-[12px] text-content/40" title={asked.text}>You: {asked.text}</p> : null}
+      {sending ? <p className="px-3 text-[12px] text-content/40"><SendCaption shown={sending} /></p> : null}
       <div className="min-h-0 max-h-56 overflow-y-auto overscroll-contain px-3 pb-2.5 pt-1.5">
         {reply ? <Markdown text={reply.text} words={working} className="text-[13px] leading-relaxed" /> : null}
         {problem && !working ? <p className="text-[12px] text-danger">{problem.text}</p> : null}
@@ -607,7 +621,7 @@ function Reply({ target, agent, entries }: { target: QuickTarget; agent: Agent |
             <StatusMark state="pending" className="size-3.5" activity={agentActivity(agent, 14)} />
             <span className="truncate">{agent.activity || 'Thinking'}</span>
           </p>
-        ) : !reply && !problem ? <p className="text-[12px] text-content/40">Waiting to start…</p> : null}
+        ) : !reply && !problem && !sending ? <p className="text-[12px] text-content/40">Waiting to start…</p> : null}
       </div>
     </div>
   );

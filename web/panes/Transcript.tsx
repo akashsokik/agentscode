@@ -46,6 +46,9 @@ import { AgentMarkColour } from '../activityMarks.ts';
 import { AgentName } from '../ui/AgentName.tsx';
 import { useAgentDisplayName } from '../agentName.ts';
 import { useNow } from '../ui/useNow.ts';
+import { pendingEntries } from '../outbox.ts';
+import { usePendingSends } from '../sendQueue.ts';
+import { SendCaption } from './SendCaption.tsx';
 
 /**
  * Whether something with this id is landing now, as opposed to having been on screen already or
@@ -1173,8 +1176,18 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
     for (const approval of approvals) set.add(approval.id);
   });
 
+  // Messages sent from here that the server has not written yet (ACH-228): shown at once, under
+  // the ids their entries will have, so each keeps its row when the real one arrives.
+  const sends = usePendingSends({ kind: 'agent', agentId: agent.id });
+  const pending = useMemo(() => pendingEntries(sends, entries, agent.id, busy), [sends, entries, agent.id, busy]);
+
   /** The latest message you typed in this pane (channel posts are not yours to follow). */
-  const ownLatest = useMemo(() => entries?.findLast(e => e.kind === 'user' && !e.channel)?.id, [entries]);
+  const ownLatest = useMemo(() => {
+    const own = entries?.findLast(e => e.kind === 'user' && !e.channel);
+    // A send that failed earlier stays at the end, but a later message that went through is the latest.
+    const sent = pending.at(-1)?.row;
+    return sent && (!own || sent.ts >= own.ts) ? sent.id : own?.id;
+  }, [entries, pending]);
   /**
    * As in MonoCode, once you send here the turn answering you fills the view, so your prompt sits at
    * the top and the reply grows under it. A transcript opened mid-turn starts that way too, and one
@@ -1200,11 +1213,13 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
   // Questions are answered above the composer, as in MonoCode; tool and plan approvals sit in the turn.
   const inline = approvals.filter(a => a.type !== 'question');
   const liveTurnShown = busy && lastTurnId !== undefined && visible.some(s => s.type === 'turn' && s.turn.id === lastTurnId);
-  const empty = entries?.length === 0 && !busy && !queued.length && !inline.length;
+  const empty = entries?.length === 0 && !busy && !queued.length && !inline.length && !pending.length;
   const lastTurn = visible.findLast(s => s.type === 'turn');
   // The current turn shares its viewport with queued prompts below it. The anchor
   // identity, not each streamed token, controls the geometry observer's lifetime.
-  const anchorPrompt = (busy ? undefined : queued.at(-1)) ?? (lastTurn?.type === 'turn' ? lastTurn.turn.prompt : undefined);
+  // Idle, the next turn opens with the first message not started yet: a queued one, else the first
+  // send on its way (ACH-228), with the ones sent after it under it, as under a running turn.
+  const anchorPrompt = (busy ? undefined : queued.at(-1) ?? pending.find(p => p.caption !== 'failed')?.row) ?? (lastTurn?.type === 'turn' ? lastTurn.turn.prompt : undefined);
   const anchorKey = anchoring && anchorPrompt?.kind === 'user' && !anchorPrompt.channel ? anchorPrompt.id : undefined;
 
   /** Set when the transcript changed while you were scrolled up; cleared once you are back at the bottom. */
@@ -1477,6 +1492,10 @@ export function Transcript({ agent, entries, approvals }: { agent: Agent; entrie
       ? entry.channel ? <ChannelCaption channelId={entry.channel.id} queued={busy} /> : busy ? 'Queued' : undefined
       : undefined;
     turnRow({ id: entry.id, prompt: entry, items: [], startedAt: entry.ts }, { live: false, caption, approvals: NO_APPROVALS });
+  }
+  // Last, as they were sent last: the same rows, keyed by the ids their entries will carry.
+  for (const shown of pending) {
+    turnRow({ id: shown.row.id, prompt: shown.row, items: [], startedAt: shown.row.ts }, { live: false, caption: <SendCaption shown={shown} />, approvals: NO_APPROVALS });
   }
 
   return (

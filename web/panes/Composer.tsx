@@ -50,6 +50,7 @@ import { useComposerImages } from './useComposerImages.ts';
 import { registerDraftStore } from '../draftStore.ts';
 import { friendlyMachineName } from '../../shared/machineName.ts';
 import { createStopConversationCountSelector, stopConversationLabel } from '../comms.ts';
+import { sendToAgent } from '../sendQueue.ts';
 
 const drafts = new Map<string, string>();
 const stopConversationCountFor = createStopConversationCountSelector();
@@ -303,7 +304,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
     return false;
   };
 
-  const send = async () => {
+  const send = () => {
     const value = text.trim();
     const builtin = images.images.length ? undefined : builtinCommand(value);
     if (builtin) {
@@ -312,15 +313,14 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
     }
     // Images still uploading would be left behind, so Send waits for them.
     if (!canSend) return;
-    setSending(true);
-    const ok = await attempt(() => api.send(agent.id, value, images.ready, hints.for(value)));
-    setSending(false);
-    if (ok) {
-      setText('');
-      drafts.delete(agent.id);
-      images.clear();
-      hints.clear();
-    }
+    // It shows in the transcript at once and goes in the background, in order (ACH-228, ACH-D190);
+    // the box is free for the next one straight away.
+    const mentionHints = hints.for(value);
+    sendToAgent(agent.id, { text: value, ...(images.ready.length ? { images: images.ready } : {}), ...(mentionHints.length ? { mentionHints } : {}) });
+    setText('');
+    drafts.delete(agent.id);
+    images.clear();
+    hints.clear();
   };
 
   // Drops: only images attach; anything else gets a note instead of silently vanishing.
@@ -427,7 +427,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
             if (pickerKey(e)) return;
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
-              void send();
+              send();
             }
           }}
           placeholder={atLimit ?? (busy ? `Queue a message for ${agent.name}…` : `Ask ${agent.name}… @ for files, / for commands`)}
@@ -482,7 +482,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
               </span>
             ) : null}
           </div>
-          <ComposerAction busy={busy} hasValue={canSend} stopConversationCount={stopConversationCount} onSend={() => void send()} onStop={() => void attempt(() => api.stop(agent.id))} />
+          <ComposerAction busy={busy} hasValue={canSend} stopConversationCount={stopConversationCount} onSend={send} onStop={() => void attempt(() => api.stop(agent.id))} />
         </div>
       </div>
       {/* The line under the box: where it works, in a word, and how full its context is, said once. */}

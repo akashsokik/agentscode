@@ -20,6 +20,10 @@ import { PaneFrame, type PaneChrome } from './PaneFrame.tsx';
 import { AgentAvatar, AvatarGlyph } from '../ui/Avatar.tsx';
 import { HalftoneBackground } from '../ui/HalftoneBackground.tsx';
 import { agentActivity } from '../agentActivity.ts';
+import { queuedSend } from '../sendQueue.ts';
+
+/** The server, with messages to an agent going through the outbox (ACH-228). */
+const HOME_API = { ...api, send: queuedSend };
 
 const RECENT = 4;
 const CREW = 5;
@@ -141,7 +145,8 @@ function HomeComposer({ agents, team, superId }: { agents: readonly Agent[]; tea
   const send = async () => {
     if (!canSend) return;
     setSending(true);
-    const sent = await attempt(() => sendQuick(routed.target, routed.text, { agents, superId }, api));
+    // It shows in the agent's transcript at once and goes in the background (ACH-228).
+    const sent = await attempt(() => sendQuick(routed.target, routed.text, { agents, superId }, HOME_API));
     setSending(false);
     if (!sent) return;
     setText('');

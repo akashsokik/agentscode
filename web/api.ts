@@ -63,11 +63,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
@@ -144,9 +145,13 @@ export const api = {
   updateAgent: (id: string, patch: AgentPatch) => request<Agent>('PATCH', `/api/agents/${id}`, patch),
   removeAgent: (id: string, worktree: WorktreeCleanup = 'keep') => request<void>('DELETE', `/api/agents/${id}?worktree=${worktree}`),
   entries: (id: string) => request<Entry[]>('GET', `/api/agents/${id}/entries`),
-  /** `mentionHints`: which agent or project the user picked where two share a name. */
-  send: (id: string, text: string, images?: ImageAttachment[], mentionHints?: MentionHint[]) =>
-    request<{ ok: true }>('POST', `/api/agents/${id}/messages`, { text, images: imageRefs(images), ...(mentionHints?.length ? { mentionHints } : {}) }),
+  /**
+   * `mentionHints`: which agent or project the user picked where two share a name. Composers send
+   * through the outbox (web/sendQueue.ts), which passes `sendId`: the message's own id, said back
+   * as `id` by a server that took it (ACH-228).
+   */
+  send: (id: string, text: string, images?: ImageAttachment[], mentionHints?: MentionHint[], sendId?: string, signal?: AbortSignal) =>
+    request<{ ok: true; id?: string }>('POST', `/api/agents/${id}/messages`, { text, images: imageRefs(images), ...(mentionHints?.length ? { mentionHints } : {}), ...(sendId ? { sendId } : {}) }, signal),
   /** Upload one image for the agent's next message. */
   attach: (id: string, image: Blob, name: string) => upload(`/api/agents/${id}/attachments`, image, name),
   stop: (id: string) => request<{ ok: true }>('POST', `/api/agents/${id}/stop`),
@@ -204,9 +209,9 @@ export const api = {
   updateChannel: (id: string, input: ChannelInput) => request<Channel>('PATCH', `/api/channels/${id}`, input),
   removeChannel: (id: string) => request<void>('DELETE', `/api/channels/${id}`),
   channelPosts: (id: string) => request<ChannelPost[]>('GET', `/api/channels/${id}/posts`),
-  /** `threadId` posts into the thread under that top-level post. */
-  post: (id: string, text: string, mentions: string[], threadId?: string, images?: ImageAttachment[], mentionHints?: MentionHint[]) =>
-    request<ChannelPost>('POST', `/api/channels/${id}/posts`, { text, mentions, threadId, images: imageRefs(images), ...(mentionHints?.length ? { mentionHints } : {}) }),
+  /** `threadId` posts into the thread under that top-level post. `sendId`: the post's own id (ACH-228), as for send. */
+  post: (id: string, text: string, mentions: string[], threadId?: string, images?: ImageAttachment[], mentionHints?: MentionHint[], sendId?: string, signal?: AbortSignal) =>
+    request<ChannelPost>('POST', `/api/channels/${id}/posts`, { text, mentions, threadId, images: imageRefs(images), ...(mentionHints?.length ? { mentionHints } : {}), ...(sendId ? { sendId } : {}) }, signal),
   /** Upload one image for the user's next post in the channel. */
   attachToChannel: (id: string, image: Blob, name: string) => upload(`/api/channels/${id}/attachments`, image, name),
   channelSeen: (id: string) => request<{ ok: true }>('POST', `/api/channels/${id}/seen`),
