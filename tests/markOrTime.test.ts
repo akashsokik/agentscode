@@ -59,8 +59,9 @@ test('the transcript working row: the activity mark alone while live; the clock 
 });
 
 test('Comms and channel threads: no time while someone works on it; the time once no one does', () => {
+  // The list row keeps its fixed slot, empty, while working: the count and the unread dot beside it never shift (Rhea's L3).
   const comms = read('web/panes/CommsPane.tsx');
-  assert.match(comms, /\{state === 'working' \? null : <time dateTime=\{new Date\(thread\.lastTs\)\.toISOString\(\)\} title=\{new Date\(thread\.lastTs\)\.toLocaleString\(\)\} className=\{cx\(TIME_SLOT, 'text-\[11px\] tabular-nums text-content\/45'\)\}>\{compactAgo\(thread\.lastTs, now\)\}<\/time>\}/, 'the list row');
+  assert.match(comms, /\{state === 'working' \? <span aria-hidden className=\{TIME_SLOT\} \/> : <time dateTime=\{new Date\(thread\.lastTs\)\.toISOString\(\)\} title=\{new Date\(thread\.lastTs\)\.toLocaleString\(\)\} className=\{cx\(TIME_SLOT, 'text-\[11px\] tabular-nums text-content\/45'\)\}>\{compactAgo\(thread\.lastTs, now\)\}<\/time>\}/, 'the list row');
   assert.match(comms, /started \{state === 'working' \? '' : `\$\{ago\(thread\.conversation\?\.createdAt \?\? first\.ts, now\)\} `\}by \{starterName\}/, 'the conversation\'s bar');
   const card = fn(read('web/panes/ChannelPosts.tsx'), 'ThreadCard');
   assert.match(card, /working\.length\s+\? \{ label: `\$\{someNames\(working\.map\(a => a\.name\)\)\} working`, icon: <StatusMark state="pending"/, 'the working mark shows when someone works and no one waits');

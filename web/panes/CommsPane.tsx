@@ -247,8 +247,9 @@ function ThreadCard({ thread, state, title, agents, now, active, unseen }: {
             <MessageMultiple className="size-3" strokeWidth={1.75} />
             {thread.messages.length}
           </span>
-          {/* The time only once no one works on it: its mark says so meanwhile (ACH-D193). */}
-          {state === 'working' ? null : <time dateTime={new Date(thread.lastTs).toISOString()} title={new Date(thread.lastTs).toLocaleString()} className={cx(TIME_SLOT, 'text-[11px] tabular-nums text-content/45')}>{compactAgo(thread.lastTs, now)}</time>}
+          {/* The time only once no one works on it: its mark says so meanwhile (ACH-D193). The slot stays
+              empty while working, so the count and the unread dot never move. */}
+          {state === 'working' ? <span aria-hidden className={TIME_SLOT} /> : <time dateTime={new Date(thread.lastTs).toISOString()} title={new Date(thread.lastTs).toLocaleString()} className={cx(TIME_SLOT, 'text-[11px] tabular-nums text-content/45')}>{compactAgo(thread.lastTs, now)}</time>}
           {unseen ? <span aria-hidden className="size-1.5 rounded-full bg-accent" /> : null}
         </span>
       </>}
