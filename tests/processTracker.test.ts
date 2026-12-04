@@ -152,6 +152,7 @@ test('only Claude\'s runner says its CLI is long-lived; the per-turn engines do 
   assert.match(read('claude.ts'), /spawnClaudeCodeProcess\(spawnOptions, pid => this\.ctx\.hooks\.processStarted\?\.\(pid, true\)\)/);
   for (const file of ['codex.ts', 'orcacode.ts', 'antigravity.ts']) assert.match(read(file), /hooks\.processStarted\?\.\(child\.pid \?\? 0\);/, file);
   assert.match(read('scoped.ts'), /processStarted: \(pid, longLived\) => \{ if \(live\(\)\) hooks\.processStarted\?\.\(pid, longLived\); \}/);
+  assert.match(readFileSync(new URL('../server/manager.ts', import.meta.url), 'utf8'), /processStarted: \(pid, longLived\) => tracker\.processStarted\(pid, longLived\),/);
 });
 
 test('a process there before the turn is never stopped, at any depth (Rhea B1); one started during the turn is', async () => {
