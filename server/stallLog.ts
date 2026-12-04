@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { performance, type EventLoopUtilization } from 'node:perf_hooks';
+import { performance } from 'node:perf_hooks';
 import type { NextFunction, Request, Response } from 'express';
 
 // The server's stall logger (ACH-230). On 2026-12-04 the event loop was pegged for most of an hour:
@@ -9,7 +9,7 @@ import type { NextFunction, Request, Response } from 'express';
 //   stalls.log    a line per event-loop stall over 1 s, and per 10 s window the loop was busy for
 //                 at least 90% of, naming the HTTP routes and MCP tools in flight and how long each ran;
 //   profiles/     an in-process CPU profile (node:inspector, no debug port) after the first stall over
-//                 3 s in an hour, a few files at most;
+//                 3 s, or busy window, in an hour, a few files at most;
 //   server.log    the server's own stdout and stderr, rotated by size.
 // When calm it costs a 100 ms timer and a map entry per request.
 
@@ -141,8 +141,12 @@ export interface StallWatchdogOptions {
   maxBytes?: number;
   now?: () => number;
   wallClock?: () => Date;
-  /** The loop's utilization since the last call, 0..1 (default: performance.eventLoopUtilization). */
-  utilization?: () => number;
+  /**
+   * How long the loop has been busy, in ms, since the process started (default: the active time of
+   * performance.eventLoopUtilization). A late tick counts as a stall only for time the loop was busy:
+   * a timer macOS throttled (App Nap) or delayed while the loop slept is not one.
+   */
+  activeMs?: () => number;
   profiler?: Profiler;
 }
 
@@ -152,16 +156,18 @@ export interface StallWatchdogOptions {
  * Every busy window it also checks utilization, for a loop saturated by many shorter blocks.
  */
 export class StallWatchdog {
-  private readonly o: Required<Omit<StallWatchdogOptions, 'registry' | 'now' | 'wallClock' | 'utilization' | 'profiler'>>;
+  private readonly o: Required<Omit<StallWatchdogOptions, 'registry' | 'now' | 'wallClock' | 'activeMs' | 'profiler'>>;
   private readonly registry: InFlight;
   private readonly now: () => number;
   private readonly wallClock: () => Date;
-  private readonly utilization: () => number;
+  private readonly activeMs: () => number;
   private readonly profiler: Profiler;
   private readonly log: RotatingFile;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTick = 0;
+  private lastActive = 0;
   private windowStart = 0;
+  private windowActive = 0;
   private lastProfileAt = -Infinity;
   private profiling: Promise<void> | null = null;
 
@@ -175,7 +181,7 @@ export class StallWatchdog {
     this.registry = options.registry ?? inFlight;
     this.now = options.now ?? (() => performance.now());
     this.wallClock = options.wallClock ?? (() => new Date());
-    this.utilization = options.utilization ?? loopUtilization();
+    this.activeMs = options.activeMs ?? (() => performance.eventLoopUtilization().active);
     this.profiler = options.profiler ?? inspectorProfile;
     this.log = new RotatingFile(path.join(this.o.dir, 'stalls.log'), this.o.maxBytes);
   }
@@ -183,7 +189,7 @@ export class StallWatchdog {
   start(): this {
     if (this.timer) return this;
     this.lastTick = this.windowStart = this.now();
-    this.utilization();
+    this.lastActive = this.windowActive = this.activeMs();
     this.write(`watchdog started (pid ${process.pid}): stalls over ${seconds(this.o.thresholdMs)}, busy over ${Math.round(this.o.busyAbove * 100)}% of ${seconds(this.o.busyWindowMs)}`);
     this.timer = setInterval(() => this.tick(), this.o.intervalMs);
     this.timer.unref?.();
@@ -201,21 +207,27 @@ export class StallWatchdog {
   /** One timer tick; public for tests. */
   tick(): void {
     const now = this.now();
-    const blocked = now - this.lastTick - this.o.intervalMs;
+    const active = this.activeMs();
+    // Late by this much, but only as long as the loop was busy meanwhile.
+    const blocked = Math.min(now - this.lastTick - this.o.intervalMs, active - this.lastActive);
     const since = this.lastTick;
     this.lastTick = now;
+    this.lastActive = active;
     if (blocked >= this.o.thresholdMs) {
       this.write(`stall ${seconds(blocked)}: the event loop was blocked. In flight: ${list(this.registry.running(now))}. Ended during it: ${list(this.registry.endedSince(since))}.`);
       if (blocked >= this.o.profileOverMs) this.maybeProfile(`a ${seconds(blocked)} stall`);
     }
     if (now - this.windowStart >= this.o.busyWindowMs) {
-      const share = this.utilization();
+      const share = (active - this.windowActive) / (now - this.windowStart);
       const ended = this.registry.takeWindow();
       if (share >= this.o.busyAbove) {
         const most = ended.slice(0, 8).map(e => `${e.label} x${e.count} (${seconds(e.ms)})`).join(', ') || 'none';
         this.write(`busy ${Math.round(share * 100)}% of the last ${seconds(now - this.windowStart)}. In flight: ${list(this.registry.running(now))}. Ended in it, by total time: ${most}.`);
+        // A loop saturated by many shorter blocks is the same trouble as one long one.
+        this.maybeProfile(`a busy window (${Math.round(share * 100)}%)`);
       }
       this.windowStart = now;
+      this.windowActive = active;
     }
   }
 
@@ -245,17 +257,6 @@ export class StallWatchdog {
       }
     })();
   }
-}
-
-/** The loop's utilization since the previous call. */
-function loopUtilization(): () => number {
-  let last: EventLoopUtilization | undefined;
-  return () => {
-    const current = performance.eventLoopUtilization();
-    const share = last ? performance.eventLoopUtilization(current, last).utilization : 0;
-    last = current;
-    return share;
-  };
 }
 
 /** A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened). */

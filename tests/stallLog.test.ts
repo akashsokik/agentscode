@@ -57,7 +57,7 @@ test('a stall lists what was still running and what ended during it, longest fir
   let now = 0;
   const registry = new InFlight(() => now);
   const dir = tempDir('stall-clock');
-  const watchdog = new StallWatchdog({ dir, registry, now: () => now, intervalMs: 100, thresholdMs: 1000, profileOverMs: Infinity, utilization: () => 0 });
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, activeMs: () => now, intervalMs: 100, thresholdMs: 1000, profileOverMs: Infinity, busyWindowMs: Infinity });
   try {
     watchdog.start();
     const endWork = registry.begin('GET /api/work');
@@ -83,24 +83,33 @@ test('a stall lists what was still running and what ended during it, longest fir
   }
 });
 
-test('a busy window (many shorter blocks) is logged with what took the time', () => {
+test('a busy window (many shorter blocks) is logged with what took the time', async () => {
   let now = 0;
   const registry = new InFlight(() => now);
   const dir = tempDir('stall-busy');
+  // Busy 95% of each 100 ms tick: many short blocks, none of them a stall.
   let share = 0.95;
-  const watchdog = new StallWatchdog({ dir, registry, now: () => now, intervalMs: 100, busyWindowMs: 10_000, utilization: () => share, profileOverMs: Infinity });
+  let active = 0;
+  const profiled: string[] = [];
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, activeMs: () => active, intervalMs: 100, busyWindowMs: 10_000, profiler: async ms => { profiled.push(`${ms}`); return {}; } });
+  const step = () => { now += 100; active += 100 * share; watchdog.tick(); };
   try {
     watchdog.start();
-    for (let i = 0; i < 3; i++) { const end = registry.begin('GET /api/agents/s/entries'); now += 400; end(); }
-    const end = registry.begin('GET /api/work'); now += 200; end();
+    for (let i = 0; i < 3; i++) { const end = registry.begin('GET /api/agents/s/entries'); for (let t = 0; t < 4; t++) step(); end(); }
+    const end = registry.begin('GET /api/work'); step(); step(); end();
     registry.begin('tool list_issues by SuperAgent');
-    for (now = 1300; now <= 10_000; now += 100) watchdog.tick();
+    while (now < 10_000) step();
+    await watchdog.profileDone;
     const log = read(path.join(dir, 'stalls.log'));
-    assert.match(log, /busy 95% of the last 10\.0 s\. In flight: tool list_issues by SuperAgent \(\d+\.\d s\)\. Ended in it, by total time: GET \/api\/agents\/s\/entries x3 \(1\.2 s\), GET \/api\/work x1 \(0\.2 s\)\./);
+    assert.match(log, /busy 95% of the last 10\.0 s\. In flight: tool list_issues by SuperAgent \(8\.6 s\)\. Ended in it, by total time: GET \/api\/agents\/s\/entries x3 \(1\.2 s\), GET \/api\/work x1 \(0\.2 s\)\./);
+    assert.doesNotMatch(log, / stall /, 'no single block was long enough');
+    // A saturated loop is worth a profile too (one an hour).
+    assert.deepEqual(profiled, ['20000']);
+    assert.match(log, /cpu profile: recording 20\.0 s after a busy window \(95%\)/);
     // A calm window writes nothing.
     share = 0.2;
     const before = read(path.join(dir, 'stalls.log'));
-    for (; now <= 20_100; now += 100) watchdog.tick();
+    while (now < 20_000) step();
     assert.equal(read(path.join(dir, 'stalls.log')), before);
   } finally {
     watchdog.stop();
@@ -114,7 +123,7 @@ test('a stall over 3 s records one CPU profile an hour, keeping a few files', as
   const dir = tempDir('stall-profile');
   const recorded: number[] = [];
   const watchdog = new StallWatchdog({
-    dir, now: () => now, wallClock: () => new Date(wall), intervalMs: 100, utilization: () => 0, maxProfiles: 2, profileMs: 1234,
+    dir, now: () => now, activeMs: () => now, wallClock: () => new Date(wall), intervalMs: 100, busyWindowMs: Infinity, maxProfiles: 2, profileMs: 1234,
     profiler: async ms => { recorded.push(ms); return { nodes: [{ id: 1 }], startTime: 0, endTime: ms }; },
   });
   const stall = async (ms: number) => { now += 100 + ms; wall += 100 + ms; watchdog.tick(); await watchdog.profileDone; };
@@ -150,13 +159,33 @@ test('a stall over 3 s records one CPU profile an hour, keeping a few files', as
 test('a failed profile is logged, and the watchdog keeps going', async () => {
   let now = 0;
   const dir = tempDir('stall-profile-fail');
-  const watchdog = new StallWatchdog({ dir, now: () => now, intervalMs: 100, utilization: () => 0, profiler: async () => { throw new Error('Inspector is not available'); } });
+  const watchdog = new StallWatchdog({ dir, now: () => now, activeMs: () => now, intervalMs: 100, busyWindowMs: Infinity, profiler: async () => { throw new Error('Inspector is not available'); } });
   try {
     watchdog.start();
     now += 4100; watchdog.tick(); await watchdog.profileDone;
     assert.match(read(path.join(dir, 'stalls.log')), /cpu profile failed: Inspector is not available/);
     now += 1100 + 100; watchdog.tick();
     assert.equal(read(path.join(dir, 'stalls.log')).split('\n').filter(l => / stall /.test(l)).length, 2);
+  } finally {
+    watchdog.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a late tick while the loop slept (a throttled timer) is no stall', () => {
+  let now = 0;
+  let active = 0;
+  const dir = tempDir('stall-throttled');
+  const profiled: number[] = [];
+  const watchdog = new StallWatchdog({ dir, now: () => now, activeMs: () => active, intervalMs: 100, busyWindowMs: Infinity, profiler: async ms => { profiled.push(ms); return {}; } });
+  try {
+    watchdog.start();
+    now += 5000; active += 20; watchdog.tick();
+    assert.doesNotMatch(read(path.join(dir, 'stalls.log')), / stall /);
+    // Late and busy: a stall, as long as the loop was busy, not as late as the tick.
+    now += 5000; active += 2500; watchdog.tick();
+    assert.match(read(path.join(dir, 'stalls.log')), / stall 2\.5 s:/);
+    assert.deepEqual(profiled, []);
   } finally {
     watchdog.stop();
     fs.rmSync(dir, { recursive: true, force: true });
