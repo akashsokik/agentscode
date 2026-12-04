@@ -240,7 +240,7 @@ test('every setting has one row in the index, in a known section, with one line 
   const storage = read('web/panes/StorageSettings.tsx');
   // Remote access and Machines draw their own rows (ACH-88).
   const remote = read('web/remote/RemoteAccessSettings.tsx') + read('web/remote/MachinesSettings.tsx');
-  for (const id of ids) assert.ok(page.includes(`'${id}'`) || storage.includes(`"${id}"`) || remote.includes(`"${id}"`) || /^(theme|avatars|awareness|autonomy|pause|version|updates|engine-|ask-)/.test(id), `${id} has a control`);
+  for (const id of ids) assert.ok(page.includes(`'${id}'`) || storage.includes(`"${id}"`) || remote.includes(`"${id}"`) || /^(theme|avatars|background|awareness|autonomy|pause|version|updates|engine-|ask-)/.test(id), `${id} has a control`);
 });
 
 test('Search settings: rows then whole sections, as MonoCode lists them; every word must match', () => {

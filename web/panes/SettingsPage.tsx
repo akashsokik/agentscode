@@ -14,7 +14,8 @@ import { BUILD } from '../buildInfo.ts';
 import { IS_MAC } from '../platform.ts';
 import { attempt, useApp } from '../store.ts';
 import { setTheme, useTheme, type ThemePreference } from '../theme.ts';
-import { setAvatarShape, setAvatarStyle, setAvatarTile, useAvatarShape, useAvatarStyle, useAvatarTile, type AvatarShape, type AvatarStyle, type AvatarTile } from '../avatarStyle.ts';
+import { setAvatarShape, setAvatarStyle, setAvatarTile, setBackground, useAvatarShape, useAvatarStyle, useAvatarTile, useBackground, type AvatarShape, type AvatarStyle, type AvatarTile } from '../avatarStyle.ts';
+import { APP_BACKGROUNDS, BACKGROUND_LABEL, type AppBackground } from '../orb.ts';
 import { useDesktopUpdate } from '../sidebar/SidebarUpdate.tsx';
 import { INPUT } from '../ui/common.tsx';
 import { ExternalLink, RefreshCw, Search, X } from '../mono/icons.tsx';
@@ -154,6 +155,7 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
   const avatars = useAvatarStyle();
   const avatarShape = useAvatarShape();
   const avatarTile = useAvatarTile();
+  const background = useBackground();
   const [limit, setLimit] = useState(String(settings?.messageLimit ?? 12));
   const [wakes, setWakes] = useState(String(settings?.superMaxWakesPerHour ?? 6));
   const [budget, setBudget] = useState(String(settings?.superDailyBudgetUsd ?? 10));
@@ -215,6 +217,8 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
         <Segmented<AvatarTile> label="Avatar tile" value={avatarTile} onChange={setAvatarTile} options={[{ value: 'none', label: 'No tile' }, { value: 'dark', label: 'Dark' }, { value: 'tinted', label: 'Tinted' }]} />
       </span>
     ),
+    // What sits behind the panes (ACH-240, ACH-D200): the dotted orb by default, kept like the avatars.
+    background: <Segmented<AppBackground> label="Background" value={background} onChange={setBackground} options={APP_BACKGROUNDS.map(value => ({ value, label: BACKGROUND_LABEL[value] }))} />,
     awareness: <Segmented<Settings['awareness']> label="Who can agents message?" value={settings.awareness} onChange={awareness => void save({ awareness })} options={AWARENESS_OPTIONS} />,
     'message-budget': number(limit, setLimit, messageLimit => void save({ messageLimit }), { min: 0, valid: v => Number.isInteger(v) && v >= 0 && v !== settings.messageLimit }),
     'share-activity': <Toggle label="Share current tasks" on={settings.shareActivity} onChange={shareActivity => void save({ shareActivity })} />,
