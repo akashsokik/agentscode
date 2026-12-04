@@ -15,8 +15,11 @@ let sampleInFlight: Promise<void> | null = null;
 let sampleMs = 2000;
 
 /**
- * How long after the engine CLI starts its new descendants count as its own services (ACH-216): MCP
- * servers it launches through a wrapper (npx, uvx, `sh -c`) land at depth 2, and must outlive the turn.
+ * How long after a long-lived engine CLI starts its new descendants count as its own services (ACH-216):
+ * MCP servers it launches through a wrapper (npx, uvx, `sh -c`) land at depth 2, and must outlive the
+ * turn. Only for a CLI that lives across turns (Claude's, ACH-225): one started for each turn (Codex,
+ * OrcaCode, Antigravity) has nothing to keep past it, and a window there would spare the turn's own
+ * early leftovers.
  */
 export const STARTUP_MS = 15_000;
 
@@ -54,13 +57,18 @@ export class ProcessTracker {
   async readForSampler(): Promise<TrackedProcess[]> { return this.read(); }
   reportReadError(error: unknown): void { this.log(`could not inspect child processes: ${String(error)}`); }
 
-  processStarted(pid: number): void {
+  /**
+   * The engine CLI of this agent's session. `longLived`: it lives across turns (Claude's), so what it
+   * starts in its first STARTUP_MS is its own services; a CLI started for one turn gets no such window
+   * (ACH-225).
+   */
+  processStarted(pid: number, longLived = false): void {
     if (pid <= 0) return;
     // A new CLI: what the last one left in the baseline is gone with it.
     if (pid !== this.rootPid) this.baseline.clear();
     this.rootPid = pid;
-    this.startedAt = this.now();
-    // Direct children (MCP servers, shells) are never targets; what the CLI starts in its first
+    this.startedAt = longLived ? this.now() : Number.NEGATIVE_INFINITY;
+    // Direct children (MCP servers, shells) are never targets; what a long-lived CLI starts in its first
     // STARTUP_MS is its own too (record and finishTurn put it in the baseline).
   }
 
