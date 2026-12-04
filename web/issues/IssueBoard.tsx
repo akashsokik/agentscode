@@ -128,7 +128,8 @@ export function IssueBoard({ columns, all, display, now, onOpen, onAdd }: {
     const key = e.key as 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
     if (e.altKey) {
       // Alt with an arrow moves the card; it keeps focus in its new place.
-      const to = boardKeyMove(shown, card.id, key);
+      // Only into a column that shows its cards: a folded one is skipped (ACH-219).
+      const to = boardKeyMove(shown.map(c => ({ ...c, folded: c.closed && !opened.includes(c.status) })), card.id, key);
       if (to) { void drop(card.id, to.to, to.at); focusCard(card.id); }
       return;
     }

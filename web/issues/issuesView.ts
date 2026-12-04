@@ -406,11 +406,13 @@ export function boardDrop(all: readonly SuperIssue[], id: string, to: IssueStatu
 }
 
 /**
- * Moving a card with the keyboard (ACH-207): Alt with the left or right arrow takes it to the next open
- * column, at the same place or the end; Alt with up or down moves it within its column. Where it goes,
- * for boardDrop, or null at an edge.
+ * Moving a card with the keyboard (ACH-207): Alt with the left or right arrow takes it to the next
+ * column that shows its cards, at the same place or the end; Alt with up or down moves it within its
+ * column. A folded column (Done or Canceled, not opened) is skipped (ACH-219), so the card never
+ * vanishes into one and keeps its focus. Where it goes, for boardDrop, or null at an edge.
  */
-export function boardKeyMove(columns: readonly { status: IssueStatus; items: readonly SuperIssue[] }[], id: string, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'): { to: IssueStatus; at: number } | null {
+export function boardKeyMove(all: readonly { status: IssueStatus; items: readonly SuperIssue[]; folded?: boolean }[], id: string, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'): { to: IssueStatus; at: number } | null {
+  const columns = all.filter(c => !c.folded);
   const from = columns.findIndex(c => c.items.some(g => g.id === id));
   if (from < 0) return null;
   const index = columns[from].items.findIndex(g => g.id === id);

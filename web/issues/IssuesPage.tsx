@@ -165,15 +165,11 @@ export function IssuesPage({ chrome, issueId }: { chrome: PaneChrome; /** The se
   const closeFilter = () => { restoreFocus(filterMenu?.opener ?? null, trigger('filter')); setFilterMenu(null); };
   const closeDisplay = () => { restoreFocus(displayMenu?.opener ?? null, trigger('display')); setDisplayMenu(null); };
   const closeAdd = () => { setAdding(false); setAddTo(null); trigger('add')?.focus(); };
-  /** Add an issue; from a board column's add button, it then takes that column's status. */
-  const addIssue = async (text: string) => {
-    const before = new Set((issues ?? []).map(g => g.id));
-    const state = await attempt(() => api.addIssue({ text, projectId: projectId || null }));
-    if (!state) return false;
-    const made = addTo ? state.issues.find(g => !before.has(g.id)) : undefined;
-    if (made && addTo && made.status !== addTo) await attempt(() => api.updateIssue(made.id, { status: addTo }));
-    return true;
-  };
+  /**
+   * Add an issue; from a board column's add button, in that column's status. One call (ACH-219): the
+   * server makes it with that status, so no issue added at the same moment (an agent's) is changed.
+   */
+  const addIssue = async (text: string) => Boolean(await attempt(() => api.addIssue({ text, projectId: projectId || null, ...(addTo ? { status: addTo } : {}) })));
   /** The next issue up or down from the selected one, selected; its id, for the list to focus. */
   const move = (step: -1 | 1) => {
     const at = listed.findIndex(g => g.id === selected?.id);
