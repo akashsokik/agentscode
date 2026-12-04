@@ -13,11 +13,18 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Each React copy assigns its client internals once, in the react package itself; react-dom and
- * libraries only read them. So this counts copies, where `useSyncExternalStore=function` (the old
- * check) could also match a shim that defines its own.
+ * Markers of a React copy, each counted across the bundle; the most any of them finds is the number of
+ * copies. One alone is not enough (Rhea, ACH-200 review): Rolldown tree-shakes a second copy's unused
+ * exports, so the broken 0.4.2 builds kept the second copy's internals object and hook wrappers
+ * (`{H:null,A:null,T:null,S:null}`, `useSyncExternalStore=function`) but lost its
+ * `__CLIENT_INTERNALS_…=` assignment. On those builds the first two count 2 and the last 1; on a
+ * good build all three count 1.
  */
-const REACT_COPY = /__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE\s*=(?!=)/g;
+export const REACT_MARKERS = {
+  internalsObject: /\{\s*H:\s*null,\s*A:\s*null,\s*T:\s*null,\s*S:\s*null\s*\}/g,
+  useSyncExternalStore: /useSyncExternalStore\s*=\s*function/g,
+  internalsExport: /__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE\s*=(?!=)/g,
+};
 
 /** A problem with the build root before bundling, or null: a node_modules inside node_modules. */
 export function selfLinkProblem(root) {
@@ -30,26 +37,39 @@ function isLink(file) {
   try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; }
 }
 
-/** How many React copies the bundled scripts in `dist`/assets hold. */
-export function reactCopies(dist) {
+/** Each marker's count across the bundled scripts in `dist`/assets. */
+export function reactMarkerCounts(dist) {
   const assets = path.join(dist, 'assets');
-  let copies = 0;
+  const counts = Object.fromEntries(Object.keys(REACT_MARKERS).map(k => [k, 0]));
   for (const name of fs.existsSync(assets) ? fs.readdirSync(assets) : []) {
     if (!name.endsWith('.js')) continue;
-    copies += fs.readFileSync(path.join(assets, name), 'utf8').match(REACT_COPY)?.length ?? 0;
+    const text = fs.readFileSync(path.join(assets, name), 'utf8');
+    for (const [key, marker] of Object.entries(REACT_MARKERS)) counts[key] += text.match(marker)?.length ?? 0;
   }
-  return copies;
+  return counts;
+}
+
+/** How many React copies the bundle holds: the most any marker finds. */
+export function reactCopies(dist) {
+  return Math.max(...Object.values(reactMarkerCounts(dist)));
 }
 
 /** A problem with the bundle, or null: anything but exactly one React copy. */
 export function bundleProblem(dist) {
-  const copies = reactCopies(dist);
+  const counts = reactMarkerCounts(dist);
+  const copies = Math.max(...Object.values(counts));
   if (copies === 1) return null;
   if (copies === 0) return `No React found in ${path.join(dist, 'assets')}: the web build did not produce the app's bundle.`;
-  return `${copies} React copies in ${path.join(dist, 'assets')}: the app would open to a blank window. Look for a second node_modules (for example node_modules/node_modules, ACH-N160) or a duplicate react install, then build again.`;
+  const found = Object.entries(counts).map(([k, n]) => `${k} ${n}`).join(', ');
+  return `${copies} React copies in ${path.join(dist, 'assets')} (${found}): the app would open to a blank window. Look for a second node_modules (for example node_modules/node_modules, ACH-N160) or a duplicate react install, then build again.`;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+/** Run as a script, however it was named: /tmp and /private/tmp, relative or absolute (Rhea's L1). */
+function isMain() {
+  try { return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1] ?? '')).href; } catch { return false; }
+}
+
+if (isMain()) {
   const [step, target] = process.argv.slice(2);
   const problem = step === 'pre' ? selfLinkProblem(target ?? process.cwd())
     : step === 'post' ? bundleProblem(target ?? path.join(process.cwd(), 'out', 'dist'))
