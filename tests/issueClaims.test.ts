@@ -134,8 +134,11 @@ test('a lease expires 30 minutes after the claim unless its agent is working; th
   const again = await t.call(t.ada, 'claim_issue', { issue_id: x.key });
   assert.equal(again.renewed, true);
   assert.equal(t.issue(x.id).claim!.leaseUntil, t.clock.now + CLAIM_LEASE_MS);
-  // Working past the lease never expires it.
-  t.clock.now += 45 * MIN;
+  // Working past the lease never expires it, while the turn shows signs of life (ACH-198).
+  for (let step = 0; step < 3; step++) {
+    t.clock.now += 15 * MIN;
+    t.runner(t.ada.id).ctx.hooks.entry({ id: `work-${step}`, kind: 'tool', text: '', tool: { name: 'Bash', summary: 'npm test', status: 'ok' } });
+  }
   assert.deepEqual(await t.ready(t.bo), [], 'Ada is mid-turn, 25 minutes past her lease');
   assert.equal(t.issue(x.id).claim!.agentId, t.ada.id);
   // Its turn ends: the lease runs 30 minutes from then.

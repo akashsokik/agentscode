@@ -95,6 +95,7 @@ import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.
 import { IDLE_PROCESS_MS, PORT } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
+import { STUCK_QUIET_MS } from '../shared/superAgent.ts';
 import { builtBy, CLAIM_RENEW_EVERY_MS, CLAIM_WARN_MS, inQuietHours, scheduleText, STUCK_WAITING_MS, STUCK_WORKING_MS, SUPER_NAME, SuperStore, SuperWatcher, validQuietTime } from './superAgent.ts';
 import { HttpError } from './errors.ts';
 import type { Broadcaster } from './hub.ts';
@@ -3812,21 +3813,32 @@ export class AgentManager {
   }
 
   /**
-   * Working, for a claim's sake: mid-turn (working or waiting), in a turn not yet stuck. A turn past
-   * STUCK_WORKING_MS no longer keeps or renews its claims, so they run out like any lease.
+   * Working, for a claim's sake: mid-turn, in a turn not stuck. Stuck is by inactivity, not age (ACH-198):
+   * a working turn with no output, tool call or activity line for STUCK_QUIET_MS no longer keeps or renews
+   * its claims, however young; one that keeps working keeps them, however long. A tool call in flight
+   * counts as work for up to STUCK_WORKING_MS (a long silent build). A turn waiting on the user
+   * (an approval) is quiet by nature, so it keeps the age rule, STUCK_WORKING_MS.
    */
   private claimWorking(id: string): boolean {
     const agent = this.store.agents.get(id);
     if (!agent) return false;
     // A handoff waiting in its queue (ACH-147): it is about to work on what it holds, so the lease holds.
     if (!(agent.status === 'working' || agent.status === 'waiting' || this.runners.get(id)?.busy === true)) return this.mailbox.pending(id) > 0 && !agent.stoppedByUser;
-    return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
+    if (agent.status === 'waiting') return !agent.turnStartedAt || Date.now() - agent.turnStartedAt <= STUCK_WORKING_MS;
+    const last = this.turnActivityAt.get(id);
+    // A tool call still running (a full suite, a desktop build) is work, even printing nothing: the quiet
+    // limit is then the age rule's, so a command that hangs (Pia's 06:27 process) still lapses at 45 minutes.
+    const running = (this.toolsInFlight.get(id)?.size ?? 0) > 0;
+    return last === undefined || this.claimClock() - last <= (running ? STUCK_WORKING_MS : STUCK_QUIET_MS);
   }
 
   /** A live turn is issue work if its selected branch is that issue, or the turn touched its key. */
   private claimWorkingOnIssue(agentId: string, issueId: string): boolean {
     return this.claimWorking(agentId) && this.claimTouched(agentId, issueId);
   }
+
+  /** When each agent's running turn last showed a sign of life (ACH-198): its start, an entry, an activity line. */
+  private turnActivityAt = new Map<string, number>();
 
   /** Claims in progress past their lease whose agent is not working on them (ACH-150, M2): back to the queue. */
   private expireClaims(now = this.claimClock()): void {
@@ -4769,6 +4781,7 @@ export class AgentManager {
         this.emitAgent(agent);
       },
       entry: (draft) => {
+        this.turnActivityAt.set(agentId, this.claimClock());
         if (draft.kind === 'tool' && draft.tool) this.noteTool(agentId, draft.id, draft.tool);
         // A held issue's key in a tool call or the agent's own words: its turn works on that claim (ACH-150).
         // Progress counts a finished call once, and never a claim tool's own (a re-claim names the key too).
@@ -4777,6 +4790,7 @@ export class AgentManager {
         if (live()) this.addEntry(agentId, draft);
       },
       activity: (text) => {
+        this.turnActivityAt.set(agentId, this.claimClock());
         const agent = live();
         if (!agent || agent.status !== 'working' || agent.activity === text) return;
         agent.activity = text;
@@ -4800,6 +4814,7 @@ export class AgentManager {
         agent.queued = (this.runners.get(agentId)?.queuedUserTasks ?? 0) + this.mailbox.pending(agentId);
         agent.activity = 'Thinking';
         agent.turnStartedAt = Date.now();
+        this.turnActivityAt.set(agentId, this.claimClock());
         agent.lastActiveAt = agent.turnStartedAt;
         agent.error = null;
         this.seedWhereabouts(agent);
