@@ -5,10 +5,11 @@
  */
 import { useCallback, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import type { ChannelPost } from '../../shared/types.ts';
-import { api, channelAttachmentUrl } from '../api.ts';
+import { channelAttachmentUrl } from '../api.ts';
 import { imageFiles, MAX_IMAGES, pastedImages } from '../attachments.ts';
 import { AttachFailures, AttachmentChip, MessageImages } from './ImageViews.tsx';
 import { useComposerImages } from './useComposerImages.ts';
+import { toChannel } from '../imageUploaders.ts';
 
 const dragHasFiles = (data: DataTransfer | null) => Array.from(data?.types ?? []).includes('Files');
 
@@ -18,7 +19,8 @@ const dragHasFiles = (data: DataTransfer | null) => Array.from(data?.types ?? []
  * `refocus` puts the caret back in the text box after a drop, a pick or a removal.
  */
 export function useChannelImages(channelId: string, draftKey: string, refocus?: () => void) {
-  const images = useComposerImages(`channel:${draftKey}`, (blob, name) => api.attachToChannel(channelId, blob, name));
+  // The try's signal goes to the request, so one given up at the timeout really ends (ACH-235).
+  const images = useComposerImages(`channel:${draftKey}`, toChannel(channelId));
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const refocusRef = useRef(refocus);
