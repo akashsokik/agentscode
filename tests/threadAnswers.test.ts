@@ -63,6 +63,17 @@ test('members mentioned together answer in parallel, each told who else is answe
   // Bo's reply landed before Ada's turn started, so she sees it, marked, and nobody is left answering.
   assert.match(ada.sent[1].text, /Bo \(reply\): Bo: I take the UI\. \(post id [^)]+\) \[posted after the message you are answering\]/);
   assert.doesNotMatch(ada.sent[1].text, /Also answering in this thread/);
+  // In her turn on Cy's reply, a new ask to Bo goes under her own ask, not under Cy's reply (the crossing
+  // the planning thread showed); one to Cy, or a note naming nobody, stays on Cy's reply.
+  const toBo = await h.tool(h.ada.id, 'post_to_channel', { channel: h.channel.id, text: 'Bo, the docs too?', mention_agent_ids: [h.bo.id] }) as { post_id: string };
+  assert.equal(h.post(toBo.post_id).inReplyTo, ask.post_id);
+  assert.equal(h.post(toBo.post_id).threadId, kickoff.id);
+  const toCy = await h.tool(h.ada.id, 'post_to_channel', { channel: h.channel.id, text: 'Cy, which endpoints first?', mention_agent_ids: [h.cy.id] }) as { post_id: string };
+  assert.equal(h.post(toCy.post_id).inReplyTo, cyReply.id);
+  const note = await h.tool(h.ada.id, 'post_to_channel', { channel: h.channel.id, text: 'Noting the split.' }) as { post_id: string };
+  assert.equal(h.post(note.post_id).inReplyTo, cyReply.id);
+  const pinned = await h.tool(h.ada.id, 'post_to_channel', { channel: h.channel.id, text: 'Bo, on Cy\'s point:', mention_agent_ids: [h.bo.id], thread_id: cyReply.id }) as { post_id: string };
+  assert.equal(h.post(pinned.post_id).inReplyTo, cyReply.id, 'a thread_id given is kept');
   ada.complete(true, 'Cy has the API.');
   await settle();
   assert.equal(h.replyTo(cyReply.id, 'Ada')?.threadId, kickoff.id, 'Ada\'s answer to Cy attaches to Cy\'s reply');

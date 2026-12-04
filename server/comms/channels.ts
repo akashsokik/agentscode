@@ -233,7 +233,7 @@ export class Channels {
     const channel = this.resolve(agentId, ref);
     const turnPostId = this.turns.get(agentId);
     const turnPost = turnPostId ? this.findPost(turnPostId) : undefined;
-    const target = rawThreadId ?? (turnPost?.channelId === channel.id ? turnPost.id : undefined);
+    const target = rawThreadId ?? (turnPost?.channelId === channel.id ? this.defaultParent(agentId, turnPost, mentionIds) : undefined);
     const thread = target === undefined ? {} : this.threadReference(channel, target);
     const recipients = [...new Set(mentionIds)].map(id => {
       if (id === agentId) throw new HttpError(400, 'Mention other members, not yourself.');
@@ -259,6 +259,18 @@ export class Channels {
       }
     }
     return { post_id: post.id, channel: `#${channel.name}`, thread_id: post.threadId, notified, failed };
+  }
+
+  /**
+   * Where an agent's post goes in its channel turn's thread when it names no thread: under the post
+   * that started the turn. Not when that post is someone else's reply and this one asks other members
+   * (ACH-191): a new ask to Bo, written in a turn on Cy's answer, is not an answer to Cy, so it goes
+   * under the post Cy answered (the agent's own ask, or the thread's root).
+   */
+  private defaultParent(agentId: string, turnPost: ChannelPost, mentionIds: string[]): string {
+    const otherReply = turnPost.kind === 'reply' && turnPost.agentId !== agentId && turnPost.inReplyTo;
+    if (!otherReply || !mentionIds.length || mentionIds.includes(turnPost.agentId ?? '')) return turnPost.id;
+    return this.findPost(turnPost.inReplyTo!)?.channelId === turnPost.channelId ? turnPost.inReplyTo! : turnPost.id;
   }
 
   /** The reply tool, used on a channel mention: answer in the channel and tell the asker. */
