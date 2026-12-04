@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import type { SuperEvent } from './superAgent.ts';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
@@ -76,6 +77,11 @@ export class Store {
   posts = new Map<string, ChannelPost[]>();
   readonly dataDir: string;
   private saveTimer: NodeJS.Timeout | null = null;
+  /** The async save under way, if any (one at a time), and whether a change waits for the next. */
+  private writing: Promise<void> | null = null;
+  private dirty = false;
+  /** Bumped by each write; an async save that a sync flush overtook is dropped, not renamed over it. */
+  private generation = 0;
   private stateFile: string;
   private transcriptsDir: string;
   private channelsDir: string;
@@ -94,6 +100,8 @@ export class Store {
   load(): void {
     fs.mkdirSync(this.transcriptsDir, { recursive: true });
     fs.mkdirSync(this.channelsDir, { recursive: true });
+    // An async save cut off by a quit leaves its temporary file; state.json itself is whole.
+    fs.rmSync(`${this.stateFile}.tmp-async`, { force: true });
     if (!fs.existsSync(this.stateFile)) return;
     try {
       const raw = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as Partial<PersistedState>;
@@ -121,19 +129,67 @@ export class Store {
     }
   }
 
+  /**
+   * Saves state.json 150 ms after the last change (changes in between go in the same write), off the
+   * turn: the write itself is async and one at a time, and a change made while one runs is saved
+   * after it (ACH-237). The JSON is compact, which halves the 5 MB file and its stringify. flush()
+   * still writes at once and synchronously, for shutdown and the few places that need it on disk now.
+   */
   save(): void {
-    if (this.saveTimer) return;
+    this.dirty = true;
+    if (this.saveTimer || this.writing) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      this.flush();
+      this.writing = this.writeLater().then(ok => {
+        this.writing = null;
+        // A change made meanwhile is saved next. After a failed write the next change retries it
+        // (dirty stays set), rather than a retry every 150 ms against a full disk.
+        if (ok && this.dirty) this.save();
+      });
     }, 150);
   }
 
+  /** Writes state.json now, synchronously. Overtakes a save under way. */
   flush(): void {
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
+    const body = this.snapshot();
+    const tmp = `${this.stateFile}.tmp`;
+    fs.mkdirSync(this.dataDir, { recursive: true });
+    fs.writeFileSync(tmp, body);
+    fs.renameSync(tmp, this.stateFile);
+  }
+
+  /** Resolves once no save waits or runs; for tests. */
+  async idle(): Promise<void> {
+    while (this.saveTimer || this.writing) await (this.writing ?? new Promise(resolve => setImmediate(resolve)));
+  }
+
+  private async writeLater(): Promise<boolean> {
+    const tmp = `${this.stateFile}.tmp-async`;
+    try {
+      // Inside the try: a state that cannot be written is logged, never an unhandled rejection.
+      const body = this.snapshot();
+      const generation = this.generation;
+      await fsp.mkdir(this.dataDir, { recursive: true });
+      await fsp.writeFile(tmp, body);
+      // Sync from here: nothing can run between the check and the rename.
+      if (generation !== this.generation) fs.rmSync(tmp, { force: true });
+      else fs.renameSync(tmp, this.stateFile);
+      return true;
+    } catch (err) {
+      this.dirty = true;
+      console.error(`[store] could not save ${this.stateFile}; will retry on the next change`, err);
+      return false;
+    }
+  }
+
+  /** The state as written to state.json, compact. Clears dirty and starts a new generation. */
+  private snapshot(): string {
+    this.dirty = false;
+    this.generation++;
     if (this.messages.length > MAX_MESSAGES) {
       this.messages = this.messages.slice(-MAX_MESSAGES);
       // A conversation whose mail is all gone goes too; one newer than the oldest kept message may
@@ -153,10 +209,7 @@ export class Store {
       superPending: this.superPending,
       channels: [...this.channels.values()],
     };
-    fs.mkdirSync(this.dataDir, { recursive: true });
-    const tmp = `${this.stateFile}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
-    fs.renameSync(tmp, this.stateFile);
+    return JSON.stringify(state);
   }
 
   private transcriptPath(agentId: string): string {
