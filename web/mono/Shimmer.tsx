@@ -1,4 +1,5 @@
-import { memo, useMemo, type CSSProperties, type ElementType } from "react";
+import { memo, useMemo, useRef, type CSSProperties, type ElementType } from "react";
+import { useOffscreenPause } from "../offscreenPause.ts";
 
 export interface ShimmerProps {
   children: string;
@@ -15,6 +16,9 @@ function ShimmerComponent({
   duration = 2,
   spread = 2,
 }: ShimmerProps) {
+  // Its sweep loops; off screen it pauses (ACH-220).
+  const root = useRef<HTMLElement>(null);
+  useOffscreenPause(root);
   const dynamicSpread = useMemo(
     () => (children?.length ?? 0) * spread,
     [children, spread],
@@ -22,6 +26,7 @@ function ShimmerComponent({
 
   return (
     <Component
+      ref={root}
       className={`shimmer-text relative inline-block ${className}`.trim()}
       style={
         {

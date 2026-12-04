@@ -10,7 +10,8 @@
  *
  * PodCode's logo is not an avatar: web/ui/BrandMark.tsx draws it from shared/logo.ts (ACH-D161).
  */
-import { useId } from 'react';
+import { useId, useRef } from 'react';
+import { useOffscreenPause } from '../offscreenPause.ts';
 import type { Agent } from '../../shared/types.ts';
 import { useAvatarShape, useAvatarStyle, useAvatarTile } from '../avatarStyle.ts';
 import { colourParts, inkParts } from '../avatarStylePreference.ts';
@@ -86,6 +87,9 @@ function CellLid({ part }: { part: Extract<AvatarPart, { kind: 'cellLid' }> }) {
 function BotGlyph({ parts, mood, seed, className, animate }: { parts: AvatarPart[]; mood: AvatarMood; seed: string; className: string; animate: boolean }) {
   const tile = parts.find(part => part.kind === 'tile');
   const lids = parts.flatMap(part => (part.kind === 'lid' || part.kind === 'cellLid' ? [part] : []));
+  // Its blink and glance loop; off screen they pause (ACH-220).
+  const svg = useRef<SVGSVGElement>(null);
+  useOffscreenPause(svg, animate);
   const lid = (part: (typeof lids)[number], i: number) => (part.kind === 'lid' ? <Lid key={i} part={part} /> : <CellLid key={i} part={part} />);
   const head = (
     <>
@@ -101,6 +105,7 @@ function BotGlyph({ parts, mood, seed, className, animate }: { parts: AvatarPart
   );
   return (
     <svg
+      ref={svg}
       viewBox="0 0 32 32"
       aria-hidden
       focusable="false"
