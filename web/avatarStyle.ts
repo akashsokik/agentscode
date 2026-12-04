@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { parseAvatarShape, parseAvatarStyle, parseAvatarTile, type AvatarShape, type AvatarStyle, type AvatarTile } from './avatarStylePreference.ts';
 import { parseBackground, type AppBackground } from './orb.ts';
+import { parseAsciiStyle, type AsciiStyle } from './asciiStyles.ts';
 
 // The Avatars setting (ACH-46), kept like the theme (web/theme.ts): in this browser's storage,
 // shared by every window of the app and followed live when another window changes it. Its three
@@ -13,6 +14,7 @@ const KEY = 'podcode:avatars';
 const SHAPE_KEY = 'podcode:avatarShape';
 const TILE_KEY = 'podcode:avatarTile';
 const BACKGROUND_KEY = 'podcode:background';
+const ASCII_STYLE_KEY = 'podcode:asciiStyle';
 
 /** One stored choice: read through its parse, written as is, followed across windows. */
 function preference<T extends string>(key: string, parse: (value: string | null) => T) {
@@ -58,6 +60,7 @@ const style = preference<AvatarStyle>(KEY, parseAvatarStyle);
 const shape = preference<AvatarShape>(SHAPE_KEY, parseAvatarShape);
 const tile = preference<AvatarTile>(TILE_KEY, parseAvatarTile);
 const background = preference<AppBackground>(BACKGROUND_KEY, parseBackground);
+const asciiStyle = preference<AsciiStyle>(ASCII_STYLE_KEY, parseAsciiStyle);
 
 export function setAvatarStyle(next: AvatarStyle): void {
   style.set(next);
@@ -92,4 +95,13 @@ export function setBackground(next: AppBackground): void {
 
 export function useBackground(): AppBackground {
   return useSyncExternalStore(background.subscribe, background.get, background.get);
+}
+
+/** What the ASCII background draws (ACH-241, ACH-D201): Orb, Contours, Drift or Tunnel; the Orb until picked. */
+export function setAsciiStyle(next: AsciiStyle): void {
+  asciiStyle.set(next);
+}
+
+export function useAsciiStyle(): AsciiStyle {
+  return useSyncExternalStore(asciiStyle.subscribe, asciiStyle.get, asciiStyle.get);
 }
