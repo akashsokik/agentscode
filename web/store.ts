@@ -4,6 +4,7 @@ import { refsHeard } from './notes/refsState.ts';
 import { memoryHere } from './remote/machines.ts';
 import type { Agent, AgentDreams, Approval, Channel, ChannelPost, Conversation, DreamStatsReport, EngineKind, EngineUsage, Entry, MemoryEntry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import { api } from './api.ts';
+import { mergeResumed, reconnectPlan, resumeAnchor, ShownTranscripts } from './transcriptResume.ts';
 
 export interface Toast {
   id: number;
@@ -117,6 +118,35 @@ export async function loadEntries(agentId: string, force = false): Promise<void>
     // Server order is first-seen order; replaying the buffered events in arrival order ends on
     // the newest version of each entry, because the server writes before it broadcasts.
     let list = await api.entries(agentId);
+    for (const entry of buffers.get(agentId) ?? []) list = upsertEntry(list, entry);
+    setState(s => ({ ...s, entries: { ...s.entries, [agentId]: list } }));
+  } catch (error) {
+    toast((error as Error).message);
+  } finally {
+    buffers.delete(agentId);
+  }
+}
+
+/** Transcripts on screen now (ACH-238): a reconnect resumes these and forgets the rest. */
+const shown = new ShownTranscripts();
+
+/** A view (an agent pane, the quick composer's reply) shows this transcript until the returned function is called. */
+export function showTranscript(agentId: string): () => void {
+  return shown.show(agentId);
+}
+
+/**
+ * After a reconnect, only what changed (ACH-238): the server sends the transcript from an entry this
+ * window has (RESUME_OVERLAP back) as it is now, and the entries before it stay. A gone anchor is a load.
+ */
+async function resumeEntries(agentId: string): Promise<void> {
+  const anchor = resumeAnchor(state.entries[agentId] ?? []);
+  if (!anchor) return loadEntries(agentId, true);
+  if (buffers.has(agentId)) return;
+  buffers.set(agentId, []);
+  try {
+    const answer = await api.entriesFrom(agentId, anchor);
+    let list = mergeResumed(state.entries[agentId] ?? [], anchor, answer);
     for (const entry of buffers.get(agentId) ?? []) list = upsertEntry(list, entry);
     setState(s => ({ ...s, entries: { ...s.entries, [agentId]: list } }));
   } catch (error) {
@@ -293,10 +323,18 @@ function handle(event: ServerEvent): void {
     const remembered = Object.keys(state.memory);
     const dreamed = Object.keys(state.dreams);
     setState(s => ({ ...s, snapshot: event.data }));
-    // Anything may have happened while disconnected; reload the open transcripts and channels.
-    for (const id of known) {
-      if (event.data.agents.some(a => a.id === id)) void loadEntries(id, true);
+    // Anything may have happened while disconnected. Transcripts on screen resume from an entry they
+    // have; the others are forgotten and load again when opened (ACH-238: reloading every transcript
+    // ever opened sent 12.9 MB in 5 s). Channels are reloaded as before.
+    const plan = reconnectPlan(known, event.data.agents, id => shown.has(id));
+    if (plan.drop.length) {
+      setState(s => {
+        const entries = { ...s.entries };
+        for (const id of plan.drop) delete entries[id];
+        return { ...s, entries };
+      });
     }
+    for (const id of plan.resume) void resumeEntries(id);
     for (const id of channels) {
       if (event.data.channels.some(c => c.id === id)) void loadPosts(id, true);
     }

@@ -29,7 +29,7 @@ test('the panel on any other tab: one load for the Changes dot, then no polling 
   assert.equal(calls, 1, 'no timer, and no second load once data is there');
 });
 
-test('the Changes tab or a Work view open: a load now and one every 20 s, and none after it closes', async () => {
+test('the Changes tab or a Work view open: a load now and one every poll period (a minute, ACH-238), and none after it closes', async () => {
   calls = 0;
   const stop = W.watchWork();
   await flush();

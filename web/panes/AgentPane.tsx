@@ -3,7 +3,7 @@ import { startProjectId } from '../../shared/agentProjects.ts';
 import { AgentProjects } from './AgentProjects.tsx';
 import { api } from '../api.ts';
 import { ALL_PROJECTS } from '../projects.ts';
-import { attempt, loadEntries, useApp } from '../store.ts';
+import { attempt, loadEntries, showTranscript, useApp } from '../store.ts';
 import { sendToAgent } from '../sendQueue.ts';
 import { AgentSettingsDialog, type AgentSettingsSection } from '../dialogs/AgentSettingsDialog.tsx';
 import { SoulProposalNotice } from '../dialogs/Dreaming.tsx';
@@ -32,7 +32,10 @@ export function AgentPane({ agentId, chrome }: { agentId: string; chrome: PaneCh
   const answer = useMemo(() => (text: string) => void sendToAgent(agentId, { text }), [agentId]);
 
   useEffect(() => {
+    // On screen: a reconnect resumes it rather than forgetting it (ACH-238).
+    const hide = showTranscript(agentId);
     void loadEntries(agentId);
+    return hide;
   }, [agentId]);
 
   // Opening the session marks its news as read.

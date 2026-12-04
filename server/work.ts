@@ -347,6 +347,8 @@ export class WorkService {
   private mergeVersions = new Map<string, string>();
   /** A build already running for a project, so polls arriving together share it. */
   private building = new Map<string, Promise<WorkProject>>();
+  /** A fresh read waiting for the running build to end, shared by every fresh read that comes meanwhile (ACH-238). */
+  private freshNext = new Map<string, Promise<WorkProject>>();
   private records: MergeRecords;
   /** Kept apart from Work's merges.json: fast-forwards belong only to issue-link evidence. */
   private issueRecords: MergeRecords | null;
@@ -546,6 +548,18 @@ export class WorkService {
     if (!fresh && hit && Date.now() - hit.at < this.ttlMs) return hit.view;
     const running = this.building.get(project.id);
     if (running && !fresh) return running;
+    // One build per project at a time (ACH-238; one is dozens of git calls, 40 s on a busy repository):
+    // a fresh read waits for the one under way, then reads once more for all that asked meanwhile.
+    if (running) {
+      const queued = this.freshNext.get(project.id);
+      if (queued) return queued;
+      const next = running.catch(() => undefined).then(() => {
+        this.freshNext.delete(project.id);
+        return this.project(project, true);
+      });
+      this.freshNext.set(project.id, next);
+      return next;
+    }
     const mergeVersion = this.mergeVersion(project);
     const job = (async () => {
       let view: WorkProject;

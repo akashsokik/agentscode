@@ -16,7 +16,7 @@ import { mentionNames, mentionPhrases, useMentionHints } from '../composer/menti
 import { MentionPicker } from '../composer/Pickers.tsx';
 import { applyMention, mentionTokenAt, rankMentions, withFolders, type MentionPick } from '../composer/tokens.ts';
 import { IS_MAC } from '../platform.ts';
-import { attempt, loadEntries, useApp } from '../store.ts';
+import { attempt, loadEntries, showTranscript, useApp } from '../store.ts';
 import { projectLabel } from '../projects.ts';
 import { heldText, openAsks } from '../superText.ts';
 import { filterOptions } from '../mono/filter.ts';
@@ -141,7 +141,13 @@ export function QuickComposer({ mode, onDismiss, onOpenAgent, onHeight, register
 
   useEffect(() => { try { localStorage.setItem(DRAFT_KEY, draft); } catch { /* private mode */ } }, [draft]);
   useEffect(() => { try { localStorage.setItem(TARGET_KEY, JSON.stringify(target)); } catch { /* private mode */ } }, [target]);
-  useEffect(() => { if (replyId) void loadEntries(replyId); }, [replyId]);
+  useEffect(() => {
+    if (!replyId) return;
+    // On screen: a reconnect resumes it rather than forgetting it (ACH-238).
+    const hide = showTranscript(replyId);
+    void loadEntries(replyId);
+    return hide;
+  }, [replyId]);
 
   const focusField = () => requestAnimationFrame(() => field.current?.focus());
   useEffect(() => {

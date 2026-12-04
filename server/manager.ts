@@ -1593,6 +1593,17 @@ export class AgentManager {
   }
 
   /**
+   * A transcript from one entry on (ACH-238): a window that reconnects names an entry it has and gets
+   * that one and all after it, as they are now. complete: false when that entry is no longer among the
+   * newest the server keeps; then it gets them all, as a load.
+   */
+  entriesFrom(id: string, from: string): { entries: Entry[]; complete: boolean } {
+    const entries = this.entries(id);
+    const at = entries.findIndex(e => e.id === from);
+    return at === -1 ? { entries, complete: false } : { entries: entries.slice(at), complete: true };
+  }
+
+  /**
    * The skills and commands the composer's `/` picker offers for this agent. A running Claude
    * session names them exactly; the files on disk fill in where each comes from, and stand in
    * when no session is running.
