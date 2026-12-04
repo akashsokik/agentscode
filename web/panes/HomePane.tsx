@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Agent } from '../../shared/types.ts';
 import { SUPER_LOOK } from '../../shared/avatar.ts';
 import { api } from '../api.ts';
-import { relativeTime } from '../format.ts';
+import { compactAgo, TIME_SLOT } from '../panelList.ts';
 import { open, openToSide } from '../layout.ts';
 import { projectLabel } from '../projects.ts';
 import { homeRecent, homeTarget, sendQuick, type QuickTarget } from '../quick/route.ts';
@@ -205,9 +205,10 @@ function HomeComposer({ agents, team, superId }: { agents: readonly Agent[]; tea
 function AgentRow({ agent, pending, place, now }: { agent: Agent; pending: boolean; place: string; now: number }) {
   const what = agent.currentTask?.summary || agent.lastSummary || place;
   const state = pending || agent.status === 'waiting' ? <span className="font-medium text-warning">Needs you</span>
-    : agent.status === 'working' ? <span className="flex items-center gap-1.5 text-content/45"><StatusMark state="pending" className="size-3.5" activity={agentActivity(agent, 14)} />{agent.turnStartedAt ? relativeTime(agent.turnStartedAt, now) : ''}</span>
+    // The mark while it works, the time once it stops, never both (ACH-D193), in one fixed slot.
+    : agent.status === 'working' ? <span className={TIME_SLOT}><StatusMark state="pending" className="size-3.5" activity={agentActivity(agent, 14)} /></span>
     : agent.status === 'error' ? <span className="text-danger">Failed</span>
-    : <span className="text-content/35">{relativeTime(agent.lastActiveAt, now)}</span>;
+    : <span className={`${TIME_SLOT} tabular-nums text-content/35`}>{compactAgo(agent.lastActiveAt, now)}</span>;
   return (
     <button
       type="button"

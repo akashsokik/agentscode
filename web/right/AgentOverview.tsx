@@ -18,6 +18,7 @@ import { QuestionPrompt } from '../panes/Composer.tsx';
 import { ApprovalRow } from '../panes/Transcript.tsx';
 import { setWorkUi } from '../work/workData.ts';
 import { elapsedWords, outcomeWord, overviewNow, overviewStatus, plural, shortAgo } from './overviewPresentation.ts';
+import { TIME_SLOT } from '../panelList.ts';
 import { agentIssue, reportCounts, teamSplit, type ProducedGroup, type ProducedItem, type ProducedKind } from './overviewModel.ts';
 import { openOutput, useOverviewData } from './overviewData.ts';
 import { AgentName } from '../ui/AgentName.tsx';
@@ -109,7 +110,9 @@ function Member({ agent: a, issue, now, opened }: { agent: Agent; issue: { key: 
       {/* The task is the first to go when the panel is narrow; the name, the chip and the time stay whole. */}
       {working ? <span data-overview-task className="hidden min-w-0 truncate text-content/50 @min-[20rem]/overview:block">{task}</span> : null}
     </Parts>}
-    meta={<>{working ? <StatusMark state="pending" quiet className="size-3" activity={agentActivity(a, 12)} /> : failed ? <StatusMark state="fail" className="size-3" /> : null}{time}</>}>
+    // The mark while it works, the time once it stops, never both (ACH-D193), in one fixed slot.
+    meta={working ? <span className={TIME_SLOT}><StatusMark state="pending" quiet className="size-3" activity={agentActivity(a, 12)} /></span>
+      : <>{failed ? <StatusMark state="fail" className="size-3" /> : null}<span className={TIME_SLOT}>{time}</span></>}>
     {working ? <><p className="line-clamp-[8] break-words">{a.currentTask?.summary || task}</p>{current.activity ? <p className="break-words text-content/50">Now: {current.activity}</p> : null}</>
       : failed ? <p className="break-words text-danger">{a.error || 'Stopped with an error.'}</p>
       : <p className="line-clamp-5 break-words text-content/50">{a.lastSummary || 'Ready for the next task.'}</p>}

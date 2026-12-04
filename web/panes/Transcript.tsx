@@ -45,7 +45,6 @@ import { activityMotion } from '../activityMotion.ts';
 import { AgentMarkColour } from '../activityMarks.ts';
 import { AgentName } from '../ui/AgentName.tsx';
 import { useAgentDisplayName } from '../agentName.ts';
-import { useNow } from '../ui/useNow.ts';
 import { pendingEntries } from '../outbox.ts';
 import { usePendingSends } from '../sendQueue.ts';
 import { SendCaption } from './SendCaption.tsx';
@@ -88,18 +87,13 @@ function formatElapsed(elapsedMs: number | null): string | null {
   return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`;
 }
 
-/** The turn clock, as the words after the agent's name: "worked for 8s", "working for 12s". */
-function formatWorkingDuration(elapsedMs: number | null, done = false): string {
-  const verb = done ? 'worked' : 'working';
+/**
+ * A settled turn's clock, as the words after the agent's name: "worked for 8s". A turn still running
+ * shows its activity mark instead, with no clock beside it (ACH-D193).
+ */
+function formatWorkingDuration(elapsedMs: number | null): string {
   const elapsed = formatElapsed(elapsedMs);
-  if (elapsed == null) return done ? verb : `${verb}…`;
-  return `${verb} for ${elapsed}`;
-}
-
-/** On the window's shared one-second clock (ACH-187), so every elapsed label moves on the same tick. */
-function useElapsedFrom(startedAt: number | undefined, paused: boolean): number | null {
-  const now = useNow(1000, paused);
-  return startedAt == null ? null : Math.max(0, now - startedAt);
+  return elapsed == null ? 'worked' : `worked for ${elapsed}`;
 }
 
 // ---- rows ------------------------------------------------------------------
@@ -616,17 +610,17 @@ function TurnRow({ folded, children }: { folded: boolean; children: ReactNode | 
 }
 
 /**
- * MonoCode's LiveFoldTitle: the shimmering clock while the agent works. Its mark is the agent's
- * activity (ACH-D176): thinking, reading, editing or running tools, from its running tool call and
- * its engine's activity line, in the agent's own colour.
+ * MonoCode's LiveFoldTitle while the agent works: its activity mark only (ACH-D176): thinking,
+ * reading, editing or running tools, from its running tool call and its engine's activity line, in
+ * the agent's own colour. No clock ticks beside it (ACH-D193); the turn's time shows once it settles.
+ * Held for an approval, it says so in words, with no mark.
  */
-function LiveFoldTitle({ startedAt, paused, waitingLabel, agent, items }: { startedAt?: number; paused: boolean; waitingLabel?: string; agent: Agent; items: readonly Entry[] }) {
-  const elapsedMs = useElapsedFrom(startedAt, paused);
-  const text = paused ? (waitingLabel ?? 'waiting for approval') : formatWorkingDuration(elapsedMs, false);
+function LiveFoldTitle({ paused, waitingLabel, agent, items }: { paused: boolean; waitingLabel?: string; agent: Agent; items: readonly Entry[] }) {
+  if (paused) return <Shimmer className="min-w-0 truncate" duration={1}>{waitingLabel ?? 'waiting for approval'}</Shimmer>;
   const runningTool = items.findLast(e => e.kind === 'tool' && e.tool?.status === 'running')?.tool?.name;
   const motion = activityMotion(runningTool, agent.activity);
   const colour = AVATAR_FILL[agentLook(agent).color];
-  return <span className="inline-flex min-w-0 items-center gap-1.5">{!paused ? <span className="-my-1 inline-flex"><StatusMark state="pending" activity={{ motion, colour, size: 20 }} /></span> : null}<Shimmer className="min-w-0 truncate" duration={1}>{text}</Shimmer></span>;
+  return <span className="-my-1 inline-flex"><StatusMark state="pending" activity={{ motion, colour, size: 20 }} label="Working" /></span>;
 }
 
 /**
@@ -702,7 +696,7 @@ function TurnDuration({ elapsedMs, labelHidden, copyText, completedAt, meta, age
   inline?: boolean;
 }) {
   const shownName = useAgentDisplayName(agent);
-  const label = `${shownName} ${formatWorkingDuration(elapsedMs, true)}`;
+  const label = `${shownName} ${formatWorkingDuration(elapsedMs)}`;
   const dot = <span aria-hidden className="size-[3px] shrink-0 rounded-full bg-content/25" />;
   const buttons = (
     <span className="flex shrink-0 items-center gap-1">
@@ -1029,8 +1023,8 @@ const TurnView = memo(function TurnView({ turn, agent, live, waiting, approvals,
           onToggle={() => onToggleWork(turn.id)}
           at={settled ? settledAt : undefined}
           title={live
-            ? <LiveFoldTitle startedAt={agent.turnStartedAt ?? turn.startedAt} paused={waiting} agent={agent} items={turn.items} />
-            : formatWorkingDuration(elapsedMs, true)}
+            ? <LiveFoldTitle paused={waiting} agent={agent} items={turn.items} />
+            : formatWorkingDuration(elapsedMs)}
         />
       </TurnRow>
       {fold ? (

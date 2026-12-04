@@ -28,10 +28,23 @@ export interface SeedAgent {
   reply?: string;
 }
 
+/**
+ * One seeded teammate message (ACH-234): from an agent with a turn running (working) to another
+ * seeded agent, whose turn on it then runs, so its Comms conversation is at work. `answered` ends
+ * that turn, so the conversation is idle.
+ */
+export interface SeedMessage {
+  from: string;
+  to: string;
+  text: string;
+  answered?: boolean;
+}
+
 export interface Seed {
   /** Project folder names, made empty in the instance's folder; default ["web"]. */
   projects?: string[];
   agents: SeedAgent[];
+  messages?: SeedMessage[];
   settings?: Partial<Settings>;
   /** The usage footer's windows per engine; engines left out show no usage. */
   usage?: Partial<Record<EngineKind, UsageWindow[]>>;
@@ -153,6 +166,17 @@ export async function startInstance(seed: Seed, options: { distDir?: string } = 
       }
       if (spec.reply) runner.ctx.hooks.entry({ id: `${agent.id}-reply`, kind: 'agent', text: spec.reply });
       runner.end(state === 'done', spec.reply ?? (state === 'done' ? 'Finished the work.' : 'The turn failed.'));
+    }
+    for (const message of seed.messages ?? []) {
+      const from = byName.get(message.from), to = byName.get(message.to);
+      const token = from ? runners.get(from)?.ctx.commsToken : undefined;
+      if (!to || !token) throw new Error(`${message.from} to ${message.to}: both must be seeded, and the sender working.`);
+      await manager.commsTool(token, 'send_message', { to_agent_id: to, text: message.text, expects_reply: false });
+      if (!message.answered) continue;
+      for (let tries = 0; !runners.get(to)?.busy && tries < 100; tries++) await new Promise(resolve => setTimeout(resolve, 20));
+      const turn = runners.get(to);
+      if (!turn?.busy) throw new Error(`${message.to}: its turn on the message did not start.`);
+      turn.end(true, 'Done.');
     }
   } catch (err) {
     await close();
