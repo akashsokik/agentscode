@@ -123,6 +123,15 @@ test('cleanup after a failure: a command that cannot start, one that times out, 
   assert.equal(thrown.ok, false);
   assert.equal(thrown.error, 'boom');
   p.untouched();
+  // A SHA or base that is no commit id, or reads as a git option: refused before any git call (ACH-213).
+  const folders = () => fs.readdirSync(p.tmpRoot).filter(n => n.startsWith('review-sandbox-')).length;
+  const made = folders();
+  for (const sha of ['-c', '--output=/tmp/x', 'abc', 'g'.repeat(40), `${p.sha}0`]) {
+    await assert.rejects(reviewSandbox({ repo: p.repo, sha, nodeModules: null, checks: [SUITE], tmpRoot: p.tmpRoot }), /7 to 40 hex/, sha);
+  }
+  await assert.rejects(reviewSandbox({ repo: p.repo, sha: p.sha, base: '--upload-pack=x', nodeModules: null, checks: [SUITE], tmpRoot: p.tmpRoot }), /Not a branch or commit/);
+  assert.equal(folders(), made, 'no folder made for a refused call');
+  p.untouched();
   // Not a commit: nothing is added at all.
   const missing = await reviewSandbox({ repo: p.repo, sha: 'deadbeefdeadbeef', nodeModules: null, checks: [SUITE], tmpRoot: p.tmpRoot });
   assert.match(missing.error ?? '', /is not a commit/);

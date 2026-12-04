@@ -11,6 +11,8 @@ export interface MergeIssueOptions {
   repo: string;
   branch: string;
   sha: string;
+  /** The issue the merge is for (ACH-213): its key goes in the merge message. */
+  issueKey?: string;
   tempRoot?: string;
   lockDir?: string;
   run?: (command: string, args: string[], cwd: string, timeoutMs: number, env?: NodeJS.ProcessEnv) => Promise<{ code: number; stdout: string; stderr: string }>;
@@ -66,6 +68,7 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
   let added = false;
   try {
     if (!/^[0-9a-f]{40}$/i.test(options.sha)) fail('The reviewed SHA must be a full 40-character commit id.');
+    if (options.issueKey !== undefined && !/^[A-Z][A-Z0-9]{1,5}-\d{1,6}$/.test(options.issueKey)) fail('The issue key must look like ACH-213.');
     const branch = options.branch.trim().replace(/^refs\/heads\//, '');
     const format = await command(run, repo, lock.token, 'check-ref-format', '--branch', branch);
     if (format.code !== 0) fail('Invalid branch name.');
@@ -89,7 +92,7 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     if (!fs.existsSync(dependencies) && fs.existsSync(sharedDependencies) && fs.readFileSync(path.join(repo, 'package-lock.json'), 'utf8') === fs.readFileSync(path.join(worktree, 'package-lock.json'), 'utf8')) {
       fs.symlinkSync(sharedDependencies, dependencies, 'dir');
     }
-    const merge = await command(run, worktree, lock.token, '-c', 'core.hooksPath=/dev/null', 'merge', '--no-ff', '-m', `Merge ${branch} (ACH-212): reviewed ${options.sha}`, options.sha);
+    const merge = await command(run, worktree, lock.token, '-c', 'core.hooksPath=/dev/null', 'merge', '--no-ff', '-m', `Merge ${branch}${options.issueKey ? ` (${options.issueKey})` : ''}: reviewed ${options.sha}`, options.sha);
     if (merge.code !== 0) fail(`Verified merge failed: ${merge.stderr.trim()}`);
     const tree = await command(run, worktree, lock.token, 'rev-parse', 'HEAD^{tree}');
     if (tree.code !== 0 || tree.stdout.trim() !== expectedTree) fail('The merged worktree tree does not match merge-tree preview.');
