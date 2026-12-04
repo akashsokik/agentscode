@@ -114,9 +114,22 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
   }
 }
 
+/**
+ * The environment the merge's checks run in (ACH-223): git's, without a pending desktop build's
+ * variables (PODCODE_NEW_BUILD, PODCODE_PREV) or a test runner's context (NODE_TEST_CONTEXT), as the
+ * review sandbox's checks run (server/reviewSandbox.ts).
+ */
+export function mergeCheckEnv(): NodeJS.ProcessEnv {
+  const env = gitEnv({ GIT_TERMINAL_PROMPT: '0' });
+  delete env.PODCODE_NEW_BUILD;
+  delete env.PODCODE_PREV;
+  delete env.NODE_TEST_CONTEXT;
+  return env;
+}
+
 async function defaultCheck(name: 'typecheck' | 'test', cwd: string): Promise<MergeCheck> {
   const log = path.join(os.tmpdir(), `podcode-merge-${name}-${randomUUID()}.log`);
-  const child = spawn('npm', ['run', name], { cwd, detached: true, env: gitEnv({ GIT_TERMINAL_PROMPT: '0' }), stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn('npm', ['run', name], { cwd, detached: true, env: mergeCheckEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
   const output: Buffer[] = [];
   child.stdout.on('data', chunk => output.push(Buffer.from(chunk)));
   child.stderr.on('data', chunk => output.push(Buffer.from(chunk)));

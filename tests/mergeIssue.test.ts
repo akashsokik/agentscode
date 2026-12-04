@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { mergeIssue } from '../server/mergeIssue.ts';
+import { mergeCheckEnv, mergeIssue } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=test@example.com', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
@@ -99,4 +99,28 @@ test('the shared checkout is blocked while a linked worktree and git -C targetin
     execFileSync('git', ['checkout', '--detach', 'HEAD'], { cwd: linked, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 });
   } finally { git(f.root, 'worktree', 'remove', '--force', linked); }
   assert.equal(git(f.root, 'branch', '--show-current').trim(), 'main');
+});
+
+test('ACH-223 L2: the merge\'s own checks run without a pending desktop build\'s variables', async t => {
+  const f = fixture();
+  const seen = path.join(f.root, '..', `ach223-env-${path.basename(f.root)}.json`);
+  t.after(() => fs.rmSync(seen, { force: true }));
+  // Real npm scripts in the merged tree, each recording what it was given.
+  const record = (name: string) => `node -e "require('fs').appendFileSync(${JSON.stringify(seen).replace(/"/g, "'")}, JSON.stringify({ check: '${name}', newBuild: process.env.PODCODE_NEW_BUILD ?? null, prev: process.env.PODCODE_PREV ?? null }) + '\\n')"`;
+  git(f.root, 'checkout', '-q', 'main');
+  fs.writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({ name: 'fixture', private: true, scripts: { typecheck: record('typecheck'), test: record('test') } }, null, 2));
+  git(f.root, 'add', 'package.json'); git(f.root, 'commit', '-qm', 'scripts');
+  const saved = { newBuild: process.env.PODCODE_NEW_BUILD, prev: process.env.PODCODE_PREV };
+  process.env.PODCODE_NEW_BUILD = '/tmp/pending-build';
+  process.env.PODCODE_PREV = '/tmp/previous-build';
+  try {
+    assert.equal(mergeCheckEnv().PODCODE_NEW_BUILD, undefined);
+    assert.equal(mergeCheckEnv().PODCODE_PREV, undefined);
+    await mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha });
+  } finally {
+    if (saved.newBuild === undefined) delete process.env.PODCODE_NEW_BUILD; else process.env.PODCODE_NEW_BUILD = saved.newBuild;
+    if (saved.prev === undefined) delete process.env.PODCODE_PREV; else process.env.PODCODE_PREV = saved.prev;
+  }
+  const lines = fs.readFileSync(seen, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(lines, [{ check: 'typecheck', newBuild: null, prev: null }, { check: 'test', newBuild: null, prev: null }]);
 });

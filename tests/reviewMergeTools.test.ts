@@ -213,3 +213,84 @@ test('2. take_action merge named by its issue merges in-process with mergeIssue 
   await settle();
   assert.match(t.now().activity.at(-1)!.text ?? '', /^merge_issue did not merge .*: test failed in the pinned merge worktree; main was not changed\. Main was not changed\.$/);
 });
+
+// ACH-223: Rhea's follow-ups on ACH-213.
+
+test('ACH-223 M1: a sandbox result waits while its reviewer is busy, switching engine or paused, and goes once PodCode may start its turn', async () => {
+  const t = await team();
+  const finishes: ((r: SandboxResult) => void)[] = [];
+  t.manager.sandboxRunner = () => new Promise(resolve => { finishes.push(resolve); });
+  const internals = t.manager as unknown as { settleClaims(): void; engineSwitching: Set<string>; finishSwitch(id: string): void };
+  const sent = () => t.runners.get(t.rhea.id)!.flatMap(r => r.sent).filter(s => s.task?.summary === 'review_sandbox result');
+  await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
+  await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
+  await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
+  /** The reviewer starts review_sandbox in a turn of its own, and that turn ends, as told. */
+  const run = async (fresh = true) => {
+    if (fresh) t.tokens.rhea = await t.turn(t.rhea.id);
+    await t.as('rhea', 'review_sandbox', { issue_id: t.issue.key });
+    await settle();
+  };
+  const endTurn = async () => { t.runners.get(t.rhea.id)!.at(-1)!.complete(); await settle(); };
+  // Busy: the reviewer is still in its turn when the result comes. It goes on the issue now, to the reviewer later.
+  await run(false);
+  finishes.shift()!(sandboxResult(t.sha));
+  await settle();
+  assert.match(t.now().activity.at(-1)!.text ?? '', /^review_sandbox for /, 'on the issue at once');
+  assert.equal(sent().length, 0, 'no turn started over its running one');
+  await endTurn();
+  internals.settleClaims();
+  await settle();
+  assert.equal(sent().length, 1, 'delivered once it is free');
+  await endTurn();
+  // During an engine switch: it waits for the switch to end, then goes.
+  await run();
+  await endTurn();
+  internals.engineSwitching.add(t.rhea.id);
+  finishes.shift()!(sandboxResult(t.sha));
+  await settle();
+  internals.settleClaims();
+  await settle();
+  assert.equal(sent().length, 1, 'not during the switch');
+  internals.finishSwitch(t.rhea.id);
+  await settle();
+  assert.equal(sent().length, 2, 'once the switch ends');
+  await endTurn();
+  // Paused by the user: held; it goes when they resume.
+  await run();
+  await endTurn();
+  t.manager.updateSettings({ superPaused: true });
+  finishes.shift()!(sandboxResult(t.sha));
+  await settle();
+  internals.settleClaims();
+  await settle();
+  assert.equal(sent().length, 2, 'not while paused');
+  t.manager.updateSettings({ superPaused: false });
+  internals.settleClaims();
+  await settle();
+  assert.equal(sent().length, 3, 'after the user resumes');
+});
+
+test('ACH-223 L1: an issue of no project (an ALL- key) is merged in the project the merge names', async () => {
+  const t = await team();
+  const calls: MergeIssueOptions[] = [];
+  t.manager.mergeRunner = async options => { calls.push(options); return { mergeSha: 'f'.repeat(40), treeSha: 'e'.repeat(40), checks: [], logs: [] }; };
+  t.manager.addIssue({ text: 'Cross-project chore' });
+  const all = t.store.issues().find(i => i.text === 'Cross-project chore')!;
+  assert.match(all.key, /^ALL-\d+$/);
+  const branch = `feat/${all.key}-chore`;
+  git(t.dir, 'checkout', '-q', '-b', branch);
+  const sha = commitFile(t.dir, 'chore.txt', 'chore\n', `chore (${all.key})`);
+  git(t.dir, 'checkout', '-q', 'main');
+  // A pass from a reviewer the user made, by review handoff (an ALL- issue is no project reviewer's to claim).
+  const asked = await t.as('sup', 'delegate_task', { to_agent_id: t.rhea.id, kind: 'review', task: `Review ${branch} at ${sha.slice(0, 7)}`, acceptance_criteria: 'Tests pass.' }) as { id: string };
+  await settle();
+  await t.manager.commsTool(t.runners.get(t.rhea.id)!.at(-1)!.ctx.commsToken!, 'report_result', { message_id: asked.id, outcome: 'passed', summary: `APPROVE ${branch} at ${sha.slice(0, 7)}`, evidence: 'npm test 12/12' });
+  await t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: all.key, summary: `Merge ${branch}` }));
+  assert.deepEqual(calls, [{ repo: t.dir, branch, sha, issueKey: all.key }]);
+  // An issue of another project is still refused.
+  const other = t.manager.addProject({ path: projectDir(t.dir, '..', 'api') });
+  t.manager.addIssue({ text: 'API thing', projectId: other.id });
+  const api = t.store.issues().find(i => i.text === 'API thing')!;
+  await assert.rejects(t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: api.key })), e => status(e) === 409 && /is not about web/.test((e as Error).message));
+});
