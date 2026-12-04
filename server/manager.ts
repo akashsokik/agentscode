@@ -125,7 +125,7 @@ import { readGit } from './work.ts';
 import { actionVerdict, ASK_FIRST_KEYS, autonomyInstructions, FULL_ACTIONS, NEEDS_BACKUP, SUPER_AUTONOMY, type ActionKind, type AskFirst } from '../shared/autonomy.ts';
 import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
 import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
-import { EngineUsageBoard, usageField } from './engineUsage.ts';
+import { EngineUsageBoard, usageField, type EngineUsageSummary } from './engineUsage.ts';
 import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit, withoutDecisionHint } from './comms/staleMail.ts';
 
 const AUTONOMIES: Autonomy[] = ['readonly', 'ask', 'edits', 'full'];
@@ -182,6 +182,14 @@ interface PendingApproval {
 
 /** The task summary of PodCode's prompt to claim ready work (ACH-131): its turns count in the daily budget. */
 export const CLAIM_PROMPT_SUMMARY = 'Ready issues from PodCode';
+/**
+ * ACH-204: a paired machine's engine usage counts as fresh for the claim prompts this long; older or
+ * never read, a claim pass asks again (one summaries() read for the pass), at most once a minute.
+ */
+export const PAIRED_USAGE_FRESH_MS = 5 * 60_000;
+export const PAIRED_USAGE_REFRESH_MIN_MS = 60_000;
+/** take_action kinds that start work on an agent (ACH-204): they carry the engine-limit warning; merges, restarts, pushes and the rest do not. */
+const ACTIONS_THAT_ASSIGN_WORK: readonly ActionKind[] = ['costly'];
 /** The task of a follow-up turn on mail an agent got mid-turn (ACH-149). */
 export const MIDTURN_FOLLOWUP_SUMMARY = 'Mail from your last turn';
 /** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
@@ -1786,7 +1794,9 @@ export class AgentManager {
       }
       if (isSuper) this.recordSuper({ tool, summary: `Delegated ${input.kind}${issue ? ` on ${issue.key}` : ''} to ${receipt.toName}: ${clip(input.task.replace(/\s+/g, ' '), 160)}`, why: clip(input.context ?? input.acceptance_criteria, 300), ...(gate ? this.gatedMark(gate) : {}) });
       const mailNote = this.mailbox.receiptNote(receipt);
-      return claimNote || mailNote ? { ...receipt, ...(claimNote ? { issueNote: claimNote } : {}), ...(mailNote ? { mailNote } : {}) } : receipt;
+      // Sent all the same; the sender learns the recipient's engine is at its limit (ACH-204).
+      const engineNote = this.recipientEngineNote(input.to_agent_id, id);
+      return claimNote || mailNote || engineNote ? { ...receipt, ...(claimNote ? { issueNote: claimNote } : {}), ...(mailNote ? { mailNote } : {}), ...(engineNote ? { engineNote } : {}) } : receipt;
     }
     if (tool === 'report_result') {
       const parsed = reportInput.safeParse(args);
@@ -2390,7 +2400,9 @@ export class AgentManager {
       ...(!input.undo && input.no_undo ? { noUndo: input.no_undo } : kind === 'remove_user_agent' ? { noUndo: 'The agent is removed (its files are kept).' } : {}),
     });
     if (approval) this.superStore.consumeAsk(approval.id, entry.id);
-    return { done: kind, by: target.name, verdict, receipt };
+    // Work handed to an agent whose engine is at its limit carries the warning (ACH-204); ops steps do not.
+    const engineNote = ACTIONS_THAT_ASSIGN_WORK.includes(kind) ? this.engineLimitNote({ id: target.id, name: target.name, engine: target.engine, machineId: target.machine?.id }, caller.id) : null;
+    return { done: kind, by: target.name, verdict, receipt, ...(engineNote ? { engineNote } : {}) };
   }
 
   /**
@@ -3998,6 +4010,9 @@ export class AgentManager {
   private promptToClaim(agentId: string): boolean {
     const agent = this.store.agents.get(agentId);
     if (!agent || this.shuttingDown || !this.canStartTurn(agentId) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
+    // Its engine at a usage limit (ACH-204, ACH-D185): no prompt; the first pass after the reset prompts
+    // it, since nothing was recorded as offered. Unknown usage has room (rule 4).
+    if (this.engineAtLimit(agent.engine, agent.machine?.id)) return false;
     const now = this.claimClock();
     // A project's lead splits its work and its workers claim it (ACH-138, ALL-D18): it is never prompted
     // for an issue of a project it leads. It may still claim one by hand (claim_issue).
@@ -4041,11 +4056,74 @@ export class AgentManager {
     if (this.shuttingDown) return;
     // Notices held back (paused, quiet hours, budget, busy) go out once they may (ACH-147).
     this.settleClaims();
+    this.refreshPairedUsage();
     let started = 0;
     for (const agent of [...this.store.agents.values()]) {
       if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;
       try { if (this.promptToClaim(agent.id)) started++; } catch (err) { console.error('[issues] could not prompt an idle agent:', (err as Error).message); }
     }
+  }
+
+  // ---- engine room (ACH-204, part (b) of ACH-202, ACH-D185) -----------------------------------
+
+  /** The engine's usage as last read, when it is at a limit now; null with room or unknown (rule 4). Never reads. */
+  private engineAtLimit(engine: EngineKind, machineId?: string): EngineUsageSummary | null {
+    const summary = this.engineUsage?.summaryNow(engine, machineId);
+    return summary?.atLimit ? summary : null;
+  }
+
+  /** The paired-machine usage read a claim pass started, while it runs (Rhea's N2 on ACH-203). */
+  private pairedUsageRefresh: Promise<void> | null = null;
+  private pairedUsageAskedAt = -Infinity;
+
+  /**
+   * Paired readings fill only from summaries() (ACH-203), so until someone called engine_usage a paired
+   * agent read as unknown, and a handoff to it at its limit went without the warning. A claim pass reads
+   * them when a paired agent's engine reading is missing or older than PAIRED_USAGE_FRESH_MS: one
+   * summaries() for the pass, none while one runs, at most once a PAIRED_USAGE_REFRESH_MIN_MS. Paired
+   * agents are claim-prompted by their own machine (its own tracker), never from here.
+   */
+  private refreshPairedUsage(): void {
+    const board = this.engineUsage;
+    if (!board || this.pairedUsageRefresh) return;
+    const now = this.claimClock();
+    if (now - this.pairedUsageAskedAt < PAIRED_USAGE_REFRESH_MIN_MS) return;
+    const stale = (this.pairedMail?.paired().agents ?? []).some(a => {
+      const machineId = splitRemoteId(a.id)?.machineId ?? a.machine?.id;
+      if (!machineId) return false;
+      const age = board.pairedAge(machineId, a.engine);
+      return age === undefined || age > PAIRED_USAGE_FRESH_MS;
+    });
+    if (!stale) return;
+    this.pairedUsageAskedAt = now;
+    this.pairedUsageRefresh = board.summaries().then(() => {}, err => { console.error('[issues] could not read paired engine usage:', (err as Error).message); })
+      .finally(() => { this.pairedUsageRefresh = null; });
+  }
+
+  /** engineLimitNote for a recipient by id: an agent here, or a paired machine's (its engine from that machine's list). */
+  private recipientEngineNote(toId: string, senderId: string): string | null {
+    const local = this.store.agents.get(toId);
+    if (local) return this.engineLimitNote({ id: local.id, name: local.name, engine: local.engine, machineId: local.machine?.id }, senderId);
+    const remote = isRemoteId(toId) ? this.pairedMail?.paired()?.agents.find(a => a.id === toId) : undefined;
+    if (!remote) return null;
+    return this.engineLimitNote({ id: remote.id, name: remote.name, engine: remote.engine, machineId: splitRemoteId(remote.id)?.machineId }, senderId);
+  }
+
+  /**
+   * One line for whoever hands work to an agent whose engine is at its limit (ACH-204): the engine,
+   * the limit and when it resets, and up to three teammates here on an engine with room. Null with room.
+   */
+  private engineLimitNote(to: { id: string; name: string; engine: EngineKind; machineId?: string }, senderId: string): string | null {
+    const full = this.engineAtLimit(to.engine, to.machineId);
+    if (!full) return null;
+    const window = full.windows.find(w => w.usedPercent >= 100 && !w.resetPassed && w.resetsAt === full.resetsAt);
+    const until = full.resetsAt ? `until it resets at ${full.resetsAt}` : 'with no reset time given';
+    const room = [...this.store.agents.values()]
+      .filter(a => a.id !== to.id && a.id !== senderId && a.role !== 'super' && !a.stoppedByUser && !this.engineAtLimit(a.engine, a.machine?.id))
+      .sort((a, b) => Number(a.status === 'working') - Number(b.status === 'working'))
+      .slice(0, 3)
+      .map(a => `${a.name} (${ENGINE_LABELS[a.engine]})`);
+    return `${to.name}'s engine, ${ENGINE_LABELS[to.engine]}${full.machine ? ` on ${full.machine}` : ''}, is at its ${window?.limit ?? 'usage limit'} ${until}: the work waits until then. ${room.length ? `On an engine with room: ${room.join(', ')}.` : 'No teammate is on an engine with room now.'}`;
   }
 
   /** A failed review sends the issue back to its developer: told the findings, if it may be prompted at all. */

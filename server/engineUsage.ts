@@ -108,6 +108,8 @@ export class EngineUsageBoard {
   private clock: () => number;
   /** Each paired machine's last reading per engine, from summaries(). */
   private pairedReadings = new Map<string, { usage: EngineUsage; name: string }>();
+  /** When summaries() last asked each paired machine about each engine, answered or not (ACH-204). */
+  private pairedAskedAt = new Map<string, number>();
 
   constructor(source: UsageSource, clock: () => number = Date.now) {
     this.source = source;
@@ -128,6 +130,7 @@ export class EngineUsageBoard {
     }));
     const paired = await Promise.all(this.source.paired().flatMap(m => m.engines.filter(wanted).map(async e => {
       const where = { machine: m.name, machineId: m.id };
+      this.pairedAskedAt.set(`${m.id}:${e}`, this.clock());
       try {
         const usage = await this.source.readPaired(m.id, e);
         this.pairedReadings.set(`${m.id}:${e}`, { usage, name: m.name });
@@ -150,6 +153,12 @@ export class EngineUsageBoard {
     }
     if (!this.source.hasReader(engine)) return summarize(engine, undefined, this.clock(), { hasReader: false });
     return summarize(engine, this.source.cached(engine), this.clock());
+  }
+
+  /** How long ago summaries() last asked the paired machine about the engine; undefined if never (ACH-204). */
+  pairedAge(machineId: string, engine: EngineKind): number | undefined {
+    const at = this.pairedAskedAt.get(`${machineId}:${engine}`);
+    return at === undefined ? undefined : this.clock() - at;
   }
 
   /** Whether the engine is at a usage limit now (ACH-202 b calls this), from the last reading; false when unknown. */
