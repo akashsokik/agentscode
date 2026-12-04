@@ -1,0 +1,32 @@
+#!/bin/sh
+# Called by PodCode's git shim before ref-changing commands.
+set -eu
+cmd=${1:-}
+case "$cmd" in checkout|switch|merge|pull|rebase|reset|cherry-pick|revert) ;; *) exit 0;; esac
+repo=$(pwd -P)
+gitdir=""
+while :; do
+  if [ -d "$repo/.git" ]; then gitdir="$repo/.git"; break; fi
+  if [ -f "$repo/.git" ]; then
+    gitdir=$(sed -n 's/^gitdir: *//p' "$repo/.git" | head -1)
+    case "$gitdir" in /*) ;; *) gitdir="$repo/$gitdir";; esac
+    if [ -f "$gitdir/commondir" ]; then gitdir=$(cd "$gitdir" && cd "$(cat commondir)" && pwd -P); fi
+    break
+  fi
+  parent=$(dirname "$repo")
+  [ "$parent" = "$repo" ] && exit 0
+  repo=$parent
+done
+[ -n "$gitdir" ] || exit 0
+lock="$gitdir/podcode-merge.lock"
+[ -f "$lock" ] || exit 0
+owner=$(sed -n '1p' "$lock")
+owner_pid=$(sed -n '2p' "$lock")
+[ -n "${PODCODE_MERGE_LOCK_TOKEN:-}" ] && [ "$PODCODE_MERGE_LOCK_TOKEN" = "$owner" ] && exit 0
+alive=""
+case "$owner_pid" in ''|*[!0-9]*) ;; *) kill -0 "$owner_pid" 2>/dev/null && alive=1;; esac
+if [ -n "$alive" ]; then
+  echo "PodCode refused git $cmd: the shared checkout is locked during verified merge." >&2
+  exit 1
+fi
+exit 0

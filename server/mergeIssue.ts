@@ -1,0 +1,120 @@
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { gitEnv } from './envHygiene.ts';
+
+export interface MergeCheck { name: 'typecheck' | 'test'; exitCode: number; log: string }
+export interface MergeIssueResult { mergeSha: string; treeSha: string; checks: MergeCheck[]; logs: string[] }
+export interface MergeIssueOptions {
+  repo: string;
+  branch: string;
+  sha: string;
+  tempRoot?: string;
+  lockDir?: string;
+  run?: (command: string, args: string[], cwd: string, timeoutMs: number, env?: NodeJS.ProcessEnv) => Promise<{ code: number; stdout: string; stderr: string }>;
+  check?: (name: 'typecheck' | 'test', cwd: string, timeoutMs: number) => Promise<MergeCheck>;
+}
+
+const exec = (command: string, args: string[], cwd: string, timeoutMs: number, extraEnv: NodeJS.ProcessEnv = {}) => new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
+  execFile(command, args, { cwd, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: gitEnv({ GIT_TERMINAL_PROMPT: '0', ...extraEnv }) }, (error, stdout, stderr) => {
+    const code = error && 'code' in error && typeof error.code === 'number' ? error.code : error ? 1 : 0;
+    resolve({ code, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') });
+  });
+});
+const command = async (run: NonNullable<MergeIssueOptions['run']>, repo: string, token: string, ...args: string[]) => run('git', args, repo, 60_000, { PODCODE_MERGE_LOCK_TOKEN: token });
+const fail = (message: string): never => { throw new Error(message); };
+
+function commonDir(repo: string): string {
+  // For an ordinary checkout .git is a directory; a linked worktree points to the same common dir.
+  const dotGit = path.join(repo, '.git');
+  if (fs.statSync(dotGit).isDirectory()) return dotGit;
+  const match = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+  if (!match) throw new Error('Cannot resolve the repository common git directory.');
+  const admin = path.resolve(repo, match[1]);
+  const common = fs.readFileSync(path.join(admin, 'commondir'), 'utf8').trim();
+  return path.resolve(admin, common);
+}
+
+async function acquire(lockDir: string): Promise<{ token: string; release(): void }> {
+  fs.mkdirSync(lockDir, { recursive: true });
+  const file = path.join(lockDir, 'podcode-merge.lock');
+  const token = randomUUID();
+  try { fs.writeFileSync(file, `${token}\n${process.pid}\n`, { flag: 'wx', mode: 0o600 }); }
+  catch {
+    let stale = false;
+    try {
+      const pid = Number(fs.readFileSync(file, 'utf8').split('\n')[1]);
+      if (!Number.isSafeInteger(pid) || pid < 1) stale = true;
+      else { try { process.kill(pid, 0); } catch (error) { stale = (error as NodeJS.ErrnoException).code === 'ESRCH'; } }
+    } catch { stale = true; }
+    if (!stale) throw new Error('Another PodCode merge is holding the repository lock.');
+    try { fs.unlinkSync(file); fs.writeFileSync(file, `${token}\n${process.pid}\n`, { flag: 'wx', mode: 0o600 }); }
+    catch { throw new Error('Another PodCode merge is holding the repository lock.'); }
+  }
+  return { token, release: () => { try { if (fs.readFileSync(file, 'utf8').startsWith(`${token}\n`)) fs.unlinkSync(file); } catch { /* already released */ } } };
+}
+
+export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssueResult> {
+  const repo = fs.realpathSync(options.repo);
+  const run = options.run ?? exec;
+  const common = commonDir(repo);
+  const lock = await acquire(options.lockDir ?? common);
+  const worktree = path.join(options.tempRoot ?? os.tmpdir(), `podcode-merge-${randomUUID()}`);
+  const logs: string[] = [];
+  let added = false;
+  try {
+    if (!/^[0-9a-f]{40}$/i.test(options.sha)) fail('The reviewed SHA must be a full 40-character commit id.');
+    const branch = options.branch.trim().replace(/^refs\/heads\//, '');
+    const format = await command(run, repo, lock.token, 'check-ref-format', '--branch', branch);
+    if (format.code !== 0) fail('Invalid branch name.');
+    const current = await command(run, repo, lock.token, 'symbolic-ref', '--quiet', '--short', 'HEAD');
+    if (current.code !== 0 || current.stdout.trim() !== 'main') fail('The shared checkout must be on main.');
+    if (fs.existsSync(path.join(common, 'MERGE_HEAD'))) fail('A merge is already in progress in the shared checkout.');
+    const status = await command(run, repo, lock.token, 'status', '--porcelain');
+    if (status.code !== 0 || status.stdout.trim()) fail('The shared checkout must be clean.');
+    const base = await command(run, repo, lock.token, 'rev-parse', '--verify', 'HEAD^{commit}');
+    if (base.code !== 0 || !/^[0-9a-f]{40}$/i.test(base.stdout.trim())) fail('Could not resolve the current main commit.');
+    const tip = await command(run, repo, lock.token, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`);
+    if (tip.code !== 0 || tip.stdout.trim().toLowerCase() !== options.sha.toLowerCase()) fail(`${branch} no longer points at the reviewed SHA.`);
+    const preview = await command(run, repo, lock.token, 'merge-tree', '--write-tree', base.stdout.trim(), options.sha);
+    if (preview.code !== 0) fail(`Merge conflict preview failed: ${preview.stderr.trim()}`);
+    const expectedTree = preview.stdout.trim().split(/\s+/)[0];
+    const add = await command(run, repo, lock.token, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--detach', worktree, base.stdout.trim());
+    if (add.code !== 0) fail(`Could not create the pinned verification worktree: ${add.stderr.trim()}`);
+    added = true;
+    const dependencies = path.join(worktree, 'node_modules');
+    const sharedDependencies = path.join(repo, 'node_modules');
+    if (!fs.existsSync(dependencies) && fs.existsSync(sharedDependencies) && fs.readFileSync(path.join(repo, 'package-lock.json'), 'utf8') === fs.readFileSync(path.join(worktree, 'package-lock.json'), 'utf8')) {
+      fs.symlinkSync(sharedDependencies, dependencies, 'dir');
+    }
+    const merge = await command(run, worktree, lock.token, '-c', 'core.hooksPath=/dev/null', 'merge', '--no-ff', '--no-edit', options.sha);
+    if (merge.code !== 0) fail(`Verified merge failed: ${merge.stderr.trim()}`);
+    const tree = await command(run, worktree, lock.token, 'rev-parse', 'HEAD^{tree}');
+    if (tree.code !== 0 || tree.stdout.trim() !== expectedTree) fail('The merged worktree tree does not match merge-tree preview.');
+    const mergeSha = (await command(run, worktree, lock.token, 'rev-parse', 'HEAD')).stdout.trim();
+    const checks: MergeCheck[] = [];
+    for (const name of ['typecheck', 'test'] as const) {
+      const result = options.check ? await options.check(name, worktree, 15 * 60_000) : await defaultCheck(name, worktree);
+      checks.push(result); logs.push(result.log);
+      if (result.exitCode !== 0) fail(`${name} failed in the pinned merge worktree; main was not changed.`);
+    }
+    const unchanged = await command(run, repo, lock.token, 'rev-parse', 'HEAD');
+    if (unchanged.code !== 0 || unchanged.stdout.trim() !== base.stdout.trim()) fail('main moved while verifying; refusing to publish the tested merge.');
+    const ff = await command(run, repo, lock.token, '-c', 'core.hooksPath=/dev/null', 'merge', '--ff-only', mergeSha);
+    if (ff.code !== 0) fail(`Could not fast-forward main to verified merge: ${ff.stderr.trim()}`);
+    return { mergeSha, treeSha: tree.stdout.trim(), checks, logs };
+  } finally {
+    if (added) await command(run, repo, lock.token, 'worktree', 'remove', '--force', worktree).catch(() => {});
+    lock.release();
+  }
+}
+
+async function defaultCheck(name: 'typecheck' | 'test', cwd: string): Promise<MergeCheck> {
+  const args = ['run', name];
+  const result = await exec('npm', args, cwd, 15 * 60_000);
+  const log = path.join(os.tmpdir(), `podcode-merge-${name}-${randomUUID()}.log`);
+  fs.writeFileSync(log, `${result.stdout}${result.stderr}`);
+  return { name, exitCode: result.code, log };
+}
