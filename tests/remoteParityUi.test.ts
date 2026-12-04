@@ -85,7 +85,7 @@ test('wiring: each remote action goes through its capability, in the existing co
   assert.match(read('web/work/workData.ts'), /api\.work\(fresh, projectId\)/);
   const prs = read('web/prs/prsData.ts');
   assert.match(prs, /filter\(m => canDo\(m, 'prs'\)\)/);
-  assert.match(prs, /useEffect\(\(\) => \{ if \(sources\) void loadPrs\(\); \}, \[sources\]\);/, 'read again when the paired Macs with PRs change');
+  assert.match(prs, /poll\?\.invalidate\(\)/, 'invalidate shared visible poll when the paired Macs with PRs change');
   assert.match(read('web/prs/PullRequestsPane.tsx'), /prDetail\(pr, fresh !== first\.current\)/);
   const api = read('web/api.ts');
   for (const route of ['/api/machines/${encodeURIComponent(id)}/prs', '/api/machines/${encodeURIComponent(id)}/usage/${engine}', "'POST', '/api/models/refresh', machineId ? { machineId } : undefined"]) {

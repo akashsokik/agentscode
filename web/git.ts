@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { GitStatus } from '../shared/types.ts';
 import { api, type Root } from './api.ts';
+import { createVisiblePoll, pollSignature, type VisiblePoll } from './visiblePoll.ts';
 import { rootKey } from './layout.ts';
 
 interface Entry {
@@ -8,48 +9,52 @@ interface Entry {
   status: GitStatus | null;
   error: string | null;
   listeners: Set<() => void>;
-  timer: ReturnType<typeof setInterval> | null;
-  inflight: boolean;
+  poll: VisiblePoll | null;
+  inflight: Promise<string | undefined> | null;
 }
 
 const POLL_MS = 5000;
 const cache = new Map<string, Entry>();
 
-async function refresh(key: string): Promise<void> {
+async function refresh(key: string): Promise<string | undefined> {
   const entry = cache.get(key);
-  if (!entry || entry.inflight) return;
-  entry.inflight = true;
-  try {
-    entry.status = await api.gitStatus(entry.root);
-    entry.error = null;
-  } catch (error) {
-    entry.error = (error as Error).message;
-  } finally {
-    entry.inflight = false;
-  }
-  for (const listener of entry.listeners) listener();
+  if (!entry) return;
+  if (entry.inflight) return entry.inflight;
+  entry.inflight = (async () => {
+    try {
+      entry.status = await api.gitStatus(entry.root);
+      entry.error = null;
+      return pollSignature(entry.status);
+    } catch (error) {
+      entry.error = (error as Error).message;
+      return undefined;
+    } finally {
+      entry.inflight = null;
+      for (const listener of entry.listeners) listener();
+    }
+  })();
+  return entry.inflight;
 }
 
 export function refreshGit(root: Root): void {
-  void refresh(rootKey(root));
+  const entry = cache.get(rootKey(root));
+  if (entry?.poll) void entry.poll.refresh();
+  else void refresh(rootKey(root));
 }
 
 function subscribe(key: string, root: Root, listener: () => void): () => void {
   let entry = cache.get(key);
   if (!entry) {
-    entry = { root, status: null, error: null, listeners: new Set(), timer: null, inflight: false };
+    entry = { root, status: null, error: null, listeners: new Set(), poll: null, inflight: null };
     cache.set(key, entry);
   }
   entry.listeners.add(listener);
-  if (!entry.timer) {
-    void refresh(key);
-    entry.timer = setInterval(() => { if (!document.hidden) void refresh(key); }, POLL_MS);
-  }
+  if (!entry.poll) entry.poll = createVisiblePoll({ read: () => refresh(key), interval: POLL_MS });
   return () => {
     entry.listeners.delete(listener);
-    if (!entry.listeners.size && entry.timer) {
-      clearInterval(entry.timer);
-      entry.timer = null;
+    if (!entry.listeners.size) {
+      entry.poll?.stop();
+      entry.poll = null;
     }
   };
 }
@@ -75,7 +80,7 @@ export function useGitStatus(root: Root | null, refreshOn?: unknown): { status: 
   );
   // Refresh right away when the caller's signal changes (e.g. an agent finished a turn).
   useEffect(() => {
-    if (root) void refresh(key);
+    if (root && refreshOn !== undefined) cache.get(key)?.poll?.invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, refreshOn]);
   if (!root || snapshot === null) return none;
