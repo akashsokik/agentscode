@@ -327,7 +327,7 @@ test('a spared background task stops when its CLI exits, the shell and all under
   // The second task ends by itself; a worker starts under the first since the turn ended.
   f.table.now = [...f.table.now.filter(p => p.pid !== 108 && p.pid !== 109), { pid: 110, ppid: 105, command: 'node worker' }];
   await tracker.checkBackground();
-  assert.deepEqual(f.signals, [], 'the CLI runs: nothing stops');
+  assert.equal(f.signals.length, 0, 'the CLI runs: nothing stops');
   // The CLI exits; its background shell lives on under launchd.
   f.table.now = f.table.now.filter(p => p.pid !== 100).map(p => (p.pid === 103 ? { ...p, ppid: 1 } : p));
   await tracker.checkBackground();
@@ -337,7 +337,7 @@ test('a spared background task stops when its CLI exits, the shell and all under
   // Nothing left to watch.
   f.signals.length = 0;
   await tracker.checkBackground();
-  assert.deepEqual(f.signals, []);
+  assert.equal(f.signals.length, 0);
 });
 
 test('a spared background task with no new output for an hour is stopped; one still writing is not (ACH-233)', async () => {
@@ -364,7 +364,7 @@ test('a spared background task with no new output for an hour is stopped; one st
     fs.utimesSync(busy, new Date(f.clock.now), new Date(f.clock.now));
     f.clock.now = at(59);
     await tracker.checkBackground();
-    assert.deepEqual(f.signals, []);
+    assert.equal(f.signals.length, 0);
     // At 61 minutes: the dev server wrote a line two minutes ago, the test run nothing since its start.
     fs.utimesSync(busy, new Date(at(0) - 2 * 60_000), new Date(at(0) - 2 * 60_000));
     f.clock.now = at(2);
@@ -388,7 +388,7 @@ test('where stdout cannot be told (Windows), a still-running shell is taken as a
   f.signals.length = 0;
   f.clock.now += 24 * 60 * 60_000;
   await tracker.checkBackground();
-  assert.deepEqual(f.signals, []);
+  assert.equal(f.signals.length, 0);
 });
 
 test('real processes: a background task\'s tree outlives the turn and stops when its CLI exits; a leftover under a pipe shell stops at turn end (ACH-233)', async () => {
