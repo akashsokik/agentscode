@@ -1,11 +1,9 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { api } from '../api.ts';
 import { prepareImage } from '../attachments.ts';
 import { addImages, clearImages, imagesIn, removeImage, retryImage, subscribeImages, type ImageUploader } from '../imageUploads.ts';
+import { toAgent } from '../imageUploaders.ts';
 
 export { UPLOAD_TIMEOUT_MS, type ImageUploader, type PendingImage } from '../imageUploads.ts';
-
-const toAgent = (agentId: string): ImageUploader => (image, name, signal) => api.attach(agentId, image, name, signal);
 
 /**
  * The composer's images, and what can be done with them. `agentId` keys the list: an agent's id,
