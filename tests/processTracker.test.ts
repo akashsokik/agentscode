@@ -445,3 +445,22 @@ test('real processes: a background task\'s tree outlives the turn and stops when
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the process table is read whatever the locale: en_GB prints lstart day first (ACH-242)', async () => {
+  // The server inherits the user's locale; en_GB's "Fri  4 Dec 22:29:03 2026" matched nothing, so the
+  // tracker read no processes at all and stopped nothing. Forced here, whatever the shell running the suite has.
+  const saved = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG, LC_TIME: process.env.LC_TIME };
+  process.env.LC_ALL = 'en_GB.UTF-8';
+  process.env.LANG = 'en_GB.UTF-8';
+  process.env.LC_TIME = 'en_GB.UTF-8';
+  try {
+    const rows = await new ProcessTracker({ log: () => {} }).readForSampler();
+    assert.ok(rows.length > 1, `rows read: ${rows.length}`);
+    const self = rows.find(r => r.pid === process.pid);
+    assert.ok(self, 'this test process is in the table');
+    assert.equal(self!.ppid, process.ppid);
+    assert.match(self!.identity!, /^\w{3} \w{3} \d{1,2} \d{2}:\d{2}:\d{2} \d{4}:/, 'its start time, in the C form');
+  } finally {
+    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+});
