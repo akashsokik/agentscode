@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { GitStatus } from '../shared/types.ts';
 import { api, type Root } from './api.ts';
-import { createVisiblePoll, pollSignature, type VisiblePoll } from './visiblePoll.ts';
+import { createVisiblePoll, pollSignature, type PollEnvironment, type VisiblePoll } from './visiblePoll.ts';
 import { rootKey } from './layout.ts';
 
 interface Entry {
@@ -14,6 +14,8 @@ interface Entry {
 }
 
 const POLL_MS = 5000;
+/** Invalidates within this of a read starting are served by it (ACH-199): mount, and a turn change seen by several panes. */
+export const GIT_COALESCE_MS = 500;
 const cache = new Map<string, Entry>();
 
 async function refresh(key: string): Promise<string | undefined> {
@@ -49,7 +51,7 @@ function subscribe(key: string, root: Root, listener: () => void): () => void {
     cache.set(key, entry);
   }
   entry.listeners.add(listener);
-  if (!entry.poll) entry.poll = createVisiblePoll({ read: () => refresh(key), interval: POLL_MS });
+  if (!entry.poll) entry.poll = createVisiblePoll({ read: () => refresh(key), interval: POLL_MS, coalesceMs: GIT_COALESCE_MS, environment: pollEnvironment });
   return () => {
     entry.listeners.delete(listener);
     if (!entry.listeners.size) {
@@ -57,6 +59,20 @@ function subscribe(key: string, root: Root, listener: () => void): () => void {
       entry.poll = null;
     }
   };
+}
+
+/** The poll environment for git status (undefined: the browser's). Tests set their own (ACH-199). */
+let pollEnvironment: PollEnvironment | undefined;
+export function setGitPollEnvironment(environment: PollEnvironment | undefined): void { pollEnvironment = environment; }
+
+/** Watch a root's status outside React (the hook's own path): returns the unsubscribe. */
+export function watchGitStatus(root: Root, listener: () => void): () => void {
+  return subscribe(rootKey(root), root, listener);
+}
+
+/** What the turn-change effect does: an automatic invalidation of a root's status (ACH-199 tests it). */
+export function invalidateGit(root: Root): void {
+  cache.get(rootKey(root))?.poll?.invalidate();
 }
 
 const none = { status: null, error: null };
@@ -80,7 +96,7 @@ export function useGitStatus(root: Root | null, refreshOn?: unknown): { status: 
   );
   // Refresh right away when the caller's signal changes (e.g. an agent finished a turn).
   useEffect(() => {
-    if (root && refreshOn !== undefined) cache.get(key)?.poll?.invalidate();
+    if (root && refreshOn !== undefined) invalidateGit(root);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, refreshOn]);
   if (!root || snapshot === null) return none;

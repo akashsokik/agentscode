@@ -25,6 +25,12 @@ export interface VisiblePollOptions {
   maxInterval?: number | (() => number);
   requiresFocus?: boolean;
   initial?: boolean;
+  /**
+   * An invalidate while a read is in flight that started at most this many ms ago is served by that
+   * read (ACH-199): no trailing read. 0 (the default) always queues one, since the change may have
+   * landed after the read began.
+   */
+  coalesceMs?: number;
   environment?: PollEnvironment;
 }
 export interface VisiblePoll {
@@ -43,7 +49,7 @@ export function createVisiblePoll(options: VisiblePollOptions): VisiblePoll {
   let stopped = false, timer: unknown | null = null, signature: string | undefined;
   let multiplier = 1, due = env.now() + base(), needsRead = options.initial !== false;
   let visible = env.visible(), generation = 0;
-  let running: Promise<void> | null = null, runningFresh = false, runGeneration = -1;
+  let running: Promise<void> | null = null, runningFresh = false, runGeneration = -1, runStartedAt = 0;
   let pending = false, pendingFresh = false, pendingManual = false;
   const eligible = () => env.visible() && (!options.requiresFocus || env.focused());
   const clear = () => { if (timer !== null) env.clearTimeout(timer); timer = null; };
@@ -61,7 +67,7 @@ export function createVisiblePoll(options: VisiblePollOptions): VisiblePoll {
       }
       return running;
     }
-    clear(); needsRead = false; runningFresh = fresh; runGeneration = generation;
+    clear(); needsRead = false; runningFresh = fresh; runGeneration = generation; runStartedAt = env.now();
     running = (async () => {
       // Await once before calling read, so synchronous/throwing test readers also share the gate.
       await Promise.resolve();
@@ -86,7 +92,11 @@ export function createVisiblePoll(options: VisiblePollOptions): VisiblePoll {
   };
   const invalidate = () => {
     if (stopped) return;
-    multiplier = 1; needsRead = true;
+    multiplier = 1;
+    // A read that just began already sees the change (ACH-199): several invalidates at once, or one just
+    // after the mount read, make one read, not one plus a trailing one.
+    if (options.coalesceMs && running && runGeneration === generation && env.now() - runStartedAt <= options.coalesceMs) return;
+    needsRead = true;
     void request(false, false, true);
   };
   const offVisibility = env.onVisibility(() => {
