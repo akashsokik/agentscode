@@ -3873,7 +3873,8 @@ export class AgentManager {
     if (this.lapseWarnTurns.has(agentId)) return false;
     const held = this.heldIssues(agentId);
     const issue = held.find(g => g.id === issueId);
-    const branch = this.store.agents.get(agentId)?.workingIn?.branch;
+    const agent = this.store.agents.get(agentId);
+    const branch = agent?.workingIn?.branch ?? agent?.worktree?.branch;
     if (issue && branch && namesKey(branch, issue.key)) return true;
     return held.length <= 1;
   }

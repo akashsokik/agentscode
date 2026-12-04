@@ -361,22 +361,26 @@ test('ACH-164: its developer resubmits a passed issue whose branch moved: the pa
 
 
 
-test('ACH-197: a live turn on its issue branch keeps and renews the claim past its 30-minute lease', async () => {
+test('ACH-197: a live turn on its worktree branch selects one of several claims when whereabouts has no branch', async () => {
   let clock = Date.now();
   const t = await team({ claimClock: () => clock });
   const x = t.add('Long branch task');
+  const other = t.add('Unrelated claim');
   await t.call(t.ada, 'claim_issue', { issue_id: x.key });
+  await t.call(t.ada, 'claim_issue', { issue_id: other.key });
   await t.idle(t.ada);
   const agent = t.store.agents.get(t.ada.id)!;
-  agent.workingIn = { projectId: t.web.id, root: t.web.path, branch: `feat/${x.key}-long-task`, at: Date.now() };
+  agent.workingIn = undefined;
+  agent.worktree = { path: t.web.path, cwd: t.web.path, branch: `feat/${x.key}-long-task`, base: 'main', baseCommit: 'abc', repoRoot: t.web.path, gitDir: `${t.web.path}/.git` };
   await t.work(t.ada);
   const started = agent.turnStartedAt!;
   clock = started + CLAIM_LEASE_MS + 60_000;
   const manager = t.manager as unknown as { idleTick(): void; renewClaims(agentId: string, force?: boolean): void };
   manager.renewClaims(t.ada.id, true);
   manager.idleTick();
-  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'the live branch names the issue being worked');
-  assert.ok(t.issue(x.id).claim!.leaseUntil > clock, 'manager renewal extended the lease before expiry');
+  assert.equal(t.issue(x.id).claim?.agentId, t.ada.id, 'the worktree branch identifies the active issue despite missing workingIn');
+  assert.ok(t.issue(x.id).claim!.leaseUntil > clock, 'manager renewal extended the active claim');
+  assert.equal(t.issue(other.id).claim, undefined, 'unrelated claim is not kept');
   await t.idle(t.ada);
 });
 
