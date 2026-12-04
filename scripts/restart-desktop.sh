@@ -59,6 +59,18 @@ LOCK=${PODCODE_LOCK:-${AGENTSCODE_LOCK:-/tmp/podcode-restart-waiter.lock}}
 LEGACY_LOCK=${PODCODE_LEGACY_LOCK:-/tmp/agentscode-restart-waiter.lock}
 TICK=${PODCODE_TICK:-${AGENTSCODE_TICK:-1}}
 CHECKS=${PODCODE_IDLE_CHECKS:-${AGENTSCODE_IDLE_CHECKS:-480}}
+# ACH-214 managed restart slot: fixed argv hooks bracket the quit/start after idle waiting.
+# This opt-in is never inherited by the new app, and never evaluated as shell text.
+SLOT_RUNTIME= SLOT_ENTRY= SLOT_PLAN=
+if [ "${2:-}" = "--slot-hook" ]; then
+  if [ "$1" != "--when-idle" ] || [ "$#" != 5 ]; then echo 'A slot hook requires --when-idle, a runtime, entry and plan.' >&2; exit 1; fi
+  SLOT_RUNTIME=$3; SLOT_ENTRY=$4; SLOT_PLAN=$5
+  case "$SLOT_RUNTIME:$SLOT_ENTRY:$SLOT_PLAN" in *'\n'*) echo 'Invalid slot hook path.' >&2; exit 1 ;; esac
+fi
+slot_hook() {
+  [ -z "$SLOT_RUNTIME" ] && return 0
+  "$SLOT_RUNTIME" "$SLOT_ENTRY" "$1" "$SLOT_PLAN"
+}
 # Read once above; nothing this script starts (the app it opens above all) may inherit them, or
 # every agent and terminal in that app would carry these real paths (server/envHygiene.ts lists
 # the same names).
@@ -177,6 +189,8 @@ restart() {
   if [ ! -x "$NEW/Contents/MacOS/PodCode" ]; then say "No build at $NEW; left as is."; return 1; fi
   # A restart replaces an installed app; a first install is done by hand.
   if [ ! -d "$APP" ]; then say "No app at $APP to replace; install it by hand. Nothing changed."; return 1; fi
+  # No wait or build may be inserted between this barrier/snapshot and the quit.
+  if ! slot_hook --before-quit; then say "Restart slot final barrier deferred or failed; nothing quit."; return 1; fi
   # Only ask a running app to quit, so AppleScript never has to find or start it.
   running && osascript -e "tell application id \"$BID\" to quit" >/dev/null 2>&1
   if ! gone_within 30; then
@@ -221,6 +235,8 @@ restart() {
   open "$APP"
   i=0; while [ "$i" -lt 30 ] && ! running; do wait_ticks 1; i=$((i + 1)); done
   if ! running; then say "Opened $APP, but it is not running yet."; return 0; fi
+  # Snapshot comparison belongs immediately after start, before a slow window/grants wait.
+  if ! slot_hook --after-start; then say "Restart slot mail check failed; outgoing app backup retained."; return 1; fi
   # Its window must sign in to its server (the key hand-off). A fresh copy's first launch can take
   # minutes (Gatekeeper checks the bundle; a locked screen holds the window back), so it gets 3.
   want=$(build_commit "$APP")
