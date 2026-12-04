@@ -93,6 +93,23 @@ export function readRestartState(options: RestartSlotOptions): RestartState | nu
 function save(options: RestartSlotOptions, state: RestartState): void { atomic(statePath(options), state); }
 function sameSignature(a: RestartSignature, b: RestartSignature): boolean { return !!a.requirement && a.authority === b.authority && a.requirement === b.requirement; }
 function matches(commit: string, full: string): boolean { return /^[a-f0-9]{7,40}$/.test(commit) && full.startsWith(commit); }
+/**
+ * Whether the screen is unlocked, from `ioreg -n Root -d1 -a` (ACH-243): false when a lock flag says
+ * locked (IOConsoleLocked, or CGSSessionScreenIsLocked), true when CGSSessionScreenIsLocked says
+ * unlocked or no flag is set and a user's session is on the console, null (unknown) when ioreg failed
+ * or no one is on the console.
+ * macOS writes CGSSessionScreenIsLocked only while locked: reading its absence as unknown kept every
+ * restart waiting for an unlock that had already happened.
+ */
+export function screenUnlocked(ioreg: string, ok: boolean): boolean | null {
+  if (!ok) return null;
+  const flags = (key: string) => [...ioreg.matchAll(new RegExp(`<key>${key}</key>\\s*<(true|false)\\s*/>`, 'g'))].map(m => m[1] === 'true');
+  const screen = flags('CGSSessionScreenIsLocked');
+  if (flags('IOConsoleLocked').some(Boolean) || screen.some(Boolean)) return false;
+  // Said unlocked outright, or no flag set and someone at the console.
+  return screen.length || flags('kCGSSessionOnConsoleKey').some(Boolean) ? true : null;
+}
+
 export function readinessProblem(ready: RestartReady): string | null {
   const h = ready.health;
   if (!h || h.ok !== true || !Number.isInteger(h.busyAgents) || h.busyAgents < 0 || !Number.isInteger(h.queued) || h.queued < 0) return 'Health or queue state is unknown.';
@@ -483,8 +500,7 @@ export function nativeRestartDependencies(options: RestartSlotOptions, execute: 
     ready: async () => {
       const h = await health(options);
       const lock = await run('/usr/sbin/ioreg',['-n','Root','-d1','-a'],cwd,10_000,{},1024 * 1024);
-      const states = [...lock.stdout.matchAll(/<key>CGSSessionScreenIsLocked<\/key>\s*<(true|false)\s*\/>/g)].map(m => m[1]);
-      const unlocked = lock.code === 0 && states.length ? states.every(s => s === 'false') : null;
+      const unlocked = screenUnlocked(lock.stdout, lock.code === 0);
       const processList = await run('/bin/ps',['-axo','command='],cwd,10_000,{},1024 * 1024);
       if (processList.code !== 0) throw new Error('Could not determine whether another build is running.');
       const processes = processList.stdout;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import {
@@ -9,6 +9,7 @@ import {
   RestartSlot, beforeRestartQuit, compareRestartMail, readRestartState, readinessProblem, snapshotRestartMail,
   type RestartArtifact, type RestartDependencies, type RestartEvidence, type RestartHealth, type RestartPlan, type RestartReceipt,
   type RestartReady, type RestartSlotOptions,
+  screenUnlocked,
 } from '../server/restartSlot.ts';
 import { tempDir } from './helpers.ts';
 
@@ -272,4 +273,42 @@ test('concurrent stale-lock contenders cannot replace the newly acquired worker 
 test('an interrupted acquisition guard fails closed rather than guessing it safe to steal',async()=>{
   const f=fixture();f.slot.request();const guard=path.join(f.options.dataDir,'restart-slot','worker.lock.guard');fs.writeFileSync(guard,'interrupted acquisition');
   await assert.rejects(f.slot.run(),/already has a worker/);assert.equal(f.restarts(),0);assert.equal(f.slot.status()?.phase,'queued');
+});
+
+// ACH-243: macOS writes CGSSessionScreenIsLocked only while the screen is locked. Reading its absence
+// as "unknown" kept every restart waiting for an unlock that had happened ("Screen is locked or lock
+// state is unknown." from 21:48 on 2026-12-04). Shaped like `ioreg -n Root -d1 -a` on macOS 26.
+function ioregXml(o: { consoleLocked?: boolean; screenLocked?: boolean; onConsole?: boolean; noUsers?: boolean }): string {
+  const flag = (key: string, value: boolean | undefined) => (value === undefined ? '' : `\t<key>${key}</key>\n\t<${value}/>\n`);
+  const user = o.noUsers ? '' : `\t\t<dict>\n${flag('CGSSessionScreenIsLocked', o.screenLocked)}\t\t\t<key>kCGSSessionOnConsoleKey</key>\n\t\t\t<${o.onConsole ?? true}/>\n\t\t\t<key>kCGSSessionUserNameKey</key>\n\t\t\t<string>user</string>\n\t\t\t<key>kCGSessionLoginDoneKey</key>\n\t\t\t<true/>\n\t\t</dict>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n${flag('IOConsoleLocked', o.consoleLocked)}\t<key>IOConsoleUsers</key>\n\t<array>\n${user}\t</array>\n\t<key>IOKitBuildVersion</key>\n\t<string>Darwin</string>\n</dict>\n</plist>\n`;
+}
+
+test('the screen counts as unlocked when no lock flag says otherwise and someone is at the console (ACH-243)', () => {
+  // This Mac, unlocked: IOConsoleLocked false, and no CGSSessionScreenIsLocked at all.
+  assert.equal(screenUnlocked(ioregXml({ consoleLocked: false }), true), true);
+  // Locked, by either flag.
+  assert.equal(screenUnlocked(ioregXml({ consoleLocked: true, screenLocked: true }), true), false);
+  assert.equal(screenUnlocked(ioregXml({ consoleLocked: true }), true), false);
+  assert.equal(screenUnlocked(ioregXml({ screenLocked: true }), true), false, 'an older macOS without IOConsoleLocked');
+  assert.equal(screenUnlocked(ioregXml({ screenLocked: false }), true), true);
+  assert.equal(screenUnlocked(ioregXml({}), true), true, 'no lock key at all, user on the console');
+  // Not known: the login window or a switched-away session, and ioreg failing.
+  assert.equal(screenUnlocked(ioregXml({ consoleLocked: false, onConsole: false }), true), null);
+  assert.equal(screenUnlocked(ioregXml({ consoleLocked: false, noUsers: true }), true), null);
+  assert.equal(screenUnlocked(ioregXml({ screenLocked: false, onConsole: false }), true), true, 'said unlocked outright');
+  assert.equal(screenUnlocked(ioregXml({ consoleLocked: false }), false), null);
+  assert.equal(screenUnlocked('', true), null);
+  // With the screen unlocked and all else ready, nothing holds the restart back.
+  const health = { ok: true, busyAgents: 0, queued: 0, window: true };
+  assert.equal(readinessProblem({ health, unlocked: screenUnlocked(ioregXml({ consoleLocked: false }), true), building: false }), null);
+  assert.equal(readinessProblem({ health, unlocked: screenUnlocked(ioregXml({ consoleLocked: true }), true), building: false }), 'Screen is locked or lock state is unknown.');
+  // The native readiness reads the lock through it.
+  assert.match(fs.readFileSync(new URL('../server/restartSlot.ts', import.meta.url), 'utf8'), /const unlocked = screenUnlocked\(lock\.stdout, lock\.code === 0\);/);
+});
+
+test('on a Mac with a user at the console, the real ioreg says locked or unlocked, never unknown (ACH-243)', { skip: process.platform !== 'darwin' }, () => {
+  const out = spawnSync('/usr/sbin/ioreg', ['-n', 'Root', '-d1', '-a'], { encoding: 'utf8', timeout: 10_000 });
+  if (out.status !== 0 || !/<key>kCGSSessionOnConsoleKey<\/key>\s*<true\s*\/>/.test(out.stdout)) return; // a headless runner: nobody at the console
+  assert.notEqual(screenUnlocked(out.stdout, true), null);
 });
