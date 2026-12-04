@@ -47,6 +47,7 @@ import { AttachmentChip } from './ImageViews.tsx';
 import { useComposerImages } from './useComposerImages.ts';
 import { registerDraftStore } from '../draftStore.ts';
 import { friendlyMachineName } from '../../shared/machineName.ts';
+import { openConversationsOf } from '../comms.ts';
 
 const drafts = new Map<string, string>();
 // Counted as unsent text, and kept across a reload in this tab (web/draftStore.ts).
@@ -77,11 +78,12 @@ export function ToolButton({ active, disabled, label, onClick, children }: { act
 /** A key name in the composer's hints. */
 
 /** MonoCode's ComposerAction: send, or stop while the agent works. */
-function ComposerAction({ busy, hasValue, onSend, onStop }: { busy: boolean; hasValue: boolean; onSend: () => void; onStop: () => void }) {
+function ComposerAction({ busy, hasValue, onSend, onStop, stopConversationCount = 0 }: { busy: boolean; hasValue: boolean; onSend: () => void; onStop: () => void; stopConversationCount?: number }) {
   if (busy && !hasValue) {
+    const stopLabel = stopConversationCount > 0 ? `Stop: also ends ${stopConversationCount} teammate conversations` : 'Stop';
     return (
       // Neutral grey, never Send's bright fill: the two cannot be mistaken for each other (ACH-D119).
-      <button type="button" data-composer-stop title="Stop" aria-label="Stop" onClick={onStop} className="grid size-6.5 shrink-0 place-items-center rounded-lg bg-content/14 text-content transition-[background-color,transform] duration-150 hover:bg-content/22 active:scale-[0.94]">
+      <button type="button" data-composer-stop title={stopLabel} aria-label={stopLabel} onClick={onStop} className="grid size-6.5 shrink-0 place-items-center rounded-lg bg-content/14 text-content transition-[background-color,transform] duration-150 hover:bg-content/22 active:scale-[0.94]">
         <Square className="size-2.5 fill-current" strokeWidth={0} />
       </button>
     );
@@ -180,6 +182,8 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
   const folders = useMemo(() => withFolders(agentFiles.value?.files ?? []), [agentFiles.value]);
   // One @ picker: other agents and projects (references the agent is told about), then files.
   const allAgents = useApp(s => s.snapshot?.agents);
+  const messages = useApp(s => s.snapshot?.messages);
+  const conversations = useApp(s => s.snapshot?.conversations);
   const allProjects = useApp(s => s.snapshot?.projects);
   const allIssues = useApp(s => s.snapshot?.super.issues);
   const phrases = useMemo(() => mentionPhrases(allIssues), [allIssues]);
@@ -471,7 +475,7 @@ export function Composer({ agent, project, question, onSettings }: { agent: Agen
               </span>
             ) : null}
           </div>
-          <ComposerAction busy={busy} hasValue={canSend} onSend={() => void send()} onStop={() => void attempt(() => api.stop(agent.id))} />
+          <ComposerAction busy={busy} hasValue={canSend} stopConversationCount={openConversationsOf(agent.id, messages ?? [], conversations ?? [])} onSend={() => void send()} onStop={() => void attempt(() => api.stop(agent.id))} />
         </div>
       </div>
       {/* The line under the box: where it works, in a word, and how full its context is, said once. */}
