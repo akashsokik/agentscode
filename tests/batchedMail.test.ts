@@ -21,7 +21,7 @@ function agent(id: string, overrides: Partial<Agent> = {}): Agent {
   };
 }
 
-function setup(options: { hold?: (message: PeerMessage) => string | null } = {}) {
+function setup(options: { hold?: (message: PeerMessage) => string | null; userTurns?: Set<string> } = {}) {
   const store = new Store(path.join(tempDir('batched-mail'), 'data'));
   store.load();
   store.settings = { ...DEFAULT_SETTINGS, messageLimit: 50 };
@@ -37,6 +37,7 @@ function setup(options: { hold?: (message: PeerMessage) => string | null } = {})
     inChannel: () => true,
     channelPrompt: m => `CHANNEL ${m.text}`,
     ...(options.hold ? { hold: (_id: string, m: PeerMessage) => options.hold!(m) } : {}),
+    ...(options.userTurns ? { userTurn: (id: string) => options.userTurns!.has(id) } : {}),
   });
   /** The agent's turn ends; its next one starts if mail waits. */
   const end = async (id: string, ok = true) => { busy.delete(id); mailbox.finish(id, ok, ok ? undefined : 'boom'); mailbox.drain(id); await settle(); };
@@ -187,6 +188,25 @@ test('mail from another Mac keeps its own turn (ACH-D145), and does not take oth
   await end('c');
   assert.doesNotMatch(turnsOf('c')[0].text, /Other Mac, second/);
   assert.equal(paired2.status, 'queued');
+});
+
+test('work the user asked for and the team\'s own mail do not share a turn (the turn is the user\'s by its lead)', async () => {
+  const userTurns = new Set(['a', 'c']);
+  const { store, mailbox, busy, turnsOf, end } = setup({ userTurns });
+  busy.add('b');
+  const forUser = mailbox.send('a', 'b', 'For the user\'s task.');
+  userTurns.clear();
+  const own = mailbox.send('d', 'b', 'Our own idea.');
+  userTurns.add('c');
+  const forUser2 = mailbox.send('c', 'b', 'Also for the user.');
+  const conv = (m: PeerMessage) => store.conversations.find(c => c.id === m.conversationId)!;
+  assert.deepEqual([conv(forUser).userStarted, conv(own).userStarted, conv(forUser2).userStarted], [true, undefined, true]);
+  await end('b');
+  assert.equal(turnsOf('b')[0].task.messageId, forUser.id);
+  assert.equal(forUser2.status, 'delivering', 'the user\'s work rides together');
+  assert.equal(own.status, 'queued', 'the team\'s own waits for a turn of its own');
+  await end('b');
+  assert.equal(turnsOf('b')[1].task.messageId, own.id);
 });
 
 test('a conversation whose first queued message is a handoff is not jumped by its later plain mail', async () => {

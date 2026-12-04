@@ -700,13 +700,16 @@ export class Mailbox {
    * turn instead of queueing behind each other: the oldest queued message of each other conversation,
    * in arrival order, up to BATCH_LIMIT in all. Only plain mail, for lead and companions alike: a
    * handoff, report, stop, channel mention or side answer keeps its own turn, and so does mail from or
-   * for another Mac (ACH-D145). Each must be one that may go now (not held, its conversation open).
+   * for another Mac (ACH-D145). Each must be one that may go now (not held, its conversation open),
+   * and of the same kind as the lead: work the user asked for (userStarted) or not, since the host
+   * tells a turn serving the user (uncapped, ALL-D2) by the message that leads it.
    * A conversation's later messages wait for a later turn, so its order holds, and every message
    * keeps its own id and conversation: answers go back by message id, never crossed.
    */
   private companionsFor(id: string, lead: PeerMessage, queue: PeerMessage[]): PeerMessage[] {
     const batchable = (m: PeerMessage) => plainMail(m) && !isRemoteId(m.fromAgentId) && !isPeerId(m.fromAgentId) && !m.remote;
     if (!batchable(lead)) return [];
+    const forUser = Boolean(this.store.conversations.find(c => c.id === lead.conversationId)?.userStarted);
     const seen = new Set([lead.conversationId]);
     const picked: PeerMessage[] = [];
     for (const candidate of queue) {
@@ -716,7 +719,7 @@ export class Mailbox {
       seen.add(candidate.conversationId);
       if (!batchable(candidate) || !this.knownSender(candidate.fromAgentId)) continue;
       const conversation = this.store.conversations.find(c => c.id === candidate.conversationId);
-      if (!conversation || conversation.stopped || this.delivery.hold?.(id, candidate, conversation)) continue;
+      if (!conversation || conversation.stopped || Boolean(conversation.userStarted) !== forUser || this.delivery.hold?.(id, candidate, conversation)) continue;
       picked.push(candidate);
     }
     return picked;
