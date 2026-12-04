@@ -143,32 +143,33 @@ export interface StallWatchdogOptions {
   now?: () => number;
   wallClock?: () => Date;
   /**
-   * How long the loop has been busy, in ms, since the process started (default: the active time of
-   * performance.eventLoopUtilization). A late tick counts as a stall only for time the loop was busy:
-   * a timer macOS throttled (App Nap) or delayed while the loop slept is not one.
+   * The main thread's CPU time so far, in ms (default: process.threadCpuUsage). It tells a loop busy in
+   * JS from one held by a synchronous wait or a timer macOS throttled. (eventLoopUtilization reads 0 in
+   * Electron's utility process, where Chromium's message loop drives libuv: measured on Electron 45.)
    */
-  activeMs?: () => number;
+  cpuMs?: () => number;
   profiler?: Profiler;
 }
 
 /**
  * Watches the event loop with a drift timer: a tick that comes late by more than the threshold means
- * the loop was blocked that long. The line names what was running and what ended during the block.
- * Every busy window it also checks utilization, for a loop saturated by many shorter blocks.
+ * the loop was held that long. The line names what was running and what ended meanwhile, and whether
+ * the main thread was on the CPU. Every busy window it also checks the main thread's CPU share, for a
+ * loop saturated by many shorter blocks.
  */
 export class StallWatchdog {
-  private readonly o: Required<Omit<StallWatchdogOptions, 'registry' | 'now' | 'wallClock' | 'activeMs' | 'profiler'>>;
+  private readonly o: Required<Omit<StallWatchdogOptions, 'registry' | 'now' | 'wallClock' | 'cpuMs' | 'profiler'>>;
   private readonly registry: InFlight;
   private readonly now: () => number;
   private readonly wallClock: () => Date;
-  private readonly activeMs: () => number;
+  private readonly cpuMs: () => number;
   private readonly profiler: Profiler;
   private readonly log: RotatingFile;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTick = 0;
-  private lastActive = 0;
+  private lastCpu = 0;
   private windowStart = 0;
-  private windowActive = 0;
+  private windowCpu = 0;
   private lastProfileAt = -Infinity;
   private profiling: Promise<void> | null = null;
 
@@ -182,7 +183,7 @@ export class StallWatchdog {
     this.registry = options.registry ?? inFlight;
     this.now = options.now ?? (() => performance.now());
     this.wallClock = options.wallClock ?? (() => new Date());
-    this.activeMs = options.activeMs ?? (() => performance.eventLoopUtilization().active);
+    this.cpuMs = options.cpuMs ?? mainThreadCpuMs;
     this.profiler = options.profiler ?? inspectorProfile;
     this.log = new RotatingFile(path.join(this.o.dir, 'stalls.log'), this.o.maxBytes);
   }
@@ -190,7 +191,7 @@ export class StallWatchdog {
   start(): this {
     if (this.timer) return this;
     this.lastTick = this.windowStart = this.now();
-    this.lastActive = this.windowActive = this.activeMs();
+    this.lastCpu = this.windowCpu = this.cpuMs();
     this.write(`watchdog started (pid ${process.pid}): stalls over ${seconds(this.o.thresholdMs)}, busy over ${Math.round(this.o.busyAbove * 100)}% of ${seconds(this.o.busyWindowMs)}`);
     this.timer = setInterval(() => this.tick(), this.o.intervalMs);
     this.timer.unref?.();
@@ -208,18 +209,27 @@ export class StallWatchdog {
   /** One timer tick; public for tests. */
   tick(): void {
     const now = this.now();
-    const active = this.activeMs();
-    // Late by this much, but only as long as the loop was busy meanwhile.
-    const blocked = Math.min(now - this.lastTick - this.o.intervalMs, active - this.lastActive);
+    const cpu = this.cpuMs();
+    const late = now - this.lastTick - this.o.intervalMs;
+    const used = cpu - this.lastCpu;
     const since = this.lastTick;
     this.lastTick = now;
-    this.lastActive = active;
-    if (blocked >= this.o.thresholdMs) {
-      this.write(`stall ${seconds(blocked)}: the event loop was blocked. In flight: ${list(this.registry.running(now))}. Ended during it: ${list(this.registry.endedSince(since))}.`);
-      if (blocked >= this.o.profileOverMs) this.maybeProfile(`a ${seconds(blocked)} stall`);
+    this.lastCpu = cpu;
+    if (late >= this.o.thresholdMs) {
+      const running = this.registry.running(now);
+      const ended = this.registry.endedSince(since);
+      // On the CPU for most of it: JS held the loop. Off it: a synchronous wait (spawnSync, a slow
+      // disk) held it, or macOS throttled the timer while the loop slept; worth a line only when a
+      // request or tool call was there to wait.
+      const onCpu = used >= late / 2;
+      if (onCpu || running.length || ended.length) {
+        const why = onCpu ? `the event loop was busy (${seconds(used)} on the CPU)` : `the event loop was held but not on the CPU (${seconds(used)}): a synchronous wait, or a throttled timer`;
+        this.write(`stall ${seconds(late)}: ${why}. In flight: ${list(running)}. Ended during it: ${list(ended)}.`);
+      }
+      if (onCpu && late >= this.o.profileOverMs) this.maybeProfile(`a ${seconds(late)} stall`);
     }
     if (now - this.windowStart >= this.o.busyWindowMs) {
-      const share = (active - this.windowActive) / (now - this.windowStart);
+      const share = Math.min(1, (cpu - this.windowCpu) / (now - this.windowStart));
       const ended = this.registry.takeWindow();
       if (share >= this.o.busyAbove) {
         const most = ended.slice(0, 8).map(e => `${e.label} x${e.count} (${seconds(e.ms)})`).join(', ') || 'none';
@@ -228,7 +238,7 @@ export class StallWatchdog {
         this.maybeProfile(`a busy window (${Math.round(share * 100)}%)`);
       }
       this.windowStart = now;
-      this.windowActive = active;
+      this.windowCpu = cpu;
     }
   }
 
@@ -258,6 +268,13 @@ export class StallWatchdog {
       }
     })();
   }
+}
+
+/** The main thread's CPU time in ms; the whole process's where Node has no per-thread reading. */
+function mainThreadCpuMs(): number {
+  const thread = (process as { threadCpuUsage?: () => NodeJS.CpuUsage }).threadCpuUsage;
+  const usage = thread ? thread.call(process) : process.cpuUsage();
+  return (usage.user + usage.system) / 1000;
 }
 
 /** A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened). */

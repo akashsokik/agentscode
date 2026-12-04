@@ -37,7 +37,7 @@ test('a synthetic stall writes a line naming the route that blocked the loop (AC
     await (await fetch(`${base}/api/agents/abc/entries`)).json();
     await waitFor(() => /stall/.test(read(log)));
     const first = read(log).split('\n').find(l => / stall /.test(l))!;
-    assert.match(first, /^\S+Z stall \d+\.\d s: the event loop was blocked\./);
+    assert.match(first, /^\S+Z stall \d+\.\d s: the event loop was busy \(\d+\.\d s on the CPU\)\./);
     assert.match(first, /GET \/api\/agents\/abc\/entries \(\d+\.\d s\)/, 'the blocking route is named, with how long it ran');
     await (await fetch(`${base}/api/comms`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tool: 'list_issues' }) })).json();
     await waitFor(() => /tool list_issues by Lux/.test(read(log)));
@@ -57,7 +57,7 @@ test('a stall lists what was still running and what ended during it, longest fir
   let now = 0;
   const registry = new InFlight(() => now);
   const dir = tempDir('stall-clock');
-  const watchdog = new StallWatchdog({ dir, registry, now: () => now, activeMs: () => now, intervalMs: 100, thresholdMs: 1000, profileOverMs: Infinity, busyWindowMs: Infinity });
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, cpuMs: () => now, intervalMs: 100, thresholdMs: 1000, profileOverMs: Infinity, busyWindowMs: Infinity });
   try {
     watchdog.start();
     const endWork = registry.begin('GET /api/work');
@@ -70,7 +70,7 @@ test('a stall lists what was still running and what ended during it, longest fir
     watchdog.tick();
     endWork();
     const line = read(path.join(dir, 'stalls.log')).split('\n').find(l => / stall /.test(l))!;
-    assert.match(line, /stall 3\.9 s/);
+    assert.match(line, /stall 3\.9 s: the event loop was busy \(4\.0 s on the CPU\)\./);
     assert.match(line, /In flight: GET \/api\/work \(4\.1 s\), tool send_message by SuperAgent \(4\.1 s\)\./);
     assert.match(line, /Ended during it: GET \/api\/agents\/x\/entries \(4\.1 s\)\./);
     // A tick on time writes nothing more.
@@ -91,7 +91,7 @@ test('a busy window (many shorter blocks) is logged with what took the time', as
   let share = 0.95;
   let active = 0;
   const profiled: string[] = [];
-  const watchdog = new StallWatchdog({ dir, registry, now: () => now, activeMs: () => active, intervalMs: 100, busyWindowMs: 10_000, profiler: async ms => { profiled.push(`${ms}`); return {}; } });
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, cpuMs: () => active, intervalMs: 100, busyWindowMs: 10_000, profiler: async ms => { profiled.push(`${ms}`); return {}; } });
   const step = () => { now += 100; active += 100 * share; watchdog.tick(); };
   try {
     watchdog.start();
@@ -123,7 +123,7 @@ test('a stall over 3 s records one CPU profile an hour, keeping a few files', as
   const dir = tempDir('stall-profile');
   const recorded: number[] = [];
   const watchdog = new StallWatchdog({
-    dir, now: () => now, activeMs: () => now, wallClock: () => new Date(wall), intervalMs: 100, busyWindowMs: Infinity, maxProfiles: 2, profileMs: 1234,
+    dir, now: () => now, cpuMs: () => now, wallClock: () => new Date(wall), intervalMs: 100, busyWindowMs: Infinity, maxProfiles: 2, profileMs: 1234,
     profiler: async ms => { recorded.push(ms); return { nodes: [{ id: 1 }], startTime: 0, endTime: ms }; },
   });
   const stall = async (ms: number) => { now += 100 + ms; wall += 100 + ms; watchdog.tick(); await watchdog.profileDone; };
@@ -159,7 +159,7 @@ test('a stall over 3 s records one CPU profile an hour, keeping a few files', as
 test('a failed profile is logged, and the watchdog keeps going', async () => {
   let now = 0;
   const dir = tempDir('stall-profile-fail');
-  const watchdog = new StallWatchdog({ dir, now: () => now, activeMs: () => now, intervalMs: 100, busyWindowMs: Infinity, profiler: async () => { throw new Error('Inspector is not available'); } });
+  const watchdog = new StallWatchdog({ dir, now: () => now, cpuMs: () => now, intervalMs: 100, busyWindowMs: Infinity, profiler: async () => { throw new Error('Inspector is not available'); } });
   try {
     watchdog.start();
     now += 4100; watchdog.tick(); await watchdog.profileDone;
@@ -172,20 +172,29 @@ test('a failed profile is logged, and the watchdog keeps going', async () => {
   }
 });
 
-test('a late tick while the loop slept (a throttled timer) is no stall', () => {
+test('a late tick off the CPU: logged only when a request waited, and never profiled', () => {
   let now = 0;
-  let active = 0;
-  const dir = tempDir('stall-throttled');
+  let cpu = 0;
+  const registry = new InFlight(() => now);
+  const dir = tempDir('stall-offcpu');
   const profiled: number[] = [];
-  const watchdog = new StallWatchdog({ dir, now: () => now, activeMs: () => active, intervalMs: 100, busyWindowMs: Infinity, profiler: async ms => { profiled.push(ms); return {}; } });
+  const log = () => read(path.join(dir, 'stalls.log'));
+  const watchdog = new StallWatchdog({ dir, registry, now: () => now, cpuMs: () => cpu, intervalMs: 100, busyWindowMs: Infinity, profiler: async ms => { profiled.push(ms); return {}; } });
   try {
     watchdog.start();
-    now += 5000; active += 20; watchdog.tick();
-    assert.doesNotMatch(read(path.join(dir, 'stalls.log')), / stall /);
-    // Late and busy: a stall, as long as the loop was busy, not as late as the tick.
-    now += 5000; active += 2500; watchdog.tick();
-    assert.match(read(path.join(dir, 'stalls.log')), / stall 2\.5 s:/);
-    assert.deepEqual(profiled, []);
+    // The loop slept and macOS throttled the timer: nobody waited, so no line.
+    now += 5000; cpu += 20; watchdog.tick();
+    assert.doesNotMatch(log(), / stall /);
+    // Held off the CPU while a request waited (a spawnSync, say): a line that says so.
+    const end = registry.begin('POST /api/super/restart');
+    now += 4000; cpu += 30; watchdog.tick();
+    end();
+    assert.match(log(), / stall 3\.9 s: the event loop was held but not on the CPU \(0\.0 s\): a synchronous wait, or a throttled timer\. In flight: POST \/api\/super\/restart \(4\.0 s\)\./);
+    assert.deepEqual(profiled, [], 'a profile shows nothing of a wait');
+    // On the CPU for most of a late tick: a stall, and over 3 s a profile.
+    now += 5000; cpu += 2600; watchdog.tick();
+    assert.match(log(), / stall 4\.9 s: the event loop was busy \(2\.6 s on the CPU\)\. In flight: none\./);
+    assert.deepEqual(profiled, [20_000]);
   } finally {
     watchdog.stop();
     fs.rmSync(dir, { recursive: true, force: true });
