@@ -404,7 +404,7 @@ test('ACH-197: a long turn in a clone the agent made outside every project keeps
   execFileSync('git', ['init', '-q', '-b', `feat/${x.key}-visible-polling`, clone]);
   fs.mkdirSync(path.join(clone, 'web'));
   const agent = h.store.agents.get(h.ada.id)!;
-  delete agent.worktree;
+  agent.worktree = null;
   await h.work(h.ada);
   agent.workingIn = undefined;
   // Its tool calls work in the clone; their text never names the key ("ach188", not "ACH-188").
