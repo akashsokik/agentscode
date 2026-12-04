@@ -43,16 +43,6 @@ html.desktop-app [data-window-drag] :is(button, a, input, select, textarea, [rol
 }
 
 @theme {
-  /* Tailwind's spin utility (StatusMark's pending mark), as one loop of 60 turns in 60 s rather
-     than one turn a second: the same motion and speed (ACH-D73), but Chrome wakes the main thread
-     at each loop's end even for an animation the compositor runs, and a working view shows a
-     dozen spinners (ACH-69). */
-  --animate-spin: spin-turns 60s linear infinite;
-  @keyframes spin-turns {
-    to {
-      transform: rotate(21600deg);
-    }
-  }
   /* Preserve descenders in compact labels, including two 10px lines in a 30px tab. */
   --leading-label: 1.4;
   --color-background-base: hsl(

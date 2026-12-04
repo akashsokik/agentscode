@@ -24,16 +24,22 @@ class FakeCanvas {
   height = 0;
   style: Record<string, string> = {};
   parentElement: object | null = null;
+  hidden = false;
   drawn: FakeCanvas[] = [];
   animations: FakeAnimation[] = [];
+  context: { fillStyle: string } | null = null;
   getContext() {
-    return { fillStyle: '', globalAlpha: 1, scale() {}, beginPath() {}, arc() {}, fill() {}, drawImage: (from: FakeCanvas) => { this.drawn.push(from); } };
+    return this.context ??= { fillStyle: '', globalAlpha: 1, scale() {}, beginPath() {}, arc() {}, fill() {}, drawImage: (from: FakeCanvas) => { this.drawn.push(from); } } as { fillStyle: string };
   }
   animate(keyframes: unknown, timing: FakeAnimation['timing']) { const a = new FakeAnimation(keyframes, timing); this.animations.push(a); return a; }
   get playing() { return this.animations.at(-1); }
 }
 
 const page = { hidden: false, light: false, reduced: false, dpr: 1 };
+/** The page's text colour, by theme (styles.css --color-content: 92% on dark, 18% on light). */
+const CONTENT = { dark: 'rgb(235, 235, 235)', light: 'rgb(46, 46, 46)' };
+const appended: FakeCanvas[] = [];
+let computed = 0;
 const on: Record<string, (() => void)[]> = { visibilitychange: [], reduced: [], scale: [], theme: [] };
 let report: ((entries: { target: object; isIntersecting: boolean }[]) => void) | null = null;
 const watched = new Set<object>();
@@ -43,6 +49,11 @@ Object.assign(globalThis, {
     documentElement: { classList: { contains: (name: string) => name === 'theme-light' && page.light } },
     addEventListener: (type: string, listener: () => void) => { on[type]?.push(listener); },
     createElement: () => new FakeCanvas(),
+    body: { appendChild: (el: FakeCanvas) => { appended.push(el); } },
+  },
+  getComputedStyle: (el: FakeCanvas) => {
+    computed++;
+    return { color: el.style.color === 'var(--color-content)' ? CONTENT[page.light ? 'light' : 'dark'] : '' };
   },
   window: {
     get devicePixelRatio() { return page.dpr; },
@@ -147,4 +158,39 @@ test('a new motion on the same canvas gets its own strip and steps', () => {
   assert.equal(canvas.playing!.timing.easing, `steps(${count})`);
   assert.equal(canvas.animations[0].playState, 'idle', 'the old animation cancelled');
   detach();
+});
+
+test('ACH-229: the loading mark\'s theme colour is resolved on the page for each theme, and a theme switch redraws it', () => {
+  page.light = false;
+  fire('theme');
+  const canvas = new FakeCanvas();
+  canvas.parentElement = {};
+  const detach = attachActivityMark(canvas, 'thinking', 'var(--color-content)', 14);
+  const fill = () => canvas.drawn.at(-1)!.context!.fillStyle;
+  assert.equal(fill(), CONTENT.dark, 'the dark theme\'s text colour, not the token');
+  assert.equal(appended.length, 1, 'one hidden probe');
+  assert.equal(appended[0].hidden, true);
+  // Light: redrawn in the light theme's text colour.
+  page.light = true;
+  fire('theme');
+  assert.equal(fill(), CONTENT.light);
+  // Back to dark: the colour each theme resolved to is kept, so no style is read again.
+  const reads = computed;
+  page.light = false;
+  fire('theme');
+  assert.equal(fill(), CONTENT.dark);
+  assert.equal(computed, reads);
+  // Another loading mark shares the probe and the baked strip.
+  const other = new FakeCanvas();
+  other.parentElement = {};
+  const detachOther = attachActivityMark(other, 'thinking', 'var(--color-content)', 14);
+  assert.equal(other.drawn[0], canvas.drawn.at(-1));
+  assert.equal(appended.length, 1);
+  // An agent's hex colour is drawn as is, without reading styles.
+  const agent = new FakeCanvas();
+  agent.parentElement = {};
+  const detachAgent = attachActivityMark(agent, 'thinking', '#02b5a2', 14);
+  assert.equal(agent.drawn[0].context!.fillStyle, '#02b5a2');
+  assert.equal(computed, reads);
+  for (const d of [detach, detachOther, detachAgent]) d();
 });

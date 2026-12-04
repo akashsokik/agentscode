@@ -311,7 +311,7 @@ export function DelegationRow({ message }: { message: PeerMessage }) {
         <span className="shrink-0 text-content/50">Delegated {kindWords(delegation.kind).toLowerCase()} to</span>
         <span className="flex shrink-0 items-center gap-1 text-content/70"><AgentAvatar agent={recipient ?? { id: message.toAgentId }} className="size-3.5" />{message.toName}</span>
         <span className="min-w-0 flex-1 truncate text-content/50 transition-colors duration-200 group-hover:text-content/75"><RefText inert text={title} /></span>
-        <span className="ml-2 text-[12px]"><StateChip state={state} /></span>
+        <span className="ml-2 flex shrink-0 items-center text-[12px]"><StateChip state={state} /></span>
       </button>
       {open ? (
         <div id={detailId} className="min-w-0 pb-2 text-[13px]">

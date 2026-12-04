@@ -1,7 +1,8 @@
 // ACH-167/ACH-168 (ACH-D176): the transcript's working row shows what the agent is doing as one of
 // four original dot motions, in the agent's own colour. This file is the pure part: which motion an
 // activity is, the dot fields each motion draws, and how a mark plays (ACH-187). The canvas side is
-// web/activityMarks.ts. Everywhere else keeps the StatusMark pending spinner (ACH-D174, ACH-D45).
+// web/activityMarks.ts. Loading, with no agent at work, is the same engine's thinking motion in the
+// neutral text colour (ACH-229, ACH-D192): the app has no other spinner.
 
 export type ActivityMotion = 'thinking' | 'reading' | 'editing' | 'running';
 export const ACTIVITY_MOTIONS: readonly ActivityMotion[] = ['thinking', 'reading', 'editing', 'running'];
@@ -47,6 +48,13 @@ export function phaseMotion(kind: string): ActivityMotion {
 export function fieldSize(motion: ActivityMotion): { cols: number; rows: number } {
   return motion === 'reading' || motion === 'editing' ? { cols: 7, rows: 5 } : { cols: 7, rows: 7 };
 }
+/**
+ * The app's loading mark (ACH-229, ACH-D192): StatusMark pending with no agent at work draws the thinking
+ * motion in the neutral text colour, a CSS colour the engine resolves for the theme on the page.
+ */
+export const LOADING_MOTION: ActivityMotion = 'thinking';
+export const LOADING_COLOUR = 'var(--color-content)';
+
 /** At or below this size (px) a mark draws the coarse field: fewer, larger dots of the same motion (ACH-171). */
 export const COARSE_MAX_PX = 12;
 
@@ -61,11 +69,22 @@ export function markGrid(motion: ActivityMotion, size: number): { cols: number; 
   return { cols: 4, rows: fine.rows === 7 ? 4 : 3, coarse: true };
 }
 
-/** A coarse dot's still light: the fine still glyph's dot nearest it. */
+/**
+ * A coarse dot's still light (ACH-229, ACH-D192). The still glyphs keep to the field's inner dots, so
+ * the coarse dots sample the inner ones: fine columns and rows 1 to n - 2, spread evenly. A glyph that
+ * still comes out blank (thinking's cross sits on the centre line, which a 4-wide field has no dot on)
+ * shows the field's centre dot instead: its middle dots, so a 12 px mark never stills to nothing.
+ */
 export function stillLightAt(motion: ActivityMotion, col: number, row: number, grid: { cols: number; rows: number; coarse: boolean }): number {
   if (!grid.coarse) return stillLight(motion, col, row);
   const fine = fieldSize(motion);
-  return stillLight(motion, Math.round(col * (fine.cols - 1) / (grid.cols - 1)), Math.round(row * (fine.rows - 1) / (grid.rows - 1)));
+  const inner = (at: number, coarse: number, n: number) => Math.round(1 + at * (n - 3) / (coarse - 1));
+  const sampled = (c: number, r: number) => stillLight(motion, inner(c, grid.cols, fine.cols), inner(r, grid.rows, fine.rows));
+  let blank = true;
+  for (let r = 0; r < grid.rows && blank; r++) for (let c = 0; c < grid.cols && blank; c++) blank = sampled(c, r) < .5;
+  if (!blank) return sampled(col, row);
+  const middle = (at: number, n: number) => Math.abs(at - (n - 1) / 2) < 1;
+  return middle(col, grid.cols) && middle(row, grid.rows) ? .9 : .06;
 }
 
 /** One loop of the motion, in ms. */
