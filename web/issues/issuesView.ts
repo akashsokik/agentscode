@@ -168,6 +168,9 @@ export function matchesQuery(issue: SuperIssue, query: string): boolean {
 export type IssuesGrouping = 'status' | 'assignee' | 'project' | 'priority' | 'none';
 export type IssuesOrdering = 'manual' | 'priority' | 'updated' | 'created' | 'due';
 export type RowProperty = 'key' | 'priority' | 'labels' | 'project' | 'due' | 'assignee' | 'updated';
+/** How the page lays the issues out (ACH-D186): the list beside the detail, or the board's status columns. */
+export type IssuesLayout = 'list' | 'board';
+const LAYOUTS: readonly { value: IssuesLayout }[] = [{ value: 'list' }, { value: 'board' }];
 
 /** `short` fits the Display menu's segmented control; `label` is the full name. */
 export const GROUPINGS: readonly { value: IssuesGrouping; label: string; short: string }[] = [
@@ -193,11 +196,14 @@ export interface IssuesDisplay {
   showClosed: boolean;
   /** What each row shows after its title. */
   properties: RowProperty[];
+  /** List or Board (ACH-207): the header's toggle, kept with the other options so it lasts across restarts. */
+  layout: IssuesLayout;
 }
 
 export const DEFAULT_DISPLAY: IssuesDisplay = {
   groupBy: 'status', orderBy: 'manual', showSubIssues: true, showEmptyGroups: false, showClosed: true,
   properties: ['key', 'priority', 'labels', 'project', 'due', 'assignee', 'updated'],
+  layout: 'list',
 };
 
 /** Stored options, checked field by field; anything unknown or missing takes its default. */
@@ -213,6 +219,7 @@ export function displayFrom(raw: unknown): IssuesDisplay {
     showEmptyGroups: bool(r.showEmptyGroups, DEFAULT_DISPLAY.showEmptyGroups),
     showClosed: bool(r.showClosed, DEFAULT_DISPLAY.showClosed),
     properties,
+    layout: pick(r.layout, LAYOUTS, DEFAULT_DISPLAY.layout),
   };
 }
 
@@ -356,4 +363,60 @@ export function neighbourAfterLeaving(before: readonly string[], after: readonly
   if (at < 0) return null;
   for (const candidate of [...before.slice(at + 1), ...before.slice(0, at).reverse()]) if (after.includes(candidate)) return candidate;
   return null;
+}
+
+// ---- The board (ACH-207, ACH-D186) ------------------------------------------------------------------
+
+/**
+ * The board's columns: one per status, each open status even when empty, Done and Canceled only while
+ * the Display shows them. The filters and the Display (order, sub-issues, Done and Canceled) apply as in
+ * the list; the list's view tabs and search do not, since the board shows every status.
+ */
+export function boardColumns(issues: readonly SuperIssue[] | undefined, choice: { filters: IssueFilters; display: IssuesDisplay }, today: string): { status: IssueStatus; items: SuperIssue[]; closed: boolean }[] {
+  const kept = displayedIssues(issues, choice.display).filter(g => matchesFilters(g, choice.filters, today));
+  const sorted = sortIssues(kept, choice.display.orderBy);
+  return ISSUE_STATUSES
+    .filter(status => !CLOSED_STATUSES.includes(status) || choice.display.showClosed)
+    .map(status => ({ status, items: sorted.filter(g => g.status === status), closed: CLOSED_STATUSES.includes(status) }));
+}
+
+/**
+ * What dropping an issue at place `at` of a column does: its new status, through the status picker's
+ * update (api.updateIssue), and in the backlog order, its place in the open backlog (api.moveIssue,
+ * 0 first) before the card it lands above, or after the column's last card. Null when nothing changes.
+ * `column` is the target column's cards as shown; `all` every issue, for the open backlog.
+ */
+export function boardDrop(all: readonly SuperIssue[], id: string, to: IssueStatus, column: readonly SuperIssue[], at: number, orderBy: IssuesOrdering): { status?: IssueStatus; move?: number } | null {
+  const issue = all.find(g => g.id === id);
+  if (!issue) return null;
+  const out: { status?: IssueStatus; move?: number } = {};
+  if (issue.status !== to) out.status = to;
+  // Back where it was in its own column: its neighbours are the same, so its place in the backlog stays.
+  const unmoved = issue.status === to && column.findIndex(g => g.id === id) === at;
+  if (orderBy === 'manual' && !CLOSED_STATUSES.includes(to) && !unmoved) {
+    const backlog = sortIssues(all.filter(isOpenIssue), 'manual');
+    const rest = column.filter(g => g.id !== id);
+    const before = rest[at], after = rest[at - 1];
+    const without = backlog.filter(g => g.id !== id);
+    const place = before ? without.indexOf(before) : after ? without.indexOf(after) + 1 : -1;
+    const now = backlog.findIndex(g => g.id === id);
+    if (place >= 0 && (now < 0 || place !== now)) out.move = place;
+  }
+  return out.status || out.move !== undefined ? out : null;
+}
+
+/**
+ * Moving a card with the keyboard (ACH-207): Alt with the left or right arrow takes it to the next open
+ * column, at the same place or the end; Alt with up or down moves it within its column. Where it goes,
+ * for boardDrop, or null at an edge.
+ */
+export function boardKeyMove(columns: readonly { status: IssueStatus; items: readonly SuperIssue[] }[], id: string, key: 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown'): { to: IssueStatus; at: number } | null {
+  const from = columns.findIndex(c => c.items.some(g => g.id === id));
+  if (from < 0) return null;
+  const index = columns[from].items.findIndex(g => g.id === id);
+  if (key === 'ArrowUp') return index > 0 ? { to: columns[from].status, at: index - 1 } : null;
+  if (key === 'ArrowDown') return index < columns[from].items.length - 1 ? { to: columns[from].status, at: index + 1 } : null;
+  const next = columns[from + (key === 'ArrowLeft' ? -1 : 1)];
+  if (!next) return null;
+  return { to: next.status, at: Math.min(index, next.items.length) };
 }
