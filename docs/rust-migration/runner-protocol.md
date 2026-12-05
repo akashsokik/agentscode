@@ -128,6 +128,11 @@ leaves its queue empty, exactly as the in-process runners do.
 `turnEnd` may carry `closing: true`: the engine's long-lived process went away mid-turn, and a
 `closed` follows. The manager drops its queue first, as the in-process runner does.
 
+The host gives Claude's CLI the environment the Agent SDK would: the manager's, with
+`CLAUDE_CODE_ENTRYPOINT=sdk-ts` unless set, and no `NODE_OPTIONS` or `DEBUG`. It does not set
+`CLAUDE_AGENT_SDK_VERSION` or `CLAUDE_CODE_SDK_READS_SESSION_STATE`, which describe the SDK itself.
+With no CLI found (`bin` empty) the turn fails; the SDK's bundled binary is not used.
+
 ### Policy stays with the manager
 
 PodCode's permission policy (who may use which tool, the own-file, push and credential guards,

@@ -4,6 +4,7 @@
 // (tests/contract/engine/stub.mjs, its stream-json control protocol). The policy (hooks, approvals,
 // mid-turn mail) is answered by the manager over the protocol's `control` messages.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -20,7 +21,16 @@ import { FakeDreamEngine, tempDir, waitFor } from './helpers.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const HOST = path.join(ROOT, 'rust', 'target', 'release', 'podcode-engines');
-const skip = fs.existsSync(HOST) ? false : 'The Rust host is not built (npm run build:core).';
+/** The host's hello: a build from before ACH-282 has no Claude adapter, and these tests skip rather than fail on it. */
+function hostEngines(): string[] {
+  try {
+    const out = spawnSync(HOST, [], { input: `${JSON.stringify({ t: 'hello', protocol: 1 })}\n`, encoding: 'utf8', timeout: 10_000 }).stdout;
+    return (JSON.parse(out.split('\n')[0]) as { engines?: string[] }).engines ?? [];
+  } catch {
+    return [];
+  }
+}
+const skip = !fs.existsSync(HOST) ? 'The Rust host is not built (npm run build:core).' : !hostEngines().includes('claude') ? 'The Rust host build is older than its Claude adapter (npm run build:core).' : false;
 
 let hub: EngineHub;
 let dir: string;
@@ -158,8 +168,12 @@ test('claude via the Rust host, the runner alone: live settings, the commands li
 
 // ---- parity: the Agent SDK (ClaudeRunner) and the Rust host, on one recorded Claude session -------
 
-/** A recording claude: notes its argv and every stdin line, answers initialize, and plays one turn. */
-function recordingClaude(dir: string): { bin: string; record: string } {
+/**
+ * A recording claude: notes its argv and every stdin line, answers initialize, and plays one turn.
+ * `stall`: the first turn never reports its end, even when interrupted; the next one first gets that
+ * turn's late result (ACH-162). `askdie`: it asks can_use_tool, then dies before the answer.
+ */
+function recordingClaude(dir: string, mode: 'turn' | 'stall' | 'askdie' = 'turn'): { bin: string; record: string } {
   const record = path.join(dir, 'record.ndjson');
   const script = path.join(dir, 'claude.mjs');
   fs.writeFileSync(script, `
@@ -168,13 +182,23 @@ const out = m => process.stdout.write(JSON.stringify(m) + '\\n');
 if (process.argv.includes('--version')) { console.log('2.1.321 (Claude Code)'); process.exit(0); }
 fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null }) + '\\n');
 const session = 'sess-parity';
+const mode = ${JSON.stringify(mode)};
+let users = 0;
 const asst = (uuid, content, usage = { input_tokens: 0, output_tokens: 0 }) => out({ type: 'assistant', uuid, session_id: session, parent_tool_use_id: null, message: { model: 'opus', content, usage } });
 readline.createInterface({ input: process.stdin }).on('line', line => {
   fs.appendFileSync(${JSON.stringify(record)}, line + '\\n');
   const m = JSON.parse(line);
   if (m.type === 'control_request' && m.request.subtype === 'initialize') return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { commands: [], models: [] } } });
+  if (m.type === 'control_request') return out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } });
   if (m.type !== 'user') return;
+  users++;
   out({ type: 'system', subtype: 'init', session_id: session, uuid: 'u0' });
+  if (mode === 'askdie') {
+    out({ type: 'control_request', request_id: 'ask-1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' }, tool_use_id: 'toolu_9', permission_suggestions: [] } });
+    return setTimeout(() => process.exit(1), 300);
+  }
+  if (mode === 'stall' && users === 1) return asst('s1', [{ type: 'text', text: 'Working on it.' }]);
+  if (mode === 'stall') out({ type: 'result', subtype: 'error_during_execution', is_error: true, errors: [], session_id: session, uuid: 'late', duration_ms: 600000, num_turns: 1, total_cost_usd: 0, usage: {} });
   asst('u1', [{ type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'Looking.' }, { type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'src/a.ts' } }], { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 3 });
   out({ type: 'user', uuid: 'u2', session_id: session, parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'line1\\nline2' }] } });
   asst('u3', [{ type: 'tool_use', id: 'toolu_2', name: 'Bash', input: { command: 'cd sub && npm test' } }]);
@@ -193,6 +217,8 @@ test('parity: one recorded Claude session through the Agent SDK and through the 
   const dir = tempDir('claude-parity');
   const cwd = tempDir('claude-parity-cwd');
   const { bin, record } = recordingClaude(dir);
+  const png = path.join(dir, 'shot.png');
+  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64'));
   const run = async (make: (ctx: RunnerContext) => Runner) => {
     const calls: unknown[] = [];
     let ready = 0;
@@ -205,7 +231,8 @@ test('parity: one recorded Claude session through the Agent SDK and through the 
     };
     const agent = { id: 'p1', name: 'Pat', engine: 'claude', autonomy: 'edits', role: 'dev', model: 'opus', effort: 'high', serviceTier: 'fast', sessionId: null, worktree: null, useMcp: false, home: path.join(dir, 'home') } as unknown as Agent;
     const runner = make({ agent: () => agent, project: null, cwd, binPath: bin, hooks, commsToken: 'tok', instructions: () => 'INSTRUCTIONS', preparePrompt: t => `PREPARED ${t}`, directories: () => [path.join(dir, 'extra')] });
-    runner.send('Fix the watcher.');
+    // An image, so the user message's image blocks are compared too.
+    runner.send('Fix the watcher.', undefined, [{ path: png, mediaType: 'image/png' }]);
     await waitFor(() => ready === 1, 'the recorded turn to end', 30_000);
     await runner.dispose?.();
     const [head, ...lines] = fs.readFileSync(record, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
@@ -288,6 +315,64 @@ test('side answers through the Rust host: a fork of the running session, guarded
     assert.deepEqual(answer, { ok: true, text: 'On the long job.', error: undefined, costUsd: 0, usage: { inputTokens: 9, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 } });
     await turn.complete('Done.');
     await waitFor(() => ready === 1, 'ready');
+  } finally {
+    await runner.dispose();
+  }
+});
+
+/** A runner on a recording claude, with its hooks noted. */
+function recorded(bin: string, autonomy = 'edits', approve?: RunnerHooks['approval']) {
+  const turnEnds: TurnResult[] = [];
+  const closed: (string | null)[] = [];
+  let ready = 0;
+  const hooks: RunnerHooks = {
+    session: () => {}, entry: () => {}, activity: () => {}, turnStart: () => {}, processStarted: () => {}, context: () => {},
+    turnEnd: r => { turnEnds.push(r); }, ready: () => { ready++; }, closed: e => { closed.push(e ?? null); },
+    approval: approve ?? (async () => ({ allow: true })),
+  };
+  const agent = { id: 'rec', name: 'Rec', engine: 'claude', autonomy, role: 'dev', model: '', effort: '', sessionId: null, worktree: null, home: tempDir('rec-home') } as unknown as Agent;
+  const ctx: RunnerContext = { agent: () => agent, project: null, cwd: tempDir('rec'), binPath: bin, hooks, instructions: () => 'INSTRUCTIONS' };
+  return { ctx, turnEnds, closed, ready: () => ready };
+}
+
+test('a stop the CLI never reports ends after 8 s, and its late result does not end the next turn (ACH-162), as in-process', { skip, timeout: 90_000 }, async () => {
+  for (const make of [(ctx: RunnerContext) => new ClaudeRunner(ctx) as Runner, (ctx: RunnerContext) => new ExternalRunner(ctx, HOST) as Runner]) {
+    const { bin } = recordingClaude(tempDir('claude-stall'), 'stall');
+    const r = recorded(bin);
+    const runner = make(r.ctx);
+    try {
+      runner.send('Long job');
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const stoppedAt = Date.now();
+      await runner.interrupt();
+      await waitFor(() => r.ready() === 1, 'the stop fallback', 20_000);
+      assert.ok(Date.now() - stoppedAt >= 7500, 'after the 8 s fallback');
+      assert.deepEqual(r.turnEnds, [{ ok: false, stopped: true, summary: '', pending: 0 }]);
+      runner.send('Next');
+      await waitFor(() => r.ready() === 2, 'the next turn', 20_000);
+      assert.equal(r.turnEnds.length, 2, 'the late result was dropped, not taken as this turn\'s end');
+      assert.equal(r.turnEnds[1].ok, true);
+      assert.equal(r.turnEnds[1].summary, 'Done.');
+    } finally {
+      await runner.dispose?.();
+    }
+  }
+});
+
+test('a CLI that dies while the user is asked: the approval\'s signal aborts, the turn ends with the error, and closed follows', { skip, timeout: 60_000 }, async () => {
+  const { bin } = recordingClaude(tempDir('claude-askdie'), 'askdie');
+  let aborted = false;
+  const r = recorded(bin, 'ask', (_request, signal) => new Promise(resolve => {
+    signal.addEventListener('abort', () => { aborted = true; resolve({ allow: false, message: 'gone' }); }, { once: true });
+  }));
+  const runner = new ExternalRunner(r.ctx, HOST);
+  try {
+    runner.send('Clean up');
+    await waitFor(() => r.ready() === 1, 'the turn to end', 20_000);
+    assert.equal(aborted, true, 'the pending approval was aborted');
+    assert.equal(r.turnEnds[0].ok, false);
+    assert.match(r.turnEnds[0].error ?? '', /exited with code 1/);
+    assert.equal(r.closed.length, 1);
   } finally {
     await runner.dispose();
   }

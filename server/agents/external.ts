@@ -235,6 +235,7 @@ export class ExternalRunner implements Runner {
       this.stopSides();
       this.running = false;
       this.sessionOpen = false;
+      this.abortControls();
       this.write({ t: 'close', runner: this.runnerId() }, host);
     } else if (this.running) {
       const idle = new Promise<void>(resolve => { this.onIdle = resolve; });
@@ -377,7 +378,14 @@ export class ExternalRunner implements Runner {
   private retireSession(): void {
     if (!this.sessionOpen) return;
     this.sessionOpen = false;
+    this.abortControls();
     this.write({ t: 'close', runner: this.runnerId() });
+  }
+
+  /** As the SDK's cleanup: a CLI that is gone leaves no control request waiting (an approval's signal aborts). */
+  private abortControls(): void {
+    for (const controller of this.controls.values()) controller.abort();
+    this.controls.clear();
   }
 
   /** The host, started (and greeted) on first use; null when it cannot start, after ending the turn. */
@@ -489,6 +497,7 @@ export class ExternalRunner implements Runner {
       }
       case 'closed':
         this.sessionOpen = false;
+        this.abortControls();
         hooks.closed(typeof m.error === 'string' ? m.error : undefined);
         return;
       case 'log': if (m.level === 'warn' || m.level === 'error') console.error(`[engine-host] ${String(m.text ?? '')}`); return;
