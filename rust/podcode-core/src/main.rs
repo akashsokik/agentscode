@@ -24,6 +24,7 @@ mod families;
 mod family;
 mod proxy;
 mod switches;
+mod terminals;
 mod transcripts;
 #[cfg(test)]
 mod proxy_tests;
