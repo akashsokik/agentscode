@@ -6,6 +6,7 @@ mod codex;
 mod describe;
 mod paths;
 mod protocol;
+mod tracker;
 
 use protocol::{Inbound, Out, PROTOCOL};
 use serde_json::json;
