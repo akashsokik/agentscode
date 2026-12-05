@@ -35,6 +35,7 @@ const AGENTS = 18;
 const PROJECTS = 4;
 const CHANNELS = 8;
 const POSTS_PER_CHANNEL = 12;
+/** 1.5 times the 48-issue bench; super.json plus issues.json come to about the live 0.91 MB. */
 const ISSUES = 72;
 const MESSAGES = 2_000;
 const CONVERSATIONS = 366;
@@ -184,7 +185,7 @@ export async function buildTemplate(spec: HomeSpec = FULL, dir = templateDir(spe
     }
     for (let i = 0; i < count(ISSUES, 2); i++) {
       const project = projects[i % projects.length];
-      const view = await call('POST', '/api/super/issues', { text: `Issue ${i}: ${prose(next, 40)}\n\n${prose(next, 600 + Math.floor(next() * 1800))}`, projectId: project.id });
+      const view = await call('POST', '/api/super/issues', { text: `Issue ${i}: ${prose(next, 40)}\n\n${prose(next, 2000 + Math.floor(next() * 1800))}`, projectId: project.id });
       const issue = (view.issues as Json[]).find(x => x.text.startsWith(`Issue ${i}:`))!;
       // A mix of states, each with an owner or done, so the backlog is real but no start offers one.
       const r = next();
