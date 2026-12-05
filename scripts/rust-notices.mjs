@@ -7,8 +7,10 @@
 //
 // NOTICE gets one line per crate (name, version, license, repository) between its markers;
 // RUST-LICENSES.txt gets each crate's own license files, read from the cargo registry, with crates
-// whose text is identical grouped under it. Run it after any change to rust/Cargo.lock.
-// tests/rustNotices.test.ts checks NOTICE against Cargo.lock without cargo.
+// whose text is identical grouped under it. `npm run build:desktop` runs it right after building
+// the Rust binaries, so every packaged app (and every release) ships notices that match its
+// Cargo.lock. The committed copies may lag behind Cargo.lock between releases; npm test does not
+// check them, so a branch that changes Cargo.lock never has to regenerate them to merge.
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
