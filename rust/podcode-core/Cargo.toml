@@ -22,7 +22,7 @@ tokio = { version = "1", features = ["rt", "net", "io-std", "io-util", "macros",
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value", "float_roundtrip"] }
 # Transcript entries keep their top-level keys in first-seen order (transcripts.rs, ACH-263).
 indexmap = { version = "2", features = ["serde"] }
 # The existing Markdown heading and metadata grammar (R6, ACH-265).
@@ -31,13 +31,15 @@ regex = "1"
 portable-pty = "0.9.0"
 libc = "0.2"
 getrandom = "0.3"
+# Remote access stores (remote_store.rs, ACH-328): token hashes and device proofs.
+sha2 = "0.10"
+hmac = "0.12"
 # Engine usage readers (usage.rs, ACH-304): JavaScript-style patterns and ISO dates as Date.parse reads them.
 regex-lite = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Claude's usage read (usage_read.rs): HTTPS as Node's fetch does it, Mozilla roots, no proxy from the environment.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
-# Claude Code's Keychain item name: the first 8 hex digits of sha256(NFC(CLAUDE_CONFIG_DIR)).
-sha2 = "0.10"
+# Claude Code's Keychain item name: the first 8 hex digits of sha256(NFC(CLAUDE_CONFIG_DIR)) (sha2 above).
 unicode-normalization = "0.1"
 
 [dev-dependencies]

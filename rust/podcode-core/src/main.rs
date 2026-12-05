@@ -30,6 +30,7 @@ mod terminals;
 mod transcripts;
 mod wakeups;
 mod prs;
+mod state;
 mod usage;
 mod usage_read;
 #[cfg(test)]
