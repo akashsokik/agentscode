@@ -15,6 +15,7 @@
 // answered), so a test can await the server's state right after. Tool names are PodCode's (Claude
 // Code's): the agy stub maps them to agy's own names, so one test drives either engine.
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -215,8 +216,29 @@ export interface EngineHub {
   engines(): Record<EngineKind, EngineInfo>;
   /** Every stub invocation so far: probes, turns, refusals. */
   invocations(): StubInvocation[];
+  /**
+   * What the usage readers find (ACH-304): the Keychain items the `security` stand-in answers with,
+   * codex app-server's and `agy usage --json`'s answers, and Claude's usage endpoint's. Each given key
+   * replaces that one; null removes it (the reader then sees nothing, as with no login).
+   */
+  usage(fixtures: UsageFixtures): void;
+  /** The loopback stand-in for Claude's usage endpoint, for the server's PODCODE_CONTRACT_CLAUDE_USAGE_URL. */
+  readonly claudeUsageUrl: string;
+  /** The requests Claude's usage stand-in got: whether each carried a bearer token (never its value). */
+  readonly claudeUsageRequests: { bearer: boolean }[];
   /** Closes the socket; stubs still running exit. */
   close(): Promise<void>;
+}
+
+export interface UsageFixtures {
+  /** Keychain items by service name ("Claude Code-credentials"); null removes one. */
+  keychain?: Record<string, string | null>;
+  /** codex app-server: the rateLimits result, or an error message; initError fails initialize; askClock asks the reader for the time first; exitEarly exits. */
+  codex?: { result?: unknown; error?: string; initError?: string; askClock?: boolean; exitEarly?: boolean } | null;
+  /** `agy usage --json`: what it prints and its exit code. */
+  agy?: { stdout?: unknown; stderr?: string; exit?: number } | null;
+  /** Claude's usage endpoint: the status and JSON body it answers with (404 while unset). */
+  claude?: { status?: number; body?: unknown } | null;
 }
 
 export interface EngineHubOptions {
@@ -390,7 +412,31 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
   // turn has its own timer.
   server.unref();
 
-  const env = { PODCODE_FAKE_ENGINE: 'stub', PODCODE_FAKE_ENGINE_CTL: socketPath, PODCODE_FAKE_ENGINE_LOG: logPath };
+  // The usage readers' fixtures (hub.usage) and Claude's usage endpoint stand-in, on loopback (ACH-304).
+  const usageDir = path.join(logDir, 'usage');
+  fs.mkdirSync(path.join(usageDir, 'keychain'), { recursive: true });
+  let claudeAnswer: { status?: number; body?: unknown } | null = null;
+  const claudeUsageRequests: { bearer: boolean }[] = [];
+  const usageServer = http.createServer((req, res) => {
+    claudeUsageRequests.push({ bearer: /^Bearer \S+/.test(req.headers.authorization ?? '') });
+    const answer = claudeAnswer;
+    res.statusCode = answer ? answer.status ?? 200 : 404;
+    res.setHeader('content-type', 'application/json');
+    res.end(answer?.body === undefined ? '' : typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body));
+  });
+  await new Promise<void>((resolve, reject) => {
+    usageServer.once('error', reject);
+    usageServer.listen(0, '127.0.0.1', () => resolve());
+  });
+  usageServer.unref();
+  const claudeUsageUrl = `http://127.0.0.1:${(usageServer.address() as net.AddressInfo).port}/api/oauth/usage`;
+  const writeFixture = (name: string, value: unknown) => {
+    const file = path.join(usageDir, name);
+    if (value === null) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, JSON.stringify(value));
+  };
+
+  const env = { PODCODE_FAKE_ENGINE: 'stub', PODCODE_FAKE_ENGINE_CTL: socketPath, PODCODE_FAKE_ENGINE_LOG: logPath, PODCODE_FAKE_USAGE_DIR: usageDir };
 
   return {
     bin: STUB_BIN,
@@ -422,8 +468,21 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
       try { text = fs.readFileSync(logPath, 'utf8'); } catch { return []; }
       return text.split('\n').filter(Boolean).map(line => JSON.parse(line) as StubInvocation);
     },
+    usage(fixtures) {
+      for (const [service, secret] of Object.entries(fixtures.keychain ?? {})) {
+        const file = path.join(usageDir, 'keychain', service);
+        if (secret === null) fs.rmSync(file, { force: true });
+        else fs.writeFileSync(file, secret);
+      }
+      if (fixtures.codex !== undefined) writeFixture('codex.json', fixtures.codex);
+      if (fixtures.agy !== undefined) writeFixture('agy.json', fixtures.agy);
+      if (fixtures.claude !== undefined) claudeAnswer = fixtures.claude;
+    },
+    claudeUsageUrl,
+    claudeUsageRequests,
     async close() {
       for (const connection of connections) connection.socket.destroy();
+      usageServer.close();
       await new Promise<void>(resolve => server.close(() => resolve()));
       process.removeListener('exit', removeOnExit);
       removeOnExit();
