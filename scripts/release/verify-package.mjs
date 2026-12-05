@@ -42,6 +42,7 @@ const checks = [
   [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
   // The Rust sidecar (ACH-253), an extra resource beside the app folder.
   ['podcode-core (Rust sidecar)', path.join(resources, platform === 'win32' ? 'podcode-core.exe' : 'podcode-core')],
+  ['podcode-mcp (Rust comms MCP)', path.join(resources, platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp')],
 ];
 const ptyBinary = [path.join(pty, 'build', 'Release', 'pty.node'), path.join(pty, 'prebuilds', `${platform}-${arch}`, 'pty.node')];
 

@@ -90,7 +90,7 @@ test('a node_modules inside node_modules fails before bundling, naming the path'
 
 test('build:desktop runs the guard around vite build (so dist:mac, dist:win and dist:linux do); npm run dev does not', () => {
   const scripts = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts as Record<string, string>;
-  assert.equal(scripts['build:desktop'], 'npm run -s build:core && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json');
+  assert.equal(scripts['build:desktop'], 'npm run -s build:core && npm run -s build:mcp && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json');
   for (const name of ['dist:mac:now', 'dist:win', 'dist:linux']) assert.match(scripts[name], /^npm run build:desktop && /, name);
   for (const name of ['dev', 'dev:server', 'dev:web', 'build']) assert.doesNotMatch(scripts[name], /bundle-guard/, name);
 });
