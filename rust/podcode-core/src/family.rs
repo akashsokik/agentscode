@@ -44,6 +44,10 @@ impl Context {
     pub fn has_user_key(&self) -> bool {
         self.user_key.read().unwrap().is_some()
     }
+    /// The run key for the loopback-only R6 bridge; never returned to a client or logged.
+    pub(crate) fn bridge_key(&self) -> Option<String> {
+        self.user_key.read().unwrap().clone()
+    }
     /// What the front door proves before a family sees a request: a local Host and the user's key.
     pub fn authorized(&self, req: &Request<Incoming>) -> bool {
         let key = self.user_key.read().unwrap();
@@ -111,6 +115,7 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::prs::Prs::default()),
         // R3 (ACH-262): the guarded file and static family.
         Arc::new(files::Files),
+        Arc::new(crate::families::refs::Refs),
     ]
 }
 
