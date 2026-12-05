@@ -46,6 +46,9 @@ test('statics: SPA and assets keep CSP, media type, caching, HEAD, range and dir
       assert.equal(response.text, '<!doctype html><main>contract shell</main>');
       assert.equal(response.headers.get('content-security-policy'), "frame-ancestors 'self'");
     }
+    for (const route of ['/', '/issues/ACH-262', '/folder/']) {
+      assert.equal((await t.http('HEAD', route)).status, 404, `HEAD ${route}`);
+    }
     const asset = await t.http('GET', '/app.js');
     assert.equal(asset.status, 200); assert.equal(asset.text, 'export const answer = 42;\n');
     assert.equal(asset.headers.get('content-type'), 'text/javascript; charset=utf-8');
