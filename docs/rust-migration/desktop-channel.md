@@ -62,8 +62,11 @@ current clock time. These are consumer obligations, not behavior added by this t
 
 safeStorage stays in Electron main. It checks app readiness and encryption availability, seals
 using `encryptString` and base64, and opens using `decryptString`. The Rust Sealer seam is object
-safe: `kind() -> &str`, `seal/open(&str) -> SealFuture (output Option<String>)`. `ChannelSealer::new` uses
-`safeStorage` and the fixed 3 s timeout. R12a may use/re-export this trait when it integrates; the
+safe: `kind() -> SealKind`, `seal/open(&str) -> SealFuture (output Option<String>)`. `ChannelSealer::new` uses
+`SealKind::SafeStorage` and the fixed 3 s timeout. The provisional `SealKind`, `SealFuture` and
+`Sealer` definitions match `remote_store.rs` on ACH-328 at `7b12600` (including the enum's `as_str()`);
+replace them with imports from `remote_store` once that module merges. This avoids a dependency on
+an unmerged branch. The
 module does not write machines.json or decide plaintext fallback. Existing MachineStore policy
 remains: inability to seal can use the protected 0600 plaintext record, while inability to open an
 already sealed token must not invent a token or treat ciphertext as plaintext.

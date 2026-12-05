@@ -406,10 +406,26 @@ impl Client {
     }
 }
 
+// Replaced by remote_store::{SealKind, SealFuture, Sealer} once ACH-328 merges.
+// Keep this provisional seam identical to ACH-328 at 7b12600; do not fork its contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SealKind {
+    SafeStorage,
+    None,
+}
+impl SealKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::SafeStorage => "safeStorage",
+            Self::None => "none",
+        }
+    }
+}
+
 pub type SealFuture<'a> = Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>>;
 /// R12a seam: None means unavailable/refused/timed out, exactly as TS's Sealer null result.
 pub trait Sealer: Send + Sync {
-    fn kind(&self) -> &str;
+    fn kind(&self) -> SealKind;
     fn seal<'a>(&'a self, text: &'a str) -> SealFuture<'a>;
     fn open<'a>(&'a self, sealed: &'a str) -> SealFuture<'a>;
 }
@@ -449,8 +465,8 @@ impl ChannelSealer {
     }
 }
 impl Sealer for ChannelSealer {
-    fn kind(&self) -> &str {
-        "safeStorage"
+    fn kind(&self) -> SealKind {
+        SealKind::SafeStorage
     }
     fn seal<'a>(&'a self, text: &'a str) -> SealFuture<'a> {
         Box::pin(self.ask("seal", text))
@@ -515,7 +531,8 @@ mod tests {
                     Duration::from_secs(1)
                 },
             };
-            assert_eq!(sealer.kind(), "safeStorage");
+            assert_eq!(sealer.kind(), SealKind::SafeStorage);
+            assert_eq!(sealer.kind().as_str(), "safeStorage");
             let case = case.clone();
             let expected = case["result"].as_str().map(str::to_owned);
             let request = case["request"].clone();
