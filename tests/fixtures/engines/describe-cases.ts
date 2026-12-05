@@ -60,5 +60,7 @@ export const CLIP_CASES: [string, number][] = [
   ['  spaced\n\tout  text ', 40],
   ['abcdefghij', 5],
   ['emoji 😀😀😀 here', 9],
+  // A cut through an emoji drops the whole emoji, in TS and in Rust (ACH-332).
+  ['abcd😀efg', 6],
   ['', 3],
 ];
