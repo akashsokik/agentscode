@@ -10,11 +10,15 @@
 //! - texts.rs: the texts mail is delivered with, issue keys and stale-mail checks.
 //! - mailbox.rs: agent-to-agent mail behind the `Delivery` host trait; its commands and the events
 //!   each produces are listed at its top.
+//! - channels.rs: channels behind the `ChannelHost` trait (the Mailbox's host as well), with the
+//!   same table of commands and events.
 //!
 //! Each is checked against a golden table the TypeScript writes (tests/storeGolden.test.ts,
-//! tests/mailTexts.test.ts, tests/mailboxGolden.test.ts): the same input, the same bytes out.
+//! tests/mailTexts.test.ts, tests/mailboxGolden.test.ts, tests/channelsGolden.test.ts): the same
+//! input, the same bytes out.
 #![allow(dead_code)]
 
+pub mod channels;
 pub mod js;
 pub mod jsjson;
 pub mod mailbox;

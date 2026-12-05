@@ -43,13 +43,13 @@ impl Delivery for Host {
         self.record(json!(["send", agent, timeless(text), task]));
         if self.listed("sendFails", agent) { Err(format!("Could not start {agent}.")) } else { Ok(()) }
     }
-    fn changed(&mut self, m: &Value) { self.record(json!(["changed", m])); }
+    fn changed(&mut self, _store: &mut Store, m: &Value) { self.record(json!(["changed", m])); }
     fn conversation_changed(&mut self, c: &Value) { self.record(json!(["conversationChanged", c])); }
-    fn in_channel(&mut self, channel: &str, agent: &str) -> bool {
+    fn in_channel(&mut self, _store: &Store, channel: &str, agent: &str) -> bool {
         self.record(json!(["inChannel", channel, agent]));
         self.script.pointer(&format!("/channels/{channel}")).and_then(Value::as_array).map(|l| l.iter().any(|x| x == agent)).unwrap_or(false)
     }
-    fn channel_prompt(&mut self, m: &Value) -> Option<String> {
+    fn channel_prompt(&mut self, _store: &Store, m: &Value) -> Option<String> {
         if !self.channel_prompt { return None; }
         self.record(json!(["channelPrompt", m["id"]]));
         Some(format!("CHANNEL {} {}\n{}", string(get(m, "channelId")), string(get(m, "id")), string(get(m, "text"))))

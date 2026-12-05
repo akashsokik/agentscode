@@ -44,6 +44,12 @@ pub fn slice_to(s: &str, n: usize) -> &str {
     s
 }
 
+/// server/agents/describe.ts clip: one line, at most `max` UTF-16 units, "..." when cut.
+pub fn clip(text: &str, max: usize) -> String {
+    let flat = trim(&collapse_spaces(text)).to_string();
+    if len(&flat) > max { format!("{}...", slice_to(&flat, max.saturating_sub(1))) } else { flat }
+}
+
 /// JavaScript truthiness of a value read from a record (None is undefined).
 pub fn truthy(v: Option<&Value>) -> bool {
     match v {

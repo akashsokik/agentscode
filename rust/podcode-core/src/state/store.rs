@@ -26,7 +26,7 @@ use super::jsjson;
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -63,8 +63,8 @@ pub struct Store {
     conversations: Vec<Value>,
     super_pending: Vec<Value>,
     channels: IndexMap<String, Value>,
-    /// Recent posts per channel, oldest first.
-    posts: HashMap<String, Vec<Value>>,
+    /// Recent posts per channel, oldest first, in the order the channels were read or made.
+    posts: IndexMap<String, Vec<Value>>,
     /// A change not written yet (save()); flush() writes it.
     dirty: bool,
     /// How many times state.json was written, for tests of who flushes when.
@@ -86,7 +86,7 @@ impl Store {
     pub fn open(data_dir: &Path) -> io::Result<Store> {
         let mut store = Store {
             data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
-            messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: HashMap::new(),
+            messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
             dirty: false, flushes: 0,
         };
         fs::create_dir_all(data_dir.join("transcripts"))?;
@@ -225,6 +225,25 @@ impl Store {
     pub fn channels(&self) -> impl Iterator<Item = &Value> { self.channels.values() }
     pub fn posts(&self, channel_id: &str) -> &[Value] { self.posts.get(channel_id).map(Vec::as_slice).unwrap_or(&[]) }
 
+    /// Channels, for Channels: it changes them in place and broadcasts each change.
+    pub fn channel_mut(&mut self, id: &str) -> Option<&mut Value> { self.channels.get_mut(id) }
+    /// Adds a channel (last) or replaces it in its place.
+    pub fn set_channel(&mut self, channel: Value) {
+        let id = channel.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        self.channels.insert(id, channel);
+    }
+    pub fn remove_channel(&mut self, id: &str) { self.channels.shift_remove(id); }
+    /// A channel's posts in memory, replaced (a new channel starts with none).
+    pub fn set_posts(&mut self, channel_id: &str, posts: Vec<Value>) { self.posts.insert(channel_id.into(), posts); }
+    /// Every channel's posts in memory, in order.
+    pub fn post_lists(&self) -> impl Iterator<Item = &Vec<Value>> { self.posts.values() }
+    /// The same, with each channel's id.
+    pub fn posts_by_channel(&self) -> impl Iterator<Item = (&String, &Vec<Value>)> { self.posts.iter() }
+    /// A post by id, the newest copy, from whichever channel has it.
+    pub fn find_post(&self, id: &str) -> Option<&Value> {
+        self.posts.values().find_map(|list| list.iter().rev().find(|p| p.get("id").and_then(Value::as_str) == Some(id)))
+    }
+
     /// Adds or updates a post in memory and appends it to its channel's JSONL (a later line with the
     /// same id wins on the next read).
     pub fn save_post(&mut self, post: Value) -> io::Result<()> {
@@ -242,7 +261,7 @@ impl Store {
     }
 
     pub fn delete_posts(&mut self, channel_id: &str) -> io::Result<()> {
-        self.posts.remove(channel_id);
+        self.posts.shift_remove(channel_id);
         match fs::remove_file(self.posts_path(channel_id)) { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) }
     }
 
@@ -353,7 +372,8 @@ pub fn thread_root(posts: &IndexMap<String, Value>, id: &str, channel_id: &str) 
 /// comms/threads.ts withThreadRoots: the newest `limit` posts, in first-seen order, with the older
 /// roots their threads need.
 pub fn with_thread_roots(posts: &[Value], limit: usize) -> Vec<Value> {
-    let recent = &posts[posts.len().saturating_sub(limit)..];
+    // slice(-limit): -0 is 0, so a limit of 0 keeps them all.
+    let recent = if limit == 0 { posts } else { &posts[posts.len().saturating_sub(limit)..] };
     let mut ids: HashSet<String> = recent.iter().filter_map(id_of).collect();
     let by_id: IndexMap<String, Value> = posts.iter().filter_map(|p| id_of(p).map(|id| (id, p.clone()))).collect();
     for post in recent {

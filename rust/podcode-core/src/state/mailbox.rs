@@ -47,12 +47,14 @@ pub trait Delivery {
     fn ready(&mut self, agent: &str) -> bool;
     /// Starts a turn with this prompt; an error ends the delivery as failed.
     fn send(&mut self, agent: &str, text: &str, task: Value) -> Result<(), String>;
-    fn changed(&mut self, message: &Value);
+    /// A message was added or changed. The Store is the host's to change too (manager.ts mirrors
+    /// the message on its channel post here: Channels::message_changed).
+    fn changed(&mut self, store: &mut Store, message: &Value);
     fn conversation_changed(&mut self, conversation: &Value);
     /// Is the agent a member of the channel? Membership lets members reach each other.
-    fn in_channel(&mut self, _channel: &str, _agent: &str) -> bool { false }
-    /// The turn prompt for a channel message; None to use the plain delivery prompt.
-    fn channel_prompt(&mut self, _message: &Value) -> Option<String> { None }
+    fn in_channel(&mut self, _store: &Store, _channel: &str, _agent: &str) -> bool { false }
+    /// The turn prompt for a channel message (Channels::mention_prompt); None for the plain one.
+    fn channel_prompt(&mut self, _store: &Store, _message: &Value) -> Option<String> { None }
     /// Why this message may not start a turn yet, or None.
     fn hold(&mut self, _agent: &str, _message: &Value, _conversation: &Value) -> Option<String> { None }
     /// The agent is in a turn the user gave it.
@@ -165,8 +167,14 @@ impl Mailbox {
 
     fn publish(cx: &mut Ctx, i: usize) {
         cx.store.save();
-        cx.host.changed(&cx.store.messages()[i]);
+        let message = cx.store.messages()[i].clone();
+        cx.host.changed(cx.store, &message);
     }
+
+    /// An id for a new record (randomUUID); Channels takes its ids here too.
+    pub fn new_id(&mut self) -> String { (self.new_id)() }
+    /// The clock (Date.now), shared with Channels.
+    pub fn now(&self) -> f64 { (self.now)() }
 
     fn flush(cx: &mut Ctx) {
         if let Err(e) = cx.store.flush() { eprintln!("[mail] could not write state.json: {e}"); }
@@ -201,7 +209,8 @@ impl Mailbox {
                 set(m, "status", json!("failed"));
                 set(m, "error", json!("PodCode restarted twice while this was being handled. Ask the agent to send it again."));
             }
-            cx.host.changed(&cx.store.messages()[i]);
+            let message = cx.store.messages()[i].clone();
+            cx.host.changed(cx.store, &message);
         }
         let cancelled: HashSet<String> = cx.store.messages().iter().filter(|m| status_is(m, "cancelled")).map(|m| field(m, "conversationId")).collect();
         for c in cx.store.conversations_mut() {
@@ -240,7 +249,7 @@ impl Mailbox {
         if let Some(original) = Self::message(cx, reply_to.filter(|r| !r.is_empty())) {
             if field(&original, "fromAgentId") == to_id && field(&original, "toAgentId") == from_id { return true; }
         }
-        if let Some(ch) = channel.filter(|c| !c.is_empty()) { return cx.host.in_channel(ch, &from_id) && cx.host.in_channel(ch, &to_id); }
+        if let Some(ch) = channel.filter(|c| !c.is_empty()) { return cx.host.in_channel(cx.store, ch, &from_id) && cx.host.in_channel(cx.store, ch, &to_id); }
         Self::visible(cx, from, to)
     }
 
@@ -814,7 +823,7 @@ impl Mailbox {
             let mut news_of = |m: &Value| self.news_for(cx, m);
             texts::batch_prompt(&refs, &mut news_of)
         } else {
-            let channel = if has(&message, "channelId") { cx.host.channel_prompt(&message) } else { None };
+            let channel = if has(&message, "channelId") { cx.host.channel_prompt(cx.store, &message) } else { None };
             match channel {
                 Some(text) => match &news { Some(n) if !n.is_empty() => format!("{n}\n\n{text}"), _ => text },
                 None => texts::delivery_prompt(&message, news.as_deref()),
