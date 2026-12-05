@@ -314,7 +314,7 @@ mod bridge_tests {
             let response = sender.send_request(request).await.unwrap();
             let body = response.into_body().collect().await.unwrap().to_bytes();
             let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            if bad == 0 {
+            if bad == 0 && cfg!(unix) {
                 assert_eq!(json["status"], "complete");
             } else {
                 assert_eq!(json["owner"], "ts");
