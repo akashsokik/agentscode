@@ -9,7 +9,7 @@ import { parsePorcelainZ } from './projects.ts';
 import { readFile, resolveInside } from './workspace.ts';
 import { findRefIds } from '../shared/refs.ts';
 import { layoutGraph } from '../shared/graph.ts';
-import { mentionsBranch, namesInMergeSubject, parseDecorations, type CleanupBranch, type CleanupFolder, type CleanupRequest, type CleanupResult, type FolderChanges, type WorkBranch, type WorkCommit, type WorkMerge, type WorkProject, type WorkState, type WorkView, isStaleBranch } from '../shared/work.ts';
+import { codePointCompare, mentionsBranch, namesInMergeSubject, parseDecorations, type CleanupBranch, type CleanupFolder, type CleanupRequest, type CleanupResult, type FolderChanges, type WorkBranch, type WorkCommit, type WorkMerge, type WorkProject, type WorkState, type WorkView, isStaleBranch } from '../shared/work.ts';
 import { realPathThroughParents } from './dataDir.ts';
 import { WorkOwners, ownableBranch, reflogMerges, type Owner } from './workOwners.ts';
 import { HttpError } from './errors.ts';
@@ -994,7 +994,8 @@ export class WorkService {
     return {
       projectId: project.id, name: project.name, ...(project.code ? { code: project.code } : {}),
       defaultBranch, remote, fetchedAt, notPushed, inProgress, merged, graph, graphEdges: layout.edges, graphLanes: layout.lanes, laneOwners,
-      cleanup: { folders, branches: branches.sort((a, b) => a.name.localeCompare(b.name)) },
+      // Code-point order, not the locale's: the same on every machine and in the Rust core (ACH-354).
+      cleanup: { folders, branches: branches.sort((a, b) => codePointCompare(a.name, b.name)) },
     };
   }
 

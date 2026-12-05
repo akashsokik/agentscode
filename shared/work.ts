@@ -221,3 +221,19 @@ export function isStaleBranch(b: Pick<WorkBranch, 'state' | 'behind' | 'changed'
   // An approved branch waiting to merge stays in view however long it waits (until main leaves it far behind).
   return b.state !== 'approved' && (b.last ? now - b.last.at > STALE_IDLE_MS : false);
 }
+
+/**
+ * Strings in code-point order (ACH-354): the same on every machine, and the order Rust gives `str`.
+ * localeCompare followed the machine's ICU locale, so two machines (or TS and Rust) could list the
+ * same cleanup branches differently; plain sort() compares UTF-16 units, which is not Rust's order
+ * past U+FFFF.
+ */
+export function codePointCompare(a: string, b: string): number {
+  const x = [...a];
+  const y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i].codePointAt(0)! - y[i].codePointAt(0)!;
+    if (d) return d < 0 ? -1 : 1;
+  }
+  return x.length === y.length ? 0 : x.length < y.length ? -1 : 1;
+}
