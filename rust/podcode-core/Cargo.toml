@@ -7,6 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# R11e secret-rule lookarounds (ACH-274); chrono, sha2 and normalization are shared below.
+fancy-regex = "0.16"
 sha1 = "0.10"
 data-encoding = "2"
 httpdate = "1"

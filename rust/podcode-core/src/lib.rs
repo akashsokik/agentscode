@@ -2,6 +2,7 @@
 //! The R1 sidecar router will mount these handlers after its API contract is agreed.
 pub mod desktop_channel;
 pub mod auth;
+pub mod dreams;
 pub mod files;
 pub mod git;
 pub mod statics;

@@ -1,0 +1,8 @@
+{
+  "CORRECTION_START": "^(?:no\\b|nope\\b|wrong\\b|not (?:that|what|quite|like that)\\b|that'?s (?:not|wrong)\\b|actually\\b|stop\\b|don'?t\\b|do not\\b|undo\\b|revert\\b|why did you\\b|you (?:didn'?t|forgot|missed|broke|should(?:n'?t)?)\\b|i (?:said|asked|told you|meant)\\b|instead\\b|please don'?t\\b|that'?s not\\b)",
+  "CORRECTION_ANYWHERE": "\\b(?:that'?s wrong|not what i (?:asked|meant|wanted)|i told you|you forgot|you broke|still (?:wrong|broken|failing)|you (?:keep|kept) (?:doing|adding|using)|instead)\\b",
+  "PREFERENCE": "\\b(?:always|never|i prefer|prefer to|don'?t|do not|from now on|make sure (?:to|you)|please (?:always|never))\\b",
+  "APPROVAL": "^(?:ok(?:ay)?|thanks?(?: (?:a lot|so much|again))?|thank you(?: (?:so much|very much|again))?|ty|great(?: (?:work|job|stuff))?|perfect|nice(?: (?:work|job|one))?|lgtm|(?:looks|sounds) (?:good|great|right|fine|perfect)(?: to me)?|(?:that|it|this) (?:works|worked|looks (?:good|great|right)|is (?:great|perfect|right|correct))(?: now| great| perfectly| fine)?|works(?: now| great| perfectly| fine)?|exactly|yes|yep|yeah|good(?: (?:job|work))?|awesome|ship it|all good|well done|cool|excellent|correct|that'?s (?:right|it|perfect|great|correct)|approved)$",
+  "DOUBT": "\\b(?:but|still|fails?|failing|failed|broke|broken|wrong|errors?|however|except|though|although|not|no|nope)\\b|n't\\b|\\?",
+  "OPEN_QUESTION": "\\b(?:(?:has|have)(?:n't| not) (?:yet )?(?:said|decided|confirmed|answered|replied)|(?:did|does)(?:n't| not) (?:yet )?(?:say|decide|confirm|answer)|unclear (?:whether|if)|unknown (?:whether|if)|not (?:yet )?(?:decided|known)|undecided|tbd|to be (?:decided|confirmed)|open question|awaiting (?:a )?(?:reply|answer|decision))\\b|\\?(?:\\s|$)"
+}
