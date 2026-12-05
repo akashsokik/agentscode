@@ -29,12 +29,13 @@ async function superViewsUntil(events: EventStream, version: string): Promise<Su
     if (message.type === 'snapshot') view = message.data.super;
     else if (message.type === 'super') view = message.super;
     else if (message.type === 'superPatch') {
-      assert.ok(view, 'a superPatch before the snapshot');
+      if (!view) throw new Error('a superPatch before the snapshot');
       assert.equal(message.from, view.version, `a superPatch builds on the version the window holds: ${JSON.stringify(message).slice(0, 200)}`);
       const next = applySuperPatch(view, message.patch);
       assert.ok(next, 'a superPatch names only items the window has');
       view = { ...next, version: message.to };
     } else continue;
+    if (!view) throw new Error('no SuperAgent view in the snapshot');
     assert.equal(typeof view.version, 'string', 'every view carries its version');
     views.push(view);
     if (view.version === version) break;
