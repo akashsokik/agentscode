@@ -137,7 +137,7 @@ const frame = [
   { input: { ...base, delegation: { ...delegation, context: '' } }, device: 'Laptop' },
   { input: { ...base, report }, device: 'Laptop' },
   { input: { ...base, fromName: 'Bea' }, device: 'n'.repeat(200) },
-  // The 120-unit cut lands inside an emoji: TS leaves a lone surrogate (see `wellFormed`).
+  // The 120-unit cut lands inside an emoji, which both sides drop whole (ACH-337).
   // "Bea (" is 5 units: 114 more puts the emoji's two halves at units 119 and 120, across the cut.
   { input: { ...base, fromName: 'Bea' }, device: 'n'.repeat(114) + EMOJI + 'tail' },
   { input: { ...base, fromName: 'Bea' }, device: 'n'.repeat(113) + EMOJI + 'tail' },
@@ -145,13 +145,9 @@ const frame = [
 const frameCases = frame.map(c => {
   const parsed = remoteMessageInput.parse(c.input);
   const r = frameRemoteMessage(parsed, agents, c.device);
-  const out = JSON.stringify(r);
-  // Rust cannot hold a lone surrogate: where TS leaves one, Rust backs off one unit (as ACH-322 did
-  // for wakeups.ts). The case records both, and says which the Rust side must match.
-  const fixed = r.ok && !wellFormed(r.message.fromName)
-    ? JSON.stringify({ ...r, message: { ...r.message, fromName: r.message.fromName.slice(0, -1) } })
-    : null;
-  return { input: c.input, agents, device: c.device, out: fixed ?? out, tsLeavesLoneSurrogate: fixed !== null };
+  // Half a character would be no string Rust can hold: TypeScript must never leave one (ACH-337).
+  if (r.ok && !wellFormed(r.message.fromName)) throw new Error(`frameRemoteMessage left a lone surrogate for device ${JSON.stringify(c.device)}`);
+  return { input: c.input, agents, device: c.device, out: JSON.stringify(r) };
 });
 
 // ---- the new-conversation cap -------------------------------------------------------------------
