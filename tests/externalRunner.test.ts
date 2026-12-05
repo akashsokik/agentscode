@@ -82,7 +82,8 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
 }
 
 const sent = (file: string) => fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown> & { turn?: Record<string, unknown> }) : [];
-const settle = async (until: () => boolean, ms = 5000) => { for (let t = 0; t < ms && !until(); t += 10) await new Promise(r => setTimeout(r, 10)); };
+/** Waits until `until` holds, by the clock: 30 s, room for a loaded suite (ACH-291); throws saying what it waited for. */
+const settle = (until: () => boolean, what = 'the runner to settle', ms = 30_000) => waitFor(until, what, ms);
 
 test('the switch: rust.json engines.codex = "rust", a codex agent, and the host binary; otherwise in-process', () => {
   const dir = tempDir('ext-switch');
@@ -103,7 +104,7 @@ test('a turn: hello first, the prompt prepared here, the hooks as the host sends
   const runner = new ExternalRunner(c.ctx, host.bin);
   runner.send('Fix it', { summary: 'task one' } as never);
   assert.equal(runner.busy, true);
-  await settle(() => c.ready() === 1);
+  await settle(() => c.ready() === 1, 'ready after the turn');
   const messages = sent(host.received);
   assert.equal(messages[0].t, 'hello');
   const turn = messages[1].turn!;
@@ -127,7 +128,7 @@ test('sends while a turn runs wait here and go one by one; a resumed thread gets
   runner.send('one');
   runner.send('two');
   runner.send('three');
-  await settle(() => c.ready() === 1);
+  await settle(() => c.ready() === 1, 'ready after the turn');
   assert.deepEqual(c.turnEnds.map(r => r.pending), [2, 1, 0], 'pending counts the queue, as codex.ts does');
   const turns = sent(host.received).filter(m => m.t === 'turn').map(m => m.turn!.prompt);
   assert.deepEqual(turns, ['PREPARED one', 'PREPARED two', 'PREPARED three']);
@@ -141,7 +142,7 @@ test('approvals: the request goes to the manager and its decision back; a cancel
   const c = context({}, { approve: async (request, signal) => { seen = signal; assert.equal(request.title, 'Run ls?'); return { allow: true }; } });
   const runner = new ExternalRunner(c.ctx, host.bin);
   runner.send('go');
-  await settle(() => c.ready() === 1);
+  await settle(() => c.ready() === 1, 'ready after the turn');
   const result = sent(host.received).find(m => m.t === 'approval.result')!;
   assert.deepEqual([result.id, (result.decision as ApprovalDecision).allow], ['ap1', true]);
   assert.ok(seen);
@@ -152,7 +153,7 @@ test('approvals: the request goes to the manager and its decision back; a cancel
   const c2 = context({}, { approve: (_r, signal) => new Promise(resolve => signal.addEventListener('abort', () => { aborted = true; resolve({ allow: false }); })) });
   const runner2 = new ExternalRunner(c2.ctx, host2.bin);
   runner2.send('go');
-  await settle(() => aborted);
+  await settle(() => aborted, 'the approval signal to abort');
   await new Promise(r => setTimeout(r, 100));
   assert.ok(aborted, 'the approval\'s signal aborted');
   assert.equal(sent(host2.received).filter(m => m.t === 'approval.result').length, 0);
@@ -165,9 +166,9 @@ test('interrupt: the queue is dropped (kept with keepQueue) and the host reports
   const runner = new ExternalRunner(c.ctx, host.bin);
   runner.send('one');
   runner.send('two');
-  await settle(() => c.calls.some(call => call[0] === 'touched'));
+  await settle(() => c.calls.some(call => call[0] === 'touched'), 'the touched hook');
   await runner.interrupt();
-  await settle(() => c.ready() === 1);
+  await settle(() => c.ready() === 1, 'ready after the turn');
   assert.deepEqual(c.turnEnds, [{ ok: false, stopped: true, summary: '', pending: 0 }]);
   assert.equal(sent(host.received).filter(m => m.t === 'interrupt').length, 1);
   await runner.dispose();
@@ -178,7 +179,7 @@ test('a host that dies mid-turn ends the turn with an error; no codex binary end
   const c = context({});
   const runner = new ExternalRunner(c.ctx, host.bin);
   runner.send('go');
-  await settle(() => c.ready() === 1);
+  await settle(() => c.ready() === 1, 'ready after the turn');
   assert.equal(c.turnEnds[0].ok, false);
   assert.match(c.turnEnds[0].error ?? '', /Rust engine host stopped \(code 3\)/);
   const none = context({}, { binPath: null });
@@ -209,7 +210,7 @@ test('parity: one recorded codex turn through CodexRunner and through the Rust h
       const c = context({}, { binPath: FAKE, cwd });
       const runner = make(c.ctx);
       runner.send('Fix the watcher.');
-      await settle(() => c.ready() === 1, 20_000);
+      await settle(() => c.ready() === 1, 'the turn to end', 30_000);
       await runner.dispose?.();
       return { calls: c.calls, args: (JSON.parse(fs.readFileSync(record, 'utf8')) as { args: string[] }).args };
     };
