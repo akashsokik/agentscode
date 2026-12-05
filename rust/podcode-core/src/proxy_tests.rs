@@ -383,3 +383,56 @@ async fn a_read_body_handed_on_reaches_typescript_byte_for_byte() {
     assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
     assert_eq!(serde_json::from_str::<Value>(&echoed).unwrap()["body"], "{\"tool\":\"mine\"}");
 }
+
+// ACH-314: a body that says both Content-Length and Transfer-Encoding: chunked is never read by a
+// family: Transfer-Encoding wins (RFC 9112 6.3), so the length cannot be trusted.
+//
+// On the wire, hyper's own parser already drops the Content-Length of such a request
+// (proto/h1/role.rs), so it reaches TypeScript untouched with or without read_small_body's guard.
+// The guard is for a request that reaches a family carrying both anyway. `BothHeaders` puts the
+// length back on a real chunked request before asking, and the guard must still hand it back.
+#[tokio::test]
+async fn a_body_with_both_a_length_and_chunked_goes_to_typescript_as_it_came() {
+    let (front, _) = start_front_with(vec![Arc::new(Caller)], Some(KEY)).await;
+    let (_, head, echoed) = raw(front, &both_headers()).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"), "{head}");
+    assert_eq!(serde_json::from_str::<Value>(&echoed).unwrap()["body"], "{\"tool\":\"mine\"}");
+}
+
+#[tokio::test]
+async fn read_small_body_never_reads_a_chunked_body_even_with_a_length() {
+    let (front, _) = start_front_with(vec![Arc::new(BothHeaders)], Some(KEY)).await;
+    let (status, _, body) = raw(front, &both_headers()).await;
+    assert_eq!((status, body.as_str()), (200, "untouched"), "a request with Content-Length and Transfer-Encoding: chunked must be handed back unread");
+}
+
+fn both_headers() -> String {
+    "POST /api/comms HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nAuthorization: Bearer t\r\nContent-Length: 15\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nf\r\n{\"tool\":\"mine\"}\r\n0\r\n\r\n".to_string()
+}
+
+/// A family that sees a chunked request with its Content-Length put back (hyper's parser dropped it),
+/// and says whether read_small_body read it.
+struct BothHeaders;
+impl crate::family::Family for BothHeaders {
+    fn name(&self) -> &'static str {
+        "comms"
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.uri().path() == "/api/comms"
+    }
+    fn checks_caller(&self, _req: &Request<Incoming>) -> bool {
+        true
+    }
+    fn handle<'a>(&'a self, mut req: Request<Incoming>, _ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
+        Box::pin(async move {
+            assert!(req.headers().contains_key(hyper::header::TRANSFER_ENCODING));
+            req.headers_mut().insert(hyper::header::CONTENT_LENGTH, hyper::header::HeaderValue::from_static("15"));
+            let answer = match crate::proxy::read_small_body(req, 64 * 1024, std::time::Duration::from_secs(5)).await {
+                crate::proxy::SmallBody::Untouched(_) => "untouched",
+                crate::proxy::SmallBody::Read(..) => "read",
+                crate::proxy::SmallBody::Failed(_) => "failed",
+            };
+            Ok(Response::new(Full::new(Bytes::from(answer)).map_err(|never| match never {}).boxed_unsync()))
+        })
+    }
+}
