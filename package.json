@@ -51,6 +51,8 @@
     "files": [
       "out/**/*",
       "package.json",
+      "NOTICE",
+      "RUST-LICENSES.txt",
       {
         "from": "scripts/hooks",
         "to": "out/scripts/hooks",
