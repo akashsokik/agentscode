@@ -15,7 +15,9 @@ import { AgentManager } from '../../server/manager.ts';
 import { discoverAntigravityModels, discoverCodexModels, discoverOrcacodeModels } from '../../server/models.ts';
 import { Store } from '../../server/store.ts';
 import type { Approval, EngineKind, EngineModels, Entry, ServerEvent } from '../../shared/types.ts';
-import { startEngineHub, STUB_MODEL, type EngineHub } from './engine/hub.ts';
+import { startEngineHub, sweepStaleSockets, STUB_MODEL, type EngineHub } from './engine/hub.ts';
+import net from 'node:net';
+import { shQuote } from './target.ts';
 
 let hub: EngineHub;
 let dir: string;
@@ -202,6 +204,46 @@ test('claude (stream-json): an approval through can_use_tool; a stop retires the
   assert.equal(again.sessionId, turn.sessionId);
   await again.complete('Done.');
   await waitFor(() => settled(cy.id), 'the resumed turn ended');
+});
+
+test('stale hub socket folders are swept; a live hub\'s and a young one are kept', async () => {
+  // Its own parent under /tmp: a socket path must stay short, and the sweep never lists more than it.
+  const parent = fs.mkdtempSync('/tmp/pcs-');
+  try {
+    const make = (name: string, ageMs: number) => {
+      const dir = path.join(parent, `pce-${name}`);
+      fs.mkdirSync(dir);
+      const at = new Date(Date.now() - ageMs);
+      fs.utimesSync(dir, at, at);
+      return dir;
+    };
+    const live = make('live', 10 * 60_000);
+    const server = net.createServer();
+    await new Promise<void>(resolve => server.listen(path.join(live, 'ctl.sock'), () => resolve()));
+    const at = new Date(Date.now() - 10 * 60_000);
+    fs.utimesSync(live, at, at);
+    const dead = make('dead', 0);
+    // A socket file nothing listens on (its hub's process was killed): backdated after it is written.
+    fs.writeFileSync(path.join(dead, 'ctl.sock'), '');
+    fs.utimesSync(dead, at, at);
+    const gone = make('gone', 10 * 60_000);
+    const young = make('young', 0);
+    try {
+      const removed = await sweepStaleSockets(parent, 60_000);
+      assert.deepEqual(removed.sort(), [dead, gone].sort());
+      assert.ok(fs.existsSync(live) && fs.existsSync(young));
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('the stand-in scripts quote every value for sh, so a path with quotes or $ is taken as written', () => {
+  for (const value of ['/tmp/pce-a/ctl.sock', `it's $HOME \`x\` \\ "q"`]) {
+    assert.equal(execFileSync('/bin/sh', ['-c', `printf %s ${shQuote(value)}`], { encoding: 'utf8' }), value);
+  }
 });
 
 test('nothing but the stubs ran', () => {
