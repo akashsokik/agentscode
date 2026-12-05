@@ -1,7 +1,0 @@
-{"id":"273a18df-a6ec-4e8b-8b81-3731d4670628","kind":"system","sessionStart":true,"text":"Dee works on api at $FILES/api.","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796493586269}
-{"id":"38f58e5c-bcd3-4f10-a5cf-c7a69c188aa4","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796375340000,"kind":"user","text":"List the routes the app calls."}
-{"id":"c04bc87a-aed1-4d37-ad93-4c3bc1b81625","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796375400000,"kind":"turn","text":"","turn":{"source":"user","entryId":"38f58e5c-bcd3-4f10-a5cf-c7a69c188aa4"}}
-{"id":"038ffa06-e4e6-4322-8c0d-abb5bfe0afe9","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796375460000,"kind":"tool","text":"","tool":{"name":"Read","summary":"server/routes.ts","status":"ok"}}
-{"id":"0e52d2cc-7704-4ab9-8b5b-32b6119af962","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796375520000,"kind":"agent","text":"Twelve routes; the list is in docs/routes.md."}
-{"id":"2f44e1a0-5926-4eda-9a81-c98007cac978","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796375580000,"kind":"done","text":"","meta":{"costUsd":0.0123,"durationMs":4200,"tokens":1800}}
-{"id":"c38d85ef-210d-426b-9beb-868961a9b71c","agentId":"bb571f39-cc04-4f58-bc09-86b3f705c1cf","ts":1796375640000,"kind":"system","text":"Session started fresh.","sessionStart":true}

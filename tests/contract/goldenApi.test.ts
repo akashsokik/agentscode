@@ -104,7 +104,9 @@ test('golden: the app socket says snapshot, terminals and build on connect, then
   await ws.next(m => m.type === 'build', 'the build');
   trace.frames('on connect', ws.messages.slice(0, 3));
   const before = ws.messages.length;
-  await t.api.addIssue({ text: 'Live one', projectId: web.id });
+  // In no project: Ada works on web only, so it is ready for nobody and no claim turn starts (ACH-131,
+  // ACH-300); the frames are the issue's alone.
+  await t.api.addIssue({ text: 'Live one', projectId: null });
   // What the window gets for it (a superPatch since ACH-257), and the view it then holds.
   const live = await ws.next(m => ws.messages.indexOf(m) >= before && (m.type === 'super' || m.type === 'superPatch'), 'the SuperAgent change');
   trace.frames('after an issue', [live]);
