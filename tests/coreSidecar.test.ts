@@ -109,5 +109,5 @@ test('wiring: main starts it beside the server and stops it on quit; it ships as
   assert.deepEqual(pkg.build.extraResources, [{ from: 'rust/target/release', to: '.', filter: ['podcode-core', 'podcode-core.exe', 'podcode-engines', 'podcode-engines.exe'] }]);
   assert.match(read('.github/workflows/release.yml'), /- name: rust\n        run: \|\n          rustup toolchain install stable/);
   assert.match(read('scripts/release/verify-package.mjs'), /'podcode-core \(Rust sidecar\)'/);
-  assert.match(read('rust/Cargo.toml'), /members = \["podcode-core"\]/);
+  assert.match(read('rust/Cargo.toml'), /members = \["podcode-core", "engine-host"\]/);
 });
