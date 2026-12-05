@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { agentLook, AVATAR_FILL } from '../shared/avatar.ts';
 import type { Agent } from '../shared/types.ts';
@@ -13,10 +14,21 @@ export class StorageUsage {
   private cached: StorageSnapshot | null = null;
   private running: Promise<StorageSnapshot> | null = null;
   private generation = 0;
+  private readonly instance = randomUUID();
   private source: () => StorageSource;
   private ttl: number;
   constructor(source: () => StorageSource, ttl = 60_000) { this.source = source; this.ttl = ttl; }
   invalidate(): void { this.cached = null; this.generation++; }
+  /** ACH-305: live, read-only inputs for the Rust scan. Cleanup remains the sole invalidator.
+   * The instance prefix also retires Rust's cache if the TS server is restarted behind it. */
+  bridgeSource() {
+    const { dataDir, worktreesRoot, agents } = this.source();
+    const order = new Map([...agents].sort((a, b) => a.name.localeCompare(b.name)).map((a, i) => [a.id, i]));
+    return { dataDir, worktreesRoot, generation: `${this.instance}:${this.generation}`, agents: agents.map(a => ({
+      id: a.id, name: a.name, worktree: a.worktree ?? null,
+      color: AVATAR_FILL[agentLook(a).color], nameOrder: order.get(a.id)!,
+    })) };
+  }
   get(force = false): Promise<StorageSnapshot> {
     if (this.running) return this.running;
     if (!force && this.cached && Date.now() - Date.parse(this.cached.measuredAt) < this.ttl) return Promise.resolve(this.cached);

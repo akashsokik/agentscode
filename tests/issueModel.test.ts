@@ -55,6 +55,12 @@ test('migrating an old record loses nothing: status by its new name, title, text
   const done = migrateIssue(legacy('d1', { status: 'done', doneAt: 3000 }), 'ACH-5', 5000);
   assert.deepEqual([done.status, done.doneAt], ['done', 3000]);
   assert.equal(issueTitle('x'.repeat(200)).length, 118, '117 characters and an ellipsis');
+  // ACH-351: a cut that would end inside an emoji backs off the whole emoji; no lone surrogate is kept.
+  const emoji = issueTitle(`${'x'.repeat(116)}\u{1F600}${'y'.repeat(10)}`);
+  assert.equal(emoji, `${'x'.repeat(116)}…`);
+  assert.ok(!/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(emoji), 'no lone high surrogate');
+  assert.equal(issueTitle(`${'x'.repeat(115)}\u{1F600}${'y'.repeat(10)}`), `${'x'.repeat(115)}\u{1F600}…`, 'a whole emoji before the cut stays');
+  assert.equal(issueTitle(`${'x'.repeat(110)}      ${'y'.repeat(20)}`), `${'x'.repeat(110)} ${'y'.repeat(6)}…`);
 });
 
 test('reconcile after a downgrade: what an older build changed wins, added ones migrate, removed ones stay removed', () => {

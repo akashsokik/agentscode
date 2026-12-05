@@ -1,0 +1,724 @@
+{
+ "codex": [
+  {
+   "input": {
+    "rateLimits": {
+     "primary": {
+      "usedPercent": 7,
+      "windowDurationMins": 300,
+      "resetsAt": 1800000000
+     },
+     "secondary": {
+      "usedPercent": 33,
+      "windowDurationMins": 10080
+     }
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 7,
+     "minutes": 300,
+     "resetsAt": 1800000000000
+    },
+    {
+     "usedPercent": 33,
+     "minutes": 10080
+    }
+   ]
+  },
+  {
+   "input": {
+    "rateLimits": {
+     "primary": {
+      "used_percent": 12.5,
+      "window_duration_mins": 301,
+      "resets_at": "1800000000"
+     },
+     "secondary": {
+      "used_percentage": 101,
+      "window_duration_mins": 10079,
+      "resets_at": 1800000000123
+     }
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 12.5,
+     "minutes": 300,
+     "resetsAt": 1800000000000
+    },
+    {
+     "usedPercent": 100,
+     "minutes": 10080,
+     "resetsAt": 1800000000123
+    }
+   ]
+  },
+  {
+   "input": {
+    "primary": {
+     "usedPercent": 4
+    },
+    "secondary": {
+     "usedPercent": 9
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 4,
+     "minutes": 300
+    },
+    {
+     "usedPercent": 9,
+     "minutes": 10080
+    }
+   ]
+  },
+  {
+   "input": {
+    "rateLimits": {
+     "primary": {
+      "usedPercent": 4,
+      "windowDurationMins": 10080
+     },
+     "secondary": {
+      "usedPercent": 9
+     }
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 4,
+     "minutes": 10080
+    }
+   ]
+  },
+  {
+   "input": {
+    "rateLimits": {
+     "primary": {
+      "usedPercent": 4,
+      "windowDurationMins": 43200
+     },
+     "secondary": {
+      "usedPercent": -3,
+      "windowDurationMins": 43199
+     }
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 4,
+     "minutes": 43200
+    }
+   ]
+  },
+  {
+   "input": {
+    "rateLimits": {
+     "limitId": "codex",
+     "primary": {
+      "usedPercent": 1,
+      "windowDurationMins": 300
+     }
+    },
+    "rateLimitsByLimitId": {
+     "codex": {
+      "primary": {
+       "usedPercent": 99
+      }
+     },
+     "gpt-x": {
+      "limitName": " GPT X ",
+      "primary": {
+       "usedPercent": 50,
+       "windowDurationMins": 300,
+       "resetsAt": "2026-12-05T19:00:00Z"
+      }
+     },
+     "other": {
+      "secondary": {
+       "usedPercent": 60,
+       "windowDurationMins": 10080
+      }
+     },
+     "bad": 5
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 1,
+     "minutes": 300
+    },
+    {
+     "usedPercent": 50,
+     "minutes": 300,
+     "resetsAt": 1796497200000,
+     "model": "GPT X"
+    },
+    {
+     "usedPercent": 60,
+     "minutes": 10080,
+     "model": "other"
+    }
+   ]
+  },
+  {
+   "input": {
+    "rateLimits": {
+     "primary": {
+      "usedPercent": "x"
+     }
+    }
+   },
+   "windows": []
+  },
+  {
+   "input": null,
+   "windows": []
+  },
+  {
+   "input": [
+    1,
+    2
+   ],
+   "windows": []
+  },
+  {
+   "input": {
+    "rateLimits": {
+     "primary": {
+      "usedPercent": 5,
+      "windowDurationMins": 60,
+      "resetsAt": "2026-12-05T19:00:00.250+02:00"
+     }
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 5,
+     "minutes": 300,
+     "resetsAt": 1796490000250
+    }
+   ]
+  }
+ ],
+ "claude": [
+  {
+   "input": {
+    "five_hour": {
+     "utilization": 42,
+     "resets_at": "2026-12-05T20:00:00.000Z"
+    },
+    "seven_day": {
+     "utilization": 13.37,
+     "resets_at": "2026-12-09T00:00:00+00:00"
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 42,
+     "minutes": 300,
+     "resetsAt": 1796500800000
+    },
+    {
+     "usedPercent": 13.37,
+     "minutes": 10080,
+     "resetsAt": 1796774400000
+    }
+   ]
+  },
+  {
+   "input": {
+    "five_hour": {
+     "utilization": 1
+    },
+    "seven_day": {
+     "used_percentage": 2
+    },
+    "seven_day_opus": {
+     "utilization": 3
+    },
+    "seven_day_sonnet": {
+     "usedPercent": 120
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 1,
+     "minutes": 300
+    },
+    {
+     "usedPercent": 2,
+     "minutes": 10080
+    },
+    {
+     "usedPercent": 3,
+     "minutes": 10080,
+     "model": "Opus"
+    },
+    {
+     "usedPercent": 100,
+     "minutes": 10080,
+     "model": "Sonnet"
+    }
+   ]
+  },
+  {
+   "input": {
+    "five_hour": {
+     "utilization": 1
+    },
+    "limits": [
+     {
+      "percent": 30,
+      "group": "weekly_scoped",
+      "scope": {
+       "model": {
+        "display_name": " Opus 5 ",
+        "id": "opus-5"
+       }
+      },
+      "resets_at": 1800000000
+     },
+     {
+      "percent": 20,
+      "group": "session",
+      "scope": {
+       "model": {
+        "id": "haiku"
+       }
+      }
+     },
+     {
+      "percent": 10,
+      "scope": {
+       "surface": "web"
+      }
+     },
+     {
+      "percent": "x"
+     },
+     {
+      "percent": 15,
+      "group": "five_hour"
+     },
+     {
+      "percent": 16
+     }
+    ]
+   },
+   "windows": [
+    {
+     "usedPercent": 1,
+     "minutes": 300
+    },
+    {
+     "usedPercent": 30,
+     "minutes": 10080,
+     "resetsAt": 1800000000000,
+     "model": "Opus 5"
+    },
+    {
+     "usedPercent": 20,
+     "minutes": 300,
+     "model": "haiku"
+    },
+    {
+     "usedPercent": 16,
+     "minutes": 10080
+    }
+   ]
+  },
+  {
+   "input": {
+    "five_hour": {
+     "utilization": 1
+    },
+    "seven_day_opus": {
+     "utilization": 5
+    },
+    "limits": [
+     {
+      "percent": 99,
+      "group": "weekly",
+      "scope": {
+       "model": {
+        "display_name": "opus"
+       }
+      }
+     }
+    ]
+   },
+   "windows": [
+    {
+     "usedPercent": 1,
+     "minutes": 300
+    },
+    {
+     "usedPercent": 5,
+     "minutes": 10080,
+     "model": "Opus"
+    }
+   ]
+  },
+  {
+   "input": {
+    "seven_day_opus": {
+     "utilization": 3
+    }
+   },
+   "error": {
+    "message": "No Claude subscription usage available for this account.",
+    "unavailable": true
+   }
+  },
+  {
+   "input": {},
+   "error": {
+    "message": "No Claude subscription usage available for this account.",
+    "unavailable": true
+   }
+  },
+  {
+   "input": "nope",
+   "error": {
+    "message": "Claude usage response was unexpected.",
+    "unavailable": false
+   }
+  },
+  {
+   "input": {
+    "five_hour": {
+     "utilization": 1,
+     "resetsAt": 1800000000
+    },
+    "seven_day": null
+   },
+   "windows": [
+    {
+     "usedPercent": 1,
+     "minutes": 300,
+     "resetsAt": 1800000000000
+    }
+   ]
+  }
+ ],
+ "agy": [
+  {
+   "input": {
+    "status": "SUCCESS",
+    "command": {
+     "data": {
+      "groups": [
+       {
+        "name": "Gemini models",
+        "buckets": [
+         {
+          "window": "weekly",
+          "remaining_fraction": 0.75,
+          "reset_time": "2026-12-09T00:00:00Z"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 25,
+     "minutes": 10080,
+     "resetsAt": 1796774400000
+    }
+   ]
+  },
+  {
+   "input": {
+    "data": {
+     "groups": [
+      {
+       "name": "Gemini models",
+       "buckets": [
+        {
+         "window": "weekly",
+         "remaining_fraction": 0.1
+        },
+        {
+         "window": "WEEKLY",
+         "used_fraction": 0.5
+        }
+       ]
+      },
+      {
+       "name": " Claude Model ",
+       "buckets": [
+        {
+         "window": "daily",
+         "remaining_percent": 30,
+         "resetTime": 1800000000
+        },
+        {
+         "window": 120,
+         "usedPercent": 5
+        },
+        {
+         "window_minutes": 59.6,
+         "utilization": 7
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "windows": [
+    {
+     "usedPercent": 7,
+     "minutes": 60,
+     "model": "Claude"
+    },
+    {
+     "usedPercent": 5,
+     "minutes": 120,
+     "model": "Claude"
+    },
+    {
+     "usedPercent": 70,
+     "minutes": 1440,
+     "resetsAt": 1800000000000,
+     "model": "Claude"
+    },
+    {
+     "usedPercent": 90,
+     "minutes": 10080,
+     "model": "Gemini"
+    }
+   ]
+  },
+  {
+   "input": {
+    "groups": [
+     {
+      "name": "Only",
+      "buckets": [
+       {
+        "id": "weekly-limit",
+        "usedFraction": 0.333
+       },
+       {
+        "name": "Five-hour cap",
+        "remainingFraction": 0.2
+       },
+       {
+        "name": "monthly",
+        "used_percentage": 10
+       },
+       {
+        "name": "mystery",
+        "usedPercent": 1
+       },
+       {
+        "window": "1d"
+       },
+       "x"
+      ]
+     }
+    ]
+   },
+   "windows": [
+    {
+     "usedPercent": 80,
+     "minutes": 300
+    },
+    {
+     "usedPercent": 33.300000000000004,
+     "minutes": 10080
+    },
+    {
+     "usedPercent": 10,
+     "minutes": 43200
+    }
+   ]
+  },
+  {
+   "input": {
+    "status": "ERROR",
+    "error": "Not signed in"
+   },
+   "error": {
+    "message": "Antigravity is not signed in. Run `agy` in a terminal once, then refresh usage.",
+    "unavailable": true
+   }
+  },
+  {
+   "input": {
+    "status": "ERROR",
+    "message": "something else"
+   },
+   "error": {
+    "message": "Could not read Antigravity usage.",
+    "unavailable": false
+   }
+  },
+  {
+   "input": {
+    "status": "SUCCESS",
+    "groups": []
+   },
+   "error": {
+    "message": "No Antigravity subscription usage available for this account.",
+    "unavailable": true
+   }
+  },
+  {
+   "input": 5,
+   "error": {
+    "message": "Antigravity usage response was unexpected.",
+    "unavailable": false
+   }
+  },
+  {
+   "input": {
+    "groups": [
+     {
+      "buckets": [
+       {
+        "window": "hour",
+        "remaining_fraction": 1.2
+       },
+       {
+        "window": "thirty_day",
+        "remaining_fraction": -0.1,
+        "resets_at": "1800000000.5"
+       }
+      ]
+     }
+    ]
+   },
+   "windows": [
+    {
+     "usedPercent": 0,
+     "minutes": 60
+    },
+    {
+     "usedPercent": 100,
+     "minutes": 43200,
+     "resetsAt": 1800000000500
+    }
+   ]
+  }
+ ],
+ "quota": [
+  {
+   "input": "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 121h28m15s.",
+   "now": 1796400000000,
+   "window": {
+    "usedPercent": 100,
+    "minutes": 10080,
+    "resetsAt": 1796837295000
+   }
+  },
+  {
+   "input": "Quota reached. resets in 2d 3h",
+   "now": 1796400000000,
+   "window": {
+    "usedPercent": 100,
+    "minutes": 10080,
+    "resetsAt": 1796583600000
+   }
+  },
+  {
+   "input": "QUOTA REACHED, Reset in 45 s",
+   "now": 1796400000000,
+   "window": {
+    "usedPercent": 100,
+    "minutes": 10080,
+    "resetsAt": 1796400045000
+   }
+  },
+  {
+   "input": "quota reached",
+   "now": 1796400000000,
+   "window": {
+    "usedPercent": 100,
+    "minutes": 10080
+   }
+  },
+  {
+   "input": "quota exceeded. Resets in 1h",
+   "now": 1796400000000,
+   "window": null
+  },
+  {
+   "input": "",
+   "now": 1796400000000,
+   "window": null
+  }
+ ],
+ "timestamps": [
+  {
+   "input": 1800000000,
+   "ms": 1800000000000
+  },
+  {
+   "input": 1800000000123,
+   "ms": 1800000000123
+  },
+  {
+   "input": "1800000000",
+   "ms": 1800000000000
+  },
+  {
+   "input": " 1800000000.4 ",
+   "ms": 1800000000400
+  },
+  {
+   "input": "2026-12-05T19:00:00Z",
+   "ms": 1796497200000
+  },
+  {
+   "input": "2026-12-05T19:00:00.123Z",
+   "ms": 1796497200123
+  },
+  {
+   "input": "2026-12-05T21:00:00+02:00",
+   "ms": 1796497200000
+  },
+  {
+   "input": "2026-12-05",
+   "ms": 1796428800000
+  },
+  {
+   "input": 0,
+   "ms": null
+  },
+  {
+   "input": -5,
+   "ms": null
+  },
+  {
+   "input": "nope",
+   "ms": null
+  },
+  {
+   "input": null,
+   "ms": null
+  },
+  {
+   "input": 10000000000,
+   "ms": 10000000000000
+  },
+  {
+   "input": 10000000001,
+   "ms": 10000000001
+  },
+  {
+   "input": "NaN",
+   "ms": null
+  },
+  {
+   "input": "12abc",
+   "ms": null
+  }
+ ]
+}

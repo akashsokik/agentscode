@@ -1,6 +1,7 @@
 import { commsTool, currentCommsName, isCommsServer } from '../../shared/commsTools.ts';
 import path from 'node:path';
 import { COMMS_SERVER } from '../config.ts';
+import { clip as clipText } from '../../shared/clip.ts';
 
 // Turn raw tool calls into short human text for speech bubbles, chat rows and approval cards.
 
@@ -8,9 +9,9 @@ type Input = Record<string, unknown>;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+/** One line, at most `max` units, '...' when cut; never half an emoji (shared/clip.ts, ACH-332). */
 export function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}...` : flat;
+  return clipText(text, max, '...');
 }
 
 /** Show paths inside the project relative to it, so bubbles and rows stay short. */

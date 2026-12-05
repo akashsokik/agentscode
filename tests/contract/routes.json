@@ -210,6 +210,10 @@
   },
   {
    "method": "GET",
+   "path": "/api/internal/storage/source"
+  },
+  {
+   "method": "GET",
    "path": "/api/issues/:issueId/decisions"
   },
   {

@@ -25,6 +25,41 @@ export class UsageError extends Error {
 
 export type UsageFetcher = () => Promise<UsageWindow[]>;
 
+/**
+ * Where a read goes (ACH-304): the real Keychain tool and Anthropic's endpoint, or a contract run's
+ * stand-ins. In a contract run nothing real is ever asked: a stand-in that was not given refuses.
+ */
+export interface UsageReadOptions {
+  /** The `security` tool that answers for Claude's Keychain item. */
+  security?: string;
+  /** Claude's usage endpoint. */
+  claudeUsageUrl?: string;
+  /** A contract run (server/contract.ts): only the stand-ins above, never the real ones. */
+  contract?: boolean;
+}
+
+/**
+ * podcode-core, when rust.json gives "usage" to Rust (ACH-304): the front door this server sits
+ * behind, and the user key it asks with. The reads then happen there; this tracker keeps the state.
+ */
+export interface RustReads {
+  /** The front door, say http://127.0.0.1:4320. */
+  base: string;
+  key: () => string | undefined;
+}
+
+export interface TrackerOptions extends UsageReadOptions {
+  rust?: RustReads;
+}
+
+/** How long a read through Rust may take: its own slowest read (20 s) and some. */
+const RUST_READ_MS = 30_000;
+
+const SECURITY = '/usr/bin/security';
+const CLAUDE_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+/** What a contract run reads instead of a stand-in it was not given. */
+export const CONTRACT_NO_READ = 'Claude usage is not read in contract runs.';
+
 type Json = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -245,9 +280,9 @@ function keychainService(configDir: string | undefined): string {
 }
 
 /** The raw Keychain secret, or undefined when there is no item or it cannot be read. */
-function readKeychain(service: string): Promise<string | undefined> {
+function readKeychain(service: string, security = SECURITY): Promise<string | undefined> {
   return new Promise(resolve => {
-    execFile('/usr/bin/security', ['find-generic-password', '-s', service, '-w'], { timeout: 5_000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+    execFile(security, ['find-generic-password', '-s', service, '-w'], { timeout: 5_000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
       resolve(error ? undefined : stdout);
     });
   });
@@ -265,12 +300,13 @@ export function credentialBlob(raw: string): Json | undefined {
   }
 }
 
-async function claudeCredentials(): Promise<Json | undefined> {
+async function claudeCredentials(options: UsageReadOptions = {}): Promise<Json | undefined> {
   const configDir = process.env.CLAUDE_CONFIG_DIR || undefined;
   // On macOS the CLI keeps its login in the Keychain. An item that is there but blank means signed
-  // out; an old .credentials.json must not stand in for it.
-  if (process.platform === 'darwin') {
-    const raw = await readKeychain(keychainService(configDir));
+  // out; an old .credentials.json must not stand in for it. A contract run asks its stand-in, on
+  // every platform, and never the real tool.
+  if (options.contract ? Boolean(options.security) : process.platform === 'darwin') {
+    const raw = await readKeychain(keychainService(configDir), options.contract ? options.security : SECURITY);
     if (raw !== undefined) return credentialBlob(raw);
   }
   try {
@@ -291,16 +327,18 @@ export function expiredError(oauth: Json): UsageError {
     : new UsageError('Claude sign-in expired. Run claude auth login, then refresh.', true);
 }
 
-export async function fetchClaudeUsage(): Promise<UsageWindow[]> {
-  const credentials = await claudeCredentials();
+export async function fetchClaudeUsage(options: UsageReadOptions = {}): Promise<UsageWindow[]> {
+  if (options.contract && !options.security) throw new UsageError(CONTRACT_NO_READ, true);
+  const credentials = await claudeCredentials(options);
   if (!credentials) throw new UsageError('Sign in with claude auth login, then refresh usage.', true);
   const oauth = isObject(credentials.claudeAiOauth) ? credentials.claudeAiOauth : credentials;
   const token = String(oauth.accessToken);
   const expiry = typeof oauth.expiresAt === 'number' ? oauth.expiresAt : timestampMs(oauth.expiresAt);
   if (expiry !== undefined && expiry <= Date.now()) throw expiredError(oauth);
+  if (options.contract && !options.claudeUsageUrl) throw new UsageError(CONTRACT_NO_READ, true);
   let response: Response;
   try {
-    response = await fetch('https://api.anthropic.com/api/oauth/usage', {
+    response = await fetch(options.contract ? options.claudeUsageUrl! : CLAUDE_USAGE_URL, {
       headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20', 'User-Agent': 'claude-code/2.1.0' },
       signal: AbortSignal.timeout(10_000),
     });
@@ -454,6 +492,46 @@ export function fetchAntigravityUsage(binPath: string | null, timeoutMs = 20_000
   });
 }
 
+// ---- through Rust ------------------------------------------------------------------
+
+/**
+ * A read podcode-core did (ACH-304, rust/podcode-core/src/families/usage.rs): its windows, or its
+ * error thrown as this process would have thrown it. Null when Rust did not answer (not running, the
+ * family not switched on there, or anything not its answer): then this process reads itself.
+ */
+export async function readThroughRust(rust: RustReads, engine: EngineKind): Promise<UsageWindow[] | null> {
+  const key = rust.key();
+  if (!key) return null;
+  let body: unknown;
+  try {
+    const response = await fetch(`${rust.base}/api/usage/${engine}/read`, { headers: { 'x-podcode-user': key }, signal: AbortSignal.timeout(RUST_READ_MS) });
+    if (response.status !== 200 || !(response.headers.get('content-type') ?? '').startsWith('application/json')) return null;
+    body = await response.json();
+  } catch {
+    return null;
+  }
+  if (!isObject(body)) return null;
+  if (typeof body.error === 'string') throw new UsageError(body.error, body.unavailable === true);
+  return Array.isArray(body.windows) && body.windows.every(isWindow) ? body.windows : null;
+}
+
+const isWindow = (value: unknown): value is UsageWindow =>
+  isObject(value) && Number.isFinite(value.usedPercent) && Number.isFinite(value.minutes) &&
+  (value.resetsAt === undefined || Number.isFinite(value.resetsAt)) && (value.model === undefined || typeof value.model === 'string');
+
+/** Each reader asks Rust first, and reads in-process when Rust did not answer. */
+function throughRust(rust: RustReads, local: Record<'claude' | 'codex' | 'antigravity', UsageFetcher>): Partial<Record<EngineKind, UsageFetcher>> {
+  const fallBack = new Set<EngineKind>();
+  const via = (engine: 'claude' | 'codex' | 'antigravity'): UsageFetcher => async () => {
+    const windows = await readThroughRust(rust, engine);
+    if (windows) return windows;
+    if (!fallBack.has(engine)) console.warn(`[usage] podcode-core did not read ${engine} usage; reading it here.`);
+    fallBack.add(engine);
+    return local[engine]();
+  };
+  return { claude: via('claude'), codex: via('codex'), antigravity: via('antigravity') };
+}
+
 // ---- the tracker -----------------------------------------------------------------
 
 interface Slot {
@@ -478,13 +556,15 @@ export class UsageTracker {
   private engines: () => Record<EngineKind, EngineInfo>;
   private fetchers: Partial<Record<EngineKind, UsageFetcher>>;
 
-  constructor(engines: () => Record<EngineKind, EngineInfo>, fetchers?: Partial<Record<EngineKind, UsageFetcher>>) {
+  constructor(engines: () => Record<EngineKind, EngineInfo>, fetchers?: Partial<Record<EngineKind, UsageFetcher>>, options: TrackerOptions = {}) {
     this.engines = engines;
-    this.fetchers = fetchers ?? {
-      claude: fetchClaudeUsage,
+    const { rust, ...reads } = options;
+    const local = {
+      claude: () => fetchClaudeUsage(reads),
       codex: () => fetchCodexUsage(this.engines().codex?.path ?? null),
       antigravity: () => fetchAntigravityUsage(this.engines().antigravity?.path ?? null),
     };
+    this.fetchers = fetchers ?? (rust ? throughRust(rust, local) : local);
   }
 
   /** Whether the footer can show usage for this engine: it is installed and has a reader. */

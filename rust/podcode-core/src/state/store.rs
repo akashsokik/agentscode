@@ -1,0 +1,393 @@
+//! The Store (ACH-270, R11a): a port of server/store.ts's state.json and channel posts.
+//!
+//! state.json holds agents, projects, settings, agent-to-agent mail (messages and conversations),
+//! the SuperAgent's pending events and channels; each channel's posts are an append-only JSONL file.
+//! Records stay JSON values in their own key order, so fields this build does not know survive a
+//! load and a save, and what is written is byte-identical to the TypeScript Store's (jsjson.rs).
+//! Transcripts are R4's (families/transcripts.rs) and are not here.
+//!
+//! # The command API
+//!
+//! The TypeScript Store is a set of public fields that Mailbox, Channels and the manager write
+//! directly (PLAN.md §2.5, C1). Here every write is a method, and each mutation returns the events it
+//! produces, which the caller broadcasts (C2):
+//!
+//! | Method | Replaces (TypeScript) | Events |
+//! | --- | --- | --- |
+//! | [`Store::open`] | `new Store(dir).load()` | none |
+//! | [`Store::snapshot`], [`Store::flush`] | `snapshot()`, `flush()` (and `save()`'s write) | none |
+//! | [`Store::save_post`] | `savePost(post)` | none (Channels broadcasts the post) |
+//! | [`Store::delete_posts`] | `deletePosts(id)` | none |
+//! | [`Store::save`] | `save()` (the 150 ms write) | none: the host flushes a dirty Store |
+//! | `messages_mut`, `conversations_mut`, `channel_mut`, `set_channel`, `remove_channel`, `set_posts` | the public fields Mailbox and Channels write | none here: for Mailbox and Channels only (`pub(super)`), which emit the events |
+//!
+//! Reads (`agent`, `agents`, `project`, `projects`, `settings`, `messages`, `conversations`,
+//! `channel`, `channels`, `posts`, `find_post`, `message_index`, `conversation_index`) are open.
+//!
+//! Mailbox's and Channels' own commands (message and conversation writes, channel changes) are
+//! listed in mailbox.rs and channels.rs, beside the TypeScript sites they replace.
+
+use super::jsjson;
+use indexmap::IndexMap;
+use serde_json::{json, Map, Value};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+/// Posts kept in memory per channel; the JSONL file keeps everything.
+pub const MAX_POSTS: usize = 1000;
+/// Older messages are dropped from state.json; transcripts keep their own copy.
+pub const MAX_MESSAGES: usize = 2000;
+/// What an agent with no usable project choice is saved with in the old projectId field.
+pub const NO_PROJECT_LEGACY: &str = "no-project";
+
+const ASK_FIRST_KEYS: [&str; 4] = ["deleteData", "outsideAccounts", "removeUserAgents", "forcePush"];
+const SUPER_AUTONOMY: [&str; 3] = ["ask", "standard", "full"];
+
+/// shared/types.ts DEFAULT_SETTINGS, in its key order.
+pub fn default_settings() -> Map<String, Value> {
+    let v = json!({
+        "messageLimit": 12, "awareness": "all", "shareActivity": true, "autoTeamContext": true, "browserEval": false,
+        "superWake": true, "superMaxWakesPerHour": 6, "wakeCapZeroIsUnlimited": true, "superQuietFrom": "22:00",
+        "superQuietTo": "08:00", "superNotify": true, "superDailyBudgetUsd": 10, "superMaxCreatesPerDay": 25,
+        "superAutonomy": "full", "superAskFirst": { "deleteData": true, "outsideAccounts": true, "removeUserAgents": true, "forcePush": true },
+        "superPaused": false,
+    });
+    match v { Value::Object(m) => m, _ => unreachable!() }
+}
+
+pub struct Store {
+    data_dir: PathBuf,
+    agents: IndexMap<String, Value>,
+    projects: IndexMap<String, Value>,
+    settings: Map<String, Value>,
+    messages: Vec<Value>,
+    conversations: Vec<Value>,
+    super_pending: Vec<Value>,
+    channels: IndexMap<String, Value>,
+    /// Recent posts per channel, oldest first, in the order the channels were read or made.
+    posts: IndexMap<String, Vec<Value>>,
+    /// A change not written yet (save()); flush() writes it.
+    dirty: bool,
+    /// How many times state.json was written, for tests of who flushes when.
+    flushes: u64,
+}
+
+fn id_of(v: &Value) -> Option<String> {
+    v.get("id").and_then(Value::as_str).map(String::from)
+}
+
+/// JavaScript's `x ?? []` for a list field: anything but an array reads as none.
+fn list(v: Option<&Value>) -> Vec<Value> {
+    v.and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+impl Store {
+    /// The data dir's state.json and channel posts, read as `load()` reads them. A state.json that
+    /// cannot be parsed is copied aside (`state.json.corrupt-<ms>`) and the Store starts empty.
+    pub fn open(data_dir: &Path) -> io::Result<Store> {
+        let mut store = Store {
+            data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
+            messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
+            dirty: false, flushes: 0,
+        };
+        fs::create_dir_all(data_dir.join("transcripts"))?;
+        fs::create_dir_all(store.channels_dir())?;
+        // An async save cut off by a quit leaves its temporary file; state.json itself is whole.
+        let _ = fs::remove_file(store.state_file().with_extension("json.tmp-async"));
+        let Ok(text) = fs::read_to_string(store.state_file()) else { return Ok(store) };
+        match serde_json::from_str::<Value>(&text) {
+            Ok(raw) => store.load(&raw),
+            Err(err) => {
+                let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                let backup = format!("{}.corrupt-{ms}", store.state_file().display());
+                fs::copy(store.state_file(), &backup)?;
+                eprintln!("[store] could not parse {}; moved a copy to {backup}: {err}", store.state_file().display());
+            }
+        }
+        Ok(store)
+    }
+
+    fn state_file(&self) -> PathBuf { self.data_dir.join("state.json") }
+    fn channels_dir(&self) -> PathBuf { self.data_dir.join("channels") }
+    fn posts_path(&self, channel_id: &str) -> PathBuf { self.channels_dir().join(format!("{channel_id}.jsonl")) }
+
+    fn load(&mut self, raw: &Value) {
+        for p in list(raw.get("projects")) {
+            if let Some(id) = id_of(&p) { self.projects.insert(id, p); }
+        }
+        // Projects first, so a damaged project choice can fall back to a project that exists.
+        for a in list(raw.get("agents")) {
+            let mut a = a;
+            if let Some(map) = a.as_object_mut() { migrate_agent_projects(map, |id| self.projects.contains_key(id)); }
+            if let Some(id) = id_of(&a) { self.agents.insert(id, a); }
+        }
+        let raw_settings = raw.get("settings");
+        if let Some(Value::Object(given)) = raw_settings {
+            for (k, v) in given { self.settings.insert(k.clone(), v.clone()); }
+        }
+        // Before ACH-153, 0 wake-ups an hour meant none at all; an older file's 0 keeps that meaning, once.
+        let present = raw_settings.map(|s| !s.is_null()).unwrap_or(false);
+        if present && raw_settings.and_then(|s| s.get("wakeCapZeroIsUnlimited")) != Some(&Value::Bool(true)) && raw_settings.and_then(|s| s.get("superMaxWakesPerHour")).and_then(Value::as_f64) == Some(0.0) {
+            self.settings.insert("superWake".into(), Value::Bool(false));
+        }
+        self.settings.insert("wakeCapZeroIsUnlimited".into(), Value::Bool(true));
+        // cleanAutonomy (ALL-D9), then superPaused made a boolean.
+        let level = self.settings.get("superAutonomy").and_then(Value::as_str).filter(|l| SUPER_AUTONOMY.contains(l)).unwrap_or("full").to_string();
+        let given = self.settings.get("superAskFirst").and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut ask = Map::new();
+        for k in ASK_FIRST_KEYS { ask.insert(k.into(), given.get(k).filter(|v| v.is_boolean()).cloned().unwrap_or(Value::Bool(true))); }
+        self.settings.insert("superAutonomy".into(), Value::String(level));
+        self.settings.insert("superAskFirst".into(), Value::Object(ask));
+        let paused = self.settings.get("superPaused") == Some(&Value::Bool(true));
+        self.settings.insert("superPaused".into(), Value::Bool(paused));
+        self.messages = raw.get("messages").filter(|v| !v.is_null()).map(|v| list(Some(v))).unwrap_or_default();
+        self.conversations = raw.get("conversations").filter(|v| !v.is_null()).map(|v| list(Some(v))).unwrap_or_default();
+        let pending: Vec<Value> = list(raw.get("superPending")).into_iter().filter(|e| {
+            e.get("agentId").map(Value::is_string).unwrap_or(false) && e.get("key").map(Value::is_string).unwrap_or(false)
+                && e.get("text").map(Value::is_string).unwrap_or(false) && e.get("at").map(Value::is_number).unwrap_or(false)
+        }).collect();
+        self.super_pending = pending[pending.len().saturating_sub(100)..].to_vec();
+        for c in list(raw.get("channels")) {
+            if let Some(id) = id_of(&c) {
+                let posts = self.read_posts(&id);
+                self.channels.insert(id.clone(), c);
+                self.posts.insert(id, posts);
+            }
+        }
+    }
+
+    /// The state as written to state.json, compact: messages past the newest MAX_MESSAGES go, with
+    /// the conversations left empty by that (not one newer than the oldest kept message).
+    pub fn snapshot(&mut self) -> String {
+        if self.messages.len() > MAX_MESSAGES {
+            self.messages = self.messages.split_off(self.messages.len() - MAX_MESSAGES);
+            let live: HashSet<String> = self.messages.iter().filter_map(|m| m.get("conversationId").and_then(Value::as_str).map(String::from)).collect();
+            let oldest = self.messages.first().and_then(|m| m.get("ts")).and_then(Value::as_f64).unwrap_or(0.0);
+            self.conversations.retain(|c| {
+                c.get("id").and_then(Value::as_str).map(|id| live.contains(id)).unwrap_or(false)
+                    || c.get("createdAt").and_then(Value::as_f64).map(|t| t >= oldest).unwrap_or(false)
+            });
+        }
+        let agents: Vec<Value> = self.agents.values().map(|a| {
+            let mut a = a.clone();
+            if let Some(map) = a.as_object_mut() {
+                let legacy = legacy_project_id(map.get("projectIds"));
+                map.insert("projectId".into(), legacy);
+            }
+            a
+        }).collect();
+        let state = json!({
+            "version": 1,
+            "agents": agents,
+            "projects": self.projects.values().cloned().collect::<Vec<_>>(),
+            "settings": Value::Object(self.settings.clone()),
+            "messages": self.messages,
+            "conversations": self.conversations,
+            "superPending": self.super_pending,
+            "channels": self.channels.values().cloned().collect::<Vec<_>>(),
+        });
+        jsjson::to_string(&state)
+    }
+
+    /// Writes state.json now (to a temporary file, then renamed over it).
+    pub fn flush(&mut self) -> io::Result<()> {
+        self.dirty = false;
+        self.flushes += 1;
+        let body = self.snapshot();
+        fs::create_dir_all(&self.data_dir)?;
+        let tmp = self.state_file().with_extension("json.tmp");
+        fs::write(&tmp, body)?;
+        fs::rename(tmp, self.state_file())
+    }
+
+    /// A change to save (`save()`: the TypeScript Store writes 150 ms after the last one). The host
+    /// writes a dirty Store with flush(); Mailbox and Channels flush themselves where the TypeScript
+    /// flushes (a stop, a recover, a shutdown).
+    pub fn save(&mut self) { self.dirty = true; }
+    pub fn dirty(&self) -> bool { self.dirty }
+    pub fn flushes(&self) -> u64 { self.flushes }
+
+    /// Mail, for Mailbox and Channels: they change messages and conversations in place, and say so
+    /// through their host (the Delivery's `changed` and `conversation_changed`).
+    pub(super) fn messages_mut(&mut self) -> &mut Vec<Value> { &mut self.messages }
+    pub(super) fn conversations_mut(&mut self) -> &mut Vec<Value> { &mut self.conversations }
+    pub fn message_index(&self, id: &str) -> Option<usize> { self.messages.iter().position(|m| m.get("id").and_then(Value::as_str) == Some(id)) }
+    pub fn conversation_index(&self, id: &str) -> Option<usize> { self.conversations.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id)) }
+    pub fn projects(&self) -> impl Iterator<Item = &Value> { self.projects.values() }
+    pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
+
+    pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
+    pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }
+    pub fn project(&self, id: &str) -> Option<&Value> { self.projects.get(id) }
+    pub fn settings(&self) -> &Map<String, Value> { &self.settings }
+    pub fn messages(&self) -> &[Value] { &self.messages }
+    pub fn conversations(&self) -> &[Value] { &self.conversations }
+    pub fn channel(&self, id: &str) -> Option<&Value> { self.channels.get(id) }
+    pub fn channels(&self) -> impl Iterator<Item = &Value> { self.channels.values() }
+    pub fn posts(&self, channel_id: &str) -> &[Value] { self.posts.get(channel_id).map(Vec::as_slice).unwrap_or(&[]) }
+
+    /// Channels, for Channels: it changes them in place and broadcasts each change.
+    pub(super) fn channel_mut(&mut self, id: &str) -> Option<&mut Value> { self.channels.get_mut(id) }
+    /// Adds a channel (last) or replaces it in its place.
+    pub(super) fn set_channel(&mut self, channel: Value) {
+        let id = channel.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+        self.channels.insert(id, channel);
+    }
+    pub(super) fn remove_channel(&mut self, id: &str) { self.channels.shift_remove(id); }
+    /// A channel's posts in memory, replaced (a new channel starts with none).
+    pub(super) fn set_posts(&mut self, channel_id: &str, posts: Vec<Value>) { self.posts.insert(channel_id.into(), posts); }
+    /// Every channel's posts in memory, in order.
+    pub fn post_lists(&self) -> impl Iterator<Item = &Vec<Value>> { self.posts.values() }
+    /// The same, with each channel's id.
+    pub fn posts_by_channel(&self) -> impl Iterator<Item = (&String, &Vec<Value>)> { self.posts.iter() }
+    /// A post by id, the newest copy, from whichever channel has it.
+    pub fn find_post(&self, id: &str) -> Option<&Value> {
+        self.posts.values().find_map(|list| list.iter().rev().find(|p| p.get("id").and_then(Value::as_str) == Some(id)))
+    }
+
+    /// Adds or updates a post in memory and appends it to its channel's JSONL (a later line with the
+    /// same id wins on the next read).
+    pub fn save_post(&mut self, post: Value) -> io::Result<()> {
+        let channel = post.get("channelId").and_then(Value::as_str).unwrap_or("").to_string();
+        let id = id_of(&post);
+        let line = format!("{}\n", jsjson::to_string(&post));
+        let posts = self.posts.entry(channel.clone()).or_default();
+        match posts.iter().position(|p| id_of(p) == id) {
+            Some(i) => posts[i] = post,
+            None => posts.push(post),
+        }
+        if posts.len() > MAX_POSTS { *posts = with_thread_roots(posts, MAX_POSTS); }
+        fs::create_dir_all(self.channels_dir())?;
+        fs::OpenOptions::new().create(true).append(true).open(self.posts_path(&channel))?.write_all(line.as_bytes())
+    }
+
+    pub fn delete_posts(&mut self, channel_id: &str) -> io::Result<()> {
+        self.posts.shift_remove(channel_id);
+        match fs::remove_file(self.posts_path(channel_id)) { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) }
+    }
+
+    /// A channel's JSONL, last line per id winning, old reply chains given their thread root (and the
+    /// migrated posts appended), then the newest MAX_POSTS with the roots their threads need.
+    fn read_posts(&self, channel_id: &str) -> Vec<Value> {
+        let file = self.posts_path(channel_id);
+        let Ok(content) = fs::read_to_string(&file) else { return Vec::new() };
+        let mut by_id: IndexMap<String, Value> = IndexMap::new();
+        for line in content.split('\n') {
+            if line.is_empty() { continue; }
+            // A torn final line after a crash is skipped.
+            if let Ok(post) = serde_json::from_str::<Value>(line) {
+                if let Some(id) = id_of(&post) { by_id.insert(id, post); }
+            }
+        }
+        // Resolve legacy chains before trimming, while every historical parent is available.
+        let ids: Vec<String> = by_id.keys().cloned().collect();
+        let mut migrated = Vec::new();
+        for id in ids {
+            let post = &by_id[&id];
+            let has_thread = post.get("threadId").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false);
+            let reply = post.get("inReplyTo").and_then(Value::as_str).map(|s| !s.is_empty()).unwrap_or(false);
+            if has_thread || !reply || post.get("kind").and_then(Value::as_str) == Some("event") { continue; }
+            if let Some(root) = thread_root(&by_id, &id, channel_id) {
+                if let Some(map) = by_id.get_mut(&id).and_then(Value::as_object_mut) { map.insert("threadId".into(), Value::String(root)); }
+                migrated.push(by_id[&id].clone());
+            }
+        }
+        if !migrated.is_empty() {
+            let separator = if content.ends_with('\n') { "" } else { "\n" };
+            let lines: String = migrated.iter().map(|p| format!("{}\n", jsjson::to_string(p))).collect();
+            if let Ok(mut f) = fs::OpenOptions::new().append(true).open(&file) { let _ = f.write_all(format!("{separator}{lines}").as_bytes()); }
+        }
+        with_thread_roots(&by_id.into_values().collect::<Vec<_>>(), MAX_POSTS)
+    }
+}
+
+/// store.ts legacyProjectId: the start folder, or null only for an agent on every project.
+fn legacy_project_id(project_ids: Option<&Value>) -> Value {
+    match project_ids {
+        Some(Value::Null) => Value::Null,
+        Some(Value::Array(ids)) => ids.first().cloned().unwrap_or_else(|| Value::String(NO_PROJECT_LEGACY.into())),
+        _ => Value::String(NO_PROJECT_LEGACY.into()),
+    }
+}
+
+/// store.ts migrateAgentProjects: an agent's project choice as stored, at the narrowest safe scope;
+/// the old projectId key is dropped (save writes it back from projectIds).
+pub fn migrate_agent_projects(raw: &mut Map<String, Value>, project_exists: impl Fn(&str) -> bool) {
+    let stored = raw.get("projectIds").cloned();
+    let legacy = raw.get("projectId").cloned();
+    let readable = match &stored {
+        Some(Value::Null) => true,
+        Some(Value::Array(ids)) => ids.iter().all(|id| id.as_str().map(|s| !s.is_empty()).unwrap_or(false)),
+        _ => false,
+    };
+    let ids = if readable {
+        match stored.unwrap() {
+            Value::Array(ids) => {
+                let mut seen = Vec::<Value>::new();
+                for id in ids { if !seen.contains(&id) { seen.push(id); } }
+                Value::Array(seen)
+            }
+            other => other,
+        }
+    } else if stored.is_none() && legacy == Some(Value::Null) {
+        Value::Null
+    } else if stored.is_none() && legacy.as_ref().and_then(Value::as_str).map(|s| !s.is_empty() && s != NO_PROJECT_LEGACY).unwrap_or(false) {
+        json!([legacy.clone().unwrap()])
+    } else {
+        // shared/agentProjects.ts normalizeProjectIds(undefined, legacy)
+        let normalized: Option<Vec<String>> = match &legacy {
+            Some(Value::String(s)) if !s.is_empty() => Some(vec![s.clone()]),
+            Some(Value::Array(items)) => {
+                let mut ids: Vec<String> = Vec::new();
+                for item in items { if let Some(s) = item.as_str().filter(|s| !s.is_empty()) { if !ids.iter().any(|i| i == s) { ids.push(s.into()); } } }
+                (!ids.is_empty()).then_some(ids)
+            }
+            _ => None,
+        };
+        let keep = normalized.filter(|ids| ids.len() == 1 && ids[0] != NO_PROJECT_LEGACY && project_exists(&ids[0]));
+        let name = raw.get("name").or_else(|| raw.get("id")).and_then(Value::as_str).unwrap_or("").to_string();
+        eprintln!("[store] {name}'s projects could not be read; it now has {}.", if keep.is_some() { "its old project only" } else { "no projects until you pick some in its settings" });
+        json!(keep.unwrap_or_default())
+    };
+    raw.insert("projectIds".into(), ids);
+    raw.shift_remove("projectId");
+}
+
+/// comms/threads.ts threadRoot: old reply chains as well as explicit thread ids, never across channels.
+pub fn thread_root(posts: &IndexMap<String, Value>, id: &str, channel_id: &str) -> Option<String> {
+    let mut seen = HashSet::new();
+    let mut current = id.to_string();
+    while seen.insert(current.clone()) {
+        let post = posts.get(&current)?;
+        if post.get("channelId").and_then(Value::as_str) != Some(channel_id) || post.get("kind").and_then(Value::as_str) == Some("event") { return None; }
+        // `threadId ?? inReplyTo`: an empty threadId is present, so it ends the chain.
+        let parent = match post.get("threadId") {
+            Some(t) if !t.is_null() => t.as_str(),
+            _ => post.get("inReplyTo").and_then(Value::as_str),
+        };
+        match parent.filter(|p| !p.is_empty()) { None => return Some(current), Some(p) => current = p.to_string() }
+    }
+    None
+}
+
+/// comms/threads.ts withThreadRoots: the newest `limit` posts, in first-seen order, with the older
+/// roots their threads need.
+pub fn with_thread_roots(posts: &[Value], limit: usize) -> Vec<Value> {
+    // slice(-limit): -0 is 0, so a limit of 0 keeps them all.
+    let recent = if limit == 0 { posts } else { &posts[posts.len().saturating_sub(limit)..] };
+    let mut ids: HashSet<String> = recent.iter().filter_map(id_of).collect();
+    let by_id: IndexMap<String, Value> = posts.iter().filter_map(|p| id_of(p).map(|id| (id, p.clone()))).collect();
+    for post in recent {
+        let (Some(id), Some(channel)) = (id_of(post), post.get("channelId").and_then(Value::as_str)) else { continue };
+        if let Some(root) = thread_root(&by_id, &id, channel) { ids.insert(root); }
+    }
+    posts.iter().filter(|p| id_of(p).map(|id| ids.contains(&id)).unwrap_or(false)).cloned().collect()
+}
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;
