@@ -31,6 +31,7 @@ mod transcripts;
 mod wakeups;
 mod prs;
 mod state;
+mod work;
 #[cfg(test)]
 mod proxy_tests;
 
