@@ -1,3 +1,4 @@
+import { clip } from '../shared/clip.ts';
 import { isOpenIssue, openBlockers } from '../shared/issues.ts';
 import type { Checkback, IssueEvent, IssueWatch, SuperIssue, WatchOn } from '../shared/types.ts';
 import { HttpError } from './errors.ts';
@@ -102,15 +103,4 @@ export function wakePrompt(due: { checkbacks: readonly Checkback[]; watches: rea
   }
   lines.push('Act on what needs you now; if nothing does, stop. A check-back is gone once delivered: schedule_checkback again for another. Watches stay until you unwatch_issue, the issue closes, or the user stops you.');
   return lines.join('\n');
-}
-
-function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  if (flat.length <= max) return flat;
-  // Cut on a code-point boundary: a cut right after a high surrogate would leave half an emoji, a
-  // lone surrogate that is saved to state.json and that a Rust string cannot hold (ACH-322).
-  let end = max - 1;
-  const last = flat.charCodeAt(end - 1);
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
-  return `${flat.slice(0, end)}…`;
 }

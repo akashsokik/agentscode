@@ -5,6 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { clip as clipText } from '../shared/clip.ts';
 import type {
   Agent, DreamMetrics, DreamOp, DreamOpKind, DreamReason, DreamRecord, DreamStats, EngineKind, Entry, MemoryEntry, ProfileEntry, ProfileOp, ServerEvent, SoulProposal,
 } from '../shared/types.ts';
@@ -115,8 +116,7 @@ const APPROVAL = /^(?:ok(?:ay)?|thanks?(?: (?:a lot|so much|again))?|thank you(?
 const DOUBT = /\b(?:but|still|fails?|failing|failed|broke|broken|wrong|errors?|however|except|though|although|not|no|nope)\b|n't\b|\?/i;
 
 function clip(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}...` : flat;
+  return clipText(text, max, '...');
 }
 
 const isStop = (e: Entry) => e.kind === 'system' && e.text.trim() === 'Stopped.';
