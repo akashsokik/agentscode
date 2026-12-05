@@ -1,0 +1,27 @@
+//! The core runtime (ACH-339, R11-1): under `"core": "rust"` podcode-core is the core, not only
+//! the front door. It holds the core files' single writer, the event hub and the core router; the
+//! ACH-276 wiring slices plug the R11 libraries in as services. docs/rust-migration/R11.md says what
+//! TypeScript still runs under core=rust and how each part reaches the core state.
+//!
+//! - runtime.rs: boots the Store, registers and starts the services, answers the core's lanes.
+//! - router.rs: which process answers each request, and the core routes (503 until ported).
+//! - hub.rs: the /ws event hub.
+//!
+//! Under `"core": "ts"` (the default) none of this runs, and the front door is as before.
+//! Declared in main.rs as `core_runtime` (a module named `core` would shadow the language's).
+#![allow(dead_code)] // the wiring slices use what is not yet used here
+
+pub mod hub;
+pub mod router;
+pub mod runtime;
+
+pub use runtime::{services, Runtime};
+
+/// What rust-core.lock's `owns` lists: the file families rust.json gives to Rust, and `"core"`
+/// when this process is the core (`"core": "rust"`), which tells TypeScript not to write
+/// state.json, super.json or issues.json (PLAN.md §4.5 rule 1).
+pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
+    let mut owns = switches.rust_families();
+    if switches.core == "rust" { owns.push("core".into()); }
+    owns
+}

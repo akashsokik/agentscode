@@ -9,9 +9,8 @@
 //! - server/lanProtocol.ts: LanMachine, LanRequest and LanReply.
 //!
 //! Byte parity: testdata/remote-view/cases.json is TypeScript's own output (oracle.mjs), and the
-//! tests below must produce the same JSON text. One known difference: where TypeScript's 120-unit
-//! cut of a sender's name splits an emoji, it leaves a lone surrogate, which a Rust string cannot
-//! hold; Rust backs off one unit, as server/wakeups.ts does since ACH-322.
+//! tests below must produce the same JSON text, with no exception: where the 120-unit cut of a
+//! sender's name would split an emoji, both sides drop it whole (sliceUnits in shared/clip.ts, ACH-337).
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -798,7 +797,9 @@ mod tests {
         let c = cases();
         let all = c["frame"].as_array().unwrap();
         assert!(
-            all.iter().any(|f| f["tsLeavesLoneSurrogate"] == true),
+            all.iter().any(|f| f["device"]
+                .as_str()
+                .is_some_and(|d| d.starts_with(&"n".repeat(114)) && d.contains('\u{1F600}'))),
             "the emoji-at-the-cut case is there"
         );
         for case in all {
