@@ -1,4 +1,5 @@
 import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
+import { mountCoreWork } from './coreWork.ts';
 import type { RendererError } from '../shared/rendererErrors.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
 import { ensurePushGuard, redeemOverride } from './pushGuard.ts';
@@ -171,6 +172,7 @@ export function createApp(
   app.use(userOnly(auth));
   app.use(express.json({ limit: '2mb' }));
   mountCoreRefs(app, manager, auth);
+  mountCoreWork(app, manager, auth);
   // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.
   app.use(trackRequests(undefined, req => {
     if (req.method !== 'POST' || req.path !== '/api/comms') return null;
