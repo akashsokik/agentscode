@@ -39,7 +39,9 @@ pub trait Service: Send + Sync {
 
 /// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
 pub fn services() -> Vec<Arc<dyn Service>> {
-    vec![]
+    vec![
+        Arc::new(super::dreams::DreamsService::default()),
+    ]
 }
 
 pub struct Runtime {
