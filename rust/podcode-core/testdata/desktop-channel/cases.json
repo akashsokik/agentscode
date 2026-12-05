@@ -1,0 +1,213 @@
+{
+  "rawFrames": [
+    "{\"v\":1,\"kind\":\"event\",\"payload\":{\"type\":\"podcode:renderer-error\",\"error\":{\"kind\":\"uncaught\",\"message\":\"cut \\ud800\",\"at\":\"2026-12-05T00:00:00Z\"}}}\n"
+  ],
+  "constants": {
+    "USER_TOKEN_MESSAGE": "podcode:user-token",
+    "LAN_MESSAGE": "podcode:lan",
+    "SECRET_MESSAGE": "podcode:secret",
+    "RENDERER_ERROR_MESSAGE": "podcode:renderer-error",
+    "SEAL_TIMEOUT_MS": 3000,
+    "LAN_TIMEOUT_MS": 8000
+  },
+  "secrets": [
+    {
+      "name": "seal",
+      "request": {
+        "type": "podcode:secret",
+        "op": "seal",
+        "data": "sample\nsecret"
+      },
+      "reply": {
+        "type": "podcode:secret",
+        "ok": true,
+        "data": "c2VhbGVk"
+      },
+      "result": "c2VhbGVk"
+    },
+    {
+      "name": "open",
+      "request": {
+        "type": "podcode:secret",
+        "op": "open",
+        "data": "sample\nsecret"
+      },
+      "reply": {
+        "type": "podcode:secret",
+        "ok": true,
+        "data": "token\nwith \"quotes\" and é"
+      },
+      "result": "token\nwith \"quotes\" and é"
+    },
+    {
+      "name": "unavailable",
+      "request": {
+        "type": "podcode:secret",
+        "op": "seal",
+        "data": "sample\nsecret"
+      },
+      "reply": {
+        "type": "podcode:secret",
+        "ok": false
+      },
+      "result": null
+    },
+    {
+      "name": "empty",
+      "request": {
+        "type": "podcode:secret",
+        "op": "open",
+        "data": "sample\nsecret"
+      },
+      "reply": {
+        "type": "podcode:secret",
+        "ok": true,
+        "data": ""
+      },
+      "result": null
+    },
+    {
+      "name": "missing",
+      "request": {
+        "type": "podcode:secret",
+        "op": "open",
+        "data": "sample\nsecret"
+      },
+      "reply": {
+        "type": "podcode:secret",
+        "ok": true
+      },
+      "result": null
+    },
+    {
+      "name": "wrong-data",
+      "request": {
+        "type": "podcode:secret",
+        "op": "open",
+        "data": "sample\nsecret"
+      },
+      "reply": {
+        "type": "podcode:secret",
+        "ok": true,
+        "data": 3
+      },
+      "result": null
+    },
+    {
+      "name": "timeout",
+      "request": {
+        "type": "podcode:secret",
+        "op": "seal",
+        "data": "sample\nsecret"
+      },
+      "reply": null,
+      "result": null
+    }
+  ],
+  "relays": [
+    {
+      "name": "relay",
+      "request": {
+        "type": "podcode:lan",
+        "op": "relay",
+        "machineId": "mach_01234567",
+        "host": "192.168.0.2",
+        "port": 4330
+      },
+      "reply": {
+        "type": "podcode:lan",
+        "ok": true,
+        "port": 43210,
+        "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+      },
+      "result": {
+        "host": "127.0.0.1",
+        "port": 43210,
+        "prefix": "0707070707070707070707070707070707070707070707070707070707070707"
+      }
+    },
+    {
+      "name": "refused",
+      "request": {
+        "type": "podcode:lan",
+        "op": "relay",
+        "machineId": null,
+        "host": "192.168.0.2",
+        "port": 4330
+      },
+      "reply": {
+        "type": "podcode:lan",
+        "ok": false,
+        "error": "Refused",
+        "code": "ECONNREFUSED"
+      },
+      "result": {
+        "error": "Refused",
+        "code": "ECONNREFUSED"
+      }
+    },
+    {
+      "name": "probe",
+      "request": {
+        "type": "podcode:lan",
+        "op": "probe",
+        "fresh": true
+      },
+      "reply": {
+        "type": "podcode:lan",
+        "ok": true,
+        "status": {
+          "state": "granted",
+          "message": "ok",
+          "checkedAt": 123
+        }
+      },
+      "result": {
+        "state": "granted",
+        "message": "ok",
+        "checkedAt": 123
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "podcode:lan",
+      "op": "machines",
+      "machines": [
+        {
+          "id": "mach_01234567",
+          "host": "192.168.0.2",
+          "port": 4330,
+          "active": true
+        }
+      ]
+    },
+    {
+      "type": "podcode:lan",
+      "op": "done",
+      "host": "192.168.0.2",
+      "port": 4330
+    },
+    {
+      "type": "podcode:renderer-error",
+      "error": null
+    },
+    {
+      "type": "podcode:renderer-error",
+      "error": {
+        "kind": "uncaught",
+        "message": "Uncaught: test\nline",
+        "source": "app.js",
+        "at": "2026-12-05T00:00:00Z"
+      }
+    },
+    {
+      "type": "podcode:renderer-error",
+      "error": {
+        "kind": "gone",
+        "message": "crashed",
+        "at": "2026-12-05T00:00:00Z"
+      }
+    }
+  ]
+}
