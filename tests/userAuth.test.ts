@@ -8,7 +8,9 @@ import { Hub } from '../server/hub.ts';
 import { AgentManager } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import { isOpenRoute, OPEN_ROUTES, USER_COOKIE, USER_HEADER, UserKey } from '../server/userAuth.ts';
-import { devtoolsTab, tempDir } from './helpers.ts';
+import { tempDir } from './helpers.ts';
+import { launchChrome, type ChromeHandle } from '../scripts/capture-kit/chrome.ts';
+import { connect, type Browser } from '../scripts/capture-kit/cdp.ts';
 
 // The user's key to PodCode's API (issue 4fc2ba28): a process on this Mac without it (an agent's
 // shell running curl) gets 401 on every route but the few with their own check.
@@ -187,7 +189,6 @@ test('browser sessions expire; socket tickets are short-lived, single-use, path 
 // as fetch. Chrome is optional on CI; set PODCODE_TEST_CHROME to a Chromium executable there.
 test('Chromium: origin-scoped browser login, reload, images, downloads, sockets and hostile cross-port replay', async t => {
   const { existsSync, readFileSync } = await import('node:fs');
-  const { spawn } = await import('node:child_process');
   const http = await import('node:http');
   const chrome = process.env.PODCODE_TEST_CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   if (!existsSync(chrome)) { t.skip('Set PODCODE_TEST_CHROME to run real Chromium coverage'); return; }
@@ -245,32 +246,18 @@ test('Chromium: origin-scoped browser login, reload, images, downloads, sockets 
   proxy.on('upgrade', (req, socket, head) => sockets.emit('upgrade', req, socket, head));
   const proxyHost = await listen(proxy);
 
-  const profile = tempDir('auth-chromium-profile');
-  const child = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
-  let cdp: WebSocket | undefined;
+  let chromeProcess: ChromeHandle | undefined;
+  let browser: Browser | undefined;
   try {
-    // Waits for Chrome's DevTools port and opens a tab: never a half-written port (tests/helpers.ts, ALL-N28).
-    cdp = new WebSocket(await devtoolsTab(profile));
-    await new Promise<void>((resolve, reject) => { cdp!.once('open', resolve); cdp!.once('error', reject); });
-    let id = 0;
-    const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
-    cdp.on('message', raw => {
-      const msg = JSON.parse(String(raw));
-      const waiter = pending.get(msg.id);
-      if (!waiter) return;
-      pending.delete(msg.id);
-      if (msg.error) waiter.reject(new Error(JSON.stringify(msg.error))); else waiter.resolve(msg.result);
-    });
-    const command = (method: string, params = {}): Promise<any> => new Promise((resolve, reject) => {
-      const request = ++id; pending.set(request, { resolve, reject }); cdp!.send(JSON.stringify({ id: request, method, params }));
-    });
-    const evaluate = async (expression: string) => {
-      const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-      if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
-      return result.result.value;
-    };
+    // ACH-291: all CDP calls are bounded, and failed setup still closes the isolated Chrome group.
+    chromeProcess = await launchChrome({ chromePath: chrome, timeoutMs: 60_000, extraArgs: ['--no-sandbox', '--disable-gpu'] });
+    browser = await connect(chromeProcess.wsUrl, 60_000);
+    const page = await browser.newPage();
+    const command = page.send<any>;
+    const evaluate = page.eval<any>;
     const waitFor = async (expression: string) => {
-      for (let n = 0; n < 200; n++) {
+      // A slow/failed CDP call consumes this deadline too, rather than getting 200 full call budgets.
+      for (const until = Date.now() + 30_000; Date.now() < until;) {
         try { if (await evaluate(expression)) return; } catch { /* navigation changes execution context */ }
         await new Promise(r => setTimeout(r, 50));
       }
@@ -358,8 +345,10 @@ test('Chromium: origin-scoped browser login, reload, images, downloads, sockets 
     assert.equal(await evaluate(`fetch('/api/auth/socket-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: '/ws' }) }).then(r => r.json()).then(({ ticket }) => new Promise(resolve => { const ws = new WebSocket('ws://${proxyHost}/ws', 'podcode-ticket.' + ticket); ws.onopen = () => { ws.close(); resolve(true); }; ws.onerror = () => resolve(false); }))`), true, 'Vite-style socket upgrade');
 
   } finally {
-    cdp?.close(); child.kill();
+    browser?.close();
+    await chromeProcess?.close();
     server.closeAllConnections(); server.close(); sockets.close(); hostile.closeAllConnections(); hostile.close(); proxy.closeAllConnections(); proxy.close();
+    await manager.shutdown();
   }
 });
 

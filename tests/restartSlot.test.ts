@@ -243,11 +243,12 @@ test('managed shell hooks run after idle, before quit and immediately after open
   for(const[name,body]of Object.entries(fakes))fs.writeFileSync(path.join(bin,name),'#!/bin/sh\n'+body+'\n',{mode:0o755});
   const hook=path.join(root,'hook.mjs');fs.writeFileSync(hook,`import fs from 'node:fs'; const mode=process.argv[2];fs.appendFileSync(${JSON.stringify(events)},mode+'\\n');if(mode==='--before-quit'&&fs.existsSync(${JSON.stringify(path.join(root,'fail'))}))process.exit(1);`);
   const env={...process.env,PATH:bin+path.delimiter+process.env.PATH,PODCODE_APP:app,PODCODE_NEW_BUILD:build,PODCODE_PREV:path.join(root,'previous.app'),PODCODE_LOCK:path.join(root,'lock'),PODCODE_LEGACY_LOCK:path.join(root,'legacy'),PODCODE_TICK:'0.001',PODCODE_IDLE_CHECKS:'3'};
-  const run=()=>promisify(execFile)('/bin/sh',[path.join(import.meta.dirname,'..','scripts','restart-desktop.sh'),'--when-idle','--slot-hook',process.execPath,hook,'test-plan'],{env,timeout:15_000});
+  // ACH-291 / ALL-N43: the managed restart has the same load budget as restartDesktop.test.ts.
+  const run=()=>promisify(execFile)('/bin/sh',[path.join(import.meta.dirname,'..','scripts','restart-desktop.sh'),'--when-idle','--slot-hook',process.execPath,hook,'test-plan'],{env,timeout:120_000});
   fs.writeFileSync(running,'');await run();
   assert.deepEqual(fs.readFileSync(events,'utf8').trim().split('\n'),['--before-quit','quit','open','--after-start']);
   fs.writeFileSync(events,'');fs.writeFileSync(path.join(root,'fail'),'');
-  await assert.rejects(run());assert.equal(fs.readFileSync(events,'utf8').trim(),'--before-quit');assert.equal(fs.existsSync(running),true);
+  await assert.rejects(run(), (error: NodeJS.ErrnoException & { killed?: boolean }) => error.code !== undefined && !error.killed);assert.equal(fs.readFileSync(events,'utf8').trim(),'--before-quit');assert.equal(fs.existsSync(running),true);
 });
 
 test('concurrent stale-lock contenders cannot replace the newly acquired worker lease',async t=>{

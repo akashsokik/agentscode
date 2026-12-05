@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import WebSocket from 'ws';
 import type { SuperIssue } from '../shared/types.ts';
-import { devtoolsTab, tempDir } from './helpers.ts';
+import { tempDir } from './helpers.ts';
+import { launchChrome, type ChromeHandle } from '../scripts/capture-kit/chrome.ts';
+import { connect, type Browser } from '../scripts/capture-kit/cdp.ts';
 
 // ACH-134 (Kai's MINOR): the board overview's keyboard paths, in a real browser, so npm test catches a
 // regression. The component tests here render with react-dom/server, which has no focus or keys, and a DOM
@@ -71,38 +71,15 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
     vite.middlewares(req, res);
   });
   const base = `http://${await listen(server)}`;
-  const profile = tempDir('board-keys-chromium');
-  const child = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
-  let cdp: WebSocket | undefined;
+  let chromeProcess: ChromeHandle | undefined;
+  let browser: Browser | undefined;
   try {
-    // Time limits are deadlines, and generous: on a loaded machine (the full suite running beside this file)
-    // Chrome, vite's first bundle and each render take seconds, not milliseconds. They are ceilings for that
-    // load, never the expected wait.
-    // Waits for Chrome's DevTools port and opens a tab (tests/helpers.ts devtoolsTab: never a half-written port, ALL-N28).
-    const target = { webSocketDebuggerUrl: await devtoolsTab(profile) };
-    cdp = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise<void>((resolve, reject) => { cdp!.once('open', resolve); cdp!.once('error', reject); });
-    let id = 0;
-    const pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
-    cdp.on('message', raw => {
-      const msg = JSON.parse(String(raw));
-      const waiter = pending.get(msg.id);
-      if (!waiter) return;
-      pending.delete(msg.id);
-      if (msg.error) waiter.reject(new Error(JSON.stringify(msg.error))); else waiter.resolve(msg.result);
-    });
-    // A command the browser never answers fails, naming it, rather than hanging the run.
-    const command = (method: string, params = {}): Promise<any> => new Promise((resolve, reject) => {
-      const request = ++id;
-      const timer = setTimeout(() => { pending.delete(request); reject(new Error(`No answer to ${method} within 30 s`)); }, 30_000);
-      pending.set(request, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
-      cdp!.send(JSON.stringify({ id: request, method, params }));
-    });
-    const evaluate = async (expression: string) => {
-      const result = await command('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-      if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
-      return result.result.value;
-    };
+    // ACH-291: mock keychain avoids native-keychain stalls; the launcher owns the whole process group.
+    chromeProcess = await launchChrome({ chromePath: chrome, timeoutMs: 60_000, extraArgs: ['--no-sandbox', '--disable-gpu'] });
+    browser = await connect(chromeProcess.wsUrl, 60_000);
+    const page = await browser.newPage();
+    const command = page.send<any>;
+    const evaluate = page.eval<any>;
     const waitFor = async (expression: string, what: string, timeoutMs = 30_000) => {
       const started = Date.now();
       while (Date.now() - started < timeoutMs) {
@@ -214,8 +191,9 @@ test('the done card by keyboard: focus opens it, Tab reaches "last hour", Enter 
     await press('Tab');
     assert.equal(await focusOn('running'), 'running', 'Tab goes on to the next count');
   } finally {
-    cdp?.close();
-    child.kill();
+    browser?.close();
+    await chromeProcess?.close();
+    server.closeAllConnections();
     server.close();
     await vite.close();
   }

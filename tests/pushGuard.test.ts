@@ -211,9 +211,11 @@ test('without the server, a changed pre-push stops the push rather than letting 
 test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude Code and Codex use); your own BASH_ENV and ZDOTDIR still run', async t => {
   const s = setup();
   const shim = path.join(s.hooks, 'bin', 'git');
-  const checkShell = async (shell: string, flag: string, command: string, env: NodeJS.ProcessEnv, expected: string, name: string, cwd?: string) => {
+  const checkShell = async (shell: string, flags: string | string[], command: string, env: NodeJS.ProcessEnv, expected: string, name: string, cwd?: string) => {
     await t.test(name, sub => {
-      const r = spawnSync(shell, [flag, command], { cwd, env, encoding: 'utf8' });
+      const args = typeof flags === 'string' ? [flags] : flags;
+      const flag = args.join(' ');
+      const r = spawnSync(shell, [...args, command], { cwd, env, encoding: 'utf8' });
       // Linux runners need not install zsh. Only an absent executable skips; shell failures
       // and a missing/wrong shim must still fail, with the spawn error and exit status visible.
       if (r.error && (r.error as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -236,7 +238,9 @@ test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude 
   fs.writeFileSync(path.join(s.dir, 'mybashenv'), 'export MINE=bashenv\n');
   const env = pushGuardEnv({ ...BASE, ZDOTDIR: user, BASH_ENV: path.join(s.dir, 'mybashenv') }, s.hooks);
   await checkShell('zsh', '-c', 'echo $MINE', env, 'zshenv', 'zsh runs the user ZDOTDIR');
-  await checkShell('bash', '-c', 'echo $MINE', env, 'bashenv', 'bash runs the user BASH_ENV');
+  // ACH-291: test this explicit startup file independently of ambient profile/rc scripts.
+  // The login-shell PATH checks above still run with their normal startup behavior.
+  await checkShell('bash', ['--noprofile', '--norc', '-c'], 'echo $MINE', env, 'bashenv', 'bash runs the user BASH_ENV');
   assert.deepEqual(pushGuardEnv({ PATH: '/usr/bin' }, '/h').PATH, '/h/bin:/usr/bin');
   assert.equal(pushGuardEnv(pushGuardEnv({ PATH: '/usr/bin' }, '/h'), '/h').PATH, '/h/bin:/usr/bin', 'not added twice');
 });
