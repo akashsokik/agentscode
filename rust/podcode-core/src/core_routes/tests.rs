@@ -179,7 +179,7 @@ async fn route_controllers_match_typescript_calls_arguments_and_responses() {
     }
     let p = route(&Request {
         method: "HEAD".into(),
-        path: "/API/AGENTS/a%2Fb/MEMORY/".into(),
+        path: "/api/agents/a%2Fb/memory/".into(),
         ..Default::default()
     })
     .unwrap()
@@ -453,4 +453,17 @@ async fn model_discovery_uses_only_injected_io_and_preserves_failed_refreshes() 
         ),
         None
     );
+}
+
+#[test]
+fn route_matching_follows_the_configured_express_router() {
+    for case in cases()["routes"]["matching"].as_array().unwrap() {
+        let request: routes::Request = serde_json::from_value(case["request"].clone()).unwrap();
+        let actual = match routes::route(&request) {
+            Ok(None) => Value::Null,
+            Ok(Some(plan)) => json!({"calls":plan.calls}),
+            Err(error) => serde_json::to_value(error).unwrap(),
+        };
+        assert_eq!(actual, case["expected"], "request {}", case["request"]);
+    }
 }

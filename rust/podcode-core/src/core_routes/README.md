@@ -24,7 +24,9 @@ contract and production wiring.
   A background call admits the dream synchronously but does not await the dream.
 - The 73 core controller routes preserve status codes and goals/notes aliases.
   The oracle executes 306 requests through the real `apiRoutes` controllers with
-  recording hosts. Files/git/refs reads, PRs, Work, usage, terminals and process
+  recording hosts. Another 21 requests use the actual Express Router in memory
+  to pin case-sensitive fixed segments, trailing slashes and parameter decoding.
+  Files/git/refs reads, PRs, Work, usage, terminals and process
   routes stay with their already-owned families. Existing read services implement
   the delegated transcript/walkthrough operations. `boot::health` handles the
   restart-verifier shape; existing auth/static/remote families retain their routes.
@@ -32,6 +34,8 @@ contract and production wiring.
   The HTTP adapter must enforce existing Host/key/remote-route rules, body limits,
   HEAD suppression, image headers and file streaming before shipping ACH-276.
   Library request paths exclude query strings; headers use lower-case names.
+  Fixed route segments are case-sensitive, as configured in server/app.ts;
+  parameter values preserve their case (ACH-N34).
 - `events::ServerEvent` preserves every current envelope (26 in `shared/types.ts`,
   including optional browser-tab fields), nulls and future nested fields.
   `EventSink` accepts one envelope; `Hub` produces frames in client order. Remote

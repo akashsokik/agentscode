@@ -11865,6 +11865,277 @@
         "future": true
       }
     },
+    "matching": [
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/state"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "view",
+              "operation": "snapshot",
+              "args": [],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/state/"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "view",
+              "operation": "snapshot",
+              "args": [],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/API/state"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/State"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/state//"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "HEAD",
+          "path": "/api/agents/UPPER/memory"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "manager",
+              "operation": "memory",
+              "args": [
+                {
+                  "kind": "value",
+                  "value": "UPPER"
+                }
+              ],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "HEAD",
+          "path": "/API/AGENTS/a%2Fb/MEMORY/"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "HEAD",
+          "path": "/api/agents/a%2Fb/memory/"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "manager",
+              "operation": "memory",
+              "args": [
+                {
+                  "kind": "value",
+                  "value": "a/b"
+                }
+              ],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/agents/a%20b/memory"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "manager",
+              "operation": "memory",
+              "args": [
+                {
+                  "kind": "value",
+                  "value": "a b"
+                }
+              ],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/agents/%FF/memory"
+        },
+        "expected": {
+          "status": 400,
+          "error": "Failed to decode param '%FF'"
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/agents/%/memory"
+        },
+        "expected": {
+          "status": 400,
+          "error": "Failed to decode param '%'"
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/agents/%2/memory"
+        },
+        "expected": {
+          "status": 400,
+          "error": "Failed to decode param '%2'"
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/agents/%C0%AF/memory"
+        },
+        "expected": {
+          "status": 400,
+          "error": "Failed to decode param '%C0%AF'"
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/agents//memory"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "POST",
+          "path": "/api/super/goals",
+          "body": {
+            "title": "case"
+          }
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "manager",
+              "operation": "addIssue",
+              "args": [
+                {
+                  "kind": "value",
+                  "value": {
+                    "title": "case"
+                  }
+                }
+              ],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "path": "/api/super/Goals",
+          "body": {
+            "title": "case"
+          }
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/notes/ACH-D205/issues"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "manager.issueLinks",
+              "operation": "issuesForDecision",
+              "args": [
+                {
+                  "kind": "value",
+                  "value": "ACH-D205"
+                }
+              ],
+              "background": false
+            }
+          ]
+        }
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/api/Notes/ACH-D205/issues"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "GET",
+          "path": "/%61pi/state"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "POST",
+          "path": "/api/agents/AbC/Stop"
+        },
+        "expected": null
+      },
+      {
+        "request": {
+          "method": "POST",
+          "path": "/api/agents/AbC/stop"
+        },
+        "expected": {
+          "calls": [
+            {
+              "service": "manager",
+              "operation": "stop",
+              "args": [
+                {
+                  "kind": "value",
+                  "value": "AbC"
+                }
+              ],
+              "background": false
+            }
+          ]
+        }
+      }
+    ],
     "inventory": [
       {
         "method": "GET",

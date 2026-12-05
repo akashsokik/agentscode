@@ -1,6 +1,7 @@
 // Controllers from app.ts are evaluated with recording hosts, never a live HTTP listener.
 import vm from 'node:vm';
 import fs from 'node:fs';
+import express from 'express';
 import {stripTypeScriptTypes} from 'node:module';
 import {sendId} from '../../../../shared/sendId.ts';
 import {remoteBrowserTabs} from '../../../../shared/remoteBrowser.ts';
@@ -41,5 +42,43 @@ export async function routeCases(){
     ['POST','/api/agents/:id/messages',{body:{sendId:'bad'}}],['POST','/api/comms',{headers:{authorization:'Bearer agent-token'}}],['POST','/api/comms',{headers:{authorization:'bearer wrong-case'}}],
     ['POST','/api/front/check',{body:{projectId:5}}],['POST','/api/front/check',{body:{projectId:null}}],
   ]){const route=routes.find(r=>r.method===method.toLowerCase()&&r.path===path);await run(route,{method,path:path.replace(':id','id-fixture'),...extra});}
-  return {cases,results,inventory:selected.map(({method,path})=>({method:method.toUpperCase(),path}))};
+  // Include the application's routing setting; direct controller calls above cannot catch it.
+  const app=express();
+  const setting=source.match(/app\.set\('case sensitive routing', (?:true|false)\);/)?.[0];
+  if(!setting)throw Error('Missing app routing setting');
+  vm.runInNewContext(setting,{app});
+  const router=express.Router({caseSensitive:app.enabled('case sensitive routing'),strict:app.enabled('strict routing')});
+  for(const route of selected)router[route.method](route.path,async(req,res)=>{await route.handlers.at(-1)(req,res);});
+  const matching=[];
+  for(const request of [
+    {method:'GET',path:'/api/state'},
+    {method:'GET',path:'/api/state/'},
+    {method:'GET',path:'/API/state'},
+    {method:'GET',path:'/api/State'},
+    {method:'GET',path:'/api/state//'},
+    {method:'HEAD',path:'/api/agents/UPPER/memory'},
+    {method:'HEAD',path:'/API/AGENTS/a%2Fb/MEMORY/'},
+    {method:'HEAD',path:'/api/agents/a%2Fb/memory/'},
+    {method:'GET',path:'/api/agents/a%20b/memory'},
+    {method:'GET',path:'/api/agents/%FF/memory'},
+    {method:'GET',path:'/api/agents/%/memory'},
+    {method:'GET',path:'/api/agents/%2/memory'},
+    {method:'GET',path:'/api/agents/%C0%AF/memory'},
+    {method:'GET',path:'/api/agents//memory'},
+    {method:'POST',path:'/api/super/goals',body:{title:'case'}},
+    {method:'POST',path:'/api/super/Goals',body:{title:'case'}},
+    {method:'GET',path:'/api/notes/ACH-D205/issues'},
+    {method:'GET',path:'/api/Notes/ACH-D205/issues'},
+    {method:'GET',path:'/%61pi/state'},
+    {method:'POST',path:'/api/agents/AbC/Stop'},
+    {method:'POST',path:'/api/agents/AbC/stop'},
+  ]){
+    calls=[];
+    const expected=await new Promise(resolve=>{
+      const res={json(){resolve({calls:structuredClone(calls)});},end(){resolve({calls:structuredClone(calls)});},status(){return this;},setHeader(){},getHeader(){return undefined;}};
+      router.handle({...request,url:request.path,headers:{},query:{}},res,error=>resolve(error?{status:error.status??500,error:error.message}:null));
+    });
+    matching.push({request,expected});
+  }
+  return {cases,results,matching,inventory:selected.map(({method,path})=>({method:method.toUpperCase(),path}))};
 }

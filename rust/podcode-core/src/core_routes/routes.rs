@@ -602,7 +602,7 @@ fn params(pattern: &str, path: &str) -> Result<Option<Map<String, Value>>, ApiEr
     let mut result = Map::new();
     // Match static segments before decoding: an unrelated malformed URL is left to its owner.
     for (p, s) in expected.iter().zip(&segments) {
-        if !p.starts_with(':') && !p.eq_ignore_ascii_case(s) {
+        if !p.starts_with(':') && p != s {
             return Ok(None);
         }
     }
@@ -617,6 +617,7 @@ fn params(pattern: &str, path: &str) -> Result<Option<Map<String, Value>>, ApiEr
     Ok(Some(result))
 }
 fn decode(s: &str) -> Result<String, ApiError> {
+    let malformed = || ApiError::bad_request(&format!("Failed to decode param '{s}'"));
     let mut out = vec![];
     let bytes = s.as_bytes();
     let mut i = 0;
@@ -624,10 +625,10 @@ fn decode(s: &str) -> Result<String, ApiError> {
         if bytes[i] == b'%' {
             let h = |b: u8| (b as char).to_digit(16);
             let Some(a) = bytes.get(i + 1).and_then(|b| h(*b)) else {
-                return Err(ApiError::bad_request("Failed to decode param"));
+                return Err(malformed());
             };
             let Some(b) = bytes.get(i + 2).and_then(|b| h(*b)) else {
-                return Err(ApiError::bad_request("Failed to decode param"));
+                return Err(malformed());
             };
             out.push((a * 16 + b) as u8);
             i += 3;
@@ -636,7 +637,7 @@ fn decode(s: &str) -> Result<String, ApiError> {
             i += 1;
         }
     }
-    String::from_utf8(out).map_err(|_| ApiError::bad_request("Failed to decode param"))
+    String::from_utf8(out).map_err(|_| malformed())
 }
 fn uuid(v: &Value) -> Option<&str> {
     let s = v.as_str()?;
