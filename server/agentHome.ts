@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ALL_ENGINES, type Agent, type EngineKind, type MemoryEntry } from '../shared/types.ts';
 import type { PendingHandoff } from './engineSwitch.ts';
 import { HttpError } from './errors.ts';
+import { refuseCoreWrite } from './coreMode.ts';
 import { archiveAgentHome, type ArchivedAgent } from './agentArchive.ts';
 import { FileCache } from './fileCache.ts';
 
@@ -221,8 +222,10 @@ export class AgentHomes {
    */
   ensure(agent: Agent): string {
     const home = this.path(agent.id);
-    fs.mkdirSync(home, { recursive: true });
     const soul = path.join(home, SOUL);
+    // A home there already needs nothing written; making one is the core's under "core": "rust" (ACH-355).
+    if (!fs.existsSync(soul)) refuseCoreWrite(soul);
+    fs.mkdirSync(home, { recursive: true });
     if (!fs.existsSync(soul)) {
       fs.writeFileSync(soul, soulText(agent.instructions));
       this.files.forget(soul);
@@ -233,6 +236,7 @@ export class AgentHomes {
   /** The working folder of an agent with no project (see workspacePath), made if it is missing. */
   workspace(agent: Agent): string {
     const dir = workspacePath(this.ensure(agent));
+    if (!fs.existsSync(dir)) refuseCoreWrite(dir);
     fs.mkdirSync(dir, { recursive: true });
     return dir;
   }
@@ -249,6 +253,7 @@ export class AgentHomes {
   }
 
   writeSoul(agent: Agent, text: string): string {
+    refuseCoreWrite(this.path(agent.id));
     this.ensure(agent);
     const soul = String(text ?? '').trim().slice(0, SOUL_LIMIT);
     const file = path.join(this.path(agent.id), SOUL);
@@ -274,6 +279,7 @@ export class AgentHomes {
 
   /** Put memory.md back as it was (a dream's backup): '' removes it. */
   restoreMemory(agent: Agent, text: string): void {
+    refuseCoreWrite(this.path(agent.id));
     const file = path.join(this.path(agent.id), MEMORY);
     if (!text) {
       fs.rmSync(file, { force: true });
@@ -296,6 +302,7 @@ export class AgentHomes {
   }
 
   setSeen(agent: Agent, keys: Record<string, string>): void {
+    refuseCoreWrite(this.path(agent.id));
     this.ensure(agent);
     fs.writeFileSync(path.join(this.path(agent.id), SEEN), `${JSON.stringify(keys)}\n`);
   }
@@ -313,6 +320,7 @@ export class AgentHomes {
 
   /** Keep a handoff for the next session's first prompt; null drops it. */
   setHandoff(agent: Agent, handoff: PendingHandoff | null): void {
+    refuseCoreWrite(this.path(agent.id));
     const file = path.join(this.path(agent.id), HANDOFF);
     if (!handoff) {
       fs.rmSync(file, { force: true });
@@ -403,6 +411,7 @@ export class AgentHomes {
    * Null when it had no home.
    */
   archive(agent: { id: string; name: string; role: string; engine: string; projectId: string | null }, transcript?: string, extras: { from: string; name: string }[] = []): ArchivedAgent | null {
+    refuseCoreWrite(this.archiveRoot());
     return archiveAgentHome({ home: this.path(agent.id), archiveRoot: this.archiveRoot(), agent, transcript, extras });
   }
 
@@ -417,6 +426,7 @@ export class AgentHomes {
    * through, so memory can get back under (adding always makes it longer).
    */
   private write(agent: Agent, entries: MemoryEntry[], over?: string): void {
+    refuseCoreWrite(this.path(agent.id));
     const text = renderMemory(agent.name, entries);
     if (over && text.length > MEMORY_LIMIT && text.length > renderMemory(agent.name, this.memory(agent)).length) {
       throw new HttpError(400, `${over} (about ${MEMORY_LIMIT} characters). Consolidate related entries into one with forget and remember, or forget ones that no longer matter, then try again.`);

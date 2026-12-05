@@ -49,6 +49,7 @@ test('the comms server goes to orcacode as one --mcp-config entry with the token
   assert.deepEqual(Object.keys(config), [COMMS_SERVER]);
   assert.equal(config[COMMS_SERVER].env.PODCODE_TOKEN, 'secret-token');
   assert.ok(Array.isArray(config[COMMS_SERVER].args) && typeof config[COMMS_SERVER].command === 'string');
+  assert.ok(config[COMMS_SERVER].args.length === 0 || config[COMMS_SERVER].args[0].endsWith('/server/comms/mcp.ts'));
 });
 
 test('orcacode usage maps cacheCreateTokens to cache writes and ignores junk', () => {

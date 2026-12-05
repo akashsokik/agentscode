@@ -90,8 +90,9 @@ test('a node_modules inside node_modules fails before bundling, naming the path'
 
 test('build:desktop runs the guard around vite build (so dist:mac, dist:win and dist:linux do); npm run dev does not', () => {
   const scripts = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts as Record<string, string>;
-  // The Rust notices are written into out/ right after the Rust build (ACH-327, ACH-338).
-  assert.equal(scripts['build:desktop'], 'npm run -s build:core && node scripts/rust-notices.mjs --out out && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json');
+  // The Rust notices are written into out/ right after the Rust build (ACH-327, ACH-338); they come from
+  // cargo metadata of every workspace member, podcode-mcp included, so the MCP build after them changes nothing.
+  assert.equal(scripts['build:desktop'], 'npm run -s build:core && node scripts/rust-notices.mjs --out out && npm run -s build:mcp && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json');
   for (const name of ['dist:mac:now', 'dist:win', 'dist:linux']) assert.match(scripts[name], /^npm run build:desktop && /, name);
   for (const name of ['dev', 'dev:server', 'dev:web', 'build']) assert.doesNotMatch(scripts[name], /bundle-guard/, name);
 });

@@ -111,9 +111,10 @@ test('a new session: the comms server travels in session/new, never argv; text, 
   assert.deepEqual(sent(log, 'initialize')[0].params, { protocolVersion: 1, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } });
   const made = sent(log, 'session/new')[0].params!;
   assert.equal(made.cwd, r.dir);
-  const [server] = made.mcpServers as { name: string; env: { name: string; value: string }[] }[];
+  const [server] = made.mcpServers as { name: string; command: string; args: string[]; env: { name: string; value: string }[] }[];
   assert.equal(server.name, 'podcode');
   assert.ok(server.env.some(e => e.value === 'tok-secret-1'), 'the comms token goes to agy in the session\'s MCP env');
+  assert.ok(server.args.length === 0 || server.args[0].endsWith('/server/comms/mcp.ts'));
   assert.ok(!JSON.stringify(log[0].argv).includes('tok-secret-1'), 'and never in argv');
   assert.deepEqual(configs(log), ['mode=default']);
   // A new session gets the full instructions, then the agy note on tool names.
