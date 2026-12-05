@@ -50,7 +50,14 @@
     },
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      {
+        "from": "scripts/hooks",
+        "to": "out/scripts/hooks",
+        "filter": [
+          "podcode-merge-lock"
+        ]
+      }
     ],
     "asar": false,
     "extraResources": [
