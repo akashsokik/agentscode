@@ -38,6 +38,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // Above every engine's minimum (shared/engines.ts), so the server accepts each stub.
 const STUB_VERSION = '99.0.0-podcode-stub';
+// Set before the protocol loops start below (a top-level await): shutDown and the hub socket read them.
+/** The code this process exits with once its hub socket closes (shutDown sets it). */
+let exitCode = 0;
+let shuttingDown = false;
+/** Longest a stand-in waits for its hub socket to flush before it exits anyway (ACH-315). */
+const DRAIN_MS = 1000;
 const STUB_MODEL = 'stub-model';
 const DREAM_SYSTEM = 'You review coding sessions';
 
@@ -183,12 +189,36 @@ async function connectHub(hello) {
     try { message = JSON.parse(line); } catch { return; }
     for (const handler of handlers) handler(message);
   });
-  // The hub went away (the test ended): nothing can drive this engine any more.
-  socket.on('close', () => process.exit(0));
-  socket.on('error', () => process.exit(0));
+  // The hub went away (the test ended, or shutDown ended the socket): nothing can drive this engine.
+  socket.on('close', () => process.exit(exitCode));
+  socket.on('error', () => process.exit(exitCode));
   const send = message => socket.write(`${JSON.stringify(message)}\n`);
   send({ t: 'hello', engine, argv, cwd: process.cwd(), pid: process.pid, env: Object.keys(env).filter(k => /TOKEN|PODCODE|FAKE_/.test(k)).sort(), ...hello });
-  return { send, on: handler => handlers.add(handler) };
+  // Everything written so far has left this process: the kernel delivers it even after an exit.
+  const flushed = done => (socket.writableLength === 0 ? done() : socket.once('drain', done));
+  return { send, on: handler => handlers.add(handler), flushed };
+}
+
+/**
+ * Ends this stand-in once the hub has everything it was sent (ACH-315). The server ends an engine
+ * with its turn: it closes stdin and, for agy and codex, sends SIGTERM straight after
+ * (antigravity.ts, codex.ts). SIGTERM's default action used to kill the stand-in before an ack or
+ * a 'closed' cancel left it, so a test saw "exited before answering" or a stop as 'exited'. Now:
+ * - `report` says what ended (open turns closed, a cancel);
+ * - an ack still being sent goes first (serveCommands sends it a microtask after its command);
+ * - the process exits once its socket has nothing left to write, after the same 20 ms grace as
+ *   before, and within DRAIN_MS whatever the hub does. The socket is never half-closed first: a
+ *   hub still sending to a stand-in that had ended its side met EPIPE.
+ * Only the first call counts: stdin's end and SIGTERM often both come.
+ */
+function shutDown(hub, report, code = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  exitCode = code;
+  report();
+  const exit = () => process.exit(code);
+  setTimeout(exit, DRAIN_MS);
+  setImmediate(() => (hub ? hub.flushed(() => setTimeout(exit, 20)) : exit()));
 }
 
 /**
@@ -360,7 +390,9 @@ async function runAcp() {
     }
   });
   // PodCode ends an agy process with its turn: closing stdin, then a kill. A turn still open is cut.
-  process.stdin.on('end', () => { closeTurns(hub, drivers); setTimeout(() => process.exit(0), 20); });
+  const close = () => shutDown(hub, () => closeTurns(hub, drivers));
+  process.stdin.on('end', close);
+  process.on('SIGTERM', close);
 }
 
 // ---- claude: the Agent SDK's stream-json -----------------------------------------------------------
@@ -525,8 +557,10 @@ async function runClaude() {
     }
   });
   // The SDK retires the CLI by closing stdin (claude.ts retire/close; a user's stop does this too,
-  // through ScopedRunner): the session's process ends, and a turn still open is cut.
-  process.stdin.on('end', () => { closeTurns(hub, drivers); setTimeout(() => process.exit(0), 20); });
+  // through ScopedRunner): the session's process ends, and a turn still open is cut. A kill drains too.
+  const close = () => shutDown(hub, () => closeTurns(hub, drivers));
+  process.stdin.on('end', close);
+  process.on('SIGTERM', close);
 }
 
 // ---- codex: exec --json --------------------------------------------------------------------------
@@ -571,8 +605,7 @@ async function runCodexExec() {
   };
   const end = code => {
     driver.ended = true;
-    hub?.send({ t: 'closed' });
-    setTimeout(() => process.exit(code), 20);
+    shutDown(hub, () => hub?.send({ t: 'closed' }), code);
   };
   const driver = {
     ended: false,
@@ -611,7 +644,7 @@ async function runCodexExec() {
   // A stop: SIGINT is an interrupt (codex.ts interrupt, the engine host's); SIGTERM is the server
   // retiring the engine (codex.ts dispose, which a user's stop runs through ScopedRunner). No
   // turn.completed follows either.
-  const stopped = how => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } setTimeout(() => process.exit(1), 20); };
+  const stopped = how => shutDown(hub, () => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } }, 1);
   process.on('SIGINT', () => stopped('interrupt'));
   process.on('SIGTERM', () => stopped('closed'));
   write({ type: 'thread.started', thread_id: thread });

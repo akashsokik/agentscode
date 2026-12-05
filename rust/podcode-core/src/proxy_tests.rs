@@ -219,7 +219,10 @@ fn only_families_rust_json_gives_to_rust_are_enabled() {
     let mut switches = crate::switches::Switches::default();
     assert!(crate::family::enabled(&switches).is_empty());
     switches.families.insert("files".into(), "rust".into());
-    // R1 ships no families, so even a switched-on name enables nothing yet.
+    assert_eq!(crate::family::enabled(&switches).iter().map(|f| f.name()).collect::<Vec<_>>(), vec!["files"]);
+    switches.families.insert("unknown".into(), "rust".into());
+    assert_eq!(crate::family::enabled(&switches).len(), 1);
+    switches.families.insert("files".into(), "ts".into());
     assert!(crate::family::enabled(&switches).is_empty());
 }
 
@@ -289,4 +292,97 @@ async fn a_family_serves_only_what_it_can_prove_and_typescript_answers_the_rest(
 fn local_hosts() {
     for host in ["127.0.0.1", "127.0.0.1:4320", "localhost:1", "LOCALHOST", "[::1]:4320"] { assert!(crate::family::is_local_host(host), "{host}"); }
     for host in ["evil.example", "127.0.0.1.evil:1", "[::2]:1", ""] { assert!(!crate::family::is_local_host(host), "{host}"); }
+}
+
+/// R6's shape (ACH-265): proves its caller from a Bearer header itself; reads the body and routes by
+/// `tool`, answering "mine" and passing everything else to TypeScript with its bytes as they came.
+struct Caller;
+impl crate::family::Family for Caller {
+    fn name(&self) -> &'static str {
+        "comms"
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.uri().path() == "/api/comms"
+    }
+    fn checks_caller(&self, req: &Request<Incoming>) -> bool {
+        req.headers().get("authorization").and_then(|v| v.to_str().ok()).map(|v| v.starts_with("Bearer ")).unwrap_or(false)
+    }
+    fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
+        Box::pin(async move {
+            match crate::proxy::read_small_body(req, 64 * 1024, std::time::Duration::from_secs(5)).await {
+                crate::proxy::SmallBody::Untouched(req) => Err(req),
+                crate::proxy::SmallBody::Failed(response) => Ok(response),
+                crate::proxy::SmallBody::Read(parts, bytes) => {
+                    let tool = serde_json::from_slice::<Value>(&bytes).ok().and_then(|v| v["tool"].as_str().map(String::from)).unwrap_or_default();
+                    if tool == "mine" {
+                        Ok(Response::new(Full::new(Bytes::from("rust answered")).map_err(|never| match never {}).boxed_unsync()))
+                    } else {
+                        Ok(crate::proxy::forward_buffered(ctx.upstream, parts, bytes).await)
+                    }
+                }
+            }
+        })
+    }
+}
+
+async fn start_front_with(families: Vec<Arc<dyn crate::family::Family>>, key: Option<&str>) -> (u16, u16) {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, key.map(String::from)) }))));
+    (front, upstream)
+}
+
+fn comms(host: &str, auth: &str, body: &str) -> String {
+    format!("POST /api/comms HTTP/1.1\r\nHost: {host}\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+}
+
+#[tokio::test]
+async fn a_family_that_checks_its_caller_is_reached_without_the_user_key_but_only_on_a_local_host() {
+    let (front, _) = start_front_with(vec![Arc::new(Caller)], Some(KEY)).await;
+    let (status, _, body) = raw(front, &comms("127.0.0.1:4320", "Authorization: Bearer agent-token\r\n", r#"{"tool":"mine"}"#)).await;
+    assert_eq!((status, body.as_str()), (200, "rust answered"), "a Bearer caller on a local Host reaches the family, no x-podcode-user");
+    // A foreign Host never reaches it: TypeScript answers (and refuses it there).
+    let (_, head, _) = raw(front, &comms("evil.example:4320", "Authorization: Bearer agent-token\r\n", r#"{"tool":"mine"}"#)).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+    // No Bearer: the family does not claim the caller, and without the key it goes to TypeScript.
+    let (_, head, _) = raw(front, &comms("127.0.0.1:4320", "", r#"{"tool":"mine"}"#)).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+    // A core with no user key yet: nothing is served in Rust, whoever calls (ACH-N198).
+    let (front, _) = start_front_with(vec![Arc::new(Caller)], None).await;
+    let (_, head, _) = raw(front, &comms("127.0.0.1:4320", "Authorization: Bearer agent-token\r\n", r#"{"tool":"mine"}"#)).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+}
+
+#[tokio::test]
+async fn a_family_that_does_not_opt_in_still_needs_the_user_key() {
+    let (front, _) = start_front_with(vec![Arc::new(Pong)], Some(KEY)).await;
+    let (_, head, _) = raw(front, "GET /api/pong HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nAuthorization: Bearer agent-token\r\nConnection: close\r\n\r\n").await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"), "a Bearer token opens nothing for a family that does not check callers");
+}
+
+#[tokio::test]
+async fn a_read_body_handed_on_reaches_typescript_byte_for_byte() {
+    let (front, _) = start_front_with(vec![Arc::new(Caller)], Some(KEY)).await;
+    let body = "{\"tool\":\"ref_add\",\"args\":{\"text\":\"caf\u{e9} \u{2014} \u{1f600}\"}}";
+    let (status, head, echoed) = raw(front, &comms("127.0.0.1:4320", "Authorization: Bearer agent-token\r\nX-Extra: kept\r\n", body)).await;
+    assert_eq!(status, 200);
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+    let echo: Value = serde_json::from_str(&echoed).unwrap();
+    assert_eq!(echo["method"], "POST");
+    assert_eq!(echo["target"], "/api/comms");
+    assert_eq!(echo["body"], body, "the same bytes");
+    assert_eq!(echo["headers"]["authorization"], "Bearer agent-token");
+    assert_eq!(echo["headers"]["x-extra"], "kept");
+    assert_eq!(echo["headers"]["host"], "127.0.0.1:4320");
+    assert_eq!(echo["headers"]["content-length"], body.len().to_string());
+    // Too big, or chunked: untouched, so it streams to TypeScript as it came.
+    let big = format!("{{\"tool\":\"mine\",\"pad\":\"{}\"}}", "x".repeat(70 * 1024));
+    let (_, head, echoed) = raw(front, &comms("127.0.0.1:4320", "Authorization: Bearer agent-token\r\n", &big)).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+    assert_eq!(serde_json::from_str::<Value>(&echoed).unwrap()["body"], big);
+    let chunked = "POST /api/comms HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nAuthorization: Bearer t\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\nf\r\n{\"tool\":\"mine\"}\r\n0\r\n\r\n";
+    let (_, head, echoed) = raw(front, chunked).await;
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+    assert_eq!(serde_json::from_str::<Value>(&echoed).unwrap()["body"], "{\"tool\":\"mine\"}");
 }

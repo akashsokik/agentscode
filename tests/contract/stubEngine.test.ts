@@ -209,6 +209,28 @@ test('claude (stream-json): an approval through can_use_tool; a stop retires the
   await waitFor(() => settled(cy.id), 'the resumed turn ended');
 });
 
+// ACH-315: the server SIGTERMs an engine straight after its turn (antigravity.ts) or to retire it.
+// Before, SIGTERM's default action killed the stand-in before anything queued for the hub left it,
+// so the hub saw the process die: a stop read 'exited', a complete() "exited before answering".
+// Now the stand-in drains: a turn still open (here: answered an approval, not completed) is
+// reported closed, and the process exits only after that reaches the hub. The approval is answered
+// first so nothing of the server's is left to write to the killed process.
+test('a stand-in sent SIGTERM mid-turn reports the turn closed, not exited (agy and claude)', async () => {
+  for (const engine of ['antigravity', 'claude'] as const) {
+    const agent = await manager.create({ name: `Term ${engine}`, engine, projectIds: null, autonomy: 'ask' });
+    await manager.send(agent.id, `Hold on ${engine}`);
+    const turn = await hub.nextTurn({ engine: engine === 'antigravity' ? 'agy' : 'claude', text: `Hold on ${engine}` });
+    const asked = turn.ask('Bash', { command: 'make' });
+    const approval = await waitFor(() => approvals().find(a => a.agentId === agent.id), `${engine}: the approval`);
+    manager.resolveApproval(approval.id, { allow: true });
+    assert.equal((await asked).allowed, true, `${engine}: the approval reached the stand-in`);
+    assert.ok(turn.process?.pid, `${engine}: the stand-in's pid`);
+    process.kill(turn.process!.pid, 'SIGTERM');
+    assert.equal(await turn.cancelled, 'closed', `${engine}: the open turn is reported closed before the stand-in exits`);
+    await waitFor(() => settled(agent.id), `${engine}: the turn ended`);
+  }
+});
+
 test('stale hub socket folders are swept; a live hub\'s, a young one and one holding anything else are kept', async () => {
   // Its own parent under /tmp: a socket path must stay short, and the sweep never lists more than it.
   const parent = fs.mkdtempSync('/tmp/pcs-');

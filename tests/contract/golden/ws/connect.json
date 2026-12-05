@@ -1,0 +1,223 @@
+{
+ "trace": "ws/connect",
+ "steps": [
+  {
+   "on connect": [
+    {
+     "data": {
+      "agents": [
+       {
+        "activity": "",
+        "autonomy": "edits",
+        "avatar": "<look>",
+        "costUsd": 0,
+        "createdAt": "<ts>",
+        "currentTask": null,
+        "dreaming": true,
+        "effort": "",
+        "engine": "claude",
+        "error": null,
+        "home": "$DATA/agents/<id:1>",
+        "id": "<id:1>",
+        "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+        "lastActiveAt": "<ts>",
+        "lastSummary": "",
+        "model": "",
+        "name": "Ada",
+        "projectIds": [
+         "<id:2>"
+        ],
+        "queued": 0,
+        "role": "dev",
+        "sessionId": null,
+        "status": "idle",
+        "tokens": 0,
+        "turnStartedAt": null,
+        "turns": 0,
+        "unread": false,
+        "useMcp": false,
+        "worktree": null
+       }
+      ],
+      "approvals": [],
+      "channels": [],
+      "conversations": [],
+      "engines": {
+       "antigravity": {
+        "available": true,
+        "path": "$RUN/bin/agy",
+        "version": "<build>"
+       },
+       "claude": {
+        "available": true,
+        "path": "$RUN/bin/claude",
+        "version": "<build>"
+       },
+       "codex": {
+        "available": true,
+        "path": "$RUN/bin/codex",
+        "version": "<build>"
+       },
+       "orcacode": {
+        "addDir": true,
+        "available": true,
+        "path": "$RUN/bin/orcacode",
+        "version": "<build>"
+       }
+      },
+      "home": "$HOME",
+      "machines": [],
+      "messages": [],
+      "models": "<models>",
+      "platform": "<platform>",
+      "profile": {
+       "entries": [],
+       "file": "$DATA/user.md",
+       "proposals": []
+      },
+      "projects": [
+       {
+        "code": "WEB",
+        "createdAt": "<ts>",
+        "exists": true,
+        "id": "<id:2>",
+        "isGit": false,
+        "name": "web",
+        "path": "$FILES/web"
+       }
+      ],
+      "settings": {
+       "autoTeamContext": true,
+       "awareness": "all",
+       "browserEval": false,
+       "messageLimit": 12,
+       "shareActivity": true,
+       "superAskFirst": {
+        "deleteData": true,
+        "forcePush": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true
+       },
+       "superAutonomy": "full",
+       "superDailyBudgetUsd": 10,
+       "superMaxCreatesPerDay": 25,
+       "superMaxWakesPerHour": 6,
+       "superNotify": true,
+       "superPaused": false,
+       "superQuietFrom": "22:00",
+       "superQuietTo": "08:00",
+       "superWake": true,
+       "wakeCapZeroIsUnlimited": true
+      },
+      "super": {
+       "agentId": null,
+       "asks": [],
+       "held": null,
+       "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+       ],
+       "issues": [],
+       "log": [],
+       "routines": [],
+       "version": "<version>"
+      }
+     },
+     "type": "snapshot"
+    },
+    {
+     "terminals": [],
+     "type": "terminals"
+    },
+    {
+     "type": "build",
+     "id": null
+    }
+   ]
+  },
+  {
+   "after an issue": [
+    {
+     "from": "<version>",
+     "patch": {
+      "issues": {
+       "order": [
+        "<id:3>"
+       ],
+       "upsert": [
+        {
+         "activity": [
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "user"
+           },
+           "kind": "created"
+          }
+         ],
+         "by": "user",
+         "createdAt": "<ts>",
+         "id": "<id:3>",
+         "key": "ALL-1",
+         "labels": [],
+         "order": 0,
+         "priority": "none",
+         "projectId": null,
+         "relations": [],
+         "status": "todo",
+         "text": "Live one",
+         "title": "Live one",
+         "updatedAt": "<ts>"
+        }
+       ]
+      }
+     },
+     "to": "<version>",
+     "type": "superPatch"
+    }
+   ]
+  },
+  {
+   "the view after it": {
+    "agentId": null,
+    "asks": [],
+    "held": null,
+    "issueActions": [
+     "retry",
+     "release",
+     "cancel"
+    ],
+    "issues": [
+     {
+      "activity": [
+       {
+        "at": "<ts>",
+        "by": {
+         "kind": "user"
+        },
+        "kind": "created"
+       }
+      ],
+      "by": "user",
+      "createdAt": "<ts>",
+      "id": "<id:3>",
+      "key": "ALL-1",
+      "labels": [],
+      "order": 0,
+      "priority": "none",
+      "projectId": null,
+      "relations": [],
+      "status": "todo",
+      "text": "Live one",
+      "title": "Live one",
+      "updatedAt": "<ts>"
+     }
+    ],
+    "log": [],
+    "routines": [],
+    "version": "<version>"
+   }
+  }
+ ]
+}

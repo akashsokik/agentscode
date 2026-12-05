@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "agents": [
+    {
+      "id": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+      "name": "Ada",
+      "engine": "claude",
+      "avatar": {
+        "shape": "circle",
+        "color": "teal",
+        "eyes": "round"
+      },
+      "worktree": null,
+      "home": "$DATA/agents/9087807c-252d-42af-8f5a-c7d8bc9acb93",
+      "dreaming": true,
+      "model": "",
+      "effort": "",
+      "autonomy": "edits",
+      "useMcp": false,
+      "role": "dev",
+      "instructions": "You build the web app. Keep each change small and say what you checked.",
+      "status": "idle",
+      "activity": "",
+      "currentTask": null,
+      "sessionId": null,
+      "createdAt": 1796502711087,
+      "lastActiveAt": 1796502711087,
+      "turnStartedAt": null,
+      "unread": false,
+      "costUsd": 0,
+      "tokens": 0,
+      "turns": 0,
+      "queued": 0,
+      "lastSummary": "",
+      "error": null,
+      "projectId": "69ba159a-35f4-484a-98cb-362857411abd"
+    },
+    {
+      "id": "9ef74629-4b70-4613-8c80-317ec32e1d13",
+      "name": "Bo",
+      "engine": "codex",
+      "avatar": {
+        "shape": "squircle",
+        "color": "orange",
+        "eyes": "tall"
+      },
+      "worktree": null,
+      "home": "$DATA/agents/9ef74629-4b70-4613-8c80-317ec32e1d13",
+      "dreaming": true,
+      "model": "",
+      "effort": "",
+      "autonomy": "ask",
+      "useMcp": false,
+      "role": "reviewer",
+      "instructions": "You review recent changes for bugs, risky patterns and missing tests, and report findings ranked by severity with file references.",
+      "status": "idle",
+      "activity": "",
+      "currentTask": null,
+      "sessionId": null,
+      "createdAt": 1796502711091,
+      "lastActiveAt": 1796502711091,
+      "turnStartedAt": null,
+      "unread": false,
+      "costUsd": 0,
+      "tokens": 0,
+      "turns": 0,
+      "queued": 0,
+      "lastSummary": "",
+      "error": null,
+      "projectId": null
+    },
+    {
+      "id": "5773bf8d-7a9e-495b-9782-73741c420be0",
+      "name": "Cy",
+      "engine": "orcacode",
+      "avatar": {
+        "shape": "triangle",
+        "color": "rose",
+        "eyes": "wide"
+      },
+      "worktree": null,
+      "home": "$DATA/agents/5773bf8d-7a9e-495b-9782-73741c420be0",
+      "dreaming": true,
+      "model": "",
+      "effort": "",
+      "autonomy": "edits",
+      "useMcp": false,
+      "role": "dev",
+      "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+      "status": "working",
+      "activity": "Editing the settings page",
+      "currentTask": null,
+      "sessionId": null,
+      "createdAt": 1796502711096,
+      "lastActiveAt": 1796502711096,
+      "turnStartedAt": 1796375820000,
+      "unread": false,
+      "costUsd": 0,
+      "tokens": 0,
+      "turns": 0,
+      "queued": 0,
+      "lastSummary": "",
+      "error": null,
+      "projectId": "69ba159a-35f4-484a-98cb-362857411abd"
+    },
+    {
+      "id": "0d651660-3bc6-42d4-9965-802a8372beef",
+      "name": "Dee",
+      "engine": "antigravity",
+      "avatar": {
+        "shape": "pebble",
+        "color": "green",
+        "eyes": "round"
+      },
+      "worktree": null,
+      "home": "$DATA/agents/0d651660-3bc6-42d4-9965-802a8372beef",
+      "dreaming": true,
+      "model": "",
+      "effort": "",
+      "autonomy": "edits",
+      "useMcp": false,
+      "role": "dev",
+      "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+      "status": "idle",
+      "activity": "",
+      "currentTask": null,
+      "sessionId": null,
+      "createdAt": 1796502711099,
+      "lastActiveAt": 1796502711099,
+      "turnStartedAt": null,
+      "unread": false,
+      "costUsd": 0,
+      "tokens": 0,
+      "turns": 0,
+      "queued": 0,
+      "lastSummary": "",
+      "error": null,
+      "projectId": "0b5be4e7-6095-4f09-a1a6-261bb9feb02f"
+    }
+  ],
+  "projects": [
+    {
+      "id": "69ba159a-35f4-484a-98cb-362857411abd",
+      "name": "web",
+      "path": "$FILES/web",
+      "createdAt": 1796502711078,
+      "exists": true,
+      "isGit": false
+    },
+    {
+      "id": "0b5be4e7-6095-4f09-a1a6-261bb9feb02f",
+      "name": "api",
+      "path": "$FILES/api",
+      "createdAt": 1796502711083,
+      "exists": true,
+      "isGit": false
+    }
+  ],
+  "settings": {
+    "messageLimit": 30,
+    "awareness": "all",
+    "shareActivity": true,
+    "autoTeamContext": true,
+    "browserEval": false,
+    "superWake": true,
+    "superMaxWakesPerHour": 4,
+    "superQuietFrom": "22:00",
+    "superQuietTo": "07:00",
+    "superNotify": true,
+    "superDailyBudgetUsd": 10,
+    "superMaxCreatesPerDay": 25
+  },
+  "messages": [
+    {
+      "id": "feb7ced0-a0e4-4fd5-9a90-f5770de453de",
+      "conversationId": "ca23f782-75d4-4ef1-86b4-bec4cfc3d67a",
+      "fromAgentId": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+      "fromName": "Ada",
+      "toAgentId": "9ef74629-4b70-4613-8c80-317ec32e1d13",
+      "toName": "Bo",
+      "text": "Could you review the login fix on feat/login-wait?",
+      "expectsReply": true,
+      "ts": 1796375940000,
+      "status": "delivered"
+    },
+    {
+      "id": "b96b53c5-9239-4897-9476-884f262d44b5",
+      "conversationId": "ca23f782-75d4-4ef1-86b4-bec4cfc3d67a",
+      "replyTo": "feb7ced0-a0e4-4fd5-9a90-f5770de453de",
+      "fromAgentId": "9ef74629-4b70-4613-8c80-317ec32e1d13",
+      "fromName": "Bo",
+      "toAgentId": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+      "toName": "Ada",
+      "text": "Reviewed: no findings.",
+      "expectsReply": false,
+      "ts": 1796376000000,
+      "status": "delivered"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "ca23f782-75d4-4ef1-86b4-bec4cfc3d67a",
+      "startedBy": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+      "messageLimit": 30,
+      "stopped": false,
+      "createdAt": 1796375880000
+    }
+  ],
+  "superPending": [],
+  "channels": [
+    {
+      "id": "c08f6442-c040-4807-9e25-27793817d5ac",
+      "name": "release",
+      "topic": "Ship v2 on Friday",
+      "memberIds": [
+        "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+        "9ef74629-4b70-4613-8c80-317ec32e1d13"
+      ],
+      "createdAt": 1796502711108,
+      "lastPostAt": 1796502711117,
+      "unread": false
+    }
+  ]
+}

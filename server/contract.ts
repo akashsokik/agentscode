@@ -11,11 +11,12 @@
  *
  * It is on only with `PODCODE_CONTRACT=1`, when the server runs from its TypeScript sources, and
  * never in the desktop app (`PODCODE_NODE` set by electron/main.ts) or a packaged build, which runs
- * the compiled `server/index.js`. Both settings are taken out of the environment when read, so no
+ * the compiled `server/index.js`. Contract settings and optional asset fixture paths are taken out of the environment when read, so no
  * agent, terminal or check started by the server ever inherits the key.
  */
 import type { Express, NextFunction, Request, Response } from 'express';
 import type { UserAuth } from './userAuth.ts';
+import path from 'node:path';
 
 export const CONTRACT_ENV = 'PODCODE_CONTRACT';
 export const CONTRACT_KEY_ENV = 'PODCODE_CONTRACT_KEY';
@@ -23,6 +24,8 @@ export const CONTRACT_KEY_ENV = 'PODCODE_CONTRACT_KEY';
 export const CONTRACT_SECURITY_ENV = 'PODCODE_CONTRACT_SECURITY';
 /** A loopback stand-in for Claude's usage endpoint; without one, a contract run never reads Claude usage. */
 export const CONTRACT_CLAUDE_USAGE_URL_ENV = 'PODCODE_CONTRACT_CLAUDE_USAGE_URL';
+export const ASSET_ROOTS_ENV = 'PODCODE_ASSET_ROOTS';
+export interface AssetRoots { dist: string; public: string; demos: string }
 const KEY = /^[0-9a-f]{64}$/;
 /** The longest a test may move the clock in one step: a year. */
 const MAX_ADVANCE_MS = 366 * 24 * 3_600_000;
@@ -43,6 +46,7 @@ export interface ContractSettings {
   clock: ContractClock;
   /** The usage readers' stand-ins (ACH-304); a reader with none refuses, never reads the real one. */
   usage: { security?: string; claudeUsageUrl?: string };
+  assets?: AssetRoots;
 }
 
 /** Only a loopback URL may stand in for Claude's endpoint, so a contract run never reaches a real host. */
@@ -66,19 +70,28 @@ export function contractAllowed(env: NodeJS.ProcessEnv, where: { desktop: boolea
 }
 
 /**
- * Reads contract mode's settings and removes both from `env`, whatever they hold, so they never reach
+ * Reads contract mode's settings and removes them from `env`, whatever they hold, so they never reach
  * a child process. Returns null when contract mode is off; throws when it is asked for with a key
  * that is not 64 hex digits, so a run that meant to be a contract target never starts with a random key.
  */
 export function takeContract(env: NodeJS.ProcessEnv, where: { desktop: boolean; source: string }): ContractSettings | null {
   const allowed = contractAllowed(env, where);
   const key = env[CONTRACT_KEY_ENV];
+  const rawAssets = env[ASSET_ROOTS_ENV];
   const security = env[CONTRACT_SECURITY_ENV];
   const claudeUsageUrl = loopbackUrl(env[CONTRACT_CLAUDE_USAGE_URL_ENV]);
-  for (const name of [CONTRACT_ENV, CONTRACT_KEY_ENV, CONTRACT_SECURITY_ENV, CONTRACT_CLAUDE_USAGE_URL_ENV]) delete env[name];
+  for (const name of [CONTRACT_ENV, CONTRACT_KEY_ENV, ASSET_ROOTS_ENV, CONTRACT_SECURITY_ENV, CONTRACT_CLAUDE_USAGE_URL_ENV]) delete env[name];
   if (!allowed) return null;
   if (!key || !KEY.test(key)) throw new Error(`${CONTRACT_ENV}=1 needs ${CONTRACT_KEY_ENV} set to 64 hex digits.`);
-  return { key, clock: new ContractClock(), usage: { ...(security ? { security } : {}), ...(claudeUsageUrl ? { claudeUsageUrl } : {}) } };
+  let assets: AssetRoots | undefined;
+  if (rawAssets !== undefined) {
+    try {
+      const value = JSON.parse(rawAssets);
+      if (!value || !['dist', 'public', 'demos'].every(k => typeof value[k] === 'string' && path.isAbsolute(value[k]) && !value[k].includes('\0'))) throw new Error('paths');
+      assets = { dist: value.dist, public: value.public, demos: value.demos };
+    } catch { throw new Error(`${ASSET_ROOTS_ENV} needs JSON with absolute dist, public and demos paths.`); }
+  }
+  return { key, clock: new ContractClock(), usage: { ...(security ? { security } : {}), ...(claudeUsageUrl ? { claudeUsageUrl } : {}) }, ...(assets ? { assets } : {}) };
 }
 
 export interface ContractHooks {

@@ -1,0 +1,122 @@
+{
+ "trace": "api/refusals",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/state"
+    },
+    "res": {
+     "status": 401,
+     "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "www-authenticate": "PodCode-User"
+     },
+     "body": {
+      "error": "This window is not signed in to PodCode's server. Quit PodCode and open it again."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/state"
+    },
+    "res": {
+     "status": 401,
+     "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "www-authenticate": "PodCode-User"
+     },
+     "body": {
+      "error": "This window is not signed in to PodCode's server. Quit PodCode and open it again."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/settings",
+     "body": {
+      "messageLimit": 3
+     }
+    },
+    "res": {
+     "status": 403,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Cross-origin request refused."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/nope"
+    },
+    "res": {
+     "status": 404,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Not found."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/comms",
+     "body": {
+      "args": {},
+      "tool": "list_agents"
+     }
+    },
+    "res": {
+     "status": 401,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Agent credentials expired."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/health"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "askingUser": 0,
+      "busyAgents": 0,
+      "held": 0,
+      "ok": true,
+      "queued": 0,
+      "rendererError": null,
+      "window": true
+     }
+    }
+   }
+  }
+ ]
+}

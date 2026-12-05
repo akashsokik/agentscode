@@ -6,7 +6,7 @@
  * files in its data folder. Which server is chosen by one variable:
  *
  *   PODCODE_CONTRACT_TARGET = inproc   (default) the TS server built in this process: the same
- *                                       createServer the app runs, without Electron, machines or remote access
+ *                                       createServer the app runs, without Electron or remote access, no machine paired
  *                           = ts       `node server/index.ts` as a child process: the TS server, black-box
  *                           = rust     PODCODE_RUST_BIN as a child process, started like `ts`
  *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
@@ -33,6 +33,9 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { startEngineHub, STUB_BIN, type EngineHub } from './engine/hub.ts';
+import { runPlaceholders } from './normalise.ts';
+import { receiveSuperPatch } from '../../shared/superPatch.ts';
+import type { SuperState } from '../../shared/types.ts';
 
 export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
 
@@ -72,6 +75,8 @@ export class ContractHttpError extends Error {
 }
 
 export interface StartOptions {
+  /** Disposable static fixtures; TypeScript accepts the override only in gated contract mode. */
+  assets?: { dist: string; public: string; demos: string };
   /** Called with the data folder (and the run folder) before the server starts: files to seed. */
   seed?: (home: string, run: string) => void;
 }
@@ -99,6 +104,8 @@ export interface Target {
   engines: EngineHub;
   /** A folder of the run's own, made if missing: for test projects. */
   dir(name: string): string;
+  /** This run's folders as the normaliser's placeholders ($DATA, $FILES, $HOME, $RUN, $REPO; normalise.ts). */
+  placeholders(): [string, string][];
   /**
    * The browser sign-in code the server printed last (a server with no desktop app prints one at start
    * and the next after each use, server/index.ts). With `after`, waits for one other than that.
@@ -188,6 +195,32 @@ export class EventStream {
       const timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs} ms waiting for ${what}.`)), timeoutMs);
       this.waiters.push({ match, resolve: message => { clearTimeout(timer); resolve(message); } });
     });
+  }
+
+  /**
+   * The SuperAgent's view as a window holds it (ACH-257): the snapshot's, replaced by each `super`
+   * event and moved on by each `superPatch` through the app's own reducer (shared/superPatch.ts
+   * receiveSuperPatch). Resolves with the first view that matches. A patch the window could not build
+   * on (it would fetch GET /api/super again) fails the wait: the server sent a gap.
+   */
+  async superView(match: (view: SuperState) => boolean, what = 'a SuperAgent view', timeoutMs = 20_000): Promise<SuperState> {
+    const deadline = Date.now() + timeoutMs;
+    let view: SuperState | null = null;
+    for (let seen = 0; ; ) {
+      while (seen < this.messages.length) {
+        const m = this.messages[seen++];
+        if (m?.type === 'snapshot') view = m.data.super;
+        else if (m?.type === 'super') view = m.super;
+        else if (m?.type === 'superPatch' && view) {
+          const next = receiveSuperPatch(view, m);
+          if (next === 'refetch') throw new Error(`A superPatch from ${m.from} does not build on the view's version ${view.version}: a window would fetch again.`);
+          if (next !== 'stale') view = next;
+        } else continue;
+        if (view && match(view)) return view;
+      }
+      const after = this.messages.length;
+      await this.next(() => this.messages.length > after, what, Math.max(1, deadline - Date.now()));
+    }
   }
 
   close(): Promise<void> {
@@ -343,13 +376,14 @@ async function pinInprocProcess(): Promise<Run> {
 }
 
 async function startInproc(options: StartOptions): Promise<Target> {
-  await pinInprocProcess();
+  const shared = await pinInprocProcess();
   const run = await makeRun();
   options.seed?.(run.data, run.root);
   const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }] = await Promise.all([
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }, { MachineStore, plainSealer }, { Machines }, { linkMachines }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
+    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'),
   ]);
   // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
   // and each server's turns reach its own hub (t.engines).
@@ -361,6 +395,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
   // Every connection, upgraded sockets included (closeAllConnections misses those), so stop() ends them all.
   const sockets = new Set<import('node:net').Socket>();
   let terminals: InstanceType<typeof Terminals> | null = null;
+  let machines: InstanceType<typeof Machines> | null = null;
   const clock = new ContractClock();
   let latestCode = '';
   const boot = async () => {
@@ -372,13 +407,26 @@ async function startInproc(options: StartOptions): Promise<Target> {
     // No model discovery here: the Claude probe's 45 s timeout (models.ts) would hold this test
     // process open long after its tests. The ts target, a whole server, still runs it at start.
     const m = manager;
-    terminals = new Terminals(id => m.project(id));
+    const t = new Terminals(id => m.project(id));
+    terminals = t;
     const usage = new UsageTracker(() => m.engineInfo(), {});
     // As server/index.ts does without a desktop app: a sign-in code now, and the next after each use.
     const auth = new UserKey(key);
     latestCode = auth.newLoginCode();
     auth.onLoginUsed = () => { latestCode = auth.newLoginCode(); };
-    server = createServer(m, hub, { terminals: terminals!, usage, auth, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    // Paired machines as server/index.ts has them without the desktop app: none paired, so nothing
+    // connects, but the routes and the state's `machines` list are the same as a child server's.
+    const machineStore = new MachineStore(store.dataDir, plainSealer);
+    machineStore.load();
+    machines = new Machines({
+      store: machineStore,
+      hub,
+      local: { snapshot: () => m.snapshot(), terminals: () => t.list(), busy: ids => t.busy(ids) },
+      localNetwork: async () => 'unknown',
+    });
+    linkMachines(m, machines);
+    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
@@ -388,6 +436,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
     // The shells it started end with it, as a child server's do with its process group.
     terminals?.closeAll();
     terminals = null;
+    machines?.close();
+    machines = null;
     const s = server;
     server = null;
     if (s) {
@@ -403,6 +453,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
   return {
     kind: 'inproc', get base() { return base; }, home: run.data, run: run.root, key,
     ...common('inproc', run, key, () => base),
+    // HOME is this process's, pinned once for every inproc server (pinInprocProcess).
+    placeholders: () => [...runPlaceholders({ root: run.root, home: shared.home, data: run.data }, ROOT), ...runPlaceholders({ root: shared.root, home: shared.home, data: shared.data }, ROOT)],
     loginCode: (after?: string) => waitForCode(() => latestCode, after),
     restart: async () => { await halt(); await boot(); },
     stop: async () => { await halt(); await removeRun(run); },
@@ -412,7 +464,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
 // ---- ts and rust: a child server -----------------------------------------------------------------
 
 /** This process's environment without anything that would change the child server's paths or mode. */
-export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv {
+export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets']): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PODCODE|AGENTSCODE)_/.test(name)));
   for (const name of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete env[name];
   return {
@@ -426,6 +478,7 @@ export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv
     // The usage readers' stand-ins (ACH-304): macOS's security tool, and Claude's usage endpoint on the hub.
     PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
     PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
+    ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
   };
 }
 
@@ -433,6 +486,12 @@ function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
   if (kind === 'ts') return { file: process.execPath, args: [path.join(ROOT, 'server', 'index.ts')] };
   const bin = process.env.PODCODE_RUST_BIN;
   if (!bin) throw new Error('PODCODE_CONTRACT_TARGET=rust needs PODCODE_RUST_BIN: the Rust server binary to start.');
+  // A missing or stale path fails the run with what to do, never a skip or a spawn error mid-suite (ACH-300).
+  try {
+    fs.accessSync(bin, fs.constants.X_OK);
+  } catch {
+    throw new Error(`PODCODE_RUST_BIN=${bin} is not an executable file. Build it first: (cd rust && cargo build --release -p podcode-core), then PODCODE_RUST_BIN=${path.join(ROOT, 'rust', 'target', 'release', 'podcode-core')}.`);
+  }
   return { file: bin, args: [] };
 }
 
@@ -473,7 +532,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command(kind);
-      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key), detached: true, stdio: ['ignore', out, out] });
+      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets), detached: true, stdio: ['ignore', out, out] });
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });
@@ -507,6 +566,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
   return {
     kind, get base() { return base; }, home: run.data, run: run.root, key,
     ...common(kind, run, key, () => base),
+    placeholders: () => runPlaceholders(run, ROOT),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
     restart: async () => { await halt(); await launch(); },
     stop: async () => { await halt(); await removeRun(run); },
@@ -541,6 +601,7 @@ function attach(): Target {
   return {
     kind: 'url', base: base.replace(/\/$/, ''), home, run: '', key,
     ...common('url', null, key, () => base.replace(/\/$/, '')),
+    placeholders: () => (home ? [[home, '$DATA']] : []),
     loginCode: async () => { throw new Error('A url target\'s sign-in codes are printed where it was started.'); },
     restart: async () => { throw new Error('A url target cannot be restarted by the harness.'); },
     stop: async () => {},
