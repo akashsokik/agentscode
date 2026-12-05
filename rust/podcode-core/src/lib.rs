@@ -4,3 +4,5 @@ pub mod auth;
 pub mod files;
 pub mod git;
 pub mod statics;
+// R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
+pub mod superstore;
