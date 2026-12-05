@@ -1,0 +1,23 @@
+#!/bin/sh
+# A stand-in for macOS's `security` tool, for contract runs only (ACH-304): the server's usage reader
+# asks it for Claude's Keychain item (PODCODE_CONTRACT_SECURITY points here). It answers only
+# `find-generic-password -s <service> -w`, from the run's keychain folder (hub.usage({ keychain })),
+# and says the item is missing (exit 44, as security does) otherwise. Never the real Keychain.
+engine=security
+self=$0
+[ -L "$self" ] && self=$(readlink "$self")
+here=$(dirname "$self")
+[ -f "$(dirname "$0")/hub.env" ] && . "$(dirname "$0")/hub.env"
+. "$here/../probe.sh"
+probe_log "$@"
+if [ "$#" -eq 4 ] && [ "$1" = "find-generic-password" ] && [ "$2" = "-s" ] && [ "$4" = "-w" ]; then
+  item="${PODCODE_FAKE_USAGE_DIR:-/nonexistent}/keychain/$3"
+  if [ -f "$item" ]; then
+    cat "$item"
+    exit 0
+  fi
+  echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
+  exit 44
+fi
+echo "podcode stub security: only find-generic-password -s <service> -w is stubbed: $*" >&2
+exit 64

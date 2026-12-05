@@ -7,9 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# R11e persisted dates, dream hashes, archive slugs and TS secret-rule lookarounds (ACH-274).
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-unicode-normalization = "0.1"
+# R11e secret-rule lookarounds (ACH-274); chrono, sha2 and normalization are shared below.
 fancy-regex = "0.16"
 sha1 = "0.10"
 data-encoding = "2"
@@ -38,6 +36,13 @@ getrandom = "0.3"
 # Remote access stores (remote_store.rs, ACH-328): token hashes and device proofs.
 sha2 = "0.10"
 hmac = "0.12"
+# Engine usage readers (usage.rs, ACH-304): JavaScript-style patterns and ISO dates as Date.parse reads them.
+regex-lite = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# Claude's usage read (usage_read.rs): HTTPS as Node's fetch does it, Mozilla roots, no proxy from the environment.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Claude Code's Keychain item name: the first 8 hex digits of sha256(NFC(CLAUDE_CONFIG_DIR)) (sha2 above).
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

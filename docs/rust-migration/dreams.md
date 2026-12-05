@@ -69,7 +69,8 @@ headings, with invalid headings using epoch zero as in TS.
 Run from the repository root; generators import real TS modules and use a fresh
 temporary directory, fixed clock/ids, fake model and fake Git. They never call a
 provider or use live agent data. Omit `--check` to regenerate after an intentional
-TS behavior change.
+TS behavior change. `npm test` runs all five generators with `--check`; the
+pattern generator also checks `common-words.txt` against both TS word sets.
 
 ```sh
 node rust/podcode-core/testdata/dreams/secrets-oracle.mjs --check
