@@ -116,6 +116,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         // R3 (ACH-262): the guarded file and static family.
         Arc::new(files::Files),
         Arc::new(crate::families::refs::Refs),
+        // R5d (ACH-305): read-only allocated-byte storage scans; cleanup stays TypeScript's.
+        Arc::new(crate::families::storage::Storage::default()),
     ]
 }
 

@@ -129,6 +129,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /browser-auth-sw.js': 'origin-scoped local browser authentication worker',
   'POST /api/auth/socket-ticket': 'local browser session socket credentials',
   'GET /api/storage': 'storage settings',
+  'GET /api/internal/storage/source': 'local core bridge: storage inputs and cleanup generation (ACH-305)',
   'POST /api/storage/refresh': 'storage settings',
   'POST /api/storage/reveal': 'desktop only: opens Finder',
   'GET /api/storage/cleanup/candidates': 'storage cleanup',
