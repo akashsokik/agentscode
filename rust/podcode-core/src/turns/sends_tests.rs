@@ -57,7 +57,7 @@ fn cases() -> Value {
 fn takes_only_a_uuid_as_a_send_id() {
     let cases = cases();
     let ids = cases["ids"].as_array().expect("ids");
-    assert_eq!(ids.len(), 18);
+    assert_eq!(ids.len(), 20);
     for case in ids {
         assert_eq!(send_id(&case["raw"]).map(Value::from).unwrap_or(Value::Null), case["id"], "{}", case["raw"]);
     }

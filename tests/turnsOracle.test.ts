@@ -30,5 +30,5 @@ test('the ScopedRunner traces still match TypeScript', { timeout: 90_000 }, asyn
 
 test('the send-id fixtures still match TypeScript', { timeout: 90_000 }, async () => {
   const { stdout } = await check('sends_oracle.mjs');
-  assert.match(stdout, /18 ids, 6 line cases, 42 steps, 10 tails match sends_cases\.json/);
+  assert.match(stdout, /20 ids, 6 line cases, 42 steps, 10 tails match sends_cases\.json/);
 });

@@ -24,7 +24,7 @@ const uuid = n => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 
 // ---- sendId alone ---------------------------------------------------------------------------------
 const U = '9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b';
-const raws = [U, U.toUpperCase(), 'ABCDEF01-2345-6789-abcd-ef0123456789', '', 'abc', `${U}x`, ` ${U}`, `${U}\n`, `../${U}`, U.replace(/-/g, ''), U.replace('-', '_'),
+const raws = [U, U.toUpperCase(), 'ABCDEF01-2345-6789-abcd-ef0123456789', '', 'abc', `${U}x`, `${U}0`, `0${U}`, ` ${U}`, `${U}\n`, `../${U}`, U.replace(/-/g, ''), U.replace('-', '_'),
   '9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5g', 'Ａ'.repeat(36), 42, null, true, { id: U }, [U]];
 const ids = raws.map(raw => ({ raw, id: sendId(raw) ?? null }));
 
