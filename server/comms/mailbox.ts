@@ -59,6 +59,17 @@ export const BATCH_LIMIT = 4;
 
 type Metadata = Pick<PeerMessage, 'delegation' | 'report' | 'channelId' | 'postId' | 'side' | 'stop'>;
 
+/** Queued or being delivered: what the index holds, since mail goes back to the queue only from delivering. */
+function unfinished(message: PeerMessage): boolean {
+  return message.status === 'queued' || message.status === 'delivering';
+}
+
+function addTo(byAgent: Map<string, Set<PeerMessage>>, message: PeerMessage): void {
+  let set = byAgent.get(message.toAgentId);
+  if (!set) byAgent.set(message.toAgentId, set = new Set());
+  set.add(message);
+}
+
 /**
  * Durable agent-to-agent mail with one peer turn at a time per recipient. Delivery runs a
  * message as a turn in the recipient's own session. Nothing here is engine-specific. One
@@ -82,6 +93,16 @@ export class Mailbox {
   private sideTried = new Set<string>();
   /** What a sender should know about the receipt it is given (ACH-175): a repeat, or mail it replaced. Read once. */
   private notes = new WeakMap<PeerMessage, string>();
+  /**
+   * Unfinished mail by recipient (ACH-257): pending() runs for every agent on each health poll and turn
+   * end, and filtering all of store.messages (up to 2,000) each time showed in profiles. It holds each
+   * message while it is queued or being delivered, and drops it, when next counted, once it is finished
+   * (delivered, failed, cancelled). Every way back into the queue starts from delivering (recover, a
+   * side answer or a batched turn that did not settle), so none can be missed, whichever code makes it.
+   * Built from store.messages, and built again when that array is replaced (a trim past its cap, a
+   * load) or its length moved without this class (a push made elsewhere).
+   */
+  private queuedIndex: { messages: PeerMessage[]; length: number; byAgent: Map<string, Set<PeerMessage>> } | null = null;
   private now: () => number;
 
   constructor(store: Store, delivery: Delivery, clock: () => number = Date.now) {
@@ -226,8 +247,35 @@ export class Mailbox {
     return this.stoppedAgents.has(id);
   }
 
+  /** Messages queued for this agent. */
   pending(id: string): number {
-    return this.store.messages.filter(m => m.toAgentId === id && m.status === 'queued').length;
+    const set = this.queuedByAgent().get(id);
+    if (!set) return 0;
+    let count = 0;
+    for (const message of set) {
+      if (message.toAgentId !== id || !unfinished(message)) set.delete(message);
+      else if (message.status === 'queued') count++;
+    }
+    return count;
+  }
+
+  /** The index, built again when store.messages was replaced or changed length behind it. */
+  private queuedByAgent(): Map<string, Set<PeerMessage>> {
+    const messages = this.store.messages;
+    const index = this.queuedIndex;
+    if (index && index.messages === messages && index.length === messages.length) return index.byAgent;
+    const byAgent = new Map<string, Set<PeerMessage>>();
+    for (const message of messages) if (unfinished(message)) addTo(byAgent, message);
+    this.queuedIndex = { messages, length: messages.length, byAgent };
+    return byAgent;
+  }
+
+  /** A message this class just pushed onto store.messages. */
+  private added(message: PeerMessage): void {
+    const index = this.queuedIndex;
+    if (!index || index.messages !== this.store.messages || index.length !== this.store.messages.length - 1) return; // built again on the next count
+    index.length++;
+    if (unfinished(message)) addTo(index.byAgent, message);
   }
 
   delegations(id: string) {
@@ -346,6 +394,7 @@ export class Mailbox {
       this.notes.set(message, `It replaces your earlier message${replaced.length > 1 ? 's' : ''} ${replaced.map(m => m.id).join(', ')} about ${[...new Set(replaced.flatMap(m => this.issueKeys(m)))].join(', ')}, still queued, so ${toName} gets only this one: put everything it needs here.`);
     }
     this.store.messages.push(message);
+    this.added(message);
     this.publish(message);
     // The message is out: what the host notes about it must not turn that into an error.
     try { this.delivery.queued?.(message); } catch (err) { console.error('[mail] queued hook:', (err as Error).message); }
@@ -496,6 +545,7 @@ export class Mailbox {
       remote: { deviceId, clientId: input.id },
     };
     this.store.messages.push(message);
+    this.added(message);
     this.publish(message);
     setImmediate(() => this.drain(to.id));
     return message;
@@ -553,6 +603,7 @@ export class Mailbox {
       } else this.addRoot(message.fromAgentId, conversation);
     }
     this.store.messages.push(message);
+    this.added(message);
     this.publish(message);
     if (deliver) setImmediate(() => this.drain(message.toAgentId));
     return message;

@@ -3,6 +3,7 @@ import type { AvatarLook } from './avatar.ts';
 import type { BrowserTabState } from './browser.ts';
 import type { MentionHint, MentionRef } from './mentions.ts';
 import type { MachineRef, MachineView } from './machines.ts';
+import type { SuperPatch } from './superPatch.ts';
 // Types shared by the server (Node, type-stripped) and the web client (Vite).
 // Keep this file to erasable syntax only (no enums, namespaces or parameter
 // properties) so Node can run it with plain type stripping.
@@ -517,6 +518,8 @@ export interface SuperState {
   held?: { count: number; reason: string } | null;
   /** The row actions the server serves on an issue's work (ACH-133, for the ACH-134 Board): POST /api/super/issues/:id/<action>. */
   issueActions?: ('retry' | 'release' | 'cancel')[];
+  /** The version of this view the app holds, which `superPatch` events build on (ACH-257, shared/superPatch.ts). */
+  version?: string;
 }
 
 // ---- dreaming -----------------------------------------------------------------
@@ -1133,6 +1136,8 @@ export type ServerEvent =
   | { type: 'profile'; profile: UserProfile }
   /** The SuperAgent's asks or decision log changed, or it was set up. */
   | { type: 'super'; super: SuperState }
+  /** What changed in the SuperAgent's view since version `from`, making version `to` (ACH-257). */
+  | { type: 'superPatch'; from: string; to: string; patch: SuperPatch }
   | { type: 'project'; project: Project }
   | { type: 'projectRemoved'; id: string }
   | { type: 'entry'; entry: Entry }

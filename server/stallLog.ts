@@ -8,9 +8,11 @@ import type { NextFunction, Request, Response } from 'express';
 // installed app drops the server's stdout and stderr (ACH-N170). This keeps, under <dataDir>/logs:
 //   stalls.log    a line per event-loop stall over 1 s, and per 10 s window the loop was busy for
 //                 at least 90% of, naming the HTTP routes and MCP tools in flight and how long each ran;
-//   profiles/     an in-process CPU profile (node:inspector, no debug port) after the first stall over
-//                 3 s, or busy window, in an hour, a few files at most;
+//   profiles/     an in-process CPU profile (node:inspector, no debug port, sampling every 1 ms) after
+//                 the first stall over 3 s, or busy window, in an hour, a few files at most;
 //   server.log    the server's own stdout and stderr, rotated by size.
+// stalls.log also gets an hourly line (ACH-257): how many stalls of 200 ms and longer, by length, and
+// the server's memory (RSS, its peak, the V8 heap, and the private footprint where Electron gives it).
 // When calm it costs a 100 ms timer and a map entry per request.
 
 /** One unit of work the log can name: an HTTP request or an MCP tool call. */
@@ -114,10 +116,20 @@ export class RotatingFile {
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const hours = (ms: number) => (ms % 3_600_000 === 0 ? `${ms / 3_600_000} h` : seconds(ms));
+const mb = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+/** STALL_BUCKETS_MS's buckets as the hourly line names them. */
+const BUCKET_LABELS = ['200-500 ms', '0.5-1 s', '1-3 s', '3-10 s', 'over 10 s'] as const;
 const list = (ops: { label: string; ms: number }[], max = 8) =>
   ops.length ? ops.slice(0, max).map(op => `${op.label} (${seconds(op.ms)})`).join(', ') + (ops.length > max ? `, and ${ops.length - max} more` : '') : 'none';
 
 export type Profiler = (ms: number) => Promise<object>;
+
+/** The server's memory at one moment, in bytes; `footprint` only where the runtime gives it (Electron). */
+export interface MemoryReading { rss: number; peakRss: number; heapUsed: number; heapTotal: number; external: number; footprint?: number }
+
+/** Stall lengths counted for the hourly line, from 200 ms (ACH-257): each bucket is [from, next from). */
+export const STALL_BUCKETS_MS = [200, 500, 1000, 3000, 10_000] as const;
 
 export interface StallWatchdogOptions {
   /** <dataDir>/logs */
@@ -149,6 +161,10 @@ export interface StallWatchdogOptions {
    */
   cpuMs?: () => number;
   profiler?: Profiler;
+  /** The hourly line's period (default 1 h). */
+  statsEveryMs?: number;
+  /** Reads the server's memory for the hourly line (default: process.memoryUsage, resourceUsage, Electron's private memory). */
+  memory?: () => Promise<MemoryReading>;
 }
 
 /**
@@ -158,12 +174,13 @@ export interface StallWatchdogOptions {
  * loop saturated by many shorter blocks.
  */
 export class StallWatchdog {
-  private readonly o: Required<Omit<StallWatchdogOptions, 'registry' | 'now' | 'wallClock' | 'cpuMs' | 'profiler'>>;
+  private readonly o: Required<Omit<StallWatchdogOptions, 'registry' | 'now' | 'wallClock' | 'cpuMs' | 'profiler' | 'memory'>>;
   private readonly registry: InFlight;
   private readonly now: () => number;
   private readonly wallClock: () => Date;
   private readonly cpuMs: () => number;
   private readonly profiler: Profiler;
+  private readonly memory: () => Promise<MemoryReading>;
   private readonly log: RotatingFile;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTick = 0;
@@ -172,27 +189,34 @@ export class StallWatchdog {
   private windowCpu = 0;
   private lastProfileAt = -Infinity;
   private profiling: Promise<void> | null = null;
+  /** Stalls of 200 ms and longer since the last hourly line, per STALL_BUCKETS_MS bucket, and the longest. */
+  private counts = STALL_BUCKETS_MS.map(() => 0);
+  private longest = 0;
+  private statsStart = 0;
+  private reading: Promise<void> | null = null;
 
   constructor(options: StallWatchdogOptions) {
     this.o = {
       dir: options.dir, thresholdMs: options.thresholdMs ?? 1000, profileOverMs: options.profileOverMs ?? 3000,
       profileEveryMs: options.profileEveryMs ?? 60 * 60_000, profileMs: options.profileMs ?? 20_000, maxProfiles: options.maxProfiles ?? 3,
       intervalMs: options.intervalMs ?? 100, busyWindowMs: options.busyWindowMs ?? 10_000, busyAbove: options.busyAbove ?? 0.9,
-      maxBytes: options.maxBytes ?? 1024 * 1024,
+      maxBytes: options.maxBytes ?? 1024 * 1024, statsEveryMs: options.statsEveryMs ?? 60 * 60_000,
     };
     this.registry = options.registry ?? inFlight;
     this.now = options.now ?? (() => performance.now());
     this.wallClock = options.wallClock ?? (() => new Date());
     this.cpuMs = options.cpuMs ?? mainThreadCpuMs;
     this.profiler = options.profiler ?? inspectorProfile;
+    this.memory = options.memory ?? readMemory;
     this.log = new RotatingFile(path.join(this.o.dir, 'stalls.log'), this.o.maxBytes);
   }
 
   start(): this {
     if (this.timer) return this;
-    this.lastTick = this.windowStart = this.now();
+    this.lastTick = this.windowStart = this.statsStart = this.now();
     this.lastCpu = this.windowCpu = this.cpuMs();
-    this.write(`watchdog started (pid ${process.pid}): stalls over ${seconds(this.o.thresholdMs)}, busy over ${Math.round(this.o.busyAbove * 100)}% of ${seconds(this.o.busyWindowMs)}`);
+    this.write(`watchdog started (pid ${process.pid}): stalls over ${seconds(this.o.thresholdMs)}, busy over ${Math.round(this.o.busyAbove * 100)}% of ${seconds(this.o.busyWindowMs)}; every ${hours(this.o.statsEveryMs)} the stalls from ${STALL_BUCKETS_MS[0]} ms and the memory`);
+    this.writeMemory('memory at start');
     this.timer = setInterval(() => this.tick(), this.o.intervalMs);
     this.timer.unref?.();
     return this;
@@ -206,6 +230,9 @@ export class StallWatchdog {
   /** The profile running now, if any (tests wait for it). */
   get profileDone(): Promise<void> { return this.profiling ?? Promise.resolve(); }
 
+  /** The memory line being written now, if any (tests wait for it). */
+  get memoryDone(): Promise<void> { return this.reading ?? Promise.resolve(); }
+
   /** One timer tick; public for tests. */
   tick(): void {
     const now = this.now();
@@ -215,18 +242,22 @@ export class StallWatchdog {
     const since = this.lastTick;
     this.lastTick = now;
     this.lastCpu = cpu;
-    if (late >= this.o.thresholdMs) {
+    if (late >= Math.min(STALL_BUCKETS_MS[0], this.o.thresholdMs)) {
       const running = this.registry.running(now);
       const ended = this.registry.endedSince(since);
       // On the CPU for most of it: JS held the loop. Off it: a synchronous wait (spawnSync, a slow
       // disk) held it, or macOS throttled the timer while the loop slept; worth a line only when a
-      // request or tool call was there to wait.
+      // request or tool call was there to wait. The hourly counts use the same rule, so sleep and
+      // App Nap do not fill them.
       const onCpu = used >= late / 2;
       if (onCpu || running.length || ended.length) {
-        const why = onCpu ? `the event loop was busy (${seconds(used)} on the CPU)` : `the event loop was held but not on the CPU (${seconds(used)}): a synchronous wait, or a throttled timer`;
-        this.write(`stall ${seconds(late)}: ${why}. In flight: ${list(running)}. Ended during it: ${list(ended)}.`);
+        if (late >= STALL_BUCKETS_MS[0]) this.count(late);
+        if (late >= this.o.thresholdMs) {
+          const why = onCpu ? `the event loop was busy (${seconds(used)} on the CPU)` : `the event loop was held but not on the CPU (${seconds(used)}): a synchronous wait, or a throttled timer`;
+          this.write(`stall ${seconds(late)}: ${why}. In flight: ${list(running)}. Ended during it: ${list(ended)}.`);
+        }
       }
-      if (onCpu && late >= this.o.profileOverMs) this.maybeProfile(`a ${seconds(late)} stall`);
+      if (onCpu && late >= this.o.thresholdMs && late >= this.o.profileOverMs) this.maybeProfile(`a ${seconds(late)} stall`);
     }
     if (now - this.windowStart >= this.o.busyWindowMs) {
       const share = Math.min(1, (cpu - this.windowCpu) / (now - this.windowStart));
@@ -240,6 +271,37 @@ export class StallWatchdog {
       this.windowStart = now;
       this.windowCpu = cpu;
     }
+    if (now - this.statsStart >= this.o.statsEveryMs) {
+      const counted = this.counts.map((n, i) => `${BUCKET_LABELS[i]} x${n}`).join(', ');
+      this.write(`hourly: stalls ${counted}; longest ${this.longest ? seconds(this.longest) : 'none'}`);
+      this.writeMemory('memory');
+      this.counts = STALL_BUCKETS_MS.map(() => 0);
+      this.longest = 0;
+      this.statsStart = now;
+    }
+  }
+
+  private count(late: number): void {
+    let bucket = 0;
+    while (bucket + 1 < STALL_BUCKETS_MS.length && late >= STALL_BUCKETS_MS[bucket + 1]) bucket++;
+    this.counts[bucket]++;
+    this.longest = Math.max(this.longest, late);
+  }
+
+  /** A line with the memory now; reading it may wait (Electron's private memory), so the line follows. */
+  private writeMemory(label: string): void {
+    if (this.reading) return;
+    this.reading = (async () => {
+      try {
+        const m = await this.memory();
+        const footprint = m.footprint === undefined ? 'footprint not readable in this process' : `private (footprint) ${mb(m.footprint)}`;
+        this.write(`${label}: rss ${mb(m.rss)} (peak ${mb(m.peakRss)}), heap ${mb(m.heapUsed)} used of ${mb(m.heapTotal)}, external ${mb(m.external)}, ${footprint}`);
+      } catch (error) {
+        this.write(`${label}: could not be read: ${(error as Error).message}`);
+      } finally {
+        this.reading = null;
+      }
+    })();
   }
 
   private write(text: string): void {
@@ -270,6 +332,21 @@ export class StallWatchdog {
   }
 }
 
+/**
+ * The server's memory: Node's RSS, peak RSS and V8 heap, and the private memory Electron reports
+ * (process.getProcessMemoryInfo, in KB) where this process has it: the closest to macOS's footprint.
+ */
+async function readMemory(): Promise<MemoryReading> {
+  const usage = process.memoryUsage();
+  const reading: MemoryReading = { rss: usage.rss, peakRss: process.resourceUsage().maxRSS * 1024, heapUsed: usage.heapUsed, heapTotal: usage.heapTotal, external: usage.external };
+  const electron = (process as { getProcessMemoryInfo?: () => Promise<{ private?: number }> }).getProcessMemoryInfo;
+  if (typeof electron === 'function') {
+    const info = await electron.call(process);
+    if (typeof info?.private === 'number') reading.footprint = info.private * 1024;
+  }
+  return reading;
+}
+
 /** The main thread's CPU time in ms; the whole process's where Node has no per-thread reading. */
 function mainThreadCpuMs(): number {
   const thread = (process as { threadCpuUsage?: () => NodeJS.CpuUsage }).threadCpuUsage;
@@ -277,8 +354,11 @@ function mainThreadCpuMs(): number {
   return (usage.user + usage.system) / 1000;
 }
 
-/** A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened). */
-export async function inspectorProfile(ms: number): Promise<object> {
+/**
+ * A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened),
+ * sampling every `intervalUs` microseconds.
+ */
+export async function inspectorProfile(ms: number, intervalUs = 1000): Promise<object> {
   const inspector = await import('node:inspector');
   const session = new inspector.Session();
   session.connect();
@@ -287,6 +367,9 @@ export async function inspectorProfile(ms: number): Promise<object> {
   });
   try {
     await post('Profiler.enable');
+    // Every 1 ms by default (the interval is in microseconds), as scripts/stall-repro does: the one profile the
+    // installed app wrote before this had a sample every ~140 ms (ACH-257, measurements (a)).
+    await post('Profiler.setSamplingInterval', { interval: intervalUs });
     await post('Profiler.start');
     await new Promise(resolve => setTimeout(resolve, ms));
     const { profile } = await post<{ profile: object }>('Profiler.stop');

@@ -5,6 +5,7 @@ import type { MemoryEntry, ProfileEntry, ProfileProposal, UserProfile } from '..
 import { checkEntry } from './agentHome.ts';
 import { distinctive } from './dream.ts';
 import { HttpError } from './errors.ts';
+import { FileCache } from './fileCache.ts';
 
 // The user profile: what PodCode learned about the user, shared by every agent. Memory is one
 // agent's; this is about the person (style, taste, how they like to work) and holds across projects.
@@ -132,6 +133,8 @@ const second = (ms: number) => Math.floor(ms / 1000) * 1000;
 
 export class ProfileStore {
   private dir: string;
+  /** user.md, parsed once per version on disk: every prompt reads it (ACH-257). */
+  private files = new FileCache();
   constructor(dataDir: string) { this.dir = dataDir; }
 
   private file(name: string): string {
@@ -141,7 +144,7 @@ export class ProfileStore {
   /** Every entry in user.md, oldest first. capProfile trims what agents are given. */
   entries(): ProfileEntry[] {
     try {
-      return parseProfile(fs.readFileSync(this.file(PROFILE), 'utf8'));
+      return this.files.read(this.file(PROFILE), parseProfile, []);
     } catch {
       return [];
     }

@@ -4,6 +4,7 @@ import { refsHeard } from './notes/refsState.ts';
 import { memoryHere } from './remote/machines.ts';
 import type { Agent, AgentDreams, Approval, Channel, ChannelPost, Conversation, DreamStatsReport, EngineKind, EngineUsage, Entry, MemoryEntry, PeerMessage, Project, ServerEvent, Snapshot, TerminalInfo } from '../shared/types.ts';
 import { api } from './api.ts';
+import { newerSuperVersion, receiveSuperPatch } from '../shared/superPatch.ts';
 import { mergeResumed, reconnectPlan, resumeAnchor, ShownTranscripts } from './transcriptResume.ts';
 
 export interface Toast {
@@ -302,6 +303,31 @@ function apply(snapshot: Snapshot, event: ServerEvent): Snapshot {
   }
 }
 
+let superFetch: Promise<void> | null = null;
+let superWanted: string | undefined;
+
+/**
+ * A superPatch this window could not build on (it missed one): the whole view again (ACH-257), and once
+ * more if a newer patch came while it was on its way. Never over a newer view that arrived meanwhile.
+ */
+function refetchSuper(wanted: string): void {
+  superWanted = wanted;
+  if (superFetch) return;
+  superFetch = (async () => {
+    try {
+      for (let tries = 0; tries < 3; tries++) {
+        const view = await api.superView();
+        setState(s => (s.snapshot && !newerSuperVersion(s.snapshot.super.version, view.version) ? { ...s, snapshot: { ...s.snapshot, super: view } } : s));
+        if (!newerSuperVersion(superWanted, view.version)) break;
+      }
+    } catch {
+      // The next patch that does not fit, or a reconnect's snapshot, tries again.
+    } finally {
+      superFetch = null;
+    }
+  })();
+}
+
 const eventHooks = new Set<(event: ServerEvent) => void>();
 
 /** Modules that keep their own state from the feed (web/remoteBrowser.ts: paired Macs' browser tabs, ACH-96). */
@@ -345,6 +371,15 @@ function handle(event: ServerEvent): void {
       if (event.data.agents.some(a => a.id === id)) void loadDreams(id, true);
     }
     if (state.dreamStats) void loadDreamStats(true);
+    return;
+  }
+  if (event.type === 'superPatch') {
+    // What changed in the SuperAgent's view (ACH-257): applied to the version it was made from.
+    const current = state.snapshot?.super;
+    if (!current) return;
+    const next = receiveSuperPatch(current, event);
+    if (next === 'refetch') refetchSuper(event.to);
+    else if (next !== 'stale') setState(s => (s.snapshot ? { ...s, snapshot: { ...s.snapshot, super: next } } : s));
     return;
   }
   if (event.type === 'post') {

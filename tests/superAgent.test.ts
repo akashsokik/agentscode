@@ -326,7 +326,9 @@ test('the app sets it up, answers it and undoes its decisions over HTTP', async 
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/super`;
   const post = (url: string, body: unknown = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   try {
-    assert.deepEqual(await (await fetch(base)).json(), { agentId: null, asks: [], log: [], issues: [], routines: [], held: null, issueActions: ['retry', 'release', 'cancel'] });
+    const { version, ...first } = await (await fetch(base)).json() as SuperState;
+    assert.deepEqual(first, { agentId: null, asks: [], log: [], issues: [], routines: [], held: null, issueActions: ['retry', 'release', 'cancel'] });
+    assert.match(version!, /^[0-9a-f]{8}:\d+$/, 'with the version later patches build on (ACH-257)');
     const created = await (await post(base)).json() as Agent;
     assert.equal(created.role, 'super');
     assert.equal((await post(base)).status, 409);

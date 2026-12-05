@@ -1,4 +1,5 @@
 import { agentLook, assignLooks, cleanLook, freshLook, isSuperPair, migrateLooks } from '../shared/avatar.ts';
+import { diffSuper } from '../shared/superPatch.ts';
 import { alignHints, findMentions, mentionContext, parseHints, type MentionAgent, type MentionIssue, type MentionProject, type MentionRef } from '../shared/mentions.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -844,7 +845,8 @@ export class AgentManager {
       home: os.homedir(),
       platform: process.platform,
       profile: this.profileView(),
-      super: this.superView(),
+      // The view last sent and its version, which later superPatch events build on (ACH-257).
+      super: this.sentSuper(),
     };
   }
 
@@ -2422,8 +2424,16 @@ export class AgentManager {
     return this.publishSuper();
   }
 
-  /** The SuperAgent view last sent to the app, so an unchanged one is not sent again (the minute tick). */
-  private superSent = '';
+  /**
+   * The SuperAgent view last sent to the app, and its version (ACH-257): what changed since goes out as a
+   * `superPatch`, and an unchanged view (the minute tick) not at all. The version names this run, so a
+   * window still holding a view from before a restart can never take a patch as its own.
+   */
+  private superSent: SuperState | null = null;
+  private superCount = 0;
+  private readonly superRun = randomUUID().slice(0, 8);
+  /** Each item's JSON, by object: the store hands out the same frozen objects until it writes. */
+  private superJson = new WeakMap<object, string>();
 
   private publishSuper(): SuperState {
     // Every change to the issues ends here: the updates feed and batch_finished (ACH-133) go from here,
@@ -2432,13 +2442,45 @@ export class AgentManager {
     this.settleClaims();
     this.issueFeed();
     this.scheduleClaimPrompts();
+    return this.flushSuper();
+  }
+
+  private superVersion(): string {
+    return `${this.superRun}:${this.superCount}`;
+  }
+
+  /**
+   * Sends what changed in the SuperAgent's view since the last send, as one patch, and returns the view
+   * as the app now has it, with its version. The WebSocket calls it before a window's snapshot, so the
+   * snapshot and the patches after it agree.
+   */
+  flushSuper(): SuperState {
     const view = this.superView();
-    const key = JSON.stringify(view);
-    if (key !== this.superSent) {
-      this.superSent = key;
-      this.hub.broadcast({ type: 'super', super: view });
+    const previous = this.superSent;
+    if (previous) {
+      const json = (item: object) => {
+        let text = this.superJson.get(item);
+        if (text === undefined) this.superJson.set(item, text = JSON.stringify(item));
+        return text;
+      };
+      const patch = diffSuper(previous, view, json);
+      if (!patch) return { ...previous, version: this.superVersion() };
+      const from = this.superVersion();
+      this.superCount++;
+      this.superSent = view;
+      this.hub.broadcast({ type: 'superPatch', from, to: this.superVersion(), patch });
+    } else {
+      // Nothing sent yet: a window that connected before has the whole view, versionless, so it gets it again.
+      this.superCount++;
+      this.superSent = view;
+      this.hub.broadcast({ type: 'super', super: { ...view, version: this.superVersion() } });
     }
-    return view;
+    return { ...view, version: this.superVersion() };
+  }
+
+  /** The view last sent, with its version, for a snapshot; the current one before anything was sent. No side effects. */
+  private sentSuper(): SuperState {
+    return { ...(this.superSent ?? this.superView()), version: this.superVersion() };
   }
 
   private recordSuper(action: Omit<SuperAction, 'id' | 'at'>): SuperAction {

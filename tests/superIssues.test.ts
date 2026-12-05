@@ -8,7 +8,7 @@ import { createApp } from '../server/app.ts';
 import { HttpError } from '../server/errors.ts';
 import { SuperStore, updatePrompt, type SuperWatcher } from '../server/superAgent.ts';
 import { issueSections } from '../web/superText.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import { harness, projectDir, settle, superViews, tempDir } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
 function status(error: unknown): number {
@@ -233,7 +233,7 @@ test('the user manages issues over HTTP: add, edit, reorder, remove', async () =
     const left = await (await send(`${base}/${second.id}`, 'DELETE')).json() as SuperState;
     assert.deepEqual(left.issues.map(g => g.text), ['First']);
     assert.equal((await send(`${base}/${second.id}`, 'DELETE')).status, 404);
-    assert.ok(t.events.some(e => e.type === 'super' && e.super.issues.length === 2));
+    assert.ok(superViews(t.events).some(view => view.issues.length === 2));
   } finally {
     server.close();
   }
@@ -398,12 +398,21 @@ test('the app hears about the SuperAgent only when something changed', async () 
   const t = await team();
   const tick = () => (t.manager as unknown as { superTick(): void }).superTick();
   tick();
-  const before = t.events.filter(e => e.type === 'super').length;
+  const sent = () => t.events.filter(e => e.type === 'super' || e.type === 'superPatch').length;
+  const before = sent();
   tick();
   tick();
-  assert.equal(t.events.filter(e => e.type === 'super').length, before, 'an unchanged view is not sent again');
+  assert.equal(sent(), before, 'an unchanged view is not sent again');
   t.manager.addIssue({ text: 'Something new' });
-  assert.equal(t.events.filter(e => e.type === 'super').length, before + 1);
+  assert.equal(sent(), before + 1);
+  // Only what changed goes: the new issue and the new order, not the rest of the view (ACH-257).
+  const patch = t.events.at(-1)!;
+  assert.equal(patch.type, 'superPatch');
+  if (patch.type === 'superPatch') {
+    assert.deepEqual(Object.keys(patch.patch), ['issues']);
+    assert.deepEqual(patch.patch.issues!.upsert.map(i => i.text), ['Something new']);
+  }
+  assert.deepEqual(superViews(t.events).at(-1)!.issues, t.manager.superView().issues, 'the app ends up with the view');
 });
 
 test('issue undo refuses when the issue is gone or would repeat an open one; update_issue needs something to change', async () => {

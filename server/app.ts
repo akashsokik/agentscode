@@ -448,7 +448,8 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   });
   // The SuperAgent: set it up, answer its questions, undo its decisions.
   app.get('/api/super', (_req, res) => {
-    res.json(manager.superView());
+    // With its version: a window that missed a superPatch fetches the view here (ACH-257).
+    res.json(manager.flushSuper());
   });
   app.post('/api/super', async (req, res) => {
     res.json(await manager.createSuper(req.body ?? {}));
@@ -792,6 +793,9 @@ export function createServer(manager: AgentManager, hub: Hub, options: { distDir
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
+      // What changed in the SuperAgent's view goes to the windows already open first, so this one's
+      // snapshot holds the version the next patch builds on (ACH-257).
+      manager.flushSuper();
       hub.add(ws);
       hub.send(ws, { type: 'snapshot', data: view.snapshot() });
       hub.send(ws, { type: 'terminals', terminals: view.terminals() });
