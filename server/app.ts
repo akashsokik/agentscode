@@ -10,7 +10,7 @@ import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import type { Hub } from './hub.ts';
 import type { WorktreeCleanup } from '../shared/types.ts';
-import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT, ROOT_DIR } from './config.ts';
+import { DEV_WEB_PORT, IN_DESKTOP_APP, NODE_RUNTIME, PORT, PUBLIC_PORT, ROOT_DIR } from './config.ts';
 import { HttpError } from './errors.ts';
 import { isDetailRepo } from './github.ts';
 import { BRIDGE_HEADER, bridgeTokenMatches } from './browserBridge.ts';
@@ -42,7 +42,8 @@ export function isLocalHost(host: string | undefined): boolean {
 }
 
 /** Ports whose pages are PodCode's own: this server, and the Vite dev page outside the desktop app. */
-const APP_PORTS: readonly number[] = IN_DESKTOP_APP ? [PORT] : [PORT, DEV_WEB_PORT];
+// The page comes from the front door's port when it runs (ACH-258); this server's own port stays accepted.
+const APP_PORTS: readonly number[] = [...new Set([PUBLIC_PORT, PORT, ...(IN_DESKTOP_APP ? [] : [DEV_WEB_PORT])])];
 
 /**
  * Whether a request's Origin may write or open a socket: PodCode's own page (this server's port on

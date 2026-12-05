@@ -1,0 +1,292 @@
+//! The front door against a stand-in TypeScript server: requests and upgrades pass unchanged.
+
+use crate::{
+    events::{EventHooks, NoHooks},
+    proxy::{serve, Front},
+};
+use bytes::Bytes;
+use futures_util::{SinkExt, StreamExt};
+use http_body_util::{BodyExt, Full};
+use hyper::{body::Incoming, server::conn::http1, service::service_fn, Request, Response};
+use hyper_util::rt::TokioIo;
+use serde_json::{json, Value};
+use std::{convert::Infallible, sync::Arc};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    sync::broadcast,
+};
+use tokio_tungstenite::{
+    tungstenite::{client::IntoClientRequest, handshake::derive_accept_key, protocol::Role, Message},
+    WebSocketStream,
+};
+
+/// The stand-in server: echoes requests as JSON; /status/403 refuses; upgrades become WebSockets
+/// that echo every frame, and /ws first sends a snapshot.
+async fn upstream_handle(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
+    let path = req.uri().path().to_string();
+    if let Some(key) = req.headers().get("sec-websocket-key").cloned() {
+        if path == "/refuse" {
+            return Ok(Response::builder().status(403).body(Full::new(Bytes::from("no ticket"))).unwrap());
+        }
+        let on = hyper::upgrade::on(&mut req);
+        tokio::spawn(async move {
+            let Ok(io) = on.await else { return };
+            let mut ws = WebSocketStream::from_raw_socket(TokioIo::new(io), Role::Server, None).await;
+            if path == "/ws" {
+                let _ = ws.send(Message::text(r#"{"type":"snapshot","agents":[],"terminals":[]}"#)).await;
+            }
+            while let Some(Ok(message)) = ws.next().await {
+                if message.is_close() || ws.send(message).await.is_err() {
+                    break;
+                }
+            }
+        });
+        return Ok(Response::builder()
+            .status(101)
+            .header("upgrade", "websocket")
+            .header("connection", "Upgrade")
+            .header("sec-websocket-accept", derive_accept_key(key.as_bytes()))
+            .body(Full::new(Bytes::new()))
+            .unwrap());
+    }
+    if path == "/status/403" {
+        return Ok(Response::builder().status(403).header("www-authenticate", "PodCode-User").body(Full::new(Bytes::from("refused"))).unwrap());
+    }
+    let method = req.method().to_string();
+    let target = req.uri().to_string();
+    let headers: Value = req.headers().iter().map(|(k, v)| (k.as_str().to_string(), json!(v.to_str().unwrap_or("")))).collect::<serde_json::Map<_, _>>().into();
+    let body = req.into_body().collect().await.map(|b| String::from_utf8_lossy(&b.to_bytes()).into_owned()).unwrap_or_default();
+    let reply = json!({ "method": method, "target": target, "headers": headers, "body": body });
+    Ok(Response::builder().header("content-type", "application/json").header("x-upstream", "ts").body(Full::new(Bytes::from(reply.to_string()))).unwrap())
+}
+
+async fn start_upstream() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let _ = http1::Builder::new().serve_connection(TokioIo::new(stream), service_fn(upstream_handle)).with_upgrades().await;
+            });
+        }
+    });
+    port
+}
+
+async fn start_front(upstream: u16, hooks: Arc<dyn EventHooks>) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks, families: Vec::new(), context: crate::family::Context::new(std::env::temp_dir(), upstream, None) }))));
+    port
+}
+
+/// A raw HTTP/1.1 exchange, so the request goes out exactly as written (Host included).
+async fn raw(port: u16, request: &str) -> (u16, String, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut out = Vec::new();
+    stream.read_to_end(&mut out).await.unwrap();
+    let text = String::from_utf8_lossy(&out).into_owned();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status = head.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+    (status, head.to_string(), body.to_string())
+}
+
+#[tokio::test]
+async fn requests_pass_with_their_host_origin_key_query_and_body() {
+    let front = start_front(start_upstream().await, Arc::new(NoHooks)).await;
+    let (status, head, body) = raw(front, "POST /api/agents/a1/send?x=1&y=two HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nOrigin: http://127.0.0.1:4320\r\nX-PodCode-User: abc123\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"t\":\"hi\"}\n").await;
+    assert_eq!(status, 200);
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"), "the server's own headers come back");
+    let echo: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(echo["method"], "POST");
+    assert_eq!(echo["target"], "/api/agents/a1/send?x=1&y=two");
+    assert_eq!(echo["headers"]["host"], "127.0.0.1:4320", "Host as the client sent it, not the upstream's");
+    assert_eq!(echo["headers"]["origin"], "http://127.0.0.1:4320");
+    assert_eq!(echo["headers"]["x-podcode-user"], "abc123");
+    assert_eq!(echo["body"], "{\"t\":\"hi\"}\n");
+}
+
+#[tokio::test]
+async fn a_refusal_comes_back_as_the_server_sent_it() {
+    let front = start_front(start_upstream().await, Arc::new(NoHooks)).await;
+    let (status, head, body) = raw(front, "GET /status/403 HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 403);
+    assert!(head.to_ascii_lowercase().contains("www-authenticate: podcode-user"));
+    assert_eq!(body, "refused");
+}
+
+#[tokio::test]
+async fn its_own_health_route_and_a_502_when_typescript_is_down() {
+    let closed = { let l = TcpListener::bind("127.0.0.1:0").await.unwrap(); l.local_addr().unwrap().port() };
+    let front = start_front(closed, Arc::new(NoHooks)).await;
+    let (status, _, body) = raw(front, "GET /__core/health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["front"], true);
+    let (status, _, body) = raw(front, "GET /api/state HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 502);
+    assert!(body.contains("not answering"));
+}
+
+async fn connect(front: u16, path: &str) -> WebSocketStream<tokio_tungstenite::MaybeTlsStream<TcpStream>> {
+    let mut request = format!("ws://127.0.0.1:{front}{path}").into_client_request().unwrap();
+    request.headers_mut().insert("origin", "http://127.0.0.1:4320".parse().unwrap());
+    tokio_tungstenite::connect_async(request).await.unwrap().0
+}
+
+#[tokio::test]
+async fn upgrades_are_joined_byte_for_byte_binary_frames_included() {
+    let front = start_front(start_upstream().await, Arc::new(NoHooks)).await;
+    let mut ws = connect(front, "/ws/terminal/t1").await;
+    let bytes = vec![0u8, 1, 2, 255, 254, 0, 10];
+    ws.send(Message::binary(bytes.clone())).await.unwrap();
+    assert_eq!(ws.next().await.unwrap().unwrap(), Message::binary(bytes));
+    ws.send(Message::text("é ✓")).await.unwrap();
+    assert_eq!(ws.next().await.unwrap().unwrap(), Message::text("é ✓"));
+    // /ws with no active hooks: joined too, the snapshot unchanged.
+    let mut events = connect(front, "/ws?ticket=abc").await;
+    assert_eq!(events.next().await.unwrap().unwrap(), Message::text(r#"{"type":"snapshot","agents":[],"terminals":[]}"#));
+}
+
+#[tokio::test]
+async fn a_refused_upgrade_comes_back_refused() {
+    let front = start_front(start_upstream().await, Arc::new(NoHooks)).await;
+    let request = format!("ws://127.0.0.1:{front}/refuse").into_client_request().unwrap();
+    let err = tokio_tungstenite::connect_async(request).await.unwrap_err();
+    assert!(err.to_string().contains("403"), "{err}");
+}
+
+struct OwnsTerminals(broadcast::Sender<String>);
+impl EventHooks for OwnsTerminals {
+    fn active(&self) -> bool {
+        true
+    }
+    fn patch_snapshot(&self, snapshot: &mut Value) -> bool {
+        snapshot["terminals"] = json!([{ "id": "rust-term" }]);
+        true
+    }
+    fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
+        Some(self.0.subscribe())
+    }
+}
+
+#[tokio::test]
+async fn with_hooks_ws_is_relayed_the_snapshot_patched_and_own_events_merged() {
+    let (tx, _) = broadcast::channel(8);
+    let front = start_front(start_upstream().await, Arc::new(OwnsTerminals(tx.clone()))).await;
+    let mut ws = connect(front, "/ws?ticket=abc").await;
+    let snapshot: Value = serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+    assert_eq!(snapshot, json!({ "type": "snapshot", "agents": [], "terminals": [{ "id": "rust-term" }] }));
+    // The server's frames still come through unchanged (the stand-in echoes).
+    ws.send(Message::text(r#"{"type":"agent","n":1}"#)).await.unwrap();
+    assert_eq!(ws.next().await.unwrap().unwrap(), Message::text(r#"{"type":"agent","n":1}"#));
+    // And the front door's own events are merged in.
+    tx.send(r#"{"type":"terminals","terminals":[]}"#.to_string()).unwrap();
+    assert_eq!(ws.next().await.unwrap().unwrap(), Message::text(r#"{"type":"terminals","terminals":[]}"#));
+}
+
+struct Pong;
+impl crate::family::Family for Pong {
+    fn name(&self) -> &'static str {
+        "pong"
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.uri().path() == "/api/pong"
+    }
+    fn handle<'a>(&'a self, _req: Request<Incoming>, ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
+        Box::pin(async move { Ok(Response::new(Full::new(Bytes::from(format!("rust pong, upstream {}", ctx.upstream))).map_err(|never| match never {}).boxed_unsync())) })
+    }
+}
+
+#[tokio::test]
+async fn a_family_answers_what_it_owns_and_everything_else_still_goes_to_typescript() {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(Pong)];
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, Some(KEY.into())) }))));
+    let (status, _, body) = raw(front, "GET /api/pong HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nX-PodCode-User: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\nConnection: close\r\n\r\n").await;
+    assert_eq!((status, body), (200, format!("rust pong, upstream {upstream}")));
+    let (status, head, _) = raw(front, "GET /api/other HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+}
+
+#[test]
+fn only_families_rust_json_gives_to_rust_are_enabled() {
+    let mut switches = crate::switches::Switches::default();
+    assert!(crate::family::enabled(&switches).is_empty());
+    switches.families.insert("files".into(), "rust".into());
+    // R1 ships no families, so even a switched-on name enables nothing yet.
+    assert!(crate::family::enabled(&switches).is_empty());
+}
+
+#[tokio::test]
+async fn an_axum_router_plugs_in_as_a_family() {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    let router = axum::Router::new().route("/api/files/tree", axum::routing::get(|| async { axum::Json(json!({ "from": "rust" })) }));
+    let family = crate::family::AxumFamily { name: "files", owns: |req| req.uri().path().starts_with("/api/files/"), router };
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(family)];
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, Some(KEY.into())) }))));
+    let (status, _, body) = raw(front, "GET /api/files/tree?root=x HTTP/1.1\r\nHost: localhost:4320\r\nX-PodCode-User: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "from": "rust" }));
+    let (status, head, _) = raw(front, "GET /api/state HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+}
+
+const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// Answers /api/pong/<id> only for id "known"; hands anything else back to TypeScript.
+struct Picky;
+impl crate::family::Family for Picky {
+    fn name(&self) -> &'static str {
+        "picky"
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.uri().path().starts_with("/api/pong/")
+    }
+    fn handle<'a>(&'a self, req: Request<Incoming>, _ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
+        Box::pin(async move {
+            if req.uri().path() == "/api/pong/known" { Ok(Response::new(Full::new(Bytes::from("rust")).map_err(|never| match never {}).boxed_unsync())) } else { Err(req) }
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_family_serves_only_what_it_can_prove_and_typescript_answers_the_rest() {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(Picky)];
+    let front_state = Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, None) });
+    tokio::spawn(serve(listener, Some(front_state.clone())));
+    let ask = |host: &str, key: &str, path: &str| format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nX-PodCode-User: {key}\r\nConnection: close\r\n\r\n");
+    let from_ts = |head: &str| head.to_ascii_lowercase().contains("x-upstream: ts");
+    // No key given to the front door yet: inert, TypeScript answers.
+    let (_, head, _) = raw(front, &ask("127.0.0.1:1", KEY, "/api/pong/known")).await;
+    assert!(from_ts(&head), "no key: everything to TS");
+    front_state.context.set_user_key(Some(KEY.into()));
+    let (_, head, body) = raw(front, &ask("127.0.0.1:1", KEY, "/api/pong/known")).await;
+    assert!(!from_ts(&head) && body == "rust", "local, keyed, known: Rust serves it");
+    for (host, key, path, why) in [
+        ("127.0.0.1:1", &KEY[1..], "/api/pong/known", "a wrong key"),
+        ("127.0.0.1:1", "", "/api/pong/known", "no key"),
+        ("evil.example:1", KEY, "/api/pong/known", "a foreign Host"),
+        ("127.0.0.1:1", KEY, "/api/pong/unknown", "an entity the family cannot confirm"),
+    ] {
+        let (_, head, _) = raw(front, &ask(host, key, path)).await;
+        assert!(from_ts(&head), "{why}: TypeScript answers");
+    }
+}
+
+#[test]
+fn local_hosts() {
+    for host in ["127.0.0.1", "127.0.0.1:4320", "localhost:1", "LOCALHOST", "[::1]:4320"] { assert!(crate::family::is_local_host(host), "{host}"); }
+    for host in ["evil.example", "127.0.0.1.evil:1", "[::2]:1", ""] { assert!(!crate::family::is_local_host(host), "{host}"); }
+}

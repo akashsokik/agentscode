@@ -5,7 +5,7 @@ import { PRESSABLE_KEYS } from '../../shared/browser.ts';
 import { ALL_ENGINES, type EngineKind } from '../../shared/types.ts';
 import { MEMORY_TEXT_LIMIT, MEMORY_WHY_LIMIT } from '../agentHome.ts';
 import { REF_BODY_LIMIT, REF_BY_LIMIT, REF_LINK_LIMIT, REF_LINKS_MAX, REF_TITLE_LIMIT, REF_WHY_LIMIT } from '../projectRefs.ts';
-import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PORT } from '../config.ts';
+import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PUBLIC_PORT } from '../config.ts';
 
 export type CommsTool =
   | 'list_agents' | 'engine_usage' | 'send_message' | 'reply' | 'read_messages' | 'set_task_summary' | 'remember' | 'forget' | 'delegate_task' | 'list_delegations'
@@ -701,7 +701,7 @@ export function commsMcpConfig(token: string, executive = false, eyes = false) {
     command: NODE_RUNTIME.command,
     args: [COMMS_MCP_ENTRY],
     env: {
-      ...NODE_RUNTIME.env, PODCODE_TOKEN: token, PODCODE_TOOLS_URL: `http://127.0.0.1:${PORT}/api/comms`,
+      ...NODE_RUNTIME.env, PODCODE_TOKEN: token, PODCODE_TOOLS_URL: `http://127.0.0.1:${PUBLIC_PORT}/api/comms`,
       ...(executive ? { PODCODE_EXECUTIVE: '1' } : {}), ...(eyes ? { PODCODE_EYES: '1' } : {}),
     },
   };

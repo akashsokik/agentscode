@@ -95,7 +95,7 @@ import {
 import { checkbackDelay, CHECKBACKS_MAX, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
-import { IDLE_PROCESS_MS, PORT } from './config.ts';
+import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
 import { STUCK_QUIET_MS } from '../shared/superAgent.ts';
@@ -450,7 +450,7 @@ export class AgentManager {
     this.refMentions = new RefMentions(store);
     this.notes = new NotesApi({ refs: this.refs, mentions: this.refMentions, projects: () => this.store.projects.values() });
     // The force-push check every agent's git runs (ALL-D9); rewritten if a file was changed.
-    try { installPushGuard(path.join(store.dataDir, 'git-hooks'), { url: `http://127.0.0.1:${PORT}` }); } catch (err) { console.error('[push-guard] could not install:', (err as Error).message); }
+    try { installPushGuard(path.join(store.dataDir, 'git-hooks'), { url: `http://127.0.0.1:${PUBLIC_PORT}` }); } catch (err) { console.error('[push-guard] could not install:', (err as Error).message); }
     this.work = new WorkService(new MergeRecords(path.join(store.dataDir, 'work')), {
       owners: new WorkOwners(path.join(store.dataDir, 'work')),
       agents: () => [...this.store.agents.values()],
@@ -2699,7 +2699,7 @@ export class AgentManager {
   private restartOptions(repo: string): RestartSlotOptions {
     const { appPath, runtime } = this.restartSlotPaths();
     if (!runtime) throw new HttpError(409, 'The restart slot needs Node installed outside PodCode (Homebrew or /usr/local); none was found.');
-    return { repo, dataDir: this.store.dataDir, appPath, runtime, origin: `http://127.0.0.1:${PORT}` };
+    return { repo, dataDir: this.store.dataDir, appPath, runtime, origin: `http://127.0.0.1:${PUBLIC_PORT}` };
   }
 
   /** The restart entry still following its slot, newest first; none once it is verified or failed. */
@@ -5588,7 +5588,8 @@ export class AgentManager {
       // The same rules as the address bar and main (shared/browser.ts).
       const url = normalizeAddress(String(input.url));
       if (!url) throw new HttpError(400, 'That is not a web address the browser can open. Use http or https, for example localhost:3000 or https://example.com.');
-      const blocked = blockedReason(url, PORT);
+      // PodCode itself, on the port clients use (the front door's) and the one this server listens on.
+      const blocked = blockedReason(url, PUBLIC_PORT) ?? (PORT === PUBLIC_PORT ? null : blockedReason(url, PORT));
       if (blocked) throw new HttpError(400, blocked);
       input.url = url;
     }
