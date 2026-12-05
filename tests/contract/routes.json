@@ -173,6 +173,10 @@
    "path": "/api/files/tree"
   },
   {
+   "method": "POST",
+   "path": "/api/front/check"
+  },
+  {
    "method": "GET",
    "path": "/api/fs"
   },

@@ -372,15 +372,18 @@ impl Session {
     }
 }
 
-/// Every terminal, by id. `changes` carries the list after each open and end.
+type Listener = Box<dyn Fn(&[TerminalInfo]) + Send + Sync>;
+
+/// Every terminal, by id. `changes` carries the list after each open and end, as do the listeners.
 pub struct Terminals {
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     pub changes: broadcast::Sender<Vec<TerminalInfo>>,
+    listeners: Mutex<Vec<Listener>>,
 }
 
 impl Default for Terminals {
     fn default() -> Self {
-        Terminals { sessions: Mutex::new(HashMap::new()), changes: broadcast::channel(64).0 }
+        Terminals { sessions: Mutex::new(HashMap::new()), changes: broadcast::channel(64).0, listeners: Mutex::new(Vec::new()) }
     }
 }
 
@@ -396,7 +399,16 @@ impl Terminals {
     }
 
     fn changed(&self) {
-        let _ = self.changes.send(self.list());
+        let list = self.list();
+        for listener in self.listeners.lock().unwrap().iter() {
+            listener(&list);
+        }
+        let _ = self.changes.send(list);
+    }
+
+    /// Called with the full list whenever a terminal opens or ends.
+    pub fn on_change(&self, listener: impl Fn(&[TerminalInfo]) + Send + Sync + 'static) {
+        self.listeners.lock().unwrap().push(Box::new(listener));
     }
 
     /// Start a login shell in the project's folder. `from` names a terminal of the same project to

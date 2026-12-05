@@ -25,6 +25,55 @@ pub trait EventHooks: Send + Sync {
     fn patch_snapshot(&self, snapshot: &mut Value) -> bool;
     /// Events of this process's own, as JSON text frames, merged into every /ws stream.
     fn subscribe(&self) -> Option<broadcast::Receiver<String>>;
+    /// Patches one of the TypeScript server's later frames in place (not the first snapshot, nor this
+    /// process's own events); true when it changed anything. R7: each `terminals` frame (ACH-266).
+    fn patch_event(&self, _event: &mut Value) -> bool {
+        false
+    }
+}
+
+/// Several families' hooks as one (main.rs): active when any is, each patch applied in turn, and
+/// every subscription merged.
+pub struct Combined(pub Vec<Arc<dyn EventHooks>>);
+
+impl EventHooks for Combined {
+    fn active(&self) -> bool {
+        self.0.iter().any(|h| h.active())
+    }
+    fn patch_snapshot(&self, snapshot: &mut Value) -> bool {
+        self.0.iter().fold(false, |changed, h| h.patch_snapshot(snapshot) | changed)
+    }
+    fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
+        let receivers: Vec<_> = self.0.iter().filter_map(|h| h.subscribe()).collect();
+        match receivers.len() {
+            0 => None,
+            1 => receivers.into_iter().next(),
+            _ => {
+                // One stream from many: each forwarded into a shared channel for this connection.
+                let (tx, rx) = broadcast::channel(256);
+                for mut receiver in receivers {
+                    let tx = tx.clone();
+                    tokio::spawn(async move {
+                        loop {
+                            match receiver.recv().await {
+                                Ok(text) => {
+                                    if tx.send(text).is_err() {
+                                        break;
+                                    }
+                                }
+                                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                                Err(broadcast::error::RecvError::Closed) => break,
+                            }
+                        }
+                    });
+                }
+                Some(rx)
+            }
+        }
+    }
+    fn patch_event(&self, event: &mut Value) -> bool {
+        self.0.iter().fold(false, |changed, h| h.patch_event(event) | changed)
+    }
 }
 
 /// R1: nothing owned yet.
@@ -42,13 +91,17 @@ impl EventHooks for NoHooks {
     }
 }
 
-/// The first text frame, patched when it is the snapshot and a hook changed it; otherwise as it came.
-fn patched(text: &str, hooks: &dyn EventHooks) -> Option<String> {
+/// A TypeScript text frame, patched: the first when it is the snapshot, a later one by `patch_event`;
+/// None when nothing changed, so it goes on as it came.
+fn patched(text: &str, first: bool, hooks: &dyn EventHooks) -> Option<String> {
     let mut value: Value = serde_json::from_str(text).ok()?;
-    if value.get("type").and_then(Value::as_str) != Some("snapshot") {
-        return None;
+    if first {
+        if value.get("type").and_then(Value::as_str) != Some("snapshot") {
+            return None;
+        }
+        return hooks.patch_snapshot(&mut value).then(|| value.to_string());
     }
-    hooks.patch_snapshot(&mut value).then(|| value.to_string())
+    hooks.patch_event(&mut value).then(|| value.to_string())
 }
 
 /// Relays /ws frame by frame between the upgraded sockets: the client's frames go up unchanged; the
@@ -76,17 +129,18 @@ where
     let down = async move {
         let mut first_text = true;
         loop {
-            let message = tokio::select! {
-                message = from_upstream.next() => match message { Some(Ok(message)) => message, _ => break },
+            // This process's own events go as they are; only the TypeScript server's frames are patched.
+            let (message, own_event) = tokio::select! {
+                message = from_upstream.next() => match message { Some(Ok(message)) => (message, false), _ => break },
                 event = async { match own.as_mut() { Some(rx) => rx.recv().await.ok(), None => std::future::pending().await } } => match event {
-                    Some(text) => Message::text(text),
+                    Some(text) => (Message::text(text), true),
                     None => continue,
                 },
             };
             let message = match message {
-                Message::Text(text) if first_text => {
-                    first_text = false;
-                    match patched(text.as_str(), hooks.as_ref()) {
+                Message::Text(text) if !own_event => {
+                    let first = std::mem::replace(&mut first_text, false);
+                    match patched(text.as_str(), first, hooks.as_ref()) {
                         Some(changed) => Message::text(changed),
                         None => Message::Text(text),
                     }
@@ -127,9 +181,42 @@ mod tests {
 
     #[test]
     fn only_a_snapshot_is_patched() {
-        assert_eq!(patched(r#"{"type":"snapshot","terminals":[]}"#, &Terminals).unwrap(), r#"{"type":"snapshot","terminals":[{"id":"rust-term"}]}"#);
-        assert!(patched(r#"{"type":"agent","agent":{}}"#, &Terminals).is_none());
-        assert!(patched("not json", &Terminals).is_none());
-        assert!(patched(r#"{"type":"snapshot"}"#, &NoHooks).is_none(), "an inactive hook changes nothing");
+        assert_eq!(patched(r#"{"type":"snapshot","terminals":[]}"#, true, &Terminals).unwrap(), r#"{"type":"snapshot","terminals":[{"id":"rust-term"}]}"#);
+        assert!(patched(r#"{"type":"agent","agent":{}}"#, true, &Terminals).is_none());
+        assert!(patched("not json", true, &Terminals).is_none());
+        assert!(patched(r#"{"type":"snapshot"}"#, true, &NoHooks).is_none(), "an inactive hook changes nothing");
+        assert!(patched(r#"{"type":"snapshot","terminals":[]}"#, false, &Terminals).is_none(), "a later frame is not the first snapshot");
+    }
+
+    /// Rewrites every later `terminals` frame, as R7 does.
+    struct Later;
+    impl EventHooks for Later {
+        fn active(&self) -> bool {
+            true
+        }
+        fn patch_snapshot(&self, _snapshot: &mut Value) -> bool {
+            false
+        }
+        fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
+            None
+        }
+        fn patch_event(&self, event: &mut Value) -> bool {
+            if event["type"] != "terminals" {
+                return false;
+            }
+            event["terminals"] = serde_json::json!(["rust"]);
+            true
+        }
+    }
+
+    #[test]
+    fn later_frames_go_through_patch_event_and_hooks_combine() {
+        assert_eq!(patched(r#"{"type":"terminals","terminals":[]}"#, false, &Later).unwrap(), r#"{"type":"terminals","terminals":["rust"]}"#);
+        assert!(patched(r#"{"type":"agent"}"#, false, &Later).is_none());
+        let both = Combined(vec![Arc::new(Terminals), Arc::new(Later)]);
+        assert!(both.active());
+        assert!(patched(r#"{"type":"snapshot","terminals":[]}"#, true, &both).is_some());
+        assert_eq!(patched(r#"{"type":"terminals","terminals":[]}"#, false, &both).unwrap(), r#"{"type":"terminals","terminals":["rust"]}"#);
+        assert!(!Combined(vec![Arc::new(NoHooks)]).active());
     }
 }

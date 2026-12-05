@@ -172,7 +172,8 @@ async fn main() {
             eprintln!("podcode-core: {why}");
             None
         });
-        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks), families, context: family::Context::new(dir, upstream, key) }))
+        let hooks = family::hooks(&families);
+        Some(Arc::new(proxy::Front { upstream, hooks, families, context: family::Context::new(dir, upstream, key) }))
     } else {
         None
     };
