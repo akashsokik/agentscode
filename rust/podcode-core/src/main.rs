@@ -23,7 +23,8 @@ mod events;
 mod families;
 mod family;
 mod proxy;
-mod refs;
+// The notes and decisions (R6 reads, ACH-309 writer) live in the library.
+use podcode_core::refs;
 mod switches;
 mod storage;
 mod terminals;

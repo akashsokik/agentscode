@@ -15,3 +15,5 @@ pub mod remote_routes;
 pub mod superstore;
 // ACH-356: one rule for text others wrote, for the superwatch (main) and dreams (ACH-274).
 pub mod untrusted;
+// R6 (ACH-265) reads, and the single writer of the notes and decisions under core=rust (ACH-309).
+pub mod refs;
