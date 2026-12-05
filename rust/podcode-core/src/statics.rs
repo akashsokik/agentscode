@@ -358,7 +358,7 @@ impl AssetRoots {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::fs;
     use tempfile::tempdir;
     #[test]
     fn demos_contain_realpaths_and_status_codes() {
@@ -367,7 +367,6 @@ mod tests {
         fs::create_dir_all(root.join("A")).unwrap();
         fs::write(root.join("A/index.html"), "demo").unwrap();
         fs::write(d.path().join("outside"), "x").unwrap();
-        symlink(d.path().join("outside"), root.join("A/link")).unwrap();
         assert_eq!(
             demo(&root, &"/A/".parse().unwrap(), &Method::GET).status(),
             StatusCode::OK
@@ -380,10 +379,15 @@ mod tests {
             demo(&root, &"/../outside".parse().unwrap(), &Method::GET).status(),
             StatusCode::FORBIDDEN
         );
-        assert_eq!(
-            demo(&root, &"/A/link".parse().unwrap(), &Method::GET).status(),
-            StatusCode::FORBIDDEN
-        );
+        // A symlink out of the root is refused too. Unix only: Windows symlinks need a privilege (ACH-321).
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(d.path().join("outside"), root.join("A/link")).unwrap();
+            assert_eq!(
+                demo(&root, &"/A/link".parse().unwrap(), &Method::GET).status(),
+                StatusCode::FORBIDDEN
+            );
+        }
     }
     #[test]
     fn csp_is_only_on_static_and_spa() {
