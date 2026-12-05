@@ -4,6 +4,8 @@ import { launchRestartWorker } from './restartSlot.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, PUBLIC_PORT, detectEngine } from './config.ts';
+import { handPushGuardToRust } from './pushGuard.ts';
+import { familyOwner, readRustSwitches } from './rustSwitches.ts';
 import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
@@ -39,6 +41,14 @@ const watchdog = new StallWatchdog({ dir: LOGS_DIR }).start();
 
 // Antigravity's CLI is `agy` (ACH-144).
 const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode'), detectEngine('agy')]);
+// The user's key to the API (server/userAuth.ts): to the desktop app's main process over
+// parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
+// can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
+const userKey = new UserKey(contract?.key);
+// rust.json's front door and "process" family on Rust: podcode-core owns the push guard (ACH-268), asked
+// at the public port with the user's key (main gives the core the same key). Before the manager installs it.
+const switches = readRustSwitches(DATA_DIR);
+if (switches.front === 'rust' && familyOwner(switches, 'process') === 'rust') handPushGuardToRust({ url: `http://127.0.0.1:${PUBLIC_PORT}`, key: userKey.token });
 const store = new Store();
 store.load();
 const hub = new Hub();
@@ -51,10 +61,6 @@ void manager.refreshModels(); // fills in the model pickers a few seconds after 
 attachParentPort(manager.browser);
 const bridgeToken = writeBridgeToken(DATA_DIR);
 
-// The user's key to the API (server/userAuth.ts): to the desktop app's main process over
-// parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
-// can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
-const userKey = new UserKey(contract?.key);
 /** The desktop window's current page's last uncaught renderer error (ACH-201); null when none, or no desktop app. */
 let rendererError: RendererError | null = null;
 const parentPort = (process as unknown as { parentPort?: { postMessage(message: unknown): void; on(event: 'message', listener: (event: { data?: { type?: string } }) => void): void } }).parentPort;

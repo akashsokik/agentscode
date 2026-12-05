@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cksum } from './cksum.ts';
+import { USER_HEADER } from './userAuth.ts';
 
 /**
  * The force-push rule (ALL-D9), enforced where git runs, not in task text. Every agent process
@@ -271,6 +272,40 @@ interface Installed { dir: string; url: string; realGit: string }
 let installed: Installed | null = null;
 
 /**
+ * podcode-core owns the guard (ACH-268): rust.json has the front door and the "process" family on Rust.
+ * Its files and the force-push tokens are then the core's (rust/podcode-core/src/families/process.rs):
+ * this server writes none of them and keeps no token, and asks the core over its keyed /__core/ routes,
+ * at the front door's URL with the user's key. Set before the manager installs the guard.
+ */
+let core: { url: string; key: string } | null = null;
+export function handPushGuardToRust(to: { url: string; key: string } | null): void {
+  core = to;
+}
+
+/** One call to the core's push guard; null when it did not answer (not started, or not given the key yet). */
+async function askCore(route: 'check' | 'redeem' | 'override', body: object): Promise<{ status: number; json: Record<string, unknown> | null } | null> {
+  if (!core) return null;
+  try {
+    const response = await fetch(`${core.url}/__core/push-guard/${route}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', [USER_HEADER]: core.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+    });
+    const json = await response.json().catch(() => null) as Record<string, unknown> | null;
+    // Not the core's answer: the front door handed it to this server, which has no such route.
+    if (response.status === 404 && !json?.restored && !json?.token && json?.ok === undefined) return null;
+    return { status: response.status, json };
+  } catch {
+    return null;
+  }
+}
+
+/** The core's check: it writes the guard as this server describes it (the hooks' URL, the real git), or puts back changes. */
+async function coreCheck(): Promise<string[] | null> {
+  if (!installed) return null;
+  const answer = await askCore('check', { url: installed.url, realGit: installed.realGit });
+  return answer?.status === 200 && Array.isArray(answer.json?.restored) ? answer.json.restored as string[] : null;
+}
+
+/**
  * Write one file if it is not what it should be; true when its content or mode was changed. It runs
  * before every agent turn (ensurePushGuard), so an unchanged file costs a stat and, only when its
  * size matches, a read: no write and no chmod (ACH-232: synchronous writes and chmods on every turn
@@ -326,6 +361,12 @@ function writeAll(target: Installed): string[] {
  */
 export function installPushGuard(dir: string, options: { url?: string; realGit?: string } = {}): string {
   const target: Installed = { dir, url: options.url ?? '', realGit: options.realGit ?? findRealGit(dir) };
+  if (core) {
+    // The core writes it (and clears old token files); it may not have the key yet, so every turn asks again.
+    installed = target;
+    void coreCheck();
+    return dir;
+  }
   // One-time tokens used to be files here; none is trusted now (PodCode keeps them in memory). Once
   // at install, not before every turn.
   fs.rmSync(path.join(dir, 'overrides'), { recursive: true, force: true });
@@ -340,6 +381,11 @@ export function installPushGuard(dir: string, options: { url?: string; realGit?:
  */
 export function ensurePushGuard(): string[] {
   if (!installed) return [];
+  if (core) {
+    // Asked, not awaited: a turn starts as before, and the shim checks its pre-push again on every push.
+    void coreCheck();
+    return [];
+  }
   const changed = writeAll(installed);
   if (changed.length) console.warn(`[push-guard] put back files that were changed: ${changed.join(', ')}`);
   return changed;
@@ -439,6 +485,28 @@ export function issueOverride(binding: { branch: string; remotes: string[] }): s
   const token = randomBytes(12).toString('hex');
   overrides.set(token, { branch, remotes: binding.remotes.map(sameRemote), at: Date.now() });
   return token;
+}
+
+/** The open check route (the shim, after its pre-push changed): put back what changed, here or in the core. */
+export async function checkPushGuard(): Promise<string[]> {
+  if (!core) return ensurePushGuard();
+  return (await coreCheck()) ?? [];
+}
+
+/** take_action's token for an approved force-push: from the core when it owns the guard, never kept here then. */
+export async function issuePushOverride(binding: { branch: string; remotes: string[] }): Promise<string> {
+  if (!core) return issueOverride(binding);
+  const answer = await askCore('override', { branch: binding.branch, remotes: binding.remotes });
+  if (answer?.status === 200 && typeof answer.json?.token === 'string') return answer.json.token;
+  throw new Error(typeof answer?.json?.error === 'string' ? answer.json.error : 'PodCode\'s push check (podcode-core) did not answer, so the force-push could not be approved. Ask again in a moment.');
+}
+
+/** The open redeem route: the pre-push's question, answered here or by the core. */
+export async function redeemPushOverride(token: unknown, refs: unknown, remote?: unknown): Promise<{ ok: boolean; why?: string }> {
+  if (!core) return redeemOverride(token, refs, remote);
+  const answer = await askCore('redeem', { token, refs, remote });
+  if (!answer) return { ok: false, why: 'PodCode\'s push check (podcode-core) did not answer' };
+  return { ok: answer.status === 200 && answer.json?.ok === true, ...(typeof answer.json?.why === 'string' ? { why: answer.json.why } : {}) };
 }
 
 /**
