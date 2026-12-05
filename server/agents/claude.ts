@@ -260,14 +260,170 @@ export function userContent(text: string, images?: RunnerImage[]): UserContent {
 }
 
 /**
+ * PodCode's policy for a Claude session (ACH-282): who may use which tool, the guards that run
+ * before tools, and the mail that rides after them. ClaudeRunner gives it to the Agent SDK; for a
+ * session in the Rust engine host, the host passes the CLI's can_use_tool and hook_callback up and
+ * ExternalRunner answers from this same object (runner-protocol.md, "Policy stays with the manager").
+ */
+export class ClaudePolicy {
+  protected ctx: RunnerContext;
+
+  constructor(ctx: RunnerContext) {
+    this.ctx = ctx;
+  }
+
+  protected directories(): string[] {
+    return this.ctx.directories?.() ?? [];
+  }
+
+  /** ACH-D67: old saved WebFetch/domain or credential rules must not skip the user. Side forks
+   * replace the main hooks entirely, keeping their own deny-only policy. */
+  private askSensitiveRead: HookCallback = async input => {
+    if (input.hook_event_name !== 'PreToolUse' || this.ctx.agent().role !== 'super') return {};
+    const sensitive = input.tool_name === 'WebFetch'
+      || bridgeCredentialRead(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, this.ctx.cwd);
+    return sensitive ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask',
+      permissionDecisionReason: 'ACH-D67: page fetches and credential reads require the user on each call.' } } : {};
+  };
+
+  private guardOwnFiles: HookCallback = async input => {
+    if (input.hook_event_name !== 'PreToolUse') return {};
+    const problem = ownFileProblem(this.ctx.agent().home, this.ctx.cwd, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
+    return problem ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: problem } } : {};
+  };
+
+  /** The SDK hooks for a session: file and push guards before tools, mid-turn mail after them. */
+  sdkHooks(): Options['hooks'] {
+    return {
+      PreToolUse: [{ matcher: Object.keys(EDIT_TOOLS).join('|'), hooks: [this.guardOwnFiles] }, { matcher: 'Bash', hooks: [this.guardPushCheck] }, { matcher: 'Read|Grep|Glob|WebFetch', hooks: [this.askSensitiveRead] }],
+      // Lead and SuperAgent mail reaches the running turn in its next tool result (ACH-149).
+      PostToolUse: [{ hooks: [this.deliverMidTurnMail] }],
+    };
+  }
+
+  /**
+   * After a main-thread tool call, urgent mail for the agent goes into that tool's result (ACH-149).
+   * A call inside a subagent (agent_id set) is skipped: its context never reaches the main thread.
+   */
+  deliverMidTurnMail: HookCallback = async input => {
+    if (input.hook_event_name !== 'PostToolUse' || input.agent_id) return {};
+    const mail = this.ctx.midTurnMail?.();
+    if (!mail) return {};
+    return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: mail } };
+  };
+
+  /** A shell command that would turn the push check off is refused, in every mode, and logged (ALL-D9). */
+  private guardPushCheck: HookCallback = async input => {
+    if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash') return {};
+    const command = String((input.tool_input as { command?: unknown } | undefined)?.command ?? '');
+    const problem = disablesPushGuard(command);
+    if (!problem) return {};
+    console.warn(`[push-guard] refused for ${this.ctx.agent().name}: ${problem}: ${command.slice(0, 200)}`);
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `PodCode refused this: ${problem}. Pushes that overwrite or delete pushed history need the user's approval; push a new commit instead.` } };
+  };
+
+  /** The SDK's canUseTool: what the user is asked, and what is allowed or refused without asking. */
+  canUseTool: CanUseTool = async (toolName, input, options) => {
+    const hooks = this.ctx.hooks;
+    // A second lock behind the tool list: the SuperAgent never edits, whatever reaches here.
+    if (this.ctx.agent().role === 'super' && !superMayUse(toolName)) {
+      return { behavior: 'deny', message: 'The SuperAgent never edits or runs commands. Delegate the work to an agent.' };
+    }
+
+    const sensitiveRead = this.ctx.agent().role === 'super' && (toolName === 'WebFetch'
+      || bridgeCredentialRead(toolName, input, this.ctx.cwd)
+      || (options.blockedPath !== undefined && bridgeCredentialRead('Read', { file_path: options.blockedPath }, this.ctx.cwd)));
+
+    if (this.ctx.agent().role === 'super' && !options.matchedAskRule) {
+      const roots = [DATA_DIR, '/tmp', '/private/tmp', this.ctx.cwd, ...this.directories()];
+      // The SDK may identify a different path that triggered the prompt (for example a search's
+      // symlink target). Approve that too, rather than trusting only the tool's nominal root.
+      const blocked = options.blockedPath;
+      if (!sensitiveRead && superReadAllowed(toolName, input, this.ctx.cwd, roots)
+        && (blocked === undefined || superReadAllowed('Read', { file_path: blocked }, this.ctx.cwd, roots))) {
+        return { behavior: 'allow', updatedInput: input };
+      }
+    }
+
+    if (toolName === 'AskUserQuestion') {
+      const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
+      const decision = await hooks.approval(
+        {
+          type: 'question',
+          toolName,
+          title: clip(questions[0]?.question ?? 'I have a question', 60),
+          detail: '',
+          description: '',
+          canAlwaysAllow: false,
+          questions,
+        },
+        options.signal,
+      );
+      if (!decision.allow) return { behavior: 'deny', message: decision.message || 'The user dismissed the question.' };
+      return { behavior: 'allow', updatedInput: { ...input, answers: decision.answers ?? {} } };
+    }
+
+    if (toolName === 'ExitPlanMode') {
+      const plan = typeof input.plan === 'string' ? input.plan : '';
+      const decision = await hooks.approval(
+        { type: 'plan', toolName, title: 'Plan ready', detail: '', description: '', canAlwaysAllow: false, plan },
+        options.signal,
+      );
+      if (!decision.allow) {
+        return {
+          behavior: 'deny',
+          message: decision.message
+            ? `The user wants changes to the plan: ${decision.message}`
+            : 'The user has not approved the plan yet. Keep refining it.',
+        };
+      }
+      return {
+        behavior: 'allow',
+        updatedInput: input,
+        updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
+      };
+    }
+
+    // Full access means no prompts. Bypass mode still sends Claude Code's own safety checks
+    // here, and a switch to Full access mid-turn only reaches the CLI when the turn ends, so
+    // allow from the live setting. An ask rule the user wrote in their settings still asks.
+    if (this.ctx.agent().role !== 'super' && this.ctx.agent().autonomy === 'full' && !options.matchedAskRule) {
+      return { behavior: 'allow', updatedInput: input };
+    }
+
+    const decision = await hooks.approval(
+      {
+        type: 'tool',
+        toolName,
+        title: approvalTitle(toolName, input, this.ctx.cwd),
+        detail: toolDetail(toolName, input, this.ctx.cwd),
+        description: options.decisionReason || options.title || options.description || '',
+        canAlwaysAllow: !sensitiveRead && !options.suppressAlwaysAllowRule && Boolean(options.suggestions?.length),
+      },
+      options.signal,
+    );
+    if (decision.allow) {
+      return {
+        behavior: 'allow',
+        updatedInput: input,
+        updatedPermissions: decision.always && !sensitiveRead ? options.suggestions : undefined,
+      };
+    }
+    return {
+      behavior: 'deny',
+      message: decision.message ? `The user denied this: ${decision.message}` : 'The user denied this action.',
+    };
+  };
+}
+
+/**
  * One long-lived Claude Code process per agent, driven through the Agent SDK in
  * streaming-input mode. Tool permission prompts are routed to the IDE.
  */
 /** How long a stopped turn may go unreported before the runner ends it itself. */
 export const CLAUDE_STOP_FALLBACK_MS = 8000;
 
-export class ClaudeRunner implements Runner {
-  private ctx: RunnerContext;
+export class ClaudeRunner extends ClaudePolicy implements Runner {
   private query: typeof query;
   private q: Query | null = null;
   private retirements = new Set<Promise<void>>();
@@ -300,7 +456,7 @@ export class ClaudeRunner implements Runner {
   static sideStopGraceMs = 5000;
 
   constructor(ctx: RunnerContext, queryFactory: typeof query = query) {
-    this.ctx = ctx;
+    super(ctx);
     this.query = queryFactory;
   }
 
@@ -527,10 +683,6 @@ export class ClaudeRunner implements Runner {
     }
   }
 
-  private directories(): string[] {
-    return this.ctx.directories?.() ?? [];
-  }
-
   private start(): void {
     const agent = this.ctx.agent();
     const project = this.ctx.project;
@@ -720,143 +872,6 @@ export class ClaudeRunner implements Runner {
     return duration !== null && Date.now() - duration < this.turnStartedAt - 1000;
   }
 
-  /** ACH-D67: old saved WebFetch/domain or credential rules must not skip the user. Side forks
-   * replace the main hooks entirely, keeping their own deny-only policy. */
-  private askSensitiveRead: HookCallback = async input => {
-    if (input.hook_event_name !== 'PreToolUse' || this.ctx.agent().role !== 'super') return {};
-    const sensitive = input.tool_name === 'WebFetch'
-      || bridgeCredentialRead(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, this.ctx.cwd);
-    return sensitive ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask',
-      permissionDecisionReason: 'ACH-D67: page fetches and credential reads require the user on each call.' } } : {};
-  };
-
-  private guardOwnFiles: HookCallback = async input => {
-    if (input.hook_event_name !== 'PreToolUse') return {};
-    const problem = ownFileProblem(this.ctx.agent().home, this.ctx.cwd, input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>);
-    return problem ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: problem } } : {};
-  };
-
-  /** The SDK hooks for a session: file and push guards before tools, mid-turn mail after them. */
-  sdkHooks(): Options['hooks'] {
-    return {
-      PreToolUse: [{ matcher: Object.keys(EDIT_TOOLS).join('|'), hooks: [this.guardOwnFiles] }, { matcher: 'Bash', hooks: [this.guardPushCheck] }, { matcher: 'Read|Grep|Glob|WebFetch', hooks: [this.askSensitiveRead] }],
-      // Lead and SuperAgent mail reaches the running turn in its next tool result (ACH-149).
-      PostToolUse: [{ hooks: [this.deliverMidTurnMail] }],
-    };
-  }
-
-  /**
-   * After a main-thread tool call, urgent mail for the agent goes into that tool's result (ACH-149).
-   * A call inside a subagent (agent_id set) is skipped: its context never reaches the main thread.
-   */
-  deliverMidTurnMail: HookCallback = async input => {
-    if (input.hook_event_name !== 'PostToolUse' || input.agent_id) return {};
-    const mail = this.ctx.midTurnMail?.();
-    if (!mail) return {};
-    return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: mail } };
-  };
-
-  /** A shell command that would turn the push check off is refused, in every mode, and logged (ALL-D9). */
-  private guardPushCheck: HookCallback = async input => {
-    if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== 'Bash') return {};
-    const command = String((input.tool_input as { command?: unknown } | undefined)?.command ?? '');
-    const problem = disablesPushGuard(command);
-    if (!problem) return {};
-    console.warn(`[push-guard] refused for ${this.ctx.agent().name}: ${problem}: ${command.slice(0, 200)}`);
-    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `PodCode refused this: ${problem}. Pushes that overwrite or delete pushed history need the user's approval; push a new commit instead.` } };
-  };
-
-  private canUseTool: CanUseTool = async (toolName, input, options) => {
-    const hooks = this.ctx.hooks;
-    // A second lock behind the tool list: the SuperAgent never edits, whatever reaches here.
-    if (this.ctx.agent().role === 'super' && !superMayUse(toolName)) {
-      return { behavior: 'deny', message: 'The SuperAgent never edits or runs commands. Delegate the work to an agent.' };
-    }
-
-    const sensitiveRead = this.ctx.agent().role === 'super' && (toolName === 'WebFetch'
-      || bridgeCredentialRead(toolName, input, this.ctx.cwd)
-      || (options.blockedPath !== undefined && bridgeCredentialRead('Read', { file_path: options.blockedPath }, this.ctx.cwd)));
-
-    if (this.ctx.agent().role === 'super' && !options.matchedAskRule) {
-      const roots = [DATA_DIR, '/tmp', '/private/tmp', this.ctx.cwd, ...this.directories()];
-      // The SDK may identify a different path that triggered the prompt (for example a search's
-      // symlink target). Approve that too, rather than trusting only the tool's nominal root.
-      const blocked = options.blockedPath;
-      if (!sensitiveRead && superReadAllowed(toolName, input, this.ctx.cwd, roots)
-        && (blocked === undefined || superReadAllowed('Read', { file_path: blocked }, this.ctx.cwd, roots))) {
-        return { behavior: 'allow', updatedInput: input };
-      }
-    }
-
-    if (toolName === 'AskUserQuestion') {
-      const questions = (Array.isArray(input.questions) ? input.questions : []) as Question[];
-      const decision = await hooks.approval(
-        {
-          type: 'question',
-          toolName,
-          title: clip(questions[0]?.question ?? 'I have a question', 60),
-          detail: '',
-          description: '',
-          canAlwaysAllow: false,
-          questions,
-        },
-        options.signal,
-      );
-      if (!decision.allow) return { behavior: 'deny', message: decision.message || 'The user dismissed the question.' };
-      return { behavior: 'allow', updatedInput: { ...input, answers: decision.answers ?? {} } };
-    }
-
-    if (toolName === 'ExitPlanMode') {
-      const plan = typeof input.plan === 'string' ? input.plan : '';
-      const decision = await hooks.approval(
-        { type: 'plan', toolName, title: 'Plan ready', detail: '', description: '', canAlwaysAllow: false, plan },
-        options.signal,
-      );
-      if (!decision.allow) {
-        return {
-          behavior: 'deny',
-          message: decision.message
-            ? `The user wants changes to the plan: ${decision.message}`
-            : 'The user has not approved the plan yet. Keep refining it.',
-        };
-      }
-      return {
-        behavior: 'allow',
-        updatedInput: input,
-        updatedPermissions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }],
-      };
-    }
-
-    // Full access means no prompts. Bypass mode still sends Claude Code's own safety checks
-    // here, and a switch to Full access mid-turn only reaches the CLI when the turn ends, so
-    // allow from the live setting. An ask rule the user wrote in their settings still asks.
-    if (this.ctx.agent().role !== 'super' && this.ctx.agent().autonomy === 'full' && !options.matchedAskRule) {
-      return { behavior: 'allow', updatedInput: input };
-    }
-
-    const decision = await hooks.approval(
-      {
-        type: 'tool',
-        toolName,
-        title: approvalTitle(toolName, input, this.ctx.cwd),
-        detail: toolDetail(toolName, input, this.ctx.cwd),
-        description: options.decisionReason || options.title || options.description || '',
-        canAlwaysAllow: !sensitiveRead && !options.suppressAlwaysAllowRule && Boolean(options.suggestions?.length),
-      },
-      options.signal,
-    );
-    if (decision.allow) {
-      return {
-        behavior: 'allow',
-        updatedInput: input,
-        updatedPermissions: decision.always && !sensitiveRead ? options.suggestions : undefined,
-      };
-    }
-    return {
-      behavior: 'deny',
-      message: decision.message ? `The user denied this: ${decision.message}` : 'The user denied this action.',
-    };
-  };
 }
 
 /** The part of an API usage block that measures the prompt. The cache fields may be null. */

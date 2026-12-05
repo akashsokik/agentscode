@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { EngineKind, EngineModels, ModelOption, ModelProvider, ServiceTier } from '../shared/types.ts';
 import { orcacodeModelValue } from '../shared/engines.ts';
+import { hostQuery } from './agents/external.ts';
 
 // Ask each CLI which models it offers. Neither call sends a prompt, so neither costs tokens.
 
@@ -35,7 +36,10 @@ function unionEfforts(models: ModelOption[]): string[] {
 }
 
 export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timed out')), ms))]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); });
+  // Cleared once settled, so a finished listing never holds the process open for the rest of the wait.
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function readJson(file: string): Record<string, unknown> | null {
@@ -46,7 +50,25 @@ function readJson(file: string): Record<string, unknown> | null {
   }
 }
 
-export async function discoverClaudeModels(binPath: string | null): Promise<EngineModels> {
+/** A row of the CLI's `initialize` models list (the SDK's supportedModels()). */
+type ClaudeModelRow = { value: string; displayName: string; description: string; resolvedModel?: string; supportedEffortLevels?: string[]; supportsFastMode?: boolean };
+
+/**
+ * Claude's models, from its `initialize` answer. With `host` (rust.json "engines": { "claude": "rust" },
+ * ACH-282) the Rust engine host asks the CLI; otherwise the Agent SDK does.
+ */
+export async function discoverClaudeModels(binPath: string | null, host: string | null = null): Promise<EngineModels> {
+  if (host && binPath) {
+    const answer = await withTimeout(hostQuery(host, {
+      engine: 'claude', bin: binPath, cwd: os.homedir(),
+      env: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string')),
+      kind: 'models',
+      // No hooks or plugins needed just to list models.
+      claude: { settingSources: [], strictMcpConfig: true, permissionMode: 'default' },
+    }), 45_000);
+    if (answer.ok !== true || !Array.isArray(answer.models)) throw new Error(String(answer.error ?? 'Claude Code listed no models.'));
+    return claudeModels(answer.models as ClaudeModelRow[]);
+  }
   // A prompt stream that never yields: the CLI starts and answers control requests, but no turn runs.
   const idle: AsyncIterable<never> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
   const q = query({
@@ -60,33 +82,37 @@ export async function discoverClaudeModels(binPath: string | null): Promise<Engi
     },
   });
   try {
-    const list = await withTimeout(q.supportedModels(), 45_000);
-    const defaultRow = list.find((m) => m.value === 'default');
-    const models: ModelOption[] = list
-      .filter((m) => m.value !== 'default')
-      .map((m) => ({
-        value: m.value,
-        label: m.displayName,
-        description: m.description,
-        efforts: m.supportedEffortLevels ?? [],
-        ...(m.supportsFastMode ? { serviceTiers: [CLAUDE_FAST] } : {}),
-      }));
-    // A model pinned in ~/.claude/settings.json overrides the account default.
-    const settings = readJson(path.join(os.homedir(), '.claude', 'settings.json'));
-    const pinned = typeof settings?.model === 'string' ? settings.model : null;
-    const pinnedRow = pinned ? models.find((m) => m.value === pinned) : undefined;
-    const accountDefault = defaultRow?.description.split(/\s+\S\s+/)[0] || defaultRow?.resolvedModel || 'account default';
-    const effortSetting = typeof settings?.effortLevel === 'string' ? settings.effortLevel : null;
-    return {
-      defaultLabel: pinned ? (pinnedRow?.label ?? pinned) : accountDefault,
-      defaultEffort: effortSetting,
-      models,
-      efforts: unionEfforts(models),
-      discovered: true,
-    };
+    return claudeModels(await withTimeout(q.supportedModels(), 45_000));
   } finally {
     q.close();
   }
+}
+
+/** The models list as PodCode shows it, from the CLI's rows. */
+function claudeModels(list: ClaudeModelRow[]): EngineModels {
+  const defaultRow = list.find((m) => m.value === 'default');
+  const models: ModelOption[] = list
+    .filter((m) => m.value !== 'default')
+    .map((m) => ({
+      value: m.value,
+      label: m.displayName,
+      description: m.description,
+      efforts: m.supportedEffortLevels ?? [],
+      ...(m.supportsFastMode ? { serviceTiers: [CLAUDE_FAST] } : {}),
+    }));
+  // A model pinned in ~/.claude/settings.json overrides the account default.
+  const settings = readJson(path.join(os.homedir(), '.claude', 'settings.json'));
+  const pinned = typeof settings?.model === 'string' ? settings.model : null;
+  const pinnedRow = pinned ? models.find((m) => m.value === pinned) : undefined;
+  const accountDefault = defaultRow?.description.split(/\s+\S\s+/)[0] || defaultRow?.resolvedModel || 'account default';
+  const effortSetting = typeof settings?.effortLevel === 'string' ? settings.effortLevel : null;
+  return {
+    defaultLabel: pinned ? (pinnedRow?.label ?? pinned) : accountDefault,
+    defaultEffort: effortSetting,
+    models,
+    efforts: unionEfforts(models),
+    discovered: true,
+  };
 }
 
 export interface CodexModel {
@@ -172,6 +198,10 @@ function orcacodeConfigDir(): string {
 
 /** Context windows from the last catalogs, by picker value (`provider::id`, or a bare id from 0.10). */
 const orcacodeWindows = new Map<string, number>();
+/** The context windows learned so far, for the Rust engine host's OrcaCode turns (ACH-283). */
+export function orcacodeWindowEntries(): Record<string, number> {
+  return Object.fromEntries(orcacodeWindows);
+}
 
 export function orcacodeContextWindow(model: string, provider?: string | null): number | undefined {
   return (provider ? orcacodeWindows.get(orcacodeModelValue(provider, model)) : undefined) ?? orcacodeWindows.get(model);
@@ -190,7 +220,7 @@ export function parseOrcacodeModels(text: string): { id: string; window?: number
 // OrcaCode passes --effort to the provider; a model that does not list its levels gets these.
 const ORCACODE_EFFORTS = ['low', 'medium', 'high'];
 
-function runWithError(binPath: string, args: string[]): Promise<{ stdout: string | null; stderr: string }> {
+function runErr(binPath: string, args: string[]): Promise<{ stdout: string | null; stderr: string }> {
   return new Promise((resolve) => {
     execFile(binPath, args, { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => resolve({ stdout: err ? null : stdout, stderr: String(stderr ?? '') }));
   });
@@ -225,7 +255,7 @@ export function runWithoutStdin(binPath: string, args: string[], timeoutMs = 30_
 }
 
 async function run(binPath: string, args: string[]): Promise<string | null> {
-  return (await runWithError(binPath, args)).stdout;
+  return (await runErr(binPath, args)).stdout;
 }
 
 /** agy's thinking levels, lowest first: its `thought_level` option, PodCode's effort (ACH-142). */
@@ -258,10 +288,19 @@ export function parseAntigravityModels(text: string): ModelOption[] {
 }
 
 /** Antigravity's models from `agy models`, which lists them and sends no prompt. */
-export async function discoverAntigravityModels(binPath: string | null): Promise<EngineModels> {
+/**
+ * A listing run through the Rust engine host (ACH-283, rust.json "engines": { "<engine>": "rust" }):
+ * the same arguments, stdin closed, the same 30 s. stdout is null unless it exited 0, as runWithError has it.
+ */
+async function hostRun(host: string, engine: 'orcacode' | 'antigravity', binPath: string, args: string[]): Promise<{ stdout: string | null; stderr: string }> {
+  const answer = await hostQuery(host, { engine, bin: binPath, kind: 'run', args, timeoutMs: 30_000 });
+  return { stdout: answer.ok === true ? String(answer.stdout ?? '') : null, stderr: String(answer.stderr ?? '') };
+}
+
+export async function discoverAntigravityModels(binPath: string | null, host: string | null = null): Promise<EngineModels> {
   if (!binPath) return emptyModels('antigravity');
   // Runs at every server start: with no stdin, a signed-out agy cannot wait on a sign-in (ACH-151).
-  const listed = await runWithoutStdin(binPath, ['models']);
+  const listed = host ? (await hostRun(host, 'antigravity', binPath, ['models'])).stdout : await runWithoutStdin(binPath, ['models']);
   if (listed === null) return emptyModels('antigravity');
   const models = parseAntigravityModels(listed);
   if (!models.length) return emptyModels('antigravity');
@@ -328,8 +367,10 @@ export function parseOrcacodeModelList(text: string | null, provider: ModelProvi
   return { options, windows };
 }
 
-export async function discoverOrcacodeModels(binPath: string | null): Promise<EngineModels> {
+export async function discoverOrcacodeModels(binPath: string | null, host: string | null = null): Promise<EngineModels> {
   if (!binPath) return emptyModels('orcacode');
+  const runWithError = (bin: string, args: string[]) => (host ? hostRun(host, 'orcacode', bin, args) : runErr(bin, args));
+  const run = async (bin: string, args: string[]) => (await runWithError(bin, args)).stdout;
   // orcacode 0.11+: every provider, and each set-up one's catalog. None of this sends a prompt.
   const listed = parseOrcacodeProviders(await run(binPath, ['--list-providers', '--json']));
   if (listed) {

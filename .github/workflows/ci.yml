@@ -37,3 +37,37 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # The whole Rust core on each platform (ACH-326; it began as ACH-307's terminals job). merge_issue
+  # runs only typecheck and npm test (ALL-N45), so a golden regenerated from TypeScript could leave the
+  # Rust side behind unseen: here every podcode-core test and clippy run on Linux, macOS and Windows.
+  # The terminals tests use each platform's own PTY: ConPTY with a real cmd.exe on Windows, and on
+  # Linux the slow-page test checks that a page far behind still gets every byte and then the exit frame.
+  rust-core:
+    name: rust core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # rustup is on every GitHub-hosted image; as release.yml, the toolchain is the current stable.
+      # The minimal profile leaves clippy out, so it is asked for by name.
+      - name: rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+          cargo clippy --version
+      - name: clippy
+        run: cargo clippy --locked -p podcode-core --all-targets -- -D warnings
+      - name: test
+        run: cargo test --locked -p podcode-core
