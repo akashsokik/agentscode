@@ -215,6 +215,8 @@ function initial(): Layout {
       }
       delete restored.panelTabs;
     }
+    // A sidebar hidden before ACH-D204 opens as its icon rail: nothing hides it any more (ACH-249).
+    if (restored.sidebar === false) Object.assign(restored, { sidebar: true, rail: false });
     // Sections from before the accordion (ACH-D137's full section and folds) as one open section (ACH-D149).
     Object.assign(restored, migrateRailSections(restored as Parameters<typeof migrateRailSections>[0]));
     delete (restored as { fullSection?: unknown }).fullSection;
@@ -576,6 +578,29 @@ export function settingsShortcutStep(action: ShortcutAction): boolean {
 }
 
 export function setSidebar(sidebar: boolean): void { set({ ...layout, sidebar }); }
+
+/** Below this window width the navigation column folds to its rail until the user picks (useNavFull). */
+export const NAV_FULL_MIN_WIDTH = 1280;
+
+/** Whether the navigation column shows at full width: as the user left it, else by the window's width. */
+export function navIsFull(rail: boolean | undefined, windowWidth: number): boolean {
+  return rail ?? windowWidth >= NAV_FULL_MIN_WIDTH;
+}
+
+/**
+ * Cmd+B and the sidebar toggle (ACH-249, ACH-D204): the left sidebar switches between expanded and its
+ * icon rail, and never hides. A sidebar hidden before this rule comes back expanded. The project
+ * column keeps its own toggle (ACH-D80).
+ */
+export function sidebarToggle(l: Pick<Layout, 'sidebar' | 'rail'>, windowWidth: number): Pick<Layout, 'sidebar' | 'rail'> {
+  if (!l.sidebar) return { sidebar: true, rail: true };
+  return { sidebar: true, rail: !navIsFull(l.rail, windowWidth) };
+}
+
+/** Cmd+B and the palette's toggle; `windowWidth` decides the column's width until the user has picked. */
+export function toggleSidebar(windowWidth: number): void {
+  set({ ...layout, ...sidebarToggle(layout, windowWidth) });
+}
 export function setSidebarView(sidebarView: Layout['sidebarView']): void { set({ ...layout, sidebar: true, sidebarView }); }
 export function setRail(rail: boolean): void { set({ ...layout, sidebar: true, rail }); }
 /** Collapse or reopen the project column (ACH-D80); reopening also brings the sidebar back if it was hidden. */
