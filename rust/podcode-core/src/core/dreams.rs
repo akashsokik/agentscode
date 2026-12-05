@@ -346,6 +346,48 @@ impl Inner {
         Ok(change.entry)
     }
 
+    // ---- for the agents' tools (the comms slice, ACH-361) ------------------------------------------
+    // What `remember` and `forget` do to the files and the windows. The comms slice adds its input
+    // checks, the seen keys of the agent's prompt (sawOwnMemory and sawOwnProfile, which need
+    // ACH-335's sections) and its replies' wording.
+
+    /// remember with scope "agent": the entry, whether it was new, and the memory event when it was.
+    pub fn remember(&self, agent: &Agent, text: &Value, why: &Value) -> Result<dreams::homes::Change, Error> {
+        let change = self.host.homes.remember(agent, text, why, None)?;
+        if change.added {
+            self.publish_memory(agent, &change.entries)?;
+        }
+        Ok(change)
+    }
+
+    /// forget with scope "agent".
+    pub fn forget(&self, agent: &Agent, id: &str) -> Result<dreams::homes::Change, Error> {
+        let change = self.host.homes.forget(agent, id)?;
+        self.publish_memory(agent, &change.entries)?;
+        Ok(change)
+    }
+
+    /// remember with scope "user": checked as a dream's would be; the profile event when it was new.
+    pub fn learn(&self, agent: &Agent, text: &Value, why: &Value) -> Result<dreams::homes::Change, Error> {
+        let meta = Meta { agent_id: Some(agent.id.clone()), from: Some(agent.name.clone()), dream_id: None };
+        let change = self.host.profile.learn(text, why, meta)?;
+        if change.added {
+            self.publish_profile();
+        }
+        Ok(change)
+    }
+
+    /// forget with scope "user": an agent removes only what it saved itself.
+    pub fn unlearn(&self, agent: &Agent, id: &str) -> Result<dreams::homes::Change, Error> {
+        let target = self.host.profile.entries().into_iter().find(|e| e.id == id).ok_or_else(|| Error::new(404, "No profile entry with that id."))?;
+        if target.agent_id.as_deref() != Some(agent.id.as_str()) {
+            return Err(Error::new(403, "You can only forget profile entries you saved. The user changes this one in PodCode (About you, in the sidebar); mention it in one line if it matters."));
+        }
+        let change = self.host.profile.forget(&target.id)?;
+        self.publish_profile();
+        Ok(change)
+    }
+
     /// manager.publishProfile. The SuperWatcher's note of new proposals comes with its own slice.
     fn publish_profile(&self) -> Value {
         let view = self.host.profile.view();
