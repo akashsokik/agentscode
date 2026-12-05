@@ -1,13 +1,27 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { timingSafeEqual } from 'node:crypto';
 import type { Express } from 'express';
 import { HttpError } from './errors.ts';
 import { StorageUsage, type StorageSource } from './storage.ts';
+import { UserKey, USER_HEADER, type UserAuth } from './userAuth.ts';
 
 /** This registrar belongs behind app.ts's userOnly/localOnly middleware. */
-export function registerStorageRoutes(app: Express, source: () => StorageSource, reveal = openFolder): StorageUsage {
+export function registerStorageRoutes(app: Express, source: () => StorageSource, reveal = openFolder, auth?: UserAuth): StorageUsage {
   const usage = new StorageUsage(source);
+  // Internal core bridge: the desktop run key only, never an agent, cookie or browser-session key.
+  // app.ts's localOnly and userOnly guards still run first (ACH-305; same bridge key as ACH-265).
+  app.get('/api/internal/storage/source', (req, res) => {
+    const given = req.headers[USER_HEADER];
+    const expected = auth instanceof UserKey ? auth.token : '';
+    const a = Buffer.from(expected), b = typeof given === 'string' ? Buffer.from(given) : Buffer.alloc(0);
+    if (!expected || a.length !== b.length || !timingSafeEqual(a, b)) {
+      res.status(401).json({ error: 'The storage bridge needs the core key.' });
+      return;
+    }
+    res.json(usage.bridgeSource());
+  });
   app.get('/api/storage', async (req, res) => { res.json(await usage.get(req.query.refresh === 'true')); });
   app.post('/api/storage/refresh', async (_req, res) => { res.json(await usage.get(true)); });
   app.post('/api/storage/reveal', async (req, res) => {

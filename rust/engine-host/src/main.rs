@@ -9,6 +9,7 @@ mod describe;
 mod orcacode;
 mod paths;
 mod protocol;
+mod tracker;
 
 use protocol::{Inbound, Out, PROTOCOL};
 use serde_json::json;
