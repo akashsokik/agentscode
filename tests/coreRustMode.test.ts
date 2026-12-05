@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { AgentHomes } from '../server/agentHome.ts';
 import { callCore, CoreUnavailable } from '../server/coreClient.ts';
-import { CoreWriteRefused, enterCoreRustMode, leaveCoreRustMode, rustOwnsCore } from '../server/coreMode.ts';
+import { CoreWriteRefused, enterCoreRustMode, leaveCoreRustMode, rustOwnsCore, type ProcessProbe } from '../server/coreMode.ts';
 import { PromptQueues } from '../server/promptQueues.ts';
 import { Store } from '../server/store.ts';
 import { SuperStore } from '../server/superAgent.ts';
@@ -53,14 +53,16 @@ test('the core is Rust\'s when rust.json says so, or a running core\'s lock list
   fs.writeFileSync(path.join(dir, 'rust.json'), JSON.stringify({ front: 'rust', families: { files: 'rust' } }));
   assert.equal(rustOwnsCore(dir), false, 'families alone are not the core');
   const lock = (pid: number, owns: string[]) => fs.writeFileSync(path.join(dir, 'rust-core.lock'), JSON.stringify({ pid, owns }));
+  // The pid's program, as ps or tasklist would name it (ACH-359: only a podcode-core holds the lock).
+  const core: ProcessProbe = pid => (pid === process.pid ? { name: 'podcode-core' } : null);
   lock(process.pid, ['files', 'core']);
-  assert.equal(rustOwnsCore(dir), true, 'a live core\'s lock');
+  assert.equal(rustOwnsCore(dir, core), true, 'a live core\'s lock');
   lock(process.pid, ['files']);
-  assert.equal(rustOwnsCore(dir), false, 'a lock without "core"');
+  assert.equal(rustOwnsCore(dir, core), false, 'a lock without "core"');
   lock(2 ** 22 + 12345, ['core']);
-  assert.equal(rustOwnsCore(dir), false, 'a lock left by a process that is gone');
+  assert.equal(rustOwnsCore(dir, core), false, 'a lock left by a process that is gone');
   fs.writeFileSync(path.join(dir, 'rust-core.lock'), '{"pid":');
-  assert.equal(rustOwnsCore(dir), false, 'a half-written lock');
+  assert.equal(rustOwnsCore(dir, core), false, 'a half-written lock');
 });
 
 test('in core=rust mode every core writer refuses and leaves its file as it was; core=ts writes as before', () => {
