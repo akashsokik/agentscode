@@ -5,12 +5,29 @@ use axum::{body::Body, http::StatusCode, response::IntoResponse, Router};
 use hyper::{body::Incoming, Method, Request};
 use podcode_core::{auth, files, git};
 use serde_json::Value;
+use sha1::{Digest, Sha1};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
 };
 
 pub struct Files;
+
+fn json_response(status: StatusCode, value: &Value, head: bool) -> axum::response::Response {
+    let bytes = serde_json::to_vec(value).unwrap();
+    let hash = data_encoding::BASE64_NOPAD.encode(&Sha1::digest(&bytes));
+    axum::response::Response::builder()
+        .status(status)
+        .header("content-type", "application/json; charset=utf-8")
+        .header("content-length", bytes.len())
+        .header("etag", format!("W/\"{:x}-{hash}\"", bytes.len()))
+        .body(if head {
+            Body::empty()
+        } else {
+            Body::from(bytes)
+        })
+        .unwrap()
+}
 
 fn static_path(path: &str) -> bool {
     // API errors, sign-in, sockets and the contract/private routes always stay with their owner.
@@ -152,23 +169,23 @@ impl Family for Files {
             if !auth::local_host(req.headers().get("host").and_then(|h| h.to_str().ok())) {
                 return Err(req);
             }
+            if [
+                "range",
+                "if-range",
+                "if-none-match",
+                "if-match",
+                "if-modified-since",
+                "if-unmodified-since",
+            ]
+            .iter()
+            .any(|h| req.headers().contains_key(*h))
+            {
+                return Err(req);
+            }
             if static_path(req.uri().path()) {
                 let Some(assets) = ctx.assets.clone() else {
                     return Err(req);
                 };
-                if [
-                    "range",
-                    "if-range",
-                    "if-none-match",
-                    "if-match",
-                    "if-modified-since",
-                    "if-unmodified-since",
-                ]
-                .iter()
-                .any(|h| req.headers().contains_key(*h))
-                {
-                    return Err(req);
-                }
                 let uri = req.uri().clone();
                 let method = req.method().clone();
                 let response = tokio::task::spawn_blocking(move || assets.serve(&uri, &method))
@@ -261,28 +278,12 @@ impl Family for Files {
             let Some(value) = value else { return Err(req) };
             // Axum owns response construction after the preflight; URI casing/trailing slash and HEAD
             // have already been resolved, so a fallback handler avoids router normalization drift.
-            let response = serde_json::to_vec(&value).unwrap();
-            let length = response.len();
             let family = AxumFamily {
                 name: "files",
                 owns: |_| true,
                 router: Router::new().fallback(move || {
-                    let response = response.clone();
-                    async move {
-                        (
-                            StatusCode::OK,
-                            [
-                                ("content-type", "application/json; charset=utf-8"),
-                                ("content-length", &length.to_string()),
-                            ],
-                            if head {
-                                Body::empty()
-                            } else {
-                                Body::from(response)
-                            },
-                        )
-                            .into_response()
-                    }
+                    let value = value.clone();
+                    async move { json_response(StatusCode::OK, &value, head) }
                 }),
             };
             family.handle(req, ctx).await
@@ -310,12 +311,7 @@ async fn mkdir(req: Request<Body>, upstream: u16) -> axum::response::Response {
         .ok()
         .flatten();
         if let Some(made) = made {
-            return (
-                StatusCode::CREATED,
-                [("content-type", "application/json; charset=utf-8")],
-                serde_json::to_vec(&made).unwrap(),
-            )
-                .into_response();
+            return json_response(StatusCode::CREATED, &made, false);
         }
     }
     let req = Request::from_parts(parts, Body::from(bytes));

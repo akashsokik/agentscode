@@ -121,27 +121,33 @@ fn contained(root: &Path, parts: &[String], directory_index: bool) -> Result<Pat
     }
     Ok(file)
 }
-fn mime(path: &Path) -> &'static str {
-    match path
-        .extension()
-        .and_then(|x| x.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "html" => "text/html; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "json" => "application/json; charset=utf-8",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "gif" => "image/gif",
-        "txt" | "md" => "text/plain; charset=utf-8",
-        "woff2" => "font/woff2",
-        _ => "application/octet-stream",
-    }
+fn mime(path: &Path) -> Option<&'static str> {
+    Some(
+        match path
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "html" => "text/html; charset=utf-8",
+            "js" | "mjs" => "text/javascript; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "json" => "application/json; charset=utf-8",
+            "svg" => "image/svg+xml",
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "webp" => "image/webp",
+            "gif" => "image/gif",
+            "txt" => "text/plain; charset=utf-8",
+            "md" => "text/markdown; charset=utf-8",
+            "ico" => "image/vnd.microsoft.icon",
+            "wasm" => "application/wasm",
+            "map" => "application/json; charset=utf-8",
+            "woff2" => "font/woff2",
+            _ => return None,
+        },
+    )
 }
 fn serve_file(
     file: &Path,
@@ -149,6 +155,9 @@ fn serve_file(
     csp_header: Option<&str>,
     extra: &[(&'static str, &'static str)],
 ) -> Response {
+    let Some(content_type) = mime(file) else {
+        return error(ApiError::new(404, "Unknown static media type."));
+    };
     let Ok(meta) = fs::metadata(file) else {
         return error(ApiError::new(404, "Not found."));
     };
@@ -157,7 +166,7 @@ fn serve_file(
     };
     let mut res = response(
         StatusCode::OK,
-        mime(file),
+        content_type,
         if head { Vec::new() } else { bytes },
     );
     let h = res.headers_mut();
@@ -263,6 +272,10 @@ pub fn static_asset(dist: &Path, uri: &Uri, method: &Method) -> Option<Response>
         Err(_) => return None,
     };
     let file = contained(dist, &parts, false).ok()?;
+    let named = dist.join(parts.iter().collect::<PathBuf>());
+    if named.extension() != file.extension() {
+        return None;
+    }
     Some(csp(
         serve_file(&file, method == Method::HEAD, Some(CSP_SPA), &[]),
         CSP_SPA,
@@ -316,7 +329,16 @@ impl AssetRoots {
             if !self.dist.join("index.html").is_file() {
                 return None;
             }
-            static_asset(&self.dist, uri, method).or_else(|| spa(&self.dist, method))?
+            // Express redirects directories, ignores dotfiles, and serves symlinks using the
+            // request name's media type. Do not turn an uncertain existing asset into an SPA page.
+            let parts = path_parts(uri).ok()?;
+            let named = self.dist.join(parts.iter().collect::<PathBuf>());
+            match fs::symlink_metadata(&named) {
+                Ok(meta) if parts.is_empty() && meta.is_dir() => spa(&self.dist, method)?,
+                Ok(_) => static_asset(&self.dist, uri, method)?,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => spa(&self.dist, method)?,
+                Err(_) => return None,
+            }
         };
         response.status().is_success().then_some(response)
     }

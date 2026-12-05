@@ -1,5 +1,6 @@
 // ACH-262 (ACH-D206): the stateless files family through the same HTTP routes on every target.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -43,6 +44,12 @@ test('files: tree, bounded text/binary reads, listing and realpath containment',
     assert.deepEqual(tree.json.entries.map((e: { name: string }) => e.name), ['src', 'binary', 'escape', 'inside', 'large', 'space name']);
     assert.deepEqual((await t.http('GET', route('files/read', p.id, 'src/main.ts'))).json,
       { path: 'src/main.ts', size: 6, binary: false, truncated: false, text: 'hello\n' });
+    const cached = await t.http('GET', route('files/read', p.id, 'src/main.ts'));
+    const expected = JSON.stringify({ path: 'src/main.ts', size: 6, binary: false, truncated: false, text: 'hello\n' });
+    assert.equal(cached.text, expected);
+    const etag = `W/"${Buffer.byteLength(expected).toString(16)}-${createHash('sha1').update(expected).digest('base64').slice(0, 27)}"`;
+    assert.equal(cached.headers.get('etag'), etag);
+    assert.equal(await raw(t, route('files/read', p.id, 'src/main.ts'), { 'x-podcode-user': t.key, 'If-None-Match': etag }), 304);
     assert.equal((await t.http('GET', route('files/read', p.id, 'inside'))).json.path, 'src/main.ts');
     assert.deepEqual((await t.http('GET', route('files/read', p.id, 'binary'))).json,
       { path: 'binary', size: 3, binary: true, truncated: false, text: '' });
