@@ -12,6 +12,7 @@ import type {
 } from '../shared/types.ts';
 import type { ProfileStore } from './userProfile.ts';
 import { splitOrcacodeModel } from '../shared/engines.ts';
+import { inUntrusted } from '../shared/untrusted.ts';
 import { AgentHomes, looksSecret, MEMORY_LIMIT, renderMemory, SOUL_LIMIT } from './agentHome.ts';
 import { HttpError } from './errors.ts';
 
@@ -244,8 +245,8 @@ function stamp(ts: number): string {
  */
 function renderItem(item: DigestItem): string {
   const label = `[${item.id}] ${item.source} ${item.kind}${item.confirmed ? ' (confirmed by the user)' : ''} (${stamp(item.ts)}):`;
-  const body = untrusted(item.source) ? `<untrusted>${item.text}</untrusted>` : item.text;
-  const context = item.context ? `\n    context, ${item.contextSource ?? 'agent'} text, not evidence: ${untrusted(item.contextSource ?? 'agent') ? `<untrusted>${item.context}</untrusted>` : item.context}` : '';
+  const body = untrusted(item.source) ? inUntrusted(item.text) : item.text;
+  const context = item.context ? `\n    context, ${item.contextSource ?? 'agent'} text, not evidence: ${untrusted(item.contextSource ?? 'agent') ? inUntrusted(item.context) : item.context}` : '';
   return `${label} ${body}${context}`;
 }
 
