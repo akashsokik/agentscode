@@ -5,6 +5,7 @@ import { ALL_ENGINES, type Agent, type EngineKind, type MemoryEntry } from '../s
 import type { PendingHandoff } from './engineSwitch.ts';
 import { HttpError } from './errors.ts';
 import { archiveAgentHome, type ArchivedAgent } from './agentArchive.ts';
+import { FileCache } from './fileCache.ts';
 
 // Each agent has a private home, <dataDir>/agents/<id>/, never the user's own home folder:
 // - soul.md is its standing instructions. The user writes it (in the app or by hand); Agent.instructions
@@ -197,6 +198,8 @@ export function parseMemory(text: string): MemoryEntry[] {
 
 export class AgentHomes {
   private root: string;
+  /** soul.md and memory.md, parsed once per version on disk: they are read on every prompt (ACH-257). */
+  private files = new FileCache();
   constructor(root: string) { this.root = root; }
 
   /**
@@ -220,7 +223,10 @@ export class AgentHomes {
     const home = this.path(agent.id);
     fs.mkdirSync(home, { recursive: true });
     const soul = path.join(home, SOUL);
-    if (!fs.existsSync(soul)) fs.writeFileSync(soul, soulText(agent.instructions));
+    if (!fs.existsSync(soul)) {
+      fs.writeFileSync(soul, soulText(agent.instructions));
+      this.files.forget(soul);
+    }
     return home;
   }
 
@@ -234,7 +240,7 @@ export class AgentHomes {
   /** soul.md exactly as it is on disk, past SOUL_LIMIT too: what a soul proposal is checked against. */
   soulFile(agent: Agent): string {
     this.ensure(agent);
-    return fs.readFileSync(path.join(this.path(agent.id), SOUL), 'utf8');
+    return this.files.read(path.join(this.path(agent.id), SOUL), text => text);
   }
 
   /** The standing instructions from soul.md, as the agent is given them: cut at SOUL_LIMIT. */
@@ -245,7 +251,10 @@ export class AgentHomes {
   writeSoul(agent: Agent, text: string): string {
     this.ensure(agent);
     const soul = String(text ?? '').trim().slice(0, SOUL_LIMIT);
-    fs.writeFileSync(path.join(this.path(agent.id), SOUL), soulText(soul));
+    const file = path.join(this.path(agent.id), SOUL);
+    // Written in place, so its inode stays: what is kept goes now, not on the next stamp.
+    fs.writeFileSync(file, soulText(soul));
+    this.files.forget(file);
     return soul;
   }
 
@@ -253,7 +262,7 @@ export class AgentHomes {
   memory(agent: Agent): MemoryEntry[] {
     const file = path.join(this.path(agent.id), MEMORY);
     if (!fs.existsSync(file)) return [];
-    return parseMemory(fs.readFileSync(file, 'utf8'));
+    return this.files.read(file, parseMemory);
   }
 
   /** memory.md as it is on disk, '' when there is none: what a dream backs up. */

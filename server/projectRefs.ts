@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { HttpError } from './errors.ts';
+import { FileCache } from './fileCache.ts';
 import { looksSecret } from './agentHome.ts';
 
 // Project notes and decisions, shared by every agent: <dataDir>/projects/<CODE>/decisions.md and
@@ -242,6 +243,8 @@ export interface SeedEntry {
 
 export class ProjectRefs {
   readonly root: string;
+  /** notes.md and decisions.md, parsed once per version on disk: every prompt reads the indexes (ACH-257). */
+  private files = new FileCache();
   constructor(root: string) { this.root = root; }
 
   dir(code: string): string {
@@ -264,7 +267,9 @@ export class ProjectRefs {
   /** Every entry of one kind in one project, in file order. Never throws on a bad file. */
   entries(code: string, kind: RefKind): RefEntry[] {
     try {
-      return parseRefs(this.read(code, kind), code, kind);
+      const file = this.file(code, kind);
+      if (!fs.existsSync(file)) return [];
+      return this.files.read(file, text => parseRefs(text, code, kind));
     } catch (err) {
       console.error(`[refs] could not read ${code} ${FILE[kind]}:`, (err as Error).message);
       return [];
