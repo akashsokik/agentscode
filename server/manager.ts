@@ -324,7 +324,7 @@ function codexWritesOnlyStart(agent: Agent): boolean {
 }
 
 /** The runner for an agent's engine. */
-function createEngineRunner(ctx: RunnerContext): Runner {
+export function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
   // The Rust engine host when rust.json turns it on for this engine (ACH-281, R10); else in-process, as before.
   const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);

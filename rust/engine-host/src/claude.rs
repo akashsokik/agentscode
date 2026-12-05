@@ -313,6 +313,8 @@ struct Session {
     last_text: String,
     last_model: String,
     tools: HashMap<String, Value>,
+    /// Processes being retired: the host waits for them before it exits, or the runtime's end would kill them.
+    retiring: Vec<tokio::task::JoinHandle<()>>,
 }
 
 impl Session {
@@ -414,14 +416,15 @@ impl Session {
     }
 
     /// Retire the process on purpose: no turnEnd (claude.ts close), nothing more reported from it.
-    fn close(&mut self) -> Option<tokio::task::JoinHandle<()>> {
+    fn close(&mut self) {
         self.turn_active = false;
         self.stopping = false;
         self.stop_deadline = None;
         self.init_pending = None;
         self.held.clear();
         self.tools.clear();
-        self.proc.take().map(retire)
+        if let Some(proc) = self.proc.take() { self.retiring.push(retire(proc)); }
+        self.retiring.retain(|r| !r.is_finished());
     }
 
     /// The process's output ended: if it was not retired on purpose, the turn ends and `closed` follows.
@@ -437,7 +440,7 @@ impl Session {
                 Some(error)
             }
         };
-        if let Some(proc) = self.proc.take() { drop(retire(proc)); }
+        if let Some(proc) = self.proc.take() { self.retiring.push(retire(proc)); }
         self.init_pending = None;
         self.held.clear();
         if self.turn_active {
@@ -609,6 +612,7 @@ pub async fn run_session(runner: String, out: Out, mut commands: mpsc::Unbounded
     let mut s = Session {
         runner, out, proc: None, generation: 0, events: events_tx, cwd: String::new(), home: None, init_pending: None, held: Vec::new(), next_request: 0,
         commands: None, turn_active: false, turn_started_at: 0, stopping: false, stop_deadline: None, unreported_stop: false, last_text: String::new(), last_model: String::new(), tools: HashMap::new(),
+        retiring: Vec::new(),
     };
     loop {
         let deadline = s.stop_deadline;
@@ -622,10 +626,11 @@ pub async fn run_session(runner: String, out: Out, mut commands: mpsc::Unbounded
                     let commands = if s.proc.is_some() { s.commands.clone().unwrap_or_else(|| json!([])) } else { Value::Null };
                     s.hook("commands.result", json!({ "id": id, "commands": commands }));
                 }
-                Some(Cmd::Close) => { s.close(); }
+                Some(Cmd::Close) => s.close(),
                 None => {
-                    // The host is going: let the CLI end as a close would, before the runtime stops.
-                    if let Some(retiring) = s.close() { let _ = tokio::time::timeout(Duration::from_secs(10), retiring).await; }
+                    // The host is going: let each CLI end as a close does, before the runtime stops.
+                    s.close();
+                    let _ = tokio::time::timeout(Duration::from_secs(10), futures_join(std::mem::take(&mut s.retiring))).await;
                     break;
                 }
             },
@@ -636,6 +641,10 @@ pub async fn run_session(runner: String, out: Out, mut commands: mpsc::Unbounded
             _ = async { match deadline { Some(d) => tokio::time::sleep_until(d.into()).await, None => std::future::pending().await } } => s.stop_fallback(),
         }
     }
+}
+
+async fn futures_join(handles: Vec<tokio::task::JoinHandle<()>>) {
+    for handle in handles { let _ = handle.await; }
 }
 
 // ---- one-shot queries: side answers, dreams, model listing ---------------------------------------
