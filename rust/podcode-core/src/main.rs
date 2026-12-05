@@ -1,26 +1,41 @@
-//! podcode-core (ACH-253 spike): the Rust sidecar the Electron main process starts beside the
-//! TypeScript server. For now it answers GET /healthz only.
+//! podcode-core: PodCode's Rust core (ACH-251).
 //!
-//!   podcode-core --port <n>     listen on 127.0.0.1:<n> (0: a free port)
+//!   podcode-core --port <n>                                    the sidecar: GET /healthz only (ACH-253)
+//!   podcode-core --port <n> --upstream <m> [--data-dir <dir>]  the front door (ACH-258): every request
+//!                                                              and upgrade to 127.0.0.1:<m>
 //!
-//! Once it listens it prints one line, `podcode-core listening on 127.0.0.1:<port>`, so a parent that
-//! passed 0 learns the port. It exits when its parent goes: its stdin is a pipe from the parent, and
-//! the pipe's end (EOF) means the parent closed it or died, on every platform; SIGTERM and Ctrl-C end
-//! it too.
+//! It listens on 127.0.0.1:<n> (0: a free port) and prints one line, `podcode-core listening on
+//! 127.0.0.1:<port>`, once it does. It exits when its parent goes (its stdin, a pipe from the parent,
+//! ends), on SIGTERM or on Ctrl-C. As the front door it reads `<data dir>/rust.json` and holds
+//! `<data dir>/rust-core.lock` while it runs (switches.rs).
 
-use axum::{routing::get, Json, Router};
-use std::{net::SocketAddr, time::Instant};
+mod events;
+mod proxy;
+mod switches;
+#[cfg(test)]
+mod proxy_tests;
+
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use tokio::io::AsyncReadExt;
 
-fn port_from_args() -> Result<u16, String> {
-    let mut args = std::env::args().skip(1);
-    let mut port: Option<u16> = None;
-    while let Some(arg) = args.next() {
+struct Args {
+    port: u16,
+    upstream: Option<u16>,
+    data_dir: Option<PathBuf>,
+}
+
+fn args() -> Result<Args, String> {
+    let mut it = std::env::args().skip(1);
+    let (mut port, mut upstream, mut data_dir) = (None, None, None);
+    let num = |name: &str, v: Option<String>| -> Result<u16, String> {
+        let v = v.ok_or(format!("{name} needs a value"))?;
+        v.parse().map_err(|_| format!("not a port: {v}"))
+    };
+    while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--port" => {
-                let value = args.next().ok_or("--port needs a value")?;
-                port = Some(value.parse().map_err(|_| format!("not a port: {value}"))?);
-            }
+            "--port" => port = Some(num("--port", it.next())?),
+            "--upstream" => upstream = Some(num("--upstream", it.next())?),
+            "--data-dir" => data_dir = Some(PathBuf::from(it.next().ok_or("--data-dir needs a value")?)),
             "--version" => {
                 println!("podcode-core {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -28,7 +43,7 @@ fn port_from_args() -> Result<u16, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    port.ok_or_else(|| "usage: podcode-core --port <n>".to_string())
+    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>]]")?, upstream, data_dir })
 }
 
 /// Resolves when the parent is gone: stdin reaches its end (or fails).
@@ -61,36 +76,49 @@ async fn terminated() {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let started = Instant::now();
-    let port = match port_from_args() {
-        Ok(port) => port,
+    let args = match args() {
+        Ok(args) => args,
         Err(why) => {
             eprintln!("podcode-core: {why}");
             std::process::exit(2);
         }
     };
-    let app = Router::new().route(
-        "/healthz",
-        get(|| async {
-            Json(serde_json::json!({ "ok": true, "name": "podcode-core", "version": env!("CARGO_PKG_VERSION") }))
-        }),
-    );
-    let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], port))).await {
+    // The front door's switches and lock, before it listens: a second core on the same data dir stops here.
+    let mut _lock = None;
+    let front = if let Some(upstream) = args.upstream {
+        let dir = switches::data_dir(args.data_dir.clone());
+        let (switches, warning) = switches::read(&dir);
+        if let Some(warning) = warning {
+            eprintln!("podcode-core: {warning}");
+        }
+        match switches::Lock::acquire(&dir, &switches.rust_families()) {
+            Ok(lock) => _lock = Some(lock),
+            Err(why) => {
+                eprintln!("podcode-core: {why}");
+                std::process::exit(1);
+            }
+        }
+        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks) }))
+    } else {
+        None
+    };
+    let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], args.port))).await {
         Ok(listener) => listener,
         Err(err) => {
-            eprintln!("podcode-core: cannot listen on 127.0.0.1:{port}: {err}");
+            eprintln!("podcode-core: cannot listen on 127.0.0.1:{}: {err}", args.port);
             std::process::exit(1);
         }
     };
-    let bound = listener.local_addr().map(|a| a.port()).unwrap_or(port);
-    println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros());
-    let shutdown = async {
-        tokio::select! {
-            _ = parent_gone() => {}
-            _ = terminated() => {}
-        }
-    };
-    if let Err(err) = axum::serve(listener, app).with_graceful_shutdown(shutdown).await {
-        eprintln!("podcode-core: {err}");
-        std::process::exit(1);
+    let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
+    match &front {
+        Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
+        None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
     }
+    let serve = proxy::serve(listener, front);
+    tokio::select! {
+        _ = serve => {}
+        _ = parent_gone() => {}
+        _ = terminated() => {}
+    }
+    // _lock drops here: the lock file goes with the process.
 }

@@ -17,6 +17,13 @@ function takeEnv(name: string): string | undefined {
 const desktopNode = takeEnv('NODE');
 
 export const PORT = Number(process.env.PORT ?? 4320);
+/**
+ * The port every client reaches PodCode on (ACH-258, R1 of the Rust plan, docs/rust-migration/PLAN.md
+ * section 4.1): the Rust front door's when it runs, which proxies to this server's PORT; else PORT
+ * itself. Every URL a client is handed is built from it (agents' tools URL, push-guard hooks, the
+ * restart slot, the login link), so their calls pass the front door.
+ */
+export const PUBLIC_PORT = Number(process.env.PODCODE_PUBLIC_PORT || PORT);
 export const HOST = '127.0.0.1';
 /** The Vite dev server's port (vite.config.ts), whose pages call the API through its proxy during `npm run dev`. */
 export const DEV_WEB_PORT = 5174;

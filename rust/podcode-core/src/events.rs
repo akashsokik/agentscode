@@ -1,0 +1,134 @@
+//! The `/ws` merge and snapshot-patch hooks (docs/rust-migration/PLAN.md section 4.1, "Events from
+//! two processes"). `/ws` carries events from server to client only, so the front door can:
+//! - patch the fields it owns in the first `snapshot` frame (say `terminals`, once R7 owns them);
+//! - merge its own events into the TypeScript stream.
+//! The client still sees one stream. No slice owns any field in this build: `NoHooks` is inactive,
+//! and /ws is joined byte for byte in proxy.rs.
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::Value;
+use std::sync::Arc;
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    sync::broadcast,
+};
+use tokio_tungstenite::{
+    tungstenite::{protocol::Role, Message},
+    WebSocketStream,
+};
+
+pub trait EventHooks: Send + Sync {
+    /// Whether /ws needs frame relaying at all; false: the sockets are joined byte for byte.
+    fn active(&self) -> bool;
+    /// Patches the first `snapshot` frame's owned fields in place; true when it changed anything.
+    fn patch_snapshot(&self, snapshot: &mut Value) -> bool;
+    /// Events of this process's own, as JSON text frames, merged into every /ws stream.
+    fn subscribe(&self) -> Option<broadcast::Receiver<String>>;
+}
+
+/// R1: nothing owned yet.
+pub struct NoHooks;
+
+impl EventHooks for NoHooks {
+    fn active(&self) -> bool {
+        false
+    }
+    fn patch_snapshot(&self, _snapshot: &mut Value) -> bool {
+        false
+    }
+    fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
+        None
+    }
+}
+
+/// The first text frame, patched when it is the snapshot and a hook changed it; otherwise as it came.
+fn patched(text: &str, hooks: &dyn EventHooks) -> Option<String> {
+    let mut value: Value = serde_json::from_str(text).ok()?;
+    if value.get("type").and_then(Value::as_str) != Some("snapshot") {
+        return None;
+    }
+    hooks.patch_snapshot(&mut value).then(|| value.to_string())
+}
+
+/// Relays /ws frame by frame between the upgraded sockets: the client's frames go up unchanged; the
+/// server's come down unchanged but for the first snapshot's patch, with this process's events merged in.
+pub async fn relay<C, U>(client: C, upstream: U, hooks: Arc<dyn EventHooks>)
+where
+    C: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    U: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let client = WebSocketStream::from_raw_socket(client, Role::Server, None).await;
+    let upstream = WebSocketStream::from_raw_socket(upstream, Role::Client, None).await;
+    let (mut to_client, mut from_client) = client.split();
+    let (mut to_upstream, mut from_upstream) = upstream.split();
+    let mut own = hooks.subscribe();
+
+    let up = async move {
+        while let Some(Ok(message)) = from_client.next().await {
+            let closing = message.is_close();
+            if to_upstream.send(message).await.is_err() || closing {
+                break;
+            }
+        }
+        let _ = to_upstream.close().await;
+    };
+    let down = async move {
+        let mut first_text = true;
+        loop {
+            let message = tokio::select! {
+                message = from_upstream.next() => match message { Some(Ok(message)) => message, _ => break },
+                event = async { match own.as_mut() { Some(rx) => rx.recv().await.ok(), None => std::future::pending().await } } => match event {
+                    Some(text) => Message::text(text),
+                    None => continue,
+                },
+            };
+            let message = match message {
+                Message::Text(text) if first_text => {
+                    first_text = false;
+                    match patched(text.as_str(), hooks.as_ref()) {
+                        Some(changed) => Message::text(changed),
+                        None => Message::Text(text),
+                    }
+                }
+                other => other,
+            };
+            let closing = message.is_close();
+            if to_client.send(message).await.is_err() || closing {
+                break;
+            }
+        }
+        let _ = to_client.close().await;
+    };
+    // Either side ending ends the relay; dropping the other half closes its socket.
+    tokio::select! {
+        _ = up => {}
+        _ = down => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Terminals;
+    impl EventHooks for Terminals {
+        fn active(&self) -> bool {
+            true
+        }
+        fn patch_snapshot(&self, snapshot: &mut Value) -> bool {
+            snapshot["terminals"] = serde_json::json!([{ "id": "rust-term" }]);
+            true
+        }
+        fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
+            None
+        }
+    }
+
+    #[test]
+    fn only_a_snapshot_is_patched() {
+        assert_eq!(patched(r#"{"type":"snapshot","terminals":[]}"#, &Terminals).unwrap(), r#"{"type":"snapshot","terminals":[{"id":"rust-term"}]}"#);
+        assert!(patched(r#"{"type":"agent","agent":{}}"#, &Terminals).is_none());
+        assert!(patched("not json", &Terminals).is_none());
+        assert!(patched(r#"{"type":"snapshot"}"#, &NoHooks).is_none(), "an inactive hook changes nothing");
+    }
+}

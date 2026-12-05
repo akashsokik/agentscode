@@ -3,7 +3,7 @@ import './boot.ts';
 import { launchRestartWorker } from './restartSlot.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, detectEngine } from './config.ts';
+import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, PUBLIC_PORT, detectEngine } from './config.ts';
 import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
@@ -134,14 +134,15 @@ server.listen(PORT, HOST, () => {
     `OrcaCode ${orcacode.available ? `v${orcacode.version}` : 'not found'}`,
     `Antigravity ${antigravity.available ? `v${antigravity.version}` : 'not found'}`,
   ].join(', ');
-  console.log(`PodCode is open at http://localhost:${PORT}  (${engines})`);
+  // The address clients use: the front door's when it runs (ACH-258). Electron waits for this line.
+  console.log(`PodCode is open at http://localhost:${PUBLIC_PORT}  (${engines})${PUBLIC_PORT === PORT ? '' : `, served on internal port ${PORT}`}`);
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, no usage reads.');
   void remote.start();
   machines.start();
   if (!parentPort) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next. Browser sessions are isolated by origin, including port.
-    const page = DIST_DIR && fs.existsSync(path.join(DIST_DIR, 'index.html')) ? PORT : DEV_WEB_PORT;
+    const page = DIST_DIR && fs.existsSync(path.join(DIST_DIR, 'index.html')) ? PUBLIC_PORT : DEV_WEB_PORT;
     const printLink = () => console.log(`Sign in a browser (one use, lasts 12 h; the desktop app needs none): http://127.0.0.1:${page}/login?code=${userKey.newLoginCode()}`);
     userKey.onLoginUsed = printLink;
     printLink();

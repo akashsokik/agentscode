@@ -25,7 +25,9 @@ import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
-import { coreBinaryPath, freePort, startCoreSidecar, type CoreSidecar } from './coreSidecar.ts';
+import { coreBinaryPath, freePort, startFrontDoor, type CoreSidecar } from './coreSidecar.ts';
+import { resolveDataDir } from '../server/dataDir.ts';
+import { readRustSwitches } from '../server/rustSwitches.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
@@ -44,19 +46,44 @@ const START_TIMEOUT_MS = 60_000;
 const READY_LINE = 'PodCode is open at';
 
 let server: UtilityProcess | null = null;
-/** The Rust sidecar (ACH-253 spike): started beside the server, stopped with the app. */
+/** The Rust front door (ACH-258): podcode-core on PORT when rust.json turns it on, stopped with the app. */
 let core: CoreSidecar | null = null;
+/** The TypeScript server's own port behind the front door, or null: it listens on PORT itself, as before R1. */
+let upstreamPort: number | null = null;
 
-/** Starts podcode-core on a free port when its binary is there; the app runs on without it otherwise. */
-async function startCore(): Promise<void> {
+/**
+ * Before the server starts: when rust.json says "front": "rust" and podcode-core is built, the front
+ * door takes PORT and the server moves to a free loopback port behind it (docs/rust-migration/PLAN.md
+ * sections 4.1 and 4.6). Otherwise, or if it cannot start, the server takes PORT exactly as before.
+ */
+async function prepareFront(): Promise<void> {
+  const dataDir = resolveDataDir();
+  const switches = readRustSwitches(dataDir);
+  if (switches.warning) console.error(`[podcode-core] ${switches.warning}`);
+  if (switches.front !== 'rust') return;
   const binary = coreBinaryPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: app.getAppPath() });
-  if (!binary) return;
+  if (!binary) {
+    console.error('[podcode-core] rust.json asks for the Rust front door, but podcode-core is not built here; the TypeScript server takes the port.');
+    return;
+  }
+  const upstream = await freePort();
+  const start = async () => {
+    const started = await startFrontDoor({ binary, publicPort: PORT, upstreamPort: upstream, dataDir, log: line => console.error(`[podcode-core] ${line}`) });
+    core = started;
+    console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, to the server on ${upstream} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
+    // It should never stop while the app runs; if it does, it is started again on the same ports.
+    void started.exited.then(code => {
+      if (core !== started || quitting) return;
+      core = null;
+      console.error(`[podcode-core] exited (code ${code}); starting it again`);
+      void start().catch(err => console.error(`[podcode-core] could not start again: ${(err as Error).message}`));
+    });
+  };
   try {
-    core = await startCoreSidecar(binary, await freePort(), { log: line => console.error(`[podcode-core] ${line}`) });
-    console.log(`podcode-core is up on 127.0.0.1:${core.port} (pid ${core.pid}, ${Math.round(core.startMs)} ms)`);
-    void core.exited.then(code => { if (core) console.error(`[podcode-core] exited (code ${code})`); core = null; });
+    await start();
+    upstreamPort = upstream;
   } catch (err) {
-    console.error(`[podcode-core] did not start: ${(err as Error).message}`);
+    console.error(`[podcode-core] the front door did not start (${(err as Error).message}); the TypeScript server takes the port.`);
   }
 }
 /**
@@ -153,7 +180,11 @@ function startServer(): void {
     stdio: 'pipe',
     // The server runs agents' comms tools with this binary, as plain Node (server/config.ts).
     // Without the restart and install scripts' path overrides (server/envHygiene.ts), whatever started the app.
-    env: { ...withoutScriptOverrides(process.env), PODCODE_NODE: process.execPath },
+    env: {
+      ...withoutScriptOverrides(process.env), PODCODE_NODE: process.execPath,
+      // Behind the Rust front door (ACH-258): its own port, while every URL it hands out uses PORT.
+      ...(upstreamPort ? { PORT: String(upstreamPort), PODCODE_PUBLIC_PORT: String(PORT) } : {}),
+    },
   });
   for (const [stream, sink] of [[server.stdout, process.stdout], [server.stderr, process.stderr]] as const) {
     stream?.on('data', (chunk: Buffer) => {
@@ -595,8 +626,10 @@ if (!app.requestSingleInstanceLock()) {
     // app_screenshot: the window as the user sees it, never focused or raised for it.
     bridge.onAppShot(args => captureApp({ main: () => window, quick: () => quick?.visible() ?? null }, args));
     if (await serverAnswers()) void useRunningServer();
-    else startServer();
-    void startCore();
+    else {
+      await prepareFront();
+      startServer();
+    }
     void startUpdater({ window: () => window, stopServer });
   });
 }

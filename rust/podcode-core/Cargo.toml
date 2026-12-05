@@ -1,12 +1,22 @@
 [package]
 name = "podcode-core"
-description = "PodCode's Rust core: a sidecar beside the TypeScript server (ACH-251, ACH-253 spike)."
+description = "PodCode's Rust core: the front door before the TypeScript server (ACH-251, ACH-258)."
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
-tokio = { version = "1", features = ["rt", "net", "io-std", "io-util", "macros", "signal", "time"] }
-serde_json = "1"
+hyper = { version = "1", features = ["server", "client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "http1"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio = { version = "1", features = ["rt", "net", "io-std", "io-util", "macros", "signal", "time", "sync"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake", "connect"] }
