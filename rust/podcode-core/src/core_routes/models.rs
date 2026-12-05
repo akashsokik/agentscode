@@ -417,6 +417,25 @@ pub struct ClaudeProbe {
     pub strict_mcp_config: bool,
     pub permission_mode: &'static str,
 }
+/// ACH-282's one-shot engine-host query, as discoverClaudeModels sends it.
+/// The caller supplies the already scrubbed process environment; it is never logged.
+pub fn claude_host_query(probe: &ClaudeProbe, env: &HashMap<String, String>) -> Value {
+    json!({"engine":"claude", "bin":probe.bin, "cwd":probe.cwd, "env":env,
+        "kind":"models", "claude":{"settingSources":probe.setting_sources,
+        "strictMcpConfig":probe.strict_mcp_config,"permissionMode":probe.permission_mode}})
+}
+
+/// A refused or malformed host reply must not replace the last known catalog.
+pub fn claude_host_models(answer: &Value) -> Result<Vec<Value>, String> {
+    if answer["ok"] == true {
+        if let Some(rows) = answer["models"].as_array() { return Ok(rows.clone()); }
+    }
+    Err(match answer.get("error").filter(|v| !v.is_null()) {
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => super::routes::js_string(v),
+        None => "Claude Code listed no models.".into(),
+    })
+}
 pub type ProbeFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// The engine layer implements IO: no ambient PATH, HOME, credentials, hooks, or prompt turn here.
 /// Claude probes use an idle prompt stream, call supportedModels and always close, even on error.
