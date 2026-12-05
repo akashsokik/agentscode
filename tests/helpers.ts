@@ -3,7 +3,8 @@ import './isolate.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentTask, Autonomy, EngineInfo, EngineKind, ServerEvent } from '../shared/types.ts';
+import type { AgentTask, Autonomy, EngineInfo, EngineKind, ServerEvent, SuperState } from '../shared/types.ts';
+import { applySuperPatch } from '../shared/superPatch.ts';
 import type { Runner, RunnerContext, RunnerImage } from '../server/agents/runner.ts';
 import type { DreamEngine, DreamEngineRequest } from '../server/dream.ts';
 import { AgentManager } from '../server/manager.ts';
@@ -182,4 +183,25 @@ export function projectDir(dir: string, name: string): string {
   const full = path.join(dir, name);
   fs.mkdirSync(full, { recursive: true });
   return full;
+}
+
+/**
+ * The SuperAgent views the app holds after each `super` or `superPatch` event, in order (ACH-257): the
+ * patches applied the way web/store.ts applies them, each checked to build on the version before it.
+ */
+export function superViews(events: ServerEvent[], start: SuperState | null = null): SuperState[] {
+  const views: SuperState[] = [];
+  let view = start;
+  for (const event of events) {
+    if (event.type === 'super') view = event.super;
+    else if (event.type === 'superPatch') {
+      if (!view) throw new Error('a superPatch before any whole view');
+      if (view.version !== event.from) throw new Error(`a superPatch from ${event.from} on view ${view.version}`);
+      const next = applySuperPatch(view, event.patch);
+      if (!next) throw new Error('a superPatch naming an item the view does not have');
+      view = { ...next, version: event.to };
+    } else continue;
+    views.push(view);
+  }
+  return views;
 }

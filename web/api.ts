@@ -188,6 +188,8 @@ export const api = {
   decideProfile: (proposalId: string, action: 'accept' | 'reject') => request<UserProfile>('POST', `/api/profile/proposals/${proposalId}`, { action }),
   /** Set up the SuperAgent (409 when there is one). Changes also arrive as `super` events. */
   createSuper: () => request<Agent>('POST', '/api/super', {}),
+  /** The SuperAgent's whole view with its version: for a window that missed a `superPatch` (ACH-257). */
+  superView: () => request<SuperState>('GET', '/api/super'),
   /** Answer one of its questions with a choice or your own words, or put it aside. */
   answerSuper: (askId: string, body: { answer: string } | { dismiss: true }) => request<SuperState>('POST', `/api/super/asks/${askId}`, body),
   /** The issues backlog: add, change, remove and reorder (0 first). Changes also arrive as `super` events. */
