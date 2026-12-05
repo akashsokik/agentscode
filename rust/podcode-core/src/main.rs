@@ -26,7 +26,6 @@ mod family;
 mod procgroup;
 mod proxy;
 mod refs;
-#[allow(dead_code)] // served by the process family once the front door lets keyless families in (Ada, R6)
 mod pushguard;
 #[allow(dead_code)] // written once the restart worker moves to Rust (R9b); its format is pinned now
 mod restart_state;

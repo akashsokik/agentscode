@@ -1,5 +1,6 @@
 //! The route families this build has (family.rs `all()`), one module each.
 
+pub mod process;
 pub mod terminals;
 pub mod storage;
 pub mod transcripts;

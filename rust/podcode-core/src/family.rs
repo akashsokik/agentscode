@@ -118,6 +118,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::refs::Refs),
         // R5d (ACH-305): read-only allocated-byte storage scans; cleanup stays TypeScript's.
         Arc::new(crate::families::storage::Storage::default()),
+        // R9a (ACH-268): the force-push guard's files and tokens.
+        Arc::new(crate::families::process::ProcessFamily::default()),
     ]
 }
 
