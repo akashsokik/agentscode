@@ -292,6 +292,7 @@ mod tests {
         assert_eq!(cksum(&binary).split(' ').nth(1), Some("70000"));
     }
 
+    #[cfg(unix)]
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("podcode-pushguard-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

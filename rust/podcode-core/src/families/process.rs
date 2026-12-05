@@ -138,6 +138,7 @@ impl Family for ProcessFamily {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn context(name: &str) -> Context {
         let dir = std::env::temp_dir().join(format!("podcode-process-family-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
