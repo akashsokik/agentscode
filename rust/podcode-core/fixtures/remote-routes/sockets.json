@@ -1,0 +1,99 @@
+[
+ {
+  "path": "/ws",
+  "result": {
+   "kind": "feed"
+  }
+ },
+ {
+  "path": "/ws/",
+  "result": null
+ },
+ {
+  "path": "/WS",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/term_1",
+  "result": {
+   "kind": "terminal",
+   "id": "term_1"
+  }
+ },
+ {
+  "path": "/ws/terminal/a-b_C9",
+  "result": {
+   "kind": "terminal",
+   "id": "a-b_C9"
+  }
+ },
+ {
+  "path": "/ws/terminal/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "result": {
+   "kind": "terminal",
+   "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+ },
+ {
+  "path": "/ws/terminal/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/a/b",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/a%2Fb",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/a.b",
+  "result": null
+ },
+ {
+  "path": "/ws/Terminal/x",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/x/",
+  "result": null
+ },
+ {
+  "path": "/ws/browser/tab_1",
+  "result": {
+   "kind": "browser",
+   "id": "tab_1"
+  }
+ },
+ {
+  "path": "/ws/browser/",
+  "result": null
+ },
+ {
+  "path": "/ws/browser/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "result": {
+   "kind": "browser",
+   "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+ },
+ {
+  "path": "/ws/browser/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "result": null
+ },
+ {
+  "path": "/browser-bridge",
+  "result": null
+ },
+ {
+  "path": "/ws/terminal/é",
+  "result": null
+ },
+ {
+  "path": "/api/state",
+  "result": null
+ }
+]

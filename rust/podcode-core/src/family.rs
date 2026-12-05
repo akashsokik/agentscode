@@ -120,6 +120,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::storage::Storage::default()),
         // R5c (ACH-304): GET /api/usage/:engine/read, the engine usage reads TypeScript's tracker asks for.
         Arc::new(crate::families::usage::family()),
+        // R5a (ACH-264): GET /api/work, for the projects src/work proves; the rest goes to TypeScript.
+        Arc::new(crate::families::work::WorkFamily::default()),
         // R9a (ACH-268): the force-push guard's files and tokens.
         Arc::new(crate::families::process::ProcessFamily::default()),
     ]
