@@ -159,3 +159,127 @@ test('GET /api/work: Rust answers a project its slice proves with TypeScript\'s 
     await t.stop();
   }
 });
+
+// ACH-353: real checkout rows, the owner-write handback, filter safety, and a shared TS/Rust cache.
+test('open worktrees: Rust builds live rows, forwards owner writes, and matches the TS graph bytes', { timeout: 120_000 }, async () => {
+  const t = await start({ seed(home) {
+    fs.writeFileSync(path.join(home, 'rust.json'), JSON.stringify({ front: 'rust', families: { work: 'rust' } }));
+  } });
+  try {
+    const repo = t.dir('worktrees');
+    git(repo, 'init', '-q');
+    commit(repo, 'base.txt', 'base');
+    const project = await t.api.addProject({ path: repo, name: 'Checkouts' });
+    const agent = await t.api.createAgent({ name: 'WorkOwner', engine: 'antigravity', projectIds: [project.id], autonomy: 'full', worktree: true });
+    const folder = agent.worktree.path as string;
+    const branch = agent.worktree.branch as string;
+    commit(folder, 'branch.txt', 'owned work');
+    // The filter is configured AFTER the commit; status must override it before reading the dirty file.
+    fs.writeFileSync(path.join(folder, '.gitattributes'), 'branch.txt filter=tripwire\n');
+    git(repo, 'config', 'filter.tripwire.clean', `touch '${path.join(t.run, 'FILTER-RAN')}'`);
+    git(repo, 'config', 'filter.tripwire.process', `touch '${path.join(t.run, 'FILTER-RAN')}'`);
+    git(repo, 'config', 'filter.tripwire.required', 'true');
+    fs.writeFileSync(path.join(folder, 'branch.txt'), 'changed\n');
+    fs.writeFileSync(path.join(folder, '.gitignore'), 'dist/\n.env\n');
+    fs.writeFileSync(path.join(folder, '.env'), 'fixture-secret');
+    fs.mkdirSync(path.join(folder, 'dist')); fs.writeFileSync(path.join(folder, 'dist', 'out'), 'rebuilt');
+    fs.symlinkSync(t.dir('dependencies'), path.join(folder, 'node_modules'));
+    // Keep the old owned tip visible despite a busy main. Fixed fixture times make it old;
+    // dirty changes keep it active and exercise graphWindow's reserved tip/context path.
+    for (let i = 0; i < 24; i++) commit(repo, 'main.txt', `main ${i}`);
+    const route = `/api/work?project=${project.id}&fresh=1`;
+    const first = await t.http('GET', route);
+    assert.equal(first.status, 200);
+    if (t.kind === 'rust') assert.ok(first.headers.get('etag'), 'unknown commit owner must be written by TS');
+    const ownersFile = path.join(t.home, 'work', 'owners.json');
+    const owners = fs.readFileSync(ownersFile);
+    const answer = await t.http('GET', route);
+    assert.equal(answer.status, 200);
+    const row = answer.json.projects[0];
+    assert.equal(row.inProgress.length, 1);
+    assert.equal(row.inProgress[0].branch, branch);
+    assert.equal(row.inProgress[0].agentName, 'WorkOwner');
+    assert.equal(row.inProgress[0].changed, 1);
+    assert.equal(row.inProgress[0].untracked, 3, '.gitattributes, .gitignore and ignored .env; excludes dependency symlink/build output');
+    assert.deepEqual([row.inProgress[0].ahead, row.inProgress[0].behind], [1, 24]);
+    assert.ok(row.graph.some((c: any) => c.subject === 'owned work'), 'branch tip survives the 20-row window');
+    assert.equal(row.graph.length, 20);
+    assert.equal(fs.existsSync(path.join(t.run, 'FILTER-RAN')), false, 'status executes neither clean nor process filters');
+    assert.deepEqual(fs.readFileSync(ownersFile), owners, 'Rust read never rewrites owner bytes');
+    if (t.kind === 'rust') {
+      assert.equal(answer.headers.get('etag'), null, 'second request is built by Rust');
+      assert.equal(timeless(answer.text), timeless((await fromTypeScript(t, route)).text));
+    }
+    // A new commit forces handback again, even though a cached Rust view exists.
+    git(repo, 'config', '--remove-section', 'filter.tripwire');
+    commit(folder, 'next.txt', 'next owned work');
+    const next = await t.http('GET', route);
+    if (t.kind === 'rust') assert.ok(next.headers.get('etag'), 'new owner association is TS-owned');
+    // Live status is not read from the debounced state file.
+    await t.api.send(agent.id, 'Work fixture active turn');
+    await t.engines.nextTurn({ engine: 'agy', text: 'Work fixture active turn' });
+    const working = await t.http('GET', route);
+    assert.equal(working.json.projects[0].inProgress[0].state, 'working');
+    if (t.kind === 'rust') assert.equal(working.headers.get('etag'), null);
+    // Non-fresh polls on both sides share the exact same view, including a stale dirty count.
+    fs.writeFileSync(path.join(folder, 'new-untracked.txt'), 'new');
+    const cached = await t.http('GET', `/api/work?project=${project.id}`);
+    assert.deepEqual(cached.json.projects, working.json.projects);
+    if (t.kind === 'rust') assert.equal(timeless(cached.text), timeless((await fromTypeScript(t, `/api/work?project=${project.id}`)).text));
+    const lead = await t.api.createAgent({ name: 'Lead', projectId: project.id, engine: 'antigravity', role: 'lead', autonomy: 'full', worktree: false });
+    const reviewer = await t.api.createAgent({ name: 'Reviewer', projectId: project.id, engine: 'antigravity', role: 'reviewer', autonomy: 'full', worktree: false });
+    await t.api.setProjectLead(project.id, { leadId: lead.id });
+    const activate = async (id: string) => { await t.api.send(id, `Work review turn ${id}`); return t.engines.nextTurn({ text: `Work review turn ${id}` }); };
+    const leadTurn = await activate(lead.id);
+    const reviewTurn = await activate(reviewer.id);
+    const call = async (token: string, tool: string, args: unknown) => {
+      const response = await t.http('POST', '/api/comms', { tool, args }, { 'x-podcode-user': '', Authorization: `Bearer ${token}` });
+      assert.equal(response.status, 200, response.text);
+      return response.json.podcodeMidTurnMail ? response.json.result : response.json;
+    };
+    const added = await call(leadTurn.token!, 'note_add', { project: project.id, title: 'Work fixture ref', body: 'Only this known ref is shown.' });
+    const noteId = added.added.id;
+    const request = await call(leadTurn.token!, 'delegate_task', { to_agent_id: reviewer.id, kind: 'review', task: `Review ${branch} ${noteId} ABC-N999`, acceptance_criteria: 'Report fixture evidence' });
+    const reviewing = await t.http('GET', route);
+    assert.equal(reviewing.json.projects[0].inProgress[0].state, 'reviewing');
+    assert.deepEqual(reviewing.json.projects[0].inProgress[0].refs, [noteId]);
+    assert.equal(reviewing.json.projects[0].inProgress[0].conversationId, request.conversationId);
+    await call(reviewTurn.token!, 'report_result', { message_id: request.id, outcome: 'passed', summary: `Reviewed ${branch}`, evidence: 'Fixture complete' });
+    const approved = await t.http('GET', route);
+    assert.equal(approved.json.projects[0].inProgress[0].state, 'approved');
+    assert.equal(approved.json.projects[0].inProgress[0].reviewer, 'Reviewer');
+    if (t.kind === 'rust') {
+      assert.equal(approved.headers.get('etag'), null);
+      assert.equal(timeless(approved.text), timeless((await fromTypeScript(t, route)).text));
+    }
+
+  } finally { await t.stop(); }
+});
+
+test('Work bridge requires the desktop key and a local Host', async () => {
+  const t = await start();
+  try {
+    const body = { fresh: true, project: null };
+    const url = `${t.base}/api/internal/work/context`;
+    for (const extra of [{}, { authorization: 'Bearer fake-agent' }, { cookie: `podcode_user=${t.key}` }]) {
+      const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...extra }, body: JSON.stringify(body) });
+      assert.notEqual(response.status, 200); await response.body?.cancel();
+    }
+    const { default: http } = await import('node:http');
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = http.request(url, { method: 'POST', headers: { host: 'foreign.example', 'x-podcode-user': t.key, 'content-type': 'application/json' } }, res => { res.resume(); res.on('end', () => resolve(res.statusCode!)); });
+      req.on('error', reject); req.end(JSON.stringify(body));
+    });
+    assert.equal(status, 403);
+    const login = await fetch(`${t.base}/login?code=${await t.loginCode()}`);
+    const session = (await login.text()).match(/token: '([0-9a-f]+)'/)?.[1];
+    assert.ok(session);
+    const browser = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-podcode-user': session }, body: JSON.stringify(body) });
+    assert.equal(browser.status, 403); await browser.body?.cancel();
+    const valid = await t.http('POST', '/api/internal/work/context', body);
+    assert.equal(valid.status, 200);
+    assert.ok(valid.json.version);
+    const rejected = await t.http('POST', '/api/internal/work/result', { ...body, version: 'stale', rows: [] });
+    assert.deepEqual(rejected.json, { accepted: false });
+  } finally { await t.stop(); }
+});

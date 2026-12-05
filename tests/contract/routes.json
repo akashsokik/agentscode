@@ -213,6 +213,10 @@
    "path": "/api/internal/storage/source"
   },
   {
+   "method": "POST",
+   "path": "/api/internal/work/:operation"
+  },
+  {
    "method": "GET",
    "path": "/api/issues/:issueId/decisions"
   },
