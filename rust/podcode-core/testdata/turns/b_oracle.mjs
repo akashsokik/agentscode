@@ -31,6 +31,8 @@ const handoff = [
   // which no Rust string holds: a known limit, left out here.)
   { entries: [user(`${'x'.repeat(297)}🙂${'tail '.repeat(10)}`), agent('Short é')], lastSummary: 'y'.repeat(400) },
   { entries: Array.from({ length: 3 }, () => agent(long(2000))) },
+  // Short lines, so the budget's edge decides how many are kept; and two fresh starts, the last one counting.
+  { entries: [user('Before', { sessionStart: true }), agent('Older'), user('Again', { sessionStart: 1 }), ...Array.from({ length: 120 }, (_, n) => user(`Line ${n} ${'z'.repeat(20)}`))] },
 ];
 const handoffCases = handoff.map(input => ({ input, session: lastSession(input.entries).map(e => e.id), body: handoffBody(input) }));
 const notes = [['claude', 'codex'], ['codex', 'antigravity'], ['orcacode', 'claude']].map(([from, to]) => ({ from, to, body: 'B', note: handoffNote({ from, to, body: 'B' }), switched: switchedText(to) }));
