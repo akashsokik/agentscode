@@ -26,6 +26,7 @@ mod proxy;
 mod switches;
 mod terminals;
 mod transcripts;
+mod prs;
 #[cfg(test)]
 mod proxy_tests;
 
