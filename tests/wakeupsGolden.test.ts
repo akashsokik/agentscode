@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { inQuietHours } from '../shared/superAgent.ts';
-import type { Checkback, IssueEvent, IssueWatch, SuperIssue } from '../shared/types.ts';
-import { checkbackDelay, consumedWakes, dueWakes, planWakes, wakePrompt, watchHits, withHit, type WakeAgent } from '../server/wakeups.ts';
-import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, GATE_CASES, HELD_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, TICK_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+import type { Checkback, IssueEvent, IssueWatch, SuperIssue, WatchOn } from '../shared/types.ts';
+import { applyWatchHits, checkbackDelay, consumedWakes, dueWakes, planWakes, wakePrompt, watchHits, withHit, type WakeAgent } from '../server/wakeups.ts';
+import { APPLY_CASES, CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, GATE_CASES, HELD_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, TICK_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
 import { runTick, type TickHost } from '../server/superTick.ts';
 import { dailyHeld, podcodeHeld, updateBlocked, wakeHeld, watcherHeld, type GateSettings } from '../server/wakeGate.ts';
 
@@ -100,6 +100,10 @@ function table() {
       const stuckNoted = new Set<string>();
       for (let i = 0; i < c.ticks; i++) { log.push(`-- tick ${i + 1}`); runTick(host, stuckNoted); }
       return { ...c, log };
+    }),
+    applyWatchHits: APPLY_CASES.map(c => {
+      const out = applyWatchHits(c.agents as unknown as { id: string; watches?: IssueWatch[] }[], c.hits as { watchedId: string; on: WatchOn; line: string }[], id => c.own.includes(id));
+      return { ...c, out: { changed: out.changed.map(x => JSON.stringify(x)), hit: out.hit } };
     }),
     quietHours: QUIET_CASES.map(([from, to, hour, minute]) => ({
       from: from ?? null, to: to ?? null, hour, minute,

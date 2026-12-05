@@ -305,3 +305,16 @@ fn the_tick_makes_the_same_calls_in_the_same_order() {
         assert_eq!(serde_json::json!(host.log), case["log"], "{}", case["name"]);
     }
 }
+
+#[test]
+fn apply_watch_hits_matches() {
+    let table = golden();
+    for case in cases(&table, "applyWatchHits") {
+        let hits: Vec<Hit> = list(&case["hits"]).iter().map(|h| Hit { watched_id: h["watchedId"].as_str().unwrap().into(), on: match h["on"].as_str().unwrap() { "status" => "status", "labels" => "labels", "reply" => "reply", _ => "blocker" }, line: h["line"].as_str().unwrap().into() }).collect();
+        let own: Vec<&str> = case["own"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        let (changed, hit) = apply_watch_hits(&list(&case["agents"]), &hits, |id| own.contains(&id));
+        let changed: Vec<Value> = changed.iter().map(|(id, w)| Value::String(serde_json::to_string(&serde_json::json!({ "agentId": id, "watches": w })).unwrap())).collect();
+        assert_eq!(Value::Array(changed), case["out"]["changed"], "{}", case["name"]);
+        assert_eq!(Value::Bool(hit), case["out"]["hit"], "{}", case["name"]);
+    }
+}

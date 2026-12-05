@@ -223,3 +223,20 @@ export const TICK_CASES = [
   },
   { name: 'an update that went takes the slot: no mail drain', ticks: 1, superId: 'sup', woke: 0, flush: true, now: 10_000_000, routines: [], agents: [], approvals: [] },
 ];
+
+/** applyWatchHits cases: agents' watches, an event's hits, and whose event it was (`own`). */
+export const APPLY_CASES = [
+  {
+    name: 'each line on every matching watch; the actor\'s own and unmatched kinds left alone',
+    own: ['bo'],
+    hits: [{ watchedId: 'i1', on: 'status', line: 'WEB-1: moved' }, { watchedId: 'i2', on: 'blocker', line: 'WEB-2: unblocked' }],
+    agents: [
+      { id: 'ada', watches: [{ issueId: 'i1', on: ['status', 'reply'], at: 1 }, { issueId: 'i2', on: ['status'], at: 1 }, { issueId: 'i3', on: ['status'], at: 1, hits: ['old'] }] },
+      { id: 'bo', watches: [{ issueId: 'i1', on: ['status'], at: 1 }] },
+      { id: 'cy' },
+      { id: 'dee', watches: [{ issueId: 'i2', on: ['blocker'], at: 1, hits: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'], wokeAt: 3 }] },
+      { id: 'eve', watches: [] },
+    ],
+  },
+  { name: 'no hits: nothing looked at', own: [], hits: [], agents: [{ id: 'ada', watches: [{ issueId: 'i1', on: ['status'], at: 1 }] }] },
+];

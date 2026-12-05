@@ -109,6 +109,30 @@ export function consumedWakes(checkbacks: readonly Checkback[], watches: readonl
   return { ...(kept.length ? { checkbacks: kept } : {}), ...(left.length ? { watches: left } : {}) };
 }
 
+/**
+ * An issue event's hits, onto the watches they match (the manager's recordWatchHits, ACH-136): each
+ * line waits on every matching watch (its issue, one of its `on`) for the minute tick to deliver,
+ * except the actor's own (`isOwn`). Returns the agents whose watches changed, in order, and whether any
+ * watch got a line. Pure, so the Rust core can be held to it (ACH-273).
+ */
+export function applyWatchHits(agents: readonly { id: string; watches?: IssueWatch[] }[], hits: readonly { watchedId: string; on: WatchOn; line: string }[], isOwn: (agentId: string) => boolean): { changed: { agentId: string; watches: IssueWatch[] }[]; hit: boolean } {
+  const changed: { agentId: string; watches: IssueWatch[] }[] = [];
+  let hit = false;
+  if (!hits.length) return { changed, hit };
+  for (const agent of agents) {
+    if (!agent.watches?.length || isOwn(agent.id)) continue;
+    // The list is written back whenever it was looked at, as the manager did (same watches if none matched).
+    const watches = agent.watches.map(w => {
+      const lines = hits.filter(h => h.watchedId === w.issueId && w.on.includes(h.on)).map(h => h.line);
+      if (!lines.length) return w;
+      hit = true;
+      return lines.reduce(withHit, w);
+    });
+    changed.push({ agentId: agent.id, watches });
+  }
+  return { changed, hit };
+}
+
 /** What a wake planner needs of an agent: who it is and its wake lists. */
 export interface WakeAgent { id: string; name: string; role: string; checkbacks?: Checkback[]; watches?: IssueWatch[] }
 

@@ -93,7 +93,7 @@ import {
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
-import { checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
+import { applyWatchHits, checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits } from './wakeups.ts';
 import { podcodeHeld } from './wakeGate.ts';
 import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
@@ -4011,20 +4011,11 @@ export class AgentManager {
    * minute tick to deliver. Never to the actor's own watch. True when a watch got it.
    */
   private recordWatchHits(issues: readonly SuperIssue[], issue: SuperIssue, e: IssueEvent, who: string): boolean {
-    const hits = watchHits(issues, issue, e, who);
-    if (!hits.length) return false;
     const superId = this.superId();
-    let hit = false;
-    for (const agent of this.store.agents.values()) {
-      if (!agent.watches?.length) continue;
-      const own = (e.by.kind === 'agent' && e.by.id === agent.id) || (e.by.kind === 'super' && agent.id === superId);
-      if (own) continue;
-      agent.watches = agent.watches.map(w => {
-        const lines = hits.filter(h => h.watchedId === w.issueId && w.on.includes(h.on)).map(h => h.line);
-        if (!lines.length) return w;
-        hit = true;
-        return lines.reduce(withHit, w);
-      });
+    const { changed, hit } = applyWatchHits([...this.store.agents.values()], watchHits(issues, issue, e, who), id => (e.by.kind === 'agent' && e.by.id === id) || (e.by.kind === 'super' && id === superId));
+    for (const { agentId, watches } of changed) {
+      const agent = this.store.agents.get(agentId);
+      if (agent) agent.watches = watches;
     }
     return hit;
   }
@@ -4830,6 +4821,10 @@ export class AgentManager {
    * Watches on an issue that was removed, or closed with nothing left to tell, end here. Returns how
    * many turns it started.
    */
+  // Planned, then applied: every watcher note and every agent's mayStart check run before the first
+  // runner.send. The old loop sent each turn as it went; the two agree because nothing a send does
+  // changes another agent's mayStart, and CLAIM_PROMPTS_PER_TICK is 1. Raising the cap means checking
+  // that again (ACH-273).
   private deliverWakes(max: number): number {
     if (this.shuttingDown) return 0;
     const now = this.claimClock();

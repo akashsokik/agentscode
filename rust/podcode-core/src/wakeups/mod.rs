@@ -337,6 +337,38 @@ pub fn js_number(n: f64) -> Value {
     }
 }
 
+/// wakeups.ts applyWatchHits (the manager's recordWatchHits): an issue event's hits onto the watches
+/// they match, every agent's but the actor's (`is_own`). Returns each looked-at agent's new watches, in
+/// order, and whether any watch got a line.
+pub fn apply_watch_hits(agents: &[Value], hits: &[Hit], is_own: impl Fn(&str) -> bool) -> (Vec<(String, Vec<Value>)>, bool) {
+    let mut changed = Vec::new();
+    let mut hit = false;
+    if hits.is_empty() {
+        return (changed, hit);
+    }
+    for agent in agents {
+        let id = text_of(agent, "id").unwrap_or("");
+        let Some(watches) = agent.get("watches").and_then(Value::as_array).filter(|w| !w.is_empty()) else { continue };
+        if is_own(id) {
+            continue;
+        }
+        let watches = watches
+            .iter()
+            .map(|w| {
+                let on: Vec<&str> = w.get("on").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                let lines: Vec<&str> = hits.iter().filter(|h| text_of(w, "issueId") == Some(h.watched_id.as_str()) && on.contains(&h.on)).map(|h| h.line.as_str()).collect();
+                if lines.is_empty() {
+                    return w.clone();
+                }
+                hit = true;
+                lines.iter().fold(w.clone(), |watch, line| with_hit(&watch, line))
+            })
+            .collect();
+        changed.push((id.to_string(), watches));
+    }
+    (changed, hit)
+}
+
 /// JavaScript truthiness, for the flags wake-ups carry (`forUser`).
 fn js_truthy(value: Option<&Value>) -> bool {
     match value {

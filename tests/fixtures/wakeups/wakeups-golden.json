@@ -2634,6 +2634,132 @@
       ]
     }
   ],
+  "applyWatchHits": [
+    {
+      "name": "each line on every matching watch; the actor's own and unmatched kinds left alone",
+      "own": [
+        "bo"
+      ],
+      "hits": [
+        {
+          "watchedId": "i1",
+          "on": "status",
+          "line": "WEB-1: moved"
+        },
+        {
+          "watchedId": "i2",
+          "on": "blocker",
+          "line": "WEB-2: unblocked"
+        }
+      ],
+      "agents": [
+        {
+          "id": "ada",
+          "watches": [
+            {
+              "issueId": "i1",
+              "on": [
+                "status",
+                "reply"
+              ],
+              "at": 1
+            },
+            {
+              "issueId": "i2",
+              "on": [
+                "status"
+              ],
+              "at": 1
+            },
+            {
+              "issueId": "i3",
+              "on": [
+                "status"
+              ],
+              "at": 1,
+              "hits": [
+                "old"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "bo",
+          "watches": [
+            {
+              "issueId": "i1",
+              "on": [
+                "status"
+              ],
+              "at": 1
+            }
+          ]
+        },
+        {
+          "id": "cy"
+        },
+        {
+          "id": "dee",
+          "watches": [
+            {
+              "issueId": "i2",
+              "on": [
+                "blocker"
+              ],
+              "at": 1,
+              "hits": [
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7",
+                "8",
+                "9",
+                "10"
+              ],
+              "wokeAt": 3
+            }
+          ]
+        },
+        {
+          "id": "eve",
+          "watches": []
+        }
+      ],
+      "out": {
+        "changed": [
+          "{\"agentId\":\"ada\",\"watches\":[{\"issueId\":\"i1\",\"on\":[\"status\",\"reply\"],\"at\":1,\"hits\":[\"WEB-1: moved\"]},{\"issueId\":\"i2\",\"on\":[\"status\"],\"at\":1},{\"issueId\":\"i3\",\"on\":[\"status\"],\"at\":1,\"hits\":[\"old\"]}]}",
+          "{\"agentId\":\"dee\",\"watches\":[{\"issueId\":\"i2\",\"on\":[\"blocker\"],\"at\":1,\"hits\":[\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"WEB-2: unblocked\"],\"wokeAt\":3}]}"
+        ],
+        "hit": true
+      }
+    },
+    {
+      "name": "no hits: nothing looked at",
+      "own": [],
+      "hits": [],
+      "agents": [
+        {
+          "id": "ada",
+          "watches": [
+            {
+              "issueId": "i1",
+              "on": [
+                "status"
+              ],
+              "at": 1
+            }
+          ]
+        }
+      ],
+      "out": {
+        "changed": [],
+        "hit": false
+      }
+    }
+  ],
   "quietHours": [
     {
       "from": "22:00",
