@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
 import { inQuietHours, QUIET_HOURS_DEFAULT, QUIET_HOURS_OFF, quietHoursOn, WAKE_CAP_DEFAULT, wakeCapOn } from '../shared/superAgent.ts';
 import { DEFAULT_SETTINGS } from '../shared/types.ts';
 import { harness } from './helpers.ts';
@@ -36,6 +38,50 @@ test('switching both off saves what the server reads as off, and it stays off af
     assert.equal(again.settings.superWake, true, 'no cap, not no wake-ups');
   } finally {
     await h.manager.shutdown().catch(() => {});
+  }
+});
+
+test('switching both back on restores 22:00 to 08:00 and 6 an hour, and that survives a restart too', async () => {
+  const h = harness();
+  try {
+    h.manager.updateSettings({ superQuietFrom: '23:30', superQuietTo: '06:15', superMaxWakesPerHour: 12 });
+    // Off, then on again with what each switch sends.
+    h.manager.updateSettings({ ...QUIET_HOURS_OFF, superMaxWakesPerHour: 0 });
+    h.manager.updateSettings({ ...QUIET_HOURS_DEFAULT, superMaxWakesPerHour: WAKE_CAP_DEFAULT });
+    await h.manager.shutdown();
+    const { Store } = await import('../server/store.ts');
+    const again = new Store(h.store.dataDir);
+    again.load();
+    assert.equal(again.settings.superQuietFrom, '22:00');
+    assert.equal(again.settings.superQuietTo, '08:00');
+    assert.equal(again.settings.superMaxWakesPerHour, 6);
+    assert.equal(quietHoursOn(again.settings), true);
+    assert.equal(wakeCapOn(again.settings), true);
+    assert.equal(inQuietHours(again.settings, new Date(2026, 11, 5, 23, 0)), true, 'the night is quiet again');
+    assert.equal(inQuietHours(again.settings, new Date(2026, 11, 5, 12, 0)), false);
+  } finally {
+    await h.manager.shutdown().catch(() => {});
+  }
+});
+
+test('the Toggle reads as off for the stored Off values and on for the restored ones', async () => {
+  const { createServer } = await import('vite');
+  const server = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, logLevel: 'silent', appType: 'custom',
+    server: { middlewareMode: true, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true, include: [] },
+    ssr: { external: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'] },
+  });
+  try {
+    const { Toggle } = await server.ssrLoadModule('/web/mono/settings.tsx') as { Toggle: (props: object) => unknown };
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const shown = (on: boolean) => renderToStaticMarkup(createElement(Toggle as never, { label: 'Quiet hours', on, onChange: () => {} } as never));
+    assert.match(shown(quietHoursOn(QUIET_HOURS_OFF)), /role="switch" aria-label="Quiet hours" aria-checked="false"/);
+    assert.match(shown(wakeCapOn({ superMaxWakesPerHour: 0 })), /aria-checked="false"/);
+    assert.match(shown(quietHoursOn(QUIET_HOURS_DEFAULT)), /aria-checked="true"/);
+    assert.match(shown(wakeCapOn({ superMaxWakesPerHour: WAKE_CAP_DEFAULT })), /aria-checked="true"/);
+  } finally {
+    await server.close();
   }
 });
 
