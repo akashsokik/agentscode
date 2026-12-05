@@ -893,6 +893,90 @@
       ]
     },
     {
+      "name": "a reply cut through an emoji drops the whole emoji (ACH-322)",
+      "issueId": "c",
+      "event": {
+        "kind": "comment",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "at": 1,
+        "by": {
+          "kind": "user"
+        }
+      },
+      "who": "Dee",
+      "issues": [
+        {
+          "id": "a",
+          "key": "WEB-1",
+          "title": "Fix the login aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀bbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "status": "done",
+          "relations": [
+            {
+              "type": "blocks",
+              "issueId": "b"
+            },
+            {
+              "type": "blocks",
+              "issueId": "c"
+            },
+            {
+              "type": "related",
+              "issueId": "d"
+            },
+            {
+              "type": "blocks",
+              "issueId": "gone"
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "key": "WEB-2",
+          "title": "Ship  the\n release",
+          "status": "todo",
+          "relations": []
+        },
+        {
+          "id": "c",
+          "key": "WEB-3",
+          "title": "Write docs",
+          "status": "backlog",
+          "relations": []
+        },
+        {
+          "id": "d",
+          "key": "WEB-4",
+          "title": "Also blocks b",
+          "status": "in_progress",
+          "relations": [
+            {
+              "type": "blocks",
+              "issueId": "b"
+            }
+          ]
+        },
+        {
+          "id": "e",
+          "key": "WEB-5",
+          "title": "Closed, but blocks c",
+          "status": "canceled",
+          "relations": [
+            {
+              "type": "blocks",
+              "issueId": "c"
+            }
+          ]
+        }
+      ],
+      "out": [
+        {
+          "watchedId": "c",
+          "on": "reply",
+          "line": "WEB-3 \"Write docs\": Dee wrote: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\""
+        }
+      ]
+    },
+    {
       "name": "a reply with runs of whitespace",
       "issueId": "c",
       "event": {

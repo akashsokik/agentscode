@@ -60,6 +60,7 @@ export const HIT_CASES = [
   { name: 'labels set', issueId: 'b', event: { kind: 'labels', from: '', to: 'ui, bug', at: 1, by: { kind: 'user' } }, who: 'Cy' },
   { name: 'labels removed', issueId: 'b', event: { kind: 'labels', from: 'ui', to: '', at: 1, by: { kind: 'user' } }, who: 'Cy' },
   { name: 'a reply, clipped at 300 UTF-16 units with an emoji just inside', issueId: 'c', event: { kind: 'comment', text: withEmojiAt(297, 350), at: 1, by: { kind: 'user' } }, who: 'Dee' },
+  { name: 'a reply cut through an emoji drops the whole emoji (ACH-322)', issueId: 'c', event: { kind: 'comment', text: withEmojiAt(298, 350), at: 1, by: { kind: 'user' } }, who: 'Dee' },
   { name: 'a reply with runs of whitespace', issueId: 'c', event: { kind: 'comment', text: '  Looks\tgood \n\n to me  ', at: 1, by: { kind: 'user' } }, who: 'Dee' },
   { name: 'another kind of event: nothing', issueId: 'c', event: { kind: 'created', at: 1, by: { kind: 'user' } }, who: 'Dee' },
 ].map(c => ({ ...c, issues }));

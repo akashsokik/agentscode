@@ -110,13 +110,14 @@ pub fn js_len(text: &str) -> usize {
 }
 
 /// wakeups.ts clip: whitespace runs as one space, trimmed, and over `max` UTF-16 units cut to `max - 1`
-/// and an ellipsis. A cut that would split a surrogate pair keeps the whole character out (TypeScript
-/// leaves half of it, which no Rust string can hold; ACH-273 raises that as a TS fix).
+/// and an ellipsis. A cut that would split a surrogate pair leaves the whole character out, as
+/// TypeScript does since ACH-322.
 pub fn clip(text: &str, max: usize) -> String {
     clip_with(text, max, "…")
 }
 
-/// server/agents/describe.ts clip, the manager's: the same cut, ending in three dots.
+/// server/agents/describe.ts clip, the manager's: the same cut, ending in three dots. Unlike wakeups.ts
+/// since ACH-322, TypeScript's still slices through an emoji at the cut; here the whole character goes.
 pub fn clip_dots(text: &str, max: usize) -> String {
     clip_with(text, max, "...")
 }
