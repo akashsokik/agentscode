@@ -43,6 +43,7 @@ pub fn enabled(switches: &crate::switches::Switches) -> Vec<Arc<dyn Family>> {
 
 /// A family made of an axum router (R3 on: `files::router()`, `statics::router(config)`), for the
 /// requests `owns` picks. The router sees the request exactly as it came.
+#[allow(dead_code)] // built by R3 and later slices
 pub struct AxumFamily {
     pub name: &'static str,
     pub owns: fn(&Request<Incoming>) -> bool,
