@@ -115,7 +115,8 @@ manager.engineUsage = new EngineUsageBoard({
   readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
 const server = createServer(manager, hub, {
-  distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError,
+  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError,
+  assetRoots: contract?.assets,
   ...(contract ? { contract: { clock: contract.clock, idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
 });
 

@@ -28,7 +28,7 @@ import { isRemoteId } from '../shared/machines.ts';
 import type { LocalView, Machines } from './machines.ts';
 import { trackRequests } from './stallLog.ts';
 import { sendId } from '../shared/sendId.ts';
-import { mountContractRoutes, type ContractHooks } from './contract.ts';
+import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -159,6 +159,7 @@ export function createApp(
   machines?: Machines,
   // The desktop window's current page's last uncaught renderer error (ACH-201), for /api/health.
   rendererError: () => RendererError | null = () => null,
+  assets?: AssetRoots,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -196,7 +197,7 @@ export function createApp(
     });
   });
   // Built demos for PodCode's own browser (ACH-217), read-only; outside /api, so no key, as pages and assets.
-  app.use('/demos', demosRoute(DEMOS_DIR));
+  app.use('/demos', demosRoute(assets?.demos ?? DEMOS_DIR));
   // The one-time sign-in link the server prints when no desktop app holds the key (npm run dev).
   app.get('/login', (req, res) => {
     if (!(auth instanceof UserKey) || !auth.redeemLoginCode(req.query.code)) {
@@ -228,8 +229,9 @@ export function createApp(
 
   app.get('/browser-auth-sw.js', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    const source = path.resolve(import.meta.dirname, '../public/browser-auth-sw.js');
-    res.sendFile(fs.existsSync(source) ? source : path.resolve(import.meta.dirname, '../dist/browser-auth-sw.js'), { dotfiles: 'allow' });
+    const source = assets ? path.join(assets.public, 'browser-auth-sw.js') : path.resolve(import.meta.dirname, '../public/browser-auth-sw.js');
+    const built = assets ? path.join(assets.dist, 'browser-auth-sw.js') : path.resolve(import.meta.dirname, '../dist/browser-auth-sw.js');
+    res.sendFile(fs.existsSync(source) ? source : built, { dotfiles: 'allow' });
   });
   app.post('/api/auth/socket-ticket', (req, res) => {
     const target = req.body?.path;
@@ -725,13 +727,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots);
   // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
   if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame

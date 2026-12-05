@@ -75,6 +75,8 @@ export class ContractHttpError extends Error {
 }
 
 export interface StartOptions {
+  /** Disposable static fixtures; TypeScript accepts the override only in gated contract mode. */
+  assets?: { dist: string; public: string; demos: string };
   /** Called with the data folder (and the run folder) before the server starts: files to seed. */
   seed?: (home: string, run: string) => void;
 }
@@ -423,7 +425,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
       localNetwork: async () => 'unknown',
     });
     linkMachines(m, machines);
-    server = createServer(m, hub, { terminals: t, usage, auth, machines, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
     machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
@@ -462,7 +464,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
 // ---- ts and rust: a child server -----------------------------------------------------------------
 
 /** This process's environment without anything that would change the child server's paths or mode. */
-export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv {
+export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets']): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PODCODE|AGENTSCODE)_/.test(name)));
   for (const name of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete env[name];
   return {
@@ -473,6 +475,7 @@ export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv
     PATH: `${run.bin}${path.delimiter}${process.env.PATH ?? ''}`,
     PODCODE_CONTRACT: '1',
     PODCODE_CONTRACT_KEY: key,
+    ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
   };
 }
 
@@ -520,7 +523,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command(kind);
-      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key), detached: true, stdio: ['ignore', out, out] });
+      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets), detached: true, stdio: ['ignore', out, out] });
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });

@@ -219,7 +219,10 @@ fn only_families_rust_json_gives_to_rust_are_enabled() {
     let mut switches = crate::switches::Switches::default();
     assert!(crate::family::enabled(&switches).is_empty());
     switches.families.insert("files".into(), "rust".into());
-    // R1 ships no families, so even a switched-on name enables nothing yet.
+    assert_eq!(crate::family::enabled(&switches).iter().map(|f| f.name()).collect::<Vec<_>>(), vec!["files"]);
+    switches.families.insert("unknown".into(), "rust".into());
+    assert_eq!(crate::family::enabled(&switches).len(), 1);
+    switches.families.insert("files".into(), "ts".into());
     assert!(crate::family::enabled(&switches).is_empty());
 }
 

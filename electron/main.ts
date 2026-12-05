@@ -25,7 +25,7 @@ import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
-import { coreBinaryPath, freePort, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
+import { coreAssetRoots, coreBinaryPath, freePort, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
 import type net from 'node:net';
 import { resolveDataDir } from '../server/dataDir.ts';
 import { readRustSwitches } from '../server/rustSwitches.ts';
@@ -73,7 +73,7 @@ async function prepareFront(): Promise<void> {
   }
   const upstream = await freePort();
   const start = async () => {
-    const started = await startFrontDoor({ binary, publicPort: PORT, upstreamPort: upstream, dataDir, log: line => console.error(`[podcode-core] ${line}`) });
+    const started = await startFrontDoor({ binary, publicPort: PORT, upstreamPort: upstream, dataDir, assets: coreAssetRoots(app.getAppPath()), log: line => console.error(`[podcode-core] ${line}`) });
     if (userKey) started.sendUserKey(userKey);
     console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, to the server on ${upstream} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
     return started;
