@@ -1,0 +1,2907 @@
+{
+  "agents": [
+    {
+      "id": "a1",
+      "name": "Ada",
+      "worktree": {
+        "branch": "feat/ACH-12-x"
+      }
+    },
+    {
+      "id": "a2",
+      "name": "Bo",
+      "worktree": null
+    }
+  ],
+  "codes": [
+    "ACH",
+    "ALL",
+    "OB2"
+  ],
+  "checks": [
+    {
+      "raw": {},
+      "expected": {
+        "name": "check",
+        "state": "pending"
+      }
+    },
+    {
+      "raw": {
+        "__typename": "StatusContext",
+        "context": "legacy",
+        "state": "SUCCESS",
+        "targetUrl": "https://x/ok"
+      },
+      "expected": {
+        "name": "legacy",
+        "state": "success",
+        "url": "https://x/ok"
+      }
+    },
+    {
+      "raw": {
+        "state": "FAILURE"
+      },
+      "expected": {
+        "name": "check",
+        "state": "failure"
+      }
+    },
+    {
+      "raw": {
+        "state": "ERROR"
+      },
+      "expected": {
+        "name": "check",
+        "state": "failure"
+      }
+    },
+    {
+      "raw": {
+        "state": "PENDING"
+      },
+      "expected": {
+        "name": "check",
+        "state": "pending"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "SUCCESS",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "success",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "SKIPPED",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "skipped",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "NEUTRAL",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "neutral",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "FAILURE",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "failure",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "TIMED_OUT",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "failure",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "CANCELLED",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "failure",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "ACTION_REQUIRED",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "failure",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "STARTUP_FAILURE",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "failure",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "STALE",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "failure",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "ci",
+        "status": "COMPLETED",
+        "conclusion": "UNKNOWN",
+        "detailsUrl": "https://x/check",
+        "workflowName": "build"
+      },
+      "expected": {
+        "name": "ci",
+        "state": "pending",
+        "url": "https://x/check",
+        "workflow": "build"
+      }
+    },
+    {
+      "raw": {
+        "name": "queued",
+        "status": "IN_PROGRESS",
+        "conclusion": "SUCCESS"
+      },
+      "expected": {
+        "name": "queued",
+        "state": "pending"
+      }
+    }
+  ],
+  "reviews": [
+    {
+      "raw": [
+        {
+          "author": {
+            "login": "ada"
+          },
+          "state": "APPROVED",
+          "submittedAt": "one"
+        },
+        {
+          "author": {
+            "login": "bo"
+          },
+          "state": "PENDING"
+        },
+        {
+          "author": {
+            "login": "ada"
+          },
+          "state": "COMMENTED",
+          "submittedAt": "two"
+        },
+        {
+          "author": {
+            "login": "bo"
+          },
+          "state": "CHANGES_REQUESTED"
+        },
+        {
+          "state": "DISMISSED"
+        }
+      ],
+      "expected": [
+        {
+          "author": "ada",
+          "state": "approved",
+          "at": "one"
+        },
+        {
+          "author": "bo",
+          "state": "changes_requested"
+        },
+        {
+          "author": "someone",
+          "state": "dismissed"
+        }
+      ]
+    },
+    {
+      "raw": [],
+      "expected": []
+    }
+  ],
+  "prs": [
+    {
+      "raw": {
+        "number": 57,
+        "state": "OPEN",
+        "headRefName": "feat/ACH-12-x",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": false,
+        "author": {
+          "login": "app/dependabot"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": null,
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "APPROVED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#57",
+        "repo": "owner/repo",
+        "number": 57,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "open",
+        "author": "dependabot",
+        "authorIsBot": true,
+        "agentId": "a1",
+        "branch": "feat/ACH-12-x",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "approved",
+        "issueKey": "ACH-12",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 58,
+        "state": "OPEN",
+        "headRefName": "agents/BO/fix",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": false,
+        "author": {
+          "login": "bot[bot]"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": null,
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "CHANGES_REQUESTED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#58",
+        "repo": "owner/repo",
+        "number": 58,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "open",
+        "author": "bot[bot]",
+        "authorIsBot": true,
+        "agentId": "a2",
+        "branch": "agents/BO/fix",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "changes_requested",
+        "issueKey": "ALL-3",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 59,
+        "state": "OPEN",
+        "headRefName": "other",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": true,
+        "author": {
+          "login": "person"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": null,
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "REVIEW_REQUIRED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#59",
+        "repo": "owner/repo",
+        "number": 59,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "draft",
+        "author": "person",
+        "authorIsBot": false,
+        "branch": "other",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "review_required",
+        "issueKey": "ALL-3",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 57,
+        "state": "MERGED",
+        "headRefName": "feat/ACH-12-x",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": false,
+        "author": {
+          "login": "app/dependabot"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": "2026-12-05T01:00:00Z",
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "APPROVED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#57",
+        "repo": "owner/repo",
+        "number": 57,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "merged",
+        "author": "dependabot",
+        "authorIsBot": true,
+        "agentId": "a1",
+        "branch": "feat/ACH-12-x",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": "2026-12-05T01:00:00Z",
+        "mergeCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "approved",
+        "issueKey": "ACH-12",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 58,
+        "state": "MERGED",
+        "headRefName": "agents/BO/fix",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": false,
+        "author": {
+          "login": "bot[bot]"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": "2026-12-05T01:00:00Z",
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "CHANGES_REQUESTED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#58",
+        "repo": "owner/repo",
+        "number": 58,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "merged",
+        "author": "bot[bot]",
+        "authorIsBot": true,
+        "agentId": "a2",
+        "branch": "agents/BO/fix",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": "2026-12-05T01:00:00Z",
+        "mergeCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "changes_requested",
+        "issueKey": "ALL-3",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 59,
+        "state": "MERGED",
+        "headRefName": "other",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": true,
+        "author": {
+          "login": "person"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": "2026-12-05T01:00:00Z",
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "REVIEW_REQUIRED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#59",
+        "repo": "owner/repo",
+        "number": 59,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "merged",
+        "author": "person",
+        "authorIsBot": false,
+        "branch": "other",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": "2026-12-05T01:00:00Z",
+        "mergeCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "review_required",
+        "issueKey": "ALL-3",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 57,
+        "state": "CLOSED",
+        "headRefName": "feat/ACH-12-x",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": false,
+        "author": {
+          "login": "app/dependabot"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": null,
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "APPROVED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#57",
+        "repo": "owner/repo",
+        "number": 57,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "closed",
+        "author": "dependabot",
+        "authorIsBot": true,
+        "agentId": "a1",
+        "branch": "feat/ACH-12-x",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "approved",
+        "issueKey": "ACH-12",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 58,
+        "state": "CLOSED",
+        "headRefName": "agents/BO/fix",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": false,
+        "author": {
+          "login": "bot[bot]"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": null,
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "CHANGES_REQUESTED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#58",
+        "repo": "owner/repo",
+        "number": 58,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "closed",
+        "author": "bot[bot]",
+        "authorIsBot": true,
+        "agentId": "a2",
+        "branch": "agents/BO/fix",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "changes_requested",
+        "issueKey": "ALL-3",
+        "projects": []
+      }
+    },
+    {
+      "raw": {
+        "number": 59,
+        "state": "CLOSED",
+        "headRefName": "other",
+        "title": "Fix ALL-3",
+        "body": "OB2-5",
+        "isDraft": true,
+        "author": {
+          "login": "person"
+        },
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "mergedAt": null,
+        "mergeCommit": {
+          "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "reviewDecision": "REVIEW_REQUIRED",
+        "reviews": [
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "APPROVED",
+            "submittedAt": "one"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "PENDING"
+          },
+          {
+            "author": {
+              "login": "ada"
+            },
+            "state": "COMMENTED",
+            "submittedAt": "two"
+          },
+          {
+            "author": {
+              "login": "bo"
+            },
+            "state": "CHANGES_REQUESTED"
+          },
+          {
+            "state": "DISMISSED"
+          }
+        ],
+        "statusCheckRollup": [
+          {},
+          {
+            "__typename": "StatusContext",
+            "context": "legacy",
+            "state": "SUCCESS",
+            "targetUrl": "https://x/ok"
+          },
+          {
+            "state": "FAILURE"
+          },
+          {
+            "state": "ERROR"
+          },
+          {
+            "state": "PENDING"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SUCCESS",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "SKIPPED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "NEUTRAL",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "TIMED_OUT",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "CANCELLED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "ACTION_REQUIRED",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STARTUP_FAILURE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "STALE",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "ci",
+            "status": "COMPLETED",
+            "conclusion": "UNKNOWN",
+            "detailsUrl": "https://x/check",
+            "workflowName": "build"
+          },
+          {
+            "name": "queued",
+            "status": "IN_PROGRESS",
+            "conclusion": "SUCCESS"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#59",
+        "repo": "owner/repo",
+        "number": 59,
+        "title": "Fix ALL-3",
+        "url": "",
+        "state": "closed",
+        "author": "person",
+        "authorIsBot": false,
+        "branch": "other",
+        "updatedAt": "2026-12-05T00:00:00Z",
+        "body": "OB2-5",
+        "checks": [
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "legacy",
+            "state": "success",
+            "url": "https://x/ok"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "failure"
+          },
+          {
+            "name": "check",
+            "state": "pending"
+          },
+          {
+            "name": "ci",
+            "state": "success",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "skipped",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "neutral",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "failure",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "ci",
+            "state": "pending",
+            "url": "https://x/check",
+            "workflow": "build"
+          },
+          {
+            "name": "queued",
+            "state": "pending"
+          }
+        ],
+        "checksSummary": {
+          "total": 16,
+          "passed": 2,
+          "failed": 8,
+          "pending": 4
+        },
+        "reviews": [
+          {
+            "author": "ada",
+            "state": "approved",
+            "at": "one"
+          },
+          {
+            "author": "bo",
+            "state": "changes_requested"
+          },
+          {
+            "author": "someone",
+            "state": "dismissed"
+          }
+        ],
+        "reviewDecision": "review_required",
+        "issueKey": "ALL-3",
+        "projects": []
+      }
+    }
+  ],
+  "details": [
+    {
+      "raw": {},
+      "expected": {
+        "id": "owner/repo#57",
+        "createdAt": "",
+        "baseRef": "",
+        "additions": 0,
+        "deletions": 0,
+        "files": [],
+        "filesTotal": 0,
+        "commits": [],
+        "commitsTotal": 0,
+        "fetchedAt": 123456
+      }
+    },
+    {
+      "raw": {
+        "createdAt": "now",
+        "baseRefName": "main",
+        "additions": 10,
+        "deletions": 2,
+        "changedFiles": 999,
+        "files": [
+          {
+            "path": "",
+            "additions": 4
+          },
+          {
+            "path": "file-0",
+            "additions": 0,
+            "deletions": "bad"
+          },
+          {
+            "path": "file-1",
+            "additions": 1,
+            "deletions": "bad"
+          },
+          {
+            "path": "file-2",
+            "additions": 2,
+            "deletions": "bad"
+          },
+          {
+            "path": "file-3",
+            "additions": 3,
+            "deletions": "bad"
+          }
+        ],
+        "commits": [
+          {
+            "oid": ""
+          },
+          {
+            "oid": "oid-0",
+            "messageHeadline": "commit 0",
+            "authors": [
+              {
+                "login": "login"
+              }
+            ],
+            "authoredDate": "authored",
+            "committedDate": ""
+          },
+          {
+            "oid": "oid-1",
+            "messageHeadline": "commit 1",
+            "authors": [
+              {
+                "name": "Name"
+              }
+            ],
+            "authoredDate": "authored",
+            "committedDate": "committed"
+          },
+          {
+            "oid": "oid-2",
+            "messageHeadline": "commit 2",
+            "authors": [
+              {
+                "login": "login"
+              }
+            ],
+            "authoredDate": "authored",
+            "committedDate": ""
+          },
+          {
+            "oid": "oid-3",
+            "messageHeadline": "commit 3",
+            "authors": [
+              {
+                "name": "Name"
+              }
+            ],
+            "authoredDate": "authored",
+            "committedDate": "committed"
+          }
+        ]
+      },
+      "expected": {
+        "id": "owner/repo#57",
+        "createdAt": "now",
+        "baseRef": "main",
+        "additions": 10,
+        "deletions": 2,
+        "files": [
+          {
+            "path": "file-0",
+            "additions": 0,
+            "deletions": 0
+          },
+          {
+            "path": "file-1",
+            "additions": 1,
+            "deletions": 0
+          },
+          {
+            "path": "file-2",
+            "additions": 2,
+            "deletions": 0
+          },
+          {
+            "path": "file-3",
+            "additions": 3,
+            "deletions": 0
+          }
+        ],
+        "filesTotal": 999,
+        "commits": [
+          {
+            "oid": "oid-0",
+            "headline": "commit 0",
+            "author": "login",
+            "at": "authored"
+          },
+          {
+            "oid": "oid-1",
+            "headline": "commit 1",
+            "author": "Name",
+            "at": "committed"
+          },
+          {
+            "oid": "oid-2",
+            "headline": "commit 2",
+            "author": "login",
+            "at": "authored"
+          },
+          {
+            "oid": "oid-3",
+            "headline": "commit 3",
+            "author": "Name",
+            "at": "committed"
+          }
+        ],
+        "commitsTotal": 4,
+        "fetchedAt": 123456
+      }
+    }
+  ],
+  "keys": [
+    {
+      "texts": [
+        "xACH-4, ACH-4b, ach-4, ACHIEVE-3, 2AB-1"
+      ],
+      "expected": null
+    },
+    {
+      "texts": [
+        "ACH-0 ACH-000 ACH-012"
+      ],
+      "expected": "ACH-12"
+    },
+    {
+      "texts": [
+        "main",
+        "Title ALL-2",
+        "body ACH-4"
+      ],
+      "expected": "ALL-2"
+    },
+    {
+      "texts": [
+        "feat/OB2-5"
+      ],
+      "expected": "OB2-5"
+    },
+    {
+      "texts": [
+        "éACH-6"
+      ],
+      "expected": "ACH-6"
+    },
+    {
+      "texts": [
+        "ACH-D7 ACH-N4"
+      ],
+      "expected": null
+    },
+    {
+      "texts": [
+        "UTF-8 ACH-1"
+      ],
+      "expected": "ACH-1"
+    }
+  ]
+}
