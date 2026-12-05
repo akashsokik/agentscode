@@ -3,6 +3,7 @@
 //!   podcode-core --port <n>                                    the sidecar: GET /healthz only (ACH-253)
 //!   podcode-core --port <n> --upstream <m> [--data-dir <dir>]  the front door (ACH-258): every request
 //!                                                              and upgrade to 127.0.0.1:<m>
+//!   podcode-core --families                                    the route families this build has
 //!
 //!   podcode-core                                               the server (PORT set, no arguments): the
 //!                                                              front door on PORT, with the TypeScript
@@ -58,6 +59,11 @@ fn args() -> Result<Args, String> {
             "--data-dir" => data_dir = Some(PathBuf::from(it.next().ok_or("--data-dir needs a value")?)),
             "--version" => {
                 println!("podcode-core {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
+            "--families" => {
+                // The route families this build has, comma-separated: what rust.json can switch to Rust.
+                println!("{}", family::all().iter().map(|f| f.name()).collect::<Vec<_>>().join(","));
                 std::process::exit(0);
             }
             other => return Err(format!("unknown argument: {other}")),

@@ -571,17 +571,6 @@ impl Terminals {
             self.changed();
         }
     }
-
-    /// End every terminal, when PodCode stops.
-    pub fn close_all(&self) {
-        let all: Vec<Arc<Session>> = self.sessions.lock().unwrap().drain().map(|(_, s)| s).collect();
-        for session in &all {
-            end(session);
-        }
-        if !all.is_empty() {
-            self.changed();
-        }
-    }
 }
 
 fn end(session: &Arc<Session>) {

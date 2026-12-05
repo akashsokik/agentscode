@@ -484,7 +484,7 @@ mod tests {
         let mut later = json!({ "type": "terminals", "terminals": [] });
         family.events.patch_event(&mut later);
         assert_eq!(later["terminals"].as_array().unwrap().len(), 1, "the machines went; this Mac's stays");
-        family.terminals.close_all();
+        family.terminals.close_project("p1");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
