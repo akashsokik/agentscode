@@ -61,7 +61,7 @@ test('stored values keep working: an older 0 (no wake-ups) becomes wake-ups off;
   assert.equal(empty.settings.wakeCapZeroIsUnlimited, true);
 });
 
-test('Settings says 0 means no cap, as for the daily budget', () => {
+test('Settings says how to have no cap: the row\'s Off switch, which saves 0 (ACH-246)', () => {
   const row = SETTINGS_INDEX.find(r => r.id === 'wakes-per-hour');
-  assert.match(row?.description ?? '', /0 means no cap/);
+  assert.match(row?.description ?? '', /Off means no cap/);
 });
