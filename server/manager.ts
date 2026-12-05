@@ -324,7 +324,13 @@ function codexWritesOnlyStart(agent: Agent): boolean {
 }
 
 /** The runner for an agent's engine. */
-function createEngineRunner(ctx: RunnerContext): Runner {
+/** The Rust engine host when rust.json runs Claude there (ACH-282): dreams and model listing go through it too. */
+function claudeHost(): string | null {
+  const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
+  return host && useExternalRunner('claude', DATA_DIR, host) ? host : null;
+}
+
+export function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
   // The Rust engine host when rust.json turns it on for this engine (ACH-281, R10); else in-process, as before.
   const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
@@ -515,7 +521,7 @@ export class AgentManager {
         const agent = this.store.agents.get(id);
         return Boolean(this.runners.get(id)?.busy) || agent?.status === 'working' || agent?.status === 'waiting';
       },
-      engine: options.dreamEngine ?? defaultDreamEngine({ claude: engines.claude.path, codex: engines.codex.path, orcacode: engines.orcacode.path, antigravity: engines.antigravity?.path ?? null }),
+      engine: options.dreamEngine ?? defaultDreamEngine({ claude: engines.claude.path, codex: engines.codex.path, orcacode: engines.orcacode.path, antigravity: engines.antigravity?.path ?? null }, claudeHost()),
       broadcast: event => this.hub.broadcast(event),
       note: (agentId, text) => this.addEntry(agentId, { id: randomUUID(), kind: 'system', text }),
       memoryChanged: (agent, entries) => this.publishMemory(agent.id, entries),
@@ -862,7 +868,7 @@ export class AgentManager {
     const discover = async (engine: EngineKind) => {
       if (!this.engines[engine].available) return;
       try {
-        const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path)
+        const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path, claudeHost())
           : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path)
           : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null)
           : await discoverCodexModels(this.engines.codex.path);

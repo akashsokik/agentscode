@@ -30,6 +30,7 @@
     "test": "node scripts/heavy.mjs suite -- npm run -s test:now --",
     "test:now": "node --import ./tests/isolate.ts --test tests/*.test.ts",
     "test:contract": "node scripts/heavy.mjs suite -- npm run -s test:contract:now --",
+    "test:drift": "node --test tests/drift/*.test.ts",
     "test:contract:now": "node --import ./tests/isolate.ts --test --test-force-exit tests/contract/*.test.ts",
     "contract:record": "node scripts/heavy.mjs suite -- env PODCODE_CONTRACT_RECORD=1 PODCODE_CONTRACT_TARGET=ts npm run -s test:contract:now --",
     "dist:win": "npm run build:desktop && electron-builder --win --x64 --publish never",

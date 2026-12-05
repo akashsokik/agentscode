@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { EngineKind, EngineModels, ModelOption, ModelProvider, ServiceTier } from '../shared/types.ts';
 import { orcacodeModelValue } from '../shared/engines.ts';
+import { hostQuery } from './agents/external.ts';
 
 // Ask each CLI which models it offers. Neither call sends a prompt, so neither costs tokens.
 
@@ -35,7 +36,10 @@ function unionEfforts(models: ModelOption[]): string[] {
 }
 
 export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([promise, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timed out')), ms))]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); });
+  // Cleared once settled, so a finished listing never holds the process open for the rest of the wait.
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 function readJson(file: string): Record<string, unknown> | null {
@@ -46,7 +50,25 @@ function readJson(file: string): Record<string, unknown> | null {
   }
 }
 
-export async function discoverClaudeModels(binPath: string | null): Promise<EngineModels> {
+/** A row of the CLI's `initialize` models list (the SDK's supportedModels()). */
+type ClaudeModelRow = { value: string; displayName: string; description: string; resolvedModel?: string; supportedEffortLevels?: string[]; supportsFastMode?: boolean };
+
+/**
+ * Claude's models, from its `initialize` answer. With `host` (rust.json "engines": { "claude": "rust" },
+ * ACH-282) the Rust engine host asks the CLI; otherwise the Agent SDK does.
+ */
+export async function discoverClaudeModels(binPath: string | null, host: string | null = null): Promise<EngineModels> {
+  if (host && binPath) {
+    const answer = await withTimeout(hostQuery(host, {
+      engine: 'claude', bin: binPath, cwd: os.homedir(),
+      env: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string')),
+      kind: 'models',
+      // No hooks or plugins needed just to list models.
+      claude: { settingSources: [], strictMcpConfig: true, permissionMode: 'default' },
+    }), 45_000);
+    if (answer.ok !== true || !Array.isArray(answer.models)) throw new Error(String(answer.error ?? 'Claude Code listed no models.'));
+    return claudeModels(answer.models as ClaudeModelRow[]);
+  }
   // A prompt stream that never yields: the CLI starts and answers control requests, but no turn runs.
   const idle: AsyncIterable<never> = { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) };
   const q = query({
@@ -60,33 +82,37 @@ export async function discoverClaudeModels(binPath: string | null): Promise<Engi
     },
   });
   try {
-    const list = await withTimeout(q.supportedModels(), 45_000);
-    const defaultRow = list.find((m) => m.value === 'default');
-    const models: ModelOption[] = list
-      .filter((m) => m.value !== 'default')
-      .map((m) => ({
-        value: m.value,
-        label: m.displayName,
-        description: m.description,
-        efforts: m.supportedEffortLevels ?? [],
-        ...(m.supportsFastMode ? { serviceTiers: [CLAUDE_FAST] } : {}),
-      }));
-    // A model pinned in ~/.claude/settings.json overrides the account default.
-    const settings = readJson(path.join(os.homedir(), '.claude', 'settings.json'));
-    const pinned = typeof settings?.model === 'string' ? settings.model : null;
-    const pinnedRow = pinned ? models.find((m) => m.value === pinned) : undefined;
-    const accountDefault = defaultRow?.description.split(/\s+\S\s+/)[0] || defaultRow?.resolvedModel || 'account default';
-    const effortSetting = typeof settings?.effortLevel === 'string' ? settings.effortLevel : null;
-    return {
-      defaultLabel: pinned ? (pinnedRow?.label ?? pinned) : accountDefault,
-      defaultEffort: effortSetting,
-      models,
-      efforts: unionEfforts(models),
-      discovered: true,
-    };
+    return claudeModels(await withTimeout(q.supportedModels(), 45_000));
   } finally {
     q.close();
   }
+}
+
+/** The models list as PodCode shows it, from the CLI's rows. */
+function claudeModels(list: ClaudeModelRow[]): EngineModels {
+  const defaultRow = list.find((m) => m.value === 'default');
+  const models: ModelOption[] = list
+    .filter((m) => m.value !== 'default')
+    .map((m) => ({
+      value: m.value,
+      label: m.displayName,
+      description: m.description,
+      efforts: m.supportedEffortLevels ?? [],
+      ...(m.supportsFastMode ? { serviceTiers: [CLAUDE_FAST] } : {}),
+    }));
+  // A model pinned in ~/.claude/settings.json overrides the account default.
+  const settings = readJson(path.join(os.homedir(), '.claude', 'settings.json'));
+  const pinned = typeof settings?.model === 'string' ? settings.model : null;
+  const pinnedRow = pinned ? models.find((m) => m.value === pinned) : undefined;
+  const accountDefault = defaultRow?.description.split(/\s+\S\s+/)[0] || defaultRow?.resolvedModel || 'account default';
+  const effortSetting = typeof settings?.effortLevel === 'string' ? settings.effortLevel : null;
+  return {
+    defaultLabel: pinned ? (pinnedRow?.label ?? pinned) : accountDefault,
+    defaultEffort: effortSetting,
+    models,
+    efforts: unionEfforts(models),
+    discovered: true,
+  };
 }
 
 export interface CodexModel {

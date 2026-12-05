@@ -2,6 +2,7 @@
 //! (docs/rust-migration/runner-protocol.md) on stdin and stdout and runs the engine CLIs, one
 //! adapter per engine. Today: Codex. It exits when its stdin ends, and its engine processes go with it.
 
+mod claude;
 mod codex;
 mod describe;
 mod paths;
@@ -16,7 +17,7 @@ use tokio::{
 };
 
 /// The adapters this build has (the hello answer).
-const ENGINES: &[&str] = &["codex"];
+const ENGINES: &[&str] = &["codex", "claude"];
 
 /// A runner with a turn going: how to ask it to stop.
 struct Running {
@@ -37,6 +38,10 @@ async fn main() {
         }
     });
     let mut running: HashMap<String, Running> = HashMap::new();
+    // Claude: one long-lived session per runner (claude.rs), and the one-shot queries beside them.
+    let mut sessions: HashMap<String, mpsc::UnboundedSender<claude::Cmd>> = HashMap::new();
+    let mut session_tasks = Vec::new();
+    let mut queries: HashMap<String, mpsc::Sender<()>> = HashMap::new();
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         running.retain(|_, r| !r.task.is_finished());
@@ -54,6 +59,15 @@ async fn main() {
                 out.raw(json!({ "t": "hello", "protocol": PROTOCOL, "host": "podcode-engines", "version": env!("CARGO_PKG_VERSION"), "engines": ENGINES }));
             }
             Inbound::Turn { runner, turn } => {
+                if turn.engine == "claude" {
+                    let session = sessions.entry(runner.clone()).or_insert_with(|| {
+                        let (tx, rx) = mpsc::unbounded_channel();
+                        session_tasks.push(tokio::spawn(claude::run_session(runner.clone(), out.clone(), rx)));
+                        tx
+                    });
+                    let _ = session.send(claude::Cmd::Turn(turn));
+                    continue;
+                }
                 if running.contains_key(&runner) {
                     out.hook("turnEnd", &runner, json!({ "result": { "ok": false, "summary": "", "error": "A turn is already running for this agent (the manager queues sends)." } }));
                     continue;
@@ -69,18 +83,53 @@ async fn main() {
             }
             Inbound::Interrupt { runner } => {
                 if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(codex::Stop::Interrupt); }
+                if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::Interrupt); }
             }
             Inbound::Close { runner } => {
                 // Retire the engine as codex.ts dispose does: SIGTERM, then SIGKILL after 4 s; its
                 // turn ends stopped. The task finishes on its own (no abort: that would skip the TERM).
                 if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(codex::Stop::Close); }
+                if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::Close); }
             }
-            // Engines in this build take no live changes, approvals or mail; the next turn carries settings.
-            Inbound::Set { .. } | Inbound::ApprovalResult { .. } | Inbound::Mail { .. } | Inbound::Other => {}
+            // Codex reads its settings per turn; Claude's session takes them live.
+            Inbound::Set { runner, autonomy, model, effort, service_tier } => {
+                if let Some(s) = sessions.get(&runner) {
+                    let mut change = serde_json::Map::new();
+                    for (key, value) in [("autonomy", autonomy), ("model", model), ("effort", effort), ("serviceTier", service_tier)] {
+                        if let Some(value) = value { change.insert(key.into(), json!(value)); }
+                    }
+                    let _ = s.send(claude::Cmd::Set(serde_json::Value::Object(change)));
+                }
+            }
+            Inbound::ControlResult { runner, id, response, error } => {
+                if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::ControlResult { id, response, error }); }
+            }
+            Inbound::Commands { runner, id } => match sessions.get(&runner) {
+                Some(s) => { let _ = s.send(claude::Cmd::Commands { id }); }
+                None => out.hook("commands.result", &runner, json!({ "id": id, "commands": null })),
+            },
+            Inbound::Query { id, query } => {
+                queries.retain(|_, cancel| !cancel.is_closed());
+                if query.turn.engine != "claude" {
+                    out.raw(json!({ "t": "query.result", "id": id, "ok": false, "error": format!("This engine host has no {} queries.", query.turn.engine) }));
+                    continue;
+                }
+                let (cancel, rx) = mpsc::channel(1);
+                queries.insert(id.clone(), cancel);
+                tokio::spawn(claude::run_query(id, *query, out.clone(), rx));
+            }
+            Inbound::QueryCancel { id } => {
+                if let Some(cancel) = queries.get(&id) { let _ = cancel.try_send(()); }
+            }
+            // Engines in this build take no approvals or mail over the protocol.
+            Inbound::ApprovalResult { .. } | Inbound::Mail { .. } | Inbound::Other => {}
         }
     }
     // stdin ended: the manager is gone. Stop every engine process, then let the last lines out.
     for (_, r) in running.drain() { r.task.abort(); }
+    // Claude sessions end their CLIs as a close does (stdin, then TERM, then KILL).
+    sessions.clear();
+    for task in session_tasks { let _ = task.await; }
     drop(out);
     let _ = writer.await;
 }
