@@ -82,8 +82,10 @@ test('over the WebSocket: a window\'s snapshot holds the version the next patch 
   server.listen(0, '127.0.0.1');
   await new Promise(resolve => server.once('listening', resolve));
   const port = (server.address() as AddressInfo).port;
+  const sockets: WebSocket[] = [];
   const feed = async () => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { [USER_HEADER]: key.token } });
+    sockets.push(ws);
     const events: ServerEvent[] = [];
     ws.on('message', data => events.push(JSON.parse(String(data)) as ServerEvent));
     await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
@@ -118,9 +120,8 @@ test('over the WebSocket: a window\'s snapshot holds the version the next patch 
     // GET /api/super gives the same view and version, for a window that missed one.
     const fetched = await (await fetch(`http://127.0.0.1:${port}/api/super`, { headers: { [USER_HEADER]: key.token } })).json() as SuperState;
     assert.equal(fetched.version, held(first.events).version);
-    first.ws.close();
-    second.ws.close();
   } finally {
+    for (const ws of sockets) ws.terminate();
     await manager.shutdown();
     await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
   }
