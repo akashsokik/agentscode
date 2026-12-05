@@ -13,10 +13,13 @@ use std::{
     collections::{HashMap, VecDeque},
     io::{Read, Write},
     path::Path,
-    sync::{mpsc as std_mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc as std_mpsc, Arc, Mutex,
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, oneshot};
 
 /// Output kept per terminal for pages that attach later, in bytes (about 1 MB, as server/terminals.ts).
 pub const REPLAY_LIMIT: usize = 1_000_000;
@@ -27,6 +30,8 @@ pub const MAX_PER_PROJECT: usize = 24;
 /// Chunks of output a page may lag behind before the shell stops being read: up to 64 reads of at
 /// most READ_CHUNK, the 4 MB high water server/terminals.ts paused at. It reads again as the page catches up.
 const CLIENT_BACKLOG: usize = 64;
+/// How long the exit waits for the shell's last output to be read, each time output last moved.
+const EXIT_SETTLE: Duration = Duration::from_millis(300);
 const READ_CHUNK: usize = 64 * 1024;
 /// What an idle terminal's foreground process is called: a shell. Anything else is a running program.
 #[cfg(unix)]
@@ -63,6 +68,91 @@ pub enum Out {
     Close(u16, &'static str),
 }
 
+/// One attached page as the session holds it (ACH-307): its output channel, bounded by CLIENT_BACKLOG,
+/// and the slot for its last frames (the exit, the close), which are never bounded or dropped.
+struct Client {
+    out: mpsc::Sender<Out>,
+    last: oneshot::Sender<Vec<Out>>,
+}
+
+impl Client {
+    /// The page's last frames. They reach it after every chunk already queued for it, in order, however
+    /// far behind it is: its output channel closes once this sender and any in-flight copy are gone.
+    fn finish(self, frames: Vec<Out>) {
+        let _ = self.last.send(frames);
+    }
+}
+
+/// What one page reads (ACH-307): the shell's output, at most CLIENT_BACKLOG chunks behind, then its
+/// last frames. A slow page gets every frame in order; only output holds the shell's reading back.
+pub struct Feed {
+    out: mpsc::Receiver<Out>,
+    last: oneshot::Receiver<Vec<Out>>,
+    tail: VecDeque<Out>,
+    out_done: bool,
+    last_done: bool,
+}
+
+impl Feed {
+    fn new(capacity: usize) -> (Client, Feed) {
+        let (out_tx, out) = mpsc::channel(capacity);
+        let (last_tx, last) = oneshot::channel();
+        (Client { out: out_tx, last: last_tx }, Feed { out, last, tail: VecDeque::new(), out_done: false, last_done: false })
+    }
+
+    /// The next frame; None once the last frames are read (or the session dropped the page). Cancel-safe.
+    pub async fn recv(&mut self) -> Option<Out> {
+        loop {
+            if let Some(frame) = self.tail.pop_front() {
+                return Some(frame);
+            }
+            if !self.out_done {
+                match self.out.recv().await {
+                    Some(frame) => return Some(frame),
+                    None => self.out_done = true,
+                }
+                continue;
+            }
+            if !self.last_done {
+                let frames = (&mut self.last).await.unwrap_or_default();
+                self.last_done = true;
+                self.tail.extend(frames);
+                continue;
+            }
+            return None;
+        }
+    }
+
+    /// The next frame if one is ready, as mpsc's try_recv (the tests read pages without a runtime).
+    #[cfg(test)]
+    pub fn try_recv(&mut self) -> Result<Out, mpsc::error::TryRecvError> {
+        use mpsc::error::TryRecvError;
+        loop {
+            if let Some(frame) = self.tail.pop_front() {
+                return Ok(frame);
+            }
+            if !self.out_done {
+                match self.out.try_recv() {
+                    Ok(frame) => return Ok(frame),
+                    Err(TryRecvError::Empty) => return Err(TryRecvError::Empty),
+                    Err(TryRecvError::Disconnected) => self.out_done = true,
+                }
+                continue;
+            }
+            if !self.last_done {
+                match self.last.try_recv() {
+                    Ok(frames) => self.tail.extend(frames),
+                    Err(oneshot::error::TryRecvError::Empty) => return Err(TryRecvError::Empty),
+                    Err(oneshot::error::TryRecvError::Closed) => {}
+                }
+                self.last_done = true;
+                continue;
+            }
+            return Err(TryRecvError::Disconnected);
+        }
+    }
+}
+
 /// A refusal, as the TypeScript server's HttpError: a status and `{ error }`.
 #[derive(Debug, PartialEq)]
 pub struct TermError {
@@ -85,7 +175,7 @@ struct State {
     tail: Vec<u8>,
     /// The shell's folder now, as it last reported it; where a split from it starts.
     cwd: String,
-    clients: Vec<mpsc::Sender<Out>>,
+    clients: Vec<Client>,
     exited: bool,
     size: (u16, u16),
 }
@@ -100,6 +190,8 @@ pub struct Session {
     #[cfg(not(unix))]
     killer: Mutex<Box<dyn portable_pty::ChildKiller + Send + Sync>>,
     state: Mutex<State>,
+    /// Chunks of output passed to every attached page so far: the exit waits while this moves (ACH-307).
+    delivered: AtomicU64,
 }
 
 fn now_ms() -> u64 {
@@ -282,14 +374,17 @@ impl Session {
                 let old = state.replay.pop_front().unwrap();
                 state.replay_len -= old.len();
             }
-            (bytes, state.clients.clone())
+            (bytes, state.clients.iter().map(|c| c.out.clone()).collect::<Vec<_>>())
         };
         let mut gone = false;
         for client in &clients {
             gone |= client.blocking_send(Out::Bytes(bytes.clone())).is_err();
         }
+        drop(clients);
+        // Progress, for the exit to wait on while a slow page still takes output (ACH-307).
+        self.delivered.fetch_add(1, Ordering::Relaxed);
         if gone {
-            self.state.lock().unwrap().clients.retain(|c| !c.is_closed());
+            self.state.lock().unwrap().clients.retain(|c| !c.out.is_closed());
         }
     }
 
@@ -466,6 +561,7 @@ impl Terminals {
             master: Mutex::new(pair.master),
             input: Mutex::new(Some(input)),
             state: Mutex::new(State { replay: VecDeque::new(), replay_len: 0, partial: Vec::new(), tail: Vec::new(), cwd, clients: Vec::new(), exited: false, size: (cols, rows) }),
+            delivered: AtomicU64::new(0),
         });
         self.sessions.lock().unwrap().insert(info.id.clone(), session.clone());
 
@@ -486,8 +582,18 @@ impl Terminals {
         let exiting = session.clone();
         std::thread::spawn(move || {
             let (exit_code, signal) = wait_for(&mut child, exiting.as_ref());
-            // The last output goes before the exit, unless something else keeps the terminal open.
-            let _ = reading.recv_timeout(Duration::from_millis(300));
+            // The last output goes before the exit, unless something else keeps the terminal open. A page
+            // still taking it slowly keeps the wait going while output moves (ACH-307); a reader that
+            // stalls for EXIT_SETTLE (a background job holding the terminal, a page that stopped reading)
+            // does not, and the page's queued output still comes before its exit frames.
+            let mut moved = exiting.delivered.load(Ordering::Relaxed);
+            while let Err(std_mpsc::RecvTimeoutError::Timeout) = reading.recv_timeout(EXIT_SETTLE) {
+                let now = exiting.delivered.load(Ordering::Relaxed);
+                if now == moved {
+                    break;
+                }
+                moved = now;
+            }
             terminals.exited(&exiting, exit_code, signal);
         });
         self.changed();
@@ -506,8 +612,7 @@ impl Terminals {
             message["signal"] = signal.into();
         }
         for client in clients {
-            let _ = client.try_send(Out::Text(message.to_string()));
-            let _ = client.try_send(Out::Close(1000, "exited"));
+            client.finish(vec![Out::Text(message.to_string()), Out::Close(1000, "exited")]);
         }
         let mut sessions = self.sessions.lock().unwrap();
         if sessions.get(&session.info.id).is_some_and(|s| Arc::ptr_eq(s, session)) {
@@ -518,9 +623,9 @@ impl Terminals {
     }
 
     /// A page attaches: it gets the kept output, then live output. None for no such terminal.
-    pub fn attach(&self, id: &str) -> Option<(Arc<Session>, mpsc::Receiver<Out>)> {
+    pub fn attach(&self, id: &str) -> Option<(Arc<Session>, Feed)> {
         let session = self.get(id)?;
-        let (tx, rx) = mpsc::channel(CLIENT_BACKLOG);
+        let (client, feed) = Feed::new(CLIENT_BACKLOG);
         {
             let mut state = session.state.lock().unwrap();
             if state.exited {
@@ -530,11 +635,11 @@ impl Terminals {
                 let all: Vec<u8> = state.replay.iter().flat_map(|b| b.iter().copied()).collect();
                 let all = Bytes::from(all);
                 state.replay = VecDeque::from([all.clone()]);
-                let _ = tx.try_send(Out::Bytes(all));
+                let _ = client.out.try_send(Out::Bytes(all));
             }
-            state.clients.push(tx);
+            state.clients.push(client);
         }
-        Some((session, rx))
+        Some((session, feed))
     }
 
     /// Of these terminals, the ones running a program, with its name: closing them would stop it.
@@ -578,7 +683,7 @@ fn end(session: &Arc<Session>) {
         (std::mem::take(&mut state.clients), state.exited)
     };
     for client in clients {
-        let _ = client.try_send(Out::Close(1000, "closed"));
+        client.finish(vec![Out::Close(1000, "closed")]);
     }
     if !exited {
         session.hang_up();
@@ -672,21 +777,133 @@ mod tests {
         assert_eq!(clamp_int(None, 2, 1000, 80), 80);
     }
 
-    #[cfg(unix)]
     fn project(dir: &Path) -> Project {
         Project { id: "p1".into(), name: "Alpha".into(), path: dir.to_string_lossy().into_owned() }
     }
 
-    #[cfg(unix)]
     fn temp_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("podcode-term-{name}-{}", new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
 
-    /// Reads a page's channel until the output matches, or fails after a few seconds.
+    // ACH-307: the last frames come after everything queued, in order, however far behind the page is.
+    #[test]
+    fn a_page_far_behind_gets_its_queued_output_then_its_last_frames_in_order() {
+        let (client, mut feed) = Feed::new(4);
+        for n in 0..4u8 {
+            client.out.try_send(Out::Bytes(Bytes::from(vec![n]))).unwrap();
+        }
+        // The page is CLIENT_BACKLOG behind: the old try_send of the exit was dropped here.
+        assert!(client.out.try_send(Out::Text("dropped".into())).is_err());
+        // A copy still in the reader's hands delivers once there is room, still before the last frames.
+        let in_flight = client.out.clone();
+        client.finish(vec![Out::Text(r#"{"type":"exit","exitCode":0}"#.into()), Out::Close(1000, "exited")]);
+        assert_eq!(feed.try_recv().unwrap(), Out::Bytes(Bytes::from(vec![0])));
+        in_flight.try_send(Out::Bytes(Bytes::from(vec![4]))).unwrap();
+        drop(in_flight);
+        let mut rest = Vec::new();
+        while let Ok(frame) = feed.try_recv() {
+            rest.push(frame);
+        }
+        assert_eq!(rest, vec![
+            Out::Bytes(Bytes::from(vec![1])),
+            Out::Bytes(Bytes::from(vec![2])),
+            Out::Bytes(Bytes::from(vec![3])),
+            Out::Bytes(Bytes::from(vec![4])),
+            Out::Text(r#"{"type":"exit","exitCode":0}"#.into()),
+            Out::Close(1000, "exited"),
+        ]);
+        assert_eq!(feed.try_recv(), Err(mpsc::error::TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn the_socket_side_reads_the_same_order_and_a_page_dropped_without_last_frames_just_ends() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let (client, mut feed) = Feed::new(2);
+            client.out.try_send(Out::Bytes(Bytes::from_static(b"a"))).unwrap();
+            client.out.try_send(Out::Bytes(Bytes::from_static(b"b"))).unwrap();
+            client.finish(vec![Out::Close(1000, "closed")]);
+            let mut got = Vec::new();
+            while let Some(frame) = feed.recv().await {
+                got.push(frame);
+            }
+            assert_eq!(got, vec![Out::Bytes(Bytes::from_static(b"a")), Out::Bytes(Bytes::from_static(b"b")), Out::Close(1000, "closed")]);
+            // A page the session forgets (a client dropped unfinished) ends, with nothing more.
+            let (client, mut feed) = Feed::new(2);
+            drop(client);
+            assert_eq!(feed.recv().await, None);
+        });
+    }
+
+    // ACH-307: a page reading slowly through more than CLIENT_BACKLOG chunks still gets every byte,
+    // then the exit frame and the close, never an abnormal end.
     #[cfg(unix)]
-    fn wait_for_output(rx: &mut mpsc::Receiver<Out>, seen: &mut String, want: &str) {
+    #[test]
+    fn a_slow_page_gets_every_byte_then_the_exit_frame() {
+        std::env::set_var("SHELL", "/bin/sh");
+        let dir = temp_dir("slow");
+        let terminals = Arc::new(Terminals::default());
+        let info = terminals.create(&project(&dir), None, None, None).unwrap();
+        let (session, mut rx) = terminals.attach(&info.id).unwrap();
+        // 300 kB of 'Q' (octal 121, so the echoed command has none), then exit 7.
+        const SIZE: usize = 300_000;
+        session.write(format!("head -c {SIZE} /dev/zero | tr '\\000' '\\121'; exit 7\r").into_bytes());
+        // The page falls far behind: its channel fills and the shell's output waits.
+        std::thread::sleep(Duration::from_millis(500));
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        let (mut q, mut chunks, mut last) = (0usize, 0usize, Vec::new());
+        loop {
+            assert!(std::time::Instant::now() < until, "no exit after {chunks} chunks, {q} bytes: {last:?}");
+            match rx.try_recv() {
+                Ok(Out::Bytes(b)) => {
+                    q += b.iter().filter(|&&c| c == b'Q').count();
+                    chunks += 1;
+                    // Slow: a chunk at a time, with a pause.
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                Ok(other) => last.push(other),
+                Err(mpsc::error::TryRecvError::Empty) => std::thread::sleep(Duration::from_millis(5)),
+                Err(mpsc::error::TryRecvError::Disconnected) => break,
+            }
+        }
+        assert!(chunks > CLIENT_BACKLOG, "the page was never far behind: {chunks} chunks");
+        assert_eq!(q, SIZE, "every byte of output, before the exit");
+        assert_eq!(last, vec![Out::Text(r#"{"type":"exit","exitCode":7}"#.into()), Out::Close(1000, "exited")]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // ACH-307: ConPTY runs, not only compiles: cmd.exe in its folder, its output, and its exit frames.
+    #[cfg(windows)]
+    #[test]
+    fn a_windows_shell_runs_in_its_folder_and_reports_its_exit() {
+        let dir = temp_dir("win");
+        let terminals = Arc::new(Terminals::default());
+        let info = terminals.create(&project(&dir), None, None, None).unwrap();
+        assert!(info.shell.to_ascii_lowercase().contains("cmd"), "{}", info.shell);
+        let (session, mut rx) = terminals.attach(&info.id).unwrap();
+        session.write(b"echo ready-%CD%\r\n".to_vec());
+        let mut seen = String::new();
+        wait_for_output(&mut rx, &mut seen, "ready-");
+        session.write(b"exit 3\r\n".to_vec());
+        let until = std::time::Instant::now() + Duration::from_secs(20);
+        let mut controls = Vec::new();
+        while !controls.iter().any(|o| matches!(o, Out::Close(..))) {
+            assert!(std::time::Instant::now() < until, "no exit: {controls:?}; output: {seen:?}");
+            match rx.try_recv() {
+                Ok(Out::Bytes(b)) => seen.push_str(&String::from_utf8_lossy(&b)),
+                Ok(other) => controls.push(other),
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        }
+        assert_eq!(controls, vec![Out::Text(r#"{"type":"exit","exitCode":3}"#.into()), Out::Close(1000, "exited")]);
+        assert!(terminals.list().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Reads a page's channel until the output matches, or fails after a few seconds.
+    fn wait_for_output(rx: &mut Feed, seen: &mut String, want: &str) {
         let until = std::time::Instant::now() + Duration::from_secs(8);
         while !seen.contains(want) {
             assert!(std::time::Instant::now() < until, "timed out waiting for {want:?}; output so far: {seen:?}");
