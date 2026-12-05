@@ -36,10 +36,9 @@ for (const era of ERAS) {
     // Looks stored under the first set's names (2026-11-09) are read under the new ones.
     assert.deepEqual(agents.map(a => a.avatar.shape), ['disc', 'tile', 'dome', 'bean']);
     // The backlog, from "goals", super.json's "issues" or issues.json, with keys either way. A home from
-    // before project codes (2026-11-09) has its issues keyed before the start gives its projects codes,
-    // so all three are ALL- keys, in the order they were made: today's behaviour, pinned as it is.
-    const keys = era === '2026-11-09' ? ['ALL-1:todo', 'ALL-2:todo', 'ALL-3:done'] : ['ALL-1:done', 'API-1:todo', 'WEB-1:todo'];
-    assert.deepEqual(state.super.issues.map(i => `${i.key}:${i.status}`).sort(), keys);
+    // before project codes (2026-11-09) gets its projects' codes before its issues are keyed (ACH-299),
+    // so project issues carry their project's key in every era, and only the one with no project is ALL-.
+    assert.deepEqual(state.super.issues.map(i => `${i.key}:${i.status}`).sort(), ['ALL-1:done', 'API-1:todo', 'WEB-1:todo']);
     // Before ACH-153 (2026-12-01 and older with a 0), an hourly cap of 0 meant no wake-ups.
     assert.equal(state.settings.superWake, era !== '2026-12-01');
 

@@ -324,7 +324,14 @@ function codexWritesOnlyStart(agent: Agent): boolean {
 }
 
 /** The runner for an agent's engine. */
-function createEngineRunner(ctx: RunnerContext): Runner {
+/** The Rust engine host when rust.json runs this engine there (ACH-282, ACH-283): its dreams and model listing go through it too. */
+function engineHost(engine: EngineKind): string | null {
+  const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
+  return host && useExternalRunner(engine, DATA_DIR, host) ? host : null;
+}
+const claudeHost = () => engineHost('claude');
+
+export function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
   // The Rust engine host when rust.json turns it on for this engine (ACH-281, R10); else in-process, as before.
   const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
@@ -472,7 +479,10 @@ export class AgentManager {
       onRead: data => { this.issueLinks.githubMerges(data.pullRequests); },
     });
     this.profile = new ProfileStore(store.dataDir);
-    // Issue keys use the project's code (ACH-25; ACH-D41).
+    // Issue keys use the project's code (ACH-25; ACH-D41). Every project has its code before the
+    // store's first read, which migrates a pre-ACH-D41 home's issues and gives them their keys: run any
+    // later, project issues would get ALL- keys (ACH-299).
+    this.assignProjectCodes();
     this.superStore = new SuperStore(store.dataDir, id => this.store.projects.get(id)?.code);
     // The updates feed (ACH-133) tells only what happens from now on: what is in the activity already is seen.
     for (const issue of this.superStore.issues()) this.feedSeen.set(issue.id, issue.activity.length);
@@ -512,7 +522,7 @@ export class AgentManager {
         const agent = this.store.agents.get(id);
         return Boolean(this.runners.get(id)?.busy) || agent?.status === 'working' || agent?.status === 'waiting';
       },
-      engine: options.dreamEngine ?? defaultDreamEngine({ claude: engines.claude.path, codex: engines.codex.path, orcacode: engines.orcacode.path, antigravity: engines.antigravity?.path ?? null }),
+      engine: options.dreamEngine ?? defaultDreamEngine({ claude: engines.claude.path, codex: engines.codex.path, orcacode: engines.orcacode.path, antigravity: engines.antigravity?.path ?? null }, claudeHost()),
       broadcast: event => this.hub.broadcast(event),
       note: (agentId, text) => this.addEntry(agentId, { id: randomUUID(), kind: 'system', text }),
       memoryChanged: (agent, entries) => this.publishMemory(agent.id, entries),
@@ -859,9 +869,9 @@ export class AgentManager {
     const discover = async (engine: EngineKind) => {
       if (!this.engines[engine].available) return;
       try {
-        const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path)
-          : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path)
-          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null)
+        const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path, claudeHost())
+          : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path, engineHost('orcacode'))
+          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null, engineHost('antigravity'))
           : await discoverCodexModels(this.engines.codex.path);
         this.models = { ...this.models, [engine]: found };
         this.hub.broadcast({ type: 'models', models: this.models });
@@ -4272,6 +4282,24 @@ export class AgentManager {
   /** A PodCode tool call, and the urgent mail waiting for its caller's running turn (ACH-149), if any. */
   async commsCall(token: string, tool: unknown, args: unknown): Promise<unknown> {
     const result = await this.commsTool(token, tool, args);
+    return this.withCommsMail(token, result);
+  }
+
+  /** R6 metadata stays live in TS until the agent/store families migrate. */
+  coreRefsSources(): { projects: Project[]; mentions: RefMentions } {
+    return { projects: [...this.store.projects.values()], mentions: this.refMentions };
+  }
+
+  /** R6 revalidates each read result; no token or caller ID is cached in Rust. */
+  checkCoreReadCaller(token: string, tool: string): void {
+    const sideOf = token ? this.sideTokens.get(token) : undefined;
+    const id = sideOf ?? (token ? [...this.tokens].find(([, value]) => value === token)?.[0] : undefined);
+    if (!id) throw new HttpError(401, 'Agent credentials expired.');
+    if (sideOf && !(SUPER_SIDE_COMMS as readonly string[]).includes(tool)) throw new HttpError(403, 'A side answer can only read. Leave this to the main session.');
+    this.agent(id);
+  }
+
+  withCommsMail(token: string, result: unknown): unknown {
     // A side answer's own token never takes the agent's mail: that copy of the session is not the turn.
     const id = token && !this.sideTokens.has(token) ? [...this.tokens].find(([, value]) => value === token)?.[0] : undefined;
     // Claude takes its mail only through its PostToolUse hook, which skips subagents: a PodCode call
@@ -5281,7 +5309,8 @@ export class AgentManager {
   }
 
   /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user. */
-  private superTick(): void {
+  // Also invoked explicitly by contract mode (ACH-320); advancing its clock does not fire timers.
+  superTick(): void {
     // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
     void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
     // Claims whose lease ran out go back to the queue, with or without a SuperAgent; wake-ups that are

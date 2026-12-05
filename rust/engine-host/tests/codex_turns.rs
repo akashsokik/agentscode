@@ -39,7 +39,7 @@ impl Host {
         let hello = host.next().await.unwrap();
         assert_eq!(hello["t"], "hello");
         assert_eq!(hello["protocol"], 1);
-        assert_eq!(hello["engines"], json!(["codex"]));
+        assert_eq!(hello["engines"], json!(["codex", "claude", "orcacode", "antigravity"]));
         host
     }
     async fn send(&mut self, message: Value) {

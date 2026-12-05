@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { query } from '@anthropic-ai/claude-agent-sdk';
+import { hostQuery } from './agents/external.ts';
 import { z } from 'zod';
 import type {
   Agent, DreamMetrics, DreamOp, DreamOpKind, DreamReason, DreamRecord, DreamStats, EngineKind, Entry, MemoryEntry, ProfileEntry, ProfileOp, ServerEvent, SoulProposal,
@@ -1391,6 +1392,33 @@ export function claudeDreamEngine(binPath: string | null, queryFn: typeof query 
   };
 }
 
+/**
+ * The same dream through the Rust engine host (ACH-282, rust.json "engines": { "claude": "rust" }):
+ * claudeDreamEngine's options as a query spec, so the CLI is started with the same arguments.
+ */
+export function claudeDreamQuery(agent: Pick<Agent, 'model'>, prompt: string, cwd: string, binPath: string): Record<string, unknown> {
+  return {
+    engine: 'claude', bin: binPath, cwd, prompt,
+    env: Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === 'string')),
+    model: agent.model || '', effort: 'low',
+    kind: 'turn', maxTurns: 1, persistSession: false, systemPrompt: SYSTEM, textPrompt: true,
+    claude: { tools: [], settingSources: [], strictMcpConfig: true },
+  };
+}
+
+export function claudeHostDreamEngine(binPath: string | null, host: string): DreamEngine {
+  return async ({ agent, prompt, cwd, signal }) => {
+    refuseUnderTest();
+    if (!binPath) throw new Error('The Claude Code CLI was not found on this machine.');
+    const answer = await hostQuery(host, claudeDreamQuery(agent, prompt, cwd, binPath), signal);
+    if (signal.aborted) throw new Error(abortedMessage(signal));
+    if (answer.ok !== true) throw new Error(String(answer.error ?? 'Claude ended without a reply.'));
+    const u = answer.usage as { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number } | undefined;
+    const tokens = (u?.inputTokens ?? 0) + (u?.outputTokens ?? 0) + (u?.cacheReadTokens ?? 0) + (u?.cacheWriteTokens ?? 0);
+    return { text: String(answer.text ?? ''), tokens: tokens || undefined, costUsd: typeof answer.costUsd === 'number' ? answer.costUsd : undefined };
+  };
+}
+
 /** Codex, one exec in a read-only sandbox at low effort; the thread is never kept on the agent. */
 export function codexDreamEngine(binPath: string | null): DreamEngine {
   return ({ agent, prompt, cwd, signal }) => new Promise((resolve, reject) => {
@@ -1464,10 +1492,10 @@ export function orcacodeDreamEngine(binPath: string | null): DreamEngine {
 /** Why an Antigravity agent does not dream (ACH-142): a dream would need agy's print mode, not built yet. */
 export const ANTIGRAVITY_NO_DREAMS = 'Antigravity agents do not dream yet: PodCode has no one-shot agy run for it, and it never sends a dream to another engine\'s account.';
 
-/** The engine for an agent: its own CLI. */
-export function defaultDreamEngine(paths: Record<EngineKind, string | null>): DreamEngine {
+/** The engine for an agent: its own CLI (Claude's through the Rust engine host when `claudeHost` is given). */
+export function defaultDreamEngine(paths: Record<EngineKind, string | null>, claudeHost: string | null = null): DreamEngine {
   const engines: Record<EngineKind, DreamEngine> = {
-    claude: claudeDreamEngine(paths.claude),
+    claude: claudeHost ? claudeHostDreamEngine(paths.claude, claudeHost) : claudeDreamEngine(paths.claude),
     codex: codexDreamEngine(paths.codex),
     orcacode: orcacodeDreamEngine(paths.orcacode),
     // Not yet on agy (ACH-142), and never quietly on another provider's account.

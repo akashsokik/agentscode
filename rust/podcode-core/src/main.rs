@@ -23,11 +23,12 @@ mod events;
 mod families;
 mod family;
 mod proxy;
-mod state;
+mod refs;
 mod switches;
 mod terminals;
 mod transcripts;
 mod prs;
+mod state;
 #[cfg(test)]
 mod proxy_tests;
 

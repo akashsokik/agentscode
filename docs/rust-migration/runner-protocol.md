@@ -61,6 +61,10 @@ round trip over stdio stalls a turn or deadlocks. Instead:
 | `approval.result` | `runner`, `id`, `decision` (`ApprovalDecision`) | The answer to an `approval.request`. One for an id that is already gone is ignored. |
 | `mail` | `runner`, `text` | Urgent mail for the running turn (ACH-149), attached to the next tool result. |
 | `set` | `runner`, any of `autonomy`, `model`, `effort`, `serviceTier` | A live change. Engines that read these per turn (Codex) ignore it, since the next `turn` carries them. |
+| `control.result` | `runner`, `id`, `response` or `error` | The answer to a `control` (below). |
+| `commands` | `runner`, `id` | The running session's commands (Claude: from `initialize`, then `commands_changed`); answered with `commands.result`. |
+| `query` | `id`, `query` (a query spec) | A one-shot engine run beside the runners: a side answer, a dream, or a model listing (below). Answered with `query.result`. |
+| `query.cancel` | `id` | Stop that query: the host interrupts it so it still reports its cost, and ends its process after 5 s. It answers `query.result` with `error: "Stopped."`. |
 | `close` | `runner` | Retire the runner's engine process, if any, as codex.ts `dispose` does (Codex: SIGTERM, then SIGKILL after 4 s); a running turn ends with `turnEnd` `stopped: true`. The host exits when its stdin ends. |
 
 ### The turn spec
@@ -87,6 +91,12 @@ round trip over stdio stalls a turn or deadlocks. Instead:
 - `env` is the complete environment of the engine process. The manager builds it (the push guard's
   variables, `NO_COLOR`), so the host adds nothing.
 - Engine-specific fields are ignored by engines that don't use them.
+- `claude` (Claude only) is how the long-lived process starts. The host reads it when it starts
+  one (the first turn, or the first after a `close` or an exit) and ignores it after:
+  `permissionMode`, `allowDangerouslySkipPermissions`, `tools`, `disallowedTools`, `allowedTools`,
+  `strictMcpConfig`, `settingSources`, `additionalDirectories`, `appendSystemPrompt`, `hooks` (the
+  `initialize` registration) and `settings` (`{"fastMode": true}`). Its `mcpServers` are the turn
+  spec's. The prompt is the user message only; the instructions go in `appendSystemPrompt`.
 - `previousThreadUsage` is Codex's: the thread totals kept after its last turn, so the host can give
   this turn's own usage (codex.ts `codexTurnUsage`).
 
@@ -106,16 +116,51 @@ These are `RunnerHooks`, one message per call, in the order the engine produced 
 | `approval.cancel` | `runner`, `id` | Aborts that approval's `signal` (the turn was interrupted or ended) |
 | `turnEnd` | `runner`, `result` (`TurnResult` without `pending`) | `turnEnd(result)`; the manager adds `pending` from its queue |
 | `closed` | `runner`, `error?` | `closed(error)`: the engine's long-lived process went away (Claude) |
+| `control` | `runner`, `id`, `request` | Not a hook: one of the engine's own control requests that PodCode's policy answers (Claude: `can_use_tool`, `hook_callback`), passed as the CLI sent it. The manager answers `control.result`; nothing blocks meanwhile. |
+| `control.cancel` | `runner`, `id` | The engine withdrew that request (Claude: `control_cancel_request`); the manager aborts its work and may skip the answer. |
+| `commands.result` | `runner`, `id`, `commands` | The answer to `commands`: the engine's list as it sent it, or null when there is no session. |
+| `query.result` | `id`, `ok`, `text?`, `error?`, `models?`, `usage?`, `costUsd?` | The answer to `query`. |
 | `log` | `level`, `text` | Not a hook: diagnostics, which the manager may print |
 
 The manager itself calls `turnStart(task)` before it sends `turn`, and `ready()` when `turnEnd`
 leaves its queue empty, exactly as the in-process runners do.
+
+`turnEnd` may carry `closing: true`: the engine's long-lived process went away mid-turn, and a
+`closed` follows. The manager drops its queue first, as the in-process runner does.
+
+The host gives Claude's CLI the environment the Agent SDK would: the manager's, with
+`CLAUDE_CODE_ENTRYPOINT=sdk-ts` unless set, and no `NODE_OPTIONS` or `DEBUG`. It does not set
+`CLAUDE_AGENT_SDK_VERSION` or `CLAUDE_CODE_SDK_READS_SESSION_STATE`, which describe the SDK itself.
+With no CLI found (`bin` empty) the turn fails; the SDK's bundled binary is not used.
+
+### Policy stays with the manager
+
+PodCode's permission policy (who may use which tool, the own-file, push and credential guards,
+mid-turn mail, AskUserQuestion and plan approval) lives with the manager, in one place for every
+runner. So the host never decides a `can_use_tool` or a `hook_callback` itself: it passes each one
+up as `control` and writes the manager's `control.result` back to the CLI as its
+`control_response`. The manager registers the hooks: the turn spec's `claude.hooks` is the
+`initialize` request's `hooks`, ids included.
 
 ### Entry formatting
 
 The host formats entries itself (tool summaries, details and activity lines). It uses a port of
 server/agents/describe.ts, checked against the TypeScript functions by a golden table
 (tests/fixtures/engines/describe-golden.json), so a tool row reads the same from either runner.
+
+### The query spec
+
+The turn spec's fields, plus:
+- `kind`: `"turn"` (one turn, its result; a dream or a side answer), `"models"` (only `initialize`;
+  `query.result.models` is its `models` list), or `"run"` (OrcaCode and agy model listing: `args`
+  run with stdin closed, within `timeoutMs`; `query.result` has `ok`, `code`, `stdout`, `stderr`).
+- `forkSession`, `persistSession: false`: a side answer's copy of the session (`--fork-session`,
+  `--no-session-persistence`).
+- `onlyTools`: the tools a side answer may call. Every other tool is refused by a PreToolUse hook,
+  and every `can_use_tool` is refused, with `refusal` as the message.
+- `maxTurns`, `systemPrompt`: a dream's (`--max-turns`, and a system prompt that replaces Claude
+  Code's). `textPrompt`: the prompt goes as the Agent SDK sends a one-shot string prompt (one text
+  block, `session_id: ""`).
 
 ## Errors
 
@@ -130,9 +175,10 @@ server/agents/describe.ts, checked against the TypeScript functions by a golden 
 | Engine | Adapter | Status |
 | --- | --- | --- |
 | Codex | `codex exec --json` per turn, `exec resume <thread>` after. MCP servers get `default_tools_approval_mode="approve"`. | R10 part A |
-| Claude | The CLI's stream-json control protocol: `can_use_tool` becomes `approval.request`, plus hooks, `interrupt`, `set_permission_mode`, `set_model` and `--resume`. One long-lived process, `longLived: true`. | R10 part B |
-| OrcaCode | `orcacode --json --prompt-file`, with approvals over stdio. | R10 part C |
-| Antigravity | `agy acp` (JSON-RPC). | R10 part C |
+| Claude | `claude --output-format stream-json --input-format stream-json --verbose --permission-prompt-tool=stdio`, the arguments in the Agent SDK's order. `initialize` registers the manager's hooks; `can_use_tool` and `hook_callback` go up as `control`; `interrupt` (an 8 s fallback ends a turn the CLI never reports, and drops its late result, ACH-162); `set` becomes `set_permission_mode`, `set_model` and `apply_flag_settings`; `--resume`. One long-lived process, `longLived: true`. The supported CLI range is checked once per binary (below the minimum: the turn fails; above the range: a warning). | R10 part B |
+| OrcaCode | `orcacode --json --prompt-file <0600 file> --max-steps N [--mcp-config <0600 file>] [--resume]` per turn, the folder removed with the turn. An `approval_request` goes up as `control` (`request`: the event); the manager answers `{ decision: allow \| deny \| always }`, written to stdin. Stop: SIGINT (interrupt) or SIGTERM (close), KILL after 4 s. The turn spec's `orcacode` carries `maxSteps` and the context `windows` the manager has listed. | R10 part C |
+| Antigravity | `agy acp [--sandbox]` per turn: initialize, `session/resume` (a missing session starts over) or `session/new`, the mode, model and thought level, `session/prompt` with images. A `session/request_permission` goes up as `control` (`request`: its params); the manager answers `{ kind: allow_once \| allow_always \| reject_once }`, and the host picks the option. Stop: `session/cancel`, then TERM after the cancel grace, KILL 4 s later; a no-progress watchdog, paused while the user is asked. The turn spec's `antigravity` carries `mode`, `thoughtLevel`, `freshPrompt` (the prompt if the session turns out new) and the timings. | R10 part C |
 
-Switch: in `<data dir>/rust.json`, `"engines": { "codex": "rust" }` makes the manager use the
-external runner for that engine. Absent or `"ts"`: the in-process TypeScript runner, as before.
+Switch: in `<data dir>/rust.json`, `"engines": { "codex": "rust" }` (or `claude`, `orcacode`,
+`antigravity`) makes the manager use the external runner for that engine; its dreams and model
+listing go through the host too. Absent or `"ts"`: the in-process TypeScript runner, as before.

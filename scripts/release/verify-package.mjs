@@ -38,6 +38,9 @@ const checks = [
   ['electron updater module', path.join(app, 'out', 'electron', 'updater.js')],
   ['server', path.join(app, 'out', 'server', 'index.js')],
   ['web app', path.join(app, 'out', 'dist', 'index.html')],
+  // The merge-lock git hook (ACH-318): out/server/pushGuard.js reads it from ../scripts/hooks, and
+  // installs it as bin/podcode-merge-lock. Without it releases silently have no merge lock.
+  ['podcode-merge-lock hook', path.join(app, 'out', 'scripts', 'hooks', 'podcode-merge-lock')],
   ['electron-updater', path.join(modules, 'electron-updater', 'package.json')],
   [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
   // The Rust sidecar (ACH-253), an extra resource beside the app folder.

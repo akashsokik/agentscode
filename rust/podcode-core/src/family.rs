@@ -12,6 +12,9 @@
 //! 403 and 404. With no key yet, no family sees anything. A family that cannot confirm the rest (the
 //! agent or transcript it names exists) declines, handing the request back to go to TypeScript.
 
+#[path = "families/files.rs"]
+mod files;
+
 use std::sync::RwLock;
 
 use crate::proxy::Body;
@@ -25,19 +28,25 @@ pub struct Context {
     pub data_dir: PathBuf,
     /// The TypeScript server's port, for a family that must still ask it something.
     pub upstream: u16,
+    /// Absolute asset paths supplied by the process that started this core.
+    pub assets: Option<podcode_core::statics::AssetRoots>,
     /// The user's key: from Electron over stdin, or PODCODE_CONTRACT_KEY in a contract run. None: no family serves.
     user_key: RwLock<Option<String>>,
 }
 
 impl Context {
     pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, user_key: RwLock::new(user_key.filter(|k| !k.is_empty())) }
+        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())) }
     }
     pub fn set_user_key(&self, key: Option<String>) {
         *self.user_key.write().unwrap() = key.filter(|k| !k.is_empty());
     }
     pub fn has_user_key(&self) -> bool {
         self.user_key.read().unwrap().is_some()
+    }
+    /// The run key for the loopback-only R6 bridge; never returned to a client or logged.
+    pub(crate) fn bridge_key(&self) -> Option<String> {
+        self.user_key.read().unwrap().clone()
     }
     /// What the front door proves before a family sees a request: a local Host and the user's key.
     pub fn authorized(&self, req: &Request<Incoming>) -> bool {
@@ -104,6 +113,9 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::terminals::TerminalsFamily::new()),
         // R5b (ACH-303): read-only PR lists/details; issue-sensitive reads stay with TypeScript.
         Arc::new(crate::prs::Prs::default()),
+        // R3 (ACH-262): the guarded file and static family.
+        Arc::new(files::Files),
+        Arc::new(crate::families::refs::Refs),
     ]
 }
 

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { start, targetKind, type Target } from './target.ts';
+import { replaceStandIn, start, targetKind, type Target } from './target.ts';
 
 function gitFixture(root: string) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
@@ -48,13 +48,14 @@ test('the PR page reads a fixture gh result over HTTP and caches repeated reads 
   const t = await start({ seed: (_home, run) => {
     log = path.join(run, 'gh.ndjson');
     const bin = path.join(run, 'bin');
-    fs.writeFileSync(path.join(bin, 'gh'), `#!${process.execPath}\n` + [
+    // This run's own gh, in place of its link to the committed refusing stand-in (ACH-313).
+    replaceStandIn(run, 'gh', `#!${process.execPath}\n` + [
       "import fs from 'node:fs';",
       'const args = process.argv.slice(2);',
       "if (args[0] !== 'pr' || args[1] !== 'list' || !args.includes('contract/fixture')) process.exit(64);",
       `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');`,
       `process.stdout.write(JSON.stringify(args.includes('merged') ? [] : [${JSON.stringify(pr)}]));`,
-    ].join('\n'), { mode: 0o755 });
+    ].join('\n'));
     // inproc pins PATH on its first import. Use this test's gh stand-in too;
     // the child target already puts this run/bin first.
     if (targetKind() === 'inproc') {
