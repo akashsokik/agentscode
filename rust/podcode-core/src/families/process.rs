@@ -35,12 +35,12 @@ enum Route {
     Override,
 }
 
+/// As Express routes them here: case-sensitive (server/app.ts sets it), one trailing slash allowed.
 fn route(method: &Method, path: &str) -> Option<Route> {
     if *method != Method::POST {
         return None;
     }
-    let path = path.strip_suffix('/').unwrap_or(path).to_ascii_lowercase();
-    match path.as_str() {
+    match path.strip_suffix('/').unwrap_or(path) {
         "/api/push-guard/check" | "/__core/push-guard/check" => Some(Route::Check),
         "/api/push-guard/redeem" | "/__core/push-guard/redeem" => Some(Route::Redeem),
         "/__core/push-guard/override" => Some(Route::Override),
@@ -61,7 +61,7 @@ async fn read_json(req: Request<Incoming>) -> Value {
 
 /// One of the hooks' open routes (not the keyed /__core/ ones).
 fn open_route(path: &str) -> bool {
-    path.to_ascii_lowercase().starts_with("/api/push-guard/")
+    path.starts_with("/api/push-guard/")
 }
 
 /// TypeScript's localOnly for a write: no Origin (the hooks' curl sends none) or the page's own,
@@ -172,7 +172,9 @@ mod tests {
     #[test]
     fn routes_are_the_push_guards_posts_only() {
         assert_eq!(route(&Method::POST, "/api/push-guard/check"), Some(Route::Check));
-        assert_eq!(route(&Method::POST, "/API/Push-Guard/Redeem/"), Some(Route::Redeem));
+        assert_eq!(route(&Method::POST, "/api/push-guard/redeem/"), Some(Route::Redeem));
+        assert_eq!(route(&Method::POST, "/API/push-guard/check"), None, "case-sensitive, as Express is here: another casing is no route");
+        assert_eq!(route(&Method::POST, "/api/Push-Guard/redeem"), None);
         assert_eq!(route(&Method::POST, "/__core/push-guard/override"), Some(Route::Override));
         assert_eq!(route(&Method::GET, "/api/push-guard/check"), None);
         assert_eq!(route(&Method::POST, "/api/push-guard/override"), None, "tokens are issued only over the keyed internal route");
