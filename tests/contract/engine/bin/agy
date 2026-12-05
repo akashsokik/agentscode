@@ -1,0 +1,3 @@
+#!/bin/sh
+# PodCode stub engine (tests/contract/engine/stub.mjs): never the real agy.
+exec node "$(dirname "$0")/../stub.mjs" agy "$@"
