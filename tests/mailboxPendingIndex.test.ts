@@ -75,6 +75,24 @@ test('pending counts exactly the queued mail through send, delivery, stop, side 
   await settle();
   t.check('c drained');
 
+  // A batched turn that fails puts mail from other conversations back in the queue (ACH-189,
+  // settleCompanions; Rhea's B1 on ACH-257): counted, though it was delivering when last counted.
+  t.busy.delete('c');
+  t.mailbox.finish('c', true);
+  t.busy.add('c');
+  t.mailbox.send('a', 'c', 'batch one');
+  t.mailbox.send('s', 'c', 'batch two');
+  t.busy.delete('c');
+  t.mailbox.drain('c');
+  await settle();
+  assert.deepEqual(t.store.messages.filter(m => m.toAgentId === 'c' && m.text.startsWith('batch')).map(m => m.status), ['delivering', 'delivering']);
+  t.check('both in one turn');
+  t.busy.add('c');
+  t.mailbox.finish('c', false, 'boom');
+  assert.equal(t.store.messages.find(m => m.text === 'batch two')?.status, 'queued');
+  t.check('the failed batch\'s other conversation, back in the queue');
+  assert.equal(t.mailbox.pending('c'), 1);
+
   // A side answer that needs the main session puts the question back in the queue.
   t.busy.add('s');
   const question = t.mailbox.send('a', 's', 'Can you assign ACH-51 to me?');

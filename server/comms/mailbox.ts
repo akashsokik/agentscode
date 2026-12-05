@@ -59,6 +59,11 @@ export const BATCH_LIMIT = 4;
 
 type Metadata = Pick<PeerMessage, 'delegation' | 'report' | 'channelId' | 'postId' | 'side' | 'stop'>;
 
+/** Queued or being delivered: what the index holds, since mail goes back to the queue only from delivering. */
+function unfinished(message: PeerMessage): boolean {
+  return message.status === 'queued' || message.status === 'delivering';
+}
+
 function addTo(byAgent: Map<string, Set<PeerMessage>>, message: PeerMessage): void {
   let set = byAgent.get(message.toAgentId);
   if (!set) byAgent.set(message.toAgentId, set = new Set());
@@ -89,12 +94,13 @@ export class Mailbox {
   /** What a sender should know about the receipt it is given (ACH-175): a repeat, or mail it replaced. Read once. */
   private notes = new WeakMap<PeerMessage, string>();
   /**
-   * Queued mail by recipient (ACH-257): pending() runs for every agent on each health poll and turn end,
-   * and filtering all of store.messages (up to 2,000) each time showed in profiles. Built from
-   * store.messages, and built again when that array is replaced (a trim past its cap, a load) or its
-   * length moved without this class (a push made elsewhere). A message that left the queue is dropped
-   * when next counted; the two ways back into it (recover, a side answer that could not settle) and
-   * this class's own pushes add to it.
+   * Unfinished mail by recipient (ACH-257): pending() runs for every agent on each health poll and turn
+   * end, and filtering all of store.messages (up to 2,000) each time showed in profiles. It holds each
+   * message while it is queued or being delivered, and drops it, when next counted, once it is finished
+   * (delivered, failed, cancelled). Every way back into the queue starts from delivering (recover, a
+   * side answer or a batched turn that did not settle), so none can be missed, whichever code makes it.
+   * Built from store.messages, and built again when that array is replaced (a trim past its cap, a
+   * load) or its length moved without this class (a push made elsewhere).
    */
   private queuedIndex: { messages: PeerMessage[]; length: number; byAgent: Map<string, Set<PeerMessage>> } | null = null;
   private now: () => number;
@@ -117,7 +123,6 @@ export class Mailbox {
       if (message.status === 'delivering' && !message.redelivered) {
         message.status = 'queued';
         message.redelivered = true;
-        this.requeued(message);
         this.delivery.changed(message);
       } else if (message.status === 'delivering') {
         message.status = 'failed';
@@ -248,19 +253,19 @@ export class Mailbox {
     if (!set) return 0;
     let count = 0;
     for (const message of set) {
-      if (message.status === 'queued' && message.toAgentId === id) count++;
-      else set.delete(message);
+      if (message.toAgentId !== id || !unfinished(message)) set.delete(message);
+      else if (message.status === 'queued') count++;
     }
     return count;
   }
 
-  /** The queued index, built again when store.messages was replaced or changed length behind it. */
+  /** The index, built again when store.messages was replaced or changed length behind it. */
   private queuedByAgent(): Map<string, Set<PeerMessage>> {
     const messages = this.store.messages;
     const index = this.queuedIndex;
     if (index && index.messages === messages && index.length === messages.length) return index.byAgent;
     const byAgent = new Map<string, Set<PeerMessage>>();
-    for (const message of messages) if (message.status === 'queued') addTo(byAgent, message);
+    for (const message of messages) if (unfinished(message)) addTo(byAgent, message);
     this.queuedIndex = { messages, length: messages.length, byAgent };
     return byAgent;
   }
@@ -270,12 +275,7 @@ export class Mailbox {
     const index = this.queuedIndex;
     if (!index || index.messages !== this.store.messages || index.length !== this.store.messages.length - 1) return; // built again on the next count
     index.length++;
-    if (message.status === 'queued') addTo(index.byAgent, message);
-  }
-
-  /** A message back in the queue after it had left it. */
-  private requeued(message: PeerMessage): void {
-    if (this.queuedIndex) addTo(this.queuedIndex.byAgent, message);
+    if (unfinished(message)) addTo(index.byAgent, message);
   }
 
   delegations(id: string) {
@@ -856,7 +856,6 @@ export class Mailbox {
       // Back in the queue, in its place, for the agent's own turn; not tried beside it again.
       this.sideTried.add(message.id);
       message.status = 'queued';
-      this.requeued(message);
     }
     this.publish(message);
     this.delivery.sideSettled?.(id, message, reply, reply ? undefined : reason);
