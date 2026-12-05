@@ -357,7 +357,7 @@ pub fn mkdir(input: &str, home: &Path) -> Result<Value, ApiError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink, process::Command};
+    use std::{fs, process::Command};
     use tempfile::tempdir;
     fn git(d: &Path, a: &[&str]) {
         let s = Command::new("git")
@@ -394,12 +394,16 @@ mod tests {
         fs::write(root.join("a"), [0, 1, 2]).unwrap();
         fs::write(root.join("big"), vec![b'a'; MAX_FILE_BYTES + 1]).unwrap();
         fs::write(d.path().join("outside"), "no").unwrap();
-        symlink(d.path().join("outside"), root.join("link")).unwrap();
         assert_eq!(read_file(&root, "a").unwrap()["binary"], true);
         assert_eq!(read_file(&root, "big").unwrap()["truncated"], true);
         assert_eq!(read_file(&root, "missing").unwrap_err().status, 404);
         assert_eq!(read_file(&root, "../outside").unwrap_err().status, 403);
-        assert_eq!(read_file(&root, "link").unwrap_err().status, 403);
+        // A symlink out of the root is refused too. Unix only: Windows symlinks need a privilege (ACH-321).
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(d.path().join("outside"), root.join("link")).unwrap();
+            assert_eq!(read_file(&root, "link").unwrap_err().status, 403);
+        }
     }
     #[test]
     fn mkdir_and_list_dirs_expand_home_and_markers() {

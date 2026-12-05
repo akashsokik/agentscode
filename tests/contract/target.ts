@@ -272,6 +272,62 @@ export async function makeRun(options: { policy?: 'hold' | 'auto' } = {}): Promi
   return run;
 }
 
+/**
+ * Gives one run its own stand-in in place of the shared one (say a `gh` that answers a fixture): the
+ * link is removed first, so the script lands in the run's bin/ and never in the committed stand-in
+ * it linked to (ACH-313). `root` is the run folder, as `seed` gets it.
+ */
+export function replaceStandIn(root: string, name: string, script: string): string {
+  const file = path.join(root, 'bin', name);
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, script, { mode: 0o755 });
+  return file;
+}
+
+/** The committed stand-ins' bytes, by name: what each run's bin/ links to. */
+export function snapshotStandIns(dir = STUB_BIN): Map<string, Buffer> {
+  return new Map(fs.readdirSync(dir).map(name => [name, fs.readFileSync(path.join(dir, name))]));
+}
+
+/** As this process found them when it loaded the harness. */
+const COMMITTED_STAND_INS = snapshotStandIns();
+
+/**
+ * A committed stand-in that changed since `committed` was taken was written through a run's link
+ * (ACH-313): put back, and an error naming it, so the test that did it fails instead of the checkout
+ * keeping a fixture (and every later run in it calling that). Runs in other test processes share
+ * the folder, so the run that notices may not be the one that wrote; the message says what to look for.
+ */
+export function checkStandIns(dir = STUB_BIN, committed = COMMITTED_STAND_INS): void {
+  const changed: string[] = [];
+  for (const [name, bytes] of committed) {
+    const file = path.join(dir, name);
+    let now: Buffer | null = null;
+    try {
+      now = fs.readFileSync(file);
+    } catch {
+      // removed: put back below
+    }
+    if (now && now.equals(bytes)) continue;
+    fs.writeFileSync(file, bytes, { mode: 0o755 });
+    changed.push(name);
+  }
+  if (changed.length) {
+    throw new Error(`The committed stand-in${changed.length > 1 ? 's' : ''} ${changed.map(name => path.join(path.relative(ROOT, dir), name)).join(', ')} changed during a contract run, so a test wrote through a run's bin/ link to ${changed.length > 1 ? 'them' : 'it'}; ${changed.length > 1 ? 'they are' : 'it is'} put back. Give a run its own stand-in with replaceStandIn() (target.ts), which removes the link first.`);
+  }
+}
+
+/** After a test's seed: its writes stayed in the run. When not, the run is removed and the start fails. */
+async function seeded(run: Run, seed: StartOptions['seed']): Promise<void> {
+  try {
+    seed?.(run.data, run.root);
+    checkStandIns();
+  } catch (err) {
+    await removeRun(run);
+    throw err;
+  }
+}
+
 /** A word for sh, taken literally: single quotes, with any single quote closed, escaped and reopened. */
 export function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -279,8 +335,9 @@ export function shQuote(value: string): string {
 
 export async function removeRun(run: Run): Promise<void> {
   await run.engines.close();
-  if (process.env.PODCODE_CONTRACT_KEEP === '1') return;
-  fs.rmSync(run.root, { recursive: true, force: true });
+  if (process.env.PODCODE_CONTRACT_KEEP !== '1') fs.rmSync(run.root, { recursive: true, force: true });
+  // Nothing the run did may stay in the checkout's stand-ins (ACH-313).
+  checkStandIns();
 }
 
 /** A port free just now on 127.0.0.1. Another process may take it before the server does: start() retries. */
@@ -378,7 +435,7 @@ async function pinInprocProcess(): Promise<Run> {
 async function startInproc(options: StartOptions): Promise<Target> {
   const shared = await pinInprocProcess();
   const run = await makeRun();
-  options.seed?.(run.data, run.root);
+  await seeded(run, options.seed);
   const key = randomBytes(32).toString('hex');
   const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }, { MachineStore, plainSealer }, { Machines }, { linkMachines }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
@@ -425,7 +482,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
       localNetwork: async () => 'unknown',
     });
     linkMachines(m, machines);
-    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
     machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
@@ -516,7 +573,7 @@ export function seedRustFamilies(data: string, families = process.env.PODCODE_CO
 
 async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
   const run = await makeRun();
-  options.seed?.(run.data, run.root);
+  await seeded(run, options.seed);
   if (kind === 'rust') seedRustFamilies(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');

@@ -468,6 +468,7 @@ dependencies = [
  "indexmap",
  "libc",
  "portable-pty",
+ "regex",
  "serde",
  "serde_json",
  "sha1",

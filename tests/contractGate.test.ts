@@ -86,6 +86,7 @@ test('a server given a contract key without PODCODE_CONTRACT=1 ignores it: no fi
     probed = true;
     assert.equal((await fetch(`${base}/api/state`, { headers: { 'x-podcode-user': KEY } })).status, 401);
     assert.equal((await fetch(`${base}/__contract/idle`, { headers: { 'x-podcode-user': KEY } })).status, 404);
+    assert.equal((await fetch(`${base}/__contract/tick`, { method: 'POST', headers: { 'x-podcode-user': KEY, Origin: base } })).status, 404);
   });
   assert.equal(exited, null, 'it started');
   assert.ok(probed);

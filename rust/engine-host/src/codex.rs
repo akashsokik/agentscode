@@ -325,10 +325,10 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut interrupt: m
 }
 
 const SIGINT: i32 = 2;
-const SIGTERM: i32 = 15;
+pub(crate) const SIGTERM: i32 = 15;
 
 #[cfg(unix)]
-fn signal(pid: u32, sig: i32) {
+pub(crate) fn signal(pid: u32, sig: i32) {
     extern "C" {
         fn kill(pid: i32, sig: i32) -> i32;
     }
@@ -336,7 +336,7 @@ fn signal(pid: u32, sig: i32) {
 }
 
 #[cfg(not(unix))]
-fn signal(_pid: u32, _sig: i32) {}
+pub(crate) fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
