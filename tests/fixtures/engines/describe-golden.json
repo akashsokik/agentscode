@@ -1,0 +1,469 @@
+{
+  "cwd": "/Users/u/project",
+  "tools": [
+    {
+      "name": "Read",
+      "input": {
+        "file_path": "/Users/u/project/src/a.ts"
+      },
+      "activity": "Reading a.ts",
+      "summary": "src/a.ts",
+      "detail": "{\n  \"file_path\": \"/Users/u/project/src/a.ts\"\n}",
+      "approvalTitle": "Use Read?"
+    },
+    {
+      "name": "Edit",
+      "input": {
+        "file_path": "/Users/u/project/src/b.ts",
+        "old_string": "one\ntwo",
+        "new_string": "three"
+      },
+      "activity": "Editing b.ts",
+      "summary": "src/b.ts",
+      "detail": "- one\n- two\n+ three",
+      "approvalTitle": "Edit b.ts?"
+    },
+    {
+      "name": "MultiEdit",
+      "input": {
+        "file_path": "x.ts",
+        "edits": [
+          {
+            "old_string": "a",
+            "new_string": "b"
+          },
+          {
+            "old_string": "c",
+            "new_string": "d"
+          }
+        ]
+      },
+      "activity": "Editing x.ts",
+      "summary": "x.ts",
+      "detail": "- a\n+ b\n...\n- c\n+ d",
+      "approvalTitle": "Edit x.ts?"
+    },
+    {
+      "name": "Write",
+      "input": {
+        "file_path": "/Users/u/project/new.md",
+        "content": "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40\nline 41\nline 42\nline 43\nline 44"
+      },
+      "activity": "Writing new.md",
+      "summary": "new.md",
+      "detail": "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\n... (5 more lines)",
+      "approvalTitle": "Write new.md?"
+    },
+    {
+      "name": "NotebookEdit",
+      "input": {
+        "notebook_path": "/Users/u/project/n.ipynb"
+      },
+      "activity": "Editing n.ipynb",
+      "summary": "n.ipynb",
+      "detail": "{\n  \"notebook_path\": \"/Users/u/project/n.ipynb\"\n}",
+      "approvalTitle": "Edit n.ipynb?"
+    },
+    {
+      "name": "Bash",
+      "input": {
+        "command": "cd /Users/u/project && npm test -- --watch=false",
+        "description": "Run the tests"
+      },
+      "activity": "Run the tests",
+      "summary": "cd . && npm test -- --watch=false",
+      "detail": "cd . && npm test -- --watch=false\n# Run the tests",
+      "approvalTitle": "Run cd . && npm test -- --watch=false?"
+    },
+    {
+      "name": "Bash",
+      "input": {
+        "command": "git   status\n --short"
+      },
+      "activity": "Running git status --short",
+      "summary": "git status --short",
+      "detail": "git   status\n --short",
+      "approvalTitle": "Run git status --short?"
+    },
+    {
+      "name": "Bash",
+      "input": {
+        "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "activity": "Running xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+      "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+      "detail": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "approvalTitle": "Run xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...?"
+    },
+    {
+      "name": "Grep",
+      "input": {
+        "pattern": "useEffect\\(",
+        "path": "/Users/u/project/web"
+      },
+      "activity": "Searching \"useEffect\\(\"",
+      "summary": "useEffect\\(  in web",
+      "detail": "{\n  \"pattern\": \"useEffect\\\\(\",\n  \"path\": \"/Users/u/project/web\"\n}",
+      "approvalTitle": "Use Grep?"
+    },
+    {
+      "name": "Glob",
+      "input": {
+        "pattern": "**/*.test.ts"
+      },
+      "activity": "Looking for **/*.test.ts",
+      "summary": "**/*.test.ts",
+      "detail": "{\n  \"pattern\": \"**/*.test.ts\"\n}",
+      "approvalTitle": "Use Glob?"
+    },
+    {
+      "name": "WebFetch",
+      "input": {
+        "url": "https://example.com/docs?q=1"
+      },
+      "activity": "Reading the web",
+      "summary": "https://example.com/docs?q=1",
+      "detail": "{\n  \"url\": \"https://example.com/docs?q=1\"\n}",
+      "approvalTitle": "Fetch example.com?"
+    },
+    {
+      "name": "WebFetch",
+      "input": {
+        "url": "not a url"
+      },
+      "activity": "Reading the web",
+      "summary": "not a url",
+      "detail": "{\n  \"url\": \"not a url\"\n}",
+      "approvalTitle": "Fetch a web page?"
+    },
+    {
+      "name": "WebSearch",
+      "input": {
+        "query": "rust tokio process kill_on_drop semantics"
+      },
+      "activity": "Searching the web",
+      "summary": "rust tokio process kill_on_drop semantics",
+      "detail": "{\n  \"query\": \"rust tokio process kill_on_drop semantics\"\n}",
+      "approvalTitle": "Search the web for \"rust tokio process kill_on_drop...\"?"
+    },
+    {
+      "name": "Task",
+      "input": {
+        "description": "Find the flaky test",
+        "prompt": "Look at tests/ and find it."
+      },
+      "activity": "Delegating: Find the flaky test",
+      "summary": "Find the flaky test",
+      "detail": "Look at tests/ and find it.",
+      "approvalTitle": "Use Task?"
+    },
+    {
+      "name": "Agent",
+      "input": {
+        "description": "Review",
+        "prompt": "Review the diff."
+      },
+      "activity": "Delegating: Review",
+      "summary": "Review",
+      "detail": "Review the diff.",
+      "approvalTitle": "Use Agent?"
+    },
+    {
+      "name": "TodoWrite",
+      "input": {
+        "todos": [
+          {
+            "content": "a",
+            "status": "completed"
+          },
+          {
+            "content": "b",
+            "status": "in_progress"
+          },
+          {
+            "content": "c",
+            "status": "pending"
+          }
+        ]
+      },
+      "activity": "Updating the plan",
+      "summary": "1/3 steps done",
+      "detail": "[x] a\n[>] b\n[ ] c",
+      "approvalTitle": "Use TodoWrite?"
+    },
+    {
+      "name": "AskUserQuestion",
+      "input": {},
+      "activity": "Has a question",
+      "summary": "{}",
+      "detail": "{}",
+      "approvalTitle": "Use AskUserQuestion?"
+    },
+    {
+      "name": "ExitPlanMode",
+      "input": {},
+      "activity": "Plan ready",
+      "summary": "{}",
+      "detail": "{}",
+      "approvalTitle": "Use ExitPlanMode?"
+    },
+    {
+      "name": "mcp__podcode__post_to_channel",
+      "input": {
+        "channel": "#dev",
+        "text": "Shipped   the\nfix"
+      },
+      "activity": "Using podcode post_to_channel",
+      "summary": "#dev: Shipped the fix",
+      "detail": "{\n  \"channel\": \"#dev\",\n  \"text\": \"Shipped   the\\nfix\"\n}",
+      "approvalTitle": "Use podcode post_to_channel?"
+    },
+    {
+      "name": "mcp__podcode__read_channel",
+      "input": {
+        "channel": "#dev"
+      },
+      "activity": "Using podcode read_channel",
+      "summary": "#dev",
+      "detail": "{\n  \"channel\": \"#dev\"\n}",
+      "approvalTitle": "Use podcode read_channel?"
+    },
+    {
+      "name": "mcp__podcode__remember",
+      "input": {
+        "text": "The user prefers flat UI."
+      },
+      "activity": "Using podcode remember",
+      "summary": "Remembered: The user prefers flat UI.",
+      "detail": "{\n  \"text\": \"The user prefers flat UI.\"\n}",
+      "approvalTitle": "Use podcode remember?"
+    },
+    {
+      "name": "mcp__agentscode__forget",
+      "input": {
+        "id": "m-12"
+      },
+      "activity": "Using agentscode forget",
+      "summary": "Forgot: m-12",
+      "detail": "{\n  \"id\": \"m-12\"\n}",
+      "approvalTitle": "Use agentscode forget?"
+    },
+    {
+      "name": "mcp__podcode__note_add",
+      "input": {
+        "project": "ACH",
+        "title": "Lesson: x"
+      },
+      "activity": "Using podcode note_add",
+      "summary": "Note for ACH: Lesson: x",
+      "detail": "{\n  \"project\": \"ACH\",\n  \"title\": \"Lesson: x\"\n}",
+      "approvalTitle": "Use podcode note_add?"
+    },
+    {
+      "name": "mcp__podcode__decision_add",
+      "input": {
+        "project": "ACH",
+        "title": "Use Rust",
+        "replaces": "ACH-D1"
+      },
+      "activity": "Using podcode decision_add",
+      "summary": "Decision for ACH: Use Rust (replaces ACH-D1)",
+      "detail": "{\n  \"project\": \"ACH\",\n  \"title\": \"Use Rust\",\n  \"replaces\": \"ACH-D1\"\n}",
+      "approvalTitle": "Use podcode decision_add?"
+    },
+    {
+      "name": "mcp__podcode__ref_get",
+      "input": {
+        "id": "ACH-D7"
+      },
+      "activity": "Using podcode ref_get",
+      "summary": "ACH-D7",
+      "detail": "{\n  \"id\": \"ACH-D7\"\n}",
+      "approvalTitle": "Use podcode ref_get?"
+    },
+    {
+      "name": "mcp__podcode__ref_search",
+      "input": {
+        "query": "front door",
+        "project": "ACH"
+      },
+      "activity": "Using podcode ref_search",
+      "summary": "front door in ACH",
+      "detail": "{\n  \"query\": \"front door\",\n  \"project\": \"ACH\"\n}",
+      "approvalTitle": "Use podcode ref_search?"
+    },
+    {
+      "name": "mcp__podcode__browser_open",
+      "input": {
+        "url": "https://localhost:5173/app"
+      },
+      "activity": "Using podcode browser_open",
+      "summary": "localhost:5173/app",
+      "detail": "{\n  \"url\": \"https://localhost:5173/app\"\n}",
+      "approvalTitle": "Use podcode browser_open?"
+    },
+    {
+      "name": "mcp__podcode__browser_type",
+      "input": {
+        "ref": "e12",
+        "text": "hello",
+        "submit": true
+      },
+      "activity": "Using podcode browser_type",
+      "summary": "e12 \"hello\" and Enter",
+      "detail": "{\n  \"ref\": \"e12\",\n  \"text\": \"hello\",\n  \"submit\": true\n}",
+      "approvalTitle": "Use podcode browser_type?"
+    },
+    {
+      "name": "mcp__podcode__send_message",
+      "input": {
+        "to_agent_id": "a1",
+        "text": "Hi é ✓ 😀"
+      },
+      "activity": "Using podcode send_message",
+      "summary": "{\"to_agent_id\":\"a1\",\"text\":\"Hi é ✓ 😀\"}",
+      "detail": "{\n  \"to_agent_id\": \"a1\",\n  \"text\": \"Hi é ✓ 😀\"\n}",
+      "approvalTitle": "Use podcode send_message?"
+    },
+    {
+      "name": "mcp__other__thing",
+      "input": {
+        "n": 1,
+        "nested": {
+          "a": [
+            1,
+            2
+          ],
+          "b": null,
+          "c": true
+        },
+        "s": "q\"uote"
+      },
+      "activity": "Using other thing",
+      "summary": "{\"n\":1,\"nested\":{\"a\":[1,2],\"b\":null,\"c\":true},\"s\":\"q\\\"uote\"}",
+      "detail": "{\n  \"n\": 1,\n  \"nested\": {\n    \"a\": [\n      1,\n      2\n    ],\n    \"b\": null,\n    \"c\": true\n  },\n  \"s\": \"q\\\"uote\"\n}",
+      "approvalTitle": "Use other thing?"
+    },
+    {
+      "name": "Unknown",
+      "input": {},
+      "activity": "Using Unknown",
+      "summary": "{}",
+      "detail": "{}",
+      "approvalTitle": "Use Unknown?"
+    }
+  ],
+  "mcp": [
+    {
+      "server": "podcode",
+      "tool": "remember",
+      "args": {
+        "text": "Note this"
+      },
+      "output": "",
+      "summary": "Remembered: Note this"
+    },
+    {
+      "server": "podcode",
+      "tool": "forget",
+      "args": {
+        "id": "m-1"
+      },
+      "output": "{\"forgot\":{\"text\":\"Old fact\"}}",
+      "summary": "Forgot: Old fact"
+    },
+    {
+      "server": "podcode",
+      "tool": "forget",
+      "args": {},
+      "output": "not json",
+      "summary": "podcode.forget"
+    },
+    {
+      "server": "agentscode",
+      "tool": "browser_click",
+      "args": {
+        "ref": "e5"
+      },
+      "output": "",
+      "summary": "e5"
+    },
+    {
+      "server": "podcode",
+      "tool": "send_message",
+      "args": {
+        "text": "x"
+      },
+      "output": "",
+      "summary": "podcode.send_message"
+    },
+    {
+      "server": "stub",
+      "tool": "echo",
+      "args": {
+        "text": "x"
+      },
+      "output": "echo: x",
+      "summary": "stub.echo"
+    }
+  ],
+  "resultText": [
+    {
+      "content": "plain",
+      "text": "plain"
+    },
+    {
+      "content": [
+        {
+          "type": "text",
+          "text": "a"
+        },
+        {
+          "type": "image"
+        },
+        {
+          "type": "text",
+          "text": "b"
+        },
+        {
+          "type": "other"
+        }
+      ],
+      "text": "a\n[image]\nb\n"
+    },
+    {
+      "content": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n... (100 more characters)"
+    },
+    {
+      "content": null,
+      "text": ""
+    },
+    {
+      "content": 42,
+      "text": ""
+    }
+  ],
+  "clip": [
+    {
+      "text": "  spaced\n\tout  text ",
+      "max": 40,
+      "clipped": "spaced out text"
+    },
+    {
+      "text": "abcdefghij",
+      "max": 5,
+      "clipped": "abcd..."
+    },
+    {
+      "text": "emoji 😀😀😀 here",
+      "max": 9,
+      "clipped": "emoji 😀..."
+    },
+    {
+      "text": "",
+      "max": 3,
+      "clipped": ""
+    }
+  ]
+}

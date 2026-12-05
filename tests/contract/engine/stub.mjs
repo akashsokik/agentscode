@@ -14,6 +14,9 @@
 // - `claude ... --input-format stream-json`: the Agent SDK's stream-json and control protocol, as
 //   server/agents/claude.ts drives it through the SDK: initialize (models, hooks), can_use_tool,
 //   hook_callback (PostToolUse carries mid-turn mail, ACH-149), interrupt. One process per session.
+// - `codex exec [resume <thread>] --json ... -`: one JSONL turn per process, as server/agents/codex.ts
+//   and the Rust engine host drive it (ACH-281): thread.started, turn.started, items, turn.completed
+//   with the thread's running totals. No approvals (codex exec has none); SIGINT ends the turn.
 //
 // A turn goes to the test's EngineHub (tests/contract/engine/hub.ts) over a unix socket, as JSON
 // lines: the stub sends hello, prompt, cancel and closed; the hub sends commands (say, think, tool,
@@ -92,7 +95,7 @@ if (engine === 'codex') {
     process.stdout.write(`${JSON.stringify({ models: [{ slug: STUB_MODEL, display_name: 'Stub model', description: 'PodCode stub', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }] })}\n`);
     process.exit(0);
   }
-  refuse(argv[0] === 'app-server' ? 'usage reads are off in the stub' : 'codex turns are not scripted in the stub yet; use an agy or claude agent');
+  if (argv[0] !== 'exec' || !has('--json')) refuse(argv[0] === 'app-server' ? 'usage reads are off in the stub' : 'only `codex exec --json` turns are stubbed');
 }
 
 if (engine === 'agy') {
@@ -107,6 +110,8 @@ if (engine === 'agy') {
   } else {
     await runAcp();
   }
+} else if (engine === 'codex') {
+  await runCodexExec();
 } else if (engine === 'claude') {
   if (flagValue('--input-format') !== 'stream-json') refuse('only the Agent SDK stream-json mode is stubbed');
   await runClaude();
@@ -474,4 +479,95 @@ async function runClaude() {
   // The SDK retires the CLI by closing stdin (claude.ts retire/close; a user's stop does this too,
   // through ScopedRunner): the session's process ends, and a turn still open is cut.
   process.stdin.on('end', () => { closeTurns(hub, drivers); setTimeout(() => process.exit(0), 20); });
+}
+
+// ---- codex: exec --json --------------------------------------------------------------------------
+
+/** A `-c key=value` option's value, for the key given. */
+function configValue(key) {
+  for (let i = 0; i < argv.length; i++) if (argv[i] === '-c' && argv[i + 1]?.startsWith(`${key}=`)) return argv[i + 1].slice(key.length + 1);
+  return undefined;
+}
+
+/**
+ * Codex's `exec --json`: one process per turn, the prompt on stdin, JSONL events out. A resumed thread
+ * (`exec resume <thread> ... -`) continues its running token totals, which codex reports in each
+ * turn.completed: they are kept beside the hub's socket, per thread, across processes.
+ */
+async function runCodexExec() {
+  const write = event => { const line = JSON.stringify(event); trace('<', line); process.stdout.write(`${line}\n`); };
+  const resumed = argv[1] === 'resume';
+  const thread = resumed ? argv[argv.length - 2] : randomUUID();
+  const model = flagValue('-m') ?? STUB_MODEL;
+  const token = /PODCODE_TOKEN="([^"]+)"/.exec(argv.filter(a => a.startsWith('mcp_servers.')).join(' '))?.[1] ?? null;
+  const images = argv.filter(a => a.startsWith('--image=')).length;
+  let prompt = '';
+  for await (const chunk of process.stdin) prompt += chunk;
+  trace('>', prompt);
+  const totalsFile = env.PODCODE_FAKE_ENGINE_CTL ? path.join(path.dirname(env.PODCODE_FAKE_ENGINE_CTL), 'codex-threads.json') : null;
+  const allTotals = (() => { try { return JSON.parse(fs.readFileSync(totalsFile, 'utf8')); } catch { return {}; } })();
+  const totals = allTotals[thread] ?? { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 };
+  const drivers = new Map();
+  const hub = await connectHub({ protocol: 'codex-exec-json', thread, resumed });
+  if (hub) serveCommands(hub, drivers);
+
+  // One turn per process (and newTurnId is not initialised yet: this runs inside the top-level await).
+  const turn = `${process.pid}-1`;
+  let itemCount = 0;
+  let spent = { input_tokens: 0, output_tokens: 0 };
+  const item = (type, fields, started = true) => {
+    const id = `item_${itemCount++}`;
+    if (started) write({ type: 'item.started', item: { id, type, ...fields.started } });
+    write({ type: 'item.completed', item: { id, type, ...fields.done } });
+    return id;
+  };
+  const end = code => {
+    driver.ended = true;
+    hub?.send({ t: 'closed' });
+    setTimeout(() => process.exit(code), 20);
+  };
+  const driver = {
+    ended: false,
+    say: ({ text }) => { item('agent_message', { done: { text } }, false); },
+    think: ({ text = '**Thinking it over**' }) => { item('reasoning', { done: { text } }, false); },
+    // PodCode's tool names, as codex items: Bash is a command, mcp__<server>__<tool> an MCP call, Write and Edit a file change.
+    tool: ({ name, input = {}, output = 'ok', ok = true }) => {
+      const mcp = /^mcp__([^_]+(?:_[^_]+)*)__(.+)$/.exec(name);
+      if (name === 'Bash') {
+        const command = String(input.command ?? '');
+        return { id: item('command_execution', { started: { command, aggregated_output: '', exit_code: null, status: 'in_progress' }, done: { command, aggregated_output: output, exit_code: ok ? 0 : 1, status: ok ? 'completed' : 'failed' } }) };
+      }
+      if (mcp) {
+        const [, server, tool] = mcp;
+        return { id: item('mcp_tool_call', { started: { server, tool, arguments: input, result: null, error: null, status: 'in_progress' }, done: { server, tool, arguments: input, result: ok ? { content: [{ type: 'text', text: output }], structured_content: null } : null, error: ok ? null : { message: output }, status: ok ? 'completed' : 'failed' } }) };
+      }
+      if (name === 'Write' || name === 'Edit') {
+        const changes = [{ path: String(input.file_path ?? input.path ?? ''), kind: name === 'Write' ? 'add' : 'update' }];
+        return { id: item('file_change', { started: { changes, status: 'in_progress' }, done: { changes, status: ok ? 'completed' : 'failed' } }) };
+      }
+      throw new Error(`codex exec has no ${name} tool in the stub: use Bash, Write, Edit or mcp__<server>__<tool>`);
+    },
+    ask: () => { throw new Error('codex exec has no approvals'); },
+    usage: ({ input, output }) => { spent = { input_tokens: input ?? 0, output_tokens: output ?? 0 }; },
+    complete: ({ reply }) => {
+      if (reply) driver.say({ text: reply });
+      const next = { input_tokens: totals.input_tokens + spent.input_tokens, cached_input_tokens: totals.cached_input_tokens, output_tokens: totals.output_tokens + spent.output_tokens };
+      if (totalsFile) { allTotals[thread] = next; fs.writeFileSync(totalsFile, JSON.stringify(allTotals)); }
+      write({ type: 'turn.completed', usage: { ...next, reasoning_output_tokens: 0 } });
+      end(0);
+    },
+    fail: ({ message = 'The stub engine failed this turn.' }) => { write({ type: 'turn.failed', error: { message } }); end(1); },
+    crash: ({ code = 1 }) => { setImmediate(() => process.exit(code)); },
+  };
+  drivers.set(turn, driver);
+  // A stop: SIGINT is an interrupt (codex.ts interrupt, the engine host's); SIGTERM is the server
+  // retiring the engine (codex.ts dispose, which a user's stop runs through ScopedRunner). No
+  // turn.completed follows either.
+  const stopped = how => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } setTimeout(() => process.exit(1), 20); };
+  process.on('SIGINT', () => stopped('interrupt'));
+  process.on('SIGTERM', () => stopped('closed'));
+  write({ type: 'thread.started', thread_id: thread });
+  write({ type: 'turn.started' });
+  if (!hub) return driver.complete({ reply: 'Stub reply.' });
+  hub.send({ t: 'prompt', turn, engine, sessionId: thread, fresh: !resumed, token, cwd: process.cwd(), options: { model, sandbox: configValue('sandbox_mode')?.replace(/"/g, '') ?? null }, text: prompt, images });
 }

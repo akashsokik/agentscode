@@ -1,0 +1,4 @@
+{"$stdin":true}
+{"type":"thread.started","thread_id":"01a2-hang"}
+{"type":"turn.started"}
+{"$hang":true}

@@ -1,0 +1,22 @@
+[package]
+name = "engine-host"
+description = "PodCode's engine host: the runner protocol over stdio, with an adapter per engine CLI (ACH-269, R10)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "podcode-engines"
+path = "src/main.rs"
+
+# Level-1 test fake: replays a recorded engine stream (tests only; never shipped).
+[[bin]]
+name = "fake-engine"
+path = "src/bin/fake-engine.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "io-std", "time", "sync", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"

@@ -1,0 +1,14 @@
+{"$stdin":true}
+{"type":"thread.started","thread_id":"01a2-fake-thread"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"reasoning","text":"**Planning the fix** then more"}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"bash -lc 'cd sub && git -C /repo status'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"bash -lc 'cd sub && git -C /repo status'","aggregated_output":"On branch main\n","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"podcode","tool":"remember","arguments":{"text":"The tests run with npm test"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"podcode","tool":"remember","arguments":{"text":"The tests run with npm test"},"result":{"content":[{"type":"text","text":"{\"remembered\":true}"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"file_change","changes":[{"path":"src/a.ts","kind":"update"},{"path":"src/b.ts","kind":"add"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"todo_list","items":[{"text":"Read","completed":true},{"text":"Fix","completed":false}]}}
+{"type":"item.completed","item":{"id":"item_5","type":"error","message":"model_reasoning_effort is deprecated"}}
+{"type":"item.completed","item":{"id":"item_6","type":"error","message":"model_reasoning_effort is deprecated"}}
+{"type":"item.completed","item":{"id":"item_7","type":"agent_message","text":"Fixed it: the watcher waits for the lock."}}
+{"type":"turn.completed","usage":{"input_tokens":121369,"cached_input_tokens":98048,"output_tokens":102,"reasoning_output_tokens":0}}

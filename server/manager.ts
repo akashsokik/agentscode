@@ -1,3 +1,4 @@
+import { ExternalRunner, hostBinaryPath, useExternalRunner } from './agents/external.ts';
 import { agentLook, assignLooks, cleanLook, freshLook, isSuperPair, migrateLooks } from '../shared/avatar.ts';
 import { diffSuper } from '../shared/superPatch.ts';
 import { alignHints, findMentions, mentionContext, parseHints, type MentionAgent, type MentionIssue, type MentionProject, type MentionRef } from '../shared/mentions.ts';
@@ -95,7 +96,7 @@ import {
 import { checkbackDelay, CHECKBACKS_MAX, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
-import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT } from './config.ts';
+import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
 import { STUCK_QUIET_MS } from '../shared/superAgent.ts';
@@ -325,6 +326,9 @@ function codexWritesOnlyStart(agent: Agent): boolean {
 /** The runner for an agent's engine. */
 function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
+  // The Rust engine host when rust.json turns it on for this engine (ACH-281, R10); else in-process, as before.
+  const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
+  if (host && useExternalRunner(engine, DATA_DIR, host)) return new ExternalRunner(ctx, host);
   if (engine === 'claude') return new ClaudeRunner(ctx);
   if (engine === 'orcacode') return new OrcacodeRunner(ctx);
   if (engine === 'antigravity') return new AntigravityRunner(ctx);

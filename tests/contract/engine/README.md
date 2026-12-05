@@ -82,5 +82,6 @@ A turn carries:
 
 ## Not stubbed yet
 
-- **codex `exec --json` and orcacode `--json` turns.** No contract test depends on their behaviour yet. Add each when one does: a per-turn JSONL writer in `stub.mjs` and the same `StubTurn` calls.
+- **orcacode `--json` turns.** No contract test depends on their behaviour yet. Add them when one does: a per-turn JSONL writer in `stub.mjs` and the same `StubTurn` calls, as codex has.
+- codex `exec --json` turns are stubbed (ACH-281): `say`, `think`, `tool` (Bash, Write, Edit, `mcp__<server>__<tool>`), `usage`, `complete` (with the thread's running totals, kept across resumed processes), `fail` and `crash`; `ask` is refused, since codex exec has no approvals; SIGINT ends the turn as `interrupt` and SIGTERM (the server retiring codex, as a user's stop does) as `closed`.
 - **Level 1 replays.** These are recorded ndjson per engine, which R10 owns. `agy acp` with `FAKE_AGY_FIXTURE` set already replays a recording through `tests/fixtures/antigravity/fake-agy.mjs`.
