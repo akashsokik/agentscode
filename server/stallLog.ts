@@ -354,8 +354,11 @@ function mainThreadCpuMs(): number {
   return (usage.user + usage.system) / 1000;
 }
 
-/** A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened). */
-export async function inspectorProfile(ms: number): Promise<object> {
+/**
+ * A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened),
+ * sampling every `intervalUs` microseconds.
+ */
+export async function inspectorProfile(ms: number, intervalUs = 1000): Promise<object> {
   const inspector = await import('node:inspector');
   const session = new inspector.Session();
   session.connect();
@@ -364,9 +367,9 @@ export async function inspectorProfile(ms: number): Promise<object> {
   });
   try {
     await post('Profiler.enable');
-    // Every 1 ms (the interval is in microseconds), as scripts/stall-repro does: the one profile the
+    // Every 1 ms by default (the interval is in microseconds), as scripts/stall-repro does: the one profile the
     // installed app wrote before this had a sample every ~140 ms (ACH-257, measurements (a)).
-    await post('Profiler.setSamplingInterval', { interval: 1000 });
+    await post('Profiler.setSamplingInterval', { interval: intervalUs });
     await post('Profiler.start');
     await new Promise(resolve => setTimeout(resolve, ms));
     const { profile } = await post<{ profile: object }>('Profiler.stop');
