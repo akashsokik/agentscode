@@ -8,7 +8,8 @@
 // then ...2, and so on from 1 in each case; Date.now is the step's `now`. Dates passed to methods are
 // built from `now` in the test's time zone (TZ, pinned to Europe/Berlin by the script and the Rust test).
 //
-//   TZ=Europe/Berlin node rust/podcode-core/testdata/superstore/oracle.mjs     rewrites cases.json
+//   TZ=Europe/Berlin node rust/podcode-core/testdata/superstore/oracle.mjs           rewrites cases.json
+//   TZ=Europe/Berlin node rust/podcode-core/testdata/superstore/oracle.mjs --check   fails if it is stale (npm test)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import module from 'node:module';
@@ -679,5 +680,17 @@ CASES.push(
 );
 
 const cases = CASES.map(run);
-fs.writeFileSync(path.join(here, 'cases.json'), `${JSON.stringify(cases, null, 1)}\n`);
-console.log(`${cases.length} cases, ${cases.reduce((n, c) => n + c.steps.length, 0)} steps -> cases.json`);
+const text = `${JSON.stringify(cases, null, 1)}\n`;
+const file = path.join(here, 'cases.json');
+const summary = `${cases.length} cases, ${cases.reduce((n, c) => n + c.steps.length, 0)} steps`;
+if (process.argv.includes('--check')) {
+  // npm test (tests/superstoreOracle.test.ts): TypeScript's SuperStore must still give what the Rust test replays.
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
+    console.error(`cases.json is stale: TypeScript's SuperStore now answers differently. Run this script without --check (TZ=Europe/Berlin), then the Rust tests (cargo test -p podcode-core superstore).`);
+    process.exit(1);
+  }
+  console.log(`${summary} match cases.json`);
+} else {
+  fs.writeFileSync(file, text);
+  console.log(`${summary} -> cases.json`);
+}
