@@ -6,6 +6,7 @@
 //! - whereabouts.rs: which codebase an agent's tool calls touch.
 //! - worktrees.rs: an agent's own git worktree, made and removed.
 //! - scoped.rs: one agent's turn queue (ScopedRunner), as a state machine that does no IO.
+//! - sends.rs: the send ids (ACH-228) and each agent's send line.
 //!
 //! Proof, as for the SuperStore: TypeScript's own modules run on each case in testdata/turns, and the
 //! Rust tests replay them byte for byte.
@@ -13,6 +14,7 @@
 pub mod handoff;
 pub mod queues;
 pub mod scoped;
+pub mod sends;
 pub mod whereabouts;
 pub mod worktrees;
 
@@ -41,3 +43,5 @@ impl std::error::Error for TurnError {}
 mod b_tests;
 #[cfg(test)]
 mod scoped_tests;
+#[cfg(test)]
+mod sends_tests;

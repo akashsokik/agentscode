@@ -1,5 +1,5 @@
 // ACH-272: the Rust turn loop's fixtures (src/turns) must still be what TypeScript's own modules give:
-// the prompt queues, the engine handoff, whereabouts and worktrees, and the ScopedRunner (ACH-N233).
+// the prompt queues, the engine handoff, whereabouts and worktrees, the ScopedRunner and the send ids (ACH-N233).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -26,4 +26,9 @@ test('the handoff, whereabouts and worktree fixtures still match TypeScript', { 
 test('the ScopedRunner traces still match TypeScript', { timeout: 90_000 }, async () => {
   const { stdout } = await check('scoped_oracle.mjs');
   assert.match(stdout, /28 cases, 207 steps match scoped_cases\.json/);
+});
+
+test('the send-id fixtures still match TypeScript', { timeout: 90_000 }, async () => {
+  const { stdout } = await check('sends_oracle.mjs');
+  assert.match(stdout, /18 ids, 6 line cases, 42 steps, 10 tails match sends_cases\.json/);
 });
