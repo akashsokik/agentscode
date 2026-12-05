@@ -15,6 +15,7 @@ pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
+pub mod comms;
 
 pub use runtime::{services, Runtime};
 

@@ -39,9 +39,12 @@ pub trait Service: Send + Sync {
 
 /// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
 pub fn services() -> Vec<Arc<dyn Service>> {
+    let issues = Arc::new(super::issues::IssuesService::default());
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
-        Arc::new(super::issues::IssuesService::default()),
+        issues.clone(),
+        // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
+        Arc::new(super::comms::CommsService::new(issues)),
     ]
 }
 
