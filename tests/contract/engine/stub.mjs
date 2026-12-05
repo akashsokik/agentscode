@@ -14,6 +14,9 @@
 // - `claude ... --input-format stream-json`: the Agent SDK's stream-json and control protocol, as
 //   server/agents/claude.ts drives it through the SDK: initialize (models, hooks), can_use_tool,
 //   hook_callback (PostToolUse carries mid-turn mail, ACH-149), interrupt. One process per session.
+// - `orcacode --json --prompt-file <file> ...`: one headless turn per process, as
+//   server/agents/orcacode.ts and the engine host drive it (ACH-283): metadata, tool_call and
+//   tool_result, approval_request answered on stdin, usage, result and summary; SIGINT ends the turn.
 // - `codex exec [resume <thread>] --json ... -`: one JSONL turn per process, as server/agents/codex.ts
 //   and the Rust engine host drive it (ACH-281): thread.started, turn.started, items, turn.completed
 //   with the thread's running totals. No approvals (codex exec has none); SIGINT ends the turn.
@@ -93,7 +96,7 @@ if (engine === 'orcacode') {
     process.stdout.write(has('--json') ? `${JSON.stringify({ models: [{ id: STUB_MODEL, name: 'Stub model', contextWindow: 200000, efforts: ['low', 'medium', 'high'] }] })}\n` : `${STUB_MODEL}  200k ctx\n`);
     process.exit(0);
   }
-  refuse('orcacode turns are not scripted in the stub yet; use an agy or claude agent');
+  if (!has('--json') || !flagValue('--prompt-file')) refuse('only `orcacode --json --prompt-file` turns are stubbed');
 }
 
 if (engine === 'codex') {
@@ -118,6 +121,8 @@ if (engine === 'agy') {
   }
 } else if (engine === 'codex') {
   await runCodexExec();
+} else if (engine === 'orcacode') {
+  await runOrcacode();
 } else if (engine === 'claude') {
   if (flagValue('--input-format') !== 'stream-json') refuse('only the Agent SDK stream-json mode is stubbed');
   await runClaude();
@@ -603,4 +608,96 @@ async function runCodexExec() {
   write({ type: 'turn.started' });
   if (!hub) return driver.complete({ reply: 'Stub reply.' });
   hub.send({ t: 'prompt', turn, engine, sessionId: thread, fresh: !resumed, token, cwd: process.cwd(), options: { model, sandbox: configValue('sandbox_mode')?.replace(/"/g, '') ?? null }, text: prompt, images });
+}
+
+// ---- orcacode: --json --prompt-file --------------------------------------------------------------
+
+/** PodCode's (Claude Code's) tool names in OrcaCode's own, the inverse of orcacode.ts normalizeTool. */
+function orcaTool(name, input = {}) {
+  switch (name) {
+    case 'Bash': return { name: 'shell', input: { command: input.command ?? '' } };
+    case 'Read': return { name: 'read_file', input: { path: input.file_path ?? '' } };
+    case 'Write': return { name: 'write_file', input: { path: input.file_path ?? '', content: input.content ?? '' } };
+    case 'Edit': return { name: 'edit_file', input: { path: input.file_path ?? '', old: input.old_string ?? '', new: input.new_string ?? '' } };
+    case 'WebSearch': return { name: 'web_search', input: { query: input.query ?? '' } };
+    default: return { name, input };
+  }
+}
+
+async function runOrcacode() {
+  const write = event => { const line = JSON.stringify(event); trace('<', line); process.stdout.write(`${line}\n`); };
+  const prompt = fs.readFileSync(flagValue('--prompt-file'), 'utf8');
+  trace('>', prompt);
+  const mcp = (() => { try { return JSON.parse(fs.readFileSync(flagValue('--mcp-config'), 'utf8')); } catch { return {}; } })();
+  const token = Object.values(mcp).map(s => s?.env?.PODCODE_TOKEN).find(Boolean) ?? null;
+  const resumed = Boolean(flagValue('--resume'));
+  const sessionId = flagValue('--resume') ?? randomUUID();
+  const model = flagValue('--model') ?? STUB_MODEL;
+  const asks = flagValue('--approvals') === 'stdio';
+  const images = argv.filter(a => a === '--image').length;
+  const drivers = new Map();
+  const hub = await connectHub({ protocol: 'orcacode-json', sessionId, resumed });
+  if (hub) serveCommands(hub, drivers);
+  // Decisions come back on stdin, one JSON line each, by approval id.
+  const waiting = new Map();
+  if (asks) {
+    readline.createInterface({ input: process.stdin }).on('line', line => {
+      trace('>', line);
+      let m;
+      try { m = JSON.parse(line); } catch { return; }
+      if (m.type === 'approval') { waiting.get(m.id)?.(m.decision); waiting.delete(m.id); }
+    });
+  }
+  // One turn per process (newTurnId is not initialised yet: this runs inside the top-level await).
+  const turn = `${process.pid}-1`;
+  let calls = 0;
+  let usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreateTokens: 0 };
+  const end = (status, code) => {
+    driver.ended = true;
+    write({ type: 'summary', status, sessionId, usage: { ...usage, cost: 0 } });
+    hub?.send({ t: 'closed' });
+    setTimeout(() => process.exit(code), 20);
+  };
+  const call = (name, input) => { const tool = orcaTool(name, input); const id = `call_${++calls}`; write({ type: 'tool_call', tool_call_id: id, tool_name: tool.name, input: tool.input }); return { id, tool }; };
+  const driver = {
+    ended: false,
+    say: ({ text }) => { write({ type: 'assistant', message: text }); },
+    think: () => { write({ type: 'reasoning_delta', delta: '...' }); },
+    tool: ({ name, input = {}, output = 'ok', ok = true }) => {
+      const { id, tool } = call(name, input);
+      write({ type: 'tool_result', tool_call_id: id, tool_name: tool.name, output, is_error: !ok });
+      return { id };
+    },
+    // A gated tool: OrcaCode asks over stdin (--approvals stdio), then runs it or reports the denial.
+    ask: async ({ name, input = {}, output = 'ok' }) => {
+      if (!asks) throw new Error('this orcacode runs without approvals (--auto or --yolo)');
+      const { id, tool } = call(name, input);
+      const approval = `approval-${calls}`;
+      const decision = await new Promise(resolve => { waiting.set(approval, resolve); write({ type: 'approval_request', id: approval, tool_call_id: id, tool_name: tool.name, input: tool.input }); });
+      const allowed = decision === 'allow' || decision === 'always';
+      if (!driver.ended) write({ type: 'tool_result', tool_call_id: id, tool_name: tool.name, output: allowed ? output : 'Denied by the user.', is_error: !allowed });
+      return { allowed, option: decision };
+    },
+    usage: ({ input, output }) => {
+      usage = { ...usage, inputTokens: input ?? 0, outputTokens: output ?? 0 };
+      write({ type: 'usage', usage });
+    },
+    complete: ({ reply }) => {
+      if (reply) driver.say({ text: reply });
+      write({ type: 'result', message: reply ?? '' });
+      end('success', 0);
+    },
+    fail: ({ message = 'The stub engine failed this turn.' }) => { write({ type: 'error', message }); end('error', 1); },
+    crash: ({ code = 1 }) => { setImmediate(() => process.exit(code)); },
+  };
+  drivers.set(turn, driver);
+  // A stop: SIGINT is an interrupt (orcacode.ts interrupt, the engine host's); SIGTERM is the server
+  // retiring the engine (dispose). No summary follows either.
+  const stopped = how => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } setTimeout(() => process.exit(130), 20); };
+  process.on('SIGINT', () => stopped('interrupt'));
+  process.on('SIGTERM', () => stopped('closed'));
+  write({ type: 'metadata', model, sessionId, resumed });
+  if (!hub) return driver.complete({ reply: 'Stub reply.' });
+  const mode = has('--yolo') ? 'full' : has('--auto') ? 'edits' : has('--read-only') ? 'readonly' : 'ask';
+  hub.send({ t: 'prompt', turn, engine, sessionId, fresh: !resumed, token, cwd: process.cwd(), options: { model, mode }, text: prompt, images });
 }
