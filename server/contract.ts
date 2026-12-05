@@ -7,7 +7,8 @@
  * - `GET /__contract/idle`: resolves once the server's own async work has settled;
  * - `POST /__contract/clock {advanceMs}`: moves the clock the claim leases and quiet hours read;
  * - `POST /__contract/tick`: runs the SuperAgent's minute callback now, on that clock;
- * - no reads of the user's engine logins for usage.
+ * - no reads of the user's engine logins for usage: the readers ask only the stand-ins a run gives
+ *   (`PODCODE_CONTRACT_SECURITY`, `PODCODE_CONTRACT_CLAUDE_USAGE_URL`, the stub engines), ACH-304.
  *
  * It is on only with `PODCODE_CONTRACT=1`, when the server runs from its TypeScript sources, and
  * never in the desktop app (`PODCODE_NODE` set by electron/main.ts) or a packaged build, which runs
@@ -20,6 +21,10 @@ import path from 'node:path';
 
 export const CONTRACT_ENV = 'PODCODE_CONTRACT';
 export const CONTRACT_KEY_ENV = 'PODCODE_CONTRACT_KEY';
+/** The contract run's stand-in for macOS's `security` tool, which usage reads ask for Claude's login (ACH-304). */
+export const CONTRACT_SECURITY_ENV = 'PODCODE_CONTRACT_SECURITY';
+/** A loopback stand-in for Claude's usage endpoint; without one, a contract run never reads Claude usage. */
+export const CONTRACT_CLAUDE_USAGE_URL_ENV = 'PODCODE_CONTRACT_CLAUDE_USAGE_URL';
 export const ASSET_ROOTS_ENV = 'PODCODE_ASSET_ROOTS';
 export interface AssetRoots { dist: string; public: string; demos: string }
 const KEY = /^[0-9a-f]{64}$/;
@@ -40,7 +45,20 @@ export class ContractClock {
 export interface ContractSettings {
   key: string;
   clock: ContractClock;
+  /** The usage readers' stand-ins (ACH-304); a reader with none refuses, never reads the real one. */
+  usage: { security?: string; claudeUsageUrl?: string };
   assets?: AssetRoots;
+}
+
+/** Only a loopback URL may stand in for Claude's endpoint, so a contract run never reaches a real host. */
+function loopbackUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -61,9 +79,9 @@ export function takeContract(env: NodeJS.ProcessEnv, where: { desktop: boolean; 
   const allowed = contractAllowed(env, where);
   const key = env[CONTRACT_KEY_ENV];
   const rawAssets = env[ASSET_ROOTS_ENV];
-  delete env[CONTRACT_ENV];
-  delete env[CONTRACT_KEY_ENV];
-  delete env[ASSET_ROOTS_ENV];
+  const security = env[CONTRACT_SECURITY_ENV];
+  const claudeUsageUrl = loopbackUrl(env[CONTRACT_CLAUDE_USAGE_URL_ENV]);
+  for (const name of [CONTRACT_ENV, CONTRACT_KEY_ENV, ASSET_ROOTS_ENV, CONTRACT_SECURITY_ENV, CONTRACT_CLAUDE_USAGE_URL_ENV]) delete env[name];
   if (!allowed) return null;
   if (!key || !KEY.test(key)) throw new Error(`${CONTRACT_ENV}=1 needs ${CONTRACT_KEY_ENV} set to 64 hex digits.`);
   let assets: AssetRoots | undefined;
@@ -74,7 +92,7 @@ export function takeContract(env: NodeJS.ProcessEnv, where: { desktop: boolean; 
       assets = { dist: value.dist, public: value.public, demos: value.demos };
     } catch { throw new Error(`${ASSET_ROOTS_ENV} needs JSON with absolute dist, public and demos paths.`); }
   }
-  return { key, clock: new ContractClock(), ...(assets ? { assets } : {}) };
+  return { key, clock: new ContractClock(), usage: { ...(security ? { security } : {}), ...(claudeUsageUrl ? { claudeUsageUrl } : {}) }, ...(assets ? { assets } : {}) };
 }
 
 export interface ContractHooks {
