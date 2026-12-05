@@ -33,6 +33,22 @@ export function validQuietTime(text: unknown): boolean {
   return typeof text === 'string' && minutes(text) !== null;
 }
 
+/**
+ * Quiet hours and the hourly wake cap as on or off (ACH-246, ALL-D19). Off is stored as the server always
+ * read it: equal quiet times mean none, and 0 wake-ups an hour means no cap. Settings shows them as Off.
+ */
+export const QUIET_HOURS_OFF = { superQuietFrom: '00:00', superQuietTo: '00:00' } as const;
+/** Quiet hours turned back on: the default night. */
+export const QUIET_HOURS_DEFAULT = { superQuietFrom: '22:00', superQuietTo: '08:00' } as const;
+/** The wake cap turned back on. */
+export const WAKE_CAP_DEFAULT = 6;
+export function quietHoursOn(settings: Pick<Settings, 'superQuietFrom' | 'superQuietTo'>): boolean {
+  return settings.superQuietFrom !== settings.superQuietTo;
+}
+export function wakeCapOn(settings: Pick<Settings, 'superMaxWakesPerHour'>): boolean {
+  return settings.superMaxWakesPerHour > 0;
+}
+
 /** Whether `now` (local time) falls in quiet hours. From after To spans midnight; equal times mean none. */
 export function inQuietHours(settings: Pick<Settings, 'superQuietFrom' | 'superQuietTo'>, now: Date): boolean {
   const from = minutes(settings.superQuietFrom);
