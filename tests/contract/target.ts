@@ -375,6 +375,11 @@ async function startInproc(options: StartOptions): Promise<Target> {
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
     base = `http://127.0.0.1:${(s.address() as net.AddressInfo).port}`;
+    // The push guard's pre-push asks its server about an approved push's token. The manager wrote it
+    // for the configured port (config.ts PUBLIC_PORT: 4320 in a test process, where the user's own
+    // PodCode may be listening), before this server had a port; point it at this one (ACH-294).
+    const { installPushGuard } = await import('../../server/pushGuard.ts');
+    installPushGuard(path.join(run.data, 'git-hooks'), { url: base });
   };
   const halt = async () => {
     // The shells it started end with it, as a child server's do with its process group.

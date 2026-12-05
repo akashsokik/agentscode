@@ -1,6 +1,8 @@
 // The contract harness's own checks (ACH-256): what every target must give, under any
 // PODCODE_CONTRACT_TARGET. Run with `npm run test:contract` (inproc), or with the variable set.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { start, targetKind } from './target.ts';
 
@@ -78,6 +80,21 @@ test('only the stand-in engines run, and only to answer start-up probes', { skip
       }
       assert.equal(t.engines.turns.length, 0, 'no turn reached an engine');
     }
+  } finally {
+    await t.stop();
+  }
+});
+
+test('the push guard asks this server about approved pushes, never another on the machine', { skip: targetKind() === 'url' ? 'a url target is not started by the harness' : false }, async () => {
+  const t = await start();
+  try {
+    const hook = () => fs.readFileSync(path.join(t.home, 'git-hooks', 'pre-push'), 'utf8');
+    const urls = () => [...hook().matchAll(/https?:\/\/(?:127\.0\.0\.1|localhost):\d+/g)].map(m => m[0]);
+    assert.ok(urls().length > 0, 'the pre-push names a server');
+    assert.deepEqual([...new Set(urls())], [t.base]);
+    // A restarted child server has a new port: the guard follows it.
+    await t.restart();
+    assert.deepEqual([...new Set(urls())], [t.base]);
   } finally {
     await t.stop();
   }
