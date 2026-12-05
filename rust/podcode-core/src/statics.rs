@@ -161,6 +161,20 @@ fn serve_file(
     let Ok(meta) = fs::metadata(file) else {
         return error(ApiError::new(404, "Not found."));
     };
+    // fs.Stats constructs mtime with MathRound(mtimeMs), including a carry to the next second.
+    // Match both Express's stat ETag and its Last-Modified value; uncertain dates stay with TS.
+    let Some(modified) = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+    else {
+        return error(ApiError::new(404, "Unknown modification time."));
+    };
+    let millis = (modified.as_secs() as f64 * 1000.0 + modified.subsec_nanos() as f64 / 1_000_000.0)
+        .round() as u64;
+    if millis >= 253_402_300_800_000 {
+        return error(ApiError::new(404, "Unknown modification time."));
+    }
     let Ok(bytes) = fs::read(file) else {
         return error(ApiError::new(404, "Not found."));
     };
@@ -179,16 +193,13 @@ fn serve_file(
         header::CACHE_CONTROL,
         HeaderValue::from_static("public, max-age=0"),
     );
-    if let Ok(time) = meta.modified() {
-        h.insert(
-            header::LAST_MODIFIED,
-            HeaderValue::from_str(&httpdate::fmt_http_date(time)).unwrap(),
-        );
-        if let Ok(time) = time.duration_since(std::time::UNIX_EPOCH) {
-            let tag = format!("W/\"{:x}-{:x}\"", meta.len(), time.as_millis());
-            h.insert(header::ETAG, HeaderValue::from_str(&tag).unwrap());
-        }
-    }
+    let rounded = std::time::UNIX_EPOCH + std::time::Duration::from_millis(millis);
+    h.insert(
+        header::LAST_MODIFIED,
+        HeaderValue::from_str(&httpdate::fmt_http_date(rounded)).unwrap(),
+    );
+    let tag = format!("W/\"{:x}-{millis:x}\"", meta.len());
+    h.insert(header::ETAG, HeaderValue::from_str(&tag).unwrap());
     if let Some(value) = csp_header {
         h.insert(
             header::CONTENT_SECURITY_POLICY,

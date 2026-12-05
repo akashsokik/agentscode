@@ -21,6 +21,8 @@ async function fixture(run: (t: Target, assets: { dist: string; public: string; 
   for (const dir of Object.values(assets)) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(assets.dist, 'index.html'), '<!doctype html><main>contract shell</main>');
   fs.writeFileSync(path.join(assets.dist, 'app.js'), 'export const answer = 42;\n');
+  // Node rounds fs.Stats.mtime to milliseconds; pin a carry across a second boundary.
+  fs.utimesSync(path.join(assets.dist, 'app.js'), 1_796_499_000, 1_796_499_000.9996);
   fs.writeFileSync(path.join(assets.dist, 'browser-auth-sw.js'), '// built worker\n');
   fs.writeFileSync(path.join(assets.public, 'browser-auth-sw.js'), '// source worker\n');
   fs.mkdirSync(path.join(assets.dist, 'folder'));
@@ -37,7 +39,7 @@ async function fixture(run: (t: Target, assets: { dist: string; public: string; 
 }
 
 test('statics: SPA and assets keep CSP, media type, caching, HEAD, range and directory behavior', async () => {
-  await fixture(async (t) => {
+  await fixture(async (t, assets) => {
     for (const route of ['/', '/index.html', '/issues/ACH-262', '/folder/']) {
       const response = await t.http('GET', route);
       assert.equal(response.status, 200, route);
@@ -49,6 +51,9 @@ test('statics: SPA and assets keep CSP, media type, caching, HEAD, range and dir
     assert.equal(asset.headers.get('content-type'), 'text/javascript; charset=utf-8');
     assert.equal(asset.headers.get('cache-control'), 'public, max-age=0');
     assert.equal(asset.headers.get('accept-ranges'), 'bytes');
+    const meta = fs.statSync(path.join(assets.dist, 'app.js'));
+    assert.equal(asset.headers.get('etag'), `W/"${meta.size.toString(16)}-${meta.mtime.getTime().toString(16)}"`);
+    assert.equal(asset.headers.get('last-modified'), meta.mtime.toUTCString());
     const head = await t.http('HEAD', '/app.js');
     assert.equal(head.status, 200); assert.equal(head.text, '');
     assert.equal(head.headers.get('content-length'), String(Buffer.byteLength(asset.text)));
