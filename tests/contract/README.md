@@ -73,6 +73,26 @@ It gives:
 
 Both routes need the key; they sit outside `/api`, so they check it themselves. They are mounted by `createServer` only when it is given contract hooks, never by `apiRoutes`, so the `/api` route sweeps never see them.
 
+## What a Rust target must honour (R1, ACH-258)
+
+`target.ts` starts `PODCODE_RUST_BIN` exactly as it starts `node server/index.ts`. The binary must:
+
+- **Read its settings from the environment:**
+  - `PORT` (listen on 127.0.0.1 there);
+  - `HOME`;
+  - `PODCODE_HOME` (its data folder);
+  - `PATH`, with the stand-ins first: find engines on `PATH` before any other folder, so a real CLI can never run.
+- **Gate contract mode the same way.** Honour `PODCODE_CONTRACT=1` with `PODCODE_CONTRACT_KEY` (64 hex digits) only in a development build.
+  - Take both out of its environment before starting any child.
+  - Exit non-zero, naming "64 hex digits", when the key is malformed.
+  - Ignore a key given without `PODCODE_CONTRACT=1`.
+- **Show it is ready:** `GET /api/health` answers 200 without the key. The harness polls it for up to 60 s.
+- **Report a taken port:** when the port is taken, print a line matching `is busy` or `EADDRINUSE` and exit non-zero. The harness then retries on another port.
+- **Print sign-in codes:** with no desktop app, print each browser sign-in link to stdout as `…/login?code=<code>`, a new one after each use. `loginCode()` reads them from the output.
+- **Serve the contract routes:** `GET /__contract/idle[?timeoutMs=]` (200 when settled, 503 with `{ pending }` when not) and `POST /__contract/clock {advanceMs}` (`{ now }`; 400 outside 0 to a year). Both refuse without the key (401).
+- **Read no usage** in contract mode.
+- **Stop on TERM:** shut down when the process group gets TERM, within 5 s, before KILL.
+
 ## What was ported
 
 The candidates are the black-box and seed-only tests in tests.md a.2, as corrected by tests-check section 2. The originals stay where they are.
