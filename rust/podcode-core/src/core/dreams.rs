@@ -65,6 +65,13 @@ impl Model for NoModel {
     }
 }
 
+/// A change to core state a library call asked for. The library's host hooks are synchronous and the
+/// core Store sits behind an async lock, so the route applies these once the call returns.
+enum Effect {
+    /// soulChanged: the agent's instructions are its new soul.
+    Soul { agent_id: String, soul: String },
+}
+
 /// What the dreamer asks of the core: the homes, the profile, events. Dreams themselves are ACH-361.
 struct DreamHost {
     homes: AgentHomes,
@@ -72,6 +79,7 @@ struct DreamHost {
     model: NoModel,
     core: Weak<Runtime>,
     data_dir: PathBuf,
+    effects: Mutex<Vec<Effect>>,
 }
 
 impl DreamHost {
@@ -129,7 +137,7 @@ impl Host for DreamHost {
     }
 
     fn soul_changed(&self, agent: &Agent, soul: String) {
-        self.broadcast_value(json!({ "type": "soul", "agentId": agent.id, "soul": soul }));
+        self.effects.lock().unwrap().push(Effect::Soul { agent_id: agent.id.clone(), soul });
     }
 
     fn profile(&self) -> Option<&ProfileStore> {
@@ -182,6 +190,7 @@ impl Inner {
             model: NoModel,
             core: Arc::downgrade(core),
             data_dir: core.data_dir.clone(),
+            effects: Mutex::new(Vec::new()),
         });
         Inner { dreamer: Dreamer::new(host.clone()), host, memory_versions: Mutex::new(HashMap::new()) }
     }
@@ -197,6 +206,41 @@ impl Inner {
         let core = self.host.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
         let values: Vec<Value> = core.store.lock().await.agents().cloned().collect();
         values.into_iter().map(|v| serde_json::from_value(v).map_err(Error::from)).collect()
+    }
+
+    /// Applies what the last library call asked of the core Store (see [`Effect`]).
+    async fn apply_effects(&self) {
+        let effects = std::mem::take(&mut *self.host.effects.lock().unwrap());
+        let Some(core) = self.host.core.upgrade() else { return };
+        for effect in effects {
+            match effect {
+                // soulChanged: `agent.instructions = soul; emitAgent(agent)`.
+                Effect::Soul { agent_id, soul } => {
+                    let mut store = core.store.lock().await;
+                    let Some(agent) = store.agent_mut(&agent_id) else { continue };
+                    agent["instructions"] = Value::String(soul);
+                    let agent = agent.clone();
+                    store.save();
+                    drop(store);
+                    self.host.broadcast_value(json!({ "type": "agent", "agent": agent }));
+                }
+            }
+        }
+    }
+
+    /// manager.dreams: the list, newest first, its stats and the waiting soul proposal.
+    fn dreams(&self, agent: &Agent) -> Result<Value, Error> {
+        Ok(json!({ "dreams": self.dreamer.list(agent)?, "stats": self.dreamer.stats(agent)?, "proposal": self.dreamer.proposal(agent)? }))
+    }
+
+    /// manager.dreamStats: each agent's, then every agent's sessions with dreaming on and off.
+    async fn dream_stats(&self) -> Result<Value, Error> {
+        let agents = self.agents().await?;
+        let mut each = serde_json::Map::new();
+        for agent in &agents {
+            each.insert(agent.id.clone(), self.dreamer.stats(agent)?);
+        }
+        Ok(json!({ "agents": each, "dreamingOn": self.dreamer.group_stats(&agents, true)?, "dreamingOff": self.dreamer.group_stats(&agents, false)? }))
     }
 
     /// manager.readMemory: an edit made outside the app since the last read is told as an event.
@@ -364,6 +408,31 @@ impl Service for DreamsService {
             no_content()
         }))?;
         // The user profile (dataDir/user.md): entries and the proposals waiting for approval.
+        // Dreaming: the agent's dreams and stats, undo, the soul proposal, every agent's stats.
+        add(router, c, Method::GET, "/api/agents/:id/dreams", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            ok(inner.dreams(&agent)?)
+        }))?;
+        add(router, c, Method::POST, "/api/agents/:id/dreams/:dreamId/undo", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            let undone = inner.dreamer.undo(&agent, param(&req.params, "dreamId"));
+            inner.apply_effects().await;
+            ok(undone?)
+        }))?;
+        add(router, c, Method::POST, "/api/agents/:id/soul-proposal", |inner, req| Box::pin(async move {
+            let (body, p) = json_body(req).await?;
+            let accept = match body.get("action").and_then(Value::as_str) {
+                Some("accept") => true,
+                Some("reject") => false,
+                _ => return Err(Error::new(400, "Accept or reject the proposal.")),
+            };
+            let agent = inner.agent(param(&p, "id")).await?;
+            let decided = inner.dreamer.decide(&agent, accept);
+            inner.apply_effects().await;
+            decided?;
+            ok(json!({ "ok": true }))
+        }))?;
+        add(router, c, Method::GET, "/api/dream-stats", |inner, _req| Box::pin(async move { ok(inner.dream_stats().await?) }))?;
         add(router, c, Method::GET, "/api/profile", |inner, _req| Box::pin(async move { ok(inner.host.profile.view()) }))?;
         add(router, c, Method::POST, "/api/profile", |inner, req| Box::pin(async move {
             let (body, _) = json_body(req).await?;
