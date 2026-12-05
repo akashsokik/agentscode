@@ -103,7 +103,7 @@ test('pending counts exactly the queued mail through send, delivery, stop, side 
   const midway = t.store.messages.find(m => m.status === 'delivering');
   const before = t.mailbox.pending('s');
   const restarted = mailboxOn(t.store, new Set(['c', 's', 'b']), []);
-  t.mailbox.pending('s'); // the old index is built; the new mailbox has its own
+  restarted.pending('s'); // its index is built before recover, so recover must add to it
   restarted.recover();
   for (const id of IDS) assert.equal(restarted.pending(id), t.store.messages.filter(m => m.toAgentId === id && m.status === 'queued').length, `after recover: ${id}`);
   if (midway) assert.equal(midway.status, 'queued');
