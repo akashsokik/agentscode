@@ -275,7 +275,8 @@ let installed: Installed | null = null;
  * podcode-core owns the guard (ACH-268): rust.json has the front door and the "process" family on Rust.
  * Its files and the force-push tokens are then the core's (rust/podcode-core/src/families/process.rs):
  * this server writes none of them and keeps no token, and asks the core over its keyed /__core/ routes,
- * at the front door's URL with the user's key. Set before the manager installs the guard.
+ * at the front door's URL with the user's key. The front door hands the hooks' own calls to the core;
+ * the open routes here pass on any that reach this server. Set before the manager installs the guard.
  */
 let core: { url: string; key: string } | null = null;
 export function handPushGuardToRust(to: { url: string; key: string } | null): void {

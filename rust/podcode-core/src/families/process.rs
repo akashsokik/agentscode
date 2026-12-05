@@ -10,10 +10,12 @@
 //!   POST /__core/push-guard/redeem    {token, refs, remote}: the pre-push asking about a token
 //!   POST /api/push-guard/check|redeem the same, as the hooks call them
 //!
-//! The front door hands a family only requests with the user's key (ACH-N198), and the hooks carry
-//! none: until it admits families that check their own guards, the hooks' calls reach TypeScript, which
-//! passes them on here over the keyed /__core/ routes. merge_issue, run_check and review_sandbox stay
-//! TypeScript's: they arrive over /api/comms, which this family does not own before R6's routing (R9b).
+//! The hooks carry no user key. The front door hands this family their calls anyway: it proves them
+//! itself (`checks_caller`, ACH-312), with TypeScript's guards for these open routes, a local Host (the
+//! front door's `caller_gate`) and no Origin but the page's own. Anything it cannot prove goes back to
+//! TypeScript, which refuses it, or, without a core that has the key, passes the hooks' calls on here
+//! over the keyed /__core/ routes. merge_issue, run_check and review_sandbox stay TypeScript's: they
+//! arrive over /api/comms, which this family does not own before R6's routing (R9b).
 
 use crate::family::{Context, Family, Reply};
 use crate::proxy::{full, Body};
@@ -55,6 +57,19 @@ async fn read_json(req: Request<Incoming>) -> Value {
         Ok(collected) => serde_json::from_slice::<Value>(&collected.to_bytes()).unwrap_or(Value::Null),
         Err(_) => Value::Null,
     }
+}
+
+/// One of the hooks' open routes (not the keyed /__core/ ones).
+fn open_route(path: &str) -> bool {
+    path.to_ascii_lowercase().starts_with("/api/push-guard/")
+}
+
+/// TypeScript's localOnly for a write: no Origin (the hooks' curl sends none) or the page's own,
+/// `http://<Host>`. Another local origin (the dev server's) goes back to TypeScript, which knows its ports.
+fn same_origin(req: &Request<Incoming>) -> bool {
+    let Some(origin) = req.headers().get(hyper::header::ORIGIN) else { return true };
+    let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    origin.to_str().ok().is_some_and(|o| !host.is_empty() && o == format!("http://{host}"))
 }
 
 #[derive(Default)]
@@ -121,9 +136,17 @@ impl Family for ProcessFamily {
     fn owns(&self, req: &Request<Incoming>) -> bool {
         route(req.method(), req.uri().path()).is_some()
     }
+    /// The hooks' keyless calls to the open routes: proven here (a local Host is the front door's part).
+    fn checks_caller(&self, req: &Request<Incoming>) -> bool {
+        open_route(req.uri().path()) && same_origin(req)
+    }
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
             let Some(which) = route(req.method(), req.uri().path()) else { return Err(req) };
+            // A cross-origin write, even with the key: TypeScript refuses it as it always did.
+            if open_route(req.uri().path()) && !same_origin(&req) {
+                return Err(req);
+            }
             let body = read_json(req).await;
             Ok(match which {
                 Route::Check => json_response(StatusCode::OK, &self.check(&body, ctx)),
@@ -154,6 +177,52 @@ mod tests {
         assert_eq!(route(&Method::GET, "/api/push-guard/check"), None);
         assert_eq!(route(&Method::POST, "/api/push-guard/override"), None, "tokens are issued only over the keyed internal route");
         assert_eq!(route(&Method::POST, "/api/comms"), None, "the tools stay TypeScript's until R6");
+    }
+
+    /// A request as the front door would hand it over (the body is not read by these checks).
+    async fn request(path: &str, headers: &[(&str, &str)]) -> Request<Incoming> {
+        use hyper::server::conn::http1;
+        use hyper_util::rt::TokioIo;
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let _ = http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), hyper::service::service_fn(move |req: Request<Incoming>| {
+                    let tx = tx.clone();
+                    async move {
+                        let _ = tx.send(req).await;
+                        Ok::<_, std::convert::Infallible>(Response::new(http_body_util::Empty::<bytes::Bytes>::new()))
+                    }
+                }))
+                .await;
+        });
+        let mut out = format!("POST {path} HTTP/1.1\r\nContent-Length: 2\r\n");
+        for (k, v) in headers {
+            out.push_str(&format!("{k}: {v}\r\n"));
+        }
+        out.push_str("\r\n{}");
+        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        tokio::io::AsyncWriteExt::write_all(&mut stream, out.as_bytes()).await.unwrap();
+        let req = rx.recv().await.unwrap();
+        std::mem::forget(stream);
+        req
+    }
+
+    #[tokio::test]
+    async fn the_hooks_keyless_calls_are_proven_here_and_a_foreign_origin_goes_back() {
+        let family = ProcessFamily::default();
+        let hook = request("/api/push-guard/redeem", &[("Host", "127.0.0.1:4320")]).await;
+        assert!(family.checks_caller(&hook), "the hooks' curl: no key, no Origin");
+        let page = request("/api/push-guard/check", &[("Host", "127.0.0.1:4320"), ("Origin", "http://127.0.0.1:4320")]).await;
+        assert!(family.checks_caller(&page), "the page's own origin");
+        let foreign = request("/api/push-guard/check", &[("Host", "127.0.0.1:4320"), ("Origin", "https://foreign.example")]).await;
+        assert!(!family.checks_caller(&foreign));
+        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        assert!(family.handle(foreign, &ctx).await.is_err(), "handed back, even if it had the key: TypeScript refuses it");
+        let internal = request("/__core/push-guard/override", &[("Host", "127.0.0.1:4320")]).await;
+        assert!(!family.checks_caller(&internal), "tokens are issued only to a keyed caller");
     }
 
     #[cfg(unix)]

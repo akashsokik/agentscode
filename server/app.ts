@@ -318,8 +318,8 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
 
   // The pre-push asks whether a force-push token is good (one the user approved, once), and the
   // git shim asks PodCode to put back a guard file that was changed (server/pushGuard.ts, ALL-D9).
-  // With rust.json's "process" family on Rust, the core holds the tokens and files (ACH-268): these pass the
-  // hooks' keyless calls on to it until the front door hands them to it directly.
+  // With rust.json's "process" family on Rust, the core holds the tokens and files (ACH-268), and the front
+  // door hands it the hooks' calls itself; these pass on any that reach here (a core without the key yet).
   app.post('/api/push-guard/redeem', async (req, res) => {
     const result = await redeemPushOverride(req.body?.token, req.body?.refs, req.body?.remote);
     res.status(result.ok ? 200 : 403).json(result);
