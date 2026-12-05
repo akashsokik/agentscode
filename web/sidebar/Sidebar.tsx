@@ -4,7 +4,7 @@ import { rolePreset } from '../../shared/roles.ts';
 import { api, type Root } from '../api.ts';
 import { modelLabel, relativeTime, shortPath } from '../format.ts';
 import { compactAgo, TIME_SLOT } from '../panelList.ts';
-import { closeSettings, closeTab, focusedAgentId, focusedChannelId, focusedKind, open, openRailSection, openSettings, openToSide, RAIL_SECTIONS, setOpenSection, setProject, setRail, setSectionFolded, setWorkspaceColumn, setSettingsSection, setSidebarView, useLayout, type Layout, type RailSectionId, type RailSectionKey } from '../layout.ts';
+import { closeSettings, closeTab, focusedAgentId, focusedChannelId, focusedKind, navIsFull, open, openRailSection, openSettings, openToSide, RAIL_SECTIONS, setOpenSection, setProject, setRail, setSectionFolded, setWorkspaceColumn, setSettingsSection, setSidebarView, useLayout, type Layout, type RailSectionId, type RailSectionKey } from '../layout.ts';
 import { ChangesView } from '../right/RightPanel.tsx';
 import { attempt, useApp } from '../store.ts';
 import { whereabouts } from '../whereabouts.ts';
@@ -1254,7 +1254,7 @@ export function useNavFull(): boolean {
   const width = useWindowWidth();
   // Settings list their sections in the full column, even when it is folded (ACH-D77).
   if (settingsOpen) return true;
-  return rail ?? width >= 1280;
+  return navIsFull(rail, width);
 }
 
 /**

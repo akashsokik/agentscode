@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { openBrowser } from './browser.ts';
 import { formatClick, formatKeys, type KeySpec } from './keys.ts';
 import { shortcutFor } from './shortcutMap.ts';
-import { closeOtherTabs, closeTab, getLayout, goBack, goForward, open, setRightPanel, settingsShortcutStep, setSidebar, setWorkspaceColumn, toggleMaximize } from './layout.ts';
+import { closeOtherTabs, closeTab, getLayout, goBack, goForward, open, setRightPanel, settingsShortcutStep, setWorkspaceColumn, toggleMaximize, toggleSidebar } from './layout.ts';
 import { IS_MAC } from './platform.ts';
 import { isConfirmingClose, toggleTerminal } from './terminal/actions.ts';
 import { isTerminalToggle } from './terminal/keys.ts';
@@ -92,7 +92,7 @@ export function runShortcut(e: KeyboardEvent): boolean {
     case 'superQuick': handlers.superQuick(); break;
     case 'browser': openBrowser(); break;
     case 'maximize': toggleMaximize(layout.focused); break;
-    case 'sidebar': setSidebar(!layout.sidebar); break;
+    case 'sidebar': toggleSidebar(window.innerWidth); break;
     case 'newAgent': handlers.newAgent(); break;
     case 'palette': handlers.palette(); break;
     case 'terminal': toggleTerminal(); break;

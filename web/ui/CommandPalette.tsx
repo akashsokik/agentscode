@@ -10,7 +10,7 @@ import { rolePreset } from '../../shared/roles.ts';
 import { api } from '../api.ts';
 import { openBrowser } from '../browser.ts';
 import { shortPath } from '../format.ts';
-import { canCloseTab, closeTab, currentProjectId, focusedAgentId, focusedChannelId, open, openToSide, setProject, setRightPanel, setRightView, setSidebar, setSidebarView, useLayout } from '../layout.ts';
+import { canCloseTab, closeTab, currentProjectId, focusedAgentId, focusedChannelId, navIsFull, open, openToSide, setProject, setRightPanel, setRightView, setSidebar, setSidebarView, toggleSidebar, useLayout } from '../layout.ts';
 import { rankCommands } from '../paletteMatch.ts';
 import { IS_MAC } from '../platform.ts';
 import { SHORTCUT_KEYS, SHORTCUTS } from '../shortcuts.ts';
@@ -149,7 +149,9 @@ function useCommands(actions: PaletteActions): Command[] {
     const pane = layout.panes.find(p => p.id === layout.focused);
     // A pinned tab is not offered for closing (ACH-D59).
     if (pane?.tabId && canCloseTab(pane.tabId)) action({ id: 'close-tab', title: 'Close tab', icon: X, shortcut: SHORTCUT_KEYS.closeTab, priority: 1, run: () => closeTab(pane.tabId!) });
-    action({ id: 'sidebar', title: layout.sidebar ? 'Hide sidebar' : 'Show sidebar', keywords: 'toggle navigation', icon: PanelLeft, shortcut: SHORTCUT_KEYS.sidebar, priority: 1, run: () => setSidebar(!layout.sidebar) });
+    // To the icon rail and back, never hidden (ACH-D204).
+    const expanded = layout.sidebar && navIsFull(layout.rail, window.innerWidth);
+    action({ id: 'sidebar', title: expanded ? 'Collapse sidebar' : 'Expand sidebar', keywords: 'toggle navigation rail hide show', icon: PanelLeft, shortcut: SHORTCUT_KEYS.sidebar, priority: 1, run: () => toggleSidebar(window.innerWidth) });
     action({ id: 'panel', title: layout.rightPanel ? 'Hide panel' : 'Show panel', keywords: 'toggle right overview', icon: PanelRight, shortcut: SHORTCUT_KEYS.panel, priority: 1, run: () => setRightPanel(!layout.rightPanel) });
     // One tab set on every panel (ACH-D114).
     const panelType = 'agent';
