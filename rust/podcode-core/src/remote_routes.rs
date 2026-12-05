@@ -99,6 +99,7 @@ pub const REMOTE_OWN_ROUTES: &[&str] = &[
 
 /// LOCAL_ONLY_ROUTES: every other route of the app, with why it stays on this Mac (TypeScript's texts).
 pub const LOCAL_ONLY_ROUTES: &[(&str, &str)] = &[
+    ("POST /api/internal/work/:operation", "Rust Work live inputs and cache require the local run key (ACH-353)"),
     ("POST /api/internal/refs/:operation", "Rust refs metadata and tool results require the local run key; paired devices never call this bridge (ACH-265)"),
     ("POST /api/front/check", "podcode-core asks it, on this Mac, whether a request passes the guards (ACH-266); a paired device never needs it"),
     ("GET /api/remote", "remote access settings"),

@@ -7,35 +7,27 @@
 //! It answers only what it can prove (ACH-N198, ACH-N216). The front door has proved a local Host and
 //! the user's key. This family hands the request back (`Err(req)`) for TypeScript to answer when:
 //! - the query is anything but `project=<plain id>` and `fresh=<plain>`, each at most once;
-//! - state.json cannot be read, or holds what TypeScript would have repaired in memory (a duplicate
-//!   id, a project without a valid code of its own, an agent whose name is not text);
-//! - the project named is not in state.json (TypeScript renders the 404, or knows a project created
-//!   since its last save, 150 ms debounced: a list without one, for that long, is the price of reading
-//!   the file);
+//! - live TS inputs fail validation, exceed 2 MiB, time out, or change during Git reads;
+//! - an owner/merge write would be needed, or TS already has a build in flight;
 //! - any one project is outside the slice. The other routes under /api/work are not this family's.
 
 use crate::family::{Context, Family, Reply};
-use crate::proxy::Body;
+use crate::proxy::{self, Body};
 use crate::work::{self, Agent, Facts, Project};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::{body::Incoming, header, Method, Request, Response, StatusCode};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+#[cfg(test)]
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
-/// How long a project's row is reused before git is asked again (WorkService `ttlMs`).
-const TTL: Duration = Duration::from_secs(10);
+use std::time::Duration;
 
-/// Rows by project id, with when they were built and what for (path, name, code).
-type Rows = Mutex<HashMap<String, (Instant, String, Value)>>;
-
+/// Git builds are serialized here; TS remains the cache and owner authority (ACH-353).
 #[derive(Default)]
-pub struct WorkFamily {
-    cache: Arc<Rows>,
-}
+pub struct WorkFamily { build: tokio::sync::Mutex<()> }
+const BODY_LIMIT: usize = 2 * 1024 * 1024;
 
 /// What the query asks: one project or all, and whether to skip the cache.
 #[derive(Debug, PartialEq)]
@@ -70,9 +62,12 @@ fn plain(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~'))
 }
 
-/// The projects and agents state.json holds, as TypeScript has them in memory, or None.
+/// Validate projects and agents identically for fixture files and current bridge snapshots.
+#[cfg(test)]
 pub fn read_state(data_dir: &Path) -> Option<(Vec<Project>, Vec<Agent>)> {
-    let state: Value = serde_json::from_slice(&std::fs::read(data_dir.join("state.json")).ok()?).ok()?;
+    parse_state(&serde_json::from_slice(&std::fs::read(data_dir.join("state.json")).ok()?).ok()?)
+}
+fn parse_state(state: &Value) -> Option<(Vec<Project>, Vec<Agent>)> {
     let mut projects = Vec::new();
     let (mut ids, mut codes) = (HashSet::new(), HashSet::new());
     for p in state.get("projects")?.as_array()? {
@@ -96,42 +91,47 @@ pub fn read_state(data_dir: &Path) -> Option<(Vec<Project>, Vec<Agent>)> {
     Some((projects, agents))
 }
 
-/// A data file as TypeScript's readers take it: its JSON object, or {} when missing or not an object.
-fn object_file(path: &Path) -> Value {
-    std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
-}
-
-async fn answer(cache: &Rows, data_dir: &Path, ask: &Ask) -> Option<Vec<u8>> {
-    let dir = data_dir.to_path_buf();
-    let (projects, agents, merges, forwards, owners) = tokio::task::spawn_blocking(move || {
-        let (projects, agents) = read_state(&dir)?;
-        Some((projects, agents, object_file(&dir.join("work").join("merges.json")), object_file(&dir.join("issue-links").join("fast-forwards.json")), object_file(&dir.join("work").join("owners.json"))))
-    })
-    .await
-    .ok()??;
-    let selected: Vec<&Project> = match &ask.project {
-        Some(id) => vec![projects.iter().find(|p| &p.id == id)?],
-        None => projects.iter().collect(),
-    };
-    let facts = Facts { agents: &agents, merges: &merges, forwards: &forwards, owners: &owners };
-    let rows = futures_util::future::join_all(selected.iter().map(|project| row(cache, project, &facts, ask.fresh))).await;
-    let rows: Vec<Value> = rows.into_iter().collect::<Option<_>>()?;
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-    serde_json::to_vec(&json!({ "projects": rows, "at": now })).ok()
-}
-
-/// One project's row: from the cache within its time unless `fresh`, else built (and kept).
-async fn row(cache: &Rows, project: &Project, facts: &Facts<'_>, fresh: bool) -> Option<Value> {
-    let built_for = json!([project.path, project.name, project.code]).to_string();
-    if !fresh {
-        let hit = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&project.id).filter(|(at, made_for, _)| at.elapsed() < TTL && *made_for == built_for).map(|(_, _, row)| row.clone());
-        if hit.is_some() {
-            return hit;
+/// The keyed local bridge is bounded in size and time. Any failure leaves the GET untouched.
+async fn bridge(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body: Value) -> Option<Value> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let bytes = serde_json::to_vec(&body).ok()?;
+        if bytes.len() > BODY_LIMIT { return None; }
+        let request = Request::builder().method(Method::POST).uri(format!("/api/internal/work/{operation}"))
+            .header(header::HOST, headers.get(header::HOST)?)
+            .header("x-podcode-user", ctx.bridge_key()?)
+            .header(header::CONTENT_TYPE, "application/json").body(()).ok()?;
+        let response = proxy::forward_buffered(ctx.upstream, request.into_parts().0, Bytes::from(bytes)).await;
+        if response.status() != StatusCode::OK { return None; }
+        let mut body = response.into_body();
+        let mut bytes = Vec::new();
+        while let Some(frame) = body.frame().await {
+            if let Some(data) = frame.ok()?.data_ref() {
+                if bytes.len() + data.len() > BODY_LIMIT { return None; }
+                bytes.extend_from_slice(data);
+            }
         }
+        serde_json::from_slice(&bytes).ok()
+    }).await.ok().flatten()
+}
+
+async fn answer(ctx: &Context, headers: &hyper::HeaderMap, ask: &Ask) -> Option<Vec<u8>> {
+    let request = json!({"project":ask.project,"fresh":ask.fresh});
+    let source = bridge(ctx, headers, "context", request.clone()).await?;
+    let version = source.get("version")?.as_str()?;
+    if source.get("ownersLimit")?.as_u64()? != 5000 { return None; }
+    let (projects, agents) = parse_state(&source)?;
+    let live: work::worktrees::Live = serde_json::from_value(source.clone()).ok()?;
+    let cache = source.get("cache")?.as_array()?;
+    if cache.len() != projects.len() { return None; }
+    let facts = Facts { agents: &agents, merges: source.get("merges")?, forwards: source.get("forwards")?, owners: source.get("owners")? };
+    let mut rows = Vec::new();
+    for (project, hit) in projects.iter().zip(cache) {
+        rows.push(if hit.is_null() { work::project_view_live(project, &facts, Some(&live)).await.ok()? } else { hit.get("view")?.clone() });
     }
-    let view = work::project_view(project, facts).await.ok()?;
-    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(project.id.clone(), (Instant::now(), built_for, view.clone()));
-    Some(view)
+    let result = bridge(ctx, headers, "result", json!({"project":ask.project,"fresh":ask.fresh,"version":version,"rows":rows})).await?;
+    if !result.get("accepted")?.as_bool()? { return None; }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+    serde_json::to_vec(&json!({"projects":rows,"at":now})).ok()
 }
 
 impl Family for WorkFamily {
@@ -146,7 +146,8 @@ impl Family for WorkFamily {
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
             let Some(ask) = ask(req.uri().query()) else { return Err(req) };
-            match answer(&self.cache, &ctx.data_dir, &ask).await {
+            let Ok(_build) = tokio::time::timeout(Duration::from_secs(30), self.build.lock()).await else { return Err(req) };
+            match answer(ctx, req.headers(), &ask).await {
                 Some(body) => Ok(json_response(body)),
                 None => Err(req),
             }

@@ -53,6 +53,9 @@ export class WorkOwners {
     return p;
   }
 
+  /** ACH-353: a detached read for the Rust view; TS remains the only owner writer. */
+  coreSnapshot(): unknown { return this.dirty ? null : structuredClone(this.load()); }
+
   /** An agent has this branch checked out in its own folder. */
   noteBranch(projectId: string, branch: string | null | undefined, owner: Owner, at = Date.now()): void {
     if (!ownableBranch(branch)) return;
