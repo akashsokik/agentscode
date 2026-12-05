@@ -49,10 +49,19 @@ export interface CoreSidecar {
   sendUserKey(key: string): void;
 }
 
+/**
+ * The environment podcode-core gets from the app: the app's own, without the contract suite's
+ * variables (PODCODE_CONTRACT, PODCODE_CONTRACT_KEY and the like), so an app started from a shell
+ * that has them never hands the front door a key the user didn't give it (ACH-258 L1, ACH-N198).
+ */
+export function coreEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('PODCODE_CONTRACT')));
+}
+
 /** Starts podcode-core on `port` and waits until it listens (or fails: it exited, or the timeout). */
 export async function startCoreSidecar(binary: string, port: number, options: { timeoutMs?: number; log?: (line: string) => void; args?: string[] } = {}): Promise<CoreSidecar> {
   const started = performance.now();
-  const child: ChildProcess = spawn(binary, ['--port', String(port), ...(options.args ?? [])], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const child: ChildProcess = spawn(binary, ['--port', String(port), ...(options.args ?? [])], { env: coreEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
   const log = options.log ?? (() => {});
   child.stderr?.on('data', chunk => log(String(chunk).trim()));
@@ -115,4 +124,78 @@ export interface FrontDoorOptions {
 export function startFrontDoor(options: FrontDoorOptions): Promise<CoreSidecar> {
   const args = ['--upstream', String(options.upstreamPort), ...(options.dataDir ? ['--data-dir', options.dataDir] : [])];
   return startCoreSidecar(options.binary, options.publicPort, { args, timeoutMs: options.timeoutMs, log: options.log });
+}
+
+/**
+ * A plain TCP relay from `publicPort` to the TypeScript server on `upstreamPort`, byte for byte
+ * (upgrades included): what keeps the public port answering when podcode-core is gone for good
+ * (ACH-258 L2). The TypeScript server answers everything a Rust family would, so nothing is lost
+ * but the Rust path. Rejects when the port can't be taken.
+ */
+export async function startRelay(publicPort: number, upstreamPort: number): Promise<net.Server> {
+  const relay = net.createServer(client => {
+    const upstream = net.connect(upstreamPort, '127.0.0.1');
+    const end = () => { client.destroy(); upstream.destroy(); };
+    client.on('error', end);
+    upstream.on('error', end);
+    client.pipe(upstream).pipe(client);
+  });
+  await new Promise<void>((resolve, reject) => {
+    relay.once('error', reject);
+    relay.listen(publicPort, '127.0.0.1', () => { relay.off('error', reject); resolve(); });
+  });
+  return relay;
+}
+
+export interface FrontDoorWatch {
+  /** Starts podcode-core again on the same ports. */
+  start(): Promise<CoreSidecar>;
+  publicPort: number;
+  upstreamPort: number;
+  /** True once the app is quitting: nothing is started any more. */
+  quitting(): boolean;
+  /** The running core, or null while there is none. */
+  onCore(core: CoreSidecar | null): void;
+  /** The relay, once it took the port. */
+  onRelay?(relay: net.Server): void;
+  log(line: string): void;
+  /** Starts tried after an exit before the relay takes over (default 3), and the wait between them. */
+  attempts?: number;
+  delayMs?: number;
+}
+
+/**
+ * Keeps the public port answering (ACH-258 L2). When podcode-core exits while the app runs, it is
+ * started again on the same ports; when that keeps failing, a plain relay to the TypeScript server
+ * takes the port, and the failure is logged. The port never goes dead.
+ */
+export function watchFrontDoor(first: CoreSidecar, watch: FrontDoorWatch): void {
+  const attempts = watch.attempts ?? 3;
+  const follow = (core: CoreSidecar) => void core.exited.then(async code => {
+    if (watch.quitting()) return;
+    watch.onCore(null);
+    watch.log(`exited (code ${code}); starting it again`);
+    for (let attempt = 1; attempt <= attempts; attempt++) {
+      if (watch.quitting()) return;
+      try {
+        const next = await watch.start();
+        if (watch.quitting()) { await next.stop(); return; }
+        watch.onCore(next);
+        follow(next);
+        return;
+      } catch (err) {
+        watch.log(`could not start again (${attempt} of ${attempts}): ${(err as Error).message}`);
+        if (attempt < attempts) await new Promise(resolve => setTimeout(resolve, watch.delayMs ?? 1000));
+      }
+    }
+    if (watch.quitting()) return;
+    try {
+      const relay = await startRelay(watch.publicPort, watch.upstreamPort);
+      watch.onRelay?.(relay);
+      watch.log(`gave up on podcode-core; a plain relay passes 127.0.0.1:${watch.publicPort} to the TypeScript server on ${watch.upstreamPort}, so every request is answered by TypeScript`);
+    } catch (err) {
+      watch.log(`gave up on podcode-core, and the relay could not take 127.0.0.1:${watch.publicPort} either (${(err as Error).message}): the app's port is not answering`);
+    }
+  });
+  follow(first);
 }

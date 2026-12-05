@@ -76,10 +76,15 @@ async fn parent_gone(front: Option<Arc<proxy::Front>>) {
     }
 }
 
-/// A contract run's key (tests/contract/README.md): PODCODE_CONTRACT_KEY, 64 hex digits, only with PODCODE_CONTRACT=1.
-fn contract_key() -> Option<String> {
-    if std::env::var("PODCODE_CONTRACT").ok().as_deref() != Some("1") { return None; }
-    std::env::var("PODCODE_CONTRACT_KEY").ok().filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit()))
+/// A contract run's key (tests/contract/README.md): PODCODE_CONTRACT_KEY, 64 hex digits, only with
+/// PODCODE_CONTRACT=1, and only in the server mode, which is how the contract suite starts the core.
+/// The front-door mode is how Electron starts it, and there the user's key comes over stdin alone
+/// (ACH-N198): a contract key in its environment is refused, with a warning (ACH-258 L1).
+fn contract_key(serve: bool, contract: Option<&str>, key: Option<&str>) -> Result<Option<String>, &'static str> {
+    if contract != Some("1") { return Ok(None); }
+    let Some(key) = key.filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit())) else { return Ok(None) };
+    if !serve { return Err("PODCODE_CONTRACT_KEY is ignored in the front-door mode: the user's key comes over stdin"); }
+    Ok(Some(key.to_string()))
 }
 
 async fn terminated() {
@@ -159,7 +164,12 @@ async fn main() {
             }
         }
         let families = family::enabled(&switches);
-        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks), families, context: family::Context::new(dir, upstream, contract_key()) }))
+        let (contract, key) = (std::env::var("PODCODE_CONTRACT").ok(), std::env::var("PODCODE_CONTRACT_KEY").ok());
+        let key = contract_key(args.serve, contract.as_deref(), key.as_deref()).unwrap_or_else(|why| {
+            eprintln!("podcode-core: {why}");
+            None
+        });
+        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks), families, context: family::Context::new(dir, upstream, key) }))
     } else {
         None
     };
@@ -218,3 +228,19 @@ fn signal(pid: u32, sig: i32) {
 
 #[cfg(not(unix))]
 fn signal(_pid: u32, _sig: i32) {}
+
+#[cfg(test)]
+mod tests {
+    use super::contract_key;
+
+    #[test]
+    fn the_contract_key_counts_only_in_the_server_mode() {
+        let key = "ab".repeat(32);
+        assert_eq!(contract_key(true, Some("1"), Some(&key)), Ok(Some(key.clone())));
+        // Electron starts the front-door mode: a key in its environment is refused, never used.
+        assert!(contract_key(false, Some("1"), Some(&key)).is_err());
+        assert_eq!(contract_key(true, None, Some(&key)), Ok(None), "PODCODE_CONTRACT=1 is needed");
+        assert_eq!(contract_key(true, Some("1"), Some("short")), Ok(None), "64 hex digits only");
+        assert_eq!(contract_key(false, None, None), Ok(None));
+    }
+}
