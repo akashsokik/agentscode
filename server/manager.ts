@@ -534,7 +534,11 @@ export class AgentManager {
       urgent: (id, message) => this.urgentFrom(id, message.fromAgentId),
       sideSettled: (id, message, reply) => this.sideSettled(id, message, reply),
       // ALL-D2 applies to user turns given to any teammate, not only the SuperAgent.
-      userTurn: id => this.store.agents.get(id)?.currentTask?.source === 'user',
+      // A conversation is the user's work when started in a turn serving the user: one the user started, one
+      // on mail about the user's work, or a wake-up the user's work set (ACH-245). A review delegated in
+      // such a wake turn was not, so its report was held overnight by quiet hours. Wake-ups set in a wake
+      // turn stay PodCode's own (servesUser, ALL-D2), so a check-back cannot renew itself for ever.
+      userTurn: id => { const agent = this.store.agents.get(id); return Boolean(agent && (this.servesUser(agent) || this.podcodeTurns.get(id) === 'user-wake')); },
       changed: message => this.publishMessage(message),
       conversationChanged: conversation => this.hub.broadcast({ type: 'conversation', conversation }),
       inChannel: (channelId, agentId) => this.channels.isMember(channelId, agentId),
@@ -4393,7 +4397,7 @@ export class AgentManager {
   private podcodeTurnHeld(agent: Agent, userWork = false): string | null {
     if (this.mailbox.stopped(agent.id) || agent.stoppedByUser) return 'stopped by the user';
     if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
-    if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.mailbox.pending(agent.id) > 0) return 'something is queued';
+    if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.waitingMail(agent, userWork) > 0) return 'something is queued';
     if (this.pairedTurn.has(agent.id)) return 'on paired-machine mail';
     if (userWork) return null;
     const settings = this.store.settings;
@@ -4401,6 +4405,17 @@ export class AgentManager {
     if (inQuietHours(settings, new Date())) return 'quiet hours';
     if (this.watcher.dailyHeld()) return 'the daily budget is used';
     return null;
+  }
+
+  /**
+   * Mail queued for the agent that may still start a turn. For the user's own work (`userWork`), mail the
+   * caps hold for the SuperAgent (quiet hours, the budget, the pause) does not count (ACH-245): one teammate
+   * report held overnight by quiet hours kept the user's check-back from running at all.
+   */
+  private waitingMail(agent: Agent, userWork: boolean): number {
+    if (!userWork || agent.id !== this.superId()) return this.mailbox.pending(agent.id);
+    return this.store.messages.filter(m => m.toAgentId === agent.id && m.status === 'queued'
+      && !this.mailHold(this.store.conversations.find(c => c.id === m.conversationId))).length;
   }
 
   /**
