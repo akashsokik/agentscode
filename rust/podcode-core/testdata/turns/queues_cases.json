@@ -1,0 +1,1797 @@
+[
+ {
+  "name": "no file: empty; prompts added, started, ended and cancelled; agents kept in the order they came",
+  "steps": [
+   {
+    "op": "load",
+    "value": {},
+    "snapshot": {},
+    "log": [],
+    "files": {}
+   },
+   {
+    "op": "flush",
+    "value": null,
+    "snapshot": {},
+    "log": [],
+    "files": {}
+   },
+   {
+    "op": "add",
+    "args": [
+     "agent-b",
+     {
+      "entryId": "e1",
+      "prompt": "First prompt for b",
+      "task": {
+       "summary": "First prompt for b",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First prompt for b",
+       "task": {
+        "summary": "First prompt for b",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First prompt for b\",\"task\":{\"summary\":\"First prompt for b\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "agent-a",
+     {
+      "entryId": "e2",
+      "prompt": "First for a",
+      "task": {
+       "summary": "First for a",
+       "source": "user"
+      },
+      "images": [
+       {
+        "attachment": {
+         "id": "img1",
+         "name": "shot.png",
+         "mediaType": "image/png",
+         "size": 12
+        },
+        "path": "/tmp/att/img1.png"
+       }
+      ],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First prompt for b",
+       "task": {
+        "summary": "First prompt for b",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First prompt for b\",\"task\":{\"summary\":\"First prompt for b\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "agent-b",
+     {
+      "entryId": "e3",
+      "prompt": "Second for b",
+      "task": {
+       "summary": "Second",
+       "source": "agent",
+       "fromAgentId": "x",
+       "messageId": "m1"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First prompt for b",
+       "task": {
+        "summary": "First prompt for b",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First prompt for b\",\"task\":{\"summary\":\"First prompt for b\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "agent-b",
+     {
+      "entryId": "e1",
+      "prompt": "First again, moved to the end",
+      "task": {
+       "summary": "First again, moved t",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "has",
+    "args": [
+     "agent-b",
+     "e1"
+    ],
+    "value": true,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "has",
+    "args": [
+     "agent-b",
+     null
+    ],
+    "value": false,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "has",
+    "args": [
+     "nobody",
+     "e1"
+    ],
+    "value": false,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "started",
+    "args": [
+     "agent-b",
+     "e3"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "started",
+    "args": [
+     "agent-b",
+     "e3"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "started",
+    "args": [
+     "agent-b",
+     "nope"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e3",
+       "prompt": "Second for b",
+       "task": {
+        "summary": "Second",
+        "source": "agent",
+        "fromAgentId": "x",
+        "messageId": "m1"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e3\",\"prompt\":\"Second for b\",\"task\":{\"summary\":\"Second\",\"source\":\"agent\",\"fromAgentId\":\"x\",\"messageId\":\"m1\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "ended",
+    "args": [
+     "agent-b"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "ended",
+    "args": [
+     "agent-b"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-a": [
+      {
+       "entryId": "e2",
+       "prompt": "First for a",
+       "task": {
+        "summary": "First for a",
+        "source": "user"
+       },
+       "images": [
+        {
+         "attachment": {
+          "id": "img1",
+          "name": "shot.png",
+          "mediaType": "image/png",
+          "size": 12
+         },
+         "path": "/tmp/att/img1.png"
+        }
+       ],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-a\":[{\"entryId\":\"e2\",\"prompt\":\"First for a\",\"task\":{\"summary\":\"First for a\",\"source\":\"user\"},\"images\":[{\"attachment\":{\"id\":\"img1\",\"name\":\"shot.png\",\"mediaType\":\"image/png\",\"size\":12},\"path\":\"/tmp/att/img1.png\"}],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "cancelled",
+    "args": [
+     "agent-a",
+     "e2"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "cancelled",
+    "args": [
+     "agent-a",
+     "e2"
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "set",
+    "args": [
+     "agent-c",
+     [
+      {
+       "entryId": "e9",
+       "prompt": "Set whole",
+       "task": {
+        "summary": "Set whole",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      }
+     ]
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-b": [
+      {
+       "entryId": "e1",
+       "prompt": "First again, moved to the end",
+       "task": {
+        "summary": "First again, moved t",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "agent-c": [
+      {
+       "entryId": "e9",
+       "prompt": "Set whole",
+       "task": {
+        "summary": "Set whole",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-b\":[{\"entryId\":\"e1\",\"prompt\":\"First again, moved to the end\",\"task\":{\"summary\":\"First again, moved t\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"agent-c\":[{\"entryId\":\"e9\",\"prompt\":\"Set whole\",\"task\":{\"summary\":\"Set whole\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "set",
+    "args": [
+     "agent-b",
+     []
+    ],
+    "value": null,
+    "snapshot": {
+     "agent-c": [
+      {
+       "entryId": "e9",
+       "prompt": "Set whole",
+       "task": {
+        "summary": "Set whole",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"agent-c\":[{\"entryId\":\"e9\",\"prompt\":\"Set whole\",\"task\":{\"summary\":\"Set whole\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "clear",
+    "args": [
+     "agent-c"
+    ],
+    "value": null,
+    "snapshot": {},
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "clear",
+    "args": [
+     "agent-c"
+    ],
+    "value": null,
+    "snapshot": {},
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "load",
+    "value": {},
+    "snapshot": {},
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{}}",
+      "mode": "600"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a file from the last run: bad entries dropped, empty lists left out, the rest kept as written",
+  "seed": "{\"version\":1,\"agents\":{\"10\":[{\"entryId\":\"n1\",\"prompt\":\"An agent with a number for an id\",\"task\":{\"summary\":\"An agent with a numb\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"z\":[{\"entryId\":\"a1\",\"prompt\":\"Kept \\\"quoted\\\"   🙂\",\"task\":{\"summary\":\"Kept \\\"quoted\\\"   🙂\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"bad\"},{\"entryId\":\"a2\",\"prompt\":\"Running\",\"task\":{\"summary\":\"Running\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000,\"extra\":{\"kept\":true}},{\"entryId\":\"a3\",\"prompt\":\"Wrong state\",\"task\":{\"summary\":\"Wrong state\",\"source\":\"user\"},\"images\":[],\"state\":\"done\",\"at\":1796400000000}],\"y\":[],\"x\":\"not a list\"}}",
+  "steps": [
+   {
+    "op": "load",
+    "value": {
+     "10": [
+      {
+       "entryId": "n1",
+       "prompt": "An agent with a number for an id",
+       "task": {
+        "summary": "An agent with a numb",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "z": [
+      {
+       "entryId": "a1",
+       "prompt": "Kept \"quoted\"   🙂",
+       "task": {
+        "summary": "Kept \"quoted\"   🙂",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "a2",
+       "prompt": "Running",
+       "task": {
+        "summary": "Running",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000,
+       "extra": {
+        "kept": true
+       }
+      }
+     ]
+    },
+    "snapshot": {
+     "10": [
+      {
+       "entryId": "n1",
+       "prompt": "An agent with a number for an id",
+       "task": {
+        "summary": "An agent with a numb",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "z": [
+      {
+       "entryId": "a1",
+       "prompt": "Kept \"quoted\"   🙂",
+       "task": {
+        "summary": "Kept \"quoted\"   🙂",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "a2",
+       "prompt": "Running",
+       "task": {
+        "summary": "Running",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000,
+       "extra": {
+        "kept": true
+       }
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"10\":[{\"entryId\":\"n1\",\"prompt\":\"An agent with a number for an id\",\"task\":{\"summary\":\"An agent with a numb\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"z\":[{\"entryId\":\"a1\",\"prompt\":\"Kept \\\"quoted\\\"   🙂\",\"task\":{\"summary\":\"Kept \\\"quoted\\\"   🙂\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"bad\"},{\"entryId\":\"a2\",\"prompt\":\"Running\",\"task\":{\"summary\":\"Running\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000,\"extra\":{\"kept\":true}},{\"entryId\":\"a3\",\"prompt\":\"Wrong state\",\"task\":{\"summary\":\"Wrong state\",\"source\":\"user\"},\"images\":[],\"state\":\"done\",\"at\":1796400000000}],\"y\":[],\"x\":\"not a list\"}}",
+      "mode": "644"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "y",
+     {
+      "entryId": "y1",
+      "prompt": "New for y",
+      "task": {
+       "summary": "New for y",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "10": [
+      {
+       "entryId": "n1",
+       "prompt": "An agent with a number for an id",
+       "task": {
+        "summary": "An agent with a numb",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "z": [
+      {
+       "entryId": "a1",
+       "prompt": "Kept \"quoted\"   🙂",
+       "task": {
+        "summary": "Kept \"quoted\"   🙂",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "a2",
+       "prompt": "Running",
+       "task": {
+        "summary": "Running",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000,
+       "extra": {
+        "kept": true
+       }
+      }
+     ],
+     "y": [
+      {
+       "entryId": "y1",
+       "prompt": "New for y",
+       "task": {
+        "summary": "New for y",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"10\":[{\"entryId\":\"n1\",\"prompt\":\"An agent with a number for an id\",\"task\":{\"summary\":\"An agent with a numb\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"z\":[{\"entryId\":\"a1\",\"prompt\":\"Kept \\\"quoted\\\"   🙂\",\"task\":{\"summary\":\"Kept \\\"quoted\\\"   🙂\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000},{\"entryId\":\"a2\",\"prompt\":\"Running\",\"task\":{\"summary\":\"Running\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000,\"extra\":{\"kept\":true}}],\"y\":[{\"entryId\":\"y1\",\"prompt\":\"New for y\",\"task\":{\"summary\":\"New for y\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "started",
+    "args": [
+     "z",
+     "a1"
+    ],
+    "value": null,
+    "snapshot": {
+     "10": [
+      {
+       "entryId": "n1",
+       "prompt": "An agent with a number for an id",
+       "task": {
+        "summary": "An agent with a numb",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "z": [
+      {
+       "entryId": "a1",
+       "prompt": "Kept \"quoted\"   🙂",
+       "task": {
+        "summary": "Kept \"quoted\"   🙂",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "a2",
+       "prompt": "Running",
+       "task": {
+        "summary": "Running",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000,
+       "extra": {
+        "kept": true
+       }
+      }
+     ],
+     "y": [
+      {
+       "entryId": "y1",
+       "prompt": "New for y",
+       "task": {
+        "summary": "New for y",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"10\":[{\"entryId\":\"n1\",\"prompt\":\"An agent with a number for an id\",\"task\":{\"summary\":\"An agent with a numb\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"z\":[{\"entryId\":\"a1\",\"prompt\":\"Kept \\\"quoted\\\"   🙂\",\"task\":{\"summary\":\"Kept \\\"quoted\\\"   🙂\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"a2\",\"prompt\":\"Running\",\"task\":{\"summary\":\"Running\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000,\"extra\":{\"kept\":true}}],\"y\":[{\"entryId\":\"y1\",\"prompt\":\"New for y\",\"task\":{\"summary\":\"New for y\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "ended",
+    "args": [
+     "z"
+    ],
+    "value": null,
+    "snapshot": {
+     "10": [
+      {
+       "entryId": "n1",
+       "prompt": "An agent with a number for an id",
+       "task": {
+        "summary": "An agent with a numb",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "y": [
+      {
+       "entryId": "y1",
+       "prompt": "New for y",
+       "task": {
+        "summary": "New for y",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"10\":[{\"entryId\":\"n1\",\"prompt\":\"An agent with a number for an id\",\"task\":{\"summary\":\"An agent with a numb\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"y\":[{\"entryId\":\"y1\",\"prompt\":\"New for y\",\"task\":{\"summary\":\"New for y\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a file that is not JSON is moved aside, without quoting it, and the queues start empty",
+  "seed": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"secret prompt text\"",
+  "steps": [
+   {
+    "now": 1796400000005,
+    "op": "load",
+    "value": {},
+    "snapshot": {},
+    "log": [
+     "[queues] queued-prompts.json could not be read (not valid JSON); moved aside, starting with empty queues."
+    ],
+    "files": {
+     "queued-prompts.json.corrupt-1796400000005": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"secret prompt text\"",
+      "mode": "644"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "a",
+     {
+      "entryId": "e1",
+      "prompt": "After the bad file",
+      "task": {
+       "summary": "After the bad file",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "After the bad file",
+       "task": {
+        "summary": "After the bad file",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [
+     "[queues] queued-prompts.json could not be read (not valid JSON); moved aside, starting with empty queues."
+    ],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"After the bad file\",\"task\":{\"summary\":\"After the bad file\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     },
+     "queued-prompts.json.corrupt-1796400000005": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"secret prompt text\"",
+      "mode": "644"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a file that is JSON but not a queue file is moved aside too",
+  "seed": "{\"version\":1,\"agents\":null}",
+  "steps": [
+   {
+    "now": 1796400000007,
+    "op": "load",
+    "value": {},
+    "snapshot": {},
+    "log": [
+     "[queues] queued-prompts.json could not be read (not a queue file); moved aside, starting with empty queues."
+    ],
+    "files": {
+     "queued-prompts.json.corrupt-1796400000007": {
+      "text": "{\"version\":1,\"agents\":null}",
+      "mode": "644"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "frozen at shutdown: what was there is written, and nothing changes after",
+  "steps": [
+   {
+    "op": "add",
+    "args": [
+     "a",
+     {
+      "entryId": "e1",
+      "prompt": "Waiting",
+      "task": {
+       "summary": "Waiting",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "started",
+    "args": [
+     "a",
+     "e1"
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "a",
+     {
+      "entryId": "e2",
+      "prompt": "Behind it",
+      "task": {
+       "summary": "Behind it",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "freeze",
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "add",
+    "args": [
+     "a",
+     {
+      "entryId": "e3",
+      "prompt": "Too late",
+      "task": {
+       "summary": "Too late",
+       "source": "user"
+      },
+      "images": [],
+      "state": "queued",
+      "at": 1796400000000
+     }
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "started",
+    "args": [
+     "a",
+     "e2"
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "ended",
+    "args": [
+     "a"
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "cancelled",
+    "args": [
+     "a",
+     "e2"
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "clear",
+    "args": [
+     "a"
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   },
+   {
+    "op": "set",
+    "args": [
+     "b",
+     [
+      {
+       "entryId": "s1",
+       "prompt": "set still writes when frozen",
+       "task": {
+        "summary": "set still writes whe",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    ],
+    "value": null,
+    "snapshot": {
+     "a": [
+      {
+       "entryId": "e1",
+       "prompt": "Waiting",
+       "task": {
+        "summary": "Waiting",
+        "source": "user"
+       },
+       "images": [],
+       "state": "running",
+       "at": 1796400000000
+      },
+      {
+       "entryId": "e2",
+       "prompt": "Behind it",
+       "task": {
+        "summary": "Behind it",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ],
+     "b": [
+      {
+       "entryId": "s1",
+       "prompt": "set still writes when frozen",
+       "task": {
+        "summary": "set still writes whe",
+        "source": "user"
+       },
+       "images": [],
+       "state": "queued",
+       "at": 1796400000000
+      }
+     ]
+    },
+    "log": [],
+    "files": {
+     "queued-prompts.json": {
+      "text": "{\"version\":1,\"agents\":{\"a\":[{\"entryId\":\"e1\",\"prompt\":\"Waiting\",\"task\":{\"summary\":\"Waiting\",\"source\":\"user\"},\"images\":[],\"state\":\"running\",\"at\":1796400000000},{\"entryId\":\"e2\",\"prompt\":\"Behind it\",\"task\":{\"summary\":\"Behind it\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}],\"b\":[{\"entryId\":\"s1\",\"prompt\":\"set still writes when frozen\",\"task\":{\"summary\":\"set still writes whe\",\"source\":\"user\"},\"images\":[],\"state\":\"queued\",\"at\":1796400000000}]}}",
+      "mode": "600"
+     }
+    }
+   }
+  ]
+ }
+]

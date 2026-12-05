@@ -1,0 +1,171 @@
+//! The prompt queues against TypeScript's own (testdata/turns/queues_oracle.mjs), byte for byte, and
+//! the debounced write's timing rules, which the oracle (flushing after each step) leaves out.
+
+use super::*;
+use std::collections::BTreeMap;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("podcode-queues-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn files(dir: &Path) -> BTreeMap<String, (String, String)> {
+    let mut out = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        #[cfg(unix)]
+        let mode = {
+            use std::os::unix::fs::PermissionsExt;
+            format!("{:o}", entry.metadata().unwrap().permissions().mode() & 0o777)
+        };
+        #[cfg(not(unix))]
+        let mode = String::new();
+        out.insert(entry.file_name().to_string_lossy().into_owned(), (std::fs::read_to_string(entry.path()).unwrap(), mode));
+    }
+    out
+}
+
+#[test]
+fn prompt_queues_match_typescript_byte_for_byte() {
+    let cases = js::parse(include_str!("../../testdata/turns/queues_cases.json")).expect("queues_cases.json");
+    let mut failures = Vec::new();
+    for (n, case) in cases.as_array().unwrap().iter().enumerate() {
+        let name = case["name"].as_str().unwrap();
+        let dir = temp_dir(&format!("case{n}"));
+        let file = dir.join("queued-prompts.json");
+        if let Some(seed) = case.get("seed").and_then(Value::as_str) {
+            std::fs::write(&file, seed).unwrap();
+        }
+        let logged = Arc::new(Mutex::new(Vec::<String>::new()));
+        let sink = logged.clone();
+        let now = Arc::new(Mutex::new(0.0f64));
+        let clock = now.clone();
+        let q = PromptQueues::new(&file, Arc::new(move |line: &str| sink.lock().unwrap().push(line.to_string())), Duration::from_secs(10), Arc::new(move || *clock.lock().unwrap()));
+        for (s, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            *now.lock().unwrap() = step.get("now").and_then(Value::as_f64).unwrap_or(1796400000000.0);
+            let a = step.get("args").and_then(Value::as_array).cloned().unwrap_or_default();
+            let arg = |i: usize| a.get(i).and_then(Value::as_str).unwrap_or_default().to_string();
+            let value = match step["op"].as_str().unwrap() {
+                "load" => Value::Object(q.load()),
+                "add" => {
+                    q.add(&arg(0), a[1].clone());
+                    Value::Null
+                }
+                "started" => {
+                    q.started(&arg(0), &arg(1));
+                    Value::Null
+                }
+                "ended" => {
+                    q.ended(&arg(0));
+                    Value::Null
+                }
+                "cancelled" => {
+                    q.cancelled(&arg(0), &arg(1));
+                    Value::Null
+                }
+                "has" => Value::Bool(q.has(&arg(0), a.get(1).and_then(Value::as_str))),
+                "set" => {
+                    q.set(&arg(0), a[1].as_array().cloned().unwrap_or_default());
+                    Value::Null
+                }
+                "clear" => {
+                    q.clear(&arg(0));
+                    Value::Null
+                }
+                "freeze" => {
+                    q.freeze();
+                    Value::Null
+                }
+                "flush" => Value::Null,
+                other => panic!("unknown op {other}"),
+            };
+            q.flush();
+            let label = format!("case {n} \"{name}\", step {s} ({})", step["op"]);
+            let pairs = [("value", value, &step["value"]), ("snapshot", Value::Object(q.snapshot()), &step["snapshot"]), ("log", Value::from(logged.lock().unwrap().clone()), &step["log"])];
+            for (what, mine, want) in pairs {
+                if js::stringify(&mine) != js::stringify(want) {
+                    failures.push(format!("{label}: {what} {} where TypeScript had {}", js::stringify(&mine), js::stringify(want)));
+                }
+            }
+            let want: BTreeMap<String, (String, String)> = step["files"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), (v["text"].as_str().unwrap().to_string(), v["mode"].as_str().unwrap().to_string()))).collect();
+            let have = files(&dir);
+            if have != want {
+                failures.push(format!("{label}: files {have:?} where TypeScript left {want:?}"));
+            }
+        }
+        q.flush();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    assert!(failures.is_empty(), "{} difference(s) from TypeScript:\n{}", failures.len(), failures.join("\n\n"));
+}
+
+fn prompt(entry: &str) -> Value {
+    serde_json::json!({ "entryId": entry, "prompt": "Hello", "task": { "summary": "Hello", "source": "user" }, "images": [], "state": "queued", "at": 1 })
+}
+
+fn queues(dir: &Path, delay_ms: u64) -> PromptQueues {
+    PromptQueues::new(dir.join("queued-prompts.json"), Arc::new(|_: &str| {}), Duration::from_millis(delay_ms), Arc::new(|| 0.0))
+}
+
+#[test]
+fn a_change_is_written_after_the_delay_one_write_at_a_time() {
+    let dir = temp_dir("debounce");
+    let q = queues(&dir, 50);
+    q.add("a", prompt("e1"));
+    q.add("a", prompt("e2"));
+    assert!(q.pending(), "a write waits");
+    assert!(!q.file().exists(), "nothing on disk before the delay");
+    q.wait_idle();
+    assert!(!q.pending());
+    let text = std::fs::read_to_string(q.file()).unwrap();
+    assert!(text.contains("\"e1\"") && text.contains("\"e2\""), "both changes in the one write: {text}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(q.file()).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn flush_writes_now_and_the_waiting_write_never_lands_after_it() {
+    let dir = temp_dir("flush");
+    let q = queues(&dir, 100);
+    q.add("a", prompt("e1"));
+    q.flush();
+    assert!(!q.pending(), "the waiting write is called off");
+    std::fs::write(q.file(), "{\"marker\":true}").unwrap();
+    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(std::fs::read_to_string(q.file()).unwrap(), "{\"marker\":true}", "no write after the flush");
+    // A stale write: begun before a flush, it finds a newer generation and leaves no file of its own.
+    q.add("a", prompt("e2"));
+    {
+        let mut s = q.state();
+        s.timer = None;
+        s.generation += 0;
+    }
+    let q2 = q.clone();
+    let stale = std::thread::spawn(move || q2.write_later());
+    q.flush();
+    stale.join().unwrap();
+    let text = std::fs::read_to_string(q.file()).unwrap();
+    assert!(text.contains("\"e2\""), "the newer content stands: {text}");
+    assert!(!dir.join("queued-prompts.json.tmp-async").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn frozen_queues_keep_what_was_there_at_shutdown() {
+    let dir = temp_dir("frozen");
+    let q = queues(&dir, 10_000);
+    q.add("a", prompt("e1"));
+    q.freeze();
+    let before = std::fs::read_to_string(q.file()).unwrap();
+    q.add("a", prompt("e2"));
+    q.clear("a");
+    q.flush();
+    assert_eq!(std::fs::read_to_string(q.file()).unwrap(), before);
+    assert!(q.has("a", Some("e1")) && !q.has("a", Some("e2")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

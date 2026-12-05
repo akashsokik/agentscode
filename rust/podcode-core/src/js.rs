@@ -1,0 +1,272 @@
+//! JavaScript's view of JSON data (shared: the turn loop here; the SuperStore's copy in ACH-271 becomes a re-export of this one), for files that must match what TypeScript writes byte for byte.
+//!
+//! - `stringify` is `JSON.stringify(value)`: compact; numbers as JavaScript prints them (`3`, not
+//!   `3.0`; `1e+21`); strings escaped as JavaScript escapes them; object keys in JavaScript's order.
+//! - JavaScript keeps an object's keys in insertion order, except that integer-like keys ("0", "17")
+//!   come first, ascending. `normalize` puts parsed objects in that order and `set` keeps it, so a
+//!   spread (`{ ...a, k: v }`) is `set` on a clone: an existing key keeps its place, a new one goes last.
+//! - `num`, `string`, `is_*` are `typeof` checks; `to_number` is `Number(value)` for what JSON holds.
+
+use serde_json::{Map, Number, Value};
+use std::fmt::Write as _;
+
+/// `JSON.stringify(value)` for JSON data.
+pub fn stringify(value: &Value) -> String {
+    let mut out = String::new();
+    write_value(&mut out, value);
+    out
+}
+
+fn write_value(out: &mut String, value: &Value) {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&number_text(n)),
+        Value::String(s) => write_string(out, s),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_value(out, item);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            for (i, (key, item)) in ordered(map).into_iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write_string(out, key);
+                out.push(':');
+                write_value(out, item);
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// A string as JSON.stringify writes it: `"` and `\` escaped, the short escapes, other controls as `\u00xx`.
+fn write_string(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// The largest integer a JavaScript number holds exactly.
+const SAFE: f64 = 9_007_199_254_740_992.0;
+
+/// A JSON number as JavaScript prints it after JSON.parse.
+pub fn number_text(n: &Number) -> String {
+    if let Some(i) = n.as_i64() {
+        if (i as f64).abs() <= SAFE {
+            return i.to_string();
+        }
+    }
+    number_string(n.as_f64().unwrap_or(f64::NAN))
+}
+
+/// `String(x)` for a number, and its JSON text (`NaN` and the infinities write `null` in JSON; use `stringify`).
+pub fn number_string(x: f64) -> String {
+    if x.is_nan() {
+        return "NaN".into();
+    }
+    if x.is_infinite() {
+        return if x > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+    }
+    if x == 0.0 {
+        return "0".into();
+    }
+    // The shortest digits that round-trip, as both Rust and ECMAScript choose them.
+    let sci = format!("{:e}", x.abs());
+    let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let digits: String = mantissa.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    let k = digits.len() as i64;
+    let n = exp.parse::<i64>().unwrap_or(0) + 1;
+    let body = if k <= n && n <= 21 {
+        format!("{digits}{}", "0".repeat((n - k) as usize))
+    } else if 0 < n && n <= 21 {
+        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
+    } else if -6 < n && n <= 0 {
+        format!("0.{}{digits}", "0".repeat((-n) as usize))
+    } else {
+        let e = n - 1;
+        let sign = if e < 0 { '-' } else { '+' };
+        if k == 1 {
+            format!("{digits}e{sign}{}", e.abs())
+        } else {
+            format!("{}.{}e{sign}{}", &digits[..1], &digits[1..], e.abs())
+        }
+    };
+    if x < 0.0 {
+        format!("-{body}")
+    } else {
+        body
+    }
+}
+
+/// A JavaScript number as a JSON value: whole numbers as integers, so they compare and print alike.
+pub fn js_num(x: f64) -> Value {
+    if x.fract() == 0.0 && x.abs() <= SAFE {
+        Value::from(x as i64)
+    } else {
+        Number::from_f64(x).map(Value::Number).unwrap_or(Value::Null)
+    }
+}
+
+/// `typeof value === 'number'`, as its value.
+pub fn num(value: Option<&Value>) -> Option<f64> {
+    value.and_then(Value::as_f64)
+}
+
+/// `typeof value === 'string'`, as its value.
+pub fn string(value: Option<&Value>) -> Option<&str> {
+    value.and_then(Value::as_str)
+}
+
+/// `Number(value)` for JSON data (missing is `undefined`, so NaN).
+pub fn to_number(value: Option<&Value>) -> f64 {
+    match value {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
+        Some(Value::String(s)) => string_to_number(s),
+        Some(Value::Array(items)) => match items.as_slice() {
+            [] => 0.0,
+            [only] if !only.is_array() && !only.is_object() => to_number(Some(&Value::String(js_string(only)))),
+            _ => f64::NAN,
+        },
+        Some(Value::Object(_)) => f64::NAN,
+    }
+}
+
+/// `Number(text)`: trimmed, empty is 0, decimal or 0x/0o/0b, else NaN.
+fn string_to_number(text: &str) -> f64 {
+    let t = trim(text);
+    if t.is_empty() {
+        return 0.0;
+    }
+    let radix = |prefix: [&str; 2], base: u32| prefix.iter().find_map(|p| t.strip_prefix(p)).map(|rest| if rest.is_empty() { f64::NAN } else { u128::from_str_radix(rest, base).map(|v| v as f64).unwrap_or(f64::NAN) });
+    if let Some(v) = radix(["0x", "0X"], 16).or_else(|| radix(["0o", "0O"], 8)).or_else(|| radix(["0b", "0B"], 2)) {
+        return v;
+    }
+    match t {
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        _ if t.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-')) && !t.contains("inf") => t.parse::<f64>().unwrap_or(f64::NAN),
+        _ => f64::NAN,
+    }
+}
+
+/// `String(value)` for JSON data.
+pub fn js_string(value: &Value) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => number_text(n),
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items.iter().map(|v| if v.is_null() { String::new() } else { js_string(v) }).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// JavaScript's whitespace, for `trim` and `\s`.
+pub fn is_space(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+}
+
+/// `text.trim()`.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// `text.length`: UTF-16 code units.
+pub fn length(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// Whether a key is an array index, which JavaScript lists first, ascending.
+fn index_key(key: &str) -> Option<u32> {
+    if key == "0" {
+        return Some(0);
+    }
+    if key.is_empty() || key.starts_with('0') || !key.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    key.parse::<u32>().ok().filter(|n| *n < u32::MAX)
+}
+
+/// The map's entries in JavaScript's key order.
+pub fn ordered(map: &Map<String, Value>) -> Vec<(&String, &Value)> {
+    let mut indexed: Vec<(u32, &String, &Value)> = map.iter().filter_map(|(k, v)| index_key(k).map(|n| (n, k, v))).collect();
+    if indexed.is_empty() {
+        return map.iter().collect();
+    }
+    indexed.sort_by_key(|(n, _, _)| *n);
+    indexed.into_iter().map(|(_, k, v)| (k, v)).chain(map.iter().filter(|(k, _)| index_key(k).is_none())).collect()
+}
+
+/// A parsed value with every object's keys in JavaScript's order.
+pub fn normalize(value: Value) -> Value {
+    match value {
+        Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
+        Value::Object(map) => {
+            let needs = map.keys().any(|k| index_key(k).is_some());
+            let map: Map<String, Value> = map.into_iter().map(|(k, v)| (k, normalize(v))).collect();
+            if !needs {
+                return Value::Object(map);
+            }
+            let mut out = Map::new();
+            for (k, v) in ordered(&map) {
+                out.insert(k.clone(), v.clone());
+            }
+            Value::Object(out)
+        }
+        other => other,
+    }
+}
+
+/// `JSON.parse(text)`, with JavaScript's key order.
+pub fn parse(text: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(text).ok().map(normalize)
+}
+
+/// `object[key] = value`: an existing key keeps its place, a new one goes last.
+pub fn set(map: &mut Map<String, Value>, key: &str, value: Value) {
+    map.insert(key.to_string(), value);
+}
+
+/// `delete object[key]`: the others keep their order.
+pub fn remove(map: &mut Map<String, Value>, key: &str) -> Option<Value> {
+    map.shift_remove(key)
+}
+
+/// A JavaScript comparator's result as an ordering: NaN reads as equal, as Array.prototype.sort reads it.
+pub fn cmp(diff: f64) -> std::cmp::Ordering {
+    if diff < 0.0 {
+        std::cmp::Ordering::Less
+    } else if diff > 0.0 {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
