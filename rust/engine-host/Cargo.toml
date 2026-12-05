@@ -16,7 +16,11 @@ name = "fake-engine"
 path = "src/bin/fake-engine.rs"
 
 [dependencies]
-tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "io-std", "time", "sync", "signal"] }
+tokio = { version = "1", features = ["rt", "macros", "process", "io-util", "io-std", "time", "sync", "signal", "fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 regex = "1"
+# Process groups (job objects on Windows) for the engines the host starts, and the tracker's own tests (ACH-284).
+process-wrap = { version = "11", default-features = false, features = ["tokio1", "process-group", "job-object", "kill-on-drop"] }
+libc = "0.2"
+futures = { version = "0.3", default-features = false, features = ["std"] }
