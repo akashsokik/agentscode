@@ -303,6 +303,12 @@ export interface ManagerOptions {
   checkExec?: CheckExec;
   /** The clock issue claims and their leases read (ACH-131); tests pass one they move. */
   claimClock?: () => number;
+  /**
+   * The clock quiet hours and the SuperAgent's wake checks read; Date.now unless given. Contract mode
+   * (server/contract.ts, ACH-256) passes the clock a test moves, as it does for claimClock. Kept apart
+   * from claimClock, which tests pin to fixed instants for leases alone.
+   */
+  clock?: () => number;
 }
 
 /** Longest model id kept; OrcaCode's `provider::vendor/model:variant` ids run long. */
@@ -382,6 +388,8 @@ export class AgentManager {
   private stuckNoted = new Set<string>();
   /** The clock claims and leases read (ACH-131). */
   private claimClock: () => number;
+  /** The clock quiet hours and the SuperAgent's wake checks read (ManagerOptions.clock). */
+  private clock: () => number = Date.now;
   /** When each agent's claims were last renewed, so activity renews them at most once a minute. */
   private claimRenewedAt = new Map<string, number>();
   /**
@@ -478,10 +486,12 @@ export class AgentManager {
       store: this.superStore,
       pendingChanged: events => { this.store.superPending = events; this.store.save(); },
       deliver: (prompt, events) => this.wakeSuper(prompt, `Update: ${events.map(e => e.text).join('; ')}`),
+      now: () => this.clock(),
     });
     this.createRunner = options.createRunner ?? (ctx => createEngineRunner(ctx));
     this.idleProcessMs = options.idleProcessMs ?? IDLE_PROCESS_MS;
     this.claimClock = options.claimClock ?? Date.now;
+    this.clock = options.clock ?? Date.now;
     this.browser = options.browser ?? new BrowserBridge();
     this.ghExec = options.ghExec;
     this.checkExec = options.checkExec;
@@ -1345,6 +1355,31 @@ export class AgentManager {
 
   /** Each agent's sends still being checked, last first: a new one waits behind it (send). */
   private sendLines = new Map<string, Promise<void>>();
+
+  /**
+   * Resolves once the server's own async work has settled: sends still being checked, and pending
+   * writes of the prompt queues and of state.json, with a few event-loop turns after each round so
+   * what they started has run too. For contract mode's /__contract/idle (server/contract.ts,
+   * ACH-256). It never waits for an agent's turn: that waits on an engine, not on the server.
+   */
+  async idle(): Promise<void> {
+    for (let round = 0; round < 100; round++) {
+      await Promise.all([...this.sendLines.values()]);
+      await this.queues.idle();
+      await this.store.idle();
+      for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve));
+      if (!this.pendingWork().length) return;
+    }
+  }
+
+  /** What idle() would still wait for, named (a 503 from /__contract/idle lists it). */
+  pendingWork(): string[] {
+    const pending: string[] = [];
+    if (this.sendLines.size) pending.push(`sends being checked for ${this.sendLines.size} agent(s)`);
+    if (this.queues.pending) pending.push('a prompt-queue write');
+    if (this.store.pending) pending.push('a state.json save');
+    return pending;
+  }
   /** Sends with an id under way: a retry meanwhile gets the same outcome, never a second turn. */
   private sendsUnderWay = new Map<string, Promise<void>>();
 
@@ -4402,7 +4437,7 @@ export class AgentManager {
     if (userWork) return null;
     const settings = this.store.settings;
     if (settings.superPaused) return 'paused';
-    if (inQuietHours(settings, new Date())) return 'quiet hours';
+    if (inQuietHours(settings, new Date(this.clock()))) return 'quiet hours';
     if (this.watcher.dailyHeld()) return 'the daily budget is used';
     return null;
   }
@@ -4596,7 +4631,7 @@ export class AgentManager {
     if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
     if (!this.canStartTurn(dev.id)) { this.afterSwitch(dev.id, () => this.promptSentBack(issue, reviewer, findings)); return; }
     const settings = this.store.settings;
-    if (settings.superPaused || inQuietHours(settings, new Date()) || this.watcher.dailyHeld()) return;
+    if (settings.superPaused || inQuietHours(settings, new Date(this.clock())) || this.watcher.dailyHeld()) return;
     this.addEntry(dev.id, { id: randomUUID(), kind: 'system', text: `${issue.key} failed review by ${reviewer}; PodCode sent it back to ${dev.name}.` });
     this.clearIdleTimer(dev.id);
     dev.lastActiveAt = Date.now();

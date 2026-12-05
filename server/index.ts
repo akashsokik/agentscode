@@ -3,7 +3,8 @@ import './boot.ts';
 import { launchRestartWorker } from './restartSlot.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, PORT, detectEngine } from './config.ts';
+import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, detectEngine } from './config.ts';
+import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
 import { readBuildInfo } from './buildStamp.ts';
@@ -26,6 +27,10 @@ import { ALL_ENGINES } from '../shared/types.ts';
 import { USER_TOKEN_MESSAGE, UserKey } from './userAuth.ts';
 import { StallWatchdog, keepServerOutput } from './stallLog.ts';
 
+// Contract mode (server/contract.ts, ACH-256): a fixed user key, a clock tests move and /__contract
+// routes, for the contract tests only; read and removed from the environment here, before any child starts.
+const contract = takeContract(process.env, { desktop: IN_DESKTOP_APP, source: import.meta.filename });
+
 // The server's own output into <dataDir>/logs/server.log (the installed app drops it), and a line in
 // logs/stalls.log for every event-loop stall, naming what was running (ACH-230).
 const LOGS_DIR = path.join(DATA_DIR, 'logs');
@@ -37,7 +42,7 @@ const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('
 const store = new Store();
 store.load();
 const hub = new Hub();
-const manager = new AgentManager(store, hub, { claude, codex, orcacode, antigravity });
+const manager = new AgentManager(store, hub, { claude, codex, orcacode, antigravity }, contract ? { claimClock: contract.clock.now, clock: contract.clock.now } : {});
 manager.init();
 void manager.refreshModels(); // fills in the model pickers a few seconds after start
 
@@ -49,7 +54,7 @@ const bridgeToken = writeBridgeToken(DATA_DIR);
 // The user's key to the API (server/userAuth.ts): to the desktop app's main process over
 // parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
 // can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
-const userKey = new UserKey();
+const userKey = new UserKey(contract?.key);
 /** The desktop window's current page's last uncaught renderer error (ACH-201); null when none, or no desktop app. */
 let rendererError: RendererError | null = null;
 const parentPort = (process as unknown as { parentPort?: { postMessage(message: unknown): void; on(event: 'message', listener: (event: { data?: { type?: string } }) => void): void } }).parentPort;
@@ -69,7 +74,8 @@ if (parentPort) {
 const terminals = new Terminals(id => manager.project(id));
 // One reader of the engines' subscription usage for this Mac's windows and its paired devices
 // (ACH-97), so a device never makes it read the engines' logins a second time.
-const usage = new UsageTracker(() => manager.engineInfo());
+// A contract run never reads the user's engine logins: no readers at all.
+const usage = new UsageTracker(() => manager.engineInfo(), contract ? {} : undefined);
 // A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
 // take_action restart arms the restart slot's detached worker (ACH-215); only the real server does.
@@ -108,7 +114,10 @@ manager.engineUsage = new EngineUsageBoard({
   paired: () => machines.usageMachines(),
   readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
-const server = createServer(manager, hub, { distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError });
+const server = createServer(manager, hub, {
+  distDir: DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError,
+  ...(contract ? { contract: { clock: contract.clock, idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
+});
 
 server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {
@@ -126,6 +135,7 @@ server.listen(PORT, HOST, () => {
     `Antigravity ${antigravity.available ? `v${antigravity.version}` : 'not found'}`,
   ].join(', ');
   console.log(`PodCode is open at http://localhost:${PORT}  (${engines})`);
+  if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, no usage reads.');
   void remote.start();
   machines.start();
   if (!parentPort) {

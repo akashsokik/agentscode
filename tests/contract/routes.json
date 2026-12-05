@@ -1,0 +1,434 @@
+{
+ "routes": [
+  {
+   "method": "POST",
+   "path": "/api/agents"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/agents/:id"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/agents/:id"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/attachments"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/attachments/:file"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/browser-shots/:file"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/commands"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/dream"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/dreams"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/dreams/:dreamId/undo"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/entries"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/memory"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/agents/:id/memory/:entryId"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/agents/:id/memory/:entryId"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/messages"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/new-session"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/produced"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/seen"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/soul-proposal"
+  },
+  {
+   "method": "POST",
+   "path": "/api/agents/:id/stop"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/walkthroughs"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/agents/:id/walkthroughs/:wid"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/walkthroughs/:wid"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/walkthroughs/:wid/images/:file"
+  },
+  {
+   "method": "GET",
+   "path": "/api/agents/:id/walkthroughs/:wid/markdown"
+  },
+  {
+   "method": "POST",
+   "path": "/api/approvals/:id"
+  },
+  {
+   "method": "GET",
+   "path": "/api/archive/agents"
+  },
+  {
+   "method": "POST",
+   "path": "/api/auth/socket-ticket"
+  },
+  {
+   "method": "GET",
+   "path": "/api/browser/tabs"
+  },
+  {
+   "method": "POST",
+   "path": "/api/channels"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/channels/:id"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/channels/:id"
+  },
+  {
+   "method": "POST",
+   "path": "/api/channels/:id/attachments"
+  },
+  {
+   "method": "GET",
+   "path": "/api/channels/:id/attachments/:file"
+  },
+  {
+   "method": "GET",
+   "path": "/api/channels/:id/posts"
+  },
+  {
+   "method": "POST",
+   "path": "/api/channels/:id/posts"
+  },
+  {
+   "method": "POST",
+   "path": "/api/channels/:id/seen"
+  },
+  {
+   "method": "POST",
+   "path": "/api/comms"
+  },
+  {
+   "method": "POST",
+   "path": "/api/conversations/:id/stop"
+  },
+  {
+   "method": "GET",
+   "path": "/api/dream-stats"
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/list"
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/read"
+  },
+  {
+   "method": "GET",
+   "path": "/api/files/tree"
+  },
+  {
+   "method": "GET",
+   "path": "/api/fs"
+  },
+  {
+   "method": "POST",
+   "path": "/api/fs/mkdir"
+  },
+  {
+   "method": "GET",
+   "path": "/api/git/diff"
+  },
+  {
+   "method": "GET",
+   "path": "/api/git/status"
+  },
+  {
+   "method": "GET",
+   "path": "/api/github/prs"
+  },
+  {
+   "method": "GET",
+   "path": "/api/github/prs/detail"
+  },
+  {
+   "method": "GET",
+   "path": "/api/health"
+  },
+  {
+   "method": "GET",
+   "path": "/api/issues/:issueId/decisions"
+  },
+  {
+   "method": "POST",
+   "path": "/api/models/refresh"
+  },
+  {
+   "method": "GET",
+   "path": "/api/notes/:id/issues"
+  },
+  {
+   "method": "GET",
+   "path": "/api/profile"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/profile/:entryId"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/profile/:entryId"
+  },
+  {
+   "method": "POST",
+   "path": "/api/profile/proposals/:proposalId"
+  },
+  {
+   "method": "POST",
+   "path": "/api/projects"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/projects/:id"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/projects/:id"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/projects/:id/lead"
+  },
+  {
+   "method": "POST",
+   "path": "/api/push-guard/check"
+  },
+  {
+   "method": "POST",
+   "path": "/api/push-guard/redeem"
+  },
+  {
+   "method": "GET",
+   "path": "/api/refs"
+  },
+  {
+   "method": "GET",
+   "path": "/api/refs/:id"
+  },
+  {
+   "method": "GET",
+   "path": "/api/refs/:id/issues"
+  },
+  {
+   "method": "GET",
+   "path": "/api/refs/search"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/settings"
+  },
+  {
+   "method": "GET",
+   "path": "/api/state"
+  },
+  {
+   "method": "GET",
+   "path": "/api/storage"
+  },
+  {
+   "method": "POST",
+   "path": "/api/storage/backups/empty"
+  },
+  {
+   "method": "POST",
+   "path": "/api/storage/cleanup"
+  },
+  {
+   "method": "GET",
+   "path": "/api/storage/cleanup/candidates"
+  },
+  {
+   "method": "POST",
+   "path": "/api/storage/refresh"
+  },
+  {
+   "method": "POST",
+   "path": "/api/storage/reveal"
+  },
+  {
+   "method": "GET",
+   "path": "/api/super"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/asks/:askId"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/goals"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/super/goals/:issueId"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/super/goals/:issueId"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/goals/:issueId/move"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/issues"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/super/issues/:issueId"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/super/issues/:issueId"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/issues/:issueId/cancel"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/issues/:issueId/move"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/issues/:issueId/release"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/issues/:issueId/retry"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/log/:actionId/undo"
+  },
+  {
+   "method": "POST",
+   "path": "/api/super/routines"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/super/routines/:routineId"
+  },
+  {
+   "method": "PATCH",
+   "path": "/api/super/routines/:routineId"
+  },
+  {
+   "method": "GET",
+   "path": "/api/terminals"
+  },
+  {
+   "method": "POST",
+   "path": "/api/terminals"
+  },
+  {
+   "method": "DELETE",
+   "path": "/api/terminals/:id"
+  },
+  {
+   "method": "GET",
+   "path": "/api/terminals/busy"
+  },
+  {
+   "method": "GET",
+   "path": "/api/update/local"
+  },
+  {
+   "method": "POST",
+   "path": "/api/update/local"
+  },
+  {
+   "method": "GET",
+   "path": "/api/usage/:engine"
+  },
+  {
+   "method": "POST",
+   "path": "/api/usage/:engine/refresh"
+  },
+  {
+   "method": "GET",
+   "path": "/api/work"
+  },
+  {
+   "method": "GET",
+   "path": "/api/work/changes"
+  },
+  {
+   "method": "POST",
+   "path": "/api/work/cleanup"
+  },
+  {
+   "method": "GET",
+   "path": "/api/work/diff"
+  }
+ ],
+ "open": [
+  "GET /api/health",
+  "POST /api/comms",
+  "POST /api/push-guard/check",
+  "POST /api/push-guard/redeem"
+ ]
+}

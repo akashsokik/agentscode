@@ -1,0 +1,100 @@
+/**
+ * Contract mode (ACH-256, the Rust migration's R0a; docs/rust-migration). The contract tests in
+ * tests/contract/ start this server as a black box, and later the Rust one, and need four things a
+ * normal run never offers:
+ *
+ * - a user key they know (`PODCODE_CONTRACT_KEY`, 64 hex), in place of the random one per run;
+ * - `GET /__contract/idle`: resolves once the server's own async work has settled;
+ * - `POST /__contract/clock {advanceMs}`: moves the clock the claim leases and quiet hours read;
+ * - no reads of the user's engine logins for usage.
+ *
+ * It is on only with `PODCODE_CONTRACT=1`, when the server runs from its TypeScript sources, and
+ * never in the desktop app (`PODCODE_NODE` set by electron/main.ts) or a packaged build, which runs
+ * the compiled `server/index.js`. Both settings are taken out of the environment when read, so no
+ * agent, terminal or check started by the server ever inherits the key.
+ */
+import type { Express, NextFunction, Request, Response } from 'express';
+import type { UserAuth } from './userAuth.ts';
+
+export const CONTRACT_ENV = 'PODCODE_CONTRACT';
+export const CONTRACT_KEY_ENV = 'PODCODE_CONTRACT_KEY';
+const KEY = /^[0-9a-f]{64}$/;
+/** The longest a test may move the clock in one step: a year. */
+const MAX_ADVANCE_MS = 366 * 24 * 3_600_000;
+
+/** The clock contract mode lets a test move: real time plus whatever the test has added. */
+export class ContractClock {
+  private offset = 0;
+  now = (): number => Date.now() + this.offset;
+  /** Moves the clock forward and returns the new now. Timers already set on real time are not fired. */
+  advance(ms: number): number {
+    this.offset += ms;
+    return this.now();
+  }
+}
+
+export interface ContractSettings {
+  key: string;
+  clock: ContractClock;
+}
+
+/**
+ * Whether contract mode may be on: asked for, from the TypeScript sources (a packaged build runs
+ * compiled .js), outside an app bundle, and not in the desktop app.
+ */
+export function contractAllowed(env: NodeJS.ProcessEnv, where: { desktop: boolean; source: string }): boolean {
+  if (env[CONTRACT_ENV] !== '1' || where.desktop) return false;
+  return where.source.endsWith('.ts') && !/\.app\/Contents\/|app\.asar/.test(where.source);
+}
+
+/**
+ * Reads contract mode's settings and removes both from `env`, whatever they hold, so they never reach
+ * a child process. Returns null when contract mode is off; throws when it is asked for with a key
+ * that is not 64 hex digits, so a run that meant to be a contract target never starts with a random key.
+ */
+export function takeContract(env: NodeJS.ProcessEnv, where: { desktop: boolean; source: string }): ContractSettings | null {
+  const allowed = contractAllowed(env, where);
+  const key = env[CONTRACT_KEY_ENV];
+  delete env[CONTRACT_ENV];
+  delete env[CONTRACT_KEY_ENV];
+  if (!allowed) return null;
+  if (!key || !KEY.test(key)) throw new Error(`${CONTRACT_ENV}=1 needs ${CONTRACT_KEY_ENV} set to 64 hex digits.`);
+  return { key, clock: new ContractClock() };
+}
+
+export interface ContractHooks {
+  clock: ContractClock;
+  /** Resolves once the server's own async work has settled (AgentManager.idle). */
+  idle(): Promise<void>;
+  /** What is still pending, for a 503 from /__contract/idle. */
+  pending(): string[];
+}
+
+/**
+ * The contract routes, mounted by createServer only when it is given hooks. They sit outside /api,
+ * so the API's key check (userOnly) does not cover them: each checks the key itself.
+ */
+export function mountContractRoutes(app: Express, auth: UserAuth, hooks: ContractHooks): void {
+  const keyed = (req: Request, res: Response, next: NextFunction): void => {
+    if (auth.allows(req.headers)) next();
+    else res.status(401).json({ error: 'The contract routes need the user key.' });
+  };
+  app.get('/__contract/idle', keyed, async (req, res) => {
+    const asked = Number(req.query.timeoutMs);
+    const timeoutMs = Number.isFinite(asked) ? Math.min(Math.max(asked, 50), 60_000) : 10_000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), timeoutMs); });
+    const settled = await Promise.race([hooks.idle().then(() => true as const), late]);
+    clearTimeout(timer);
+    if (settled) res.json({ idle: true });
+    else res.status(503).json({ idle: false, pending: hooks.pending() });
+  });
+  app.post('/__contract/clock', keyed, (req, res) => {
+    const advanceMs = Number(req.body?.advanceMs);
+    if (!Number.isFinite(advanceMs) || advanceMs < 0 || advanceMs > MAX_ADVANCE_MS) {
+      res.status(400).json({ error: `advanceMs must be a number of milliseconds from 0 to ${MAX_ADVANCE_MS}.` });
+      return;
+    }
+    res.json({ now: hooks.clock.advance(advanceMs) });
+  });
+}
