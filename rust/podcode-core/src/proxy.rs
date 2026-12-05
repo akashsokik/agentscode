@@ -63,7 +63,7 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     // Under "core": "rust" (ACH-339), the core answers /ws and every core route itself, and a core
     // route never goes to TypeScript (core_runtime/router.rs); the rest continues below as before.
     if let Some(core) = front.context.core() {
-        match core.handle(req, &front.context).await {
+        match core.handle(req, &front.context, &front.families).await {
             Ok(response) => return Ok(response),
             Err(not_core) => req = not_core,
         }

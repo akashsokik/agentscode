@@ -90,24 +90,36 @@ impl Runtime {
         full(StatusCode::OK, "application/json; charset=utf-8", body.to_string())
     }
 
-    /// The lane for a request (router.rs), with every family this build has.
-    pub fn lane(&self, req: &Request<Incoming>) -> Lane {
-        let families: Vec<Arc<dyn Family>> = crate::family::all();
-        super::router::lane(req, &families)
-    }
-
     /// Answers a request in the core's lanes; Err hands it back for the front door's usual path
-    /// (a family's, or TypeScript's).
+    /// (a switched-on family's, or TypeScript's). `families`: the ones rust.json switches on.
     // Err hands the request back unread, as a family's Reply does (family.rs).
     #[allow(clippy::result_large_err)]
-    pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context) -> Result<Response<Body>, Request<Incoming>> {
-        let mut response = match self.lane(&req) {
+    pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
+        let mut response = match super::router::lane(&req) {
             Lane::Hub => self.socket(req, ctx.upstream).await,
-            Lane::Core => self.router.dispatch(req, ctx).await,
-            Lane::Family | Lane::Typescript => return Err(req),
+            Lane::Core => self.core_route(req, ctx, families).await,
+            Lane::Typescript => return Err(req),
         };
         response.headers_mut().insert(MARKER.0, HeaderValue::from_static(MARKER.1));
         Ok(response)
+    }
+
+    /// A request in the core's lane. A switched-on family that owns it answers first, behind the
+    /// front door's gate (the user's key, or a caller the family proves itself), except on the
+    /// core-only paths (router::CORE_ONLY); what it hands back, or anything no switched-on family
+    /// owns, goes to the core router. Never to TypeScript.
+    async fn core_route(&self, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Response<Body> {
+        let mut req = req;
+        let family = if super::router::is_core_only(req.uri().path()) { None } else { families.iter().find(|f| f.owns(&req)) };
+        if let Some(family) = family {
+            if ctx.authorized(&req) || (family.checks_caller(&req) && ctx.caller_gate(&req)) {
+                match family.handle(req, ctx).await {
+                    Ok(response) => return response,
+                    Err(declined) => req = declined,
+                }
+            }
+        }
+        self.router.dispatch(req, ctx).await
     }
 
     /// The event stream. TypeScript's guard sees the handshake first and decides (the user's key, a

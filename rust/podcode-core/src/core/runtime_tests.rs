@@ -140,7 +140,10 @@ struct Door {
     dir: PathBuf,
 }
 
-async fn door(services: Vec<Arc<dyn Service>>) -> Door {
+async fn door(services: Vec<Arc<dyn Service>>) -> Door { door_with(services, Vec::new()).await }
+
+/// The front door under core=rust with these families switched on in rust.json.
+async fn door_with(services: Vec<Arc<dyn Service>>, families: Vec<Arc<dyn crate::family::Family>>) -> Door {
     let dir = temp("door");
     let typescript = Arc::new(AtomicUsize::new(0));
     let upstream = fake_typescript(typescript.clone()).await;
@@ -149,7 +152,7 @@ async fn door(services: Vec<Arc<dyn Service>>) -> Door {
     context.set_core(core.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families: Vec::new(), context }))));
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context }))));
     Door { port, core, typescript, dir }
 }
 
@@ -209,7 +212,8 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     let door = door(vec![Arc::new(Memory)]).await;
     let core = Some("rust".to_string());
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[key()]).await, (200, core.clone(), r#"{"user":true,"id":"a1"}"#.into()), "a registered core route");
-    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory/", &[key()]).await.0, 200, "matched as Express matches");
+    assert_eq!(send(door.port, "GET", "/api/agents/a1/memory/", &[key()]).await.0, 200, "one trailing slash, as Express allows");
+    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()), "case-sensitive like server/app.ts, and never TypeScript's");
     let (status, marker, body) = send(door.port, "GET", "/api/agents/a1/memory", &[]).await;
     assert_eq!((status, marker), (401, core.clone()), "no key: TypeScript's 401, from the core");
     assert!(body.contains("not signed in"), "{body}");
@@ -226,6 +230,42 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
     assert_eq!(send(door.port, "GET", "/login", &[]).await, (200, None, "ts /login".into()), "the web app stays TypeScript's");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 2);
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+/// The agents' tool calls and the routes a family owns stay in the core, with the family switched
+/// on or off (Kai's B1 on ACH-339).
+#[tokio::test(flavor = "multi_thread")]
+async fn comms_and_family_routes_never_leave_the_core() {
+    let core = Some("rust".to_string());
+    let bearer = ("Authorization", "Bearer agent-token".to_string());
+    let comms = r#"{"tool":"send_message","args":{"to_agent_id":"b","text":"hi"}}"#;
+    // Every family switched off: their routes are core routes, 503 until a slice ports them.
+    let door = door_with(vec![], Vec::new()).await;
+    for (method, path, headers) in [
+        ("POST", "/api/comms", vec![bearer.clone(), ("Content-Type", "application/json".into())]),
+        ("GET", "/api/agents/a1/entries", vec![key()]),
+        ("POST", "/api/storage/refresh", vec![key()]),
+        ("GET", "/api/refs", vec![key()]),
+        ("GET", "/api/terminals", vec![key()]),
+    ] {
+        let (status, marker, _) = send(door.port, method, path, &headers).await;
+        assert_eq!((status, marker), (503, core.clone()), "{method} {path} with every family off");
+    }
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "none of them reached TypeScript");
+    std::fs::remove_dir_all(&door.dir).unwrap();
+
+    // The refs family switched on, which owns POST /api/comms under core=ts and passes the tools it
+    // does not answer to TypeScript itself: under core=rust the core keeps the tool calls.
+    let door = door_with(vec![], vec![Arc::new(crate::families::refs::Refs)]).await;
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", door.port)).await.unwrap();
+    socket.write_all(format!("POST /api/comms HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nAuthorization: Bearer agent-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{comms}", door.port, comms.len()).as_bytes()).await.unwrap();
+    let mut text = String::new();
+    tokio::time::timeout(std::time::Duration::from_secs(10), socket.read_to_string(&mut text)).await.expect("an answer in time").unwrap();
+    assert!(text.starts_with("HTTP/1.1 503"), "{text}");
+    assert!(text.to_ascii_lowercase().contains("x-podcode-core: rust"), "{text}");
+    assert!(!text.contains("ts /api/comms"), "TypeScript's answer never reaches the agent: {text}");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "the tool call never reached TypeScript");
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 

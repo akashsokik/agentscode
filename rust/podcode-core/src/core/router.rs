@@ -1,26 +1,30 @@
 //! The core router (ACH-339): under `"core": "rust"`, which process answers each request, and the
 //! table the wiring slices register their core routes into.
 //!
-//! Lanes, in order (docs/rust-migration/R11.md has the same table):
+//! Lanes, by path alone (docs/rust-migration/R11.md has the same table):
 //! 1. `/ws` (the event stream): the core hub (hub.rs).
-//! 2. A route a Rust family owns (family.rs): the family, as before; families own their files.
-//! 3. What TypeScript still serves under core=rust ([`TYPESCRIPT`]): forwarded, as before.
-//! 4. Every other `/api` path is a core route: its registered handler, or 503
-//!    `{"error":"core route not ported"}`. A core route is never forwarded, whatever its auth:
-//!    TypeScript accepts callers this gate does not (device tokens, agents' Bearer tokens), and a
-//!    forwarded write would make TypeScript a second writer of the core files (PLAN.md §4.5 rule 1).
-//! 5. Anything else (the web app, /login, /demos, other upgrades): forwarded.
+//! 2. What TypeScript still serves under core=rust ([`TYPESCRIPT`]): forwarded, as before.
+//! 3. Every other `/api` path is the core's. A Rust family switched on in rust.json that owns the
+//!    request answers first, behind the front door's gate (runtime.rs); what it hands back, and
+//!    anything no switched-on family owns, goes to the core router: its registered handler, or 503
+//!    `{"error":"core route not ported"}`. Nothing in this lane is ever forwarded, whatever its
+//!    auth: TypeScript accepts callers this gate does not (device tokens, agents' Bearer tokens on
+//!    /api/comms), and a forwarded write would make TypeScript a second writer of the core files
+//!    (PLAN.md §4.5 rule 1). A switched-off family's routes are core routes too. No family answers
+//!    the core-only paths ([`CORE_ONLY`]: the agents' tool calls), even switched on.
+//! 4. Anything else (the web app, /login, /demos, a terminal's socket): the front door's usual path,
+//!    a switched-on family's or TypeScript's.
 //!
-//! Paths are matched as Express and TypeScript's guards match them: `/api` and the TypeScript
-//! prefixes case-insensitively, a pattern's fixed segments case-insensitively, one trailing slash
-//! allowed. So `/API/state` is a core route too, and never reaches TypeScript's stale Store.
+//! The lane takes `/api` and the TypeScript prefixes case-insensitively, as TypeScript's guards
+//! read them, so `/API/state` is the core's too and never reaches TypeScript's stale Store. A
+//! handler's pattern matches case-sensitively, as server/app.ts routes do (`case sensitive
+//! routing`): `/API/State` finds no handler and answers 503 from the core.
 //!
 //! Before a core route answers, TypeScript's own guards run here, in its order (server/app.ts):
 //! a localhost Host (403), a local Origin for anything but GET and HEAD (403), then the user's key
 //! (401) unless the route is open (server/userAuth.ts OPEN_ROUTES). Every response the core
 //! answers itself carries `x-podcode-core: rust` (the contract harness's check that the core is on).
 
-use crate::family::Family;
 use crate::proxy::{full, Body};
 use hyper::{body::Incoming, Method, Request, Response, StatusCode};
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
@@ -41,17 +45,28 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
 pub enum Lane {
     /// The event stream, on the core hub.
     Hub,
-    /// A Rust family's route.
-    Family,
-    /// Forwarded to the TypeScript server.
+    /// The front door's usual path: a switched-on family's, or TypeScript's.
     Typescript,
-    /// A core route: its handler, or 503.
+    /// The core's: a switched-on family first, then its handler, or 503; never TypeScript.
     Core,
 }
 
 fn is_typescript(path: &str) -> bool {
     let path = path.to_ascii_lowercase();
     TYPESCRIPT.iter().any(|(prefix, _)| path == prefix.trim_end_matches('/') || path.starts_with(prefix))
+}
+
+/// Core paths no family answers, even switched on: the agents' tool calls (`POST /api/comms`), the
+/// core's main write path. The refs family owns it under core=ts, but passes every tool it does not
+/// answer to TypeScript itself, which under core=rust would make TypeScript a writer (ACH-339 B1).
+/// Its citation reads move into the core with the comms wiring slice.
+pub const CORE_ONLY: &[&str] = &["/api/comms"];
+
+/// Whether no family may answer this path under core=rust (case-insensitive, as the lane).
+pub fn is_core_only(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    let trimmed = lower.trim_end_matches('/');
+    CORE_ONLY.contains(&trimmed)
 }
 
 /// server/userAuth.ts OPEN_ROUTES: what needs no user key (each checks its own caller).
@@ -85,16 +100,13 @@ fn local_origin(origin: Option<&str>, host: &str, upstream: u16) -> bool {
     port == upstream || port == if host.ends_with(']') { 80 } else { port_of(host) }
 }
 
-/// The lane for a request, given every family this build has (switched on or not: a family's route
-/// is never a core route).
-pub fn lane(req: &Request<Incoming>, families: &[Arc<dyn Family>]) -> Lane {
-    lane_for(req.uri().path(), crate::proxy::is_upgrade(req), || families.iter().any(|f| f.owns(req)))
+/// The lane for a request, by its path alone.
+pub fn lane(req: &Request<Incoming>) -> Lane {
+    lane_for(req.uri().path(), crate::proxy::is_upgrade(req))
 }
 
-/// `lane` without a request: `family` says whether a family owns it.
-pub fn lane_for(path: &str, upgrade: bool, family: impl FnOnce() -> bool) -> Lane {
+pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
-    if family() { return Lane::Family; }
     if is_typescript(path) { return Lane::Typescript; }
     let lower = path.to_ascii_lowercase();
     if lower == "/api" || lower.starts_with("/api/") { return Lane::Core; }
@@ -128,8 +140,8 @@ fn segments(pattern: &str) -> Vec<Segment> {
     pattern.trim_matches('/').split('/').map(|s| match s.strip_prefix(':') { Some(name) => Segment::Param(name.into()), None => Segment::Fixed(s.into()) }).collect()
 }
 
-/// Express's matching: each segment, case-sensitive, one trailing slash allowed; a parameter is one
-/// non-empty segment, percent-decoded.
+/// server/app.ts's matching: each segment case-sensitive (`case sensitive routing`), one trailing
+/// slash allowed; a parameter is one non-empty segment, percent-decoded.
 fn matches(pattern: &[Segment], path: &str) -> Option<Params> {
     let path = path.strip_suffix('/').filter(|p| !p.is_empty()).unwrap_or(path);
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
@@ -137,7 +149,7 @@ fn matches(pattern: &[Segment], path: &str) -> Option<Params> {
     let mut params = Params::new();
     for (segment, part) in pattern.iter().zip(parts) {
         match segment {
-            Segment::Fixed(fixed) if fixed.eq_ignore_ascii_case(part) => {}
+            Segment::Fixed(fixed) if fixed == part => {}
             Segment::Param(name) if !part.is_empty() => { params.insert(name.clone(), percent_decode(part)?); }
             _ => return None,
         }
@@ -172,7 +184,7 @@ impl CoreRouter {
     /// Registers `method pattern` (`/api/agents/:id/stop`). Only `/api` paths outside TYPESCRIPT
     /// are core routes; anything else is refused, so a slice cannot take a route from another lane.
     pub fn register(&mut self, method: Method, pattern: &str, handler: Handler) -> Result<(), String> {
-        if lane_for(pattern, false, || false) != Lane::Core { return Err(format!("{pattern} is not a core route")); }
+        if lane_for(pattern, false) != Lane::Core { return Err(format!("{pattern} is not a core route")); }
         if self.routes.iter().any(|(m, p, _, _)| *m == method && p == pattern) { return Err(format!("{method} {pattern} is registered twice")); }
         self.routes.push((method, pattern.to_string(), segments(pattern), handler));
         Ok(())
@@ -221,24 +233,29 @@ mod tests {
 
     #[test]
     fn lanes_under_core_rust() {
-        let no = || false;
-        assert_eq!(lane_for("/ws", true, no), Lane::Hub);
-        assert_eq!(lane_for("/ws", false, no), Lane::Typescript, "a plain GET /ws is not the event stream");
-        assert_eq!(lane_for("/api/agents/a/entries", false, || true), Lane::Family);
-        assert_eq!(lane_for("/api/machines", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/api/machines/m1/folders", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/api/remote/pair", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/api/auth/socket-ticket", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/api/state", false, no), Lane::Core);
-        assert_eq!(lane_for("/api/comms", false, no), Lane::Core);
-        assert_eq!(lane_for("/api/never-heard-of", false, no), Lane::Core, "an unknown /api path fails closed");
-        assert_eq!(lane_for("/api", false, no), Lane::Core);
-        assert_eq!(lane_for("/apis", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/API/State", false, no), Lane::Core, "Express and the guards match /api case-insensitively");
-        assert_eq!(lane_for("/API/Machines", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/login", false, no), Lane::Typescript);
-        assert_eq!(lane_for("/ws/terminal/t1", true, no), Lane::Typescript);
+        assert_eq!(lane_for("/ws", true), Lane::Hub);
+        assert_eq!(lane_for("/ws", false), Lane::Typescript, "a plain GET /ws is not the event stream");
+        assert_eq!(lane_for("/api/agents/a/entries", false), Lane::Core, "a family's route is the core's lane: the family answers there, or the core");
+        assert_eq!(lane_for("/api/comms", false), Lane::Core, "the agents' tool calls never leave the core");
+        assert_eq!(lane_for("/api/machines", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/machines/m1/folders", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/remote/pair", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/auth/socket-ticket", false), Lane::Typescript);
+        assert_eq!(lane_for("/api/state", false), Lane::Core);
+        assert_eq!(lane_for("/api/comms", false), Lane::Core);
+        assert_eq!(lane_for("/api/never-heard-of", false), Lane::Core, "an unknown /api path fails closed");
+        assert_eq!(lane_for("/api", false), Lane::Core);
+        assert_eq!(lane_for("/apis", false), Lane::Typescript);
+        assert_eq!(lane_for("/API/State", false), Lane::Core, "Express and the guards match /api case-insensitively");
+        assert_eq!(lane_for("/API/Machines", false), Lane::Typescript);
+        assert_eq!(lane_for("/", false), Lane::Typescript);
+        assert_eq!(lane_for("/login", false), Lane::Typescript);
+        assert_eq!(lane_for("/ws/terminal/t1", true), Lane::Typescript);
+    }
+
+    #[test]
+    fn the_tool_calls_are_core_only() {
+        assert!(is_core_only("/api/comms") && is_core_only("/API/Comms/") && !is_core_only("/api/refs"));
     }
 
     #[test]
@@ -248,7 +265,8 @@ mod tests {
         assert_eq!(matches(&p, "/api/agents/a/stop/").unwrap()["id"], "a");
         assert!(matches(&p, "/api/agents//stop").is_none());
         assert!(matches(&p, "/api/agents/a/stop/x").is_none());
-        assert_eq!(matches(&p, "/API/Agents/Ab/stop").unwrap()["id"], "Ab", "fixed segments case-insensitive, parameters as given");
+        assert!(matches(&p, "/API/Agents/Ab/stop").is_none(), "case-sensitive, as server/app.ts routes");
+        assert_eq!(matches(&p, "/api/agents/Ab/stop").unwrap()["id"], "Ab", "a parameter as given");
         assert!(matches(&segments("/api/state"), "/api/state").unwrap().is_empty());
     }
 
