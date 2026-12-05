@@ -7,11 +7,14 @@
 // from this process here, so nothing started from it inherits them; the app's own git runners also
 // drop them per call (server/envHygiene.ts).
 //
-// The app's own settings (ACH-319): the merge gate runs npm test from the live server, whose
-// environment has PODCODE_HOME=~/.podcode and PODCODE_NODE set. Every inherited PODCODE_* and
-// AGENTSCODE_* is dropped, except the ones a test run is given on purpose (KEPT_APP_ENV), and
-// PODCODE_HOME is set to a fresh folder for this process. Unset, it would default to ~/.podcode
-// (server/dataDir.ts), so dropping alone would not be enough.
+// The app's own settings (ACH-319, ACH-333): the merge gate runs npm test from the live server,
+// whose environment has PODCODE_HOME=~/.podcode and PODCODE_NODE set. The first process isolated
+// here drops every PODCODE_* and AGENTSCODE_* it inherited (except KEPT_APP_ENV), gets a fresh
+// PODCODE_HOME, and marks its environment with ISOLATED_HOME. A process started from one already
+// isolated (a test file under the runner, or a child a test spawns) sees the mark: what it has then
+// was set by test code on purpose (a child's PODCODE_HOME, PODCODE_PUBLIC_PORT), and it is kept. Its
+// PODCODE_HOME is replaced only when it is just the parent's own fresh one, so each process still
+// gets its own folder. Unset, PODCODE_HOME would mean ~/.podcode (server/dataDir.ts).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,10 +32,18 @@ export function isInheritedAppEnv(name: string): boolean {
   return /^(PODCODE|AGENTSCODE)_/.test(name) && !KEPT_APP_ENV.some(keep => keep.test(name));
 }
 
-for (const name of Object.keys(process.env)) if (isInheritedAppEnv(name)) delete process.env[name];
+/** Marks an environment as already isolated, with that process's own fresh home as its value. */
+export const ISOLATED_HOME = 'PODCODE_TEST_ISOLATED_HOME';
 
+const parentHome = process.env[ISOLATED_HOME];
+if (!parentHome) {
+  for (const name of Object.keys(process.env)) if (isInheritedAppEnv(name)) delete process.env[name];
+}
 // One fresh data folder per test process, named under the temp folder (never listed: ALL-N39), and
-// removed when the process ends.
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-test-home-'));
-process.env.PODCODE_HOME = home;
-process.on('exit', () => { try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* best effort */ } });
+// removed when the process ends; unless a test handed this process a home of its own.
+if (!parentHome || !process.env.PODCODE_HOME || process.env.PODCODE_HOME === parentHome) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-test-home-'));
+  process.env.PODCODE_HOME = home;
+  process.on('exit', () => { try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* best effort */ } });
+}
+process.env[ISOLATED_HOME] = process.env.PODCODE_HOME;
