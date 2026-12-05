@@ -18,9 +18,12 @@ use podcode_core::dreams::{
     self,
     dream::{Model, ModelRequest, ModelResult},
     dreamer::{Dreamer, Host, Snapshot},
+    archive::Git,
+    attachments::Attachments,
     homes::{AgentHomes, Entry},
+    produced::{agent_produced, Input as ProducedInput, ProducedCache},
     profile::{Meta, ProfileStore},
-    Agent, Error,
+    walkthroughs, Agent, Error,
 };
 use serde_json::{json, Value};
 use std::{
@@ -35,6 +38,8 @@ use std::{
 type Reply = Result<Response<Body>, Error>;
 
 const JSON_TYPE: &str = "application/json; charset=utf-8";
+/// express.raw's limit for an attachment in server/app.ts.
+const UPLOAD_LIMIT: usize = 4 * 1024 * 1024;
 /// express.json's limit in server/app.ts.
 const JSON_LIMIT: usize = 2 * 1024 * 1024;
 
@@ -173,10 +178,29 @@ fn append_line(file: &std::path::Path, value: &Value) -> std::io::Result<()> {
     f.write_all(format!("{value}\n").as_bytes())
 }
 
+/// work.ts readGit for what an agent produced, from the blocking pool: read-only, filters off.
+struct ProducedGit(tokio::runtime::Handle);
+
+impl Git for ProducedGit {
+    fn run(&self, args: &[String], cwd: &std::path::Path) -> dreams::Result<String> {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        match self.0.block_on(crate::work::git::read_filtered(&args, cwd)) {
+            Ok(result) if result.ok => Ok(result.out),
+            Ok(_) => Err(Error::new(500, format!("git {} failed", args.first().unwrap_or(&"")))),
+            Err(abort) => Err(Error::new(500, abort.0)),
+        }
+    }
+}
+
 /// The service's state, made once the core is up.
 pub struct Inner {
     host: Arc<DreamHost>,
     dreamer: Dreamer<DreamHost>,
+    /// Images pasted in an agent's composer (dataDir/attachments) and in a channel's
+    /// (dataDir/channel-attachments).
+    attachments: Attachments,
+    channel_attachments: Attachments,
+    produced: Arc<ProducedCache>,
     /// What each agent's memory was when last read or published (manager.memoryVersions).
     memory_versions: Mutex<HashMap<String, String>>,
 }
@@ -192,7 +216,15 @@ impl Inner {
             data_dir: core.data_dir.clone(),
             effects: Mutex::new(Vec::new()),
         });
-        Inner { dreamer: Dreamer::new(host.clone()), host, memory_versions: Mutex::new(HashMap::new()) }
+        let clock: Arc<dyn dreams::Runtime> = Arc::new(SystemClock);
+        Inner {
+            dreamer: Dreamer::new(host.clone()),
+            attachments: Attachments { root: core.data_dir.join("attachments"), runtime: clock.clone() },
+            channel_attachments: Attachments { root: core.data_dir.join("channel-attachments"), runtime: clock },
+            produced: Arc::new(ProducedCache::default()),
+            host,
+            memory_versions: Mutex::new(HashMap::new()),
+        }
     }
 
     /// manager.agent: the agent in the core Store, or 404.
@@ -206,6 +238,40 @@ impl Inner {
         let core = self.host.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
         let values: Vec<Value> = core.store.lock().await.agents().cloned().collect();
         values.into_iter().map(|v| serde_json::from_value(v).map_err(Error::from)).collect()
+    }
+
+    /// The agent's walkthroughs folder (manager.walkthroughDir).
+    fn walkthrough_dir(&self, agent: &Agent) -> Result<PathBuf, Error> {
+        Ok(self.host.homes.path(&agent.id)?.join("walkthroughs"))
+    }
+
+    /// manager.channels.get: the channel in the core Store, or 404.
+    async fn channel(&self, id: &str) -> Result<String, Error> {
+        let core = self.host.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
+        let store = core.store.lock().await;
+        let channel = store.channel(id).ok_or_else(|| Error::new(404, "That channel no longer exists."))?;
+        Ok(channel.get("id").and_then(Value::as_str).unwrap_or(id).to_string())
+    }
+
+    /// manager.produced: what the agent produced lately, from git and its messages and walkthroughs.
+    async fn produced(&self, id: &str, fresh: bool) -> Result<Value, Error> {
+        let core = self.host.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
+        let (agent_value, messages) = {
+            let store = core.store.lock().await;
+            let agent = store.agent(id).cloned().ok_or_else(|| Error::new(404, "No agent with that id."))?;
+            (agent, store.messages().to_vec())
+        };
+        let agent: Agent = serde_json::from_value(agent_value.clone())?;
+        let home = self.host.homes.path(&agent.id)?;
+        let walkthroughs = walkthroughs::list(&self.walkthrough_dir(&agent)?);
+        let cache = self.produced.clone();
+        let git = ProducedGit(tokio::runtime::Handle::current());
+        let now = dreams::Runtime::now(&SystemClock);
+        tokio::task::spawn_blocking(move || {
+            agent_produced(&ProducedInput { agent: &agent_value, home: Some(&home), messages: &messages, walkthroughs: &walkthroughs, git: &git, now, cache: Some(&cache), fresh })
+        })
+        .await
+        .map_err(|e| Error::new(500, e.to_string()))
     }
 
     /// Applies what the last library call asked of the core Store (see [`Effect`]).
@@ -368,6 +434,28 @@ async fn json_body(req: CoreRequest) -> Result<(Value, Params), Error> {
     }
 }
 
+/// express.raw: the bytes as sent, at most 4 MB.
+async fn raw_body(req: CoreRequest) -> Result<(Vec<u8>, Value, Params), Error> {
+    let name = req.req.headers().get("x-file-name").and_then(|v| v.to_str().ok()).map(|v| Value::String(v.to_string())).unwrap_or(Value::Null);
+    let params = req.params;
+    let bytes = Limited::new(req.req.into_body(), UPLOAD_LIMIT).collect().await.map_err(|_| Error::new(413, "That upload is too large."))?.to_bytes();
+    Ok((bytes.to_vec(), name, params))
+}
+
+/// server/app.ts sendStoredImage: the file with its type, never sniffed, cached for good.
+async fn stored_image(path: PathBuf, media_type: &str) -> Reply {
+    let bytes = tokio::task::spawn_blocking(move || std::fs::read(path)).await.map_err(|e| Error::new(500, e.to_string()))?.map_err(|_| Error::new(404, "Not Found"))?;
+    let mut response = full(StatusCode::OK, media_type, bytes);
+    let headers = response.headers_mut();
+    headers.insert("x-content-type-options", hyper::header::HeaderValue::from_static("nosniff"));
+    headers.insert("cache-control", hyper::header::HeaderValue::from_static("private, max-age=31536000, immutable"));
+    Ok(response)
+}
+
+fn query_is(req: &CoreRequest, key: &str, value: &str) -> bool {
+    req.req.uri().query().unwrap_or("").split('&').any(|pair| pair.split_once('=').map_or(pair == key && value.is_empty(), |(k, v)| k == key && v == value))
+}
+
 fn param<'a>(params: &'a Params, name: &str) -> &'a str {
     params.get(name).map(String::as_str).unwrap_or("")
 }
@@ -433,6 +521,64 @@ impl Service for DreamsService {
             ok(json!({ "ok": true }))
         }))?;
         add(router, c, Method::GET, "/api/dream-stats", |inner, _req| Box::pin(async move { ok(inner.dream_stats().await?) }))?;
+        // Walkthroughs an agent published (home/walkthroughs).
+        add(router, c, Method::GET, "/api/agents/:id/walkthroughs", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            ok(Value::Array(walkthroughs::list(&inner.walkthrough_dir(&agent)?)))
+        }))?;
+        add(router, c, Method::GET, "/api/agents/:id/walkthroughs/:wid", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            ok(walkthroughs::read_walkthrough(&inner.walkthrough_dir(&agent)?, param(&req.params, "wid"))?)
+        }))?;
+        add(router, c, Method::GET, "/api/agents/:id/walkthroughs/:wid/markdown", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            let walkthrough = walkthroughs::read_walkthrough(&inner.walkthrough_dir(&agent)?, param(&req.params, "wid"))?;
+            Ok(full(StatusCode::OK, "text/markdown; charset=utf-8", walkthroughs::markdown(&walkthrough)))
+        }))?;
+        add(router, c, Method::GET, "/api/agents/:id/walkthroughs/:wid/images/:file", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            let dir = inner.walkthrough_dir(&agent)?;
+            let (wid, file) = (param(&req.params, "wid"), param(&req.params, "file"));
+            let walkthrough = walkthroughs::read_walkthrough(&dir, wid)?;
+            let media_type = walkthrough["steps"].as_array().into_iter().flatten()
+                .find(|step| step["image"]["file"].as_str() == Some(file))
+                .and_then(|step| step["image"]["mediaType"].as_str().map(str::to_string))
+                .ok_or_else(|| Error::new(404, "No such image."))?;
+            stored_image(walkthroughs::image(&dir, wid, file)?, &media_type).await
+        }))?;
+        add(router, c, Method::DELETE, "/api/agents/:id/walkthroughs/:wid", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            walkthroughs::delete(&inner.walkthrough_dir(&agent)?, param(&req.params, "wid"))?;
+            no_content()
+        }))?;
+        // What the agent produced lately (ACH-73); ?fresh=1 reads git again.
+        add(router, c, Method::GET, "/api/agents/:id/produced", |inner, req| Box::pin(async move {
+            let fresh = query_is(&req, "fresh", "1");
+            ok(inner.produced(param(&req.params, "id"), fresh).await?)
+        }))?;
+        // Images pasted or attached in a composer, for the next message or post.
+        add(router, c, Method::POST, "/api/agents/:id/attachments", |inner, req| Box::pin(async move {
+            let (bytes, name, p) = raw_body(req).await?;
+            let agent = inner.agent(param(&p, "id")).await?;
+            let image = inner.attachments.save(&agent.id, &bytes, &name)?;
+            Ok(json_reply(StatusCode::CREATED, &serde_json::to_value(image)?))
+        }))?;
+        add(router, c, Method::GET, "/api/agents/:id/attachments/:file", |inner, req| Box::pin(async move {
+            let agent = inner.agent(param(&req.params, "id")).await?;
+            let (path, media_type, _) = inner.attachments.file(&agent.id, param(&req.params, "file"))?;
+            stored_image(path, media_type).await
+        }))?;
+        add(router, c, Method::POST, "/api/channels/:id/attachments", |inner, req| Box::pin(async move {
+            let (bytes, name, p) = raw_body(req).await?;
+            let channel = inner.channel(param(&p, "id")).await?;
+            let image = inner.channel_attachments.save(&channel, &bytes, &name)?;
+            Ok(json_reply(StatusCode::CREATED, &serde_json::to_value(image)?))
+        }))?;
+        add(router, c, Method::GET, "/api/channels/:id/attachments/:file", |inner, req| Box::pin(async move {
+            let channel = inner.channel(param(&req.params, "id")).await?;
+            let (path, media_type, _) = inner.channel_attachments.file(&channel, param(&req.params, "file"))?;
+            stored_image(path, media_type).await
+        }))?;
         add(router, c, Method::GET, "/api/profile", |inner, _req| Box::pin(async move { ok(inner.host.profile.view()) }))?;
         add(router, c, Method::POST, "/api/profile", |inner, req| Box::pin(async move {
             let (body, _) = json_body(req).await?;

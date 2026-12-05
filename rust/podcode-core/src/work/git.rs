@@ -45,6 +45,46 @@ pub async fn read(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
         return Err(Abort(format!("git {} needs the filter overrides, not ported", args[0])));
     }
     let _slot = slots().acquire().await.map_err(|e| Abort(e.to_string()))?;
+    exec(args, cwd).await.map(|(result, _)| result)
+}
+
+/// runGit's whole read, filter overrides included (ACH-347): `status` and `diff` can run a
+/// repository's clean and process filters, so their driver names are read first and each is turned
+/// off, and dirty submodule worktrees are not entered. A failed config read is a failed read, never
+/// an unsafe one. Other read-only commands run as [`read`] runs them.
+pub async fn read_filtered(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
+    if !is_read_only_git(args) {
+        return Err(Abort(format!("not a read-only git command: git {}", args.join(" "))));
+    }
+    let _slot = slots().acquire().await.map_err(|e| Abort(e.to_string()))?;
+    if !matches!(args[0], "status" | "diff") {
+        return exec(args, cwd).await.map(|(result, _)| result);
+    }
+    let (filters, code) = exec(&["config", "--includes", "--null", "--name-only", "--get-regexp", "^filter\\."], cwd).await?;
+    // git config exits 1 when nothing matches: no filters. Any other failure is a failed read.
+    if !filters.ok && code != Some(1) {
+        return Ok(GitResult { ok: false, out: String::new() });
+    }
+    let mut drivers: Vec<&str> = vec![];
+    for key in filters.out.split('\0').filter(|k| !k.is_empty()) {
+        let driver = &key[..key.rfind('.').unwrap_or(0)];
+        if !drivers.contains(&driver) {
+            drivers.push(driver);
+        }
+    }
+    let settings: Vec<String> = drivers.iter().flat_map(|d| [format!("{d}.clean="), format!("{d}.process="), format!("{d}.required=false")]).collect();
+    let mut full: Vec<&str> = vec![];
+    for setting in &settings {
+        full.extend(["-c", setting.as_str()]);
+    }
+    full.extend(["-c", "status.submoduleSummary=false", "-c", "diff.submodule=short", args[0], "--ignore-submodules=dirty"]);
+    full.extend(&args[1..]);
+    exec(&full, cwd).await.map(|(result, _)| result)
+}
+
+/// One git run with the view's flags and environment, 15 s and 8 MB at most, with its exit code
+/// (none when git could not start or was killed).
+async fn exec(args: &[&str], cwd: &Path) -> Result<(GitResult, Option<i32>), Abort> {
     let mut command = tokio::process::Command::new("git");
     command
         .args(FLAGS)
@@ -61,7 +101,7 @@ pub async fn read(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    let Ok(mut child) = command.spawn() else { return Ok(GitResult { ok: false, out: String::new() }) };
+    let Ok(mut child) = command.spawn() else { return Ok((GitResult { ok: false, out: String::new() }, None)) };
     let mut stdout = child.stdout.take().ok_or_else(|| Abort("no stdout".into()))?;
     let run = async {
         let mut out = Vec::new();
@@ -78,7 +118,7 @@ pub async fn read(args: &[&str], cwd: &Path) -> Result<GitResult, Abort> {
             out.extend_from_slice(&chunk[..n]);
         }
         let status = child.wait().await.map_err(|e| Abort(e.to_string()))?;
-        Ok(GitResult { ok: status.success(), out: String::from_utf8_lossy(&out).into_owned() })
+        Ok((GitResult { ok: status.success(), out: String::from_utf8_lossy(&out).into_owned() }, status.code()))
     };
     tokio::time::timeout(TIMEOUT, run).await.map_err(|_| Abort("git took longer than 15 s".into()))?
 }
