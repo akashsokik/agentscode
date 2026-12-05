@@ -3,7 +3,7 @@
 # the runner protocol (ACH-281, docs/rust-migration/runner-protocol.md).
 [workspace]
 resolver = "2"
-members = ["podcode-core", "engine-host"]
+members = ["podcode-core", "engine-host", "podcode-mcp"]
 
 [workspace.package]
 edition = "2021"
