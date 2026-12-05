@@ -1,0 +1,161 @@
+//! The core runtime (ACH-339): what podcode-core runs when rust.json says `"core": "rust"`.
+//!
+//! - main.rs takes rust-core.lock with `"core"` in its `owns` before anything here runs
+//!   (switches.rs; PLAN.md §4.5 rule 1), so a second core on the same data dir stops first.
+//! - `boot` opens the Store (state/, R11a) as it is on disk: nothing is written until a command
+//!   changes something.
+//! - The wiring slices plug in as [`Service`]s ([`services`], append-only, ACH-N220): each
+//!   registers its core routes and starts its own tasks (the SuperStore, wake-ups, the turn loop,
+//!   dreams), with the Store, the hub and the router in hand.
+//! - Requests reach it through the front door (proxy.rs): `/ws` and the core routes (router.rs).
+
+use super::hub::CoreHub;
+use super::router::{CoreRequest, CoreRouter, Handler, Lane, MARKER};
+use crate::family::{Context, Family};
+use crate::proxy::{self, full, Body, BoxError};
+use crate::state::store::Store;
+use http_body_util::BodyExt;
+use hyper::{body::Incoming, header::{HeaderValue, SEC_WEBSOCKET_EXTENSIONS}, Method, Request, Response, StatusCode};
+use serde_json::Value;
+use hyper_util::rt::TokioIo;
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, RwLock},
+};
+
+/// What /api/health reports beyond the agents' statuses: (askingUser, queued, held, window,
+/// rendererError). The turn-loop and desktop slices set it; until then 0, 0, 0, false, null.
+pub type HealthCounts = Box<dyn Fn() -> (usize, usize, usize, bool, Value) + Send + Sync>;
+
+/// A part of the core a wiring slice adds (ACH-276's slices): its routes, and what it starts.
+pub trait Service: Send + Sync {
+    /// Its name, for the boot log.
+    fn name(&self) -> &'static str;
+    /// Registers its core routes. Called once, before the core serves anything.
+    fn routes(&self, _router: &mut CoreRouter) -> Result<(), String> { Ok(()) }
+    /// Starts its tasks once the core is up (timers, the turn loop), with the runtime in hand.
+    fn start(&self, _core: Arc<Runtime>) {}
+}
+
+/// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
+pub fn services() -> Vec<Arc<dyn Service>> {
+    vec![]
+}
+
+pub struct Runtime {
+    pub data_dir: PathBuf,
+    /// state.json and the channel posts; one writer, this process (R11a).
+    pub store: tokio::sync::Mutex<Store>,
+    pub hub: Arc<CoreHub>,
+    pub router: CoreRouter,
+    health: RwLock<Option<HealthCounts>>,
+}
+
+impl Runtime {
+    /// The core on `data_dir`, with `services` registered and started. The caller holds the lock.
+    pub fn boot(data_dir: &Path, services: Vec<Arc<dyn Service>>) -> Result<Arc<Runtime>, String> {
+        let store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        let mut router = CoreRouter::default();
+        // GET /api/health is the core's own from the start: scripts and the contract harness read it
+        // to know the server (and the core) is up.
+        let core_cell: Arc<std::sync::OnceLock<std::sync::Weak<Runtime>>> = Arc::new(std::sync::OnceLock::new());
+        let cell = core_cell.clone();
+        let health: Handler = Arc::new(move |_r: CoreRequest| {
+            let core = cell.get().and_then(std::sync::Weak::upgrade);
+            Box::pin(async move {
+                match core {
+                    Some(core) => core.health().await,
+                    None => super::router::not_ported(),
+                }
+            })
+        });
+        router.register(Method::GET, "/api/health", health)?;
+        for service in &services {
+            service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
+        }
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None) });
+        let _ = core_cell.set(Arc::downgrade(&core));
+        for service in &services { service.start(core.clone()); }
+        Ok(core)
+    }
+
+    /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).
+    pub fn set_health(&self, counts: HealthCounts) { *self.health.write().unwrap() = Some(counts); }
+
+    /// GET /api/health, as server/app.ts answers it (core_routes::boot::health).
+    async fn health(&self) -> Response<Body> {
+        let agents: Vec<Value> = self.store.lock().await.agents().cloned().collect();
+        let (asking, queued, held, window, renderer) = self.health.read().unwrap().as_ref().map(|f| f()).unwrap_or((0, 0, 0, false, Value::Null));
+        let body = podcode_core::core_routes::boot::health(&agents, asking, queued, held, window, renderer);
+        full(StatusCode::OK, "application/json; charset=utf-8", body.to_string())
+    }
+
+    /// Answers a request in the core's lanes; Err hands it back for the front door's usual path
+    /// (a switched-on family's, or TypeScript's). `families`: the ones rust.json switches on.
+    // Err hands the request back unread, as a family's Reply does (family.rs).
+    #[allow(clippy::result_large_err)]
+    pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
+        let mut response = match super::router::lane(&req) {
+            Lane::Hub => self.socket(req, ctx.upstream).await,
+            Lane::Core => self.core_route(req, ctx, families).await,
+            Lane::Typescript => return Err(req),
+        };
+        response.headers_mut().insert(MARKER.0, HeaderValue::from_static(MARKER.1));
+        Ok(response)
+    }
+
+    /// A request in the core's lane. A switched-on family that owns it answers first, behind the
+    /// front door's gate (the user's key, or a caller the family proves itself), except on the
+    /// core-only paths (router::CORE_ONLY); what it hands back, or anything no switched-on family
+    /// owns, goes to the core router. Never to TypeScript.
+    async fn core_route(&self, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Response<Body> {
+        let mut req = req;
+        let family = if super::router::is_core_only(req.uri().path()) { None } else { families.iter().find(|f| f.owns(&req)) };
+        if let Some(family) = family {
+            if ctx.authorized(&req) || (family.checks_caller(&req) && ctx.caller_gate(&req)) {
+                match family.handle(req, ctx).await {
+                    Ok(response) => return response,
+                    Err(declined) => req = declined,
+                }
+            }
+        }
+        self.router.dispatch(req, ctx).await
+    }
+
+    /// The event stream. TypeScript's guard sees the handshake first and decides (the user's key, a
+    /// socket ticket it issued, the origin), as for /ws/terminal (R7); on its 101 the page's socket
+    /// is served by the core hub and TypeScript's side is dropped, so its stale snapshot never reaches
+    /// the page.
+    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16) -> Response<Body> {
+        let client_side = hyper::upgrade::on(&mut req);
+        let mut sender = match proxy::connect::<Incoming>(upstream).await {
+            Ok(sender) => sender,
+            Err(response) => return response,
+        };
+        let mut response = match sender.send_request(req).await {
+            Ok(response) => response,
+            Err(err) => return full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", format!("front door: {err}")),
+        };
+        if response.status() != StatusCode::SWITCHING_PROTOCOLS {
+            return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
+        }
+        let upstream_side = hyper::upgrade::on(&mut response);
+        let hub = self.hub.clone();
+        tokio::spawn(async move {
+            let (client, upstream) = tokio::join!(client_side, upstream_side);
+            drop(upstream);
+            if let Ok(client) = client {
+                hub.serve(TokioIo::new(client), None).await;
+            }
+        });
+        // TypeScript's 101 (its accept value fits the page's key), without an extension: the core
+        // writes uncompressed frames.
+        let (mut parts, _) = response.into_parts();
+        parts.headers.remove(SEC_WEBSOCKET_EXTENSIONS);
+        Response::from_parts(parts, http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
+    }
+}
+
+#[cfg(test)]
+#[path = "runtime_tests.rs"]
+mod tests;

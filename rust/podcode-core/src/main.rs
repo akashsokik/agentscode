@@ -41,6 +41,8 @@ mod state;
 mod usage;
 mod usage_read;
 mod work;
+#[path = "core/mod.rs"]
+mod core_runtime;
 #[cfg(test)]
 mod proxy_tests;
 
@@ -174,7 +176,10 @@ async fn main() {
         if let Some(warning) = warning {
             eprintln!("podcode-core: {warning}");
         }
-        match switches::Lock::acquire(&dir, &switches.rust_families()) {
+        // Under "core": "rust" (ACH-339) this process is also the core: "core" in the lock's owns
+        // tells TypeScript not to write the core files.
+        let core_on = switches.core == "rust";
+        match switches::Lock::acquire(&dir, &core_runtime::lock_owns(&switches)) {
             Ok(lock) => _lock = Some(lock),
             Err(why) => {
                 eprintln!("podcode-core: {why}");
@@ -190,7 +195,17 @@ async fn main() {
         usage_read::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
-        Some(Arc::new(proxy::Front { upstream, hooks, families, context: family::Context::new(dir, upstream, key) }))
+        let context = family::Context::new(dir.clone(), upstream, key);
+        if core_on {
+            match core_runtime::Runtime::boot(&dir, core_runtime::services()) {
+                Ok(core) => context.set_core(core),
+                Err(why) => {
+                    eprintln!("podcode-core: the core did not start: {why}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some(Arc::new(proxy::Front { upstream, hooks, families, context }))
     } else {
         None
     };

@@ -23,6 +23,8 @@ import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
+import { coreIsRust, enterCoreRustMode, rustOwnsCore } from './coreMode.ts';
+import { coreMail } from './coreClient.ts';
 import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
 import { ALL_ENGINES } from '../shared/types.ts';
@@ -41,6 +43,12 @@ const watchdog = new StallWatchdog({ dir: LOGS_DIR }).start();
 
 // Antigravity's CLI is `agy` (ACH-144).
 const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode'), detectEngine('agy')]);
+// "core": "rust" (ACH-355, R11-12): rust.json, or a running podcode-core's lock, gives the core files to
+// the Rust core. Decided before the Store reads them: this server then reads them and never writes them.
+if (rustOwnsCore(DATA_DIR)) {
+  enterCoreRustMode(DATA_DIR);
+  console.log('[core] "core": "rust": the Rust core owns state.json, super.json, issues.json and the agents; this server only reads them');
+}
 // The user's key to the API (server/userAuth.ts): to the desktop app's main process over
 // parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
 // can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
@@ -100,7 +108,9 @@ remoteAccess.load();
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
 // Helper this server runs in. Without the app, both stay in this process.
 const lan = parentPort ? parentPortLan(parentPort) : null;
-const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
+// Under "core": "rust" paired mail goes to the Rust core behind the front door (ACH-355, server/coreClient.ts).
+const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
+const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
 const machineStore = new MachineStore(store.dataDir, parentPort ? parentPortSealer(parentPort) : plainSealer);
@@ -113,7 +123,7 @@ const machines = new Machines({
   ...(lan ? { route: lan } : {}),
 });
 // A paired Mac's agents can be mentioned here (ACH-98), and messaged by this Mac's agents (ACH-112).
-linkMachines(manager, machines);
+linkMachines(manager, machines, core);
 // Agents see every engine's usage here and on paired machines (ACH-203, ACH-D185): engine_usage and
 // list_agents, from the footer's own cached reads; never a poll of their own.
 manager.engineUsage = new EngineUsageBoard({

@@ -2,6 +2,7 @@
 //! The R1 sidecar router will mount these handlers after its API contract is agreed.
 pub mod desktop_channel;
 pub mod auth;
+pub mod dreams;
 pub mod files;
 pub mod git;
 pub mod statics;
@@ -10,3 +11,5 @@ pub mod remote_view;
 pub mod core_routes;
 pub mod remote_store;
 pub mod remote_routes;
+// R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
+pub mod superstore;

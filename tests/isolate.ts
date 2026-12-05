@@ -14,7 +14,8 @@
 // isolated (a test file under the runner, or a child a test spawns) sees the mark: what it has then
 // was set by test code on purpose (a child's PODCODE_HOME, PODCODE_PUBLIC_PORT), and it is kept. Its
 // PODCODE_HOME is replaced only when it is just the parent's own fresh one, so each process still
-// gets its own folder. Unset, PODCODE_HOME would mean ~/.podcode (server/dataDir.ts).
+// gets its own folder. Unset, PODCODE_HOME would mean ~/.podcode (server/dataDir.ts). The mark is
+// trusted only when it names a real test home (ACH-338); otherwise the process is scrubbed.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,7 +36,23 @@ export function isInheritedAppEnv(name: string): boolean {
 /** Marks an environment as already isolated, with that process's own fresh home as its value. */
 export const ISOLATED_HOME = 'PODCODE_TEST_ISOLATED_HOME';
 
-const parentHome = process.env[ISOLATED_HOME];
+/**
+ * Whether a mark names a real test home (ACH-338): an existing podcode-test-home-* folder right under
+ * the OS temp folder, symlinks resolved. Anything else (a stale or forged mark, a live home) is not
+ * trusted, and the process is scrubbed as an unmarked one.
+ */
+export function trustedMark(mark: string | undefined): mark is string {
+  if (!mark) return false;
+  try {
+    const real = fs.realpathSync(mark);
+    return path.dirname(real) === fs.realpathSync(os.tmpdir()) && path.basename(real).startsWith('podcode-test-home-') && fs.statSync(real).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+const mark = process.env[ISOLATED_HOME];
+const parentHome = trustedMark(mark) ? mark : undefined;
 if (!parentHome) {
   for (const name of Object.keys(process.env)) if (isInheritedAppEnv(name)) delete process.env[name];
 }
