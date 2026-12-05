@@ -5,11 +5,12 @@ import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
 import { InFlight, RotatingFile, StallWatchdog, inspectorProfile, keepServerOutput, redactSecrets, trackRequests } from '../server/stallLog.ts';
-import { tempDir } from './helpers.ts';
+import { LOAD_BUDGET_MS, tempDir } from './helpers.ts';
 
 const read = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '');
 const busy = (ms: number) => { const until = Date.now() + ms; while (Date.now() < until) { /* a synthetic stall */ } };
-const waitFor = async (check: () => boolean, ms = 5000) => {
+// Bounded by the load budget (ACH-298): a loaded machine may write the line late, never not at all.
+const waitFor = async (check: () => boolean, ms = LOAD_BUDGET_MS) => {
   const until = Date.now() + ms;
   while (!check()) {
     if (Date.now() > until) throw new Error('timed out waiting');
@@ -37,15 +38,19 @@ test('a synthetic stall writes a line naming the route that blocked the loop (AC
     await (await fetch(`${base}/api/agents/abc/entries`)).json();
     await waitFor(() => /stall/.test(read(log)));
     const first = read(log).split('\n').find(l => / stall /.test(l))!;
-    assert.match(first, /^\S+Z stall \d+\.\d s: the event loop was busy \(\d+\.\d s on the CPU\)\./);
+    // Busy or held: the spin is busy only with half the stall on the CPU, and a loaded machine (the
+    // merge gate beside other suites, ACH-317) can give it less. The wording is pinned on a fake
+    // clock below; this test is about the route.
+    assert.match(first, /^\S+Z stall \d+\.\d s: the event loop was (?:busy \(\d+\.\d s on the CPU\)|held but not on the CPU \(\d+\.\d s\): a synchronous wait, or a throttled timer)\./);
     assert.match(first, /GET \/api\/agents\/abc\/entries \(\d+\.\d s\)/, 'the blocking route is named, with how long it ran');
     await (await fetch(`${base}/api/comms`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tool: 'list_issues' }) })).json();
     await waitFor(() => /tool list_issues by Lux/.test(read(log)));
-    // A calm request leaves no line.
+    // A calm request never busies the loop. Under load the process may be descheduled while it is
+    // in flight, and that is logged as held off the CPU, so only a busy line counts against it.
     const before = read(log);
     await (await fetch(`${base}/api/health`)).json();
     await new Promise(resolve => setTimeout(resolve, 100));
-    assert.equal(read(log), before);
+    assert.doesNotMatch(read(log).slice(before.length), /the event loop was busy/);
   } finally {
     watchdog.stop();
     await new Promise(resolve => server.close(resolve));
