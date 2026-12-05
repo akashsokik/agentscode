@@ -1,0 +1,4 @@
+{"$stdin":true}
+{"$stderr":"2026-12-05T10:00:00Z ERROR rmcp::transport: noise"}
+{"$stderr":"error: 401 Unauthorized: refresh token expired"}
+{"$exit":1}

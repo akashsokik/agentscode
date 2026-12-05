@@ -1,0 +1,47 @@
+//! fake-engine (ACH-269): a Level-1 protocol fake. It stands in for an engine CLI (codex, later
+//! claude and orcacode) and replays a recorded stream, so the adapters are tested with no real CLI,
+//! login or network. Tests only; never shipped.
+//!
+//! It reads the script named by $FAKE_ENGINE_SCRIPT: ndjson whose lines are written to stdout as they
+//! are, except directives:
+//!   {"$stdin": true}           read stdin to its end first (the prompt)
+//!   {"$sleep": <ms>}           wait
+//!   {"$stderr": "text"}        write a line to stderr
+//!   {"$exit": <code>}          exit with that code (default 0 at the end)
+//!   {"$hang": true}            wait until killed (to test interrupts)
+//! It records its argv and stdin to $FAKE_ENGINE_RECORD (JSON) when set.
+
+use std::io::{BufRead, Read, Write};
+
+fn main() {
+    let script = std::env::var("FAKE_ENGINE_SCRIPT").expect("FAKE_ENGINE_SCRIPT names the recorded stream");
+    let text = std::fs::read_to_string(&script).unwrap_or_else(|e| panic!("cannot read {script}: {e}"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut stdin_text = String::new();
+    let record = |stdin_text: &str| {
+        if let Ok(file) = std::env::var("FAKE_ENGINE_RECORD") {
+            let body = serde_json::json!({ "args": args, "stdin": stdin_text, "cwd": std::env::current_dir().ok(), "env": { "NO_COLOR": std::env::var("NO_COLOR").ok(), "FAKE_MARK": std::env::var("FAKE_MARK").ok() } });
+            let _ = std::fs::write(file, body.to_string());
+        }
+    };
+    record("");
+    let mut stdout = std::io::stdout();
+    for line in std::io::Cursor::new(text).lines().map_while(Result::ok) {
+        if line.trim().is_empty() { continue; }
+        let directive = serde_json::from_str::<serde_json::Value>(&line).ok().filter(|v| v.as_object().map(|o| o.keys().any(|k| k.starts_with('$'))).unwrap_or(false));
+        match directive {
+            Some(d) if d.get("$stdin").is_some() => {
+                let _ = std::io::stdin().read_to_string(&mut stdin_text);
+                record(&stdin_text);
+            }
+            Some(d) if d.get("$sleep").is_some() => std::thread::sleep(std::time::Duration::from_millis(d["$sleep"].as_u64().unwrap_or(0))),
+            Some(d) if d.get("$stderr").is_some() => eprintln!("{}", d["$stderr"].as_str().unwrap_or("")),
+            Some(d) if d.get("$exit").is_some() => std::process::exit(d["$exit"].as_i64().unwrap_or(0) as i32),
+            Some(d) if d.get("$hang").is_some() => loop { std::thread::sleep(std::time::Duration::from_secs(60)); },
+            _ => {
+                let _ = writeln!(stdout, "{line}");
+                let _ = stdout.flush();
+            }
+        }
+    }
+}

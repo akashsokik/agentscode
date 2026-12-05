@@ -2,7 +2,7 @@
 # Electron main process launches beside the TypeScript server. It answers GET /healthz only.
 [workspace]
 resolver = "2"
-members = ["podcode-core"]
+members = ["podcode-core", "engine-host"]
 
 [workspace.package]
 edition = "2021"

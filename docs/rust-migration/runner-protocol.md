@@ -1,0 +1,138 @@
+# The runner protocol (ACH-269, R10)
+
+This is how PodCode's manager drives an engine host, `podcode-engines` (rust/engine-host), across a
+process boundary. It mirrors the TypeScript `Runner` and `RunnerHooks` interfaces
+(server/agents/runner.ts), so the manager keeps one model of a runner whether it lives in-process
+(today's TypeScript runners) or in Rust:
+- in R10, `server/agents/external.ts` speaks it to the Rust host;
+- once the manager itself moves to Rust, the same messages pass in-process.
+
+PLAN.md section 4.2 has the context. This file is the contract: change it first, and bump
+`protocol` when a change is not backward compatible.
+
+## Framing
+
+- One JSON object per line (ndjson), UTF-8, on the host's stdin (manager to host) and stdout (host
+  to manager). stderr is free-form logging; the manager keeps its tail for error messages.
+- Every message has `"t"` (its type). Every message about a runner has `"runner"` (the agent id).
+  - Today there is one host process per runner, matching today's process model and its crash
+    isolation.
+  - The `runner` field lets one host serve many runners later without a protocol change.
+- Unknown message types and unknown fields are ignored on both sides. Never fail on them.
+- The host exits when its stdin ends (the manager closed it, or the manager died).
+
+## Handshake
+
+The manager sends first:
+
+```json
+{"t":"hello","protocol":1}
+```
+
+The host answers:
+
+```json
+{"t":"hello","protocol":1,"host":"podcode-engines","version":"0.0.1","engines":["codex"]}
+```
+
+`engines` lists the adapters this build has. A manager that gets a different `protocol`, or that
+doesn't see its engine listed, closes the host and uses its in-process runner instead.
+
+## No synchronous pulls
+
+`RunnerContext` has synchronous callbacks: `agent()`, `preparePrompt()`, `instructions()`,
+`directories()` and `midTurnMail()`. They never cross the pipe as requests, because a blocking
+round trip over stdio stalls a turn or deadlocks. Instead:
+- **The manager owns the send queue.** A message sent while a turn runs waits in the manager. When
+  its turn starts, the manager applies `preparePrompt` and `instructions` and sends the finished
+  prompt.
+- **Everything else a turn needs goes in `turn`** (below): the agent's settings, directories,
+  environment and MCP servers.
+- **Mid-turn mail is pushed** (`mail`). The host keeps it until the next tool result it can attach
+  it to.
+
+## Manager to host
+
+| `t` | Fields | Meaning |
+| --- | --- | --- |
+| `hello` | `protocol` | As above. |
+| `turn` | `runner`, `turn` (a turn spec) | Start a turn. The host is idle (the manager queues). |
+| `interrupt` | `runner` | End the running turn. The host stops the engine (Codex: SIGINT, then SIGKILL after 4 s) and reports `turnEnd` with `stopped: true`. |
+| `approval.result` | `runner`, `id`, `decision` (`ApprovalDecision`) | The answer to an `approval.request`. One for an id that is already gone is ignored. |
+| `mail` | `runner`, `text` | Urgent mail for the running turn (ACH-149), attached to the next tool result. |
+| `set` | `runner`, any of `autonomy`, `model`, `effort`, `serviceTier` | A live change. Engines that read these per turn (Codex) ignore it, since the next `turn` carries them. |
+| `close` | `runner` | Stop the runner's engine process, if any, and forget the runner. The host exits once it has no runners and its stdin ends. |
+
+### The turn spec
+
+```json
+{
+  "engine": "codex",
+  "bin": "/opt/homebrew/bin/codex",
+  "cwd": "/Users/u/project",
+  "env": { "PATH": "...", "GIT_CONFIG_...": "..." },
+  "prompt": "the whole text the engine gets, instructions included",
+  "images": [{ "path": "/u/.podcode/agents/a1/attachments/x.png", "mediaType": "image/png" }],
+  "sessionId": "thread or session id, absent for a new one",
+  "autonomy": "readonly | ask | edits | full",
+  "model": "",
+  "effort": "",
+  "serviceTier": "",
+  "writableRoots": ["/u/project/.git/worktrees/x"],
+  "mcpServers": [{ "name": "podcode", "command": "/path/node", "args": ["mcp.js"], "env": { "PODCODE_TOKEN": "..." }, "toolTimeoutSec": 340 }],
+  "previousThreadUsage": { "thread": "id", "usage": { "inputTokens": 0, "outputTokens": 0, "cacheReadTokens": 0, "cacheWriteTokens": 0 } }
+}
+```
+
+- `env` is the complete environment of the engine process. The manager builds it (the push guard's
+  variables, `NO_COLOR`), so the host adds nothing.
+- Engine-specific fields are ignored by engines that don't use them.
+- `previousThreadUsage` is Codex's: the thread totals kept after its last turn, so the host can give
+  this turn's own usage (codex.ts `codexTurnUsage`).
+
+## Host to manager
+
+These are `RunnerHooks`, one message per call, in the order the engine produced them.
+
+| `t` | Fields | `RunnerHooks` |
+| --- | --- | --- |
+| `processStarted` | `runner`, `pid`, `longLived` | `processStarted(pid, longLived)` |
+| `session` | `runner`, `id` | `session(id)` |
+| `entry` | `runner`, `entry` (`EntryDraft`: `id`, `kind`, `text`, `tool?`) | `entry(draft)` |
+| `activity` | `runner`, `text` | `activity(text)` |
+| `touched` | `runner`, `paths` | `touched(paths)` |
+| `context` | `runner`, `used?`, `window?` | `context(reading)` |
+| `approval.request` | `runner`, `id`, `request` (`ApprovalRequest`) | `approval(request, signal)`; the manager answers with `approval.result` |
+| `approval.cancel` | `runner`, `id` | Aborts that approval's `signal` (the turn was interrupted or ended) |
+| `turnEnd` | `runner`, `result` (`TurnResult` without `pending`) | `turnEnd(result)`; the manager adds `pending` from its queue |
+| `closed` | `runner`, `error?` | `closed(error)`: the engine's long-lived process went away (Claude) |
+| `log` | `level`, `text` | Not a hook: diagnostics, which the manager may print |
+
+The manager itself calls `turnStart(task)` before it sends `turn`, and `ready()` when `turnEnd`
+leaves its queue empty, exactly as the in-process runners do.
+
+### Entry formatting
+
+The host formats entries itself (tool summaries, details and activity lines). It uses a port of
+server/agents/describe.ts, checked against the TypeScript functions by a golden table
+(tests/fixtures/engines/describe-golden.json), so a tool row reads the same from either runner.
+
+## Errors
+
+- **A host that cannot start the engine** (a missing binary or a spawn error) ends the turn with
+  `turnEnd` `{ ok: false, error }`. It never drops the turn silently.
+- **A host that crashes or exits:** the manager ends any running turn with an error and calls
+  `closed`. The next `send` starts a new host.
+- **A malformed line** from either side is logged and skipped.
+
+## Engines
+
+| Engine | Adapter | Status |
+| --- | --- | --- |
+| Codex | `codex exec --json` per turn, `exec resume <thread>` after. MCP servers get `default_tools_approval_mode="approve"`. | R10 part A |
+| Claude | The CLI's stream-json control protocol: `can_use_tool` becomes `approval.request`, plus hooks, `interrupt`, `set_permission_mode`, `set_model` and `--resume`. One long-lived process, `longLived: true`. | R10 part B |
+| OrcaCode | `orcacode --json --prompt-file`, with approvals over stdio. | R10 part C |
+| Antigravity | `agy acp` (JSON-RPC). | R10 part C |
+
+Switch: in `<data dir>/rust.json`, `"engines": { "codex": "rust" }` makes the manager use the
+external runner for that engine. Absent or `"ts"`: the in-process TypeScript runner, as before.
