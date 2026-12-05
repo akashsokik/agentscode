@@ -137,6 +137,10 @@ async fn main() {
             },
             Inbound::Query { id, query } => {
                 queries.retain(|_, cancel| !cancel.is_closed());
+                if query.kind == "run" && matches!(query.turn.engine.as_str(), "orcacode" | "antigravity") {
+                    tokio::spawn(orcacode::run_listing(id, *query, out.clone()));
+                    continue;
+                }
                 if query.turn.engine != "claude" {
                     out.raw(json!({ "t": "query.result", "id": id, "ok": false, "error": format!("This engine host has no {} queries.", query.turn.engine) }));
                     continue;

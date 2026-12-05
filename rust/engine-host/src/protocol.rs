@@ -100,6 +100,9 @@ pub struct QuerySpec {
     pub system_prompt: Option<String>,
     /// The prompt as the Agent SDK sends a one-shot string prompt (a dream): one text block, session_id "".
     pub text_prompt: bool,
+    /// `kind: "run"` (OrcaCode and agy model listing): the CLI's arguments, and how long it may take.
+    pub args: Vec<String>,
+    pub timeout_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

@@ -13,7 +13,12 @@ import { ExternalRunner } from '../server/agents/external.ts';
 import { OrcacodeRunner } from '../server/agents/orcacode.ts';
 import type { ApprovalRequest, Runner, RunnerContext, RunnerHooks } from '../server/agents/runner.ts';
 import type { Agent, ApprovalDecision } from '../shared/types.ts';
-import { tempDir } from './helpers.ts';
+import { AgentManager, createEngineRunner } from '../server/manager.ts';
+import { Store } from '../server/store.ts';
+import type { ServerEvent } from '../shared/types.ts';
+import { startEngineHub, STUB_BIN } from './contract/engine/hub.ts';
+import { discoverAntigravityModels, discoverOrcacodeModels } from '../server/models.ts';
+import { FakeDreamEngine, tempDir, waitFor } from './helpers.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const HOST = path.join(ROOT, 'rust', 'target', 'release', 'podcode-engines');
@@ -208,3 +213,117 @@ for (const c of ORCA_CASES) {
     assert.deepEqual(rust.calls, ts.calls, 'the same hooks, in the same order');
   });
 }
+
+// ---- the turn loops, with the stub engines (tests/contract/engine/stub.mjs) ---------------------------
+
+/** A manager on the stub engines: in-process runners, or ExternalRunner and the host for OrcaCode and agy. */
+async function stubManager(external: boolean) {
+  const dir = tempDir(external ? 'loop-ext' : 'loop-ts');
+  const hub = await startEngineHub({ dir });
+  const savedEnv = { ...process.env };
+  Object.assign(process.env, hub.env);
+  const store = new Store(path.join(dir, '.podcode'));
+  store.load();
+  const events: ServerEvent[] = [];
+  const manager = new AgentManager(store, { broadcast: e => events.push(e) }, hub.engines(), {
+    worktreesRoot: path.join(dir, 'worktrees'),
+    dreamEngine: new FakeDreamEngine().engine,
+    createRunner: ctx => external && ['orcacode', 'antigravity'].includes(ctx.agent().engine) ? new ExternalRunner(ctx, HOST) : createEngineRunner(ctx),
+  });
+  manager.init();
+  const agentOf = (id: string) => manager.snapshot().agents.find(a => a.id === id)!;
+  return {
+    dir, hub, manager, agentOf,
+    settled: (id: string) => !['working', 'waiting'].includes(agentOf(id).status),
+    entries: (id: string) => manager.entries(id),
+    approvals: () => events.flatMap(e => (e.type === 'approval' ? [e.approval] : [])),
+    close: async () => {
+      await manager.shutdown();
+      await hub.close();
+      for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+      Object.assign(process.env, savedEnv);
+    },
+  };
+}
+
+for (const external of [false, true]) {
+  const where = external ? 'through the Rust host' : 'in-process';
+  test(`turn loop ${where}: the stub orcacode (tools, an approval on stdin, usage, a resumed session, a stop) and the stub agy`, { skip: external ? skip : false, timeout: 120_000 }, async () => {
+    const m = await stubManager(external);
+    try {
+      const project = m.manager.addProject({ name: 'app', path: path.join(m.dir, 'app'), create: true });
+
+      // OrcaCode.
+      const orca = await m.manager.create({ name: 'Orla', engine: 'orcacode', projectIds: [project.id], autonomy: 'ask' });
+      await m.manager.send(orca.id, 'Fix the flaky test');
+      const turn = await m.hub.nextTurn({ engine: 'orcacode' });
+      assert.equal(turn.fresh, true);
+      assert.ok(turn.prompt.endsWith('Fix the flaky test'), 'the prompt file, after the instructions');
+      assert.match(turn.token ?? '', /^[0-9a-f-]{72}$/, 'the comms token came in the --mcp-config file');
+      assert.equal(turn.options.mode, 'ask');
+      await turn.think();
+      await turn.tool('Read', { file_path: path.join(turn.cwd, 'store.ts') }, { output: 'export class Store {}' });
+      await waitFor(() => m.entries(orca.id).find(e => e.kind === 'tool' && e.tool?.name === 'Read' && e.tool.status === 'ok'), 'the Read row, finished');
+      const asked = turn.ask('Bash', { command: 'rm -rf build' });
+      const approval = await waitFor(() => m.approvals().find(a => a.agentId === orca.id), 'an approval');
+      assert.equal(approval.toolName, 'Bash');
+      m.manager.resolveApproval(approval.id, { allow: true });
+      const answer = await asked;
+      assert.deepEqual([answer.allowed, answer.option], [true, 'allow']);
+      await turn.usage({ input: 30, output: 4 });
+      await turn.complete('Fixed.');
+      await waitFor(() => m.settled(orca.id), 'the turn ended');
+      assert.equal(m.agentOf(orca.id).sessionId, turn.sessionId);
+      assert.ok(m.entries(orca.id).some(e => e.kind === 'agent' && e.text === 'Fixed.'));
+      assert.deepEqual(m.entries(orca.id).find(e => e.kind === 'done')?.meta?.usage, { inputTokens: 30, outputTokens: 4, cacheReadTokens: 0, cacheWriteTokens: 0 });
+      await m.manager.send(orca.id, 'And the other one');
+      const second = await m.hub.nextTurn({ sessionId: turn.sessionId });
+      assert.equal(second.fresh, false);
+      assert.notEqual(second.process?.pid, turn.process?.pid, 'one orcacode process per turn');
+      await waitFor(() => m.agentOf(orca.id).status === 'working', 'working');
+      await m.manager.stop(orca.id);
+      assert.equal(await second.cancelled, 'closed', 'retired with SIGTERM');
+      await waitFor(() => m.settled(orca.id), 'stopped');
+
+      // Antigravity.
+      const gia = await m.manager.create({ name: 'Gia', engine: 'antigravity', projectIds: [project.id], autonomy: 'ask' });
+      await m.manager.send(gia.id, 'Check the build');
+      const agy = await m.hub.nextTurn({ engine: 'agy' });
+      assert.equal(agy.fresh, true);
+      assert.equal(agy.options.mode, 'default');
+      await agy.tool('Read', { file_path: path.join(agy.cwd, 'build.ts') }, { output: 'ok' });
+      const agyAsked = agy.ask('Bash', { command: 'npm run build' });
+      const agyApproval = await waitFor(() => m.approvals().find(a => a.agentId === gia.id), 'an approval');
+      m.manager.resolveApproval(agyApproval.id, { allow: true });
+      assert.equal((await agyAsked).option, 'allow_once');
+      await agy.say('Build is green.');
+      await agy.complete();
+      await waitFor(() => m.settled(gia.id), 'the agy turn ended');
+      assert.ok(m.entries(gia.id).some(e => e.kind === 'agent' && e.text === 'Build is green.'));
+      await m.manager.send(gia.id, 'Again');
+      const agy2 = await m.hub.nextTurn({ sessionId: agy.sessionId });
+      assert.equal(agy2.fresh, false);
+      await waitFor(() => m.agentOf(gia.id).status === 'working', 'working');
+      await m.manager.stop(gia.id);
+      assert.equal(await agy2.cancelled, 'cancel', 'agy got session/cancel');
+      await waitFor(() => m.settled(gia.id), 'stopped');
+
+      for (const engine of new Set(m.hub.invocations().map(i => i.engine))) assert.ok(['agy', 'orcacode'].includes(engine), engine);
+    } finally {
+      await m.close();
+    }
+  });
+}
+
+test('model listing through the Rust host: the stub orcacode\'s providers and catalog, and the stub agy\'s models, as in-process', { skip, timeout: 60_000 }, async () => {
+  const orcacode = path.join(STUB_BIN, 'orcacode');
+  const agy = path.join(STUB_BIN, 'agy');
+  const viaHost = await discoverOrcacodeModels(orcacode, HOST);
+  assert.deepEqual(viaHost, await discoverOrcacodeModels(orcacode));
+  assert.ok(viaHost.models.length > 0, 'listed');
+  const agyHost = await discoverAntigravityModels(agy, HOST);
+  assert.deepEqual(agyHost, await discoverAntigravityModels(agy));
+  assert.ok(agyHost.models.length > 0, 'listed');
+  // A listing that fails is no models, never an error, through the host as in-process.
+  assert.deepEqual(await discoverAntigravityModels('/no/such/agy', HOST), await discoverAntigravityModels('/no/such/agy'));
+});

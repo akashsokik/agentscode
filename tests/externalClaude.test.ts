@@ -362,8 +362,11 @@ test('a stop the CLI never reports ends after 8 s, and its late result does not 
 test('a CLI that dies while the user is asked: the approval\'s signal aborts, the turn ends with the error, and closed follows', { skip, timeout: 60_000 }, async () => {
   const { bin } = recordingClaude(tempDir('claude-askdie'), 'askdie');
   let aborted = false;
+  // As the manager's approval hook: a signal already aborted (the CLI went before the user was asked) counts too.
   const r = recorded(bin, 'ask', (_request, signal) => new Promise(resolve => {
-    signal.addEventListener('abort', () => { aborted = true; resolve({ allow: false, message: 'gone' }); }, { once: true });
+    const gone = () => { aborted = true; resolve({ allow: false, message: 'gone' }); };
+    if (signal.aborted) return gone();
+    signal.addEventListener('abort', gone, { once: true });
   }));
   const runner = new ExternalRunner(r.ctx, HOST);
   try {

@@ -426,6 +426,34 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut commands: mp
     end(result);
 }
 
+/// A listing run (ACH-283, `query` kind "run"; models.ts runWithError and runWithoutStdin): the CLI
+/// with the given arguments and stdin closed, so one that would wait on it (a signed-out agy) reads
+/// end-of-file at once. `ok` only on exit 0 within the time.
+pub async fn run_listing(id: String, spec: crate::protocol::QuerySpec, out: Out) {
+    let answer = |fields: Value| {
+        let mut message = json!({ "t": "query.result", "id": id });
+        if let (Value::Object(m), Value::Object(f)) = (&mut message, fields) { m.extend(f); }
+        out.raw(message);
+    };
+    let mut command = Command::new(&spec.turn.bin);
+    command.args(&spec.args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    if !spec.turn.cwd.is_empty() { command.current_dir(&spec.turn.cwd); }
+    if !spec.turn.env.is_empty() { command.env_clear().envs(&spec.turn.env); }
+    let child = match command.spawn() {
+        Ok(child) => child,
+        Err(err) => return answer(json!({ "ok": false, "error": err.to_string(), "stdout": "", "stderr": "" })),
+    };
+    let limit = Duration::from_millis(spec.timeout_ms.unwrap_or(30_000));
+    match tokio::time::timeout(limit, child.wait_with_output()).await {
+        Ok(Ok(output)) => {
+            let cap = |b: &[u8]| String::from_utf8_lossy(&b[..b.len().min(16 * 1024 * 1024)]).into_owned();
+            answer(json!({ "ok": output.status.success(), "code": output.status.code(), "stdout": cap(&output.stdout), "stderr": cap(&output.stderr) }))
+        }
+        Ok(Err(err)) => answer(json!({ "ok": false, "error": err.to_string(), "stdout": "", "stderr": "" })),
+        Err(_) => answer(json!({ "ok": false, "error": "timed out", "stdout": "", "stderr": "" })),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
