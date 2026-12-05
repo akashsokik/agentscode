@@ -4,7 +4,7 @@ Phase 1 of ACH-251. Decisions in force: ACH-D205 (incremental, every agent) and 
 
 | Input | Author | Check |
 | --- | --- | --- |
-| [Core inventory](inputs/inventory-core.md): server core, 127 routes, WS, comms tools, persistence | Hal; its coupling section (f) is still being written | [Rhea](inputs/inventory-core-check.md), whose sections 3 and 5 stand in for (d) and (f) |
+| [Core inventory](inputs/inventory-core.md): server core, 127 routes, WS, comms tools, persistence | Hal, complete with (d) persistence and (f) coupling | [Rhea](inputs/inventory-core-check.md) for (a)-(c) and (e); her sections 3 and 5 cover the same ground as (d) and (f), which Ivy checks once in the follow-up |
 | [Edges inventory](inputs/inventory-edges.md): engines, processes, MCP, Electron | Tam | [Ivy](inputs/inventory-edges-check.md) |
 | [Client map](inputs/clients.md): what the web UI, Electron, MCP and paired Macs call | Eli | [Kai](inputs/clients-check.md) |
 | [Measurements](inputs/measurements.md): CPU, stalls, memory, benchmarks | Lux | none: the numbers come from raw files cited in it |
@@ -355,7 +355,7 @@ Sizes, in agent-time:
 | R0c | Goldens (record mode from ts), normaliser, recorded homes per schema era | `tests/contract/golden/`, `homes/` | each home: `/api/state`, entries and posts match | M | R0a | Lux |
 | R0d | Contract files for the six gap areas | `tests/contract/*.test.ts` | each runs green under ts | L | R0a, R0b | all, in parallel |
 | **R1** | **Front door**:<br>- `podcode-core` on 4320 proxies all HTTP and WS (binary frames too) to TS on an internal port;<br>- `PODCODE_PUBLIC_PORT` for every URL internal clients build (MCP tools URL, push-guard hooks, restart slot, login link, Electron origin, browser bridge; §4.1);<br>- the `/ws` event merge and snapshot patch hooks;<br>- `rust.json` reading and the lock file | `rust/podcode-core` (proxy, switches), `electron/coreSidecar.ts`, the startup in `electron/main.ts` | The whole contract suite with `target=rust` and every family on ts must pass 100%: a pure proxy, so this pins the proxy itself | M | R0a | Ada |
-| **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through; per-issue `super` diffs; a per-recipient mailbox index | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
+| **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through: SuperStore has no cache, re-reads 527 KB plus 349 KB at 101 manager call sites, and super.json holds the issues twice ([Hal](inputs/inventory-core.md) (d), (f)); per-issue `super` diffs; a per-recipient mailbox index; a cache with mtime check for the per-prompt reads of soul.md, memory.md, user.md and notes and decisions | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
 | R3 | **Stateless reads and static files** in Rust: files tree, read and list; fs list and mkdir; git status and diff; `/browser-auth-sw.js`, `/demos/*`, the SPA catch-all with CSP. The front door takes over the `localOnly` and `userOnly` guards for the families it owns. | `rust/podcode-core/src/{files,git,statics,auth}.rs` | contract files for these routes, including 403 and 404 and the guards | M | R1 | Tam |
 | R4 | **Transcript reads**: `GET /api/agents/:id/entries` (with `from=` and resume), a streaming JSONL parse, the tail cache; TS stays the single appender | `src/transcripts.rs` | the entries and resume contract; recorded homes; the memory bench must show no 188 MB transient | M | R1, R0c | Lux |
 | R5 | **Work view, PRs, usage, storage report**: git, `gh` and the engine usage readers spawned from tokio; their caches (merges.json, fast-forwards.json pretty) | `src/{work,prs,usage,storage}.rs` | contract files with stub `git`, `gh`, `codex app-server` and `agy` on PATH | L | R1 | Eli |
@@ -444,7 +444,7 @@ flowchart LR
 | --- | --- | --- |
 | ACH-254: can Rust drive `claude` directly, with permission callbacks, hooks, MCP config and resume, or does Claude keep the Node worker? Also confirms the Codex, OrcaCode and agy adapters. | Tam, spike | R10's Claude part |
 | ACH-255: rmcp with the 71 tools and the mid-turn wrapper; binary size and start time | Eli, spike | R8 |
-| Hal's coupling section (f): any seam beyond C5 | Hal | R11's sub-slice order |
+| ~~Hal's coupling section~~ **Done:** inventory-core.md (f) recommends the same order as this plan: pure leaves, the HTTP/WS front, transcripts (7 manager call sites, the narrowest cut), ProjectRefs, the SuperStore, the comms core after Store gets a command API, and the runtime last. | | |
 | ~~Version policy~~ **Decided by the SuperAgent (2026-12-05):** keep the `super/goals` and `notes` aliases, port them in their slices and drop them only at R14. Rust does not carry the `~/.agentscode` migration: TypeScript keeps running it until R14. | | |
 | ~~Windows code signing~~ **Decided by the SuperAgent:** sign the new binaries the same way release.yml signs the Electron app today. No new certificate or account (outside accounts are ask-first). | | |
 
