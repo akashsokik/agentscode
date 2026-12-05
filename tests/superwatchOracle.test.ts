@@ -15,5 +15,5 @@ test('the Rust SuperWatcher fixtures still match the TypeScript oracle', { timeo
     // The cases were recorded in Berlin: update lines and the brief read local time.
     env: { ...process.env, TZ: 'Europe/Berlin', NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /3 prompts, 5 watcher cases, 73 steps match cases\.json/);
+  assert.match(stdout, /4 prompts, 5 watcher cases, 73 steps match cases\.json/);
 });
