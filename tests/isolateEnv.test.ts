@@ -16,7 +16,7 @@ test('a child started under isolate.ts sees a fresh home, not the parent\'s, and
   try {
     const script = `const { DATA_DIR } = await import('./server/config.ts');
       console.log(JSON.stringify({ home: process.env.PODCODE_HOME ?? null, node: process.env.PODCODE_NODE ?? null, old: process.env.AGENTSCODE_HOME ?? null, side: process.env.PODCODE_SIDE_ANSWERS ?? null, target: process.env.PODCODE_CONTRACT_TARGET ?? null, held: process.env.PODCODE_HEAVY_HELD ?? null, dataDir: DATA_DIR }));`;
-    const env = { ...process.env, PODCODE_HOME: live, AGENTSCODE_HOME: live, PODCODE_NODE: '/Applications/PodCode.app/Contents/MacOS/PodCode', PODCODE_SIDE_ANSWERS: '1', PODCODE_CONTRACT_TARGET: 'ts', PODCODE_HEAVY_HELD: 'suite' };
+    const env: NodeJS.ProcessEnv = { ...process.env, PODCODE_HOME: live, AGENTSCODE_HOME: live, PODCODE_NODE: '/Applications/PodCode.app/Contents/MacOS/PodCode', PODCODE_SIDE_ANSWERS: '1', PODCODE_CONTRACT_TARGET: 'ts', PODCODE_HEAVY_HELD: 'suite' };
     delete env.NODE_TEST_CONTEXT;
     const r = spawnSync(process.execPath, ['--import', './tests/isolate.ts', '--input-type=module', '-e', script], { cwd: root, env, encoding: 'utf8', timeout: 60_000 });
     assert.equal(r.status, 0, r.stderr);
