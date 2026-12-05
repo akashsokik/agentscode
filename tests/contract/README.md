@@ -42,6 +42,8 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 - `home/`: the server's `HOME`, so nothing it reads or writes is the user's own;
 - `podcode/`: its data folder (`PODCODE_HOME`);
 - `bin/`: `claude`, `codex`, `orcacode`, `agy` and `gh`, first on `PATH`: links to the committed stand-ins in `engine/bin/` (ACH-259, ACH-301), and a `hub.env` they source, which gives them this run's engine hub, so turns reach `t.engines`. Links, not fresh copies: a loaded Mac takes seconds to start a freshly written executable.
+  - **A test that needs its own stand-in** (say a `gh` answering a fixture) uses `replaceStandIn(run, name, script)` in its `seed`. That removes the link first; a plain write to `bin/<name>` would go through the link into the committed file.
+  - The harness checks the committed stand-ins after each `seed` and on `stop()`. One that changed is put back and fails the run, naming the fix (ACH-313).
 
 **The stand-ins.** `config.ts` `findBinary` searches `PATH` and then `~/.local/bin`, `/opt/homebrew/bin` and others. With all four engine names first on `PATH`, a real engine CLI can never run.
 - This matters most for Claude: the Agent SDK falls back to its own bundled `claude` when it is given no path (`models.ts`, `agents/claude.ts`, `dream.ts`).
