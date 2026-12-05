@@ -472,7 +472,10 @@ export class AgentManager {
       onRead: data => { this.issueLinks.githubMerges(data.pullRequests); },
     });
     this.profile = new ProfileStore(store.dataDir);
-    // Issue keys use the project's code (ACH-25; ACH-D41).
+    // Issue keys use the project's code (ACH-25; ACH-D41). Every project has its code before the
+    // store's first read, which migrates a pre-ACH-D41 home's issues and gives them their keys: run any
+    // later, project issues would get ALL- keys (ACH-299).
+    this.assignProjectCodes();
     this.superStore = new SuperStore(store.dataDir, id => this.store.projects.get(id)?.code);
     // The updates feed (ACH-133) tells only what happens from now on: what is in the activity already is seen.
     for (const issue of this.superStore.issues()) this.feedSeen.set(issue.id, issue.activity.length);
