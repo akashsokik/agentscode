@@ -2,6 +2,7 @@ import type { Agent, Entry, PeerMessage, Project } from '../shared/types.ts';
 import type { RemoteMessageRequest } from '../shared/remote.ts';
 import type { Machines } from './machines.ts';
 import type { AgentManager } from './manager.ts';
+import type { CoreMail } from './coreClient.ts';
 
 /**
  * This Mac's agents and a paired Mac's agents messaging each other (ACH-112, ACH-D128). The
@@ -26,7 +27,7 @@ export interface PairedMail {
 }
 
 /** Connect the manager with the paired machines, where the server starts and in tests alike. */
-export function linkMachines(manager: AgentManager, machines: Machines): void {
+export function linkMachines(manager: AgentManager, machines: Machines, core?: CoreMail): void {
   // A paired Mac's agents can be mentioned in a message here (ACH-98).
   manager.pairedMentions = () => machines.paired();
   manager.pairedMail = {
@@ -35,7 +36,11 @@ export function linkMachines(manager: AgentManager, machines: Machines): void {
     send: (machineId, body) => machines.sendMail(machineId, body),
     entries: (machineId, agentId) => machines.entries(machineId, agentId),
   };
-  machines.setMail({
+  // Under "core": "rust" the Mailbox is the Rust core's (ACH-355): mail from a machine goes to it.
+  machines.setMail(core ? {
+    receive: (machine, message) => core.receive(machine, message),
+    status: (machine, message) => core.status(machine, message),
+  } : {
     receive: (machine, message) => manager.receivePaired(machine, message),
     status: (machine, message) => manager.pairedStatus(machine, message),
   });

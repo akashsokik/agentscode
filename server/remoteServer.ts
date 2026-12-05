@@ -16,6 +16,7 @@ import { HttpError } from './errors.ts';
 import { isDetailRepo } from './github.ts';
 import type { Hub } from './hub.ts';
 import type { AgentManager } from './manager.ts';
+import type { CoreMail } from './coreClient.ts';
 import type { RemoteAccess, RemoteDevice } from './remoteAccess.ts';
 import { hostFor } from './remoteAddress.ts';
 import { checkRemoteFolder, listRemoteFolders, type FolderRules } from './remoteFolders.ts';
@@ -159,6 +160,8 @@ export interface RemoteServerDeps {
   /** The cap on new conversations per device (ACH-105); NEW_CONVERSATIONS by default. */
   newConversations?: { max: number; windowMs: number };
   now?: () => number;
+  /** Under "core": "rust" (ACH-355): paired mail goes to the Rust core, never this server's Mailbox. */
+  core?: CoreMail;
 }
 
 export interface RemoteServer {
@@ -343,7 +346,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       res.status(403).json({ error: `Not accepted from a paired machine: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
       return;
     }
-    const isSuper = manager.snapshot().agents.some(agent => agent.id === req.params.id && agent.role === 'super');
+    const isSuper = manager.coreReads.agents().some(agent => agent.id === req.params.id && agent.role === 'super');
     const beyond = fields.filter(field => !(REMOTE_SUPER_FIELDS as readonly string[]).includes(field));
     if (isSuper && beyond.length) {
       res.status(403).json({ error: `The SuperAgent's ${beyond.slice(0, 5).join(', ')} can only be changed on its own machine.`, code: 'super-not-allowed' });
@@ -415,7 +418,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const raw = req.query.worktree;
     const cleanup = raw === undefined || raw === '' ? 'keep' : raw;
     if (cleanup !== 'keep' && cleanup !== 'remove' && cleanup !== 'discard') throw new HttpError(400, 'Unknown worktree option.');
-    if (manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
+    if (manager.coreReads.agents().some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
     await manager.remove(id, cleanup);
     res.status(204).end();
   });
@@ -442,7 +445,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     res.json(listing);
   });
   // The SuperAgent's memory, dreams and soul stay on this Mac: 403 for each of these routes, as its removal is.
-  const isSuper = (id: unknown) => typeof id === 'string' && manager.snapshot().agents.some(agent => agent.id === id && agent.role === 'super');
+  const isSuper = (id: unknown) => typeof id === 'string' && manager.coreReads.agents().some(agent => agent.id === id && agent.role === 'super');
   const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
     if (isSuper(req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
     next();
@@ -467,7 +470,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   // A device's agents messaging this Mac's agents (ACH-112, ACH-D128): new messages and
   // delegations, and answers to what this Mac's agents sent them. The sender is always one of the
   // token's device's agents (peerId), and the SuperAgent here takes mail from this Mac only.
-  app.post(REMOTE_MESSAGES_PATH, (req: Request, res: Response) => {
+  app.post(REMOTE_MESSAGES_PATH, async (req: Request, res: Response) => {
     const parsed = remoteMessageInput.safeParse(req.body);
     if (!parsed.success) throw new HttpError(400, 'Send a message id, the sending and receiving agents, 1 to 10,000 characters of text and whether it expects a reply, within the tool limits.');
     const input = parsed.data;
@@ -484,21 +487,22 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
         return refuse(res, 429, 'too-many-conversations', capped.message);
       }
     }
-    const framed = frameRemoteMessage(input, manager.snapshot().agents, device.name);
+    const framed = frameRemoteMessage(input, manager.coreReads.agents(), device.name);
     if (!framed.ok) return refuse(res, framed.status, framed.code, framed.message);
     const message = framed.message;
-    const sent = manager.peerMessage(device.id, message);
+    const sent = deps.core ? await deps.core.peerMessage(device.id, message) : manager.peerMessage(device.id, message);
     if (starts) started.get(device.id)!.push(clock());
     res.status(201).json(sent);
   });
   // What this Mac's agents answered and the device has not collected yet (after it was away).
-  app.get(REMOTE_PENDING_PATH, (_req: Request, res: Response) => {
-    res.json(manager.peerPending(deviceOf(res).id));
+  app.get(REMOTE_PENDING_PATH, async (_req: Request, res: Response) => {
+    res.json(deps.core ? await deps.core.peerPending(deviceOf(res).id) : manager.peerPending(deviceOf(res).id));
   });
-  app.post('/api/remote/messages/:id/collected', (req: Request, res: Response) => {
+  app.post('/api/remote/messages/:id/collected', async (req: Request, res: Response) => {
     const parsed = collectedInput.safeParse(req.body ?? {});
     if (!parsed.success) throw new HttpError(400, 'Say delivered or cancelled.');
-    res.json(manager.peerCollected(deviceOf(res).id, String(req.params.id), parsed.data.status));
+    const device = deviceOf(res).id;
+    res.json(deps.core ? await deps.core.peerCollected(device, String(req.params.id), parsed.data.status) : manager.peerCollected(device, String(req.params.id), parsed.data.status));
   });
   // Removed agents' archive without the SuperAgent's, which stays on this Mac (ACH-94).
   app.get('/api/archive/agents', (_req: Request, res: Response) => {
