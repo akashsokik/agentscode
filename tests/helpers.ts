@@ -12,6 +12,13 @@ import { Store } from '../server/store.ts';
 
 export { gitEnv, withoutGitRepoEnv, GIT_REPO_ENV } from './isolate.ts';
 
+/**
+ * How long a test waits on a child process before calling it a timeout, when the machine may be loaded
+ * (ALL-N43: a script that takes about 1 s idle took 28 s during a desktop build; ACH-291, ACH-298). The
+ * wait still ends as soon as its condition holds, so this costs nothing on an idle machine.
+ */
+export const LOAD_BUDGET_MS = 120_000;
+
 export function tempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `podcode-${prefix}-`));
 }

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import type { UsageWindow } from '../shared/types.ts';
 import { createApp } from '../server/app.ts';
 import { credentialBlob, expiredError, fetchAntigravityUsage, fetchCodexUsage, parseAntigravityQuotaText, parseAntigravityUsage, parseClaudeUsage, parseCodexLimits, timestampMs, UsageError, UsageTracker } from '../server/usage.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import { harness, LOAD_BUDGET_MS, projectDir, settle, tempDir } from './helpers.ts';
 import { OPEN_AUTH } from '../server/userAuth.ts';
 
 // ---- parsing (ported from monocode-core/src/usage.rs) -------------------------------
@@ -76,15 +76,17 @@ rl.on('line', line => {
   return file;
 }
 
+// The stand-in codex is a node script: on a loaded machine its start alone can take seconds, so the
+// read gets the load budget (ACH-298); it answers as soon as the stand-in does.
 test('Codex usage comes from app-server, answering its requests on the way', async () => {
   const bin = fakeCodex(`{ id: 2, result: { rateLimits: { primary: { usedPercent: 7, windowDurationMins: 300, resetsAt: 1800000000 }, secondary: { usedPercent: 33, windowDurationMins: 10080 } } } }`);
-  const windows = await fetchCodexUsage(bin, 10_000);
+  const windows = await fetchCodexUsage(bin, LOAD_BUDGET_MS);
   assert.deepEqual(windows.map(w => [w.minutes, w.usedPercent]), [[300, 7], [10_080, 33]]);
 });
 
 test('a signed-out Codex reads as unavailable; a missing one too', async () => {
   const bin = fakeCodex(`{ id: 2, error: { code: -32000, message: 'Not signed in' } }`);
-  await assert.rejects(fetchCodexUsage(bin, 10_000), (error: UsageError) => error.unavailable && /codex login/.test(error.message));
+  await assert.rejects(fetchCodexUsage(bin, LOAD_BUDGET_MS), (error: UsageError) => error.unavailable && /codex login/.test(error.message));
   await assert.rejects(fetchCodexUsage(null), (error: UsageError) => error.unavailable);
 });
 
@@ -249,16 +251,16 @@ process.stdin.on('end', () => {
   process.stdout.write(fs.readFileSync(${JSON.stringify(AGY_USAGE_FIXTURE)}, 'utf8'));
 });
 `);
-  const windows = await fetchAntigravityUsage(bin, 10_000);
+  const windows = await fetchAntigravityUsage(bin, LOAD_BUDGET_MS);
   assert.deepEqual(JSON.parse(fs.readFileSync(argvLog, 'utf8')), ['usage', '--json']);
   assert.equal(windows.length, 1);
   assert.equal(windows[0].minutes, 10_080);
 
   const signedOut = fakeAgyUsage(`process.stderr.write('Authentication required: please sign in\\n'); process.exit(1);`);
-  await assert.rejects(fetchAntigravityUsage(signedOut, 10_000), (error: UsageError) => error.unavailable && /agy/.test(error.message));
+  await assert.rejects(fetchAntigravityUsage(signedOut, LOAD_BUDGET_MS), (error: UsageError) => error.unavailable && /agy/.test(error.message));
 
   const transient = fakeAgyUsage(`process.stderr.write('503 service unavailable\\n'); process.exit(1);`);
-  await assert.rejects(fetchAntigravityUsage(transient, 10_000), (error: UsageError) => !error.unavailable);
+  await assert.rejects(fetchAntigravityUsage(transient, LOAD_BUDGET_MS), (error: UsageError) => !error.unavailable);
 
   await assert.rejects(fetchAntigravityUsage(null), (error: UsageError) => error.unavailable);
 
@@ -303,7 +305,7 @@ test('agy at its quota: the recorded usage reads 100% of the weekly limit, and s
   assert.equal(parseAntigravityQuotaText('The migration ran; 48,120 rows.', now), null);
   // agy usage printing the quota line instead of JSON: that is the state, not an error.
   const atQuota = fakeAgyUsage(`process.stdout.write(${JSON.stringify(`${AGY_QUOTA_LINE}\n`)}); process.exit(1);`);
-  const [read] = await fetchAntigravityUsage(atQuota, 10_000);
+  const [read] = await fetchAntigravityUsage(atQuota, LOAD_BUDGET_MS);
   assert.equal(read.usedPercent, 100);
   assert.equal(read.minutes, 10_080);
   assert.ok(read.resetsAt && Math.abs(read.resetsAt - (Date.now() + QUOTA_MS)) < 60_000);
