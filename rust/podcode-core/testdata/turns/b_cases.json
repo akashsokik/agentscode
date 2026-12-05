@@ -1,0 +1,1022 @@
+{
+ "sha1s": [
+  {
+   "text": "/Users/me/code/repo",
+   "hex": "2ad968a108a66a127fdddbc9820182c9bdc24d4b"
+  },
+  {
+   "text": "/private/var/folders/x/T/podcode-wt/repo",
+   "hex": "4e2305fea3f9e5e6274b4f0bfae4b272ed0c4a99"
+  },
+  {
+   "text": "é🙂",
+   "hex": "2bc6c3ebb92f5afa436e5f9b4312b2ad5e197d97"
+  }
+ ],
+ "handoff": [
+  {
+   "input": {
+    "entries": [],
+    "held": [],
+    "branch": null
+   },
+   "session": [],
+   "body": "It had no messages."
+  },
+  {
+   "input": {
+    "entries": [
+     {
+      "id": "u11",
+      "kind": "user",
+      "text": "Old session",
+      "at": 1
+     },
+     {
+      "id": "a9",
+      "kind": "agent",
+      "text": "Old reply",
+      "at": 2
+     },
+     {
+      "id": "u9",
+      "kind": "user",
+      "text": "New start",
+      "at": 1,
+      "sessionStart": true
+     },
+     {
+      "id": "a13",
+      "kind": "agent",
+      "text": "  Did   it.  ",
+      "at": 2
+     },
+     {
+      "id": "p",
+      "kind": "peer",
+      "text": "",
+      "at": 3,
+      "peer": {
+       "fromName": "Lux",
+       "text": "Ping\nwith lines"
+      }
+     },
+     {
+      "id": "t",
+      "kind": "tool",
+      "text": "ignored",
+      "at": 4
+     },
+     {
+      "id": "u3",
+      "kind": "user",
+      "text": "   ",
+      "at": 1
+     }
+    ],
+    "lastSummary": "  Halfway   through ",
+    "held": [
+     {
+      "key": "ACH-1",
+      "title": "First",
+      "status": "in_progress"
+     }
+    ],
+    "branch": "feat/ACH-1-first"
+   },
+   "session": [
+    "u9",
+    "a13",
+    "p",
+    "t",
+    "u3"
+   ],
+   "body": "Where it had got to: Halfway through\nIssues you hold: ACH-1 (in progress) First.\nYour branch: feat/ACH-1-first.\nIts last messages, oldest first:\n- You were asked: New start\n- You replied: Did it.\n- Lux wrote: Ping with lines"
+  },
+  {
+   "input": {
+    "entries": [
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "u353",
+      "kind": "user",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 1
+     },
+     {
+      "id": "a453",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     }
+    ],
+    "held": [
+     {
+      "key": "ACH-0",
+      "title": "Title ",
+      "status": "in_review"
+     },
+     {
+      "key": "ACH-1",
+      "title": "Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "in_review"
+     },
+     {
+      "key": "ACH-2",
+      "title": "Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "in_review"
+     },
+     {
+      "key": "ACH-3",
+      "title": "Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "in_review"
+     },
+     {
+      "key": "ACH-4",
+      "title": "Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "in_review"
+     },
+     {
+      "key": "ACH-5",
+      "title": "Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "in_review"
+     },
+     {
+      "key": "ACH-6",
+      "title": "Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "status": "in_review"
+     }
+    ],
+    "branch": ""
+   },
+   "session": [
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453",
+    "u353",
+    "a453"
+   ],
+   "body": "Issues you hold: ACH-0 (in review) Title; ACH-1 (in review) Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; ACH-2 (in review) Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; ACH-3 (in review) Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…; ACH-4 (in review) Title xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…; and 2 more.\nIts last messages, oldest first:\n- (34 earlier messages left out)\n- You were asked: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You replied: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You were asked: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You replied: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You were asked: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You replied: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…"
+  },
+  {
+   "input": {
+    "entries": [
+     {
+      "id": "u349",
+      "kind": "user",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🙂tail tail tail tail tail tail tail tail tail tail ",
+      "at": 1
+     },
+     {
+      "id": "a7",
+      "kind": "agent",
+      "text": "Short é",
+      "at": 2
+     }
+    ],
+    "lastSummary": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+   },
+   "session": [
+    "u349",
+    "a7"
+   ],
+   "body": "Where it had got to: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…\nIts last messages, oldest first:\n- You were asked: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🙂…\n- You replied: Short é"
+  },
+  {
+   "input": {
+    "entries": [
+     {
+      "id": "a10003",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "a10003",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     },
+     {
+      "id": "a10003",
+      "kind": "agent",
+      "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+      "at": 2
+     }
+    ]
+   },
+   "session": [
+    "a10003",
+    "a10003",
+    "a10003"
+   ],
+   "body": "Its last messages, oldest first:\n- You replied: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You replied: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…\n- You replied: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…"
+  }
+ ],
+ "notes": [
+  {
+   "from": "claude",
+   "to": "codex",
+   "body": "B",
+   "note": "PodCode note, not a new instruction from the user: your engine was switched, so this is a fresh session on Codex. Your last session ran on Claude Code, and its history is not available here; you are the same agent, with the same memory, standing instructions, projects, worktree, issues and channels. A summary of that session, from PodCode's transcript:\nB\nread_transcript with your own id shows more of it if you need it.\n\n---\n",
+   "switched": "Switched to Codex, new session."
+  },
+  {
+   "from": "codex",
+   "to": "antigravity",
+   "body": "B",
+   "note": "PodCode note, not a new instruction from the user: your engine was switched, so this is a fresh session on Antigravity. Your last session ran on Codex, and its history is not available here; you are the same agent, with the same memory, standing instructions, projects, worktree, issues and channels. A summary of that session, from PodCode's transcript:\nB\nread_transcript with your own id shows more of it if you need it.\n\n---\n",
+   "switched": "Switched to Antigravity, new session."
+  },
+  {
+   "from": "orcacode",
+   "to": "claude",
+   "body": "B",
+   "note": "PodCode note, not a new instruction from the user: your engine was switched, so this is a fresh session on Claude Code. Your last session ran on OrcaCode, and its history is not available here; you are the same agent, with the same memory, standing instructions, projects, worktree, issues and channels. A summary of that session, from PodCode's transcript:\nB\nread_transcript with your own id shows more of it if you need it.\n\n---\n",
+   "switched": "Switched to Claude Code, new session."
+  }
+ ],
+ "commands": [
+  {
+   "command": "cd /repo/web && npm test",
+   "cwd": "/home/a",
+   "home": "/Users/me",
+   "paths": [
+    "/repo/web"
+   ]
+  },
+  {
+   "command": "  cd \"web app\"; ls",
+   "cwd": "/repo",
+   "home": "/Users/me",
+   "paths": [
+    "/repo/web app"
+   ]
+  },
+  {
+   "command": "cd 'quoted dir' && git -C ../other status && git  -C   ~/x log",
+   "cwd": "/repo/sub",
+   "home": "/Users/me",
+   "paths": [
+    "/repo/sub/quoted dir",
+    "/repo/other",
+    "/Users/me/x"
+   ]
+  },
+  {
+   "command": "echo hi && cd later",
+   "cwd": "/repo",
+   "home": "/Users/me",
+   "paths": []
+  },
+  {
+   "command": "git -C \"a\nb\" status",
+   "cwd": "/r",
+   "home": "/Users/me",
+   "paths": [
+    "/r/\"a\nb\""
+   ]
+  },
+  {
+   "command": "cd ~ && pwd",
+   "cwd": "/w",
+   "home": "/Users/me",
+   "paths": [
+    "/Users/me"
+   ]
+  },
+  {
+   "command": "cd ~/proj/./x/../y",
+   "cwd": "/w",
+   "home": "/Users/me",
+   "paths": [
+    "/Users/me/proj/y"
+   ]
+  },
+  {
+   "command": "mygit -C nope status; xgit -C no",
+   "cwd": "/w",
+   "home": "/Users/me",
+   "paths": []
+  },
+  {
+   "command": "cd /nbsp x",
+   "cwd": "/w",
+   "home": "/Users/me",
+   "paths": [
+    "/nbsp"
+   ]
+  },
+  {
+   "command": "",
+   "cwd": "/w",
+   "home": "/Users/me",
+   "paths": []
+  },
+  {
+   "command": "cd \"unterminated",
+   "cwd": "/w",
+   "home": "/Users/me",
+   "paths": [
+    "/w/\"unterminated"
+   ]
+  }
+ ],
+ "tools": [
+  {
+   "name": "Read",
+   "input": {
+    "file_path": "src/a.ts"
+   },
+   "cwd": "/repo",
+   "paths": [
+    "/repo/src/a.ts"
+   ]
+  },
+  {
+   "name": "Write",
+   "input": {
+    "file_path": "/abs/../b.ts",
+    "notebook_path": "ignored"
+   },
+   "cwd": "/repo",
+   "paths": [
+    "/b.ts"
+   ]
+  },
+  {
+   "name": "NotebookEdit",
+   "input": {
+    "notebook_path": "~/n.ipynb"
+   },
+   "cwd": "/repo",
+   "paths": [
+    "/Users/me/n.ipynb"
+   ]
+  },
+  {
+   "name": "Glob",
+   "input": {
+    "path": "."
+   },
+   "cwd": "/repo/sub/",
+   "paths": [
+    "/repo/sub"
+   ]
+  },
+  {
+   "name": "Bash",
+   "input": {
+    "command": "cd /x && git -C /y status"
+   },
+   "cwd": "/repo",
+   "paths": [
+    "/x",
+    "/y"
+   ]
+  },
+  {
+   "name": "shell",
+   "input": {
+    "command": "cd z",
+    "file_path": "f"
+   },
+   "cwd": "/repo",
+   "paths": [
+    "/repo/f",
+    "/repo/z"
+   ]
+  },
+  {
+   "name": "Shell",
+   "input": {
+    "command": 5
+   },
+   "cwd": "/repo",
+   "paths": []
+  },
+  {
+   "name": "Edit",
+   "input": {
+    "file_path": "",
+    "path": "p"
+   },
+   "cwd": "/",
+   "paths": [
+    "/p"
+   ]
+  }
+ ],
+ "places": [
+  {
+   "root": "/repo",
+   "projectId": "p1"
+  },
+  {
+   "root": "/repo/.worktrees/ada",
+   "projectId": "p1",
+   "branch": "agent/ada",
+   "agentId": "ada"
+  },
+  {
+   "root": "/other",
+   "projectId": "p2"
+  },
+  {
+   "root": "/repo-two",
+   "projectId": "p3"
+  }
+ ],
+ "locate": [
+  {
+   "target": "/repo",
+   "place": {
+    "root": "/repo",
+    "projectId": "p1"
+   }
+  },
+  {
+   "target": "/repo/src/a.ts",
+   "place": {
+    "root": "/repo",
+    "projectId": "p1"
+   }
+  },
+  {
+   "target": "/repo/.worktrees/ada/x",
+   "place": {
+    "root": "/repo/.worktrees/ada",
+    "projectId": "p1",
+    "branch": "agent/ada",
+    "agentId": "ada"
+   }
+  },
+  {
+   "target": "/repo-two/y",
+   "place": {
+    "root": "/repo-two",
+    "projectId": "p3"
+   }
+  },
+  {
+   "target": "/elsewhere",
+   "place": null
+  },
+  {
+   "target": "/repo/..repo/x",
+   "place": null
+  },
+  {
+   "target": "/other/../repo/z",
+   "place": {
+    "root": "/repo",
+    "projectId": "p1"
+   }
+  }
+ ],
+ "worktrees": {
+  "setup": [
+   [
+    "mkdir",
+    "repo/web"
+   ],
+   [
+    "write",
+    "repo/README.md",
+    "hello\n"
+   ],
+   [
+    "write",
+    "repo/web/index.html",
+    "<p>hi</p>\n"
+   ],
+   [
+    "git",
+    "repo",
+    "init",
+    "-q",
+    "-b",
+    "main"
+   ],
+   [
+    "git",
+    "repo",
+    "add",
+    "."
+   ],
+   [
+    "git",
+    "repo",
+    "commit",
+    "-q",
+    "-m",
+    "first"
+   ],
+   [
+    "mkdir",
+    "empty"
+   ],
+   [
+    "git",
+    "empty",
+    "init",
+    "-q",
+    "-b",
+    "main"
+   ],
+   [
+    "mkdir",
+    "plain"
+   ],
+   [
+    "mkdir",
+    "wt"
+   ]
+  ],
+  "gitEnv": {
+   "GIT_AUTHOR_NAME": "Oracle",
+   "GIT_AUTHOR_EMAIL": "oracle@example.com",
+   "GIT_AUTHOR_DATE": "2026-12-01T10:00:00Z",
+   "GIT_COMMITTER_NAME": "Oracle",
+   "GIT_COMMITTER_EMAIL": "oracle@example.com",
+   "GIT_COMMITTER_DATE": "2026-12-01T10:00:00Z",
+   "GIT_CONFIG_GLOBAL": "/dev/null",
+   "GIT_CONFIG_SYSTEM": "/dev/null"
+  },
+  "steps": [
+   {
+    "op": "create",
+    "args": [
+     "repo",
+     "Ada Lovelace",
+     "feat/one"
+    ],
+    "value": {
+     "path": "$ROOT/wt/repo-HASH/feat-one",
+     "cwd": "$ROOT/wt/repo-HASH/feat-one",
+     "branch": "feat/one",
+     "base": "main",
+     "baseCommit": "aba798d56ddc4bd50f5eb3a62198b0d6bb15a15e",
+     "repoRoot": "$ROOT/repo",
+     "gitDir": "$ROOT/repo/.git"
+    },
+    "exists": [
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "repo/web",
+     "Ada",
+     "feat/two"
+    ],
+    "value": {
+     "path": "$ROOT/wt/repo-HASH/feat-two",
+     "cwd": "$ROOT/wt/repo-HASH/feat-two/web",
+     "branch": "feat/two",
+     "base": "main",
+     "baseCommit": "aba798d56ddc4bd50f5eb3a62198b0d6bb15a15e",
+     "repoRoot": "$ROOT/repo",
+     "gitDir": "$ROOT/repo/.git"
+    },
+    "exists": [
+     true,
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "repo",
+     "Ada",
+     "feat/one"
+    ],
+    "error": {
+     "status": 409,
+     "message": "Branch feat/one already exists. Pick another name."
+    },
+    "exists": [
+     true,
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "repo",
+     "Ada",
+     "bad..name"
+    ],
+    "error": {
+     "status": 400,
+     "message": "\"bad..name\" is not a valid branch name."
+    },
+    "exists": [
+     true,
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "empty",
+     "Ada",
+     "feat/x"
+    ],
+    "error": {
+     "status": 400,
+     "message": "The repository has no commits yet. Make a first commit, then try again."
+    },
+    "exists": [
+     true,
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "plain",
+     "Ada",
+     "feat/x"
+    ],
+    "error": {
+     "status": 400,
+     "message": "This project is not a git repository, so the agent cannot get its own worktree."
+    },
+    "exists": [
+     true,
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "repo",
+     "Ada Lovelace!",
+     "   "
+    ],
+    "value": {
+     "path": "$ROOT/wt/repo-HASH/agent-ada-lovelace-XXXX",
+     "cwd": "$ROOT/wt/repo-HASH/agent-ada-lovelace-XXXX",
+     "branch": "agent/ada-lovelace-XXXX",
+     "base": "main",
+     "baseCommit": "aba798d56ddc4bd50f5eb3a62198b0d6bb15a15e",
+     "repoRoot": "$ROOT/repo",
+     "gitDir": "$ROOT/repo/.git"
+    },
+    "exists": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "mkdir",
+    "args": [
+     "wt/@KEY/feat-dir"
+    ],
+    "value": null,
+    "exists": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "create",
+    "args": [
+     "repo",
+     "Ada",
+     "feat/dir"
+    ],
+    "error": {
+     "status": 409,
+     "message": "$ROOT/wt/repo-HASH/feat-dir already exists. Pick another branch name."
+    },
+    "exists": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "write",
+    "args": [
+     "@WT0/README.md",
+     "changed\n"
+    ],
+    "value": null,
+    "exists": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "remove",
+    "args": [
+     0,
+     false
+    ],
+    "error": {
+     "status": 409,
+     "message": "Could not remove the worktree: '$ROOT/wt/repo-HASH/feat-one' contains modified or untracked files, use --force to delete it"
+    },
+    "exists": [
+     true,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "remove",
+    "args": [
+     0,
+     true
+    ],
+    "value": null,
+    "exists": [
+     false,
+     true,
+     true
+    ]
+   },
+   {
+    "op": "remove",
+    "args": [
+     0,
+     true
+    ],
+    "value": null,
+    "exists": [
+     false,
+     true,
+     true
+    ]
+   }
+  ]
+ }
+}
