@@ -4,15 +4,15 @@ Phase 1 of ACH-251. Decisions in force: ACH-D205 (incremental, every agent) and 
 
 | Input | Author | Check |
 | --- | --- | --- |
-| [Core inventory](inputs/inventory-core.md): server core, 127 routes, WS, comms tools | Hal | [Rhea](inputs/inventory-core-check.md), who also wrote the persistence formats and coupling sections |
+| [Core inventory](inputs/inventory-core.md): server core, 127 routes, WS, comms tools, persistence | Hal; its coupling section (f) is still being written | [Rhea](inputs/inventory-core-check.md), whose sections 3 and 5 stand in for (d) and (f) |
 | [Edges inventory](inputs/inventory-edges.md): engines, processes, MCP, Electron | Tam | [Ivy](inputs/inventory-edges-check.md) |
 | [Client map](inputs/clients.md): what the web UI, Electron, MCP and paired Macs call | Eli | [Kai](inputs/clients-check.md) |
 | [Measurements](inputs/measurements.md): CPU, stalls, memory, benchmarks | Lux | none: the numbers come from raw files cited in it |
 | [Architecture research](inputs/research.md) | Bo | [Kai](inputs/research-check.md) |
-| [Test suite and contract harness](inputs/tests.md) | Pia | Ivy (pending) |
+| [Test suite and contract harness](inputs/tests.md) | Pia | [Ivy](inputs/tests-check.md) |
 | Spikes: ACH-253 sidecar (merged, 862e11e), ACH-254 driving the CLIs from Rust (open), ACH-255 MCP in Rust (open) | Ada, Tam, Eli | review on each issue |
 
-All file:line citations are at main dbd4cc5 unless marked.
+All file:line citations are at main dbd4cc5 unless marked. The raw data the inputs cite under `/tmp/ach252*` (profiles, bench output, scripts) was not committed and will not survive; the numbers quoted here and in the inputs are the record.
 
 ---
 
@@ -46,13 +46,16 @@ All file:line citations are at main dbd4cc5 unless marked.
 
 ### 2.1 Size
 
-`server/` is 85 files and 32,144 lines of TypeScript.
+`server/` is 85 files and 32,144 lines of TypeScript. Appendix A gives every file its owning slice, so R14 deletes nothing unowned.
 
-| Part | Lines | Notes |
-| --- | --- | --- |
-| `manager.ts` | 6,399 | 39% of the core. It is the orchestrator for agents, turns, comms dispatch, claims, wake-ups, browser and eyes tools, and settings. |
-| Rest of the core (Hal's 22 files) | 9,877 | Includes superAgent 1,697, dream 1,477, work 1,026, comms/mailbox 1,025, app 815, comms/tools 731, comms/channels 669, projectRefs 623, store 431 |
-| Edges (Tam's 42 files, including electron/) | about 12,500 | Includes machines 1,480, the four engine runners 2,373, restartSlot 641, remoteServer 613, usage 569 |
+| Part | Files | Lines | Notes |
+| --- | --- | --- | --- |
+| `manager.ts` | 1 | 6,399 | 39% of the core. It is the orchestrator for agents, turns, comms dispatch, claims, wake-ups, browser and eyes tools, and settings. |
+| Rest of the core (Hal's table) | 21 | 9,877 | Includes superAgent 1,697, dream 1,477, work 1,026, comms/mailbox 1,025, app 815, comms/tools 731, comms/channels 669, projectRefs 623, store 431 |
+| Edges and other files the inventories name | 41 | 12,353 | Includes machines 1,480, the four engine runners 2,373, restartSlot 641, remoteServer 613, usage 569 |
+| In neither inventory | 22 | 3,515 | agentHome, models, userProfile, refMentions, agentArchive, produced, issueLinks, skills and others (Appendix A) |
+
+`electron/` is not counted here. It stays TypeScript (§6.2).
 
 Sources: [core](inputs/inventory-core.md) (a); [edges](inputs/inventory-edges.md) 1. Rhea and Ivy confirmed every LOC count.
 
@@ -76,7 +79,7 @@ Sources: [core](inputs/inventory-core.md) (a); [edges](inputs/inventory-edges.md
 | Bearer agent token | manager.ts:1739 | Required on `POST /api/comms` |
 | Remote listener | remoteRoutes.ts | Its own device-token routes |
 
-**WebSocket:** four endpoints: `/ws`, `/ws/terminal/<id>`, `/ws/browser/<id>` and `/browser-bridge`. Their 24 `ServerEvent` types are in shared/types.ts:1120-1160 ([core](inputs/inventory-core.md) (c), confirmed 24/24).
+**WebSocket:** four endpoints: `/ws`, `/ws/terminal/<id>`, `/ws/browser/<id>` and `/browser-bridge`. The `ServerEvent` union in shared/types.ts:1120-1160 has 25 types. Hal's table lists all 25, `build` and `machines` included. Rhea's check says 24, and Pia, Eli and Kai say 25. A grep of the union settles it at 25.
 
 - `/ws` is server-to-client only.
 - Terminals carry binary PTY frames and a text `resize` message.
@@ -213,6 +216,15 @@ Sources: [research](inputs/research.md) 1; [Kai](inputs/research-check.md) agree
 **The front door (R1).**
 - Electron starts the TypeScript server on an internal loopback port (`PORT`, as today, not 4320), then starts `podcode-core` on 4320 (`127.0.0.1`).
 - `podcode-core` proxies every request and upgrade it does not own, byte for byte. It preserves `Host`, `Origin` and the user-key header, so the TypeScript guards keep working unchanged.
+- **Every internal client must use the front door's port, not the TypeScript server's listen port.** Today they all build their URL from `PORT`:
+  - the agents' MCP tool URL `PODCODE_TOOLS_URL` (comms/tools.ts:704);
+  - the git push-guard hooks, which get their URL at install time (manager.ts:444);
+  - the restart slot's origin (manager.ts:2625, restartSlot.ts:525);
+  - the printed `/login?code=` link (index.ts:135);
+  - the Electron window's origin and auth-header hosts (electron/main.ts:38, 144);
+  - the browser bridge (electron/bridge.ts:165).
+
+  R1 splits the two: `PORT` stays the TypeScript server's listen port, and a new `PODCODE_PUBLIC_PORT`, the front door's port, is the one every URL is built from. Otherwise MCP tool calls and `git push` checks go straight to TypeScript, and R6 and R9's routing by tool name never sees them.
 - Each later slice moves a route family into Rust, behind the switch in §4.6.
 
 **Events from two processes.**
@@ -231,10 +243,13 @@ From [Kai's check](inputs/research-check.md) 1 against node_modules and server/a
 | Antigravity | `agy acp` (JSON-RPC over stdio) | Spawn from Rust |
 | Claude | The Agent SDK. It spawns its bundled `claude` binary with stream-json, and handles permission callbacks, hooks and MCP config in Node. | **A Node engine worker**, unless ACH-254 shows that driving `claude` directly covers permissions, hooks and resume |
 
-**One runner protocol for all four.**
-- The Rust core talks to every engine through a single runner protocol: JSON lines carrying `RunnerHooks` and `Runner` (runner.ts:70, :125).
-- Pia's Level-2 stub engine speaks this same protocol for tests ([tests](inputs/tests.md) c.3). So **the test stub, the Claude worker and the Rust adapters share one protocol, defined once in R0.**
-- The Claude worker also serves the SDK's two other users: dreams (`query`) and model listing.
+**One runner protocol for all four, from R10.**
+- In the end state, the Rust core talks to every engine through a single runner protocol: JSON lines carrying `RunnerHooks` and `Runner` (runner.ts:70, :125).
+  - It is defined in R10 and spoken by the Rust adapters and the Node claude-worker.
+  - The worker also serves the SDK's two other users: dreams (`query`) and model listing.
+- **Tests use a different stub until R10.** The TypeScript server spawns real engine CLIs and has no external runner protocol, so the R0 test stub must speak a protocol it already understands. Per [Ivy](inputs/tests-check.md) 7:
+  - The Level-2 stub engine is ACP, extending the existing `tests/fixtures/antigravity/fake-agy.mjs`, plus a control socket for the test.
+  - Tests that depend on one engine's behaviour (mid-turn mail, the Claude session's lifetime) get that engine's protocol fake.
 
 **No Rust crates for the engines.** codexwire is toy-sized (43 downloads); codex-codes is real but optional. We own the adapters ([Kai](inputs/research-check.md) 2).
 
@@ -274,6 +289,9 @@ Rust reads and writes `~/.podcode` exactly as TypeScript does, so switching back
    - absent stays absent (`skip_serializing_if`) (P5);
    - JSONL lines are compact, with JSON.stringify's escaping, because the transcript id probe searches for the substring `"id":"<id>"` (P1).
 3. **Unknown fields survive a round trip.** Every Rust type keeps a `#[serde(flatten)] extra` map. A rollback to an older build, or the other side, then never loses fields that only the newer code writes.
+   - That protects Rust from TypeScript, not the reverse. TypeScript builds state.json from a fixed set of top-level keys (store.ts:190-212), and super.json and issues.json the same way. A rollback would silently drop anything new that Rust wrote.
+   - So **until R14 retires TypeScript, Rust adds no new top-level keys and no new files to any format TypeScript owns or reads.** New Rust-only state goes in its own file, named so TypeScript never touches it.
+   - Rollback is safe within that rule only. A slice that needs a new field adds it to TypeScript first, in a TypeScript-side change.
 4. **Lone UTF-16 surrogates in old data:** read lossily, and never rewrite a JSONL line just because of one (P4).
 5. **Atomic writes:** the same tmp names, 0600 modes, write order (super.json before issues.json, P7) and append-only transcripts.
 6. **Pinned by recorded homes:** one `~/.podcode` per schema era, booted by both servers and compared (R0, [tests](inputs/tests.md) c.2).
@@ -332,11 +350,11 @@ Sizes, in agent-time:
 | # | Slice | Owns | Parity tests (beyond the existing suite) | Size | Needs | Lane |
 | --- | --- | --- | --- | --- | --- | --- |
 | **R0** | **Contract harness** ([tests](inputs/tests.md) c) | `tests/contract/`: `target.ts` (inproc, ts, rust, url), the contract key and `PORT=0`, `/__contract/idle` and `/__contract/clock`, the façade (manager verbs as routes), the Level-2 stub engine and runner protocol, normalised goldens, recorded homes, and a CI job (Linux and macOS × ts and rust) | Ports the 33 black-box and 14 seed-only tests. Adds contract files for the six uncovered areas, in this order: the turn loop over the wire; `/api/comms` tools; the WS event stream; approvals and asks; settings and data dirs; push guard and local update ([tests](inputs/tests.md) d). | L, split R0a-R0d | none | Pia + Hal (R0a, R0b); everyone on the R0d areas |
-| R0a | Targets, contract key, `PORT=0`, idle and clock, façade; the 47 ready tests | `tests/contract/target.ts`, two small TS server hooks behind `PODCODE_CONTRACT=1` | the 47 tests under inproc and ts | M | none | Pia |
-| R0b | Runner protocol (JSON lines of RunnerHooks and Runner) and the Level-2 stub engine | `tests/contract/engine/`, `docs/rust-migration/runner-protocol.md` | the stub drives a TS turn end to end | M | R0a | Hal |
+| R0a | Targets, contract key, a free port, idle and clock, façade; the ready tests. Corrections from [Ivy](inputs/tests-check.md):<br>- about 25-27 tests are black-box now, not 33;<br>- the harness picks a free port and retries if it's busy (no `PORT=0`);<br>- a temp `HOME`, and all four stub engines first on `PATH` (or `EXTRA_BIN_DIRS` skipped), so a real CLI can never run;<br>- usage reads off;<br>- the start-up probes answered: `--version`, `--help`, model listing;<br>- `PODCODE_CONTRACT_KEY` only with `PODCODE_CONTRACT=1`, never in packaged builds. | `tests/contract/target.ts`, two small TS server hooks behind `PODCODE_CONTRACT=1` | the ready tests under inproc and ts | M | none | Pia |
+| R0b | The Level-2 stub engine: ACP on `fake-agy` plus a control socket (`turn.complete`, `ask`, `activity`); a protocol fake per engine where tests depend on one engine's behaviour | `tests/contract/engine/` | the stub drives a TS turn end to end, unchanged TS | M | R0a | Hal |
 | R0c | Goldens (record mode from ts), normaliser, recorded homes per schema era | `tests/contract/golden/`, `homes/` | each home: `/api/state`, entries and posts match | M | R0a | Lux |
 | R0d | Contract files for the six gap areas | `tests/contract/*.test.ts` | each runs green under ts | L | R0a, R0b | all, in parallel |
-| **R1** | **Front door**: `podcode-core` on 4320 proxies all HTTP and WS (binary frames too) to TS on an internal port; the `/ws` event merge and snapshot patch hooks; `rust.json` reading; the lock file | `rust/podcode-core` (proxy, switches), `electron/coreSidecar.ts`, the startup in `electron/main.ts` | The whole contract suite with `target=rust` and every family on ts must pass 100%: a pure proxy, so this pins the proxy itself | M | R0a | Ada |
+| **R1** | **Front door**:<br>- `podcode-core` on 4320 proxies all HTTP and WS (binary frames too) to TS on an internal port;<br>- `PODCODE_PUBLIC_PORT` for every URL internal clients build (MCP tools URL, push-guard hooks, restart slot, login link, Electron origin, browser bridge; §4.1);<br>- the `/ws` event merge and snapshot patch hooks;<br>- `rust.json` reading and the lock file | `rust/podcode-core` (proxy, switches), `electron/coreSidecar.ts`, the startup in `electron/main.ts` | The whole contract suite with `target=rust` and every family on ts must pass 100%: a pure proxy, so this pins the proxy itself | M | R0a | Ada |
 | **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through; per-issue `super` diffs; a per-recipient mailbox index | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
 | R3 | **Stateless reads and static files** in Rust: files tree, read and list; fs list and mkdir; git status and diff; `/browser-auth-sw.js`, `/demos/*`, the SPA catch-all with CSP. The front door takes over the `localOnly` and `userOnly` guards for the families it owns. | `rust/podcode-core/src/{files,git,statics,auth}.rs` | contract files for these routes, including 403 and 404 and the guards | M | R1 | Tam |
 | R4 | **Transcript reads**: `GET /api/agents/:id/entries` (with `from=` and resume), a streaming JSONL parse, the tail cache; TS stays the single appender | `src/transcripts.rs` | the entries and resume contract; recorded homes; the memory bench must show no 188 MB transient | M | R1, R0c | Lux |
@@ -345,17 +363,17 @@ Sizes, in agent-time:
 | R7 | **Terminals** with portable-pty: routes, `/ws/terminal/<id>` binary frames, resize and exit, SIGHUP then KILL; the `terminals` event through the merge; drops node-pty | `src/terminals.rs` | terminals.test.ts black-box (7) on Linux and macOS | M | R1 | Ada |
 | R8 | **MCP server in Rust** (rmcp): the same 71 tools and schemas, the mid-turn wrapper, the timeouts. Engines get the Rust binary as their MCP command. | `rust/podcode-mcp` | a schema-equality test against tools.ts; an MCP round trip per engine | S-M | ACH-255 | Eli |
 | R9 | **Process tools**: push guard (redeem, check, hook install), restart slot, review sandbox, merge_issue, run_check; the eyes tools by name over `/api/comms` | `src/{pushguard,restart,sandbox,merge,checks}.rs` | push-guard and restart-slot contracts; reviewSandbox and mergeIssue tests against the Rust target | L | R1, R6's tool routing | Pia |
-| R10 | **Engine layer**: the runner protocol host in Rust; the Codex, OrcaCode and Antigravity adapters; the process tracker on tokio; the Node `claude-worker` (runner, dream `query`, model listing). The TS manager switches to external runners through the same protocol first. | `rust/podcode-engines`, `engines/claude-worker/` | Level-1 protocol fakes per engine, replaying recorded ndjson (fake-agy.mjs is the template); the turn-loop contract with each engine | L | R0b, ACH-254 | Tam (Codex, OrcaCode, Antigravity), Lux (Claude worker) |
+| R10 | **Engine layer**: defines the runner protocol (JSON lines of RunnerHooks and Runner, `docs/rust-migration/runner-protocol.md`) and its host in Rust; the Codex, OrcaCode and Antigravity adapters; the process tracker on tokio; the Node `claude-worker` (runner, dream `query`, model listing). The TS manager switches to external runners through the same protocol first. | `rust/podcode-engines`, `engines/claude-worker/` | Level-1 protocol fakes per engine, replaying recorded ndjson (fake-agy.mjs is the template); the turn-loop contract with each engine | L | R0b, ACH-254 | Tam (Codex, OrcaCode, Antigravity), Lux (Claude worker) |
 | **R11** | **Core switch-over**: one switch, `"core": "rust"`. Developed in parallel sub-slices in `rust/podcode-core`, each with Rust unit tests from shared table fixtures and its contract files: | all remaining state and routes | the whole contract suite under rust, on recorded homes and live-shaped data | XL | R4, R6, R9, R10, R0d | all |
 | R11a | Store and comms core: state.json, Mailbox and Channels behind the host-callback seam (C5) | | mail, delegation and channel contracts | L | | Hal |
 | R11b | Issues, claims, reviews, SuperAgent commands, the decision log (super.json and issues.json, with R2's design) | | claim and review contracts | L | | Pia |
 | R11c | Manager turn loop: send, queue (queued-prompts.json 0600), stop, new session, approvals, asks, mid-turn mail, idle | | the turn-loop contract | L | | Ada |
 | R11d | Wake-ups, check-backs, watches; the SuperAgent tick and its timers (C4) | | the clock-controlled contracts | M | | Lux |
 | R11e | Dreams, memory, soul, profile, walkthroughs, attachments, produced files | | the dream and memory contracts | M | | Tam |
-| R11f | Settings, models, `/api/state` snapshot, every remaining route and event | | the 127-route sweep and the 24 events | M | | Eli |
+| R11f | Settings, models, `/api/state` snapshot, every remaining route and event | | the 127-route sweep and the 25 events | M | | Eli |
 | R12 | **Paired Macs and remote access**: the remote listener, machines, remoteAccess, browser streams, paired mail (the Electron LAN relay stays) | `src/remote/*` | the machines and remote* tests (two servers) under rust | L | R11 | Tam + Eli |
 | R13 | **Electron end state**: main starts only `podcode-core` and the claude-worker; `parentPort` replaced (§4.7); the TS server left out of the bundle | electron/main.ts, bridge.ts, packaging | the restart-slot run on all four platforms; the release workflow; the bundle guard | M | R11, R12 | Ada |
-| R14 | **Retire the TS server**: delete server/ except the claude-worker; the contract CI requires rust | | 100% contract parity (ACH-D206) | S | R13 | Dee |
+| R14 | **Retire the TS server**: delete server/ except the claude-worker (Appendix A: nothing left unowned); the contract CI requires rust | | 100% contract parity (ACH-D206) | S | R13 | Hal |
 
 ### 5.1 What runs in parallel
 
@@ -429,4 +447,97 @@ flowchart LR
 | Hal's coupling section (f): any seam beyond C5 | Hal | R11's sub-slice order |
 | Version policy: keep or drop the `super/goals` and `notes` aliases, and the `~/.agentscode` migration? | SuperAgent | R3, R11f |
 | Windows code signing for the new binaries | SuperAgent and the user | R13 on Windows |
-| Ivy's check of the contract-harness design | Ivy | R0a's details |
+
+---
+
+## Appendix A: every server file and its owning slice
+
+85 files, 32,144 lines at 862e11e.
+
+| File | LOC | Role | Owning slice |
+| --- | ---: | --- | --- |
+| `server/agentArchive.ts` | 276 | archives a removed agent's home | R11e |
+| `server/agentHome.ts` | 440 | agent homes: soul, memory, prompt files | R11e |
+| `server/agents/antigravity.ts` | 605 | Antigravity runner (agy acp) | R10 |
+| `server/agents/claude.ts` | 902 | Claude Agent SDK runner | R10 (Node claude-worker) |
+| `server/agents/codex.ts` | 408 | Codex runner (exec --json) | R10 |
+| `server/agents/describe.ts` | 229 | tool calls to short human text | R10 |
+| `server/agents/orcacode.ts` | 458 | OrcaCode runner (--json) | R10 |
+| `server/agents/runner.ts` | 311 | runner interfaces; the runner protocol is defined from these | R10 |
+| `server/agents/scoped.ts` | 258 | scope and credential expiry for engine processes | R10 |
+| `server/app.ts` | 815 | Express app, guards, route table, WS upgrades | R1, R3, R11f |
+| `server/attachments.ts` | 113 | pasted and attached images | R11e |
+| `server/boot.ts` | 17 | first import: data-folder move, env hygiene | R11f |
+| `server/browserBridge.ts` | 345 | server side of the Electron browser bridge | R13 |
+| `server/browserStreams.ts` | 493 | agent browser tabs streamed to paired devices | R12 |
+| `server/buildStamp.ts` | 29 | served build id (build.json) | R3 |
+| `server/checks.ts` | 190 | run_check allow-listed commands | R9 |
+| `server/cksum.ts` | 28 | POSIX cksum | R9 |
+| `server/comms/channels.ts` | 669 | channels, posts, mentions | R11a |
+| `server/comms/mailbox.ts` | 1,025 | durable agent-to-agent mail | R11a |
+| `server/comms/mcp.ts` | 29 | stdio MCP proxy to /api/comms | R8 |
+| `server/comms/staleMail.ts` | 89 | repeated and stale mail | R11a |
+| `server/comms/threads.ts` | 54 | thread resolution | R11a |
+| `server/comms/tools.ts` | 731 | MCP tool registry | R8 (schemas), R11a (dispatch) |
+| `server/config.ts` | 119 | ports, data dir, runtimes, engine detection | R1, R13 |
+| `server/dataDir.ts` | 207 | ~/.agentscode to ~/.podcode move | R11f (or dropped, §7) |
+| `server/dream.ts` | 1,477 | dreaming | R11e (model calls via R10) |
+| `server/engineSwitch.ts` | 85 | switching an agent's engine | R11c |
+| `server/engineUsage.ts` | 183 | usage windows across engines and paired Macs | R5 |
+| `server/envHygiene.ts` | 50 | env never passed to child processes | R10 |
+| `server/errors.ts` | 8 | HttpError | R1 |
+| `server/fileList.ts` | 63 | file listing for the @ picker | R3 |
+| `server/github.ts` | 138 | read-only GitHub for the eyes tools | R9 |
+| `server/githubPrs.ts` | 138 | Pull requests page data | R5 |
+| `server/hub.ts` | 58 | WS fan-out | R1 (merge), R11f |
+| `server/index.ts` | 151 | process entry and shutdown | R13 |
+| `server/issueLinks.ts` | 232 | issue and PR links over githubPrs | R5 |
+| `server/lanClient.ts` | 81 | LAN connections through Electron main | R12 |
+| `server/lanProtocol.ts` | 39 | LAN protocol with Electron main | R12 |
+| `server/localNetwork.ts` | 147 | Local Network permission status | R12 |
+| `server/machineSecrets.ts` | 56 | sealing tokens with Electron safeStorage | R12, R13 |
+| `server/machineStore.ts` | 174 | paired machines store | R12 |
+| `server/machineView.ts` | 69 | namespaced ids of a machine's objects | R12 |
+| `server/machines.ts` | 1,480 | paired-machine client side and relays | R12 |
+| `server/manager.ts` | 6,399 | the orchestrator | R11 (all sub-slices) |
+| `server/mergeIssue.ts` | 147 | exact-SHA locked merge | R9 |
+| `server/models.ts` | 377 | model lists from each engine CLI | R10 |
+| `server/notesApi.ts` | 159 | Notes tab read API | R6 |
+| `server/openuiGuide.ts` | 51 | openui_guide tool text | R11f |
+| `server/pairedMail.ts` | 42 | mail with a paired Mac's agents | R12 |
+| `server/processTracker.ts` | 370 | per-turn process tree cleanup | R10 |
+| `server/produced.ts` | 246 | what an agent produced, for the Overview | R11e |
+| `server/projectRefs.ts` | 623 | project notes and decisions | R6 |
+| `server/projects.ts` | 86 | folder picker for adding a project | R3 |
+| `server/promptQueues.ts` | 221 | queued prompts on disk | R11c |
+| `server/pushGuard.ts` | 461 | force-push guard, hooks and shim | R9 |
+| `server/refMentions.ts` | 292 | where each note and decision is cited | R6 |
+| `server/remoteAccess.ts` | 316 | remote access secrets and settings | R12 |
+| `server/remoteAddress.ts` | 104 | remote listener bind addresses | R12 |
+| `server/remoteControl.ts` | 246 | remote listener on and off | R12 |
+| `server/remoteFolders.ts` | 116 | folders a paired device may name | R12 |
+| `server/remoteRoutes.ts` | 257 | what a paired device may reach | R12 |
+| `server/remoteServer.ts` | 613 | the remote listener | R12 |
+| `server/restartSlot.ts` | 641 | restart slot | R9 |
+| `server/reviewSandbox.ts` | 251 | review_sandbox | R9 |
+| `server/skills.ts` | 220 | skills and commands for the / picker | R11f |
+| `server/stallLog.ts` | 336 | stall logger | R2 (TS), R1 (Rust equivalent) |
+| `server/storage.ts` | 127 | storage scan | R5 |
+| `server/storageAppProtection.ts` | 86 | protects the installed app from cleanup | R5 |
+| `server/storageCleanup.ts` | 443 | storage cleanup | R5 |
+| `server/storageCleanupRoutes.ts` | 37 | storage cleanup routes | R5 |
+| `server/storageRoutes.ts` | 42 | storage routes | R5 |
+| `server/store.ts` | 431 | state.json, transcripts, channels | R4 (transcript reads), R11a |
+| `server/superAgent.ts` | 1,697 | issues, asks, decision log, routines | R11b |
+| `server/terminals.ts` | 377 | PTY terminals | R7 |
+| `server/updaterLog.ts` | 14 | local update and restart log | R9 |
+| `server/usage.ts` | 569 | engine subscription usage | R5 |
+| `server/userAuth.ts` | 114 | user key, sessions, socket tickets | R3 |
+| `server/userProfile.ts` | 352 | the shared user profile | R11e |
+| `server/wakeups.ts` | 110 | check-backs and watches | R11d |
+| `server/walkthroughs.ts` | 242 | walkthroughs | R11e |
+| `server/whereabouts.ts` | 62 | which codebase an agent is working in | R11c |
+| `server/work.ts` | 1,026 | Work view (read-only git) | R5 |
+| `server/workOwners.ts` | 134 | branch and commit owners | R5 |
+| `server/workspace.ts` | 167 | path resolution inside a root | R3 |
+| `server/worktrees.ts` | 71 | agent worktrees | R11c |

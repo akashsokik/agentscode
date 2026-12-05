@@ -18,7 +18,7 @@ Contents:
 
 | File | LOC | Role | Hot paths | I/O |
 |---|---|---|---|---|
-@@MANAGER_ROW@@
+| server/manager.ts | 6,399 | `AgentManager` (manager.ts:339): the whole runtime in one class. It owns agent lifecycle and engine switches, the runners and their hooks, `/api/comms` dispatch, mail and channels through Mailbox and Channels, the SuperAgent's commands, claims, leads, wake-ups, the restart slot, paired-machine mail, eyes (GitHub, checks, sandbox, merge), walkthroughs, whereabouts, projects and settings. It holds 41 in-memory Maps and Sets, declared as `private x = new Map|Set` between 343 and 5852. The region map and split seams are in (f). | Every streamed entry from an engine goes through `hooksFor().entry` (5344). That means `touchClaimsIn` regex, then `addEntry` (6090): a sync append plus an `entry` broadcast. `activity` (5353) and `context` (5401) broadcast the whole agent. `emitAgent` (890) is `store.save()` plus an `agent` broadcast. Each prompt's `preparePrompt` (2161) does sync reads of soul.md, memory.md, user.md and the notes and decisions of each project the agent sees (2226-2252, 717). Each tool call goes through `commsTool` (1736). `superTick` runs every 60 s (629, 5203): `issueLinks.refresh`, claim expiry, wake-ups, stuck checks, then `publishSuper`. | No file writes of its own: everything goes through Store, SuperStore, AgentHomes, ProjectRefs, PromptQueues and Work. Sync: `existsSync`, `realpathSync` and `statSync` on folders (151, 648, 1667, 2549, 2641, 5803-5937, 6103, 6289); `mkdirSync` for the browser and screen folders (5520, 5778). It calls `store.save()` at 27 sites, `this.hub.broadcast` at 24 and `this.superStore.*` at 101. Timers: `superTick` every 60 s (629); the restart poll (2754); per-agent idle close (6065, `IDLE_PROCESS_MS`); side-answer abort (5101); `setImmediate` drains (627, 2093, 4481, 5410, 5444, 6060, 6208). |
 | server/app.ts | 815 | Express app: guards (loopback, user key), the REST routes (`apiRoutes`), the WebSocket upgrade router, static `dist`, `/demos` | Every request runs `localOnly` (app.ts:78), `userOnly` (app.ts:67), `express.json` (2 MB) and `trackRequests` (app.ts:170, names the request in the stall log). Each WS connect sends a snapshot, the terminals and the build id (app.ts:792-797). | Sync: `realpathSync`/`statSync` for `/demos` (app.ts:111-118); `existsSync` (app.ts:230, 725); `mkdirSync` for `POST /api/fs/mkdir` (app.ts:676). Timer: WS ping every 30 s (app.ts:801). |
 | server/hub.ts | 58 | Fan-out of `ServerEvent`s to every `/ws` socket. Paired devices see a filtered view (hub.ts:17). | Every broadcast: one `JSON.stringify` per event, sent to every open socket (hub.ts:29-41). Called from every state change in the manager. | None. |
 | server/store.ts | 431 | In-memory state: agents, projects, messages, conversations, channels, posts, settings. Owns `state.json` and the transcript JSONL files. | `save()` on every change: 150 ms debounce, async single-flight write (store.ts:138-150, 175-185). Each transcript entry is appended synchronously (store.ts:221). Reads go through an incremental tail cache (ACH-231, store.ts:249-275). | Sync: load, mkdir, migrate (store.ts:101-127); `flush()` writes and renames synchronously (store.ts:153-163); `appendFileSync` per entry (store.ts:221); `open`/`read`/`close` for transcript tails (store.ts:257-275). Async: `fsp.mkdir` and `fsp.writeFile`, then a sync rename (store.ts:176-180). Timer: save debounce (store.ts:141). |
@@ -248,7 +248,87 @@ How the hub sends them:
 - The manager and the channels broadcast through a `broadcast` callback (manager.ts:501, 551), not
   through the hub directly.
 
-@@PERSIST@@
+## (d) Persistence formats under ~/.podcode
+
+Paths are relative to the data folder (`DATA_DIR`, config.ts; `~/.podcode`).
+- **Atomic** means write `<file>.tmp`, then rename it in the same folder.
+- **Sizes** were measured on this machine on 2026-12-05 at about 16:53, with `du`, `ls` and `wc -c`.
+- **Format notes** (compact or pretty, trailing newline) are from the writer's code, so they can be
+  checked byte for byte.
+
+### Core files (this half)
+
+| File | Format | Write pattern | Size today | Writer | Reader |
+|---|---|---|---|---|---|
+| `state.json` | Compact JSON with no trailing newline: `{version, agents, projects, settings, messages, conversations, superPending, channels}` (store.ts:201-212). `messages` is capped at 2,000 (store.ts:28), which also drops conversations with no mail left (store.ts:193-200). | **Async, debounced 150 ms, single-flight** (store.ts:138-150, 170-186): the async write goes to `state.json.tmp-async`. A generation check then renames it synchronously. A change made during a write is saved after it. **Sync `flush()`** writes `state.json.tmp` and renames at once (store.ts:153-163, called at manager.ts:878 on shutdown). Load is sync and removes a stale `.tmp-async` (store.ts:104). A file that won't parse is copied to `state.json.corrupt-<ts>` (store.ts:126-127). | **5.1 MB.** `messages` is 5.02 MB of it (98%), against 27 KB for `agents`. Stringify measured at 4.6 ms per save. | Store, through `save()`: the manager (27 sites), Mailbox (3 `save` + 4 `flush`), Channels (2) and SuperWatcher's `pendingChanged` (manager.ts:479). | Store at start only (store.ts:100-129). restartSlot.ts:535 and 636 read it from outside, for restart mail evidence (Tam's half). |
+| `transcripts/<agentId>.jsonl` | One compact `JSON.stringify(entry)` plus `\n` per line. **An upsert log:** a later line with the same `id` is shallow-merged over the earlier one (`{...prev, ...entry}`, store.ts:289; `upsertRecent`, store.ts:53, for the tail cache). | **Sync `appendFileSync` per entry** (store.ts:221), from `addEntry` (manager.ts:6092) for every streamed engine entry, tool update and system note. Never rewritten. It is deleted only by `deleteTranscript` (store.ts:317-320) or moved by the agent archive (manager.ts:1268). | **205 MB in 18 files; the largest is 25 MB** (Dee). Dee's file has 10,248 lines for 5,661 ids, about 1.8 lines per entry, because tool entries are re-appended as they progress. | Store (manager only). | Incremental tail cache by byte offset, inode and last byte (store.ts:246-278, ACH-231). Reads over 500 entries are a full read (store.ts:281-296). The retry probe searches the last 1 MB for the substring `"id":"<uuid>"` (store.ts:303-315). RefMentions scans transcripts too (refMentions.ts:99). |
+| `channels/<channelId>.jsonl` | Compact JSONL, an upsert log like transcripts. Memory keeps the newest 1,000 posts with their thread roots (store.ts:25, 327-335). | Sync `appendFileSync` per post or post update (store.ts:334). A one-time migration append (store.ts:363). | 272 KB, 1 channel. | Channels through `store.savePost` (4 sites). | Read whole at start (store.ts:337-360). |
+| `super.json` | Compact JSON plus `\n` (`writeJson`, superAgent.ts:1662-1666): `asks` (open plus some closed), `log` (latest `LOG_KEPT`), `wakes` (last 100), `autoSpend`, `briefDay`, **`issues` and `goals`** (the same issues twice, in the legacy shape, for a downgrade), `issueKeys`, `issuesWrite` and `routines` (superAgent.ts:191-215). | **Sync read-modify-write on every change, with no in-memory cache.** Every SuperStore call (`issues()`, `issue()`, `view()`, `issueByRef()` and every mutation) runs `read()`, which re-reads and parses **both** super.json and issues.json (superAgent.ts:99-122, 289-301). Each mutation writes super.json and then issues.json, both atomic and in that order (superAgent.ts:212-213). The issues.json write also hashes the legacy list (`legacyStamp`, sha256 of its JSON, superAgent.ts:77). | **527 KB** (asks 50, log 200, wakes 100, issues 63 written twice, routines 1). Read plus parse of both files measured at **1.6 ms per `read()`**. That is before the legacy-stamp hash and the reconcile check. | SuperStore. The manager calls it at **101 sites (44 methods)**; SuperWatcher and IssueLinks also call it. | SuperStore only. An unreadable issues.json is moved aside to `issues.json.unreadable-<ts>` (superAgent.ts:183). |
+| `issues.json` | Compact JSON plus `\n`: `{issues, issueKeys, legacy, write}` (superAgent.ts:213). | As super.json, second in the pair. | **349 KB** (63 issues). | SuperStore. | SuperStore, on every call (as above). |
+| `queued-prompts.json` | Compact JSON, **mode 0600**. | **Async, debounced 250 ms, single-flight** (promptQueues.ts:64, 158-194). A sync `flush()` at shutdown (promptQueues.ts:196-210). An unreadable file is moved aside (promptQueues.ts:89). | 25 B (empty today). | PromptQueues (`manager.queues`): on send, start, end and cancel (9 manager sites). | Once at `init` (manager.ts:563, promptQueues.ts:75). |
+| `projects/<CODE>/notes.md`, `decisions.md` | Markdown. Each entry starts with the heading `## <CODE>-<D\|N><n> <title>` (projectRefs.ts:66) and has `- field: value` lines. | Sync, atomic (`writeAtomic`, projectRefs.ts:547-551), per `note_add`, `decision_add` and status change. | ACH: notes 156 KB, decisions 136 KB. ALL: 33 KB and 14 KB. 468 KB in all, for 6 codes. | ProjectRefs (`addNote`, `addDecision`, `seed`). | ProjectRefs, **re-read and re-parsed on every call; a grep for a cache, mtime check or stat found none**. Calls come from each prompt (`refsText`, manager.ts:717: the SuperAgent reads every code's index, up to `ALL_INDEXES_LIMIT` 12,000 chars), each `ref_get`, `ref_search`, `note_add` and `decision_add`, and each `/api/refs*` read. |
+| `projects/<CODE>/.ids.json`, `project.json`; `projects/codes.json`, `.seeded.json`, `seed.json` | JSON: the id counters, the project's name, the user-chosen codes, which seed entries were added, and the seed list. | Sync, atomic, with the notes. `seed.json` is user-written and only read. | Under 6 KB each. | ProjectRefs. | ProjectRefs. |
+| `agents/<id>/soul.md` | Markdown. | **Sync, in place, not atomic** (agentHome.ts:223, 248). | Under 1 KB each. | AgentHomes (on create and edit); Dreamer's soul accept. | **Read on every prompt** (`promptContext`, manager.ts:2228). A change on disk is broadcast as an `agent` event. |
+| `agents/<id>/memory.md` | Markdown. Each entry starts with the heading `## <8 hex> (<date>)[ [dream <id>]]` (agentHome.ts:52) and has `why` lines. | Sync, atomic (agentHome.ts:277-278, 420-421), per `remember`, `forget`, an app edit or a dream apply. | 6 files, 22.6 KB in all. | AgentHomes; Dreamer. | **Read and parsed on every prompt** (`readMemory`, manager.ts:2280; no cache found). The JSON is compared with the last version sent, to broadcast `memory`. |
+| `agents/<id>/.prompt.json` | Compact JSON plus `\n`: the hash of each context section the session has seen. | Sync, in place (agentHome.ts:293), on a prompt whose sections changed and on `instructions()`. | About 200 B. | AgentHomes (`setSeen`). | Every prompt (`homes.seen`, manager.ts:2167). |
+| `agents/<id>/.handoff.json` | Compact JSON plus `\n`. | Sync, in place (agentHome.ts:315), on an engine switch. | None present today. | AgentHomes. | The first prompt after the switch (`withHandoff`). |
+| `user.md`; `user.proposals.json` | Markdown, with the same heading shape as memory plus `[agent ...]`/`[dream ...]` tags (userProfile.ts:26). The proposals file is compact JSON plus `\n`. | Sync, atomic (userProfile.ts:228-229, 307-308). | user.md 5.8 KB. No proposals file today. | ProfileStore (the `/api/profile*` routes, `remember` with scope user, dream promotions). | **Every prompt** (`readProfile`, manager.ts:2254; no cache found). |
+| Dream files in the agent home: `dreams.jsonl`, `dream-reverts.jsonl`, `dreaming.jsonl`, `dreams.md`, `.dream.json`, `.dream.lock`, `soul.proposed.md`, `soul.proposed.json`, `history/memory-<dreamId>.md` | JSONL (compact); Markdown; compact JSON plus `\n`. The lock is created with `flag:'wx'`. | Sync appends and in-place writes, not atomic (dream.ts:634, 791-792, 865, 1072, 1129, 1165, 1216, 1264, 1302, 1334). Writes happen per dream (session end or idle), not per turn. | `dreams.jsonl` across all agents: 171 KB. The SuperAgent's `dreams.md` is 51 KB. | Dreamer. | Dreamer (`readJsonl`, dream.ts:842-861); `/api/agents/:id/dreams`. |
+| `agents/<id>/walkthroughs/<wid>/walkthrough.json`, `walkthrough.md`, `images/*` | **Pretty JSON (2 spaces) plus `\n`**; Markdown; image bytes. | Sync, **in place, not atomic** (walkthroughs.ts:108, 176-177), per `create_walkthrough`. | The SuperAgent's folder is 158 MB; the others are under 20 MB each. | walkthroughs.ts (from the manager). | The walkthrough routes. |
+| `agents/<id>/browser/*.png`, `agents/<id>/screens/*.png` | PNG. | **The server only runs `mkdirSync` and picks the path** (manager.ts:5519-5521, 5777-5779). The desktop process writes the file through the browser bridge. | The SuperAgent's screens folder is 28 MB. | Desktop main process (Tam's half). | `/api/agents/:id/browser-shots/:file`. |
+| `attachments/<agentId>/<id>`, `channel-attachments/<channelId>/<id>` | Image bytes. | Sync, create-only (`flag:'wx'`, attachments.ts:61); `copyFileSync` with `COPYFILE_EXCL` when a channel image is adopted (attachments.ts:97). | 13 MB. `channel-attachments/` does not exist yet. | Attachments (the upload routes). | Attachment routes; prompt image paths. |
+| `work/owners.json` | **Pretty JSON (2 spaces), no trailing newline.** | Sync, atomic, only when dirty (workOwners.ts:107-115), on branch and commit notes from the Work refresh. | 128 KB. | WorkOwners, through WorkService (work.ts:377, 398, 820, 901). | WorkOwners, once (workOwners.ts:41). |
+| `work/merges.json`, `issue-links/fast-forwards.json` | Pretty JSON (2 spaces), no trailing newline. | Sync, atomic, only when a merge record is new or filled in (`MergeRecords`, work.ts:180-219). | 67 KB and 116 KB. | MergeRecords (WorkService; IssueLinks' `localMerges`). | MergeRecords. |
+| `logs/server.log`, `logs/stalls.log`, `logs/updater.log` | Text. They rotate to `.1` at 2 MB for server.log, the configured max for stalls.log, and 512 KB for updater.log (`RotatingFile`, stallLog.ts:90-113, 188, 317; updaterLog.ts:10). | **Sync `appendFileSync` per line.** server.log takes every console line from the server (`keepServerOutput`, index.ts:29). | 98 KB, 1.5 KB and 1.7 KB. | stallLog.ts, updaterLog.ts. | People; `/api/health` reads none of them. |
+| `logs/profiles/stall-<ts>.cpuprofile` | JSON CPU profile. | Async `fs.promises.writeFile` per long stall (stallLog.ts:253-260). | 1 file. | StallWatchdog. | People. |
+| `git-hooks/*` | Shell scripts, including `pre-push`, the force-push guard. | Sync, rewritten only if the content changed (pushGuard.ts:271), at manager start (manager.ts:444). | 348 KB. | pushGuard.ts. | git, through `core.hooksPath` in agents' environments. |
+| `browser-bridge.token` | Text, mode 0600. | Sync, at start (browserBridge.ts:271-273, index.ts:47). | 64 B. | index.ts. | The desktop main process. |
+
+### Under ~/.podcode, but outside this half (Tam's) or not written by the server
+
+| Path | Owner | Notes |
+|---|---|---|
+| `machines.json`, `remote.json` | machineStore.ts:106-108, remoteAccess.ts:188-190 | Pretty JSON, mode 0600, atomic; 447 B and 100 B. |
+| `restart-slot/` | restartSlot.ts:64-76, 191-205, 609 | Pretty JSON plus `\n` with fsync. A worker script and a log per slot: **3.0 GB**. |
+| `archive/agents/` | agentArchive.ts:124-255, agentHome.ts:404 | Removed agents' homes, worktrees and transcripts, moved or copied there: **9.0 GB**. |
+| `backups/` | storageCleanup.ts:323, 424 | Storage-cleanup backups with `manifest.json`: **2.6 GB**. |
+| `worktrees/` | worktrees.ts through the manager (manager.ts:435) | Git worktrees: 254 MB. |
+| `agents/<id>/workspace/` | Agents themselves | The working folder of an agent with no project: up to 3.3 GB each, and most of `agents/`'s 10 GB. |
+| `agents/<id>/history/` | dream.ts:632 | Memory backups before a dream. |
+| `heavy/` (empty), `state.json.pre-multi-project` (2.0 MB, 2026-11-10) | **No writer at 862e11e** (grep for both names found none) | Left over from older builds. |
+| `.DS_Store` | Finder | Not PodCode's. |
+
+Outside the data folder: `mergeIssue.ts` writes its lock in the repo's git common dir (`podcode-merge.lock`,
+mergeIssue.ts:44) and its log in `os.tmpdir()` (mergeIssue.ts:131). reviewSandbox.ts writes its logs in a `mkdtemp`
+folder (reviewSandbox.ts:182-183).
+
+### What this means for Rust
+
+- **The hot synchronous I/O is in four places:**
+  - the transcript append per streamed entry;
+  - the server.log append per console line;
+  - SuperStore's two-file re-read on every call, and its two-file write on every change;
+  - the per-prompt re-reads of soul.md, memory.md, user.md and the notes and decisions.
+
+  The state.json write is already async and debounced. Its cost is the 4.6 ms stringify of a file that is
+  98% mail history.
+- **SuperStore is the easiest store to move.** It keeps no in-memory state, so the files are the source of
+  truth and every call returns fresh copies. A Rust owner of `super.json` and `issues.json`, behind the same
+  44-method API, changes no aliasing. Node must then stop reading those files directly.
+- **Byte compatibility per file** (Rhea's P1-P8, inventory-core-check.md section 3, agree with the table
+  above). These would break a reader if Rust wrote the files differently:
+  - compact versus pretty, and the trailing newline, per file;
+  - JS number formatting: `10`, not serde_json's `10.0`;
+  - lone UTF-16 surrogates in old transcripts;
+  - key order, and dropping undefined fields;
+  - mode 0600 on the tmp file before the rename;
+  - super.json written before issues.json.
+- **Transcripts and channels are upsert logs with a shallow merge.** A Rust reader must merge each line
+  over the last (`{...prev, ...entry}`), not keep only the last line. The id probe needs compact
+  `"id":"<uuid>"` with no space after the colon.
+- **One owner per file during the strangler phase.** The state.json generation guard and the
+  SuperStore read-modify-write are both in-process only. Two writers would lose updates. Only `.dream.lock`
+  (`wx`) and the merge lock are safe across processes.
 
 ## (e) /api/comms tool dispatch
 
