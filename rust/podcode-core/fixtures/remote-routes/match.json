@@ -9314,6 +9314,66 @@
   }
  },
  {
+  "method": "GET",
+  "url": "/api/internal/storage/source",
+  "result": {
+   "key": "GET /api/internal/storage/source",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/storage/source/",
+  "result": {
+   "key": "GET /api/internal/storage/source",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/storage/source//",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/storage/source?q=1&bad=%zz",
+  "result": {
+   "key": "GET /api/internal/storage/source",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/API/INTERNAL/STORAGE/SOURCE",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/storage/Source",
+  "result": null
+ },
+ {
+  "method": "get",
+  "url": "/api/internal/storage/source",
+  "result": {
+   "key": "GET /api/internal/storage/source",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "HEAD",
+  "url": "/api/internal/storage/source",
+  "result": {
+   "key": "GET /api/internal/storage/source",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
   "method": "POST",
   "url": "/api/storage/refresh",
   "result": {

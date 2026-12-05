@@ -261,6 +261,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/internal/storage/source",
+  "class": "local-only"
+ },
+ {
+  "method": "GET",
   "path": "/api/issues/:issueId/decisions",
   "class": "local-only"
  },
