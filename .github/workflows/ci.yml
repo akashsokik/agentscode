@@ -37,3 +37,30 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # The Rust core's terminals on each platform's own PTY (ACH-307): ConPTY on Windows had only been
+  # compiled. Its unit tests run a real shell there (cmd.exe), and on Linux the slow-page test
+  # checks that a page far behind still gets every byte and then the exit frame.
+  rust-terminals:
+    name: rust terminals (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # rustup is on every GitHub-hosted image; as release.yml, the toolchain is the current stable.
+      - name: rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+      - run: cargo test -p podcode-core terminals
