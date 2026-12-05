@@ -30,6 +30,7 @@ mod terminals;
 mod transcripts;
 mod wakeups;
 mod prs;
+mod state;
 #[cfg(test)]
 mod proxy_tests;
 
