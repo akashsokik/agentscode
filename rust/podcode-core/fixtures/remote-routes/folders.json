@@ -1,0 +1,1620 @@
+{
+ "tree": "see oracle.mjs: home with proj/sub, .hidden/in, Library/Caches, data/inner, Zeta, alpha, Beta, _under, -dash, 123, beta2, x.y, MiXed, file.txt, proj/readme, and links link-out, link-in, link-hidden, link-data, link-file, link-broken; dataDir <home>/data",
+ "check": [
+  {
+   "input": {
+    "kind": "missing"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "missing"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": null
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": null
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": 12
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": 12
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": ""
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": ""
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "proj"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path, starting with /."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "proj"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path, starting with /."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/a\u0000b"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/a\u0000b"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-is-home",
+    "error": "Choose a folder inside the home folder, not the home folder itself."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-is-home",
+    "error": "Choose a folder inside the home folder, not the home folder itself."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/sub"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj/sub"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/sub"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj/sub"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/readme"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/readme"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden/in"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden/in"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden/missing"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden/missing"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/Library"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/Library"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/LIBRARY"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/LIBRARY"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/library/x"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/library/x"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/Library/Caches"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/Library/Caches"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data/inner"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data/inner"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data/missing"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data/missing"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/missing"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/missing"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/missing/deeper"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/missing/deeper"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/file.txt"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/file.txt"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-out"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-out"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-in"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-in"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-hidden"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-hidden"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-data"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-data"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-file"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-file"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-broken"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-broken"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/../proj"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/../proj"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/proj"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/MiXed"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/MiXed"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/MiXed"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": true,
+    "path": "<root>/home/MiXed"
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<root>/outside"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<root>/outside"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<root>"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<root>"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "/nonexistent-podcode/x"
+   },
+   "allowHome": false,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "/nonexistent-podcode/x"
+   },
+   "allowHome": true,
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  }
+ ],
+ "list": [
+  {
+   "input": {
+    "kind": "missing"
+   },
+   "result": {
+    "path": "<root>/home",
+    "parent": null,
+    "dirs": [
+     {
+      "name": "_under",
+      "path": "<root>/home/_under"
+     },
+     {
+      "name": "-dash",
+      "path": "<root>/home/-dash"
+     },
+     {
+      "name": "123",
+      "path": "<root>/home/123"
+     },
+     {
+      "name": "alpha",
+      "path": "<root>/home/alpha"
+     },
+     {
+      "name": "Beta",
+      "path": "<root>/home/Beta"
+     },
+     {
+      "name": "beta2",
+      "path": "<root>/home/beta2"
+     },
+     {
+      "name": "link-in",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "MiXed",
+      "path": "<root>/home/MiXed"
+     },
+     {
+      "name": "proj",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "x.y",
+      "path": "<root>/home/x.y"
+     },
+     {
+      "name": "Zeta",
+      "path": "<root>/home/Zeta"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": ""
+   },
+   "result": {
+    "path": "<root>/home",
+    "parent": null,
+    "dirs": [
+     {
+      "name": "_under",
+      "path": "<root>/home/_under"
+     },
+     {
+      "name": "-dash",
+      "path": "<root>/home/-dash"
+     },
+     {
+      "name": "123",
+      "path": "<root>/home/123"
+     },
+     {
+      "name": "alpha",
+      "path": "<root>/home/alpha"
+     },
+     {
+      "name": "Beta",
+      "path": "<root>/home/Beta"
+     },
+     {
+      "name": "beta2",
+      "path": "<root>/home/beta2"
+     },
+     {
+      "name": "link-in",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "MiXed",
+      "path": "<root>/home/MiXed"
+     },
+     {
+      "name": "proj",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "x.y",
+      "path": "<root>/home/x.y"
+     },
+     {
+      "name": "Zeta",
+      "path": "<root>/home/Zeta"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "proj"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path, starting with /."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/a\u0000b"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "path-not-absolute",
+    "error": "Give a folder’s full path."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "/ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>"
+   },
+   "result": {
+    "path": "<root>/home",
+    "parent": null,
+    "dirs": [
+     {
+      "name": "_under",
+      "path": "<root>/home/_under"
+     },
+     {
+      "name": "-dash",
+      "path": "<root>/home/-dash"
+     },
+     {
+      "name": "123",
+      "path": "<root>/home/123"
+     },
+     {
+      "name": "alpha",
+      "path": "<root>/home/alpha"
+     },
+     {
+      "name": "Beta",
+      "path": "<root>/home/Beta"
+     },
+     {
+      "name": "beta2",
+      "path": "<root>/home/beta2"
+     },
+     {
+      "name": "link-in",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "MiXed",
+      "path": "<root>/home/MiXed"
+     },
+     {
+      "name": "proj",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "x.y",
+      "path": "<root>/home/x.y"
+     },
+     {
+      "name": "Zeta",
+      "path": "<root>/home/Zeta"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/"
+   },
+   "result": {
+    "path": "<root>/home",
+    "parent": null,
+    "dirs": [
+     {
+      "name": "_under",
+      "path": "<root>/home/_under"
+     },
+     {
+      "name": "-dash",
+      "path": "<root>/home/-dash"
+     },
+     {
+      "name": "123",
+      "path": "<root>/home/123"
+     },
+     {
+      "name": "alpha",
+      "path": "<root>/home/alpha"
+     },
+     {
+      "name": "Beta",
+      "path": "<root>/home/Beta"
+     },
+     {
+      "name": "beta2",
+      "path": "<root>/home/beta2"
+     },
+     {
+      "name": "link-in",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "MiXed",
+      "path": "<root>/home/MiXed"
+     },
+     {
+      "name": "proj",
+      "path": "<root>/home/proj"
+     },
+     {
+      "name": "x.y",
+      "path": "<root>/home/x.y"
+     },
+     {
+      "name": "Zeta",
+      "path": "<root>/home/Zeta"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj"
+   },
+   "result": {
+    "path": "<root>/home/proj",
+    "parent": "<root>/home",
+    "dirs": [
+     {
+      "name": "sub",
+      "path": "<root>/home/proj/sub"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/"
+   },
+   "result": {
+    "path": "<root>/home/proj",
+    "parent": "<root>/home",
+    "dirs": [
+     {
+      "name": "sub",
+      "path": "<root>/home/proj/sub"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/sub"
+   },
+   "result": {
+    "path": "<root>/home/proj/sub",
+    "parent": "<root>/home/proj",
+    "dirs": [],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/readme"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden/in"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/.hidden/missing"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/Library"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/LIBRARY"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/library/x"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/Library/Caches"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-library",
+    "error": "The Library folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data/inner"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/data/missing"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/missing"
+   },
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/missing/deeper"
+   },
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/file.txt"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-out"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-in"
+   },
+   "result": {
+    "path": "<root>/home/proj",
+    "parent": "<root>/home",
+    "dirs": [
+     {
+      "name": "sub",
+      "path": "<root>/home/proj/sub"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-hidden"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-hidden",
+    "error": "Hidden folders cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-data"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-data-dir",
+    "error": "PodCode’s own data folder cannot be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-file"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "not-a-folder",
+    "error": "That is a file, not a folder."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/link-broken"
+   },
+   "result": {
+    "ok": false,
+    "status": 404,
+    "code": "folder-not-found",
+    "error": "That folder does not exist."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/proj/../proj"
+   },
+   "result": {
+    "path": "<root>/home/proj",
+    "parent": "<root>/home",
+    "dirs": [
+     {
+      "name": "sub",
+      "path": "<root>/home/proj/sub"
+     }
+    ],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<home>/MiXed"
+   },
+   "result": {
+    "path": "<root>/home/MiXed",
+    "parent": "<root>/home",
+    "dirs": [],
+    "truncated": false
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<root>/outside"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "<root>"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  },
+  {
+   "input": {
+    "kind": "value",
+    "value": "/nonexistent-podcode/x"
+   },
+   "result": {
+    "ok": false,
+    "status": 400,
+    "code": "folder-outside-home",
+    "error": "Only folders inside the home folder can be used."
+   }
+  }
+ ],
+ "listMax": {
+  "max": 3,
+  "result": {
+   "path": "<root>/home",
+   "parent": null,
+   "dirs": [
+    {
+     "name": "_under",
+     "path": "<root>/home/_under"
+    },
+    {
+     "name": "-dash",
+     "path": "<root>/home/-dash"
+    },
+    {
+     "name": "123",
+     "path": "<root>/home/123"
+    }
+   ],
+   "truncated": true
+  }
+ },
+ "foldersMax": 500,
+ "realHome": "<root>/home"
+}
