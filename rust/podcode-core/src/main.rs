@@ -20,9 +20,11 @@
 //! Until R14 retires TypeScript, the TypeScript server is the whole app behind the front door.
 
 mod events;
+mod families;
 mod family;
 mod proxy;
 mod switches;
+mod transcripts;
 #[cfg(test)]
 mod proxy_tests;
 

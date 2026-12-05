@@ -73,9 +73,12 @@ pub trait Family: Send + Sync {
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a>;
 }
 
-/// Every family this build has; R1 has none. A slice adds its own here.
+/// Every family this build has. A slice adds its own here.
 pub fn all() -> Vec<Arc<dyn Family>> {
-    Vec::new()
+    vec![
+        // R4 (ACH-263): GET /api/agents/:id/entries.
+        Arc::new(crate::families::transcripts::Transcripts::default()),
+    ]
 }
 
 /// The families rust.json switches to Rust, in `all()` order.
