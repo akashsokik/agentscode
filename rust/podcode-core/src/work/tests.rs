@@ -232,15 +232,18 @@ async fn what_the_slice_has_not_proved_goes_to_typescript() {
     git(&repo, &["checkout", "-q", "--detach", "main"]);
     assert!(view(&repo, json!({}), &[]).await.is_ok(), "a detached checkout of main is not in progress");
 
-    // Two cleanup branches: their order is the locale's.
+    // Several cleanup branches come in code-point order (ACH-354), where ICU would differ: Zed first,
+    // a-x before a_x.
     git(&repo, &["checkout", "-q", "main"]);
-    for b in ["one", "two"] {
+    for b in ["two", "one", "a_x", "a-x", "Zed"] {
         git(&repo, &["checkout", "-q", "-b", b]);
         commit(&repo, &format!("{b}.txt"), b);
     }
     git(&repo, &["checkout", "-q", "main"]);
-    git(&repo, &["reset", "-q", "--hard", "two"]);
-    assert!(view(&repo, json!({}), &[]).await.is_err());
+    git(&repo, &["reset", "-q", "--hard", "Zed"]);
+    let row = view(&repo, json!({}), &[]).await.unwrap();
+    let names: Vec<&str> = row["cleanup"]["branches"].as_array().unwrap().iter().filter_map(|b| b["name"].as_str()).collect();
+    assert_eq!(names, ["Zed", "a-x", "a_x", "one", "two"], "agent/x was only ever created from main: not offered");
 
     // Records of the repository, and an owners entry TypeScript cannot read.
     let dir = tempfile::tempdir().unwrap();

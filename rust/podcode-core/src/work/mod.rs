@@ -13,8 +13,8 @@
 //! The graph reserves active branch tips within its 20 rows and retains TS's owner attribution.
 //! Git status disables filter drivers; filesystem and owner writes remain solely in TS.
 //!
-//! Two or more cleanup branches decline: TypeScript sorts them with `localeCompare`, whose order
-//! depends on the machine's ICU locale.
+//! Cleanup branches come in code-point order, as TypeScript sorts them since ACH-354 (it used
+//! localeCompare, the machine's ICU locale, and this slice forwarded two or more).
 
 pub mod git;
 pub mod graph;
@@ -253,9 +253,8 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
             branches.push(json!({ "name": name, "by": "git" }));
         }
     }
-    if branches.len() > 1 {
-        return decline("two or more cleanup branches: localeCompare's order is the machine's locale");
-    }
+    // Code-point order (ACH-354): `str`'s own order, as TypeScript's codePointCompare.
+    branches.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
 
     let tips: Vec<&Value> = in_progress.iter().filter(|r| !worktrees::stale(r, live.map(|l| l.now).unwrap_or(0))).collect();
     let format = "--format=%H%x1f%P%x1f%T%x1f%s%x1f%ct%x1f%D";
