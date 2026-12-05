@@ -4,13 +4,13 @@ Phase 1 of ACH-251. Decisions in force: ACH-D205 (incremental, every agent) and 
 
 | Input | Author | Check |
 | --- | --- | --- |
-| [Core inventory](inputs/inventory-core.md): server core, 127 routes, WS, comms tools, persistence | Hal; its coupling section (f) is still being written | [Rhea](inputs/inventory-core-check.md), whose sections 3 and 5 stand in for (d) and (f) |
+| [Core inventory](inputs/inventory-core.md): server core, 127 routes, WS, comms tools, persistence | Hal, complete with (d) persistence and (f) coupling | [Rhea](inputs/inventory-core-check.md) for (a)-(c) and (e); her sections 3 and 5 cover the same ground as (d) and (f), which Ivy checks once in the follow-up |
 | [Edges inventory](inputs/inventory-edges.md): engines, processes, MCP, Electron | Tam | [Ivy](inputs/inventory-edges-check.md) |
 | [Client map](inputs/clients.md): what the web UI, Electron, MCP and paired Macs call | Eli | [Kai](inputs/clients-check.md) |
 | [Measurements](inputs/measurements.md): CPU, stalls, memory, benchmarks | Lux | none: the numbers come from raw files cited in it |
 | [Architecture research](inputs/research.md) | Bo | [Kai](inputs/research-check.md) |
 | [Test suite and contract harness](inputs/tests.md) | Pia | [Ivy](inputs/tests-check.md) |
-| Spikes: ACH-253 sidecar (merged, 862e11e), ACH-254 driving the CLIs from Rust (open), ACH-255 MCP in Rust (open) | Ada, Tam, Eli | review on each issue |
+| Spikes: ACH-253 sidecar (merged, 862e11e); ACH-254 driving the CLIs from Rust (merged, 00e1676; [findings](../../rust/spikes/engine-cli/FINDINGS.md)); ACH-255 MCP in Rust (open) | Ada (ACH-253, ACH-254), Eli (ACH-255) | Kai reviewed ACH-254 |
 
 All file:line citations are at main dbd4cc5 unless marked. The raw data the inputs cite under `/tmp/ach252*` (profiles, bench output, scripts) was not committed and will not survive; the numbers quoted here and in the inputs are the record.
 
@@ -30,7 +30,7 @@ All file:line citations are at main dbd4cc5 unless marked. The raw data the inpu
   - It does not buy much raw CPU. The biggest per-operation CPU cost, issue claim and submit (about 15 ms and 20 file reads each), is a design problem that Node can fix today (slice R2).
 - **Architecture:**
   - **Rust in front:** `podcode-core` (the ACH-253 sidecar) becomes the front door on the app's port. It serves the route families it owns and proxies everything else, HTTP and WebSocket, to the TypeScript server on an internal port.
-  - **Engines:** Codex, OrcaCode and Antigravity are driven straight from Rust. Claude stays in a small Node engine worker, because the Claude Agent SDK is Node.
+  - **Engines:** all four are driven straight from Rust. ACH-254 showed Claude's CLI control protocol covers what the Agent SDK gave us. A small Node worker stays only as a fallback, if fast mode or `set_permission_mode` can't be matched.
   - **MCP:** the comms MCP server moves to Rust (rmcp).
   - **Electron, web UI and data:** the web UI and Electron stay. The user's `~/.podcode` stays byte-compatible, so there is no migration.
 - **Order of work:**
@@ -103,13 +103,13 @@ The `super/goals` and `notes` route aliases have no caller here. Keeping or drop
 
 ### 2.3 On disk (`~/.podcode`)
 
-From [Rhea's section 3](inputs/inventory-core-check.md) (it fills Hal's missing (d)):
+From [Hal's (d)](inputs/inventory-core.md) and [Rhea's section 3](inputs/inventory-core-check.md), checked by [Ivy](inputs/inventory-core-df-check.md). Transcripts are upsert logs: a later line with the same id is shallow-merged into the earlier entry (store.ts:53-62, 289), so a reader merges by id rather than keeping lines.
 
 | Files | Format | Write |
 | --- | --- | --- |
 | `state.json` | compact JSON, no trailing newline (ACH-237) | atomic: `.tmp-async` (async) and `.tmp` (sync flush) |
 | `transcripts/<agent>.jsonl`, `channels/<id>.jsonl` | compact JSONL | append only. The tail cache keeps byte offsets, and an id probe searches for the literal `"id":"<id>"` (store.ts:311) |
-| `super.json`, `issues.json` | compact JSON plus `\n` | atomic; super.json first (superAgent.ts:210) |
+| `super.json`, `issues.json` | compact JSON plus `\n` | atomic; super.json first (superAgent.ts:212-213) |
 | `queued-prompts.json` | compact JSON, mode 0600 | atomic |
 | `owners.json`, `merges.json`, `issue-links/fast-forwards.json` | pretty, 2-space indent, no `\n` | atomic |
 | `projects/<CODE>/{decisions,notes}.md`, `.ids.json`, `project.json`, `codes.json` | Markdown with a fixed heading layout; JSON counters | atomic |
@@ -143,13 +143,13 @@ The only native Node addon at runtime is `node-pty` 1.1.0.
 
 ### 2.5 Coupling: where the core can and cannot be cut
 
-From [Rhea's section 5](inputs/inventory-core-check.md) (it fills Hal's missing (f)). Hal's own section will be folded in when it lands.
+From [Hal's (f)](inputs/inventory-core.md) and [Rhea's section 5](inputs/inventory-core-check.md), checked by [Ivy](inputs/inventory-core-df-check.md).
 
 - **C1: the Store is a set of public mutable fields** (agents, projects, settings, messages, conversations, channels, posts).
   - Outside code writes them directly: Mailbox 9 sites, Channels 5, the manager 31, plus 27 `store.save()` calls.
   - The message and conversation objects are mutated in place.
 - **C2: every mutation site broadcasts its own event.** The store doesn't. Moving the store without its broadcasts leaves the UI stale.
-- **C3: about 30 in-memory maps in the manager.** Examples: runners, tokens, approvals, idle timers, tools in flight, merges and sandboxes running. They tie comms dispatch to the runner lifecycle.
+- **C3: 41 in-memory Maps and Sets in the manager** (manager.ts:343-5852). Examples: runners, tokens, approvals, idle timers, tools in flight, merges and sandboxes running. They tie comms dispatch to the runner lifecycle.
 - **C4: state-driving timers.** The SuperAgent tick (60 s), the store and prompt-queue debounces, wake, the dream timeout, idle timers and the WS ping. Each reads the maps in C1 and C3.
 - **C5: the narrowest real seam is the host callbacks** that the manager passes to Mailbox and Channels (manager.ts:515-560). Mailbox, Channels and the Store form one "comms core".
 - **C6: issue changes call back into the manager** to broadcast `super`.
@@ -158,7 +158,11 @@ From [Rhea's section 5](inputs/inventory-core-check.md) (it fills Hal's missing 
 - There is no cheap way to move part of the core state into Rust while the TypeScript manager keeps mutating it in place.
 - The leaf families that own their own files can move early.
 - The core state moves as one unit (R11), developed in parallel sub-slices and switched on together.
-- R11's internal module order follows C5: comms core first, then issues, then the manager loop.
+- R11's internal order follows Hal's (f):
+  - the SuperStore first (R11b);
+  - then the comms core (R11a), which first needs the Store to get a command API in place of direct field writes (C1);
+  - then the manager loop.
+- All of them are still switched on together by R11.
 
 ---
 
@@ -203,7 +207,7 @@ R2 closes these first, so every later slice has a before and an after:
 
 ## 4. Architecture
 
-### 4.1 Choice: a Rust front door, a strangler behind it, and a Node worker only for Claude
+### 4.1 Choice: a Rust front door, a strangler behind it, and the engines driven from Rust
 
 | Option | For | Against | Verdict |
 | --- | --- | --- | --- |
@@ -241,12 +245,29 @@ From [Kai's check](inputs/research-check.md) 1 against node_modules and server/a
 | Codex | `codex exec --json` and `exec resume` (JSONL); `codex app-server` (JSON-RPC) for usage | Spawn from Rust |
 | OrcaCode | `orcacode --json --prompt-file` (JSONL); approvals over stdio | Spawn from Rust |
 | Antigravity | `agy acp` (JSON-RPC over stdio) | Spawn from Rust |
-| Claude | The Agent SDK. It spawns its bundled `claude` binary with stream-json, and handles permission callbacks, hooks and MCP config in Node. | **A Node engine worker**, unless ACH-254 shows that driving `claude` directly covers permissions, hooks and resume |
+| Claude | The Agent SDK. It spawns its bundled `claude` binary with stream-json, and handles permission callbacks, hooks and MCP config in Node. | **Driven from Rust over the CLI's stream-json control protocol** (SuperAgent's call after ACH-254). The Node worker is a fallback only, kept if fast mode or `set_permission_mode` can't be matched. |
+
+**What ACH-254 proved** ([findings](../../rust/spikes/engine-cli/FINDINGS.md); claude 2.1.321, codex-cli 0.167.0):
+- The Agent SDK is only a client of the `claude` CLI's control protocol (`-p --input-format stream-json --output-format stream-json --verbose`, with stdin kept open). Rust drove it directly:
+  - tool permission prompts: `--permission-prompt-tool stdio`, then `can_use_tool`;
+  - PreToolUse hooks: `initialize` with `hookCallbackIds`, then `hook_callback`;
+  - `interrupt`, `--resume`, the commands list from `initialize`, `--mcp-config` with `--strict-mcp-config`, and usage and cost.
+- **Still open before Claude switches over:**
+  - the fast-mode opt-in (`system/init` reports `fast_mode_disabled_reason: "sdk_opt_in_required"`);
+  - `set_permission_mode` (the live autonomy change);
+  - images in a user message, and `--fork-session` for side questions;
+  - where the `claude` binary comes from: the user's install (what `ctx.binPath` prefers) or a bundled copy.
+- **The protocol is not a documented stable API.** R10 must:
+  - pin the supported CLI version range and check `claude --version` at start;
+  - parse leniently (unknown types become `Other`);
+  - run a protocol-drift contract test (the spike's scenarios) per pinned version, locally or in CI with a token login.
+- **Codex is a straight port.** codex.ts already spawns the CLI. Its MCP servers need `-c mcp_servers.<name>.default_tools_approval_mode="approve"` under `approval_policy="never"`, or the CLI refuses the calls.
+- `codex app-server` (JSON-RPC: interrupts, deltas) is worth evaluating in R10. It was not tested.
 
 **One runner protocol for all four, from R10.**
 - In the end state, the Rust core talks to every engine through a single runner protocol: JSON lines carrying `RunnerHooks` and `Runner` (runner.ts:70, :125).
-  - It is defined in R10 and spoken by the Rust adapters and the Node claude-worker.
-  - The worker also serves the SDK's two other users: dreams (`query`) and model listing.
+  - It is defined in R10 and spoken by the Rust adapters, including Claude's.
+  - Dreams (`query`) and model listing, the SDK's other two users, go through the same Claude adapter. The Node claude-worker exists only if the fallback is needed.
 - **Tests use a different stub until R10.** The TypeScript server spawns real engine CLIs and has no external runner protocol, so the R0 test stub must speak a protocol it already understands. Per [Ivy](inputs/tests-check.md) 7:
   - The Level-2 stub engine is ACP, extending the existing `tests/fixtures/antigravity/fake-agy.mjs`, plus a control socket for the test.
   - Tests that depend on one engine's behaviour (mid-turn mail, the Claude session's lifetime) get that engine's protocol fake.
@@ -355,25 +376,25 @@ Sizes, in agent-time:
 | R0c | Goldens (record mode from ts), normaliser, recorded homes per schema era | `tests/contract/golden/`, `homes/` | each home: `/api/state`, entries and posts match | M | R0a | Lux |
 | R0d | Contract files for the six gap areas | `tests/contract/*.test.ts` | each runs green under ts | L | R0a, R0b | all, in parallel |
 | **R1** | **Front door**:<br>- `podcode-core` on 4320 proxies all HTTP and WS (binary frames too) to TS on an internal port;<br>- `PODCODE_PUBLIC_PORT` for every URL internal clients build (MCP tools URL, push-guard hooks, restart slot, login link, Electron origin, browser bridge; §4.1);<br>- the `/ws` event merge and snapshot patch hooks;<br>- `rust.json` reading and the lock file | `rust/podcode-core` (proxy, switches), `electron/coreSidecar.ts`, the startup in `electron/main.ts` | The whole contract suite with `target=rust` and every family on ts must pass 100%: a pure proxy, so this pins the proxy itself | M | R0a | Ada |
-| **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through; per-issue `super` diffs; a per-recipient mailbox index | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
+| **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through, which stays synchronous so claims stay atomic (superAgent.ts:305-306: read, check and write in one call, so of two claims on one issue exactly one wins): SuperStore has no cache, and re-reads about 0.9 MB, growing with the issue count, at 101 manager call sites, and super.json holds the issues twice ([Hal](inputs/inventory-core.md) (d), (f)); per-issue `super` diffs; a per-recipient mailbox index; a cache with mtime check for the per-prompt reads of soul.md, memory.md, user.md and notes and decisions | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
 | R3 | **Stateless reads and static files** in Rust: files tree, read and list; fs list and mkdir; git status and diff; `/browser-auth-sw.js`, `/demos/*`, the SPA catch-all with CSP. The front door takes over the `localOnly` and `userOnly` guards for the families it owns. | `rust/podcode-core/src/{files,git,statics,auth}.rs` | contract files for these routes, including 403 and 404 and the guards | M | R1 | Tam |
-| R4 | **Transcript reads**: `GET /api/agents/:id/entries` (with `from=` and resume), a streaming JSONL parse, the tail cache; TS stays the single appender | `src/transcripts.rs` | the entries and resume contract; recorded homes; the memory bench must show no 188 MB transient | M | R1, R0c | Lux |
+| R4 | **Transcript reads**: `GET /api/agents/:id/entries` (with `from=` and resume), a streaming JSONL parse that shallow-merges lines by id (upsert log, store.ts:53-62), the tail cache; TS stays the single appender | `src/transcripts.rs` | the entries and resume contract; recorded homes; the memory bench must show no 188 MB transient | M | R1, R0c | Lux |
 | R5 | **Work view, PRs, usage, storage report**: git, `gh` and the engine usage readers spawned from tokio; their caches (merges.json, fast-forwards.json pretty) | `src/{work,prs,usage,storage}.rs` | contract files with stub `git`, `gh`, `codex app-server` and `agy` on PATH | L | R1 | Eli |
 | R6 | **Notes and decisions**: `/api/refs*`, plus the `note_add`, `decision_add`, `ref_get` and `ref_search` tools. The front door routes `/api/comms` by tool name and asks TS for the caller of a token over an internal route. TS reads the files directly for prompts. | `src/refs.rs`, projects/<CODE>/* | the refs routes and the four tools over `/api/comms`; byte-identical notes.md and decisions.md | M | R1, R0d (comms) | Hal |
 | R7 | **Terminals** with portable-pty: routes, `/ws/terminal/<id>` binary frames, resize and exit, SIGHUP then KILL; the `terminals` event through the merge; drops node-pty | `src/terminals.rs` | terminals.test.ts black-box (7) on Linux and macOS | M | R1 | Ada |
 | R8 | **MCP server in Rust** (rmcp): the same 71 tools and schemas, the mid-turn wrapper, the timeouts. Engines get the Rust binary as their MCP command. | `rust/podcode-mcp` | a schema-equality test against tools.ts; an MCP round trip per engine | S-M | ACH-255 | Eli |
 | R9 | **Process tools**: push guard (redeem, check, hook install), restart slot, review sandbox, merge_issue, run_check; the eyes tools by name over `/api/comms` | `src/{pushguard,restart,sandbox,merge,checks}.rs` | push-guard and restart-slot contracts; reviewSandbox and mergeIssue tests against the Rust target | L | R1, R6's tool routing | Pia |
-| R10 | **Engine layer**: defines the runner protocol (JSON lines of RunnerHooks and Runner, `docs/rust-migration/runner-protocol.md`) and its host in Rust; the Codex, OrcaCode and Antigravity adapters; the process tracker on tokio; the Node `claude-worker` (runner, dream `query`, model listing). The TS manager switches to external runners through the same protocol first. | `rust/podcode-engines`, `engines/claude-worker/` | Level-1 protocol fakes per engine, replaying recorded ndjson (fake-agy.mjs is the template); the turn-loop contract with each engine | L | R0b, ACH-254 | Tam (Codex, OrcaCode, Antigravity), Lux (Claude worker) |
+| R10 | **Engine layer** (Claude from Rust, per ACH-254; Node worker only as a fallback): pin the claude CLI version range plus a protocol-drift contract test; settle the fast-mode opt-in, `set_permission_mode`, images, `--fork-session` and the binary's source. Defines the runner protocol (JSON lines of RunnerHooks and Runner, `docs/rust-migration/runner-protocol.md`) and its host in Rust; the Codex, OrcaCode and Antigravity adapters; the process tracker on tokio; a Claude adapter in Rust over the CLI control protocol (runner, dream `query`, model listing), with the Node `claude-worker` built only as the fallback. The TS manager switches to external runners through the same protocol first. | `rust/podcode-engines`, `engines/claude-worker/` | Level-1 protocol fakes per engine, replaying recorded ndjson (fake-agy.mjs is the template); the turn-loop contract with each engine | L | R0b, ACH-254 | Tam (Codex, OrcaCode, Antigravity), Lux (Claude worker) |
 | **R11** | **Core switch-over**: one switch, `"core": "rust"`. Developed in parallel sub-slices in `rust/podcode-core`, each with Rust unit tests from shared table fixtures and its contract files: | all remaining state and routes | the whole contract suite under rust, on recorded homes and live-shaped data | XL | R4, R6, R9, R10, R0d | all |
 | R11a | Store and comms core: state.json, Mailbox and Channels behind the host-callback seam (C5) | | mail, delegation and channel contracts | L | | Hal |
-| R11b | Issues, claims, reviews, SuperAgent commands, the decision log (super.json and issues.json, with R2's design) | | claim and review contracts | L | | Pia |
+| R11b | Issues, claims, reviews, SuperAgent commands, the decision log (super.json and issues.json, with R2's design). Each claim, review and release is one command inside the store, never a read then a write across IPC (superAgent.ts:305-306). Built first among R11's sub-slices (§2.5). | | claim and review contracts | L | | Pia |
 | R11c | Manager turn loop: send, queue (queued-prompts.json 0600), stop, new session, approvals, asks, mid-turn mail, idle | | the turn-loop contract | L | | Ada |
 | R11d | Wake-ups, check-backs, watches; the SuperAgent tick and its timers (C4) | | the clock-controlled contracts | M | | Lux |
 | R11e | Dreams, memory, soul, profile, walkthroughs, attachments, produced files | | the dream and memory contracts | M | | Tam |
 | R11f | Settings, models, `/api/state` snapshot, every remaining route and event | | the 127-route sweep and the 25 events | M | | Eli |
 | R12 | **Paired Macs and remote access**: the remote listener, machines, remoteAccess, browser streams, paired mail (the Electron LAN relay stays) | `src/remote/*` | the machines and remote* tests (two servers) under rust | L | R11 | Tam + Eli |
-| R13 | **Electron end state**: main starts only `podcode-core` and the claude-worker; `parentPort` replaced (§4.7); the TS server left out of the bundle | electron/main.ts, bridge.ts, packaging | the restart-slot run on all four platforms; the release workflow; the bundle guard | M | R11, R12 | Ada |
-| R14 | **Retire the TS server**: delete server/ except the claude-worker (Appendix A: nothing left unowned); the contract CI requires rust | | 100% contract parity (ACH-D206) | S | R13 | Hal |
+| R13 | **Electron end state**: main starts only `podcode-core` (plus the claude-worker only if R10 needed the fallback); `parentPort` replaced (§4.7); the TS server left out of the bundle | electron/main.ts, bridge.ts, packaging | the restart-slot run on all four platforms; the release workflow; the bundle guard | M | R11, R12 | Ada |
+| R14 | **Retire the TS server**: delete server/ (keeping the claude-worker only if R10 needed the fallback; Appendix A: nothing left unowned); the contract CI requires rust | | 100% contract parity (ACH-D206) | S | R13 | Hal |
 
 ### 5.1 What runs in parallel
 
@@ -420,21 +441,21 @@ flowchart LR
    - Recorded homes, and a long run of the Rust core on a copy of a real-shaped home, never the live one, before the default flips.
 2. **Two writers on one file.** Mitigation: one owner per family, enforced by the lock file and by the switches (§4.5 rule 1).
 3. **Byte drift in the data files:** floats, key order, newlines, surrogates (P1-P5). Mitigation: serialisation tests per file against TS output, and recorded homes.
-4. **The Claude Agent SDK changes often** (0.3.x). Mitigation: the worker pins the version, and the runner protocol isolates it from the core.
+4. **The Claude CLI's control protocol is undocumented and may change** (ACH-254). Mitigation: a pinned version range checked at start, lenient parsing, and a protocol-drift contract test per pinned version. The Node worker remains as a fallback.
 5. **The MCP tool timeouts are the client's** (10 s by default). If the Rust core is slower on a tool, the agent sees a timeout while the work completes. Mitigation: a tool-latency budget in the contract files.
 6. **Cross-platform PTY and process groups.** ConPTY on Windows (portable-pty); process groups with process-wrap 11, which replaces the deprecated command-group ([Kai](inputs/research-check.md) 2). Mitigation: the terminals and process-tool contracts on all three OSes in CI.
-7. **More processes during the transition:** Electron, the TS server, `podcode-core`, and later the claude-worker. Baseline memory rises a little until R13. The ACH-253 sidecar's RSS will be measured in R1.
+7. **More processes during the transition:** Electron, the TS server, `podcode-core`, and the claude-worker if the fallback is needed. Baseline memory rises a little until R13. The ACH-253 sidecar's RSS will be measured in R1.
 8. **Cost and calendar.** The work is weeks of agent-time across seven agents and is bounded by engine room (ACH-D185). Not a release blocker: main stays releasable, with every slice off by default until proven.
 9. **Rust in a TypeScript team.** Reviews need someone fluent. Mitigation: small slices; `cargo clippy -D warnings` and `cargo test` in CI from R1.
 
 ### 6.2 What we would not port
 
 - **The web UI and Electron main, preload, browser.ts and lanRelay** (ACH-D94 keeps Electron).
-- **The Claude Agent SDK.** It stays in the Node claude-worker unless ACH-254 proves otherwise.
+- **The Claude Agent SDK.** It is not ported: Rust speaks the CLI's protocol directly (ACH-254). The SDK survives only in the fallback worker, if fast mode or `set_permission_mode` can't be matched.
 - **Scripts:** release, heavy.mjs, capture kit and stall-repro.
 - **Web and shared tests:** the 553 web and 72 shared tests stay TypeScript.
-- **One-time migrations:** the `~/.agentscode` move (boot.ts, dataDir.ts). Keep it in TS for one more release, then drop it (§7).
-- **Route aliases with no caller:** `super/goals` and the `notes/:id/issues` alias. Port or drop per the version policy (§7).
+- **One-time migrations:** the `~/.agentscode` move (boot.ts, dataDir.ts). TypeScript keeps running it until R14; Rust never carries it (§7).
+- **Route aliases with no caller:** `super/goals` and the `notes/:id/issues` alias. They are ported in their slices and dropped at R14 (§7).
 
 ---
 
@@ -442,11 +463,11 @@ flowchart LR
 
 | Question | Who answers | Blocks |
 | --- | --- | --- |
-| ACH-254: can Rust drive `claude` directly, with permission callbacks, hooks, MCP config and resume, or does Claude keep the Node worker? Also confirms the Codex, OrcaCode and agy adapters. | Tam, spike | R10's Claude part |
+| ~~ACH-254~~ **Done:** Rust drives `claude` and `codex` directly. The remaining Claude items (fast mode, `set_permission_mode`, images, fork, the binary's source) are in R10. | | |
 | ACH-255: rmcp with the 71 tools and the mid-turn wrapper; binary size and start time | Eli, spike | R8 |
-| Hal's coupling section (f): any seam beyond C5 | Hal | R11's sub-slice order |
-| Version policy: keep or drop the `super/goals` and `notes` aliases, and the `~/.agentscode` migration? | SuperAgent | R3, R11f |
-| Windows code signing for the new binaries | SuperAgent and the user | R13 on Windows |
+| ~~Hal's coupling section~~ **Done:** inventory-core.md (f) recommends pure leaves, the HTTP/WS front, transcripts (7 manager call sites, the narrowest cut), ProjectRefs, the SuperStore, the comms core after Store gets a command API, and the runtime last. The plan follows that order, including the SuperStore before the comms core inside R11 (§2.5). | | |
+| ~~Version policy~~ **Decided by the SuperAgent (2026-12-05):** keep the `super/goals` and `notes` aliases, port them in their slices and drop them only at R14. Rust does not carry the `~/.agentscode` migration: TypeScript keeps running it until R14. | | |
+| ~~Windows code signing~~ **Decided by the SuperAgent:** sign the new binaries the same way release.yml signs the Electron app today. No new certificate or account (outside accounts are ask-first). | | |
 
 ---
 
@@ -459,7 +480,7 @@ flowchart LR
 | `server/agentArchive.ts` | 276 | archives a removed agent's home | R11e |
 | `server/agentHome.ts` | 440 | agent homes: soul, memory, prompt files | R11e |
 | `server/agents/antigravity.ts` | 605 | Antigravity runner (agy acp) | R10 |
-| `server/agents/claude.ts` | 902 | Claude Agent SDK runner | R10 (Node claude-worker) |
+| `server/agents/claude.ts` | 902 | Claude Agent SDK runner | R10 (Rust CLI driver; Node worker only as fallback) |
 | `server/agents/codex.ts` | 408 | Codex runner (exec --json) | R10 |
 | `server/agents/describe.ts` | 229 | tool calls to short human text | R10 |
 | `server/agents/orcacode.ts` | 458 | OrcaCode runner (--json) | R10 |
@@ -480,7 +501,7 @@ flowchart LR
 | `server/comms/threads.ts` | 54 | thread resolution | R11a |
 | `server/comms/tools.ts` | 731 | MCP tool registry | R8 (schemas), R11a (dispatch) |
 | `server/config.ts` | 119 | ports, data dir, runtimes, engine detection | R1, R13 |
-| `server/dataDir.ts` | 207 | ~/.agentscode to ~/.podcode move | R11f (or dropped, §7) |
+| `server/dataDir.ts` | 207 | ~/.agentscode to ~/.podcode move | not ported (§7); TS runs it until R14 |
 | `server/dream.ts` | 1,477 | dreaming | R11e (model calls via R10) |
 | `server/engineSwitch.ts` | 85 | switching an agent's engine | R11c |
 | `server/engineUsage.ts` | 183 | usage windows across engines and paired Macs | R5 |

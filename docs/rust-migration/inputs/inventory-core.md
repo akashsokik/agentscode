@@ -1,7 +1,8 @@
-# ACH-252 part 1a: inventory of server/'s core (main dbd4cc5)
+# ACH-252 part 1a: inventory of server/'s core (main dbd4cc5, holds for 862e11e)
 
 Read-only, from a `git archive` of dbd4cc5 (`server/`, `shared/`). Every `file:line` is at that
-commit. Line counts are from `wc -l`. The engines, processes, remote access and Electron are Tam's
+commit. `git diff dbd4cc5 862e11e -- server shared` is empty, so they hold for 862e11e too.
+Sections (d) and (f) and manager.ts's row were written from 862e11e by Hal. Line counts are from `wc -l`. The engines, processes, remote access and Electron are Tam's
 half and appear here only where the core calls them.
 
 Contents:
@@ -36,7 +37,7 @@ Contents:
 | server/walkthroughs.ts | 242 | Walkthroughs: `<home>/walkthroughs/<id>/` with `walkthrough.json`, `walkthrough.md` and images. | Per `create_walkthrough` call and per walkthrough read. | Sync throughout (walkthroughs.ts:51-220). |
 | server/comms/channels.ts | 669 | Channels: posts, mentions, delivery to members, threads. | Per channel post, per mention delivery. Broadcasts `channel`, `channelRemoved` and `post` (channels.ts:174, 384, 612, 625, 659). | None directly: persists through `Store` (constructor, channels.ts:104). |
 | server/comms/mailbox.ts | 1,025 | Durable agent-to-agent mail: one peer turn at a time per recipient, delegations and reports, side answers beside a running turn (mailbox.ts:62-68). | Per peer message: queue, deliver as a turn, retry and park, drain. | None directly: persists through `Store` (constructor, mailbox.ts:87). |
-| server/comms/mcp.ts | 29 | The stdio MCP server each agent process starts. It forwards every tool call to `POST /api/comms` with the agent's bearer token (mcp.ts:15-26). | Per tool call; timeouts of 10 s, 50 s or 330 s by tool (mcp.ts:22). | HTTP to the server; stdio to the agent CLI. |
+| server/comms/mcp.ts | 29 | The stdio MCP server each agent process starts. It forwards every tool call to `POST /api/comms` with the agent's bearer token (mcp.ts:15-26). | Per tool call; client timeouts by tool (mcp.ts:23): 330 s for `run_check`, 50 s for `browser_*`, `gh_*`, `app_screenshot` and `create_agent`, and **10 s for every other tool**, including `review_sandbox`, `take_action` and `review_issue`. | HTTP to the server; stdio to the agent CLI. |
 | server/comms/staleMail.ts | 89 | Drops repeated mail and replaces stale mail about the same issues (ACH-175). Pure. | Per queued peer message. | None. |
 | server/comms/threads.ts | 54 | Thread resolution for channel posts. Pure. | Per channel read. | None. |
 | server/comms/tools.ts | 731 | The MCP tool registry: zod input schemas and the tool name lists (comms, claim, wake, ref, browser, super, eyes). Runs inside each agent's MCP process. | Per tool call: validation in the agent's process. | None. |
@@ -60,7 +61,7 @@ How auth works:
 - **Paired machines:** `machines.router()` (app.ts:244) passes namespaced ids to a paired machine
   before the local routes.
 
-125 routes on the local listener:
+127 routes on the local listener, in 125 rows: the `${action}` row is 3 routes (retry, release, cancel):
 
 | Method | Path | Defined | Handler | Auth |
 |---|---|---|---|---|
@@ -164,7 +165,7 @@ How auth works:
 | GET | `/api/usage/:engine` | server/app.ts:693 | usage.usage() | user key |
 | POST | `/api/usage/:engine/refresh` | server/app.ts:696 | usage.usage() | user key |
 | PATCH | `/api/settings` | server/app.ts:699 | manager.updateSettings() | user key |
-| GET | `/` | server/app.ts:733 | SPA index.html from dist | none (page) |
+| GET | `/*` (any GET not matched above) | server/app.ts:726-731 | With a dist: `express.static(dist, {index:false})`, then a catch-all that sends index.html for client-side routes. Without a dist: `GET /` sends the text "PodCode API is running..." (app.ts:732-734). | none (page) |
 | GET | `/api/machines` | server/machines.ts:1111 | Machines.list() | user key; paired machines (ACH-88) |
 | POST | `/api/machines` | server/machines.ts:1112 | Machines.add() | user key; paired machines (ACH-88) |
 | PATCH | `/api/machines/:id` | server/machines.ts:1115 | Machines.rename() | user key; paired machines (ACH-88) |
@@ -189,6 +190,20 @@ How auth works:
 | GET | `/api/storage` | server/storageRoutes.ts:11 | StorageUsage.get() | user key |
 | POST | `/api/storage/refresh` | server/storageRoutes.ts:12 | StorageUsage.get(true) | user key |
 | POST | `/api/storage/reveal` | server/storageRoutes.ts:13 | openFolder() (reveal in Finder) | user key |
+
+Also part of the contract, though not rows above (from Rhea's R3, checked):
+- **`/demos/*`:** `app.use('/demos', demosRoute(DEMOS_DIR))` (app.ts:197), with realpath containment
+  (app.ts:111-118). A path outside the folder gets 403; a missing file gets 404.
+- **The `/api` 404:** `{error:'Not found.'}` (app.ts:259-261).
+- **Errors:** `apiError` (app.ts:269-275) always sends `{error}`.
+  - An `HttpError` keeps its own status.
+  - A JSON parse failure is 400.
+  - A body over the limit says "That upload is too large.".
+  - A status of 500 or above is logged.
+- **Body limits:** `express.json` at 2 MB (app.ts:168); `express.raw` at 4 MB on the two attachment
+  POSTs (app.ts:363, 581).
+- **CSP:** `frame-ancestors 'self'` (app.ts:720-723). It is added after every route is mounted, so only
+  the static dist, the SPA catch-all and the dev `GET /` carry it.
 
 The remote listener (remoteServer.ts:301-479) re-mounts a subset with its own guards:
 - the agent, project and terminal writes;
@@ -242,11 +257,11 @@ The `ServerEvent` types (shared/types.ts:1120-1160), each with where it is sent:
 | `machines` | `machines: MachineView[]` | machines.ts:668 |
 
 How the hub sends them:
-- `broadcast(event, forLocal?)`: one `JSON.stringify` per event; a remote device's socket gets
-  `view(event)` (hub.ts:29-41).
+- `broadcast(event, forLocal?)`: one `JSON.stringify` per event, a second for `forLocal` (hub.ts:31), and
+  one more per remote-device socket whose `view(event)` changes the event (hub.ts:38-39) (hub.ts:29-41).
 - `broadcastRemote` and `broadcastLocal` (hub.ts:44-56) limit the audience.
-- The manager and the channels broadcast through a `broadcast` callback (manager.ts:501, 551), not
-  through the hub directly.
+- The manager calls `this.hub.broadcast` directly at 24 sites. Dreamer and Channels get a `broadcast`
+  callback from it (manager.ts:501, 551). The Store never broadcasts (see (f)).
 
 ## (d) Persistence formats under ~/.podcode
 
@@ -335,13 +350,13 @@ folder (reviewSandbox.ts:182-183).
 How a tool call flows:
 - Agent CLI → stdio MCP (comms/mcp.ts) → `POST /api/comms {tool, args}` with `Authorization: Bearer
   <token>` (mcp.ts:15-26) → `manager.commsCall` (manager.ts:4192) → `commsTool` (manager.ts:1736).
-- `commsCall` may wrap the result as `{ podcodeMidTurnMail: string, result }` (tools.ts:69,
+- `commsCall` may wrap the result as `{ podcodeMidTurnMail: string, result }` (tools.ts:70,
   manager.ts:4198), for urgent mail waiting for the caller's turn (ACH-149).
 
 `commsTool` (manager.ts:1736-1886) runs in this order:
 1. **Who is calling:** the token is looked up in `sideTokens`, then `tokens` (manager.ts:1738-1740);
    an unknown token is a 401.
-2. **Legacy names:** old goal names are mapped by `canonicalTool` (tools.ts:52, manager.ts:1742).
+2. **Legacy names:** old goal names are mapped by `canonicalTool` (tools.ts:49, manager.ts:1742).
 3. **Known tools:** a tool outside `COMMS_TOOLS`, `SUPER_TOOLS` and `EYES_TOOLS` is a 400
    (manager.ts:1747). `set_project_lead` is always refused (manager.ts:1746).
 4. **Side answers:** only `SUPER_SIDE_COMMS` (manager.ts:1749).
@@ -417,6 +432,147 @@ How a tool call flows:
 | `take_action` | super | tools.ts:671 | superCommand manager.ts:3027 |
 | `browser_open`, `browser_list`, `browser_close`, `browser_snapshot`, `browser_screenshot`, `browser_console` | browser (the SuperAgent may use these six) | tools.ts:590-592 (one loop) | browserTool manager.ts:5499 (browser bridge, Tam's half) |
 | `browser_click`, `browser_type`, `browser_press`, `browser_eval` | browser (not the SuperAgent) | tools.ts:590-592 | browserTool manager.ts:5499 |
-| `list_goals`, `add_goal`, `update_goal`, `complete_goal` | legacy names of the issue commands (ACH-D38) | tools.ts:677-680 | mapped by canonicalTool (tools.ts:52) to the issue commands |
+| `list_goals`, `add_goal`, `update_goal`, `complete_goal` | legacy names of the issue commands (ACH-D38) | tools.ts:677-680 | mapped by canonicalTool (tools.ts:49) to the issue commands |
 
-@@COUPLING@@
+## (f) Coupling notes and strangler seams
+
+Every count below comes from a grep over the 862e11e tree, and each one names its pattern so it can
+be rerun.
+- `this.store.<x>`: occurrences of `this\.store\.[a-zA-Z]*`, so method calls are included.
+- Rhea's lower figures (Mailbox 64, Channels 38) counted differently, which explains the gap.
+
+### Import graph (server-internal; `shared/` left out)
+
+| Module | Imports (server) | Imported by (core) |
+|---|---|---|
+| manager.ts | 51 modules (`from './...'`, unique): every core file plus the engines, worktrees, github, checks, sandbox, merge, restart slot, browser bridge and machines' paired mail | app.ts, index.ts only |
+| app.ts | manager, hub, machines, remoteControl, terminals, usage, userAuth, stallLog, storage routes, fileList, projects and 7 more | index.ts |
+| store.ts | comms/threads, config, superAgent (**type only**: `SuperEvent`, store.ts:3) | manager, Mailbox, Channels, RefMentions, index.ts |
+| superAgent.ts | errors | manager, store (type) |
+| comms/mailbox.ts | errors, staleMail, store | manager; Channels (type) |
+| comms/channels.ts | mailbox (type), store, threads, errors, agents/describe, agents/runner (types) | manager |
+| projectRefs.ts | agentHome (`looksSecret` only) | manager, notesApi, issueLinks, staleMail, comms/tools |
+| dream.ts | agentHome, userProfile (**type only**), errors | manager, userProfile |
+| userProfile.ts | agentHome, dream (`distinctive`), errors | manager; dream (type) |
+| work.ts | workOwners, projects, dataDir, envHygiene, workspace, errors | manager, issueLinks |
+| hub.ts, workOwners.ts, promptQueues.ts, comms/threads.ts | **none** | |
+| wakeups.ts | errors | manager |
+| comms/staleMail.ts | projectRefs (pure helpers) | mailbox |
+
+What the graph says:
+- **The graph is a star.** Only manager.ts (and app.ts and index.ts above it) imports the whole tree.
+  Nothing below the manager imports it back.
+- **There are no runtime cycles.** dream and userProfile point at each other, but dream's side is type only.
+- **The leaves are cheap first ports**, because each ports with its own tests and nothing else moves with it:
+  - hub, workOwners, promptQueues and threads have no server imports;
+  - wakeups and superAgent import only `errors`;
+  - staleMail imports only projectRefs' pure helpers.
+
+### manager.ts regions (from its `// ----` dividers)
+
+| Lines | Region | What it touches |
+|---|---|---|
+| 1-338 | Module helpers; the restart slot's decision entry (210-338) | restartSlot |
+| 339-881 | 41 fields; the constructor wires every collaborator (431-558); `init` (560-638); project codes and the refs prompt text (656-812); `snapshot`, models, `shutdown` | everything |
+| 882-1704 | Agents: create, update, remove, engine switch (1183-1241), the send pipeline (1318-1386), attachments, tool tracking (1421-1445), stop, `newSession`, entries, commands, approvals | Store.agents, runners, queues, homes |
+| 1705-1732 | Channels wrappers | Channels |
+| 1733-2107 | `commsTool` dispatch (1736) and the message tools, lessons, `publishMessage` | everything, by tool |
+| 2108-2302 | Runners: `runnerFor` (2110), `execution` (the comms token, `preparePrompt`, 2140-2193), `promptContext`, profile and memory reads | runners, tokens, homes, refs, profile, Mailbox |
+| 2303-2362 | Memory and dreaming wrappers | homes, Dreamer |
+| 2363-2618 | SuperAgent view, `publishSuper` (2393), `take_action` and its approval gates | SuperStore, watcher, hub |
+| 2619-3194 | Restart slot, local update, `superCommand` (2883-3116), `wakeSuper`, `addIssue`, `listAgents` | restartSlot, SuperStore, Store |
+| 3195-3365 | Mail with paired Macs and devices (ACH-112) | Mailbox, machines (Tam's half) |
+| 3366-4497 (no divider; inferred) | Claims and review: `settleClaims`, lapse warnings, `claimTool` (3707), `createIssues`, `issueFeed`, leads (3944-4080), mid-turn mail (4109-4191), `commsCall` (4192), claim touches and claim prompts (4271-4497) | SuperStore (most of its 101 sites), Mailbox, runners |
+| 4498-4609 | Engine limits (ACH-204) | usage |
+| 4610-5241 | Wake-ups (`wakeTool` 4617, `idleTick` 4688, `deliverWakes`), review reservations, issue and routine CRUD, asks, undo, side answers, `superTick` (5203) | SuperStore, watcher, Mailbox |
+| 5242-5495 | User profile; **`hooksFor` (5326-5466)**, the runner-to-state bridge; approvals | Store.agents, hub, Channels, Mailbox, claims |
+| 5496-5794 | Browser tools; eyes (gh, `run_check`, review sandbox, merge, app screenshot) | browserBridge, github, checks, reviewSandbox, mergeIssue |
+| 5795-5848 | Walkthroughs | walkthroughs.ts |
+| 5849-6095 | Whereabouts, **`onTurnEnd` (5944)**, idle close, `addEntry` (6090) | runners, Store, claims, Dreamer |
+| 6096-6211 | Projects and settings | Store, hub |
+
+Where the manager could split, each piece keeping its own fields:
+- the runtime (agents, runners, hooks and turn end);
+- comms dispatch (commsTool, messages and side answers);
+- the SuperAgent and claims (claims, leads, wake-ups and superCommand);
+- eyes (gh, checks, sandbox and merge), which are mostly async child processes already, behind a narrow interface;
+- the restart slot and update.
+
+The claims block is the most entangled. It reads runner state (`busy`, `podcodeTurns`, `toolsInFlight`) and
+Mailbox state (`pending`, `stopped`) synchronously.
+
+### Shared in-memory state
+
+1. **Store's public fields** (store.ts:69-77): agents, projects, settings, messages, conversations,
+   superPending, channels and posts. There is no accessor API, so callers mutate the fields and the
+   objects in them directly.
+   - Each module's `this.store.<x>` count (occurrences, method calls included):
+     - **manager 261**: agents 121, projects 45, save 27, settings 25, messages 20, conversations 6,
+       readEntries 4, dataDir 4, channels 3, superPending 2, flush 1, entryNearEnd 1, deleteTranscript 1,
+       appendEntry 1;
+     - **Mailbox 77**: messages 40, conversations 16, settings 6, agents 5, flush 4, save 3, projects 3;
+     - **Channels 41**: posts 11, agents 11, channels 9, savePost 4, save 2, projects 2, messages 1,
+       deletePosts 1;
+     - **RefMentions 5**.
+   - Closures capture the Store too: WorkService (`agents`, `messages`, manager.ts:445-453), PullRequests,
+     NotesApi, IssueLinks, Dreamer (`agent`, `entries`, manager.ts:494-510) and SuperWatcher.
+   - `Agent` objects are mutated in place, for status, activity, currentTask, context and queued (for
+     example `hooksFor`, 5353-5400). They are then broadcast whole.
+2. **The manager's 41 Maps and Sets**, none persisted, grouped by role:
+   - runner lifecycle: `runners`, `idleTimers`, `tokens`, `sideTokens`, `engineSwitching`, `switchWaiters`,
+     `processCost`, `toolsInFlight`, `sendLines`, `sendsUnderWay`, `sendsTaken`;
+   - approvals: `approvals`;
+   - claims and review: `claimRenewedAt`, `claimPromptedFor`, `claimSuggested`, `claimTurns`, `claimTouches`,
+     `claimToolWork`, `lapseWarnTurns`, `lapseWarned`, `lapseWarnedProgress`, `resumePending`, `splitNoticed`,
+     `reviewReservations`, `turnActivityAt`, `folderBranches`, `reservedAsks`;
+   - turn kind: `podcodeTurns`, `userWakesSent`, `pairedTurn`, `midTurnHints`;
+   - caches and running jobs: `memoryVersions`, `branches`, `feedSeen`, `stuckNoted`, `sandboxPending`,
+     `checksRunning`, `sandboxesRunning`, `mergesRunning`, `atLimitRereads`, `atLimitAskedAt`.
+
+   These are the reason comms dispatch cannot leave the process that owns the runners:
+   - `commsTool` resolves the caller through `tokens` and `sideTokens` (1738-1740; the lookup is a linear
+     scan, see Rhea's T4);
+   - `midTurnMail` reads the runner and Mailbox state;
+   - the claim tools read `podcodeTurns` and `toolsInFlight`.
+3. **Broadcasts come from the mutator, never from the Store.**
+   - The manager calls `this.hub.broadcast` directly at **24 sites**.
+   - Dreamer and Channels broadcast through callbacks the manager hands them (manager.ts:501, 551).
+   - store.ts has no hub reference.
+   - A slice that takes over a piece of state must also emit its events, or the UI goes stale.
+4. **Timers that drive state:**
+   - `superTick` every 60 s (manager.ts:629);
+   - the restart poll (2754);
+   - per-agent idle close (6065);
+   - the Store save debounce of 150 ms (store.ts:141);
+   - the PromptQueues debounce of 250 ms (promptQueues.ts:190);
+   - SuperWatcher's debounce (superAgent.ts:1594);
+   - the dream timeout (dream.ts:1150);
+   - the WS ping every 30 s (app.ts:801).
+
+   Mailbox has no timers. It is drained by `ready` hooks, `closed` hooks, `superTick` and `setImmediate`
+   calls in the manager.
+
+### The interfaces at each cut, and how wide they are
+
+| Candidate slice | Interface today | Width | Sync calls that would have to become async |
+|---|---|---|---|
+| **Transcripts** (`transcripts/*.jsonl`: append, tail cache, full read, probe) | Store's transcript methods | **7 manager sites**: `appendEntry` 1, `entryNearEnd` 1 and `deleteTranscript` 1, plus `readEntries` 4 (Dreamer's `entries` callback 495, the engine-switch handoff 1207, the entries route 1601 and `read_transcript` 2859). Outside the Store, RefMentions scans the files (refMentions.ts:99) and the agent archive copies one on remove (agentArchive.ts:236, from manager.ts:1268). | Only `readEntries`: the route, `read_transcript` and Dreamer could await it, but the handoff at 1207 is inside a sync builder. The append is fire-and-forget. **This is the narrowest cut.** It also removes the per-entry `appendFileSync` from the event loop. |
+| **Project notes and decisions** (ProjectRefs plus NotesApi) | ProjectRefs methods | 16 manager sites (12 methods); NotesApi (4 routes); IssueLinks; staleMail's pure helpers; comms/tools (`looksSecret`, ids) | `refsText` in `preparePrompt` (sync today), and the ref tools (already in async `commsTool`). Disk-backed with no in-memory state. |
+| **SuperStore** (`super.json`, `issues.json`) | 44 methods | **101 manager sites**; SuperWatcher; IssueLinks | Many: `claimTool` (3707) and `settleClaims`, `warnLapsing` and `issueFeed` are synchronous and call it in loops. Self-contained and disk-backed (see (d)). The width is the cost, not the coupling. |
+| **Hub / `/ws` fan-out** | `broadcast(event, forLocal?)`, `broadcastRemote`, `broadcastLocal` (hub.ts:29-56) | One-way, fire-and-forget: 24 manager sites, plus 5 in Channels and 6 in Dreamer through their callbacks | None. Remote-device `view()` filtering (hub.ts:17) comes along (Tam's half). |
+| **Comms core** (Store messages and conversations, Mailbox, Channels) | Mailbox: `Delivery`, **13 callbacks** (mailbox.ts:11-25, wired at manager.ts:515-548), plus 37 Mailbox methods at 70 manager sites. Channels: `ChannelHost`, 3 callbacks (channels.ts:25-32), plus 23 methods at 28 sites. | About 100 calls in, 16 callbacks out, plus shared Store fields (Mailbox 77, Channels 41, manager's `messages` and `conversations` 26) | `mailbox.pending` (11 sites) and `mailbox.stopped` (10) are read synchronously inside `hooksFor` and the claim and mid-turn code. `Delivery.ready`, `hold` and `urgent` call back into runner state synchronously. **Not a first cut.** The Store fields need a command API first (Rhea's C1), and the sync queries need to become pushed state or async. |
+| **Runtime** (runners, `hooksFor`, `onTurnEnd`, claims) | The rest of the manager | Everything | Last. It holds the 41 maps. |
+| **HTTP front** | `apiRoutes()` table (app.ts:299), **89 distinct manager members used by app.ts** | 127 routes (see (b)) | None. A Rust front can serve the routes it owns and proxy the rest to Node, route by route, with no change to the manager. |
+
+**Recommended cut order, by coupling.** It agrees with Rhea's C1-C6 on the comms core.
+1. Pure leaves as a Rust crate with differential tests: wakeups, staleMail, threads, mentions and the
+   heading parsers.
+2. The HTTP and WS front as the strangler, proxying unported routes to Node.
+3. Transcripts.
+4. ProjectRefs and NotesApi.
+5. SuperStore.
+6. The comms core, after Store gets a command interface.
+7. The runtime.
+
+Rule for steps 3-5: **one owner per file** (see (d)). Node must stop reading and writing a file in the
+same change that hands it to Rust.
