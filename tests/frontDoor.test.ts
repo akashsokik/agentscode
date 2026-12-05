@@ -55,7 +55,9 @@ test('Electron: the front door when rust.json says so and the binary is there, e
   assert.match(main, /await prepareFront\(\);\n      startServer\(\);/);
   // The user's key goes to the front door over stdin as soon as the server sends it, and again after a restart (ACH-N198).
   assert.match(main, /function useUserKey\(token: string\): void \{\n  userKey = token;\n  core\?\.sendUserKey\(token\);/);
-  assert.match(main, /core = started;\n    if \(userKey\) started\.sendUserKey\(userKey\);/);
+  // Every start sends it, the restarts watchFrontDoor makes included.
+  assert.match(main, /const started = await startFrontDoor\([^\n]*\);\n    if \(userKey\) started\.sendUserKey\(userKey\);/);
+  assert.match(main, /watchFrontDoor\(core, \{\n      start, publicPort: PORT, upstreamPort: upstream,/);
   assert.doesNotMatch(read('electron/coreSidecar.ts'), /userKey.*args|PODCODE_USER_KEY/, 'never argv or env');
 });
 

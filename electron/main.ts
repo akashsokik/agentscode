@@ -25,7 +25,8 @@ import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
-import { coreBinaryPath, freePort, startFrontDoor, type CoreSidecar } from './coreSidecar.ts';
+import { coreBinaryPath, freePort, startFrontDoor, watchFrontDoor, type CoreSidecar } from './coreSidecar.ts';
+import type net from 'node:net';
 import { resolveDataDir } from '../server/dataDir.ts';
 import { readRustSwitches } from '../server/rustSwitches.ts';
 
@@ -48,6 +49,8 @@ const READY_LINE = 'PodCode is open at';
 let server: UtilityProcess | null = null;
 /** The Rust front door (ACH-258): podcode-core on PORT when rust.json turns it on, stopped with the app. */
 let core: CoreSidecar | null = null;
+/** The plain relay on PORT, when podcode-core died and could not be started again (ACH-258 L2). */
+let frontRelay: net.Server | null = null;
 /** The TypeScript server's own port behind the front door, or null: it listens on PORT itself, as before R1. */
 let upstreamPort: number | null = null;
 /** The user's key, once the server sent it: the front door gets it too, again after a restart (ACH-N198). */
@@ -71,20 +74,21 @@ async function prepareFront(): Promise<void> {
   const upstream = await freePort();
   const start = async () => {
     const started = await startFrontDoor({ binary, publicPort: PORT, upstreamPort: upstream, dataDir, log: line => console.error(`[podcode-core] ${line}`) });
-    core = started;
     if (userKey) started.sendUserKey(userKey);
     console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, to the server on ${upstream} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
-    // It should never stop while the app runs; if it does, it is started again on the same ports.
-    void started.exited.then(code => {
-      if (core !== started || quitting) return;
-      core = null;
-      console.error(`[podcode-core] exited (code ${code}); starting it again`);
-      void start().catch(err => console.error(`[podcode-core] could not start again: ${(err as Error).message}`));
-    });
+    return started;
   };
   try {
-    await start();
+    core = await start();
     upstreamPort = upstream;
+    // It should never stop while the app runs: it is started again on the same ports, and when that
+    // keeps failing a plain relay takes PORT, so the app's port never goes dead (ACH-258 L2).
+    watchFrontDoor(core, {
+      start, publicPort: PORT, upstreamPort: upstream, quitting: () => quitting,
+      onCore: next => { core = next; },
+      onRelay: relay => { frontRelay = relay; },
+      log: line => console.error(`[podcode-core] ${line}`),
+    });
   } catch (err) {
     console.error(`[podcode-core] the front door did not start (${(err as Error).message}); the TypeScript server takes the port.`);
   }
@@ -597,7 +601,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('will-quit', stopSuperBridge);
   // The sidecar also exits by itself when this process ends (its stdin pipe closes).
-  app.on('will-quit', () => { const running = core; core = null; void running?.stop(); });
+  app.on('will-quit', () => { quitting = true; const running = core; core = null; void running?.stop(); frontRelay?.close(); frontRelay = null; });
   app.on('before-quit', (event) => {
     if (!server) {
       // The quit goes through, and Electron closes the windows next. Close the browser tabs

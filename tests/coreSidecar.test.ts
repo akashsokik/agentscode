@@ -3,7 +3,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { CORE_BINARY, coreBinaryPath, freePort, startCoreSidecar } from '../electron/coreSidecar.ts';
+import http from 'node:http';
+import type net from 'node:net';
+import { CORE_BINARY, coreBinaryPath, coreEnv, freePort, startCoreSidecar, watchFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-253 (spike for ACH-251): Electron main starts the Rust sidecar, podcode-core, on a port it
@@ -21,7 +23,11 @@ function standIn(dir: string): string {
   const script = path.join(dir, 'core.mjs');
   fs.writeFileSync(script, `import http from 'node:http';
 const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
-const server = http.createServer((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ok: req.url === '/healthz', name: 'stand-in' })); });
+const server = http.createServer((req, res) => {
+  res.setHeader('content-type', 'application/json');
+  if (req.url === '/env') return res.end(JSON.stringify({ contract: process.env.PODCODE_CONTRACT ?? null, key: process.env.PODCODE_CONTRACT_KEY ?? null, path: Boolean(process.env.PATH) }));
+  res.end(JSON.stringify({ ok: req.url === '/healthz', name: 'stand-in' }));
+});
 server.listen(port, '127.0.0.1', () => console.log('podcode-core listening on 127.0.0.1:' + port));
 process.stdin.on('end', () => process.exit(0)); process.stdin.resume();
 `);
@@ -43,7 +49,7 @@ test('the binary: the bundle\'s resources when packaged, the Cargo release build
 test('startCoreSidecar: started on the port given, answers, and stop() ends it', async () => {
   const bin = standIn(tempDir('core'));
   const port = await freePort();
-  const core = await startCoreSidecar(bin, port);
+  const core = await startCoreSidecar(bin, port, { timeoutMs: 30_000 });
   try {
     assert.equal(core.port, port);
     assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/healthz`)).json(), { ok: true, name: 'stand-in' });
@@ -63,7 +69,7 @@ test('startCoreSidecar: a binary that exits before it listens is an error, and l
 async function orphaned(bin: string): Promise<number> {
   const parent = spawn(process.execPath, ['--input-type=module', '-e', `
     const { startCoreSidecar, freePort } = await import(${JSON.stringify(path.join(ROOT, 'electron', 'coreSidecar.ts'))});
-    const core = await startCoreSidecar(${JSON.stringify(bin)}, await freePort());
+    const core = await startCoreSidecar(${JSON.stringify(bin)}, await freePort(), { timeoutMs: 30_000 });
     console.log('pid ' + core.pid);
     setInterval(() => {}, 1000);
   `], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -101,7 +107,8 @@ test('wiring: main starts it beside the server and stops it on quit; it ships as
   const main = read('electron/main.ts');
   // ACH-258: the sidecar is the front door now, started before the server when rust.json turns it on (tests/frontDoor.test.ts).
   assert.match(main, /await prepareFront\(\);\n      startServer\(\);/);
-  assert.match(main, /app\.on\('will-quit', \(\) => \{ const running = core; core = null; void running\?\.stop\(\); \}\);/);
+  assert.match(main, /app\.on\('will-quit', \(\) => \{ quitting = true; const running = core; core = null; void running\?\.stop\(\); frontRelay\?\.close\(\); frontRelay = null; \}\);/);
+  assert.match(main, /watchFrontDoor\(core, \{/, 'a core that dies is started again, else relayed (ACH-258 L2)');
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; build: { extraResources: { from: string; to: string; filter: string[] }[] } };
   assert.match(pkg.scripts['build:core'], /^cargo build --release --locked --manifest-path rust\/Cargo\.toml$/);
   assert.match(pkg.scripts['build:desktop'], /^npm run -s build:core && /, 'every desktop build (dist:mac, dist:win, dist:linux, release) builds it');
@@ -111,3 +118,79 @@ test('wiring: main starts it beside the server and stops it on quit; it ships as
   assert.match(read('scripts/release/verify-package.mjs'), /'podcode-core \(Rust sidecar\)'/);
   assert.match(read('rust/Cargo.toml'), /members = \["podcode-core", "engine-host"\]/);
 });
+
+// ---- ACH-258 follow-ups ------------------------------------------------------------------------------
+
+test('L1: podcode-core never gets the contract suite\'s variables from the app', { timeout: 60_000 }, async () => {
+  assert.deepEqual(coreEnv({ PATH: '/bin', PODCODE_CONTRACT: '1', PODCODE_CONTRACT_KEY: 'ab'.repeat(32), PODCODE_CONTRACT_X: 'y', PODCODE_DATA_DIR: '/d' }), { PATH: '/bin', PODCODE_DATA_DIR: '/d' });
+  const saved = { contract: process.env.PODCODE_CONTRACT, key: process.env.PODCODE_CONTRACT_KEY };
+  process.env.PODCODE_CONTRACT = '1';
+  process.env.PODCODE_CONTRACT_KEY = 'ab'.repeat(32);
+  const port = await freePort();
+  let core: CoreSidecar | null = null;
+  try {
+    core = await startCoreSidecar(standIn(tempDir('core')), port, { timeoutMs: 30_000 });
+    assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/env`)).json(), { contract: null, key: null, path: true });
+  } finally {
+    await core?.stop();
+    for (const [name, value] of [['PODCODE_CONTRACT', saved.contract], ['PODCODE_CONTRACT_KEY', saved.key]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  }
+});
+
+/** A CoreSidecar whose exit the test decides. */
+function fakeCore(port: number): CoreSidecar & { exit(code: number): void } {
+  let exit: (code: number) => void = () => {};
+  const exited = new Promise<number | null>(resolve => { exit = resolve; });
+  return { pid: 1, port, startMs: 0, exited, stop: async () => {}, sendUserKey: () => {}, exit: code => exit(code) };
+}
+
+test('L2: a core that dies is started again; when that keeps failing, a relay to TypeScript keeps the port answering', { timeout: 60_000 }, async () => {
+  const upstream = http.createServer((req, res) => res.end(`typescript ${req.url}`));
+  await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  const upstreamPort = (upstream.address() as net.AddressInfo).port;
+  const publicPort = await freePort();
+  const lines: string[] = [];
+  const cores: (CoreSidecar | null)[] = [];
+  let relay: net.Server | null = null;
+  let starts = 0;
+  const second = fakeCore(publicPort);
+  try {
+    const first = fakeCore(publicPort);
+    watchFrontDoor(first, {
+      // The first restart works; every one after that fails.
+      start: async () => { starts++; if (starts === 1) return second; throw new Error('no binary'); },
+      publicPort, upstreamPort, quitting: () => false, delayMs: 10,
+      onCore: core => cores.push(core), onRelay: r => { relay = r; }, log: line => lines.push(line),
+    });
+    first.exit(9);
+    await waitFor(() => cores.length === 2);
+    assert.deepEqual(cores, [null, second], 'started again on the same ports');
+    assert.equal(relay, null);
+
+    second.exit(9);
+    await waitFor(() => relay !== null);
+    assert.equal(starts, 4, 'three more tries');
+    assert.equal(await (await fetch(`http://127.0.0.1:${publicPort}/api/health`)).text(), 'typescript /api/health', 'the port answers, from TypeScript');
+    assert.ok(lines.some(line => /could not start again \(3 of 3\): no binary/.test(line)));
+    assert.ok(lines.some(line => /plain relay passes/.test(line)), 'the failure is surfaced');
+  } finally {
+    (relay as net.Server | null)?.close();
+    upstream.close();
+  }
+});
+
+test('L2: nothing is started again once the app quits', async () => {
+  let starts = 0;
+  const core = fakeCore(await freePort());
+  watchFrontDoor(core, { start: async () => { starts++; return fakeCore(0); }, publicPort: 0, upstreamPort: 0, quitting: () => true, onCore: () => { throw new Error('no'); }, log: () => {} });
+  core.exit(0);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(starts, 0);
+});
+
+async function waitFor(check: () => boolean, ms = 10_000): Promise<void> {
+  for (let t = 0; t < ms; t += 10) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 10)); }
+  throw new Error('timed out');
+}
