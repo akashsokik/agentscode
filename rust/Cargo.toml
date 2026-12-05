@@ -1,0 +1,18 @@
+# ACH-253: PodCode's Rust workspace (ACH-251). One crate so far: podcode-core, the sidecar binary the
+# Electron main process launches beside the TypeScript server. It answers GET /healthz only.
+[workspace]
+resolver = "2"
+members = ["podcode-core"]
+
+[workspace.package]
+edition = "2021"
+version = "0.0.1"
+license = "UNLICENSED"
+
+[profile.release]
+# Small and quick to start: the binary ships in every build, on every platform.
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

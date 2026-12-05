@@ -25,6 +25,7 @@ import { captureApp } from './appShot.ts';
 import { ZoomKeyCapture } from '../shared/viewerKeys.ts';
 import { RENDERER_ERROR_MESSAGE } from '../shared/rendererErrors.ts';
 import { RendererErrorLog } from './rendererErrors.ts';
+import { coreBinaryPath, freePort, startCoreSidecar, type CoreSidecar } from './coreSidecar.ts';
 
 // The app was called AgentsCode before 0.3.0, and Electron names the userData folder after the app.
 // That folder holds the window's localStorage (layout, drafts), the integrated browser's logins
@@ -43,6 +44,21 @@ const START_TIMEOUT_MS = 60_000;
 const READY_LINE = 'PodCode is open at';
 
 let server: UtilityProcess | null = null;
+/** The Rust sidecar (ACH-253 spike): started beside the server, stopped with the app. */
+let core: CoreSidecar | null = null;
+
+/** Starts podcode-core on a free port when its binary is there; the app runs on without it otherwise. */
+async function startCore(): Promise<void> {
+  const binary = coreBinaryPath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: app.getAppPath() });
+  if (!binary) return;
+  try {
+    core = await startCoreSidecar(binary, await freePort(), { log: line => console.error(`[podcode-core] ${line}`) });
+    console.log(`podcode-core is up on 127.0.0.1:${core.port} (pid ${core.pid}, ${Math.round(core.startMs)} ms)`);
+    void core.exited.then(code => { if (core) console.error(`[podcode-core] exited (code ${code})`); core = null; });
+  } catch (err) {
+    console.error(`[podcode-core] did not start: ${(err as Error).message}`);
+  }
+}
 /**
  * The server's LAN connections to paired machines, and its Local Network check, made here (ACH-89):
  * macOS grants Local Network to this app (com.agentscode.app), not to the PodCode Helper the
@@ -544,6 +560,8 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit();
   });
   app.on('will-quit', stopSuperBridge);
+  // The sidecar also exits by itself when this process ends (its stdin pipe closes).
+  app.on('will-quit', () => { const running = core; core = null; void running?.stop(); });
   app.on('before-quit', (event) => {
     if (!server) {
       // The quit goes through, and Electron closes the windows next. Close the browser tabs
@@ -578,6 +596,7 @@ if (!app.requestSingleInstanceLock()) {
     bridge.onAppShot(args => captureApp({ main: () => window, quick: () => quick?.visible() ?? null }, args));
     if (await serverAnswers()) void useRunningServer();
     else startServer();
+    void startCore();
     void startUpdater({ window: () => window, stopServer });
   });
 }
