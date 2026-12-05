@@ -21,7 +21,7 @@ const VALID = '  1) 4882691A646833EAC6AF432241536B436D17D65E "PodCode Dev"\n    
 const NONE = '     0 valid identities found\n';
 
 test('the dev identity only when its keychain, its password and a trusted "PodCode Dev" are all there', () => {
-  assert.deepEqual(chooseSigning({ keychainExists: true, passwordReadable: true, validListing: VALID }), { kind: 'dev', args: [`-c.mac.identity=${DEV_IDENTITY}`] });
+  assert.deepEqual(chooseSigning({ keychainExists: true, passwordReadable: true, validListing: VALID }), { kind: 'dev', args: [`-c.mac.identity=${DEV_IDENTITY}`, '-c.mac.timestamp=none'] });
   for (const [why, input] of [
     ['no keychain', { keychainExists: false, passwordReadable: true, validListing: VALID }],
     ['no password to unlock it with no dialog', { keychainExists: true, passwordReadable: false, validListing: VALID }],
@@ -48,7 +48,7 @@ test('the build plan: unlock the dev keychain with its password, then sign with 
   const run = (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return args[0] === 'find-identity' ? VALID : ''; };
   const plan = macBuildPlan({ home, env: { PATH: '/usr/bin', CSC_LINK: 'secret.p12', CSC_KEY_PASSWORD: 'x' }, run });
   assert.equal(plan.kind, 'dev');
-  assert.deepEqual(plan.args, ['--mac', '--publish', 'never', '-c.mac.identity=PodCode Dev']);
+  assert.deepEqual(plan.args, ['--mac', '--publish', 'never', '-c.mac.identity=PodCode Dev', '-c.mac.timestamp=none']);
   assert.equal(plan.env.CSC_KEYCHAIN, paths.keychain);
   assert.equal(plan.env.CSC_LINK, undefined, 'never the release workflow\'s certificate');
   assert.equal(plan.env.CSC_KEY_PASSWORD, undefined);
@@ -81,6 +81,8 @@ test('npm run dist:mac goes through the chooser; release.yml and build.mac keep 
   assert.equal(pkg.scripts['dist:mac:now'], 'npm run build:desktop && node scripts/dist-mac.mjs');
   assert.equal(pkg.scripts['setup:dev-signing'], 'sh scripts/setup-dev-signing.sh');
   assert.equal(pkg.build.mac.identity, undefined, 'build.mac would apply to the release workflow too');
+  // The release is notarized, which needs the secure timestamp; only local builds skip it (ACH-247).
+  assert.equal((pkg.build.mac as { timestamp?: unknown }).timestamp, undefined, 'build.mac.timestamp would apply to the release workflow too');
   assert.doesNotMatch(read('.github/workflows/release.yml'), /dist-mac|PodCode Dev|setup-dev-signing/);
 });
 

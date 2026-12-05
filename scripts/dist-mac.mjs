@@ -40,7 +40,11 @@ export const ADHOC_WARNING = [
  */
 export function chooseSigning({ keychainExists, passwordReadable, validListing }) {
   const listed = keychainExists && passwordReadable && validListing.split('\n').some(line => line.includes(`"${DEV_IDENTITY}"`));
-  if (listed) return { kind: 'dev', args: [`-c.mac.identity=${DEV_IDENTITY}`] };
+  // No secure timestamp (codesign --timestamp=none): a local build is never notarized, and with one
+  // codesign asks Apple's timestamp server once per signed file, so a single unanswered request
+  // ("The timestamp service is not available") failed the whole restart build (ACH-247). The
+  // signature, and so the designated requirement the privacy grants follow, is the same either way.
+  if (listed) return { kind: 'dev', args: [`-c.mac.identity=${DEV_IDENTITY}`, '-c.mac.timestamp=none'] };
   return { kind: 'adhoc', args: ['-c.mac.identity=-'], warning: ADHOC_WARNING };
 }
 
