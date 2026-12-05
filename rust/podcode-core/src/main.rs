@@ -22,6 +22,8 @@
 mod events;
 mod families;
 mod family;
+#[allow(dead_code)] // R9b's tools (run_check, review_sandbox, merge_issue) and the restart worker run in it
+mod procgroup;
 mod proxy;
 mod refs;
 mod switches;
