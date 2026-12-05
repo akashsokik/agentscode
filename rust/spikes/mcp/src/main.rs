@@ -10,6 +10,7 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 #[derive(Clone)]
 struct Proxy {
@@ -73,11 +74,32 @@ impl Proxy {
             .json(&serde_json::json!({ "tool": tool, "args": args }))
             .send()
             .await
-            .map_err(|e| McpError::internal_error(format!("PodCode request failed: {e}"), None))?;
+            .map_err(|e| McpError::internal_error(format!("PodCode request failed: {e}"), None));
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(
+                    error.to_string(),
+                )]));
+            }
+        };
         let status = response.status();
-        let body: Value = response.json().await.map_err(|e| {
-            McpError::internal_error(format!("PodCode returned invalid JSON: {e}"), None)
-        })?;
+        let body_text = match response.text().await {
+            Ok(text) => text,
+            Err(error) => {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                    "PodCode returned invalid JSON: {error}"
+                ))]));
+            }
+        };
+        let body: Value = match serde_json::from_str(&body_text) {
+            Ok(body) => body,
+            Err(error) => {
+                return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                    "PodCode returned invalid JSON: {error}"
+                ))]));
+            }
+        };
         if !status.is_success() {
             let message = body
                 .get("error")
@@ -92,12 +114,20 @@ impl Proxy {
                 error.to_owned(),
             )]));
         }
+        if let Some(mail) = body.get("podcodeMidTurnMail").and_then(Value::as_str) {
+            let result = &body["result"];
+            return Ok(CallToolResult::success(vec![
+                ContentBlock::text(serde_json::to_string(result).unwrap_or_else(|_| "null".into())),
+                ContentBlock::text(mail.to_owned()),
+            ]));
+        }
         Ok(CallToolResult::success(vec![ContentBlock::text(
             serde_json::to_string(&body).unwrap_or_else(|_| "null".into()),
         )]))
     }
 
     #[tool(
+        annotations(read_only_hint = true),
         description = "See teammates: ids, names, engines, roles, projects, branches, status, current task and queue counts, and usage: their engine's highest usage-window percent, atLimit and when it resets (or why unknown). Prefer teammates whose engine has room; atLimit means a turn would fail now. Only start new messages to agents with canMessage=true; use reply or report_result to answer requests you received."
     )]
     async fn list_agents(&self) -> Result<CallToolResult, McpError> {
@@ -137,12 +167,67 @@ impl Proxy {
 async fn main() -> Result<(), Box<dyn Error>> {
     let endpoint = env::var("PODCODE_TOOLS_URL")?;
     let token = env::var("PODCODE_TOKEN")?;
+    let executive = env::var("PODCODE_EXECUTIVE").ok().as_deref() == Some("1");
+    let mut tools = Proxy::tool_router();
+    if !executive {
+        tools.remove_route("list_issues");
+    }
     let client = Client::builder().timeout(Duration::from_secs(10)).build()?;
+    let mut tools = Proxy::tool_router();
+    if let Some(route) = tools.map.get_mut("list_agents") {
+        route.attr.input_schema = Arc::new(rmcp::model::object(serde_json::json!({
+            "$schema":"http://json-schema.org/draft-07/schema#", "type":"object", "properties":{}
+        })));
+        route.attr.annotations = Some(rmcp::model::ToolAnnotations::from_raw(
+            None,
+            Some(true),
+            None,
+            None,
+            None,
+        ));
+    }
+    if let Some(route) = tools.map.get_mut("send_message") {
+        route.attr.input_schema = Arc::new(rmcp::model::object(serde_json::json!({
+            "$schema":"http://json-schema.org/draft-07/schema#", "type":"object",
+            "properties":{
+                "to_agent_id":{"type":"string","minLength":1},
+                "text":{"type":"string","minLength":1,"maxLength":10000},
+                "expects_reply":{"type":"boolean","default":true},
+                "approved_ask_id":{"type":"string","minLength":1,"maxLength":100},
+                "stop":{"type":"boolean"}
+            },"required":["to_agent_id","text"]
+        })));
+    }
+    if let Some(route) = tools.map.get_mut("list_issues") {
+        route.attr.input_schema = Arc::new(rmcp::model::object(serde_json::json!({
+            "$schema":"http://json-schema.org/draft-07/schema#", "type":"object",
+            "properties":{
+                "status":{"type":"array","maxItems":10,"items":{"type":"string","enum":["needs_you","in_review","in_progress","waiting","todo","backlog","done","canceled","queued","blocked"]}},
+                "priority":{"type":"array","maxItems":5,"items":{"type":"string","enum":["urgent","high","normal","low","none"]}},
+                "assignee":{"type":"string","minLength":1,"maxLength":100},
+                "project":{"type":"string","minLength":1,"maxLength":200},
+                "label":{"type":"string","minLength":1,"maxLength":30},
+                "due":{"type":"string","enum":["overdue","today","this_week","none"]},
+                "parent":{"type":"string","minLength":1,"maxLength":40},
+                "query":{"type":"string","minLength":1,"maxLength":200}
+            }
+        })));
+        route.attr.annotations = Some(rmcp::model::ToolAnnotations::from_raw(
+            None,
+            Some(true),
+            None,
+            None,
+            None,
+        ));
+    }
+    if env::var("PODCODE_EXECUTIVE").ok().as_deref() != Some("1") {
+        tools.remove_route("list_issues");
+    }
     let service = Proxy {
         client,
         endpoint,
         token,
-        tools: Proxy::tool_router(),
+        tools,
     };
     let transport = (tokio::io::stdin(), tokio::io::stdout());
     service.serve(transport).await?.waiting().await?;
