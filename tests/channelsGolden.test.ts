@@ -48,9 +48,11 @@ async function run(s: ChannelScenario) {
   globalThis.setImmediate = ((fn: () => void) => { immediates.push(fn); }) as unknown as typeof setImmediate;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'channels-golden-'));
   const settle = () => new Promise<void>(resolve => realImmediate(() => resolve()));
+  let opened: Store | undefined;
   try {
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(CHANNEL_STATE));
     const store = new Store(dir);
+    opened = store;
     store.load();
     let script: ChannelHostScript = { ...s.host };
     let trace: string[] = [];
@@ -136,6 +138,12 @@ async function run(s: ChannelScenario) {
       mail: JSON.stringify({ messages: store.messages, conversations: store.conversations }),
     };
   } finally {
+    // The Store's 150 ms save would write the folder back after it is removed (ALL-N33): let a
+    // write under way end, and write now, which cancels the one waiting.
+    if (opened) {
+      await (opened as unknown as { writing: Promise<unknown> | null }).writing;
+      Store.prototype.flush.call(opened);
+    }
     crypto.randomUUID = realUUID;
     syncBuiltinESMExports();
     Date.now = realNow;

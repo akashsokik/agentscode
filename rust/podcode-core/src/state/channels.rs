@@ -24,6 +24,9 @@
 //! Mentions in user posts (shared/mentions.ts: who and what a post names, and the lines that explain
 //! them) are the host's: [`ChannelHost::find_mentions`] and [`ChannelHost::mention_context`]. Ids and
 //! the clock are the Mailbox's (one source, as randomUUID and Date.now are in TypeScript).
+//!
+//! Known limit: a turn prompt for a message whose post is an event (which has no thread) leaves the
+//! thread out, where the TypeScript throws and the delivery fails; mentions never come from events.
 
 use super::js::{self, clip, has, is, set, str_of, string, truthy};
 use super::jsjson::{get, undefined};

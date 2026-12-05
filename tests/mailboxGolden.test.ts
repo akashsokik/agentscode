@@ -42,10 +42,12 @@ async function run(s: Scenario) {
   globalThis.setImmediate = ((fn: () => void) => { immediates.push(fn); }) as unknown as typeof setImmediate;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mailbox-golden-'));
   const settle = () => new Promise<void>(resolve => realImmediate(() => resolve()));
+  let opened: Store | undefined;
   try {
     const state = stateOf(s);
     fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state));
     const store = new Store(dir);
+    opened = store;
     store.load();
     let flushes = 0;
     const flush = store.flush.bind(store);
@@ -152,6 +154,12 @@ async function run(s: Scenario) {
     const mail = JSON.stringify({ messages: store.messages, conversations: store.conversations });
     return { name: s.name, state: JSON.stringify(state), host: s.host, steps: s.steps, results, mail };
   } finally {
+    // The Store's 150 ms save would write the folder back after it is removed (ALL-N33): let a
+    // write under way end, and write now, which cancels the one waiting.
+    if (opened) {
+      await (opened as unknown as { writing: Promise<unknown> | null }).writing;
+      Store.prototype.flush.call(opened);
+    }
     crypto.randomUUID = realUUID;
     syncBuiltinESMExports();
     Date.now = realNow;

@@ -18,6 +18,11 @@
 //! | [`Store::snapshot`], [`Store::flush`] | `snapshot()`, `flush()` (and `save()`'s write) | none |
 //! | [`Store::save_post`] | `savePost(post)` | none (Channels broadcasts the post) |
 //! | [`Store::delete_posts`] | `deletePosts(id)` | none |
+//! | [`Store::save`] | `save()` (the 150 ms write) | none: the host flushes a dirty Store |
+//! | `messages_mut`, `conversations_mut`, `channel_mut`, `set_channel`, `remove_channel`, `set_posts` | the public fields Mailbox and Channels write | none here: for Mailbox and Channels only (`pub(super)`), which emit the events |
+//!
+//! Reads (`agent`, `agents`, `project`, `projects`, `settings`, `messages`, `conversations`,
+//! `channel`, `channels`, `posts`, `find_post`, `message_index`, `conversation_index`) are open.
 //!
 //! Mailbox's and Channels' own commands (message and conversation writes, channel changes) are
 //! listed in mailbox.rs and channels.rs, beside the TypeScript sites they replace.
@@ -208,8 +213,8 @@ impl Store {
 
     /// Mail, for Mailbox and Channels: they change messages and conversations in place, and say so
     /// through their host (the Delivery's `changed` and `conversation_changed`).
-    pub fn messages_mut(&mut self) -> &mut Vec<Value> { &mut self.messages }
-    pub fn conversations_mut(&mut self) -> &mut Vec<Value> { &mut self.conversations }
+    pub(super) fn messages_mut(&mut self) -> &mut Vec<Value> { &mut self.messages }
+    pub(super) fn conversations_mut(&mut self) -> &mut Vec<Value> { &mut self.conversations }
     pub fn message_index(&self, id: &str) -> Option<usize> { self.messages.iter().position(|m| m.get("id").and_then(Value::as_str) == Some(id)) }
     pub fn conversation_index(&self, id: &str) -> Option<usize> { self.conversations.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id)) }
     pub fn projects(&self) -> impl Iterator<Item = &Value> { self.projects.values() }
@@ -226,15 +231,15 @@ impl Store {
     pub fn posts(&self, channel_id: &str) -> &[Value] { self.posts.get(channel_id).map(Vec::as_slice).unwrap_or(&[]) }
 
     /// Channels, for Channels: it changes them in place and broadcasts each change.
-    pub fn channel_mut(&mut self, id: &str) -> Option<&mut Value> { self.channels.get_mut(id) }
+    pub(super) fn channel_mut(&mut self, id: &str) -> Option<&mut Value> { self.channels.get_mut(id) }
     /// Adds a channel (last) or replaces it in its place.
-    pub fn set_channel(&mut self, channel: Value) {
+    pub(super) fn set_channel(&mut self, channel: Value) {
         let id = channel.get("id").and_then(Value::as_str).unwrap_or("").to_string();
         self.channels.insert(id, channel);
     }
-    pub fn remove_channel(&mut self, id: &str) { self.channels.shift_remove(id); }
+    pub(super) fn remove_channel(&mut self, id: &str) { self.channels.shift_remove(id); }
     /// A channel's posts in memory, replaced (a new channel starts with none).
-    pub fn set_posts(&mut self, channel_id: &str, posts: Vec<Value>) { self.posts.insert(channel_id.into(), posts); }
+    pub(super) fn set_posts(&mut self, channel_id: &str, posts: Vec<Value>) { self.posts.insert(channel_id.into(), posts); }
     /// Every channel's posts in memory, in order.
     pub fn post_lists(&self) -> impl Iterator<Item = &Vec<Value>> { self.posts.values() }
     /// The same, with each channel's id.
