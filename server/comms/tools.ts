@@ -6,6 +6,7 @@ import { ALL_ENGINES, type EngineKind } from '../../shared/types.ts';
 import { MEMORY_TEXT_LIMIT, MEMORY_WHY_LIMIT } from '../agentHome.ts';
 import { REF_BODY_LIMIT, REF_BY_LIMIT, REF_LINK_LIMIT, REF_LINKS_MAX, REF_TITLE_LIMIT, REF_WHY_LIMIT } from '../projectRefs.ts';
 import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PUBLIC_PORT, ROOT_DIR, DATA_DIR } from '../config.ts';
+import { familyOwner, readRustSwitches } from '../rustSwitches.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -710,9 +711,7 @@ export function podcodeMcpBinaryPath(options: { packaged?: boolean; resourcesPat
 }
 
 export function rustMcpEnabled(dataDir = DATA_DIR): boolean {
-  const data = path.join(dataDir, 'rust.json');
-  try { return JSON.parse(fs.readFileSync(data, 'utf8')).families?.mcp === 'rust'; }
-  catch { return false; }
+  return familyOwner(readRustSwitches(dataDir), 'mcp') === 'rust';
 }
 
 export function commsMcpConfig(token: string, executive = false, eyes = false, paths: { rootDir?: string; packaged?: boolean; resourcesPath?: string; platform?: string; dataDir?: string } = {}) {
