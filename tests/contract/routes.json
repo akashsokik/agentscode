@@ -205,6 +205,10 @@
    "path": "/api/health"
   },
   {
+   "method": "POST",
+   "path": "/api/internal/refs/:operation"
+  },
+  {
    "method": "GET",
    "path": "/api/internal/storage/source"
   },

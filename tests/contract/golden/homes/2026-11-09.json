@@ -320,14 +320,14 @@
             "kind": "podcode"
            },
            "kind": "migrated",
-           "text": "Status queued became todo; key ALL-1."
+           "text": "Status queued became todo; key WEB-1."
           }
          ],
          "agentId": "<id:1>",
          "by": "user",
          "createdAt": "<ts>",
          "id": "<id:13>",
-         "key": "ALL-1",
+         "key": "WEB-1",
          "labels": [],
          "order": 0,
          "priority": "none",
@@ -353,14 +353,14 @@
             "kind": "podcode"
            },
            "kind": "migrated",
-           "text": "Status queued became todo; key ALL-2."
+           "text": "Status queued became todo; key API-1."
           }
          ],
          "agentId": "<id:5>",
          "by": "user",
          "createdAt": "<ts>",
          "id": "<id:14>",
-         "key": "ALL-2",
+         "key": "API-1",
          "labels": [],
          "order": 1,
          "priority": "none",
@@ -394,14 +394,14 @@
             "kind": "podcode"
            },
            "kind": "migrated",
-           "text": "Status done became done; key ALL-3."
+           "text": "Status done became done; key ALL-1."
           }
          ],
          "by": "user",
          "createdAt": "<ts>",
          "doneAt": "<ts>",
          "id": "<id:15>",
-         "key": "ALL-3",
+         "key": "ALL-1",
          "labels": [],
          "order": 2,
          "priority": "none",

@@ -61,10 +61,8 @@ async function recordNewest(): Promise<{ data: string; files: string; root: stri
     // Looks the first avatar set had too (shared/avatar.ts LEGACY_SHAPES), so the oldest era can hold them under their old names.
     const ada: Agent = await call('POST', '/api/agents', { name: 'Ada', engine: 'claude', projectId: web.id, avatar: { shape: 'disc', color: 'teal', eyes: 'round' } });
     const bo: Agent = await call('POST', '/api/agents', { name: 'Bo', engine: 'codex', projectId: null, role: 'reviewer', avatar: { shape: 'tile', color: 'orange', eyes: 'tall' } });
-    // Cy and Dee are put on orcacode and antigravity in the file (writeHistory): the stand-ins say
-    // 0.0.0, below the versions the route asks of those engines, and a home holds any engine as saved.
-    const cy: Agent = await call('POST', '/api/agents', { name: 'Cy', engine: 'claude', projectIds: [web.id], avatar: { shape: 'dome', color: 'rose', eyes: 'wide' } });
-    const dee: Agent = await call('POST', '/api/agents', { name: 'Dee', engine: 'codex', projectIds: [api.id], avatar: { shape: 'bean', color: 'green', eyes: 'round' } });
+    const cy: Agent = await call('POST', '/api/agents', { name: 'Cy', engine: 'orcacode', projectIds: [web.id], avatar: { shape: 'dome', color: 'rose', eyes: 'wide' } });
+    const dee: Agent = await call('POST', '/api/agents', { name: 'Dee', engine: 'antigravity', projectIds: [api.id], avatar: { shape: 'bean', color: 'green', eyes: 'round' } });
     await call('PATCH', `/api/agents/${ada.id}`, { instructions: 'You build the web app. Keep each change small and say what you checked.' });
     const channel: Channel = await call('POST', '/api/channels', { name: 'release', topic: 'Ship v2 on Friday', memberIds: [ada.id, bo.id] });
     // Notes only: a post that mentions a member would start its turn.
@@ -124,8 +122,7 @@ async function writeHistory(data: string, ids: { ada: string; bo: string; cy: st
   const asked = add(ids.cy, 'user', 'Split the settings page into tabs.');
   add(ids.cy, 'turn', '', { turn: { source: 'user', entryId: asked.id } });
   const cy = store.agents.get(ids.cy)!;
-  store.agents.get(ids.dee)!.engine = 'antigravity';
-  Object.assign(cy, { engine: 'orcacode', status: 'working', activity: 'Editing the settings page', turnStartedAt: at() });
+  Object.assign(cy, { status: 'working', activity: 'Editing the settings page', turnStartedAt: at() });
 
   // Ada asks Bo for a review over peer mail; Bo answers. Both delivered, so nothing is left to send.
   const conversation: Conversation = { id: randomUUID(), startedBy: ids.ada, messageLimit: 30, stopped: false, createdAt: at() };

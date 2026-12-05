@@ -14,6 +14,8 @@ export const USER_TOKEN_MESSAGE = 'podcode:user-token';
 export interface UserAuth {
   /** Whether these request headers carry the user's key (explicit header only). */
   allows(headers: IncomingHttpHeaders): boolean;
+  /** The Rust core bridge accepts the run key only, never a browser session. */
+  allowsCore?(headers: IncomingHttpHeaders): boolean;
   /** Whether a window has used the key yet this run: the hand-off reached it (GET /api/health's \`window\`). */
   windowSignedIn?(): boolean;
 }
@@ -46,6 +48,10 @@ export class UserKey implements UserAuth {
     const ok = same(this.token, given) || (typeof given === 'string' && this.sessions.has(given));
     if (ok) this.used = true;
     return ok;
+  }
+
+  allowsCore(headers: IncomingHttpHeaders): boolean {
+    return same(this.token, headers[USER_HEADER]);
   }
 
   private prune(): void {

@@ -2,7 +2,7 @@
   "version": 1,
   "agents": [
     {
-      "id": "8ecd179c-d32c-4738-9c08-4f5355f6c1be",
+      "id": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
       "name": "Ada",
       "engine": "claude",
       "avatar": {
@@ -11,10 +11,10 @@
         "eyes": "round"
       },
       "projectIds": [
-        "0458e3c7-1b46-41a5-9d86-69fddf7e4c92"
+        "69ba159a-35f4-484a-98cb-362857411abd"
       ],
       "worktree": null,
-      "home": "$DATA/agents/8ecd179c-d32c-4738-9c08-4f5355f6c1be",
+      "home": "$DATA/agents/9087807c-252d-42af-8f5a-c7d8bc9acb93",
       "dreaming": true,
       "model": "",
       "effort": "",
@@ -26,8 +26,8 @@
       "activity": "",
       "currentTask": null,
       "sessionId": null,
-      "createdAt": 1796493586257,
-      "lastActiveAt": 1796493586257,
+      "createdAt": 1796502711087,
+      "lastActiveAt": 1796502711087,
       "turnStartedAt": null,
       "unread": false,
       "costUsd": 0,
@@ -36,10 +36,10 @@
       "queued": 0,
       "lastSummary": "",
       "error": null,
-      "projectId": "0458e3c7-1b46-41a5-9d86-69fddf7e4c92"
+      "projectId": "69ba159a-35f4-484a-98cb-362857411abd"
     },
     {
-      "id": "5ee6e506-5861-4163-b9f4-733248da04df",
+      "id": "9ef74629-4b70-4613-8c80-317ec32e1d13",
       "name": "Bo",
       "engine": "codex",
       "avatar": {
@@ -49,7 +49,7 @@
       },
       "projectIds": null,
       "worktree": null,
-      "home": "$DATA/agents/5ee6e506-5861-4163-b9f4-733248da04df",
+      "home": "$DATA/agents/9ef74629-4b70-4613-8c80-317ec32e1d13",
       "dreaming": true,
       "model": "",
       "effort": "",
@@ -61,8 +61,8 @@
       "activity": "",
       "currentTask": null,
       "sessionId": null,
-      "createdAt": 1796493586261,
-      "lastActiveAt": 1796493586261,
+      "createdAt": 1796502711091,
+      "lastActiveAt": 1796502711091,
       "turnStartedAt": null,
       "unread": false,
       "costUsd": 0,
@@ -74,7 +74,7 @@
       "projectId": null
     },
     {
-      "id": "165308c1-5329-4793-943e-64a0004a71e3",
+      "id": "5773bf8d-7a9e-495b-9782-73741c420be0",
       "name": "Cy",
       "engine": "orcacode",
       "avatar": {
@@ -83,10 +83,10 @@
         "eyes": "wide"
       },
       "projectIds": [
-        "0458e3c7-1b46-41a5-9d86-69fddf7e4c92"
+        "69ba159a-35f4-484a-98cb-362857411abd"
       ],
       "worktree": null,
-      "home": "$DATA/agents/165308c1-5329-4793-943e-64a0004a71e3",
+      "home": "$DATA/agents/5773bf8d-7a9e-495b-9782-73741c420be0",
       "dreaming": true,
       "model": "",
       "effort": "",
@@ -98,8 +98,8 @@
       "activity": "Editing the settings page",
       "currentTask": null,
       "sessionId": null,
-      "createdAt": 1796493586265,
-      "lastActiveAt": 1796493586265,
+      "createdAt": 1796502711096,
+      "lastActiveAt": 1796502711096,
       "turnStartedAt": 1796375820000,
       "unread": false,
       "costUsd": 0,
@@ -108,10 +108,10 @@
       "queued": 0,
       "lastSummary": "",
       "error": null,
-      "projectId": "0458e3c7-1b46-41a5-9d86-69fddf7e4c92"
+      "projectId": "69ba159a-35f4-484a-98cb-362857411abd"
     },
     {
-      "id": "bb571f39-cc04-4f58-bc09-86b3f705c1cf",
+      "id": "0d651660-3bc6-42d4-9965-802a8372beef",
       "name": "Dee",
       "engine": "antigravity",
       "avatar": {
@@ -120,10 +120,10 @@
         "eyes": "round"
       },
       "projectIds": [
-        "877a6190-ba65-43bb-9cef-fae6c5850dc1"
+        "0b5be4e7-6095-4f09-a1a6-261bb9feb02f"
       ],
       "worktree": null,
-      "home": "$DATA/agents/bb571f39-cc04-4f58-bc09-86b3f705c1cf",
+      "home": "$DATA/agents/0d651660-3bc6-42d4-9965-802a8372beef",
       "dreaming": true,
       "model": "",
       "effort": "",
@@ -135,8 +135,8 @@
       "activity": "",
       "currentTask": null,
       "sessionId": null,
-      "createdAt": 1796493586269,
-      "lastActiveAt": 1796493586269,
+      "createdAt": 1796502711099,
+      "lastActiveAt": 1796502711099,
       "turnStartedAt": null,
       "unread": false,
       "costUsd": 0,
@@ -145,24 +145,24 @@
       "queued": 0,
       "lastSummary": "",
       "error": null,
-      "projectId": "877a6190-ba65-43bb-9cef-fae6c5850dc1"
+      "projectId": "0b5be4e7-6095-4f09-a1a6-261bb9feb02f"
     }
   ],
   "projects": [
     {
-      "id": "0458e3c7-1b46-41a5-9d86-69fddf7e4c92",
+      "id": "69ba159a-35f4-484a-98cb-362857411abd",
       "name": "web",
       "path": "$FILES/web",
-      "createdAt": 1796493586248,
+      "createdAt": 1796502711078,
       "exists": true,
       "isGit": false,
       "code": "WEB"
     },
     {
-      "id": "877a6190-ba65-43bb-9cef-fae6c5850dc1",
+      "id": "0b5be4e7-6095-4f09-a1a6-261bb9feb02f",
       "name": "api",
       "path": "$FILES/api",
-      "createdAt": 1796493586252,
+      "createdAt": 1796502711083,
       "exists": true,
       "isGit": false,
       "code": "API"
@@ -192,11 +192,11 @@
   },
   "messages": [
     {
-      "id": "c0eb0c51-8b7e-4b03-921d-746637182e43",
-      "conversationId": "56cfc271-1871-4af2-bb93-166c2a1e523b",
-      "fromAgentId": "8ecd179c-d32c-4738-9c08-4f5355f6c1be",
+      "id": "feb7ced0-a0e4-4fd5-9a90-f5770de453de",
+      "conversationId": "ca23f782-75d4-4ef1-86b4-bec4cfc3d67a",
+      "fromAgentId": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
       "fromName": "Ada",
-      "toAgentId": "5ee6e506-5861-4163-b9f4-733248da04df",
+      "toAgentId": "9ef74629-4b70-4613-8c80-317ec32e1d13",
       "toName": "Bo",
       "text": "Could you review the login fix on feat/login-wait?",
       "expectsReply": true,
@@ -204,12 +204,12 @@
       "status": "delivered"
     },
     {
-      "id": "9a58880c-8c6e-4aca-83bc-86b388df776d",
-      "conversationId": "56cfc271-1871-4af2-bb93-166c2a1e523b",
-      "replyTo": "c0eb0c51-8b7e-4b03-921d-746637182e43",
-      "fromAgentId": "5ee6e506-5861-4163-b9f4-733248da04df",
+      "id": "b96b53c5-9239-4897-9476-884f262d44b5",
+      "conversationId": "ca23f782-75d4-4ef1-86b4-bec4cfc3d67a",
+      "replyTo": "feb7ced0-a0e4-4fd5-9a90-f5770de453de",
+      "fromAgentId": "9ef74629-4b70-4613-8c80-317ec32e1d13",
       "fromName": "Bo",
-      "toAgentId": "8ecd179c-d32c-4738-9c08-4f5355f6c1be",
+      "toAgentId": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
       "toName": "Ada",
       "text": "Reviewed: no findings.",
       "expectsReply": false,
@@ -219,8 +219,8 @@
   ],
   "conversations": [
     {
-      "id": "56cfc271-1871-4af2-bb93-166c2a1e523b",
-      "startedBy": "8ecd179c-d32c-4738-9c08-4f5355f6c1be",
+      "id": "ca23f782-75d4-4ef1-86b4-bec4cfc3d67a",
+      "startedBy": "9087807c-252d-42af-8f5a-c7d8bc9acb93",
       "messageLimit": 30,
       "stopped": false,
       "createdAt": 1796375880000
@@ -229,15 +229,15 @@
   "superPending": [],
   "channels": [
     {
-      "id": "27cef5db-7898-4a23-9159-0a6fb2167c21",
+      "id": "c08f6442-c040-4807-9e25-27793817d5ac",
       "name": "release",
       "topic": "Ship v2 on Friday",
       "memberIds": [
-        "8ecd179c-d32c-4738-9c08-4f5355f6c1be",
-        "5ee6e506-5861-4163-b9f4-733248da04df"
+        "9087807c-252d-42af-8f5a-c7d8bc9acb93",
+        "9ef74629-4b70-4613-8c80-317ec32e1d13"
       ],
-      "createdAt": 1796493586276,
-      "lastPostAt": 1796493586299,
+      "createdAt": 1796502711108,
+      "lastPostAt": 1796502711117,
       "unread": false
     }
   ]
