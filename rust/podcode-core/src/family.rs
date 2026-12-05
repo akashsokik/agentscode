@@ -39,6 +39,10 @@ impl Context {
     pub fn has_user_key(&self) -> bool {
         self.user_key.read().unwrap().is_some()
     }
+    /// Desktop run key for the loopback-only internal bridges (ACH-265/305); never logged.
+    pub(crate) fn bridge_key(&self) -> Option<String> {
+        self.user_key.read().unwrap().clone()
+    }
     /// What the front door proves before a family sees a request: a local Host and the user's key.
     pub fn authorized(&self, req: &Request<Incoming>) -> bool {
         let key = self.user_key.read().unwrap();
@@ -102,6 +106,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::transcripts::Transcripts::default()),
         // R7 (ACH-266): the terminal routes, /ws/terminal/:id, and the terminals frames on /ws.
         Arc::new(crate::families::terminals::TerminalsFamily::new()),
+        // R5d (ACH-305): read-only allocated-byte storage scans; cleanup stays TypeScript's.
+        Arc::new(crate::families::storage::Storage::default()),
         // R5b (ACH-303): read-only PR lists/details; issue-sensitive reads stay with TypeScript.
         Arc::new(crate::prs::Prs::default()),
     ]

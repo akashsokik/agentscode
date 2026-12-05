@@ -247,7 +247,7 @@ export function createApp(
   const view = machines?.merged() ?? ownView(manager, terminals);
   for (const route of apiRoutes(manager, terminals, usage, view)) mountRoute(app, route);
 
-  const storage = registerStorageRoutes(app, () => manager.storageSource());
+  const storage = registerStorageRoutes(app, () => manager.storageSource(), undefined, auth);
   registerStorageCleanupRoutes(app, {
     desktopExecutable: IN_DESKTOP_APP ? NODE_RUNTIME.command : undefined,
     dataDir: manager.storageSource().dataDir,

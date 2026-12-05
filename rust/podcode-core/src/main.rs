@@ -24,6 +24,7 @@ mod families;
 mod family;
 mod proxy;
 mod switches;
+mod storage;
 mod terminals;
 mod transcripts;
 mod prs;
