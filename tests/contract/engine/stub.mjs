@@ -52,6 +52,40 @@ function trace(direction, line) {
   if (env.PODCODE_FAKE_ENGINE_TRACE) fs.appendFileSync(env.PODCODE_FAKE_ENGINE_TRACE, `${direction} ${engine}[${process.pid}] ${line}\n`);
 }
 
+/** A usage fixture the run's hub wrote (hub.usage), or null when there is none. */
+function usageFixture(name) {
+  if (!env.PODCODE_FAKE_USAGE_DIR) return null;
+  try { return JSON.parse(fs.readFileSync(path.join(env.PODCODE_FAKE_USAGE_DIR, name), 'utf8')); } catch { return null; }
+}
+
+/**
+ * `codex app-server` as the usage reader talks to it: initialize, then account/rateLimits/read,
+ * answered with the fixture's result or error. With askClock, it first asks the reader for the time
+ * (currentTime/read) and answers only once that is answered. With exitEarly, it exits before answering.
+ */
+async function runCodexAppServer(fixture) {
+  const write = message => { const line = JSON.stringify(message); trace('<', line); process.stdout.write(`${line}\n`); };
+  const answer = id => write(fixture.error ? { id, error: { code: -32000, message: fixture.error } } : { id, result: fixture.result ?? {} });
+  let pending = null;
+  readline.createInterface({ input: process.stdin }).on('line', line => {
+    trace('>', line);
+    let message;
+    try { message = JSON.parse(line); } catch { return; }
+    if (message.id === 1 && message.method === 'initialize') {
+      if (fixture.exitEarly) process.exit(1);
+      return write(fixture.initError ? { id: 1, error: { code: -32000, message: fixture.initError } } : { id: 1, result: {} });
+    }
+    if (message.id === 2 && message.method === 'account/rateLimits/read') {
+      if (!fixture.askClock) return answer(2);
+      pending = 2;
+      return write({ id: 'clock', method: 'currentTime/read', params: {} });
+    }
+    if (message.id === 'clock' && pending !== null && message.result) answer(pending);
+  });
+  process.stdin.on('end', () => process.exit(0));
+  await new Promise(() => {});
+}
+
 function refuse(why) {
   process.stderr.write(`podcode stub ${engine}: ${why}: ${argv.join(' ')}\n`);
   process.exit(64);
@@ -95,13 +129,27 @@ if (engine === 'codex') {
     process.stdout.write(`${JSON.stringify({ models: [{ slug: STUB_MODEL, display_name: 'Stub model', description: 'PodCode stub', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }] })}\n`);
     process.exit(0);
   }
-  if (argv[0] !== 'exec' || !has('--json')) refuse(argv[0] === 'app-server' ? 'usage reads are off in the stub' : 'only `codex exec --json` turns are stubbed');
+  if (argv[0] === 'app-server') {
+    // The usage reader's JSON-RPC session (server/usage.ts fetchCodexUsage), answered from the run's
+    // fixture (hub.usage({ codex })); with none, usage reads stay off.
+    const fixture = usageFixture('codex.json');
+    if (!fixture) refuse('usage reads are off in the stub');
+    await runCodexAppServer(fixture);
+  } else if (argv[0] !== 'exec' || !has('--json')) refuse('only `codex exec --json` turns are stubbed');
 }
 
 if (engine === 'agy') {
   if (argv[0] === 'models') {
     process.stdout.write(`${STUB_MODEL}\tStub model\n`);
     process.exit(0);
+  }
+  if (argv[0] === 'usage' && has('--json')) {
+    // `agy usage --json` (server/usage.ts fetchAntigravityUsage), from the run's fixture (hub.usage({ agy })).
+    const fixture = usageFixture('agy.json');
+    if (!fixture) refuse('usage reads are off in the stub');
+    if (fixture.stdout !== undefined) process.stdout.write(typeof fixture.stdout === 'string' ? fixture.stdout : JSON.stringify(fixture.stdout));
+    if (fixture.stderr) process.stderr.write(fixture.stderr);
+    process.exit(fixture.exit ?? 0);
   }
   if (argv[0] !== 'acp') refuse('unknown agy command');
   if (env.FAKE_AGY_FIXTURE) {

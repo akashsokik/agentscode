@@ -85,6 +85,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::transcripts::Transcripts::default()),
         // R7 (ACH-266): the terminal routes, /ws/terminal/:id, and the terminals frames on /ws.
         Arc::new(crate::families::terminals::TerminalsFamily::new()),
+        // R5c (ACH-304): GET /api/usage/:engine/read, the engine usage reads TypeScript's tracker asks for.
+        Arc::new(crate::families::usage::family()),
     ]
 }
 

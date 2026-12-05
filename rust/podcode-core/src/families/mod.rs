@@ -2,3 +2,4 @@
 
 pub mod terminals;
 pub mod transcripts;
+pub mod usage;

@@ -39,17 +39,25 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 **Every started server gets its own run folder,** made with `mkdtemp` under the system temp folder (nothing lists that folder; ALL-N39). It holds:
 - `home/`: the server's `HOME`, so nothing it reads or writes is the user's own;
 - `podcode/`: its data folder (`PODCODE_HOME`);
-- `bin/`: `claude`, `codex`, `orcacode`, `agy` and `gh`, first on `PATH`: links to the committed stand-ins in `engine/bin/` (ACH-259, ACH-301), and a `hub.env` they source, which gives them this run's engine hub, so turns reach `t.engines`. Links, not fresh copies: a loaded Mac takes seconds to start a freshly written executable.
+- `bin/`: `claude`, `codex`, `orcacode`, `agy`, `gh` and `security`, first on `PATH`: links to the committed stand-ins in `engine/bin/` (ACH-259, ACH-301), and a `hub.env` they source, which gives them this run's engine hub, so turns reach `t.engines`. Links, not fresh copies: a loaded Mac takes seconds to start a freshly written executable.
 
 **The stand-ins.** `config.ts` `findBinary` searches `PATH` and then `~/.local/bin`, `/opt/homebrew/bin` and others. With all four engine names first on `PATH`, a real engine CLI can never run.
 - This matters most for Claude: the Agent SDK falls back to its own bundled `claude` when it is given no path (`models.ts`, `agents/claude.ts`, `dream.ts`).
 - The stand-ins answer the start-up probes: `--version`, `--help`, and the model listings.
 - Turns run through the stub engines (`engine/README.md`): agy speaks ACP and claude the Agent SDK's stream-json, and each prompt waits in `t.engines.nextTurn()` for the test to drive. Usage reads, codex and orcacode turns, and a Claude dream end at once. `gh` is always refused, so no test reaches GitHub.
 - `t.engines.invocations()` lists every call a stand-in got.
+- **Usage reads** (ACH-304) go only to stand-ins. `t.engines.usage({...})` sets what they answer:
+  - the `security` stand-in, for Claude's Keychain item;
+  - `codex app-server`'s rate limits;
+  - `agy usage --json`;
+  - the hub's loopback stand-in for Claude's usage endpoint (`t.engines.claudeUsageRequests` records only whether a bearer token came).
+
+  No real credentials are in any fixture.
 
 **A child server** (`ts`, `rust`) gets:
 - a port the harness picked free, with up to 5 retries when the server says it is busy (`PORT=0` is not used: the port is read at import in many places);
 - `PODCODE_CONTRACT=1` and a fresh 64-hex `PODCODE_CONTRACT_KEY`;
+- `PODCODE_CONTRACT_SECURITY` (the run's `security` stand-in) and `PODCODE_CONTRACT_CLAUDE_USAGE_URL` (the hub's loopback endpoint);
 - none of this process's `PODCODE_`/`AGENTSCODE_` settings.
 
 It runs in its own process group. `stop()` sends TERM and then KILL to the whole group.
@@ -66,13 +74,13 @@ It is on only when all of these hold:
 - it is not inside an app bundle;
 - it is not in the desktop app (`PODCODE_NODE`).
 
-Both settings are removed from the environment when they are read, so agents, terminals and checks never inherit the key. A server asked for contract mode with a malformed key does not start. `tests/contractGate.test.ts` covers all of this.
+These settings and the usage stand-ins (below) are removed from the environment when they are read, so agents, terminals and checks never inherit the key. A server asked for contract mode with a malformed key does not start. `tests/contractGate.test.ts` covers all of this.
 
 It gives:
 - **the fixed user key;**
 - **`GET /__contract/idle[?timeoutMs=]`:** 200 once the server's own async work has settled. That is sends still being checked (ACH-228), prompt-queue writes and the state.json save (`AgentManager.idle`). It never waits for an agent's turn. On a timeout it answers 503 with what is still pending.
 - **`POST /__contract/clock {advanceMs}`:** moves the clock that claim leases (`claimClock`), quiet hours and the SuperAgent's wake checks (`clock`) read. Only forward, at most a year per step. **Limit:** timers already set on real time (lease sweeps, debounces) are not fired by a move; a test that needs one must wait for it.
-- **no usage reads:** the usage tracker has no readers, so the user's engine logins are never read.
+- **usage read from stand-ins only** (ACH-304): the Keychain through `PODCODE_CONTRACT_SECURITY`, and Claude's endpoint at `PODCODE_CONTRACT_CLAUDE_USAGE_URL`, which must be a loopback `http` URL. A stand-in that was not given makes that read refuse ("Claude usage is not read in contract runs."). The real `/usr/bin/security` and api.anthropic.com are never asked. `tests/usageContract.test.ts` covers this.
 
 Both routes need the key; they sit outside `/api`, so they check it themselves. They are mounted by `createServer` only when it is given contract hooks, never by `apiRoutes`, so the `/api` route sweeps never see them.
 
@@ -93,7 +101,12 @@ Both routes need the key; they sit outside `/api`, so they check it themselves. 
 - **Report a taken port:** when the port is taken, print a line matching `is busy` or `EADDRINUSE` and exit non-zero. The harness then retries on another port.
 - **Print sign-in codes:** with no desktop app, print each browser sign-in link to stdout as `…/login?code=<code>`, a new one after each use. `loginCode()` reads them from the output.
 - **Serve the contract routes:** `GET /__contract/idle[?timeoutMs=]` (200 when settled, 503 with `{ pending }` when not) and `POST /__contract/clock {advanceMs}` (`{ now }`; 400 outside 0 to a year). Both refuse without the key (401).
-- **Read no usage** in contract mode.
+- **Read usage only from the stand-ins** in contract mode, as the TypeScript server does:
+  - `PODCODE_CONTRACT_SECURITY` and a loopback `PODCODE_CONTRACT_CLAUDE_USAGE_URL`, and no other source;
+  - refuse a read whose stand-in is missing;
+  - take the contract settings out of every reader's environment.
+
+  podcode-core's usage family does this (`src/usage_read.rs`, ACH-304).
 - **Stop on TERM:** shut down when the process group gets TERM, within 5 s, before KILL.
 
 ## What was ported
@@ -133,4 +146,4 @@ Owners are as Dee set them (ACH-256), so none gets lost.
 | `storage.test.ts` (2) | Their own Express app over a fixture source, and the real Reveal opens Finder (ALL-D20) | R5 (ACH-264): a stub opener on PATH instead of Finder |
 | `staleBuild.test.ts`; `websocket.test.ts`: the built app served for client routes; `userAuth.test.ts`: ACH-129 dot directories | They need a `dist/` the test controls. A child server serves the checkout's own (`config.ts` `DIST_DIR`). | R3 (ACH-262): the Rust static serving owns them; seed a `dist/` fixture in the home |
 | `stallLog.test.ts` (2); `transcriptResume.test.ts`: the pure resume test; `userAuth.test.ts`: an API made without a key | Not the server, or `createApp`'s default auth, with no external equivalent | Stay unit tests: not contracts |
-| `usage.test.ts` (2) | Usage reads are off by design in contract mode | Stays off in contract mode; R5 (ACH-264) covers usage with stub CLIs |
+| `usage.test.ts` (2) | Its fake fetchers are unit tests of the tracker | Stay unit tests. `contract/usage.test.ts` (ACH-304) covers usage end to end with the stand-ins |

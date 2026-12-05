@@ -21,6 +21,7 @@ import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
+import { readRustSwitches } from './rustSwitches.ts';
 import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
 import { ALL_ENGINES } from '../shared/types.ts';
@@ -74,8 +75,12 @@ if (parentPort) {
 const terminals = new Terminals(id => manager.project(id));
 // One reader of the engines' subscription usage for this Mac's windows and its paired devices
 // (ACH-97), so a device never makes it read the engines' logins a second time.
-// A contract run never reads the user's engine logins: no readers at all.
-const usage = new UsageTracker(() => manager.engineInfo(), contract ? {} : undefined);
+// A contract run never reads the user's engine logins: its readers ask only the run's stand-ins (ACH-304).
+// With rust.json giving "usage" to Rust behind podcode-core's front door, the reads happen there and
+// this tracker keeps the state; when Rust does not answer, this process reads (ACH-304).
+const switches = readRustSwitches(DATA_DIR);
+const rustReads = PUBLIC_PORT !== PORT && switches.front === 'rust' && switches.families.usage === 'rust' ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
+const usage = new UsageTracker(() => manager.engineInfo(), undefined, { ...(contract ? { contract: true, ...contract.usage } : {}), ...(rustReads ? { rust: rustReads } : {}) });
 // A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
 // take_action restart arms the restart slot's detached worker (ACH-215); only the real server does.
@@ -136,7 +141,7 @@ server.listen(PORT, HOST, () => {
   ].join(', ');
   // The address clients use: the front door's when it runs (ACH-258). Electron waits for this line.
   console.log(`PodCode is open at http://localhost:${PUBLIC_PORT}  (${engines})${PUBLIC_PORT === PORT ? '' : `, served on internal port ${PORT}`}`);
-  if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, no usage reads.');
+  if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
   void remote.start();
   machines.start();
   if (!parentPort) {

@@ -40,8 +40,8 @@ const KINDS: readonly TargetKind[] = ['inproc', 'ts', 'rust', 'url'];
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
 export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
-/** Other CLIs a route could reach out with: a stand-in that refuses, so no test ever calls GitHub. */
-export const OTHER_STUBS = ['gh'] as const;
+/** Other tools a route reaches for: gh (refused, so no test ever calls GitHub) and macOS's security (the usage reader's Keychain stand-in, ACH-304). */
+export const OTHER_STUBS = ['gh', 'security'] as const;
 /** How long a child server may take to answer /api/health; a ceiling for a loaded machine. */
 const START_BUDGET_MS = 60_000;
 const START_ATTEMPTS = 5;
@@ -423,6 +423,9 @@ export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv
     PATH: `${run.bin}${path.delimiter}${process.env.PATH ?? ''}`,
     PODCODE_CONTRACT: '1',
     PODCODE_CONTRACT_KEY: key,
+    // The usage readers' stand-ins (ACH-304): macOS's security tool, and Claude's usage endpoint on the hub.
+    PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
+    PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
   };
 }
 
