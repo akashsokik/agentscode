@@ -1,6 +1,7 @@
 import { isOpenIssue, openBlockers } from '../shared/issues.ts';
 import type { Checkback, IssueEvent, IssueWatch, SuperIssue, WatchOn } from '../shared/types.ts';
 import { HttpError } from './errors.ts';
+import { clip as clipText } from './agents/describe.ts';
 
 // Wake-ups (ACH-136, docs/ACH-136-wakeups.md): an agent's own check-backs and its watches on issue
 // events. The rules that need no manager live here: the caps, reading `in`, which events a watch
@@ -106,6 +107,91 @@ export function consumedWakes(checkbacks: readonly Checkback[], watches: readonl
     return [{ ...rest, wokeAt: now }];
   });
   return { ...(kept.length ? { checkbacks: kept } : {}), ...(left.length ? { watches: left } : {}) };
+}
+
+/** What a wake planner needs of an agent: who it is and its wake lists. */
+export interface WakeAgent { id: string; name: string; role: string; checkbacks?: Checkback[]; watches?: IssueWatch[] }
+
+/** What the planner asks of the manager (or, in Rust, of the core's host). */
+export interface WakeHost {
+  /** An issue's key and whether it is open; undefined for one that was removed. */
+  issue(id: string): { key: string; open: boolean } | undefined;
+  /**
+   * Whether PodCode may start this agent's wake turn now: it can take a turn, `started` more turns than
+   * were in flight before this pass are still under the in-flight cap, and nothing holds it (a user's
+   * wake-up, `forUser`, is held by less).
+   */
+  mayStart(agentId: string, forUser: boolean, started: number): boolean;
+  /** A time as the prompt shows it (local HH:MM). */
+  timeOf(at: number): string;
+}
+
+/** One wake turn to start: its prompt, the transcript line, and whether it is the user's work. */
+export interface WakeTurn { agentId: string; prompt: string; entry: string; forUser: boolean }
+/** One SuperAgent update a wake-up becomes (its watcher note). */
+export interface WakeNote { agentId: 'checkback' | 'watch'; key: string; text: string; untrusted?: string }
+
+/**
+ * The minute tick's wake-ups, planned (the manager's deliverWakes, ACH-136): for each agent in order,
+ * watches on a removed issue, or a closed one with nothing left to tell, end; due wake-ups are split
+ * into the user's and PodCode's (each turn is one or the other); the SuperAgent's own become updates;
+ * and at most `max` new turns start, each agent's only when the host says it may. Returns the turns,
+ * the updates, and each changed agent's new lists (a list undefined: delete its key). Pure, so the
+ * Rust core can be held to it (ACH-273).
+ */
+export function planWakes(agents: readonly WakeAgent[], now: number, max: number, host: WakeHost): { turns: WakeTurn[]; notes: WakeNote[]; lists: { agentId: string; checkbacks?: Checkback[]; watches?: IssueWatch[] }[]; changed: boolean } {
+  const turns: WakeTurn[] = [];
+  const notes: WakeNote[] = [];
+  const lists: { agentId: string; checkbacks?: Checkback[]; watches?: IssueWatch[] }[] = [];
+  let changed = false;
+  const issueOpen = (id: string) => host.issue(id)?.open;
+  const keyOf = (id: string) => host.issue(id)?.key ?? 'a removed issue';
+  for (const agent of agents) {
+    let checkbacks = agent.checkbacks;
+    let watches = agent.watches;
+    let touched = false;
+    if (watches?.length) {
+      const kept = watches.filter(w => { const issue = host.issue(w.issueId); return issue !== undefined && (issue.open || (w.hits?.length ?? 0) > 0); });
+      if (kept.length !== watches.length) {
+        changed = touched = true;
+        watches = kept.length ? kept : undefined;
+      }
+    }
+    const all = dueWakes(checkbacks ?? [], watches ?? [], now);
+    const origin = (forUser: boolean) => ({ checkbacks: all.checkbacks.filter(c => Boolean(c.forUser) === forUser), watches: all.watches.filter(w => Boolean(w.forUser) === forUser) });
+    const some = (d: { checkbacks: unknown[]; watches: unknown[] }) => d.checkbacks.length + d.watches.length > 0;
+    const users = origin(true), podcode = origin(false);
+    const consume = (due: { checkbacks: Checkback[]; watches: IssueWatch[] }) => {
+      ({ checkbacks, watches } = consumedWakes(checkbacks ?? [], watches ?? [], due, now, issueOpen));
+      changed = touched = true;
+    };
+    if (agent.role === 'super' && some(podcode)) {
+      for (const c of podcode.checkbacks) notes.push({ agentId: 'checkback', key: `checkback:${c.id}`, text: `Your check-back, scheduled at ${host.timeOf(c.at)}: ${clipText(c.note, 1000)}` });
+      for (const w of podcode.watches) {
+        notes.push({
+          agentId: 'watch', key: `watch:${w.issueId}:${(w.hits ?? []).length}:${w.hits?.at(-1) ?? ''}`,
+          text: `News on ${host.issue(w.issueId)?.key ?? 'a removed issue'}, which you watch${w.note ? ` (${clipText(w.note, 200)})` : ''}`,
+          untrusted: (w.hits ?? []).join('\n'),
+        });
+      }
+      consume(podcode);
+    }
+    const due = some(users) ? users : agent.role !== 'super' && some(podcode) ? podcode : null;
+    if (due) {
+      const forUser = due === users;
+      if (turns.length < max && host.mayStart(agent.id, forUser, turns.length)) {
+        const prompt = wakePrompt(due, keyOf, host.timeOf);
+        consume(due);
+        const what = [
+          due.checkbacks.length ? `${due.checkbacks.length === 1 ? 'a check-back' : `${due.checkbacks.length} check-backs`}` : '',
+          due.watches.length ? `news on ${due.watches.map(w => keyOf(w.issueId)).join(', ')}` : '',
+        ].filter(Boolean).join(' and ');
+        turns.push({ agentId: agent.id, prompt, entry: `PodCode woke ${agent.name}: ${what}.`, forUser });
+      }
+    }
+    if (touched) lists.push({ agentId: agent.id, ...(checkbacks ? { checkbacks } : {}), ...(watches ? { watches } : {}) });
+  }
+  return { turns, notes, lists, changed };
 }
 
 /** The wake prompt: its check-backs (in its own words) and its watches' hits (others' doings, context). */

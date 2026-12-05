@@ -93,7 +93,7 @@ import {
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
-import { checkbackDelay, CHECKBACKS_MAX, consumedWakes, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
+import { checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
@@ -4812,72 +4812,37 @@ export class AgentManager {
   private deliverWakes(max: number): number {
     if (this.shuttingDown) return 0;
     const now = this.claimClock();
-    let started = 0;
-    let changed = false;
-    for (const agent of [...this.store.agents.values()]) {
-      if (agent.watches?.length) {
-        const kept = agent.watches.filter(w => { const issue = this.issueNow(w.issueId); return issue !== undefined && (isOpenIssue(issue) || (w.hits?.length ?? 0) > 0); });
-        if (kept.length !== agent.watches.length) {
-          changed = true;
-          if (kept.length) agent.watches = kept; else delete agent.watches;
-        }
-      }
-      const all = dueWakes(agent.checkbacks ?? [], agent.watches ?? [], now);
-      // The user's wake-ups (set in their work, ALL-D2) and PodCode's go in separate turns, so each
-      // turn is one or the other: what a user's wake-up turn sets is the user's work too.
-      const origin = (forUser: boolean) => ({ checkbacks: all.checkbacks.filter(c => Boolean(c.forUser) === forUser), watches: all.watches.filter(w => Boolean(w.forUser) === forUser) });
-      const some = (d: { checkbacks: unknown[]; watches: unknown[] }) => d.checkbacks.length + d.watches.length > 0;
-      const users = origin(true), podcode = origin(false);
-      // The SuperAgent's own go through its updates (the watcher), under its own wake limits.
-      if (agent.role === 'super' && some(podcode)) {
-        this.superWakeUps(podcode);
-        this.consumeWakes(agent, podcode, now);
-        changed = true;
-      }
-      const due = some(users) ? users : agent.role !== 'super' && some(podcode) ? podcode : null;
-      if (!due) continue;
-      const forUser = due === users;
-      if (started >= max || !this.canStartTurn(agent.id) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent, forUser)) continue;
-      const keyOf = (id: string) => this.issueNow(id)?.key ?? 'a removed issue';
-      const prompt = wakePrompt(due, keyOf, clockTime);
-      this.consumeWakes(agent, due, now);
-      changed = true;
-      const what = [
-        due.checkbacks.length ? `${due.checkbacks.length === 1 ? 'a check-back' : `${due.checkbacks.length} check-backs`}` : '',
-        due.watches.length ? `news on ${due.watches.map(w => keyOf(w.issueId)).join(', ')}` : '',
-      ].filter(Boolean).join(' and ');
-      this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: `PodCode woke ${agent.name}: ${what}.` });
+    const agents = [...this.store.agents.values()];
+    const plan = planWakes(agents, now, max, {
+      issue: id => { const issue = this.issueNow(id); return issue ? { key: issue.key, open: isOpenIssue(issue) } : undefined; },
+      // claimTurns grows by each turn this pass starts, as it did when the loop added them one by one.
+      mayStart: (id, forUser, started) => {
+        const agent = this.store.agents.get(id);
+        return Boolean(agent) && this.canStartTurn(id) && this.claimTurns.size + started < CLAIM_PROMPTS_IN_FLIGHT && !this.podcodeTurnHeld(agent!, forUser);
+      },
+      timeOf: clockTime,
+    });
+    for (const { agentId, checkbacks, watches } of plan.lists) {
+      const agent = this.store.agents.get(agentId);
+      if (!agent) continue;
+      if (checkbacks) agent.checkbacks = checkbacks; else delete agent.checkbacks;
+      if (watches) agent.watches = watches; else delete agent.watches;
+    }
+    // The SuperAgent's own go through its updates (the watcher), under its own wake limits.
+    for (const note of plan.notes) this.watcher.note(note);
+    for (const turn of plan.turns) {
+      const agent = this.store.agents.get(turn.agentId)!;
+      this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: turn.entry });
       this.clearIdleTimer(agent.id);
       agent.lastActiveAt = Date.now();
       ensurePushGuard();
       this.claimTurns.add(agent.id);
-      if (forUser) this.userWakesSent.add(agent.id); else this.userWakesSent.delete(agent.id);
-      this.runnerFor(agent).send(prompt, { summary: WAKE_SUMMARY, source: 'system' });
+      if (turn.forUser) this.userWakesSent.add(agent.id); else this.userWakesSent.delete(agent.id);
+      this.runnerFor(agent).send(turn.prompt, { summary: WAKE_SUMMARY, source: 'system' });
       this.emitAgent(agent);
-      started++;
     }
-    if (changed) this.store.save();
-    return started;
-  }
-
-  /** The SuperAgent's due wake-ups, as updates: others' doings go as untrusted text. */
-  private superWakeUps(due: { checkbacks: Checkback[]; watches: IssueWatch[] }): void {
-    for (const c of due.checkbacks) this.watcher.note({ agentId: 'checkback', key: `checkback:${c.id}`, text: `Your check-back, scheduled at ${clockTime(c.at)}: ${clip(c.note, 1000)}` });
-    for (const w of due.watches) {
-      const issue = this.issueNow(w.issueId);
-      this.watcher.note({
-        agentId: 'watch', key: `watch:${w.issueId}:${(w.hits ?? []).length}:${w.hits?.at(-1) ?? ''}`,
-        text: `News on ${issue?.key ?? 'a removed issue'}, which you watch${w.note ? ` (${clip(w.note, 200)})` : ''}`,
-        untrusted: (w.hits ?? []).join('\n'),
-      });
-    }
-  }
-
-  /** Delivered: its due check-backs are gone, and its woken watches start their cooldown (or end, their issue closed). */
-  private consumeWakes(agent: Agent, due: { checkbacks: Checkback[]; watches: IssueWatch[] }, now: number): void {
-    const { checkbacks, watches } = consumedWakes(agent.checkbacks ?? [], agent.watches ?? [], due, now, id => { const issue = this.issueNow(id); return issue ? isOpenIssue(issue) : undefined; });
-    if (checkbacks) agent.checkbacks = checkbacks; else delete agent.checkbacks;
-    if (watches) agent.watches = watches; else delete agent.watches;
+    if (plan.changed) this.store.save();
+    return plan.turns.length;
   }
 
   /**

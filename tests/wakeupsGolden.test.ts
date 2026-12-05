@@ -4,8 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { inQuietHours } from '../shared/superAgent.ts';
 import type { Checkback, IssueEvent, IssueWatch, SuperIssue } from '../shared/types.ts';
-import { checkbackDelay, consumedWakes, dueWakes, wakePrompt, watchHits, withHit } from '../server/wakeups.ts';
-import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, HIT_CASES, PROMPT_CASES, QUIET_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+import { checkbackDelay, consumedWakes, dueWakes, planWakes, wakePrompt, watchHits, withHit, type WakeAgent } from '../server/wakeups.ts';
+import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
 
 // ACH-273 (R11d): the golden table the Rust wake-ups core (rust/podcode-core/src/wakeups) is tested
 // against: what the TypeScript functions return for each case in tests/fixtures/wakeups/cases.ts, with
@@ -42,6 +42,17 @@ function table() {
     consume: CONSUME_CASES.map(c => {
       const out = consumedWakes(c.checkbacks as Checkback[], c.watches as unknown as IssueWatch[], { checkbacks: c.dueCheckbacks as Checkback[], watches: c.dueWatches as unknown as IssueWatch[] }, c.now, id => c.open[id]);
       return { ...c, out: { checkbacks: out.checkbacks ? JSON.stringify(out.checkbacks) : null, watches: out.watches ? JSON.stringify(out.watches) : null } };
+    }),
+    planWakes: PLAN_CASES.map(c => {
+      const issues = c.issues as Record<string, { key: string; open: boolean }>;
+      const held = c.held as Record<string, string>;
+      const times = c.times as Record<string, string>;
+      const plan = planWakes(c.agents as unknown as WakeAgent[], c.now, c.max, {
+        issue: id => issues[id],
+        mayStart: (id, forUser, started) => held[id] !== 'all' && !(held[id] === 'podcode' && !forUser) && c.inFlight + started < c.cap,
+        timeOf: at => times[String(at)] ?? `t${at}`,
+      });
+      return { ...c, out: { turns: plan.turns, notes: plan.notes, lists: plan.lists.map(l => JSON.stringify(l)), changed: plan.changed } };
     }),
     quietHours: QUIET_CASES.map(([from, to, hour, minute]) => ({
       from: from ?? null, to: to ?? null, hour, minute,

@@ -113,6 +113,15 @@ pub fn js_len(text: &str) -> usize {
 /// and an ellipsis. A cut that would split a surrogate pair keeps the whole character out (TypeScript
 /// leaves half of it, which no Rust string can hold; ACH-273 raises that as a TS fix).
 pub fn clip(text: &str, max: usize) -> String {
+    clip_with(text, max, "…")
+}
+
+/// server/agents/describe.ts clip, the manager's: the same cut, ending in three dots.
+pub fn clip_dots(text: &str, max: usize) -> String {
+    clip_with(text, max, "...")
+}
+
+fn clip_with(text: &str, max: usize, ellipsis: &str) -> String {
     let mut flat = String::with_capacity(text.len());
     let mut space = false;
     for c in text.chars() {
@@ -132,13 +141,13 @@ pub fn clip(text: &str, max: usize) -> String {
     let mut out = String::new();
     let mut units = 0;
     for c in flat.chars() {
-        if units + c.len_utf16() > max - 1 {
+        if units + c.len_utf16() > max.saturating_sub(1) {
             break;
         }
         units += c.len_utf16();
         out.push(c);
     }
-    out.push('…');
+    out.push_str(ellipsis);
     out
 }
 
@@ -326,6 +335,157 @@ pub fn js_number(n: f64) -> Value {
     } else {
         serde_json::Number::from_f64(n).map(Value::Number).unwrap_or(Value::Null)
     }
+}
+
+/// JavaScript truthiness, for the flags wake-ups carry (`forUser`).
+fn js_truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|v| v != 0.0 && !v.is_nan()),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// An issue as the wake planner sees it: its key, and whether it is open.
+#[derive(Debug, Clone, PartialEq)]
+pub struct IssueInfo {
+    pub key: String,
+    pub open: bool,
+}
+
+/// What the wake planner asks of the core around it (the manager's part in TypeScript, wakeups.ts WakeHost).
+pub trait WakeHost {
+    /// An issue's key and whether it is open; None for one that was removed.
+    fn issue(&self, id: &str) -> Option<IssueInfo>;
+    /// Whether PodCode may start this agent's wake turn now: it can take a turn, `started` more turns
+    /// than were in flight before this pass are still under the in-flight cap, and nothing holds it (a
+    /// user's wake-up, `for_user`, is held by less).
+    fn may_start(&self, agent_id: &str, for_user: bool, started: usize) -> bool;
+    /// A time as the prompt shows it (local HH:MM).
+    fn time_of(&self, at: f64) -> String;
+}
+
+/// One wake turn to start: its prompt, the transcript line, and whether it is the user's work.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WakeTurn {
+    pub agent_id: String,
+    pub prompt: String,
+    pub entry: String,
+    pub for_user: bool,
+}
+
+/// One SuperAgent update a wake-up becomes (its watcher note).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WakeNote {
+    pub agent_id: &'static str,
+    pub key: String,
+    pub text: String,
+    pub untrusted: Option<String>,
+}
+
+/// An agent whose wake lists changed: each list, or None when its key is deleted.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentLists {
+    pub agent_id: String,
+    pub checkbacks: Option<Vec<Value>>,
+    pub watches: Option<Vec<Value>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WakePlan {
+    pub turns: Vec<WakeTurn>,
+    pub notes: Vec<WakeNote>,
+    pub lists: Vec<AgentLists>,
+    pub changed: bool,
+}
+
+/// wakeups.ts planWakes, the minute tick's wake-ups (the manager's deliverWakes): for each agent in
+/// order, watches on a removed issue, or a closed one with nothing left to tell, end; due wake-ups are
+/// split into the user's and PodCode's; the SuperAgent's own become updates; and at most `max` new turns
+/// start, each agent's only when the host says it may. `now` is the claim clock's.
+pub fn plan_wakes(agents: &[Value], now: f64, max: usize, host: &dyn WakeHost) -> WakePlan {
+    let mut plan = WakePlan::default();
+    let key_of = |id: &str| host.issue(id).map(|i| i.key).unwrap_or_else(|| "a removed issue".into());
+    let issue_open = |id: &str| host.issue(id).map(|i| i.open);
+    for agent in agents {
+        let agent_id = text_of(agent, "id").unwrap_or("").to_string();
+        let role = text_of(agent, "role").unwrap_or("");
+        let list = |key: &str| agent.get(key).and_then(Value::as_array).cloned();
+        let mut checkbacks = list("checkbacks");
+        let mut watches = list("watches");
+        let mut touched = false;
+        if let Some(current) = watches.as_ref().filter(|w| !w.is_empty()) {
+            let kept: Vec<Value> = current.iter().filter(|w| host.issue(text_of(w, "issueId").unwrap_or("")).is_some_and(|i| i.open || !hits_of(w).is_empty())).cloned().collect();
+            if kept.len() != current.len() {
+                touched = true;
+                plan.changed = true;
+                watches = (!kept.is_empty()).then_some(kept);
+            }
+        }
+        let (due_checkbacks, due_watches) = due_wakes(checkbacks.as_deref().unwrap_or(&[]), watches.as_deref().unwrap_or(&[]), now);
+        let origin = |for_user: bool| -> (Vec<Value>, Vec<Value>) {
+            (
+                due_checkbacks.iter().filter(|c| js_truthy(c.get("forUser")) == for_user).cloned().collect(),
+                due_watches.iter().filter(|w| js_truthy(w.get("forUser")) == for_user).cloned().collect(),
+            )
+        };
+        let some = |d: &(Vec<Value>, Vec<Value>)| !d.0.is_empty() || !d.1.is_empty();
+        let users = origin(true);
+        let podcode = origin(false);
+        let consume = |due: &(Vec<Value>, Vec<Value>), checkbacks: &mut Option<Vec<Value>>, watches: &mut Option<Vec<Value>>| {
+            let (c, w) = self::consume(checkbacks.as_deref().unwrap_or(&[]), watches.as_deref().unwrap_or(&[]), &due.0, &due.1, now, issue_open);
+            *checkbacks = c;
+            *watches = w;
+        };
+        if role == "super" && some(&podcode) {
+            for c in &podcode.0 {
+                plan.notes.push(WakeNote {
+                    agent_id: "checkback",
+                    key: format!("checkback:{}", shown(c.get("id"))),
+                    text: format!("Your check-back, scheduled at {}: {}", host.time_of(number(c, "at").unwrap_or(f64::NAN)), clip_dots(text_of(c, "note").unwrap_or(""), 1000)),
+                    untrusted: None,
+                });
+            }
+            for w in &podcode.1 {
+                let hits = hits_of(w);
+                let issue_id = text_of(w, "issueId").unwrap_or("");
+                let last = hits.last().map(|h| shown(Some(h))).unwrap_or_default();
+                let note = truthy(w, "note").map(|n| format!(" ({})", clip_dots(n, 200))).unwrap_or_default();
+                plan.notes.push(WakeNote {
+                    agent_id: "watch",
+                    key: format!("watch:{issue_id}:{}:{last}", hits.len()),
+                    text: format!("News on {}, which you watch{note}", key_of(issue_id)),
+                    untrusted: Some(hits.iter().map(|h| if h.is_null() { String::new() } else { shown(Some(h)) }).collect::<Vec<_>>().join("\n")),
+                });
+            }
+            consume(&podcode, &mut checkbacks, &mut watches);
+            touched = true;
+            plan.changed = true;
+        }
+        let due = if some(&users) { Some((users, true)) } else if role != "super" && some(&podcode) { Some((podcode, false)) } else { None };
+        if let Some((due, for_user)) = due {
+            if plan.turns.len() < max && host.may_start(&agent_id, for_user, plan.turns.len()) {
+                let prompt = wake_prompt(&due.0, &due.1, key_of, |at| host.time_of(at));
+                consume(&due, &mut checkbacks, &mut watches);
+                touched = true;
+                plan.changed = true;
+                let mut what = Vec::new();
+                if !due.0.is_empty() {
+                    what.push(if due.0.len() == 1 { "a check-back".to_string() } else { format!("{} check-backs", due.0.len()) });
+                }
+                if !due.1.is_empty() {
+                    what.push(format!("news on {}", due.1.iter().map(|w| key_of(text_of(w, "issueId").unwrap_or(""))).collect::<Vec<_>>().join(", ")));
+                }
+                plan.turns.push(WakeTurn { agent_id: agent_id.clone(), prompt, entry: format!("PodCode woke {}: {}.", text_of(agent, "name").unwrap_or(""), what.join(" and ")), for_user });
+            }
+        }
+        if touched {
+            plan.lists.push(AgentLists { agent_id, checkbacks, watches });
+        }
+    }
+    plan
 }
 
 /// shared/superAgent.ts minutes: "HH:MM" (a one- or two-digit hour, trimmed) as minutes of the day.

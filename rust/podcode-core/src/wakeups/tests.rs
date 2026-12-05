@@ -21,11 +21,6 @@ fn json(values: &[Value]) -> String {
     serde_json::to_string(&Value::Array(values.to_vec())).unwrap()
 }
 
-/// JavaScript's String(number) for the whole numbers the cases use.
-fn js_number(n: f64) -> String {
-    if n.fract() == 0.0 && n.abs() < 1e15 { format!("{}", n as i64) } else { n.to_string() }
-}
-
 #[test]
 fn checkback_delay_reads_in_as_typescript_does() {
     let table = golden();
@@ -126,4 +121,66 @@ fn clip_counts_utf16_units_and_never_splits_a_character() {
     assert_eq!(clip("abc\u{1F600}defgh", 7), "abc\u{1F600}d…");
     assert_eq!(clip("abcd\u{1F600}efgh", 6), "abcd…");
     assert_eq!(js_len("a\u{1F600}"), 3);
+}
+
+/// The golden's host as data: issues by id, agents held ('all', or 'podcode': held unless the user's),
+/// turns already in flight of a cap, and the prompt's times.
+struct TableHost<'a>(&'a Value);
+
+impl WakeHost for TableHost<'_> {
+    fn issue(&self, id: &str) -> Option<IssueInfo> {
+        let issue = self.0["issues"].get(id)?;
+        Some(IssueInfo { key: issue["key"].as_str().unwrap().to_string(), open: issue["open"].as_bool().unwrap() })
+    }
+    fn may_start(&self, agent_id: &str, for_user: bool, started: usize) -> bool {
+        let held = self.0["held"].get(agent_id).and_then(Value::as_str);
+        held != Some("all") && !(held == Some("podcode") && !for_user) && (self.0["inFlight"].as_u64().unwrap() as usize) + started < self.0["cap"].as_u64().unwrap() as usize
+    }
+    fn time_of(&self, at: f64) -> String {
+        self.0["times"].get(js_number(at)).and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("t{}", js_number(at)))
+    }
+}
+
+#[test]
+fn plan_wakes_matches_turns_notes_and_lists() {
+    let table = golden();
+    for case in cases(&table, "planWakes") {
+        let plan = plan_wakes(&list(&case["agents"]), case["now"].as_f64().unwrap(), case["max"].as_u64().unwrap() as usize, &TableHost(case));
+        let turns: Vec<Value> = plan.turns.iter().map(|t| serde_json::json!({ "agentId": t.agent_id, "prompt": t.prompt, "entry": t.entry, "forUser": t.for_user })).collect();
+        assert_eq!(Value::Array(turns), case["out"]["turns"], "{}: turns", case["name"]);
+        let notes: Vec<Value> = plan
+            .notes
+            .iter()
+            .map(|n| {
+                let mut note = serde_json::json!({ "agentId": n.agent_id, "key": n.key, "text": n.text });
+                if let Some(untrusted) = &n.untrusted {
+                    note["untrusted"] = Value::String(untrusted.clone());
+                }
+                note
+            })
+            .collect();
+        assert_eq!(Value::Array(notes), case["out"]["notes"], "{}: notes", case["name"]);
+        let lists: Vec<Value> = plan
+            .lists
+            .iter()
+            .map(|l| {
+                let mut out = serde_json::Map::new();
+                out.insert("agentId".into(), Value::String(l.agent_id.clone()));
+                if let Some(c) = &l.checkbacks {
+                    out.insert("checkbacks".into(), Value::Array(c.clone()));
+                }
+                if let Some(w) = &l.watches {
+                    out.insert("watches".into(), Value::Array(w.clone()));
+                }
+                Value::String(serde_json::to_string(&Value::Object(out)).unwrap())
+            })
+            .collect();
+        assert_eq!(Value::Array(lists), case["out"]["lists"], "{}: lists", case["name"]);
+        assert_eq!(Value::Bool(plan.changed), case["out"]["changed"], "{}: changed", case["name"]);
+    }
+}
+
+/// js_number with the times the golden uses as keys.
+fn js_number(n: f64) -> String {
+    super::js_number(n).to_string()
 }

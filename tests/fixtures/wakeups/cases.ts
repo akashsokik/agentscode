@@ -109,3 +109,56 @@ export const QUIET_CASES: [unknown, unknown, number, number][] = [
   ['', '07:00', 3, 0], ['22:00', '', 23, 0], [undefined, undefined, 3, 0], [null, '07:00', 3, 0],
   ['24:00', '07:00', 3, 0], ['7:05', '9:00', 8, 0], [' 07:00 ', '09:00', 8, 0], ['07:5', '09:00', 8, 0], ['007:00', '09:00', 8, 0], ['07:60', '09:00', 8, 0], ['07:00\n', '09:00', 8, 0],
 ];
+
+/**
+ * planWakes cases. The host is data: `issues` by id; `held` per agent ('all': it cannot take a turn;
+ * 'podcode': held unless the wake-up is the user's, as quiet hours hold); `inFlight` turns already out
+ * of `cap`; `times` for the prompt's HH:MM (else `t<at>`).
+ */
+export const PLAN_CASES = [
+  {
+    name: 'each agent in order: user wake-ups first, held agents keep theirs, dead watches end',
+    now: 1_000_000, max: 5, inFlight: 0, cap: 4,
+    issues: { open1: { key: 'WEB-1', open: true }, closed1: { key: 'WEB-2', open: false }, closed2: { key: 'WEB-3', open: false } },
+    held: { cy: 'podcode', dee: 'podcode', eve: 'all' },
+    times: { 100: '09:00' },
+    agents: [
+      { id: 'ada', name: 'Ada', role: 'dev', checkbacks: [{ id: 'cb-a', at: 100, dueAt: 900_000, note: 'Check CI' }], watches: [{ issueId: 'open1', on: ['status'], at: 1, hits: ['moved'] }] },
+      { id: 'bo', name: 'Bo', role: 'reviewer', checkbacks: [{ id: 'cb-b1', at: 100, dueAt: 10, note: 'mine', forUser: true }, { id: 'cb-b2', at: 100, dueAt: 10, note: 'podcode' }] },
+      { id: 'cy', name: 'Cy', role: 'dev', checkbacks: [{ id: 'cb-c', at: 100, dueAt: 10, note: 'held' }] },
+      { id: 'dee', name: 'Dee', role: 'dev', checkbacks: [{ id: 'cb-d', at: 100, dueAt: 10, note: 'the user asked', forUser: true }] },
+      { id: 'eve', name: 'Eve', role: 'dev', checkbacks: [{ id: 'cb-e', at: 100, dueAt: 10, note: 'busy' }] },
+      { id: 'fay', name: 'Fay', role: 'dev', watches: [{ issueId: 'gone', on: ['status'], at: 1, hits: ['x'] }, { issueId: 'closed1', on: ['status'], at: 1 }, { issueId: 'closed2', on: ['status'], at: 1, hits: ['done now'], note: 'release' }, { issueId: 'open1', on: ['reply'], at: 1, hits: ['later'], wokeAt: 999_000 }] },
+      { id: 'gus', name: 'Gus', role: 'dev', checkbacks: [{ id: 'cb-g', at: 100, dueAt: 2_000_000, note: 'not yet' }] },
+    ],
+  },
+  {
+    name: 'at most max new turns: the rest wait for a later tick',
+    now: 50, max: 1, inFlight: 0, cap: 4, issues: {}, held: {}, times: {},
+    agents: [
+      { id: 'a', name: 'A', role: 'dev', checkbacks: [{ id: 'cb-1', at: 1, dueAt: 10, note: 'one' }, { id: 'cb-2', at: 2, dueAt: 20, note: 'two' }] },
+      { id: 'b', name: 'B', role: 'dev', checkbacks: [{ id: 'cb-3', at: 3, dueAt: 30, note: 'three' }] },
+    ],
+  },
+  {
+    name: 'the in-flight cap counts the turns this pass starts',
+    now: 50, max: 5, inFlight: 2, cap: 3, issues: {}, held: {}, times: {},
+    agents: [
+      { id: 'a', name: 'A', role: 'dev', checkbacks: [{ id: 'cb-1', at: 1, dueAt: 10, note: 'one' }] },
+      { id: 'b', name: 'B', role: 'dev', checkbacks: [{ id: 'cb-2', at: 2, dueAt: 20, note: 'two' }] },
+    ],
+  },
+  {
+    name: 'the SuperAgent: its own wake-ups become updates (clipped with ...), the user\'s a turn',
+    now: 1_000_000, max: 5, inFlight: 0, cap: 4,
+    issues: { i1: { key: 'ACH-9', open: true } },
+    held: {}, times: { 7: '07:07' },
+    agents: [
+      {
+        id: 'sup', name: 'SuperAgent', role: 'super',
+        checkbacks: [{ id: 'cb-s', at: 7, dueAt: 10, note: withEmojiAt(997, 1100) }, { id: 'cb-u', at: 7, dueAt: 10, note: 'for the user', forUser: true }],
+        watches: [{ issueId: 'i1', on: ['status'], at: 1, note: withEmojiAt(197, 260), hits: ['one', 'two'] }, { issueId: 'gone', on: ['status'], at: 1, hits: ['x'] }],
+      },
+    ],
+  },
+];
