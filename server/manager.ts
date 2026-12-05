@@ -5302,7 +5302,8 @@ export class AgentManager {
   }
 
   /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user. */
-  private superTick(): void {
+  // Also invoked explicitly by contract mode (ACH-320); advancing its clock does not fire timers.
+  superTick(): void {
     // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
     void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
     // Claims whose lease ran out go back to the queue, with or without a SuperAgent; wake-ups that are
