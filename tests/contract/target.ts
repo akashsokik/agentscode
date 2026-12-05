@@ -614,12 +614,14 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
 
 /**
  * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
- * be listening yet. Whatever stays in its lane (socket tickets, /login) waits for its answer: anything
- * but the front door's 502 (ACH-347).
+ * be listening yet. Whatever stays in its lane (socket tickets, the remote listener) waits for its
+ * answer. The probe asks for a socket ticket without the key: only TypeScript serves /api/auth (the
+ * core router's TYPESCRIPT lane), it refuses with 401 and changes nothing, and until it listens the
+ * front door says 502 (ACH-347).
  */
 async function typescriptAnswers(base: string): Promise<boolean> {
   try {
-    const response = await fetch(`${base}/login`, { signal: AbortSignal.timeout(2_000), redirect: 'manual' });
+    const response = await fetch(`${base}/api/auth/socket-ticket`, { method: 'POST', signal: AbortSignal.timeout(2_000) });
     await response.arrayBuffer();
     return response.status !== 502;
   } catch {

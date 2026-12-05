@@ -80,10 +80,13 @@ test('the app reads an agent\'s dreams and stats, decides the soul proposal and 
     // The soul proposal: anything but accept or reject is refused; accepting writes soul.md.
     const bad = await t.http('POST', `/api/agents/${ADA}/soul-proposal`, { action: 'maybe' });
     assert.deepEqual([bad.status, bad.json], [400, { error: 'Accept or reject the proposal.' }]);
-    assert.equal(fs.readFileSync(soulFile, 'utf8').trim(), soulBefore.trim(), 'a refused decision leaves soul.md');
+    const soulBytes = fs.readFileSync(soulFile, 'utf8');
+    assert.equal(soulBytes, `${soulBefore.trim()}\n`, 'soul.md as TypeScript wrote it');
+    assert.equal(fs.readFileSync(soulFile, 'utf8'), soulBytes, 'a refused decision leaves soul.md');
     const accepted = await t.http('POST', `/api/agents/${ADA}/soul-proposal`, { action: 'accept' });
     assert.deepEqual([accepted.status, accepted.json], [200, { ok: true }]);
-    assert.equal(fs.readFileSync(soulFile, 'utf8').trim(), proposal.trim());
+    // soul.md as TypeScript's writeSoul leaves it: the text trimmed, then one newline.
+    assert.equal(fs.readFileSync(soulFile, 'utf8'), `${proposal.trim()}\n`);
     assert.equal(((await t.http('GET', `/api/agents/${ADA}/dreams`)).json as { proposal: unknown }).proposal, null);
 
     // Undo takes the dream's memory change back and says so on the socket.
