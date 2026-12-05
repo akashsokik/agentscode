@@ -16,9 +16,11 @@
  * lists that folder, ALL-N39) holding:
  *   home/      HOME for the server, so nothing it reads or writes is the user's own
  *   podcode/   its data folder (PODCODE_HOME)
- *   bin/       claude, codex, orcacode and agy stand-ins (engine/stub.mjs, ACH-259), first on PATH, so a
- *              real engine CLI can never run; they answer the start-up probes, and run the turns a test
- *              drives through t.engines (engine/hub.ts); gh is refused
+ *   bin/       claude, codex, orcacode, agy and gh: links to the committed stand-ins in engine/bin/
+ *              (ACH-259, ACH-301), with a hub.env giving them this run's engine hub (engine/hub.ts);
+ *              first on PATH, so a real engine CLI can never run. They answer the start-up probes
+ *              (the 15 s ones in sh, engine/probe.sh), run the turns a test drives through t.engines,
+ *              and refuse gh
  * A child server gets a free port the harness picked (with a retry when it was taken meanwhile), the
  * contract key, PODCODE_CONTRACT=1, and no PODCODE_ or AGENTSCODE_ setting of this process. The
  * folder is removed on stop(), unless PODCODE_CONTRACT_KEEP=1.
@@ -30,13 +32,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
-import { startEngineHub, type EngineHub } from './engine/hub.ts';
+import { startEngineHub, STUB_BIN, type EngineHub } from './engine/hub.ts';
 
 export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
 
 const KINDS: readonly TargetKind[] = ['inproc', 'ts', 'rust', 'url'];
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-const STUB = path.join(import.meta.dirname, 'engine', 'stub.mjs');
 /** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
 export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
 /** Other CLIs a route could reach out with: a stand-in that refuses, so no test ever calls GitHub. */
@@ -229,10 +230,12 @@ export async function makeRun(options: { policy?: 'hold' | 'auto' } = {}): Promi
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-contract-'));
   const run = { root, home: path.join(root, 'home'), data: path.join(root, 'podcode'), bin: path.join(root, 'bin'), engines: await startEngineHub({ dir: root, policy: options.policy }) };
   for (const dir of [run.home, run.data, run.bin]) fs.mkdirSync(dir, { recursive: true });
-  const env = Object.entries(run.engines.env).map(([name, value]) => `${name}=${shQuote(value)}`).join(' ');
-  for (const name of [...ENGINE_BINARIES, ...OTHER_STUBS]) {
-    fs.writeFileSync(path.join(run.bin, name), `#!/bin/sh\nexec env ${env} ${shQuote(process.execPath)} ${shQuote(STUB)} ${name} "$@"\n`, { mode: 0o755 });
-  }
+  // Each is a link to the committed stand-in (engine/bin), whose start-up probes answer in sh
+  // (engine/probe.sh, ACH-301); a hub.env beside the links gives them this run's hub. Links, not
+  // fresh scripts: macOS takes seconds to start a freshly written executable on a loaded machine.
+  const env = Object.entries({ ...run.engines.env }).map(([name, value]) => `${name}=${shQuote(value)}; export ${name}`);
+  fs.writeFileSync(path.join(run.bin, 'hub.env'), [...env, `PATH=${shQuote(path.dirname(process.execPath))}:"$PATH"; export PATH`, ''].join('\n'));
+  for (const name of [...ENGINE_BINARIES, ...OTHER_STUBS]) fs.symlinkSync(path.join(STUB_BIN, name), path.join(run.bin, name));
   return run;
 }
 

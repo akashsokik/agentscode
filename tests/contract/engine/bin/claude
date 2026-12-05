@@ -1,3 +1,13 @@
 #!/bin/sh
 # PodCode stub engine (tests/contract/engine/stub.mjs): never the real claude.
-exec node "$(dirname "$0")/../stub.mjs" claude "$@"
+# The 15 s start-up probes are answered in sh (../probe.sh, ACH-301); the rest goes to stub.mjs.
+# A contract run links to this file from its own bin/ (target.ts makeRun), and a hub.env beside the
+# link gives this run's engine hub: a link, not a fresh copy, because macOS takes seconds to start a
+# freshly written executable on a loaded machine (ACH-301).
+engine=claude
+self=$0
+[ -L "$self" ] && self=$(readlink "$self")
+here=$(dirname "$self")
+[ -f "$(dirname "$0")/hub.env" ] && . "$(dirname "$0")/hub.env"
+. "$here/../probe.sh"
+exec node "$here/../stub.mjs" claude "$@"

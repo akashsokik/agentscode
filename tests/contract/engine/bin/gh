@@ -1,0 +1,4 @@
+#!/bin/sh
+# A gh stand-in that refuses, so no contract run reaches GitHub (target.ts links it into each run's bin/).
+printf 'podcode stub gh: not available in contract tests: %s\n' "$*" >&2
+exit 64

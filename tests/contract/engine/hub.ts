@@ -233,12 +233,15 @@ const SOCKET_PREFIX = 'pce-';
 /** A socket folder younger than this may belong to a hub still starting: never swept. */
 const STALE_AFTER_MS = 60_000;
 let swept = false;
+/** What a hub ever puts in its socket folder: the socket, and its log when it was given no folder. */
+const HUB_FILES = new Set(['ctl.sock', 'engine-invocations.jsonl']);
 
 /**
  * Removes socket folders that hubs in processes now gone left behind (one killed before its exit
  * handler ran). Owners are told apart by asking the socket: a live hub accepts, a dead one refuses or
- * has no socket. Folders younger than a minute are left alone (their hub may not listen yet). Runs
- * once per process, in the background. It lists /tmp, never the user's temp folder (ALL-N39).
+ * has no socket. Folders younger than a minute are left alone (their hub may not listen yet), and so is
+ * any folder holding something other than a hub's own files. Runs once per process, in the
+ * background. It lists /tmp, never the user's temp folder (ALL-N39).
  */
 export async function sweepStaleSockets(parent = SOCKET_PARENT, olderThanMs = STALE_AFTER_MS): Promise<string[]> {
   let names: string[];
@@ -249,6 +252,10 @@ export async function sweepStaleSockets(parent = SOCKET_PARENT, olderThanMs = ST
     let stat: fs.Stats;
     try { stat = fs.lstatSync(dir); } catch { continue; }
     if (!stat.isDirectory() || Date.now() - stat.mtimeMs < olderThanMs) continue;
+    // Only a hub's own folder: nothing in it but its socket and its log. Anything else is not ours.
+    let entries: string[];
+    try { entries = fs.readdirSync(dir); } catch { continue; }
+    if (!entries.every(entry => HUB_FILES.has(entry))) continue;
     if (await listening(path.join(dir, 'ctl.sock'))) continue;
     fs.rmSync(dir, { recursive: true, force: true });
     removed.push(dir);
