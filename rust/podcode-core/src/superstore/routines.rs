@@ -1,12 +1,13 @@
 //! Routines, the asks to the user, the decision log and the counters (server/superAgent.ts): what
 //! the SuperAgent schedules, asks and did, and what its tick reads (ACH-273 takes the tick itself).
-//! Local days and routine slots are in the machine's time zone, as `new Date()` reads it there.
+//! Local days and routine slots are in the zone of the `now` given: chrono's Local in the app, as
+//! `new Date()` reads the machine's zone; a named zone in the tests, so no process-wide TZ is needed.
 
 use super::issues_model::{collapse_space, truthy};
 use super::js::{self, js_num, num, set, string};
 use super::persist::{quiet_minutes, Stored};
 use super::{StoreError, SuperStore};
-use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone};
+use chrono::{DateTime, Datelike, NaiveDate, Offset, TimeZone};
 use serde_json::{Map, Value};
 
 pub const MAX_ROUTINES: usize = 30;
@@ -18,28 +19,28 @@ fn is_open(ask: &Value) -> bool {
 }
 
 /// `${getFullYear()}-${getMonth() + 1}-${getDate()}`: the local day, unpadded.
-pub fn local_day(now: &DateTime<Local>) -> String {
+pub fn local_day<Tz: TimeZone>(now: &DateTime<Tz>) -> String {
     format!("{}-{}-{}", now.year(), now.month(), now.day())
 }
 
 /// `new Date(y, m, d, h, min).getTime()`: a local wall time as an instant. In a gap (clocks going
 /// forward) it is read with the offset from before the change, as JavaScript does; twice over
 /// (clocks going back), the earlier.
-fn local_instant(day: NaiveDate, h: u32, min: u32) -> Option<f64> {
+fn local_instant<Tz: TimeZone>(zone: &Tz, day: NaiveDate, h: u32, min: u32) -> Option<f64> {
     let naive = day.and_hms_opt(0, 0, 0)? + chrono::Duration::minutes(i64::from(h) * 60 + i64::from(min));
-    match Local.from_local_datetime(&naive) {
+    match zone.from_local_datetime(&naive) {
         chrono::LocalResult::Single(t) => Some(t.timestamp_millis() as f64),
         chrono::LocalResult::Ambiguous(a, b) => Some(a.timestamp_millis().min(b.timestamp_millis()) as f64),
         chrono::LocalResult::None => {
-            let before = Local.offset_from_utc_datetime(&(naive - chrono::Duration::days(1)));
-            Some((naive - chrono::Duration::seconds(i64::from(chrono::Offset::fix(&before).local_minus_utc()))).and_utc().timestamp_millis() as f64)
+            let before = zone.offset_from_utc_datetime(&(naive - chrono::Duration::days(1)));
+            Some((naive - chrono::Duration::seconds(i64::from(before.fix().local_minus_utc()))).and_utc().timestamp_millis() as f64)
         }
     }
 }
 
 /// When a routine is due at `now`, or None: daily once its time has passed today and it has not run
 /// since; every N hours once N hours have passed since it last ran (or was made).
-pub fn routine_due(routine: &Value, now: &DateTime<Local>) -> Option<f64> {
+pub fn routine_due<Tz: TimeZone>(routine: &Value, now: &DateTime<Tz>) -> Option<f64> {
     if !routine.get("enabled").and_then(Value::as_bool).unwrap_or(false) || truthy(routine.get("proposed")) {
         return None;
     }
@@ -51,7 +52,7 @@ pub fn routine_due(routine: &Value, now: &DateTime<Local>) -> Option<f64> {
         return (now_ms >= at).then_some(at);
     }
     let minutes = string(schedule.get("at")).and_then(quiet_minutes)?;
-    let slot = local_instant(now.date_naive(), minutes / 60, minutes % 60)?;
+    let slot = local_instant(&now.timezone(), now.date_naive(), minutes / 60, minutes % 60)?;
     (now_ms >= slot && last < slot).then_some(slot)
 }
 
@@ -186,7 +187,7 @@ impl SuperStore {
     }
 
     /// The routines due now, each marked as run, so it is news once per slot: (routine, dueAt).
-    pub fn take_due_routines(&self, now: &DateTime<Local>) -> Result<Vec<(Value, f64)>, StoreError> {
+    pub fn take_due_routines<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<Vec<(Value, f64)>, StoreError> {
         let mut inner = self.lock();
         let mut stored = self.read(&mut inner)?;
         let due: Vec<(Value, f64)> = stored.routines.iter().filter_map(|r| routine_due(r, now).map(|at| (r.clone(), at))).collect();
@@ -383,7 +384,7 @@ impl SuperStore {
     }
 
     /// True once per local day: the first call that day takes the morning brief.
-    pub fn take_brief(&self, now: &DateTime<Local>) -> Result<bool, StoreError> {
+    pub fn take_brief<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<bool, StoreError> {
         let mut inner = self.lock();
         let mut stored = self.read(&mut inner)?;
         let day = local_day(now);
@@ -396,7 +397,7 @@ impl SuperStore {
     }
 
     /// What its own turns spent today (local day); a new day starts at zero.
-    pub fn spent_today(&self, now: &DateTime<Local>) -> Result<f64, StoreError> {
+    pub fn spent_today<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<f64, StoreError> {
         let spend = self.stored()?.auto_spend;
         let day = local_day(now);
         Ok(match spend {
@@ -406,7 +407,7 @@ impl SuperStore {
     }
 
     /// A turn it started on its own cost this much: it counts toward today's budget.
-    pub fn add_autonomous_cost(&self, usd: f64, now: &DateTime<Local>) -> Result<(), StoreError> {
+    pub fn add_autonomous_cost<Tz: TimeZone>(&self, usd: f64, now: &DateTime<Tz>) -> Result<(), StoreError> {
         if usd.is_nan() || usd <= 0.0 {
             return Ok(());
         }

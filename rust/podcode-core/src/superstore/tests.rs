@@ -213,10 +213,11 @@ fn call(store: &SuperStore, step: &Value, a: &[Value]) -> Result<Value, StoreErr
     }
 }
 
-/// `new Date(now)` in the test's time zone.
-fn local(now: f64) -> chrono::DateTime<chrono::Local> {
+/// `new Date(now)` in the oracle's zone, Europe/Berlin, named here rather than read from TZ: chrono's
+/// Local ignores TZ on Windows, and setting it races other test threads.
+fn local(now: f64) -> chrono::DateTime<chrono_tz::Tz> {
     use chrono::TimeZone;
-    chrono::Local.timestamp_millis_opt(now as i64).unwrap()
+    chrono_tz::Europe::Berlin.timestamp_millis_opt(now as i64).unwrap()
 }
 
 /// Where two texts first differ, with some context, for a readable failure.
@@ -228,8 +229,6 @@ fn first_difference(a: &str, b: &str) -> String {
 
 #[test]
 fn super_store_matches_typescript_byte_for_byte() {
-    // The oracle ran in Europe/Berlin: routine slots and local days read the same zone here.
-    std::env::set_var("TZ", "Europe/Berlin");
     let cases: Value = js::parse(include_str!("../../testdata/superstore/cases.json")).expect("cases.json");
     let mut failures = Vec::new();
     for (n, case) in cases.as_array().unwrap().iter().enumerate() {
