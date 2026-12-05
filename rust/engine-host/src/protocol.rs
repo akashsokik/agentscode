@@ -91,6 +91,8 @@ pub struct QuerySpec {
     pub refusal: Option<String>,
     pub max_turns: Option<u32>,
     pub system_prompt: Option<String>,
+    /// The prompt as the Agent SDK sends a one-shot string prompt (a dream): one text block, session_id "".
+    pub text_prompt: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

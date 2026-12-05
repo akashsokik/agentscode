@@ -153,7 +153,8 @@ The turn spec's fields, plus:
 - `onlyTools`: the tools a side answer may call. Every other tool is refused by a PreToolUse hook,
   and every `can_use_tool` is refused, with `refusal` as the message.
 - `maxTurns`, `systemPrompt`: a dream's (`--max-turns`, and a system prompt that replaces Claude
-  Code's).
+  Code's). `textPrompt`: the prompt goes as the Agent SDK sends a one-shot string prompt (one text
+  block, `session_id: ""`).
 
 ## Errors
 

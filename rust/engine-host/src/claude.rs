@@ -42,6 +42,8 @@ pub struct Start {
     pub hooks: Option<Value>,
     /// `--settings`, e.g. `{"fastMode": true}`.
     pub settings: Option<Value>,
+    /// `--max-budget-usd`: the drift test's cap (tests/drift/claude.test.ts); PodCode's agents have none.
+    pub max_budget_usd: Option<f64>,
 }
 
 /// The supported claude CLI range (ACH-254's recommendation): below the minimum a turn fails; at or
@@ -78,6 +80,7 @@ pub fn claude_args(spec: &TurnSpec, start: &Start, query: Option<&QuerySpec>, ca
     let mut args: Vec<String> = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json"].map(String::from).to_vec();
     if !spec.effort.is_empty() { args.push(format!("--effort={}", spec.effort)); }
     if let Some(turns) = query.and_then(|q| q.max_turns) { args.push(format!("--max-turns={turns}")); }
+    if let Some(budget) = start.max_budget_usd { args.push(format!("--max-budget-usd={budget}")); }
     if !spec.model.is_empty() { args.push(format!("--model={}", spec.model)); }
     if can_use_tool { args.push("--permission-prompt-tool=stdio".into()); }
     if let Some(session) = spec.session_id.as_deref().filter(|s| !s.is_empty()) { args.push(format!("--resume={session}")); }
@@ -676,7 +679,14 @@ pub async fn run_query(id: String, query: QuerySpec, out: Out, mut cancel: mpsc:
     let init = json!({ "request_id": "podcode-init", "type": "control_request", "request": initialize_request(&start_for_init, Some(&query)) }).to_string();
     write_line(&mut stdin, &init).await;
     let models = query.kind == "models";
-    if !models { write_line(&mut stdin, &user_message(json!(spec.prompt))).await; }
+    if !models {
+        let message = if query.text_prompt {
+            json!({ "type": "user", "session_id": "", "message": { "role": "user", "content": [{ "type": "text", "text": spec.prompt }] }, "parent_tool_use_id": null }).to_string()
+        } else {
+            user_message(json!(spec.prompt))
+        };
+        write_line(&mut stdin, &message).await;
+    }
     let only = query.only_tools.clone().unwrap_or_default();
     let refusal = query.refusal.clone().unwrap_or_else(|| "Not allowed here.".into());
     let mut last = String::new();

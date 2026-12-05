@@ -9,6 +9,8 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { ClaudeRunner } from '../server/agents/claude.ts';
 import { ExternalRunner } from '../server/agents/external.ts';
+import { claudeDreamEngine, claudeHostDreamEngine } from '../server/dream.ts';
+import { discoverClaudeModels } from '../server/models.ts';
 import { AgentManager, createEngineRunner } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import type { Runner, RunnerContext, RunnerHooks, TurnResult } from '../server/agents/runner.ts';
@@ -154,10 +156,6 @@ test('claude via the Rust host, the runner alone: live settings, the commands li
   }
 });
 
-test('nothing but the stubs ran', { skip }, () => {
-  for (const engine of new Set(hub.invocations().map(i => i.engine))) assert.ok(['agy', 'claude'].includes(engine), engine);
-});
-
 // ---- parity: the Agent SDK (ClaudeRunner) and the Rust host, on one recorded Claude session -------
 
 /** A recording claude: notes its argv and every stdin line, answers initialize, and plays one turn. */
@@ -225,4 +223,76 @@ test('parity: one recorded Claude session through the Agent SDK and through the 
   assert.deepEqual(started(sdk.calls), [['processStarted', 'number', true]]);
   const rest = (calls: unknown[]) => calls.filter(c => (c as unknown[])[0] !== 'processStarted');
   assert.deepEqual(rest(rust.calls), rest(sdk.calls), 'the same hooks, in the same order, with the same entries, usage and cost');
+});
+
+test('model listing through the Rust host: the stub CLI\'s initialize models, as the Agent SDK lists them', { skip, timeout: 60_000 }, async () => {
+  const bin = hub.engines().claude.path!;
+  const viaHost = await discoverClaudeModels(bin, HOST);
+  const viaSdk = await discoverClaudeModels(bin);
+  assert.deepEqual(viaHost, viaSdk);
+  assert.deepEqual(viaHost.models.map(m => m.value), ['stub-model']);
+});
+
+test('dreams through the Rust host: the same CLI arguments, initialize and prompt as the Agent SDK, and the same answer', { skip, timeout: 60_000 }, async () => {
+  const dir = tempDir('claude-dream');
+  const cwd = tempDir('claude-dream-cwd');
+  const { bin, record } = recordingClaude(dir);
+  // Dreams refuse to run under npm test (a real model); this CLI is a recording, so let them run here.
+  const saved = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  const agent = { model: 'haiku', engine: 'claude' } as Agent;
+  const dream = async (engine: ReturnType<typeof claudeDreamEngine>) => {
+    const answer = await engine({ agent, prompt: 'Review this.', cwd, signal: new AbortController().signal } as never);
+    const [head, ...lines] = fs.readFileSync(record, 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>);
+    return { answer, head, stdin: lines.filter(l => l.type !== 'control_response').map(({ request_id: _id, ...rest }) => rest) };
+  };
+  try {
+    const sdk = await dream(claudeDreamEngine(bin));
+    const rust = await dream(claudeHostDreamEngine(bin, HOST));
+    assert.deepEqual(rust.head, sdk.head, 'the same argv');
+    assert.deepEqual(rust.stdin, sdk.stdin, 'the same initialize (the dream system prompt) and prompt');
+    assert.deepEqual(rust.answer, sdk.answer);
+    assert.deepEqual(rust.answer, { text: 'Done.', tokens: 113, costUsd: 0.0123 });
+  } finally {
+    if (saved !== undefined) process.env.NODE_TEST_CONTEXT = saved;
+  }
+});
+
+test('side answers through the Rust host: a fork of the running session, guarded to its tools, its answer and usage back', { skip, timeout: 60_000 }, async () => {
+  let ready = 0;
+  let session = '';
+  const hooks: RunnerHooks = {
+    session: id => { session = id; agent.sessionId = id; }, entry: () => {}, activity: () => {}, turnStart: () => {}, processStarted: () => {},
+    turnEnd: () => {}, ready: () => { ready++; }, context: () => {}, closed: () => {}, approval: async () => ({ allow: true }),
+  };
+  const agent = { id: 'sider', name: 'Sid', engine: 'claude', autonomy: 'edits', role: 'dev', model: '', effort: '', sessionId: null as string | null, worktree: null, home: tempDir('sid-home') } as unknown as Agent;
+  const runner = new ExternalRunner({ agent: () => agent, project: null, cwd: tempDir('sid'), binPath: hub.engines().claude.path, hooks, commsToken: 'main-token', instructions: () => 'INSTRUCTIONS' }, HOST);
+  try {
+    runner.send('Long job');
+    const turn = await hub.nextTurn({ engine: 'claude', text: 'Long job' });
+    await waitFor(() => session, 'the session id');
+    const side = runner.side('What are you on?', { allowedTools: ['Read', 'mcp__podcode__list_agents'], commsToken: 'side-token' });
+    assert.ok(side, 'a side answer can start beside a running turn');
+    const fork = await hub.nextTurn({ engine: 'claude', text: 'What are you on?' });
+    assert.equal(fork.sessionId, session, 'it resumes the session');
+    assert.equal(fork.token, 'side-token', 'with its own comms credential');
+    const argv = hub.invocations().filter(i => i.engine === 'claude').at(-1)!.argv;
+    assert.ok(argv.includes('--fork-session') && argv.includes('--no-session-persistence'), argv.join(' '));
+    assert.ok(argv.includes('--allowedTools=mcp__podcode__list_agents'), 'only its MCP tools are pre-approved');
+    // Its guard refuses a tool off the list, and asks nobody.
+    const refused = await fork.tool('Bash', { command: 'ls' });
+    assert.equal(refused.denied, true);
+    await fork.usage({ input: 9, output: 2 });
+    await fork.complete('On the long job.');
+    const answer = await side!;
+    assert.deepEqual(answer, { ok: true, text: 'On the long job.', error: undefined, costUsd: 0, usage: { inputTokens: 9, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 } });
+    await turn.complete('Done.');
+    await waitFor(() => ready === 1, 'ready');
+  } finally {
+    await runner.dispose();
+  }
+});
+
+test('nothing but the stubs ran', { skip }, () => {
+  for (const engine of new Set(hub.invocations().map(i => i.engine))) assert.ok(['agy', 'claude'].includes(engine), engine);
 });
