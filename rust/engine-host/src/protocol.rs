@@ -75,6 +75,13 @@ pub struct TurnSpec {
     pub previous_thread_usage: Option<ThreadUsage>,
     /// How a Claude process starts (Claude only).
     pub claude: Option<crate::claude::Start>,
+    /// Folders beyond cwd the agent works in (OrcaCode --add-dir, agy additionalDirectories); the
+    /// manager passes only ones that exist.
+    pub directories: Vec<String>,
+    /// OrcaCode's part (OrcaCode only).
+    pub orcacode: Option<crate::orcacode::Start>,
+    /// Antigravity's part (agy only).
+    pub antigravity: Option<crate::agy::Start>,
 }
 
 /// A one-shot run beside the runners (runner-protocol.md, "The query spec").

@@ -95,7 +95,7 @@ pub fn codex_turn_usage(totals: TurnUsage, thread: Option<&str>, fresh: bool, pr
 }
 
 /// A short random key per turn, so item ids from different turns never collide (codex.ts turnKey).
-fn turn_key() -> String {
+pub(crate) fn turn_key() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
