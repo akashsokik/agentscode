@@ -10,6 +10,7 @@
 //! byte like every other upgrade.
 
 use crate::events::{self, EventHooks};
+use crate::family::{Context, Family};
 use bytes::Bytes;
 use http_body_util::{combinators::BoxBody, BodyExt, Full};
 use hyper::{
@@ -28,6 +29,9 @@ pub struct Front {
     /// The TypeScript server, on loopback.
     pub upstream: u16,
     pub hooks: Arc<dyn EventHooks>,
+    /// The route families rust.json gives to Rust (family.rs); empty: everything goes to TypeScript.
+    pub families: Vec<Arc<dyn Family>>,
+    pub context: Context,
 }
 
 fn full(status: StatusCode, content_type: &str, body: impl Into<Bytes>) -> Response<Body> {
@@ -52,6 +56,10 @@ fn health(front: &Front) -> Response<Body> {
 pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
     if req.uri().path() == "/__core/health" {
         return Ok(health(&front));
+    }
+    // A request a Rust family owns is answered here; everything else goes to TypeScript.
+    if let Some(family) = front.families.iter().find(|f| f.owns(&req)) {
+        return Ok(family.handle(req, &front.context).await);
     }
     let upstream = match TcpStream::connect(("127.0.0.1", front.upstream)).await {
         Ok(stream) => stream,

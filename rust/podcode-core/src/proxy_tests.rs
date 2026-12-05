@@ -78,7 +78,7 @@ async fn start_upstream() -> u16 {
 async fn start_front(upstream: u16, hooks: Arc<dyn EventHooks>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks }))));
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks, families: Vec::new(), context: crate::family::Context { data_dir: std::env::temp_dir(), upstream } }))));
     port
 }
 
@@ -185,4 +185,40 @@ async fn with_hooks_ws_is_relayed_the_snapshot_patched_and_own_events_merged() {
     // And the front door's own events are merged in.
     tx.send(r#"{"type":"terminals","terminals":[]}"#.to_string()).unwrap();
     assert_eq!(ws.next().await.unwrap().unwrap(), Message::text(r#"{"type":"terminals","terminals":[]}"#));
+}
+
+struct Pong;
+impl crate::family::Family for Pong {
+    fn name(&self) -> &'static str {
+        "pong"
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.uri().path() == "/api/pong"
+    }
+    fn handle<'a>(&'a self, _req: Request<Incoming>, ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
+        Box::pin(async move { Response::new(Full::new(Bytes::from(format!("rust pong, upstream {}", ctx.upstream))).map_err(|never| match never {}).boxed()) })
+    }
+}
+
+#[tokio::test]
+async fn a_family_answers_what_it_owns_and_everything_else_still_goes_to_typescript() {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(Pong)];
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context { data_dir: std::env::temp_dir(), upstream } }))));
+    let (status, _, body) = raw(front, "GET /api/pong HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!((status, body), (200, format!("rust pong, upstream {upstream}")));
+    let (status, head, _) = raw(front, "GET /api/other HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+}
+
+#[test]
+fn only_families_rust_json_gives_to_rust_are_enabled() {
+    let mut switches = crate::switches::Switches::default();
+    assert!(crate::family::enabled(&switches).is_empty());
+    switches.families.insert("files".into(), "rust".into());
+    // R1 ships no families, so even a switched-on name enables nothing yet.
+    assert!(crate::family::enabled(&switches).is_empty());
 }

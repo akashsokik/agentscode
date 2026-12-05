@@ -10,6 +10,7 @@
 //! `<data dir>/rust-core.lock` while it runs (switches.rs).
 
 mod events;
+mod family;
 mod proxy;
 mod switches;
 #[cfg(test)]
@@ -98,7 +99,8 @@ async fn main() {
                 std::process::exit(1);
             }
         }
-        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks) }))
+        let families = family::enabled(&switches);
+        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks), families, context: family::Context { data_dir: dir, upstream } }))
     } else {
         None
     };
