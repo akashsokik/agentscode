@@ -8,9 +8,6 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type Agent,
-  type Checkback,
-  type IssueWatch,
-  WATCH_ON,
   type AgentPatch,
   type AgentTask,
   type Approval,
@@ -90,10 +87,11 @@ import {
   SUPER_TOOLS, CLAIM_TOOLS, type ClaimTool, claimIssueInput, createIssuesInput, cancelIssueInput, failIssueInput, listReadyIssuesInput, postProgressInput, releaseIssueInput, reviewIssueInput, reviewSandboxInput, submitIssueInput, canonicalTool, takeActionInput, type TakeActionInput, updateAgentInput, updateChannelInput, walkthroughInput, type BrowserTool, delegationInput, forgetInput, postInput, readChannelInput,
   rememberInput, replyInput, reportInput, sendInput, summaryInput, type CommsTool, type SuperTool, decisionAddInput, noteAddInput, refGetInput, refSearchInput, LESSON_LIMIT,
   appScreenshotInput, EYES_TOOLS, runCheckInput, ghIssuesInput, ghPrInput, ghPrsInput, ghRunInput, ghRunsInput, hasEyes, type EyesTool,
-  WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
+  WAKE_TOOLS, type WakeTool,
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
-import { applyWatchHits, checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits } from './wakeups.ts';
+import { applyWatchHits, planWakes, WAKE_SUMMARY, watchHits } from './wakeups.ts';
+import { newCheckbackId, wakeTool } from './wakeTool.ts';
 import { podcodeHeld } from './wakeGate.ts';
 import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
@@ -4713,70 +4711,17 @@ export class AgentManager {
    * Never set from paired-machine mail (ACH-D145): such a message cannot plant wake-ups here.
    */
   private wakeTool(agent: Agent, tool: WakeTool, args: Record<string, unknown>): Record<string, unknown> {
-    if (this.pairedTurn.has(agent.id) && (tool === 'schedule_checkback' || tool === 'watch_issue')) {
-      throw new HttpError(403, 'A message from a paired machine cannot set wake-ups on this one (ACH-D145). Set them in a turn of your own.');
-    }
-    const now = this.claimClock();
-    const pending = () => (agent.checkbacks ?? []).map(c => ({ id: c.id, due: new Date(c.dueAt).toISOString(), note: c.note }));
-    if (tool === 'schedule_checkback') {
-      const parsed = scheduleCheckbackInput.safeParse(args);
-      if (!parsed.success) throw new HttpError(400, 'Give in (from 1 minute to 24 hours: minutes, or like 10m, 2h or 1h30m) and a note to yourself.');
-      const delay = checkbackDelay(parsed.data.in);
-      const list = agent.checkbacks ?? [];
-      if (list.length >= CHECKBACKS_MAX) throw new HttpError(409, `You have ${CHECKBACKS_MAX} check-backs pending, the most there can be. cancel_checkback one first.`);
-      const forUser = this.servesUser(agent);
-      const checkback: Checkback = { id: `cb-${randomUUID().slice(0, 8)}`, at: now, dueAt: now + delay, note: parsed.data.note, ...(forUser ? { forUser: true as const } : {}) };
-      agent.checkbacks = [...list, checkback];
-      this.store.save();
-      return {
-        scheduled: { id: checkback.id, due: new Date(checkback.dueAt).toISOString(), note: checkback.note },
-        pending: pending(),
-        note: forUser
-          ? `PodCode wakes you around ${clockTime(checkback.dueAt)} with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it.`
-          : `PodCode wakes you around ${clockTime(checkback.dueAt)} with your note, once you are idle and quiet hours, the pause and the daily budget allow.`,
-      };
-    }
-    if (tool === 'cancel_checkback') {
-      const parsed = cancelCheckbackInput.safeParse(args);
-      if (!parsed.success) throw new HttpError(400, 'Give the id of a pending check-back (schedule_checkback returned it).');
-      const list = agent.checkbacks ?? [];
-      if (!list.some(c => c.id === parsed.data.id)) throw new HttpError(404, `No pending check-back ${parsed.data.id}. Yours: ${list.map(c => c.id).join(', ') || 'none'}.`);
-      agent.checkbacks = list.filter(c => c.id !== parsed.data.id);
-      if (!agent.checkbacks.length) delete agent.checkbacks;
-      this.store.save();
-      return { canceled: parsed.data.id, pending: pending() };
-    }
-    if (tool === 'watch_issue') {
-      const parsed = watchIssueInput.safeParse(args);
-      if (!parsed.success) throw new HttpError(400, 'Give issue_id, and optionally on (any of status, labels, reply, blocker) and a note.');
-      const issue = this.superStore.issueByRef(parsed.data.issue_id);
-      const inScope = agent.role === 'super' || (issue.projectId ? worksOn(agent, issue.projectId) : isAllProjects(agent));
-      if (!inScope) throw new HttpError(403, `${issue.key} is in a project you do not work on, so you cannot watch it.`);
-      if (!isOpenIssue(issue)) throw new HttpError(409, `${issue.key} is ${issue.status.replace('_', ' ')} already; there is nothing left to watch.`);
-      const list = agent.watches ?? [];
-      const old = list.find(w => w.issueId === issue.id);
-      if (!old && list.length >= WATCHES_MAX) throw new HttpError(409, `You watch ${WATCHES_MAX} issues, the most there can be. unwatch_issue one first.`);
-      // Watching again replaces how it watches; what it caught so far, and its cooldown, carry over.
-      const watch: IssueWatch = {
-        issueId: issue.id, on: WATCH_ON.filter(on => (parsed.data.on ?? WATCH_ON).includes(on)), at: now,
-        ...(parsed.data.note ? { note: parsed.data.note } : {}),
-        ...(old?.hits?.length ? { hits: old.hits } : {}),
-        ...(old?.wokeAt !== undefined ? { wokeAt: old.wokeAt } : {}),
-        ...(this.servesUser(agent) ? { forUser: true as const } : {}),
-      };
-      agent.watches = [...list.filter(w => w.issueId !== issue.id), watch];
-      this.store.save();
-      return { watching: { issue: issue.key, on: watch.on, ...(watch.note ? { note: watch.note } : {}) }, watches: agent.watches.length, note: 'Events by others wake you once, on the minute, when you are idle (at most once every 5 minutes for this watch).' };
-    }
-    const parsed = unwatchIssueInput.safeParse(args);
-    if (!parsed.success) throw new HttpError(400, 'Give the issue_id you watch.');
-    const list = agent.watches ?? [];
-    const issueId = this.issueNow(parsed.data.issue_id)?.id ?? (() => { try { return this.superStore.issueByRef(parsed.data.issue_id).id; } catch { return parsed.data.issue_id; } })();
-    if (!list.some(w => w.issueId === issueId)) throw new HttpError(404, `You do not watch ${parsed.data.issue_id}.`);
-    agent.watches = list.filter(w => w.issueId !== issueId);
-    if (!agent.watches.length) delete agent.watches;
+    const reply = wakeTool(agent, tool, args, {
+      pairedTurn: this.pairedTurn.has(agent.id),
+      now: this.claimClock(),
+      forUser: () => this.servesUser(agent),
+      newId: newCheckbackId,
+      issueByRef: ref => this.superStore.issueByRef(ref),
+      issueById: id => this.issueNow(id),
+      clockTime,
+    });
     this.store.save();
-    return { unwatched: parsed.data.issue_id, watches: agent.watches?.length ?? 0 };
+    return reply;
   }
 
   /**
