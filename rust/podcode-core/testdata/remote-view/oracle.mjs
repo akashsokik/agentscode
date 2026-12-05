@@ -3,9 +3,10 @@
 // cases and records exactly what they return. The Rust tests (src/remote_view.rs) replay every case
 // and must produce the same bytes (JSON.stringify against serde_json::to_string, key order kept).
 //
-//   node --import ./tests/isolate.ts rust/podcode-core/testdata/remote-view/oracle.mjs
+//   node --import ./tests/isolate.ts rust/podcode-core/testdata/remote-view/oracle.mjs [--check]
 //
-// It rewrites cases.json beside this file.
+// It rewrites cases.json beside this file; with --check it only fails when cases.json is out of
+// date (tests/remoteViewOracle.test.ts runs it in npm test, ACH-358).
 import fs from 'node:fs';
 import path from 'node:path';
 import { namespaceIds, remoteAgent, remoteProject, remoteTerminal, remoteBrowserTab, remoteApproval, remoteConversation, remoteEntry, remoteMessage, stripPrefix, BODY_ID_FIELDS } from '../../../../server/machineView.ts';
@@ -194,5 +195,13 @@ const lan = {
 };
 
 const cases = { bodyIdFields: [...BODY_ID_FIELDS], namespace, validate: validateCases, frame: frameCases, cap: capCases, lan };
-fs.writeFileSync(path.join(here, 'cases.json'), `${JSON.stringify(cases, null, 1)}\n`);
+const text = `${JSON.stringify(cases, null, 1)}\n`;
+if (process.argv.includes('--check')) {
+  if (fs.readFileSync(path.join(here, 'cases.json'), 'utf8') !== text) {
+    console.error('remote-view oracle changed: regenerate cases.json (without --check) and port the change to src/remote_view.rs');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+fs.writeFileSync(path.join(here, 'cases.json'), text);
 console.log(`wrote ${namespace.length} namespace, ${validateCases.length} validate, ${frameCases.length} frame, ${capCases.length} cap cases`);
