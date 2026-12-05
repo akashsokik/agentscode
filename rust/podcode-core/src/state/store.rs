@@ -4,7 +4,8 @@
 //! the SuperAgent's pending events and channels; each channel's posts are an append-only JSONL file.
 //! Records stay JSON values in their own key order, so fields this build does not know survive a
 //! load and a save, and what is written is byte-identical to the TypeScript Store's (jsjson.rs).
-//! Transcripts are R4's (families/transcripts.rs) and are not here.
+//! Transcripts are read by R4 (transcripts.rs); under core=rust the core appends to them here
+//! ([`Store::append_entry`], ACH-342), as the TypeScript Store's appendEntry.
 //!
 //! # The command API
 //!
@@ -221,6 +222,24 @@ impl Store {
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 
     pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
+    /// An agent to change in place (manager.ts writes its fields directly); call save() after (ACH-342).
+    pub fn agent_mut(&mut self, id: &str) -> Option<&mut Value> { self.agents.get_mut(id) }
+
+    /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
+    /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
+    /// event, as manager.ts addEntry does. An id that could name another folder is refused (ACH-342).
+    pub fn append_entry(&mut self, entry: &Value) -> io::Result<()> {
+        use std::io::Write;
+        let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
+        if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
+        }
+        let dir = self.data_dir.join("transcripts");
+        fs::create_dir_all(&dir)?;
+        let mut line = jsjson::to_string(entry);
+        line.push('\n');
+        fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?.write_all(line.as_bytes())
+    }
     pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }
     pub fn project(&self, id: &str) -> Option<&Value> { self.projects.get(id) }
     pub fn settings(&self) -> &Map<String, Value> { &self.settings }
