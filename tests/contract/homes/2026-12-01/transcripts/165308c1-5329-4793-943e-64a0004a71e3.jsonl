@@ -1,0 +1,3 @@
+{"id":"75c6415f-ddfa-4506-b9c3-16178476acf6","kind":"system","sessionStart":true,"text":"Cy works on web at $FILES/web.","agentId":"165308c1-5329-4793-943e-64a0004a71e3","ts":1796493586266}
+{"id":"7f822a01-0ad6-4685-b267-708f378404d2","agentId":"165308c1-5329-4793-943e-64a0004a71e3","ts":1796375700000,"kind":"user","text":"Split the settings page into tabs."}
+{"id":"a6a19042-619b-4495-9f7f-cf743c1d9b36","agentId":"165308c1-5329-4793-943e-64a0004a71e3","ts":1796375760000,"kind":"turn","text":"","turn":{"source":"user","entryId":"7f822a01-0ad6-4685-b267-708f378404d2"}}

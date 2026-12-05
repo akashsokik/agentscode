@@ -15,7 +15,7 @@
  * - **Ids**: a random-looking string (a UUID, 8 or more hex digits with an optional short prefix, a
  *   long token) under `id`, a key ending in `Id`, or in a list under a key ending in `Ids`, and any UUID
  *   or terminal id (`term_` and 12 hex) inside any string, become `<id:N>`, numbered by first
- *   appearance; an id already labelled is labelled the same inside any later string (a route, a
+ *   appearance (object keys walked in sorted order); an id already labelled is labelled the same inside any later string (a route, a
  *   message). Ids people chose (`ACH-D7`, an issue key `WEB-1`) stay as they are.
  * - **Secrets**: 64 hex digits (the user key, session tokens) become `<secret>`.
  * - **Paths and ports**: the run's folders become `$DATA`, `$FILES`, `$HOME`, `$RUN` (longest first,
@@ -53,6 +53,8 @@ export interface NormaliseContext {
   replace?: [string, string][];
   /** Ports to write as $PORT. */
   ports?: number[];
+  /** Volatile keys to keep as they are: a seeded home's looks are stored, so they are not random. */
+  keep?: string[];
 }
 
 /** The run's folders as placeholders: the data folder, test files, HOME and the run itself, with and without /private. */
@@ -82,10 +84,12 @@ export class Normaliser {
   private ids = new Map<string, string>();
   private replace: [string, string][];
   private ports: number[];
+  private volatile: Record<string, string>;
 
   constructor(context: NormaliseContext = {}) {
     this.replace = [...(context.replace ?? [])].sort((a, b) => b[0].length - a[0].length);
     this.ports = context.ports ?? [];
+    this.volatile = Object.fromEntries(Object.entries(VOLATILE_KEYS).filter(([key]) => !context.keep?.includes(key)));
   }
 
   /** The label for an id, the same every time within this normaliser. */
@@ -116,7 +120,7 @@ export class Normaliser {
   }
 
   private walk(value: unknown, key: string | undefined): unknown {
-    if (key !== undefined && key in VOLATILE_KEYS && value !== undefined && value !== null) return VOLATILE_KEYS[key];
+    if (key !== undefined && Object.hasOwn(this.volatile, key) && value !== undefined && value !== null) return this.volatile[key];
     if (key !== undefined && TIME_KEY.test(key) && (typeof value === 'number' || (typeof value === 'string' && ISO_DATE.test(value)))) return '<ts>';
     if (key !== undefined && BUILD_KEYS.has(key) && typeof value === 'string') return '<build>';
     if (typeof value === 'string') {

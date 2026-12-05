@@ -31,10 +31,10 @@ export class Trace {
   private t: Target;
   readonly name: string;
 
-  constructor(t: Target, name: string) {
+  constructor(t: Target, name: string, keep: string[] = []) {
     this.t = t;
     this.name = name;
-    this.normaliser = new Normaliser({ replace: t.placeholders(), ports: [Number(new URL(t.base).port)] });
+    this.normaliser = new Normaliser({ replace: t.placeholders(), ports: [Number(new URL(t.base).port)], keep });
   }
 
   /** A request through the target, recorded as a step. */
@@ -86,12 +86,15 @@ export class Trace {
   }
 }
 
-/** Starts a target, runs a scenario against it with a trace, records or checks the trace, and stops. */
-export async function traced(name: string, scenario: (trace: Trace, t: Target) => Promise<void>, options: StartOptions = {}): Promise<void> {
+/**
+ * Starts a target, runs a scenario against it with a trace, records or checks the trace, and stops.
+ * `keep`: volatile keys (normalise.ts VOLATILE_KEYS) the trace keeps as they are.
+ */
+export async function traced(name: string, scenario: (trace: Trace, t: Target) => Promise<void>, options: StartOptions & { keep?: string[] } = {}): Promise<void> {
   if (RECORD && targetKind() !== 'ts') throw new Error('Goldens are recorded from the TS server: set PODCODE_CONTRACT_TARGET=ts with PODCODE_CONTRACT_RECORD=1.');
   const t = await start(options);
   try {
-    const trace = new Trace(t, name);
+    const trace = new Trace(t, name, options.keep);
     await scenario(trace, t);
     trace.check();
   } finally {
