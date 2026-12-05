@@ -1,0 +1,379 @@
+{
+ "remote": [
+  "GET /api/state",
+  "GET /api/agents/:id/entries",
+  "POST /api/agents/:id/messages",
+  "POST /api/agents/:id/attachments",
+  "GET /api/agents/:id/attachments/:file",
+  "GET /api/agents/:id/browser-shots/:file",
+  "POST /api/agents/:id/stop",
+  "POST /api/agents/:id/seen",
+  "POST /api/agents/:id/new-session",
+  "POST /api/agents",
+  "DELETE /api/agents/:id",
+  "POST /api/projects",
+  "GET /api/agents/:id/memory",
+  "PATCH /api/agents/:id/memory/:entryId",
+  "DELETE /api/agents/:id/memory/:entryId",
+  "GET /api/agents/:id/dreams",
+  "POST /api/agents/:id/dream",
+  "POST /api/agents/:id/dreams/:dreamId/undo",
+  "POST /api/agents/:id/soul-proposal",
+  "PATCH /api/agents/:id",
+  "DELETE /api/agents/:id/walkthroughs/:wid",
+  "GET /api/agents/:id/commands",
+  "GET /api/agents/:id/produced",
+  "GET /api/agents/:id/walkthroughs",
+  "GET /api/agents/:id/walkthroughs/:wid",
+  "GET /api/agents/:id/walkthroughs/:wid/markdown",
+  "GET /api/agents/:id/walkthroughs/:wid/images/:file",
+  "POST /api/approvals/:id",
+  "POST /api/conversations/:id/stop",
+  "GET /api/channels/:id/posts",
+  "POST /api/channels/:id/posts",
+  "POST /api/channels/:id/attachments",
+  "GET /api/channels/:id/attachments/:file",
+  "POST /api/channels/:id/seen",
+  "GET /api/terminals",
+  "POST /api/terminals",
+  "GET /api/terminals/busy",
+  "DELETE /api/terminals/:id",
+  "GET /api/git/status",
+  "GET /api/git/diff",
+  "GET /api/files/tree",
+  "GET /api/files/read",
+  "GET /api/files/list",
+  "GET /api/work",
+  "GET /api/work/changes",
+  "GET /api/work/diff",
+  "POST /api/work/cleanup",
+  "PATCH /api/projects/:id",
+  "DELETE /api/projects/:id",
+  "POST /api/models/refresh",
+  "GET /api/archive/agents",
+  "GET /api/github/prs",
+  "GET /api/github/prs/detail",
+  "GET /api/usage/:engine",
+  "POST /api/usage/:engine/refresh",
+  "GET /api/browser/tabs",
+  "GET /api/refs",
+  "GET /api/refs/search",
+  "GET /api/refs/:id"
+ ],
+ "remoteOwn": [
+  "POST /api/remote/pair",
+  "GET /api/remote/hello",
+  "POST /api/remote/prove",
+  "GET /api/remote/folders",
+  "POST /api/remote/messages",
+  "GET /api/remote/messages/pending",
+  "POST /api/remote/messages/:id/collected"
+ ],
+ "localOnly": [
+  [
+   "POST /api/internal/refs/:operation",
+   "Rust refs metadata and tool results require the local run key; paired devices never call this bridge (ACH-265)"
+  ],
+  [
+   "POST /api/front/check",
+   "podcode-core asks it, on this Mac, whether a request passes the guards (ACH-266); a paired device never needs it"
+  ],
+  [
+   "GET /api/remote",
+   "remote access settings"
+  ],
+  [
+   "PATCH /api/remote",
+   "remote access settings"
+  ],
+  [
+   "POST /api/remote/pairing",
+   "pairing codes: a paired device can never pair others"
+  ],
+  [
+   "DELETE /api/remote/pairing",
+   "pairing codes"
+  ],
+  [
+   "GET /api/remote/devices",
+   "paired devices"
+  ],
+  [
+   "GET /api/machines",
+   "paired machines (ACH-88)"
+  ],
+  [
+   "POST /api/machines",
+   "pairs with another machine (ACH-88)"
+  ],
+  [
+   "PATCH /api/machines/:id",
+   "paired machines (ACH-88)"
+  ],
+  [
+   "DELETE /api/machines/:id",
+   "paired machines (ACH-88)"
+  ],
+  [
+   "POST /api/machines/:id/reconnect",
+   "paired machines (ACH-88)"
+  ],
+  [
+   "GET /api/machines/:id/archive",
+   "a paired machine's archive of removed agents, passed on to its GET /api/archive/agents (ACH-94)"
+  ],
+  [
+   "GET /api/machines/:id/prs",
+   "a paired machine's Pull requests, passed on to its GET /api/github/prs (ACH-97)"
+  ],
+  [
+   "GET /api/machines/:id/prs/detail",
+   "a paired machine's PR detail, passed on to its GET /api/github/prs/detail (ACH-97)"
+  ],
+  [
+   "GET /api/machines/:id/usage/:engine",
+   "a paired machine's engine usage, passed on to its GET /api/usage/:engine (ACH-97)"
+  ],
+  [
+   "POST /api/machines/:id/usage/:engine/refresh",
+   "a paired machine's engine usage, read again (ACH-97)"
+  ],
+  [
+   "GET /api/machines/:id/folders",
+   "a paired machine's folder picker, passed on to its GET /api/remote/folders (ACH-92)"
+  ],
+  [
+   "GET /api/remote/local-network",
+   "probes this machine's Local Network permission (ACH-D124)"
+  ],
+  [
+   "DELETE /api/remote/devices/:id",
+   "revoke"
+  ],
+  [
+   "GET /login",
+   "the local sign-in code"
+  ],
+  [
+   "GET /browser-auth-sw.js",
+   "origin-scoped local browser authentication worker"
+  ],
+  [
+   "POST /api/auth/socket-ticket",
+   "local browser session socket credentials"
+  ],
+  [
+   "GET /api/storage",
+   "storage settings"
+  ],
+  [
+   "POST /api/storage/refresh",
+   "storage settings"
+  ],
+  [
+   "POST /api/storage/reveal",
+   "desktop only: opens Finder"
+  ],
+  [
+   "GET /api/storage/cleanup/candidates",
+   "storage cleanup"
+  ],
+  [
+   "POST /api/storage/cleanup",
+   "storage cleanup: deletes"
+  ],
+  [
+   "POST /api/storage/backups/empty",
+   "storage cleanup: deletes"
+  ],
+  [
+   "GET /api/health",
+   "scripts on this machine"
+  ],
+  [
+   "POST /api/update/local",
+   "this Mac's own app: rebuilds and restarts it (ACH-239)"
+  ],
+  [
+   "GET /api/update/local",
+   "this Mac's own app update (ACH-239)"
+  ],
+  [
+   "POST /api/comms",
+   "agents' tool calls, with their own tokens"
+  ],
+  [
+   "POST /api/push-guard/redeem",
+   "the git push guard in agents' shells"
+  ],
+  [
+   "POST /api/push-guard/check",
+   "the git push guard in agents' shells"
+  ],
+  [
+   "GET /api/fs",
+   "lists any folder on disk"
+  ],
+  [
+   "POST /api/fs/mkdir",
+   "creates folders anywhere"
+  ],
+  [
+   "PATCH /api/settings",
+   "app settings, autonomy and cost caps"
+  ],
+  [
+   "POST /api/channels",
+   "creates channels"
+  ],
+  [
+   "PATCH /api/channels/:id",
+   "changes channel members"
+  ],
+  [
+   "DELETE /api/channels/:id",
+   "removes channels"
+  ],
+  [
+   "GET /api/dream-stats",
+   "dreaming stats across every agent here"
+  ],
+  [
+   "GET /api/profile",
+   "user.md"
+  ],
+  [
+   "POST /api/profile",
+   "user.md"
+  ],
+  [
+   "PATCH /api/profile/:entryId",
+   "user.md"
+  ],
+  [
+   "DELETE /api/profile/:entryId",
+   "user.md"
+  ],
+  [
+   "POST /api/profile/proposals/:proposalId",
+   "user.md"
+  ],
+  [
+   "GET /api/super",
+   "the SuperAgent"
+  ],
+  [
+   "POST /api/super",
+   "sets up the SuperAgent"
+  ],
+  [
+   "POST /api/super/asks/:askId",
+   "answers the SuperAgent as the user"
+  ],
+  [
+   "PATCH /api/projects/:id/lead",
+   "a project's lead: the user's pick, on this machine only (ACH-138, ALL-D18)"
+  ],
+  [
+   "POST /api/super/issues",
+   "issues"
+  ],
+  [
+   "PATCH /api/super/issues/:issueId",
+   "issues"
+  ],
+  [
+   "DELETE /api/super/issues/:issueId",
+   "issues"
+  ],
+  [
+   "POST /api/super/issues/:issueId/move",
+   "issues"
+  ],
+  [
+   "POST /api/super/issues/:issueId/retry",
+   "issues (the Board's row actions, ACH-133)"
+  ],
+  [
+   "POST /api/super/issues/:issueId/release",
+   "issues (the Board's row actions, ACH-133)"
+  ],
+  [
+   "POST /api/super/issues/:issueId/cancel",
+   "issues (the Board's row actions, ACH-133)"
+  ],
+  [
+   "POST /api/super/goals",
+   "issues (old name)"
+  ],
+  [
+   "PATCH /api/super/goals/:issueId",
+   "issues (old name)"
+  ],
+  [
+   "DELETE /api/super/goals/:issueId",
+   "issues (old name)"
+  ],
+  [
+   "POST /api/super/goals/:issueId/move",
+   "issues (old name)"
+  ],
+  [
+   "POST /api/super/routines",
+   "scheduled routines"
+  ],
+  [
+   "PATCH /api/super/routines/:routineId",
+   "scheduled routines"
+  ],
+  [
+   "DELETE /api/super/routines/:routineId",
+   "scheduled routines"
+  ],
+  [
+   "POST /api/super/log/:actionId/undo",
+   "undoes SuperAgent actions"
+  ],
+  [
+   "GET /api/refs/:id/issues",
+   "issue keys and titles (the SuperAgent's issues)"
+  ],
+  [
+   "GET /api/notes/:id/issues",
+   "issue keys and titles (the SuperAgent's issues)"
+  ],
+  [
+   "GET /api/issues/:issueId/decisions",
+   "the SuperAgent's issues"
+  ]
+ ],
+ "remoteSockets": [
+  "/ws",
+  "/ws/terminal/:id",
+  "/ws/browser/:tabId"
+ ],
+ "localOnlySockets": [
+  "/browser-bridge"
+ ],
+ "remoteEvents": [
+  "agent",
+  "agentRemoved",
+  "project",
+  "projectRemoved",
+  "entry",
+  "message",
+  "conversation",
+  "channel",
+  "channelRemoved",
+  "post",
+  "approval",
+  "approvalResolved",
+  "terminals",
+  "models",
+  "refs",
+  "memory",
+  "dream",
+  "soulProposal",
+  "browserTabs"
+ ]
+}
