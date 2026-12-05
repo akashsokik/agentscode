@@ -156,8 +156,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let pid_file = dir.join("pid");
         let script = format!("sleep 30 & echo $! > '{}'; exit 0", pid_file.display());
+        let started = Instant::now();
         let done = run(spec(&["-c", &script], 5000)).await.unwrap();
         assert_eq!((done.code, done.timed_out), (Some(0), false));
+        // Not waiting out the sleep: it held the output pipe, so only killing it ends the run this soon.
+        assert!(started.elapsed() < Duration::from_secs(5), "took {:?}", started.elapsed());
         let pid: i32 = std::fs::read_to_string(&pid_file).unwrap().trim().parse().unwrap();
         let until = Instant::now() + Duration::from_secs(3);
         while alive(pid) && Instant::now() < until {
