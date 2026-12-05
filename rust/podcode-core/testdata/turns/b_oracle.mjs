@@ -5,7 +5,8 @@
 // sides build from the same script (fixed identity and dates, so the same commits); paths are recorded
 // with the run's folder as $ROOT and a random branch suffix as XXXX.
 //
-//   node rust/podcode-core/testdata/turns/b_oracle.mjs     rewrites b_cases.json
+//   node rust/podcode-core/testdata/turns/b_oracle.mjs           rewrites b_cases.json
+//   node rust/podcode-core/testdata/turns/b_oracle.mjs --check   fails if it is stale (npm test)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -157,5 +158,16 @@ const { createHash } = await import('node:crypto');
 const sha1s = ['/Users/me/code/repo', '/private/var/folders/x/T/podcode-wt/repo', 'é🙂'].map(text => ({ text, hex: createHash('sha1').update(text).digest('hex') }));
 
 const cases = { sha1s, handoff: handoffCases, notes, commands: commandCases, tools: toolCases, places, locate: locateCases, worktrees: await worktreeCase() };
-fs.writeFileSync(path.join(here, 'b_cases.json'), `${JSON.stringify(cases, null, 1)}\n`);
-console.log(`${handoffCases.length} handoffs, ${notes.length} notes, ${commandCases.length} commands, ${toolCases.length} tools, ${locateCases.length} locates, ${cases.worktrees.steps.length} worktree steps -> b_cases.json`);
+const text = `${JSON.stringify(cases, null, 1)}\n`;
+const file = path.join(here, 'b_cases.json');
+const summary = `${handoffCases.length} handoffs, ${notes.length} notes, ${commandCases.length} commands, ${toolCases.length} tools, ${locateCases.length} locates, ${cases.worktrees.steps.length} worktree steps`;
+if (process.argv.includes('--check')) {
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
+    console.error('b_cases.json is stale: TypeScript\'s engine handoff, whereabouts or worktrees now answer differently. Run this script without --check, then cargo test -p podcode-core turns.');
+    process.exit(1);
+  }
+  console.log(`${summary} match b_cases.json`);
+} else {
+  fs.writeFileSync(file, text);
+  console.log(`${summary} -> b_cases.json`);
+}

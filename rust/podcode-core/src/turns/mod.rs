@@ -5,12 +5,14 @@
 //! - handoff.rs: the summary a switched engine's new session opens with (ACH-154).
 //! - whereabouts.rs: which codebase an agent's tool calls touch.
 //! - worktrees.rs: an agent's own git worktree, made and removed.
+//! - scoped.rs: one agent's turn queue (ScopedRunner), as a state machine that does no IO.
 //!
 //! Proof, as for the SuperStore: TypeScript's own modules run on each case in testdata/turns, and the
 //! Rust tests replay them byte for byte.
 
 pub mod handoff;
 pub mod queues;
+pub mod scoped;
 pub mod whereabouts;
 pub mod worktrees;
 
@@ -37,3 +39,5 @@ impl std::error::Error for TurnError {}
 
 #[cfg(test)]
 mod b_tests;
+#[cfg(test)]
+mod scoped_tests;

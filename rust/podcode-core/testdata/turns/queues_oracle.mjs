@@ -4,7 +4,8 @@
 // it held (snapshot), what `has` answered, the log lines and every file in the dir go to
 // queues_cases.json for src/turns/queues_tests.rs to replay byte for byte. Prompts are made up.
 //
-//   node rust/podcode-core/testdata/turns/queues_oracle.mjs     rewrites queues_cases.json
+//   node rust/podcode-core/testdata/turns/queues_oracle.mjs           rewrites queues_cases.json
+//   node rust/podcode-core/testdata/turns/queues_oracle.mjs --check   fails if it is stale (npm test)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -130,5 +131,16 @@ const CASES = [
 ];
 
 const cases = CASES.map(run);
-fs.writeFileSync(path.join(here, 'queues_cases.json'), `${JSON.stringify(cases, null, 1)}\n`);
-console.log(`${cases.length} cases, ${cases.reduce((n, c) => n + c.steps.length, 0)} steps -> queues_cases.json`);
+const text = `${JSON.stringify(cases, null, 1)}\n`;
+const file = path.join(here, 'queues_cases.json');
+const summary = `${cases.length} cases, ${cases.reduce((n, c) => n + c.steps.length, 0)} steps`;
+if (process.argv.includes('--check')) {
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
+    console.error('queues_cases.json is stale: TypeScript\'s PromptQueues now behaves differently. Run this script without --check, then cargo test -p podcode-core turns.');
+    process.exit(1);
+  }
+  console.log(`${summary} match queues_cases.json`);
+} else {
+  fs.writeFileSync(file, text);
+  console.log(`${summary} -> queues_cases.json`);
+}
