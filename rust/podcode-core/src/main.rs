@@ -29,10 +29,13 @@ mod storage;
 mod terminals;
 mod transcripts;
 mod wakeups;
+// R11b's follow-up (ACH-352): the SuperAgent's update batching, library-first until R11 (ACH-276).
+mod superwatch;
 mod prs;
 mod state;
 mod usage;
 mod usage_read;
+mod work;
 #[path = "core/mod.rs"]
 mod core_runtime;
 #[cfg(test)]

@@ -550,6 +550,7 @@ pub fn in_quiet_hours(from: &str, to: &str, minute_of_day: u32) -> bool {
 
 pub mod gate;
 pub mod tick;
+pub mod tool;
 
 #[cfg(test)]
 mod tests;

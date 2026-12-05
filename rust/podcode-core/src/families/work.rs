@@ -1,0 +1,201 @@
+//! The Work family (ACH-264, R5a): `GET /api/work`, answered by src/work for the projects that slice
+//! proves (see its module doc), byte for byte what TypeScript sends. Its switch is "work" in rust.json.
+//! It only reads: TypeScript stays the only writer of work/merges.json, issue-links/fast-forwards.json
+//! and work/owners.json whichever side the switch gives this route, so the merges it has not ported
+//! (and issue auto-close, which reads them) go on as before.
+//!
+//! It answers only what it can prove (ACH-N198, ACH-N216). The front door has proved a local Host and
+//! the user's key. This family hands the request back (`Err(req)`) for TypeScript to answer when:
+//! - the query is anything but `project=<plain id>` and `fresh=<plain>`, each at most once;
+//! - state.json cannot be read, or holds what TypeScript would have repaired in memory (a duplicate
+//!   id, a project without a valid code of its own, an agent whose name is not text);
+//! - the project named is not in state.json (TypeScript renders the 404, or knows a project created
+//!   since its last save, 150 ms debounced: a list without one, for that long, is the price of reading
+//!   the file);
+//! - any one project is outside the slice. The other routes under /api/work are not this family's.
+
+use crate::family::{Context, Family, Reply};
+use crate::proxy::Body;
+use crate::work::{self, Agent, Facts, Project};
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::{body::Incoming, header, Method, Request, Response, StatusCode};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// How long a project's row is reused before git is asked again (WorkService `ttlMs`).
+const TTL: Duration = Duration::from_secs(10);
+
+/// Rows by project id, with when they were built and what for (path, name, code).
+type Rows = Mutex<HashMap<String, (Instant, String, Value)>>;
+
+#[derive(Default)]
+pub struct WorkFamily {
+    cache: Arc<Rows>,
+}
+
+/// What the query asks: one project or all, and whether to skip the cache.
+#[derive(Debug, PartialEq)]
+pub struct Ask {
+    pub project: Option<String>,
+    pub fresh: bool,
+}
+
+/// `project` and `fresh` as Express reads them, or None when anything could read differently there.
+pub fn ask(query: Option<&str>) -> Option<Ask> {
+    let mut out = Ask { project: None, fresh: false };
+    let mut seen = HashSet::new();
+    for part in query.unwrap_or("").split('&') {
+        if part.is_empty() {
+            continue;
+        }
+        let (key, value) = part.split_once('=')?;
+        if !plain(key) || !plain(value) || !seen.insert(key) {
+            return None;
+        }
+        match key {
+            "project" => out.project = Some(value.to_string()),
+            "fresh" => out.fresh = value == "1",
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// Characters a query name or value may hold for Rust to answer: nothing Express would decode.
+fn plain(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~'))
+}
+
+/// The projects and agents state.json holds, as TypeScript has them in memory, or None.
+pub fn read_state(data_dir: &Path) -> Option<(Vec<Project>, Vec<Agent>)> {
+    let state: Value = serde_json::from_slice(&std::fs::read(data_dir.join("state.json")).ok()?).ok()?;
+    let mut projects = Vec::new();
+    let (mut ids, mut codes) = (HashSet::new(), HashSet::new());
+    for p in state.get("projects")?.as_array()? {
+        let id = p.get("id")?.as_str()?.to_string();
+        let code = p.get("code")?.as_str()?.to_string();
+        // assignProjectCodes keeps a code only when it is valid, not ALL, and not taken.
+        if !crate::refs::is_code(&code) || code == "ALL" || !codes.insert(code.clone()) || !ids.insert(id.clone()) {
+            return None;
+        }
+        projects.push(Project { id, name: p.get("name").cloned().unwrap_or(Value::Null), code: Some(code), path: p.get("path")?.as_str()?.to_string() });
+    }
+    let mut agents = Vec::new();
+    let mut agent_ids = HashSet::new();
+    for a in state.get("agents").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() {
+        let id = a.get("id")?;
+        if !agent_ids.insert(id.as_str()?.to_string()) {
+            return None;
+        }
+        agents.push(Agent { id: id.clone(), name: a.get("name")?.as_str()?.to_string() });
+    }
+    Some((projects, agents))
+}
+
+/// A data file as TypeScript's readers take it: its JSON object, or {} when missing or not an object.
+fn object_file(path: &Path) -> Value {
+    std::fs::read(path).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}))
+}
+
+async fn answer(cache: &Rows, data_dir: &Path, ask: &Ask) -> Option<Vec<u8>> {
+    let dir = data_dir.to_path_buf();
+    let (projects, agents, merges, forwards, owners) = tokio::task::spawn_blocking(move || {
+        let (projects, agents) = read_state(&dir)?;
+        Some((projects, agents, object_file(&dir.join("work").join("merges.json")), object_file(&dir.join("issue-links").join("fast-forwards.json")), object_file(&dir.join("work").join("owners.json"))))
+    })
+    .await
+    .ok()??;
+    let selected: Vec<&Project> = match &ask.project {
+        Some(id) => vec![projects.iter().find(|p| &p.id == id)?],
+        None => projects.iter().collect(),
+    };
+    let facts = Facts { agents: &agents, merges: &merges, forwards: &forwards, owners: &owners };
+    let rows = futures_util::future::join_all(selected.iter().map(|project| row(cache, project, &facts, ask.fresh))).await;
+    let rows: Vec<Value> = rows.into_iter().collect::<Option<_>>()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    serde_json::to_vec(&json!({ "projects": rows, "at": now })).ok()
+}
+
+/// One project's row: from the cache within its time unless `fresh`, else built (and kept).
+async fn row(cache: &Rows, project: &Project, facts: &Facts<'_>, fresh: bool) -> Option<Value> {
+    let built_for = json!([project.path, project.name, project.code]).to_string();
+    if !fresh {
+        let hit = cache.lock().unwrap_or_else(|e| e.into_inner()).get(&project.id).filter(|(at, made_for, _)| at.elapsed() < TTL && *made_for == built_for).map(|(_, _, row)| row.clone());
+        if hit.is_some() {
+            return hit;
+        }
+    }
+    let view = work::project_view(project, facts).await.ok()?;
+    cache.lock().unwrap_or_else(|e| e.into_inner()).insert(project.id.clone(), (Instant::now(), built_for, view.clone()));
+    Some(view)
+}
+
+impl Family for WorkFamily {
+    fn name(&self) -> &'static str {
+        "work"
+    }
+
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.method() == Method::GET && req.uri().path() == "/api/work"
+    }
+
+    fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
+        Box::pin(async move {
+            let Some(ask) = ask(req.uri().query()) else { return Err(req) };
+            match answer(&self.cache, &ctx.data_dir, &ask).await {
+                Some(body) => Ok(json_response(body)),
+                None => Err(req),
+            }
+        })
+    }
+}
+
+/// A 200 with JSON, as Express's res.json sends it.
+fn json_response(body: Vec<u8>) -> Response<Body> {
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(header::CONTENT_LENGTH, body.len())
+        .body(Full::new(Bytes::from(body)).map_err(|never| match never {}).boxed_unsync())
+        .expect("a valid response")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_only_queries_express_would_read_the_same_way() {
+        assert_eq!(ask(None), Some(Ask { project: None, fresh: false }));
+        assert_eq!(ask(Some("project=abc-1&fresh=1")), Some(Ask { project: Some("abc-1".into()), fresh: true }));
+        assert_eq!(ask(Some("fresh=0")), Some(Ask { project: None, fresh: false }));
+        assert_eq!(ask(Some("fresh=true")), Some(Ask { project: None, fresh: false }), "only '1' is fresh in TypeScript");
+        for odd in ["project=a&project=b", "project", "project=", "project=a%20b", "project[x]=1", "t=1", "project=a+b"] {
+            assert_eq!(ask(Some(odd)), None, "{odd}");
+        }
+    }
+
+    #[test]
+    fn state_json_with_what_typescript_repairs_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |v: Value| std::fs::write(dir.path().join("state.json"), v.to_string()).unwrap();
+        write(json!({ "projects": [{ "id": "p1", "name": "One", "code": "ONE", "path": "/x" }], "agents": [{ "id": "a1", "name": "Pia" }] }));
+        let (projects, agents) = read_state(dir.path()).unwrap();
+        assert_eq!((projects.len(), agents.len()), (1, 1));
+        for bad in [
+            json!({ "projects": [{ "id": "p1", "name": "One", "path": "/x" }] }),
+            json!({ "projects": [{ "id": "p1", "name": "One", "code": "ALL", "path": "/x" }] }),
+            json!({ "projects": [{ "id": "p1", "code": "ONE", "path": "/x" }, { "id": "p2", "code": "ONE", "path": "/y" }] }),
+            json!({ "projects": [{ "id": "p1", "code": "ONE", "path": "/x" }, { "id": "p1", "code": "TWO", "path": "/y" }] }),
+            json!({ "projects": [], "agents": [{ "id": "a1", "name": 7 }] }),
+            json!({ "projects": [], "agents": [{ "id": "a1", "name": "A" }, { "id": "a1", "name": "B" }] }),
+        ] {
+            write(bad.clone());
+            assert!(read_state(dir.path()).is_none(), "{bad}");
+        }
+    }
+}
