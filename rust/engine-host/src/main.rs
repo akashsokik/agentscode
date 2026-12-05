@@ -2,9 +2,11 @@
 //! (docs/rust-migration/runner-protocol.md) on stdin and stdout and runs the engine CLIs, one
 //! adapter per engine. Today: Codex. It exits when its stdin ends, and its engine processes go with it.
 
+mod agy;
 mod claude;
 mod codex;
 mod describe;
+mod orcacode;
 mod paths;
 mod protocol;
 
@@ -17,12 +19,27 @@ use tokio::{
 };
 
 /// The adapters this build has (the hello answer).
-const ENGINES: &[&str] = &["codex", "claude"];
+const ENGINES: &[&str] = &["codex", "claude", "orcacode", "antigravity"];
 
-/// A runner with a turn going: how to ask it to stop.
+/// A runner with a turn going: how to reach it.
 struct Running {
-    interrupt: mpsc::Sender<codex::Stop>,
+    control: Control,
     task: tokio::task::JoinHandle<()>,
+}
+
+/// Codex takes only stops; OrcaCode and agy take stops and the manager's control answers.
+enum Control {
+    Codex(mpsc::Sender<codex::Stop>),
+    Turn(mpsc::UnboundedSender<orcacode::TurnCmd>),
+}
+
+impl Running {
+    fn stop(&self, how: codex::Stop) {
+        match &self.control {
+            Control::Codex(tx) => { let _ = tx.try_send(how); }
+            Control::Turn(tx) => { let _ = tx.send(orcacode::TurnCmd::Stop(how)); }
+        }
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -76,19 +93,28 @@ async fn main() {
                     "codex" => {
                         let (interrupt, rx) = mpsc::channel(1);
                         let task = tokio::spawn(codex::run_turn(runner.clone(), *turn, out.clone(), rx));
-                        running.insert(runner, Running { interrupt, task });
+                        running.insert(runner, Running { control: Control::Codex(interrupt), task });
+                    }
+                    "orcacode" | "antigravity" => {
+                        let (tx, rx) = mpsc::unbounded_channel();
+                        let task = if turn.engine == "orcacode" {
+                            tokio::spawn(orcacode::run_turn(runner.clone(), *turn, out.clone(), rx))
+                        } else {
+                            tokio::spawn(agy::run_turn(runner.clone(), *turn, out.clone(), rx))
+                        };
+                        running.insert(runner, Running { control: Control::Turn(tx), task });
                     }
                     other => out.hook("turnEnd", &runner, json!({ "result": { "ok": false, "summary": "", "error": format!("This engine host has no {other} adapter yet.") } })),
                 }
             }
             Inbound::Interrupt { runner } => {
-                if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(codex::Stop::Interrupt); }
+                if let Some(r) = running.get(&runner) { r.stop(codex::Stop::Interrupt); }
                 if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::Interrupt); }
             }
             Inbound::Close { runner } => {
                 // Retire the engine as codex.ts dispose does: SIGTERM, then SIGKILL after 4 s; its
                 // turn ends stopped. The task finishes on its own (no abort: that would skip the TERM).
-                if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(codex::Stop::Close); }
+                if let Some(r) = running.get(&runner) { r.stop(codex::Stop::Close); }
                 if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::Close); }
             }
             // Codex reads its settings per turn; Claude's session takes them live.
@@ -103,6 +129,7 @@ async fn main() {
             }
             Inbound::ControlResult { runner, id, response, error } => {
                 if let Some(s) = sessions.get(&runner) { let _ = s.send(claude::Cmd::ControlResult { id, response, error }); }
+                else if let Some(Running { control: Control::Turn(tx), .. }) = running.get(&runner) { let _ = tx.send(orcacode::TurnCmd::Control { id, response, error }); }
             }
             Inbound::Commands { runner, id } => match sessions.get(&runner) {
                 Some(s) => { let _ = s.send(claude::Cmd::Commands { id }); }
@@ -110,6 +137,10 @@ async fn main() {
             },
             Inbound::Query { id, query } => {
                 queries.retain(|_, cancel| !cancel.is_closed());
+                if query.kind == "run" && matches!(query.turn.engine.as_str(), "orcacode" | "antigravity") {
+                    tokio::spawn(orcacode::run_listing(id, *query, out.clone()));
+                    continue;
+                }
                 if query.turn.engine != "claude" {
                     out.raw(json!({ "t": "query.result", "id": id, "ok": false, "error": format!("This engine host has no {} queries.", query.turn.engine) }));
                     continue;

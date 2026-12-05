@@ -92,7 +92,8 @@ test('the switch: rust.json engines.codex = "rust", a codex agent, and the host 
   assert.equal(useExternalRunner('codex', dir, '/bin/host'), true);
   assert.equal(useExternalRunner('codex', dir, null), false, 'not built: TypeScript');
   assert.equal(useExternalRunner('claude', dir, '/bin/host'), true, 'Claude too, since ACH-282');
-  assert.equal(useExternalRunner('orcacode', dir, '/bin/host'), false, 'no OrcaCode adapter in the host yet');
+  assert.equal(useExternalRunner('orcacode', dir, '/bin/host'), true, 'OrcaCode too, since ACH-283');
+  assert.equal(useExternalRunner('antigravity', dir, '/bin/host'), false, 'agy only when rust.json says so for it');
   assert.equal(hostBinaryPath(tempDir('ext-root')), null);
   assert.match(read('server/manager.ts'), /if \(host && useExternalRunner\(engine, DATA_DIR, host\)\) return new ExternalRunner\(ctx, host\);/);
   assert.match(read('package.json'), /"podcode-engines",\n\s+"podcode-engines\.exe"/, 'shipped beside podcode-core');

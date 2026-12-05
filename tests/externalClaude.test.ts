@@ -123,7 +123,9 @@ test('claude via the Rust host: an approval through can_use_tool; a stop retires
 
   // The user's stop goes through ScopedRunner, which retires the Claude process (stdin closed), not an interrupt.
   await manager.stop(cy.id);
-  assert.equal(await turn.cancelled, 'closed');
+  // stdin closed: the stub reports 'closed', or under load the hub sees it exit first (as ACH-301 allows).
+  const how = await turn.cancelled;
+  assert.ok(how === 'closed' || how === 'exited', `stopped by ${how}`);
   await waitFor(() => settled(cy.id), 'stopped');
 
   // A new process resumes the same session.
@@ -362,13 +364,18 @@ test('a stop the CLI never reports ends after 8 s, and its late result does not 
 test('a CLI that dies while the user is asked: the approval\'s signal aborts, the turn ends with the error, and closed follows', { skip, timeout: 60_000 }, async () => {
   const { bin } = recordingClaude(tempDir('claude-askdie'), 'askdie');
   let aborted = false;
+  // As the manager's approval hook: a signal already aborted (the CLI went before the user was asked) counts too.
   const r = recorded(bin, 'ask', (_request, signal) => new Promise(resolve => {
-    signal.addEventListener('abort', () => { aborted = true; resolve({ allow: false, message: 'gone' }); }, { once: true });
+    const gone = () => { aborted = true; resolve({ allow: false, message: 'gone' }); };
+    if (signal.aborted) return gone();
+    signal.addEventListener('abort', gone, { once: true });
   }));
   const runner = new ExternalRunner(r.ctx, HOST);
   try {
     runner.send('Clean up');
     await waitFor(() => r.ready() === 1, 'the turn to end', 20_000);
+    // The host sends turnEnd, then closed; the abort comes with closed.
+    await waitFor(() => r.closed.length === 1, 'closed', 20_000);
     assert.equal(aborted, true, 'the pending approval was aborted');
     assert.equal(r.turnEnds[0].ok, false);
     assert.match(r.turnEnds[0].error ?? '', /exited with code 1/);

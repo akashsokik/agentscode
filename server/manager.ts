@@ -324,11 +324,12 @@ function codexWritesOnlyStart(agent: Agent): boolean {
 }
 
 /** The runner for an agent's engine. */
-/** The Rust engine host when rust.json runs Claude there (ACH-282): dreams and model listing go through it too. */
-function claudeHost(): string | null {
+/** The Rust engine host when rust.json runs this engine there (ACH-282, ACH-283): its dreams and model listing go through it too. */
+function engineHost(engine: EngineKind): string | null {
   const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
-  return host && useExternalRunner('claude', DATA_DIR, host) ? host : null;
+  return host && useExternalRunner(engine, DATA_DIR, host) ? host : null;
 }
+const claudeHost = () => engineHost('claude');
 
 export function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
@@ -869,8 +870,8 @@ export class AgentManager {
       if (!this.engines[engine].available) return;
       try {
         const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path, claudeHost())
-          : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path)
-          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null)
+          : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path, engineHost('orcacode'))
+          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null, engineHost('antigravity'))
           : await discoverCodexModels(this.engines.codex.path);
         this.models = { ...this.models, [engine]: found };
         this.hub.broadcast({ type: 'models', models: this.models });
