@@ -5,6 +5,13 @@ import path from 'node:path';
 import test from 'node:test';
 import { scriptEnv, tempDir, waitFor } from './helpers.ts';
 
+/**
+ * How long one run of restart-desktop.sh may take here (ACH-248). Its restart step alone took about
+ * 28 s while a desktop build loaded the machine (ALL-N43), so a 30 s budget failed tests whose script
+ * was only slow, and merge_issue refused a merge for it. A passing run takes a second or two.
+ */
+const RUN_BUDGET_MS = 120_000;
+
 const SCRIPT = path.join(import.meta.dirname, '..', 'scripts', 'restart-desktop.sh');
 /** The script drives a Mac app (ditto, osascript, open, a .app bundle), so it is tested only on macOS; CI checks run on Linux. */
 const MAC_ONLY = { skip: process.platform !== 'darwin' ? 'scripts/restart-desktop.sh is macOS-only (ditto, osascript, open)' : false };
@@ -68,13 +75,23 @@ function world(quit: 'exits' | 'hangs' | 'holds') {
   };
   // The script's run, awaited for its exit code and output; `output()` is what it has said so far, so a
   // test can wait for the script to reach a step before changing the fake app (ACH-139, as ACH-108).
+  // A run that outlasts RUN_BUDGET_MS fails as a timeout, saying so, never as a wrong exit code (ACH-248).
   const run = (...args: string[]) => {
     let said = '';
-    const done = new Promise<{ code: number; out: string }>(resolve => {
-      const child = execFile('/bin/sh', [SCRIPT, ...args], { env, timeout: 30_000 }, (err, stdout, stderr) => resolve({ code: err ? Number((err as { code?: number }).code ?? 1) : 0, out: `${stdout}${stderr}` }));
+    const done = new Promise<{ code: number; out: string }>((resolve, reject) => {
+      const child = execFile('/bin/sh', [SCRIPT, ...args], { env, timeout: RUN_BUDGET_MS }, (err, stdout, stderr) => {
+        const out = `${stdout}${stderr}`;
+        if (err?.killed) {
+          reject(new Error(`restart-desktop.sh ${args.join(' ')} did not finish within the test's ${RUN_BUDGET_MS / 1000} s budget (is the machine loaded?). It said:\n${out}`));
+          return;
+        }
+        resolve({ code: err ? Number(err.code ?? 1) : 0, out });
+      });
       child.stdout?.on('data', chunk => { said += chunk; });
       child.stderr?.on('data', chunk => { said += chunk; });
     });
+    // A test may still be waiting for a step when the run times out; it hears of it when it awaits the run.
+    done.catch(() => {});
     return Object.assign(done, { output: () => said });
   };
   const pid = () => Number(fs.readFileSync(pidFile, 'utf8'));
@@ -367,7 +384,7 @@ test('--when-idle waits for queued messages too, not just mid-turn agents (ACH-1
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":1,"window":true}');
     const running = w.run('--when-idle');
     // Only once the waiter has seen the queued message does it drain: a fixed wait raced its first check (ACH-139).
-    await waitFor(() => running.output().includes('busy=0 asking=0 queued=1 building=0'), 'the waiter to see the queued message');
+    await waitFor(() => running.output().includes('busy=0 asking=0 queued=1 building=0'), 'the waiter to see the queued message', RUN_BUDGET_MS);
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"queued":0,"window":true}');
     const { code, out } = await running;
     assert.equal(code, 0, out);
@@ -397,7 +414,7 @@ test('--when-idle still waits while mail can be delivered, held mail or not (ACH
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":1,"held":2,"window":true}');
     const running = w.run('--when-idle');
     // Only once the waiter has seen the deliverable message does it drain (ACH-139: no fixed wait).
-    await waitFor(() => running.output().includes('busy=0 asking=0 queued=1 building=0 held=2'), 'the waiter to see the deliverable message');
+    await waitFor(() => running.output().includes('busy=0 asking=0 queued=1 building=0 held=2'), 'the waiter to see the deliverable message', RUN_BUDGET_MS);
     fs.writeFileSync(path.join(w.dir, 'health'), '{"ok":true,"busyAgents":0,"askingUser":0,"queued":0,"held":2,"window":true}');
     const { code, out } = await running;
     assert.equal(code, 0, out);
