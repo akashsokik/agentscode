@@ -160,6 +160,21 @@ async fn a_kill_goes_only_to_a_leftover_that_outlived_term_and_is_still_the_same
 }
 
 #[tokio::test]
+async fn a_term_goes_only_to_a_leftover_still_the_process_the_turn_saw_never_to_a_reused_pid() {
+    // Seen during the turn as 102 (identity a); by its end, 102 is another program's, outside the CLI.
+    let (f, options) = fake(vec![p(100, 1, "engine"), p(101, 100, "sh")]);
+    let tracker = Tracker::new(options);
+    tracker.process_started(100, false);
+    tracker.begin_turn().await;
+    let id = |pid, ppid, command: &str, identity: &str| Proc { pid, ppid, command: command.into(), identity: Some(identity.into()) };
+    f.add(&[id(102, 101, "worker", "a")]);
+    settle_on(&tracker).await;
+    f.set(vec![p(100, 1, "engine"), p(101, 100, "sh"), id(102, 1, "someone else", "z")]);
+    assert_eq!(tracker.end_turn().await, Ok(vec![]));
+    assert!(f.signals().is_empty(), "no TERM to the process that reused the pid");
+}
+
+#[tokio::test]
 async fn the_next_turn_waits_for_the_last_ones_cleanup_before_taking_its_baseline() {
     let (f, options) = fake(vec![p(100, 1, "cli"), p(105, 100, "wrapper")]);
     let entered = Arc::new(tokio::sync::Notify::new());
@@ -388,11 +403,25 @@ fn shells_and_protected_processes() {
 
 // ---- real processes -------------------------------------------------------------------------------
 
+/// Running: there and not a zombie. In a container whose PID 1 never reaps (cargo run as PID 1 in
+/// Docker), a stopped orphan stays a zombie; it is dead all the same (Kai, ACH-284 B1).
 fn alive(pid: u32) -> bool {
     #[cfg(unix)]
-    { unsafe { libc::kill(pid as i32, 0) == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) } }
+    {
+        let there = unsafe { libc::kill(pid as i32, 0) == 0 || std::io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) };
+        there && !zombie(pid)
+    }
     #[cfg(not(unix))]
     { let _ = pid; false }
+}
+
+fn zombie(pid: u32) -> bool {
+    if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        // pid (comm) state ...: the state follows the last ')'.
+        return stat.rsplit(')').next().map(|rest| rest.trim_start().starts_with('Z')).unwrap_or(false);
+    }
+    std::process::Command::new("ps").args(["-o", "stat=", "-p", &pid.to_string()]).output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim_start().starts_with('Z')).unwrap_or(false)
 }
 
 async fn wait_for(check: impl Fn() -> bool, what: &str, ms: u64) {
@@ -479,7 +508,7 @@ wait"#);
 async fn real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_is_stopped_with_the_default_window() {
     let tracker = Tracker::new(Options { grace_ms: 150, sample_ms: 50, log: Arc::new(|_| {}), ..Options::default() });
     tracker.begin_turn().await;
-    let cli = Cli::start("sleep 1; sh -c 'sleep 301; true' & echo wrapper:$!; wait");
+    let cli = Cli::start("sleep 1; sh -c 'sleep 301; true' & echo wrapper:$!; sleep 300");
     tracker.process_started(cli.pid(), false);
     wait_for(|| cli.pid_of("wrapper") > 0, "the tool process", 5000).await;
     let wrapper = cli.pid_of("wrapper");
