@@ -232,3 +232,76 @@ fn podcode_held_matches_with_user_work_skipping_the_soft_limits() {
         assert_eq!(serde_json::json!(*asked.borrow()), case["asked"], "{}: asked", case["name"]);
     }
 }
+
+/// The golden's scripted tick host: each call logged as the TypeScript one logs it.
+struct LogHost<'a> {
+    case: &'a Value,
+    log: Vec<String>,
+}
+
+impl super::tick::TickHost for LogHost<'_> {
+    fn refresh_issue_links(&mut self) { self.log.push("refreshIssueLinks".into()); }
+    fn expire_claims(&mut self) { self.log.push("expireClaims".into()); }
+    fn warn_lapsing(&mut self) { self.log.push("warnLapsing".into()); }
+    fn deliver_wakes(&mut self, max: usize) -> usize {
+        self.log.push(format!("deliverWakes({max})"));
+        self.case["woke"].as_u64().unwrap() as usize
+    }
+    fn prompt_idle_to_claim(&mut self, max: usize) { self.log.push(format!("promptIdleToClaim({max})")); }
+    fn super_id(&mut self) -> Option<String> {
+        self.log.push("superId".into());
+        self.case["superId"].as_str().map(str::to_string)
+    }
+    fn morning(&mut self) { self.log.push("morning".into()); }
+    fn due_routines(&mut self) -> Vec<super::tick::DueRoutine> {
+        self.log.push("dueRoutines".into());
+        list(&self.case["routines"]).iter().map(|r| super::tick::DueRoutine {
+            id: r["id"].as_str().unwrap().into(), name: r["name"].as_str().unwrap().into(), instruction: r["instruction"].as_str().unwrap().into(),
+            project: r["project"].as_str().map(str::to_string), due_at: r["dueAt"].as_f64().unwrap(),
+        }).collect()
+    }
+    fn agents(&mut self) -> Vec<super::tick::TickAgent> {
+        self.log.push("agents".into());
+        list(&self.case["agents"]).iter().map(|a| super::tick::TickAgent {
+            id: a["id"].as_str().unwrap().into(), name: a["name"].as_str().unwrap().into(), role: a["role"].as_str().unwrap().into(),
+            status: a["status"].as_str().unwrap().into(), turn_started_at: a["turnStartedAt"].as_f64(), activity: a["activity"].as_str().unwrap().into(),
+        }).collect()
+    }
+    fn approvals(&mut self) -> Vec<super::tick::TickApproval> {
+        self.log.push("approvals".into());
+        list(&self.case["approvals"]).iter().map(|a| super::tick::TickApproval {
+            id: a["id"].as_str().unwrap().into(), agent_id: a["agentId"].as_str().unwrap().into(), created_at: a["createdAt"].as_f64().unwrap(), title: a["title"].as_str().unwrap().into(),
+        }).collect()
+    }
+    fn note(&mut self, note: super::tick::SuperNote) {
+        let mut event = serde_json::json!({ "agentId": note.agent_id, "key": note.key, "text": note.text });
+        if let Some(untrusted) = note.untrusted {
+            event["untrusted"] = Value::String(untrusted);
+        }
+        self.log.push(format!("note {}", serde_json::to_string(&event).unwrap()));
+    }
+    fn flush(&mut self) -> bool {
+        self.log.push("flush".into());
+        self.case["flush"].as_bool().unwrap()
+    }
+    fn drain_mail(&mut self, super_id: &str) { self.log.push(format!("drainMail({super_id})")); }
+    fn publish_super(&mut self) { self.log.push("publishSuper".into()); }
+    fn now(&mut self) -> f64 {
+        self.log.push("now".into());
+        self.case["now"].as_f64().unwrap()
+    }
+}
+
+#[test]
+fn the_tick_makes_the_same_calls_in_the_same_order() {
+    let table = golden();
+    for case in cases(&table, "runTick") {
+        let mut host = LogHost { case, log: Vec::new() };
+        let mut stuck = std::collections::HashSet::new();
+        for i in 0..case["ticks"].as_u64().unwrap() {
+            host.log.push(format!("-- tick {}", i + 1));
+            super::tick::run_tick(&mut host, &mut stuck);
+        }
+        assert_eq!(serde_json::json!(host.log), case["log"], "{}", case["name"]);
+    }
+}

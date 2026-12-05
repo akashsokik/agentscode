@@ -5,7 +5,8 @@ import test from 'node:test';
 import { inQuietHours } from '../shared/superAgent.ts';
 import type { Checkback, IssueEvent, IssueWatch, SuperIssue } from '../shared/types.ts';
 import { checkbackDelay, consumedWakes, dueWakes, planWakes, wakePrompt, watchHits, withHit, type WakeAgent } from '../server/wakeups.ts';
-import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, GATE_CASES, HELD_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, GATE_CASES, HELD_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, TICK_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+import { runTick, type TickHost } from '../server/superTick.ts';
 import { dailyHeld, podcodeHeld, updateBlocked, wakeHeld, watcherHeld, type GateSettings } from '../server/wakeGate.ts';
 
 // ACH-273 (R11d): the golden table the Rust wake-ups core (rust/podcode-core/src/wakeups) is tested
@@ -75,6 +76,30 @@ function table() {
       const asked: string[] = [];
       const out = podcodeHeld({ ...c.agent, somethingQueued: () => (asked.push('queued'), c.agent.queued) }, c.userWork, c.settings as GateSettings, new Date(2026, 0, 1, c.hour, c.minute), () => (asked.push('daily'), c.daily));
       return { ...c, out, asked };
+    }),
+    // Every host call in order, so the Rust tick must make the same calls with the same arguments.
+    runTick: TICK_CASES.map(c => {
+      const log: string[] = [];
+      const host: TickHost = {
+        refreshIssueLinks: () => { log.push('refreshIssueLinks'); },
+        expireClaims: () => { log.push('expireClaims'); },
+        warnLapsing: () => { log.push('warnLapsing'); },
+        deliverWakes: max => (log.push(`deliverWakes(${max})`), c.woke),
+        promptIdleToClaim: max => { log.push(`promptIdleToClaim(${max})`); },
+        superId: () => (log.push('superId'), c.superId),
+        morning: () => { log.push('morning'); },
+        dueRoutines: () => (log.push('dueRoutines'), c.routines),
+        agents: () => (log.push('agents'), c.agents),
+        approvals: () => (log.push('approvals'), c.approvals),
+        note: event => { log.push(`note ${JSON.stringify(event)}`); },
+        flush: () => (log.push('flush'), c.flush),
+        drainMail: superId => { log.push(`drainMail(${superId})`); },
+        publishSuper: () => { log.push('publishSuper'); },
+        now: () => (log.push('now'), c.now),
+      };
+      const stuckNoted = new Set<string>();
+      for (let i = 0; i < c.ticks; i++) { log.push(`-- tick ${i + 1}`); runTick(host, stuckNoted); }
+      return { ...c, log };
     }),
     quietHours: QUIET_CASES.map(([from, to, hour, minute]) => ({
       from: from ?? null, to: to ?? null, hour, minute,

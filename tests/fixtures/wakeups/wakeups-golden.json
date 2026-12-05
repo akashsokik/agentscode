@@ -2453,6 +2453,187 @@
       ]
     }
   ],
+  "runTick": [
+    {
+      "name": "no SuperAgent: the idle tick only",
+      "ticks": 1,
+      "superId": null,
+      "woke": 0,
+      "flush": false,
+      "now": 10000000,
+      "routines": [],
+      "agents": [],
+      "approvals": [],
+      "log": [
+        "-- tick 1",
+        "refreshIssueLinks",
+        "expireClaims",
+        "warnLapsing",
+        "deliverWakes(1)",
+        "promptIdleToClaim(1)",
+        "superId"
+      ]
+    },
+    {
+      "name": "a SuperAgent: routines, stuck turns and waits once, then mail when no update went",
+      "ticks": 2,
+      "superId": "sup",
+      "woke": 1,
+      "flush": false,
+      "now": 10000000,
+      "routines": [
+        {
+          "id": "r1",
+          "name": "Morning",
+          "instruction": "Brief me.",
+          "dueAt": 9000000
+        },
+        {
+          "id": "r2",
+          "name": "Docs",
+          "instruction": "Check the docs.",
+          "project": "web",
+          "dueAt": 9500000
+        }
+      ],
+      "agents": [
+        {
+          "id": "sup",
+          "name": "SuperAgent",
+          "role": "super",
+          "status": "working",
+          "turnStartedAt": 1,
+          "activity": ""
+        },
+        {
+          "id": "a",
+          "name": "Ada",
+          "role": "dev",
+          "status": "working",
+          "turnStartedAt": 7270000,
+          "activity": "Editing"
+        },
+        {
+          "id": "b",
+          "name": "Bo",
+          "role": "dev",
+          "status": "working",
+          "turnStartedAt": 7300000,
+          "activity": ""
+        },
+        {
+          "id": "c",
+          "name": "Cy",
+          "role": "dev",
+          "status": "working",
+          "turnStartedAt": null,
+          "activity": ""
+        },
+        {
+          "id": "d",
+          "name": "Dee",
+          "role": "dev",
+          "status": "done",
+          "turnStartedAt": 1,
+          "activity": ""
+        },
+        {
+          "id": "e",
+          "name": "Eve",
+          "role": "dev",
+          "status": "working",
+          "turnStartedAt": 1,
+          "activity": ""
+        }
+      ],
+      "approvals": [
+        {
+          "id": "ap1",
+          "agentId": "b",
+          "createdAt": 8770000,
+          "title": "Run rm -rf build"
+        },
+        {
+          "id": "ap2",
+          "agentId": "b",
+          "createdAt": 8800000,
+          "title": "not yet"
+        },
+        {
+          "id": "ap3",
+          "agentId": "gone",
+          "createdAt": 1,
+          "title": "an agent since removed"
+        }
+      ],
+      "log": [
+        "-- tick 1",
+        "refreshIssueLinks",
+        "expireClaims",
+        "warnLapsing",
+        "deliverWakes(1)",
+        "promptIdleToClaim(0)",
+        "superId",
+        "morning",
+        "dueRoutines",
+        "note {\"agentId\":\"routine\",\"key\":\"routine:r1:9000000\",\"text\":\"Routine \\\"Morning\\\", as the user set it up: Brief me.\"}",
+        "note {\"agentId\":\"routine\",\"key\":\"routine:r2:9500000\",\"text\":\"Routine \\\"Docs\\\" for web, as the user set it up: Check the docs.\"}",
+        "now",
+        "agents",
+        "note {\"agentId\":\"a\",\"key\":\"stuck:a:7270000\",\"text\":\"Ada has been working on one turn for 46 minutes (Editing)\"}",
+        "note {\"agentId\":\"e\",\"key\":\"stuck:e:1\",\"text\":\"Eve has been working on one turn for 167 minutes (no activity)\"}",
+        "approvals",
+        "note {\"agentId\":\"b\",\"key\":\"waiting:ap1\",\"text\":\"Bo has waited 21 minutes for the user to answer\",\"untrusted\":\"Run rm -rf build\"}",
+        "flush",
+        "drainMail(sup)",
+        "publishSuper",
+        "-- tick 2",
+        "refreshIssueLinks",
+        "expireClaims",
+        "warnLapsing",
+        "deliverWakes(1)",
+        "promptIdleToClaim(0)",
+        "superId",
+        "morning",
+        "dueRoutines",
+        "note {\"agentId\":\"routine\",\"key\":\"routine:r1:9000000\",\"text\":\"Routine \\\"Morning\\\", as the user set it up: Brief me.\"}",
+        "note {\"agentId\":\"routine\",\"key\":\"routine:r2:9500000\",\"text\":\"Routine \\\"Docs\\\" for web, as the user set it up: Check the docs.\"}",
+        "now",
+        "agents",
+        "approvals",
+        "flush",
+        "drainMail(sup)",
+        "publishSuper"
+      ]
+    },
+    {
+      "name": "an update that went takes the slot: no mail drain",
+      "ticks": 1,
+      "superId": "sup",
+      "woke": 0,
+      "flush": true,
+      "now": 10000000,
+      "routines": [],
+      "agents": [],
+      "approvals": [],
+      "log": [
+        "-- tick 1",
+        "refreshIssueLinks",
+        "expireClaims",
+        "warnLapsing",
+        "deliverWakes(1)",
+        "promptIdleToClaim(1)",
+        "superId",
+        "morning",
+        "dueRoutines",
+        "now",
+        "agents",
+        "approvals",
+        "flush",
+        "publishSuper"
+      ]
+    }
+  ],
   "quietHours": [
     {
       "from": "22:00",

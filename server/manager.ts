@@ -95,6 +95,7 @@ import {
 } from './comms/tools.ts';
 import { checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { podcodeHeld } from './wakeGate.ts';
+import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
@@ -288,7 +289,7 @@ const CLAIM_SUGGEST_MS = 5 * 60_000;
  * turn's cost lands only when it ends, so this bounds what can run past the daily budget.
  */
 export const CLAIM_PROMPTS_IN_FLIGHT = 2;
-export const CLAIM_PROMPTS_PER_TICK = 1;
+export { CLAIM_PROMPTS_PER_TICK };
 
 export interface ManagerOptions {
   createRunner?: (ctx: RunnerContext) => Runner;
@@ -4792,11 +4793,34 @@ export class AgentManager {
    * most CLAIM_PROMPTS_PER_TICK new PodCode turns (the burst cap), wake-ups first, then a claim prompt.
    */
   private idleTick(): void {
-    this.expireClaims();
-    this.warnLapsing();
-    const woke = this.deliverWakes(CLAIM_PROMPTS_PER_TICK);
-    this.promptIdleToClaim(CLAIM_PROMPTS_PER_TICK - woke);
+    runIdleTick(this.tickHost());
   }
+
+  /** The minute tick's host (server/superTick.ts): each step is the manager's own. */
+  private tickHost(): TickHost {
+    return {
+      // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
+      refreshIssueLinks: () => { void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ }); },
+      expireClaims: () => this.expireClaims(),
+      warnLapsing: () => this.warnLapsing(),
+      deliverWakes: max => this.deliverWakes(max),
+      promptIdleToClaim: max => this.promptIdleToClaim(max),
+      superId: () => this.superId(),
+      morning: () => { this.watcher.morning(); },
+      dueRoutines: () => this.superStore.takeDueRoutines(new Date()).map(({ routine, dueAt }) => ({
+        id: routine.id, name: routine.name, instruction: routine.instruction, dueAt,
+        ...((project => (project ? { project } : {}))(routine.projectId ? this.store.projects.get(routine.projectId)?.name : undefined)),
+      })),
+      agents: () => [...this.store.agents.values()].map(a => ({ id: a.id, name: a.name, role: a.role, status: a.status, turnStartedAt: a.turnStartedAt, activity: a.activity })),
+      approvals: () => [...this.approvals.values()].map(({ approval }) => ({ id: approval.id, agentId: approval.agentId, createdAt: approval.createdAt, title: approval.title })),
+      note: event => this.watcher.note(event),
+      flush: () => this.watcher.flush(),
+      drainMail: superId => this.mailbox.drain(superId),
+      publishSuper: () => this.publishSuper(),
+      now: () => Date.now(),
+    };
+  }
+
 
   /**
    * Due wake-ups go out (ACH-136): each agent's due check-backs and watch hits in one turn, through the
@@ -5261,45 +5285,10 @@ export class AgentManager {
     return { queued: total - held, held };
   }
 
-  /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user. */
+  /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user (server/superTick.ts). */
   // Also invoked explicitly by contract mode (ACH-320); advancing its clock does not fire timers.
   superTick(): void {
-    // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
-    void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
-    // Claims whose lease ran out go back to the queue, with or without a SuperAgent; wake-ups that are
-    // due go out, and idle agents hear of issues that became ready for them (ACH-131, ACH-136).
-    this.idleTick();
-    const superId = this.superId();
-    if (!superId) return;
-    this.watcher.morning();
-    // Routines that are due become updates, so every wake limit and the daily budget apply.
-    for (const { routine, dueAt } of this.superStore.takeDueRoutines(new Date())) {
-      const project = routine.projectId ? this.store.projects.get(routine.projectId)?.name : undefined;
-      this.watcher.note({ agentId: 'routine', key: `routine:${routine.id}:${dueAt}`, text: `Routine "${routine.name}"${project ? ` for ${project}` : ''}, as the user set it up: ${routine.instruction}` });
-    }
-    const now = Date.now();
-    for (const agent of this.store.agents.values()) {
-      if (agent.role === 'super') continue;
-      if (agent.status === 'working' && agent.turnStartedAt && now - agent.turnStartedAt > STUCK_WORKING_MS) {
-        const key = `stuck:${agent.id}:${agent.turnStartedAt}`;
-        if (!this.stuckNoted.has(key)) {
-          this.stuckNoted.add(key);
-          this.watcher.note({ agentId: agent.id, key, text: `${agent.name} has been working on one turn for ${Math.round((now - agent.turnStartedAt) / 60_000)} minutes (${agent.activity || 'no activity'})` });
-        }
-      }
-    }
-    for (const { approval } of this.approvals.values()) {
-      const key = `waiting:${approval.id}`;
-      if (now - approval.createdAt > STUCK_WAITING_MS && !this.stuckNoted.has(key)) {
-        this.stuckNoted.add(key);
-        const agent = this.store.agents.get(approval.agentId);
-        if (agent) this.watcher.note({ agentId: agent.id, key, text: `${agent.name} has waited ${Math.round((now - approval.createdAt) / 60_000)} minutes for the user to answer`, untrusted: approval.title });
-      }
-    }
-    // An update takes the wake slot first; held mail follows once that turn ends (its ready()
-    // drain), or here on a later minute, so a mail backlog never crowds out the update about it.
-    if (!this.watcher.flush()) this.mailbox.drain(superId);
-    this.publishSuper();
+    runTick(this.tickHost(), this.stuckNoted);
   }
 
   // ---- the user profile ----------------------------------------------------

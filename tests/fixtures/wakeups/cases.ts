@@ -196,3 +196,30 @@ export const HELD_CASES = [
   { name: 'quiet hours', agent: idleAgent, userWork: false, settings: gateSettings, hour: 6, minute: 59, daily: true },
   { name: 'the daily budget', agent: idleAgent, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: true },
 ];
+
+/**
+ * runTick cases: a scripted host whose every call the table logs. Each case runs `ticks` times with
+ * one stuckNoted set, so a stuck note is sent once.
+ */
+export const TICK_CASES = [
+  { name: 'no SuperAgent: the idle tick only', ticks: 1, superId: null, woke: 0, flush: false, now: 10_000_000, routines: [], agents: [], approvals: [] },
+  {
+    name: 'a SuperAgent: routines, stuck turns and waits once, then mail when no update went',
+    ticks: 2, superId: 'sup', woke: 1, flush: false, now: 10_000_000,
+    routines: [{ id: 'r1', name: 'Morning', instruction: 'Brief me.', dueAt: 9_000_000 }, { id: 'r2', name: 'Docs', instruction: 'Check the docs.', project: 'web', dueAt: 9_500_000 }],
+    agents: [
+      { id: 'sup', name: 'SuperAgent', role: 'super', status: 'working', turnStartedAt: 1, activity: '' },
+      { id: 'a', name: 'Ada', role: 'dev', status: 'working', turnStartedAt: 10_000_000 - 2_730_000, activity: 'Editing' },
+      { id: 'b', name: 'Bo', role: 'dev', status: 'working', turnStartedAt: 10_000_000 - 2_700_000, activity: '' },
+      { id: 'c', name: 'Cy', role: 'dev', status: 'working', turnStartedAt: null, activity: '' },
+      { id: 'd', name: 'Dee', role: 'dev', status: 'done', turnStartedAt: 1, activity: '' },
+      { id: 'e', name: 'Eve', role: 'dev', status: 'working', turnStartedAt: 1, activity: '' },
+    ],
+    approvals: [
+      { id: 'ap1', agentId: 'b', createdAt: 10_000_000 - 1_230_000, title: 'Run rm -rf build' },
+      { id: 'ap2', agentId: 'b', createdAt: 10_000_000 - 1_200_000, title: 'not yet' },
+      { id: 'ap3', agentId: 'gone', createdAt: 1, title: 'an agent since removed' },
+    ],
+  },
+  { name: 'an update that went takes the slot: no mail drain', ticks: 1, superId: 'sup', woke: 0, flush: true, now: 10_000_000, routines: [], agents: [], approvals: [] },
+];
