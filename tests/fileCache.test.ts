@@ -71,10 +71,18 @@ test('a file modified within the racy window is read again next time, so a coars
   assert.equal(p.parses, 3, 'kept once it settled');
 });
 
-test('a missing file throws as readFileSync does, and what is returned is frozen', () => {
+test('a missing file throws as readFileSync does, or gives the value passed for it; what is returned is frozen', () => {
   const dir = tempDir('file-cache-missing');
   const cache = new FileCache();
   assert.throws(() => cache.read(path.join(dir, 'nope.md'), text => text), { code: 'ENOENT' });
+  // With a value for a missing file: that value, no error thrown and caught on a hot path.
+  const reads = spyReads();
+  try {
+    assert.deepEqual(cache.read(path.join(dir, 'nope.md'), text => [text], []), []);
+    assert.equal(reads.of(path.join(dir, 'nope.md')), 0, 'not even tried');
+  } finally {
+    reads.restore();
+  }
   const file = path.join(dir, 'list.json');
   fs.writeFileSync(file, '[{"a":[1]}]');
   age(file);

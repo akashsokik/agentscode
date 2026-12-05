@@ -267,9 +267,7 @@ export class ProjectRefs {
   /** Every entry of one kind in one project, in file order. Never throws on a bad file. */
   entries(code: string, kind: RefKind): RefEntry[] {
     try {
-      const file = this.file(code, kind);
-      if (!fs.existsSync(file)) return [];
-      return this.files.read(file, text => parseRefs(text, code, kind));
+      return this.files.read(this.file(code, kind), text => parseRefs(text, code, kind), []);
     } catch (err) {
       console.error(`[refs] could not read ${code} ${FILE[kind]}:`, (err as Error).message);
       return [];

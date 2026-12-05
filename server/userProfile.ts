@@ -144,7 +144,7 @@ export class ProfileStore {
   /** Every entry in user.md, oldest first. capProfile trims what agents are given. */
   entries(): ProfileEntry[] {
     try {
-      return this.files.read(this.file(PROFILE), parseProfile);
+      return this.files.read(this.file(PROFILE), parseProfile, []);
     } catch {
       return [];
     }

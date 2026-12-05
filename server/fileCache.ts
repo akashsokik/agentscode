@@ -44,9 +44,17 @@ export class FileCache {
 
   constructor(now: () => number = Date.now) { this.now = now; }
 
-  /** `parse` of the file's text, frozen; throws as readFileSync does when the file cannot be read. */
-  read<T>(file: string, parse: (text: string) => T): T {
+  /**
+   * `parse` of the file's text, frozen. A missing file gives `missing` when one is passed, without the cost
+   * of an ENOENT error (the health route reads user.md four times a second through the snapshot);
+   * otherwise it throws as readFileSync does when the file cannot be read.
+   */
+  read<T>(file: string, parse: (text: string) => T, missing?: T): T {
     const stamp = fileStamp(file);
+    if (!stamp && missing !== undefined) {
+      this.entries.delete(file);
+      return missing;
+    }
     const kept = this.entries.get(file);
     if (stamp && kept && kept.stamp === stamp.stamp) return kept.value as T;
     this.entries.delete(file);

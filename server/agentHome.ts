@@ -260,9 +260,7 @@ export class AgentHomes {
 
   /** Every entry in memory.md, oldest first. The app lists them all; capMemory trims what the agent is given. */
   memory(agent: Agent): MemoryEntry[] {
-    const file = path.join(this.path(agent.id), MEMORY);
-    if (!fs.existsSync(file)) return [];
-    return this.files.read(file, parseMemory);
+    return this.files.read(path.join(this.path(agent.id), MEMORY), parseMemory, []);
   }
 
   /** memory.md as it is on disk, '' when there is none: what a dream backs up. */
