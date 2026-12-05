@@ -30,27 +30,48 @@ export interface Browser {
   close(): void;
 }
 
-export async function connect(wsUrl: string): Promise<Browser> {
+export async function connect(wsUrl: string, timeoutMs = 30_000): Promise<Browser> {
   const ws = new WebSocket(wsUrl);
-  await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error(`Could not reach Chrome at ${wsUrl}.`)); });
+  await new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error) => {
+      clearTimeout(timer);
+      ws.onopen = ws.onerror = ws.onclose = null;
+      if (error) { ws.close(); reject(error); } else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error(`Chrome did not open its connection within ${timeoutMs} ms.`)), timeoutMs);
+    ws.onopen = () => finish();
+    ws.onerror = () => finish(new Error('Could not reach Chrome.'));
+    ws.onclose = () => finish(new Error('Chrome closed before opening its connection.'));
+  });
   let seq = 0;
   const waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
   const listeners = new Set<(m: Message) => void>();
+  const fail = (error: Error) => { for (const w of waiting.values()) w.reject(error); waiting.clear(); };
   ws.onmessage = event => {
-    const m = JSON.parse(String(event.data)) as Message;
+    let m: Message;
+    try { m = JSON.parse(String(event.data)) as Message; } catch { fail(new Error('Chrome sent invalid JSON.')); return; }
     const w = m.id === undefined ? undefined : waiting.get(m.id);
     if (w) {
       waiting.delete(m.id!);
       if (m.error) w.reject(new Error(m.error.message)); else w.resolve(m.result);
     } else for (const l of listeners) l(m);
   };
-  ws.onclose = () => { for (const w of waiting.values()) w.reject(new Error('Chrome closed the connection.')); waiting.clear(); };
+  ws.onclose = () => fail(new Error('Chrome closed the connection.'));
+  ws.onerror = () => fail(new Error('Chrome connection failed.'));
   const raw = <T>(method: string, params: Record<string, unknown> = {}, sessionId?: string) => new Promise<T>((resolve, reject) => {
+    if (ws.readyState !== WebSocket.OPEN) { reject(new Error(`Cannot send ${method}: Chrome connection is closed.`)); return; }
     const id = ++seq;
-    waiting.set(id, { resolve: v => resolve(v as T), reject });
-    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    const timer = setTimeout(() => {
+      waiting.delete(id);
+      reject(new Error(`No answer to ${method} within ${timeoutMs} ms.`));
+    }, timeoutMs);
+    waiting.set(id, {
+      resolve: v => { clearTimeout(timer); resolve(v as T); },
+      reject: error => { clearTimeout(timer); reject(error); },
+    });
+    try { ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); }
+    catch (error) { waiting.get(id)!.reject(error as Error); waiting.delete(id); }
   });
-  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
   return {
     async newPage(): Promise<Page> {
@@ -73,13 +94,18 @@ export async function connect(wsUrl: string): Promise<Browser> {
         async beforeLoad(source) { await send('Page.addScriptToEvaluateOnNewDocument', { source }); },
         async goto(url, timeoutMs = 10_000) {
           let done: (() => void) | undefined;
-          const loaded = new Promise<void>(resolve => { done = resolve; });
+          let timer: ReturnType<typeof setTimeout>;
+          const loaded = new Promise<void>((resolve, reject) => {
+            done = resolve;
+            timer = setTimeout(() => reject(new Error(`Chrome did not finish navigation within ${timeoutMs} ms.`)), timeoutMs);
+          });
           const listener = (m: Message) => { if (m.sessionId === sessionId && m.method === 'Page.loadEventFired') done?.(); };
           listeners.add(listener);
           try {
-            await send('Page.navigate', { url });
-            await Promise.race([loaded, sleep(timeoutMs)]);
-          } finally { listeners.delete(listener); }
+            await Promise.all([send('Page.navigate', { url }).then(result => {
+              if (result.errorText) throw new Error(`Chrome navigation failed: ${result.errorText}`);
+            }), loaded]);
+          } finally { clearTimeout(timer!); listeners.delete(listener); }
         },
         async eval<T>(expression: string) {
           const r = await send<{ result: { value: T }; exceptionDetails?: { text?: string; exception?: { description?: string } } }>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -98,6 +124,6 @@ export async function connect(wsUrl: string): Promise<Browser> {
       };
       return page;
     },
-    close() { ws.close(); },
+    close() { fail(new Error('Chrome connection closed by caller.')); listeners.clear(); ws.close(); },
   };
 }

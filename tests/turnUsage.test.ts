@@ -8,7 +8,7 @@ import { cacheHitPercent, turnMetricsText, usageSince, usageTotal } from '../sha
 import { ClaudeRunner, claudeTurnUsage } from '../server/agents/claude.ts';
 import { CodexRunner, codexTotals, codexTurnUsage } from '../server/agents/codex.ts';
 import type { RunnerHooks, TurnResult } from '../server/agents/runner.ts';
-import { harness, projectDir, settle, tempDir } from './helpers.ts';
+import { harness, projectDir, settle, tempDir, waitFor } from './helpers.ts';
 
 const usage = (inputTokens: number, outputTokens: number, cacheReadTokens = 0, cacheWriteTokens = 0): TurnUsage =>
   ({ inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens });
@@ -144,16 +144,20 @@ echo "{\\"type\\":\\"turn.completed\\",\\"usage\\":$totals}"
   });
   const turn = async (text: string) => {
     runner.send(text);
-    for (let i = 0; i < 200 && runner.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    await waitFor(() => !runner.busy, `Codex usage turn: ${text}`, 30_000);
   };
-  await turn('First');
-  await turn('Second');
-  assert.equal(results.length, 2);
-  assert.deepEqual(results[0].usage, usage(1500, 100, 500));
-  assert.equal(results[0].tokens, 2100);
-  assert.deepEqual(results[1].usage, usage(0, 200, 3000));
-  assert.equal(results[1].tokens, 3200);
-  assert.deepEqual(agent.threadUsage, { thread: 'thread-1', usage: usage(1500, 300, 3500) });
+  try {
+    await turn('First');
+    await turn('Second');
+    assert.equal(results.length, 2);
+    assert.deepEqual(results[0].usage, usage(1500, 100, 500));
+    assert.equal(results[0].tokens, 2100);
+    assert.deepEqual(results[1].usage, usage(0, 200, 3000));
+    assert.equal(results[1].tokens, 3200);
+    assert.deepEqual(agent.threadUsage, { thread: 'thread-1', usage: usage(1500, 300, 3500) });
+  } finally {
+    runner.close();
+  }
 });
 
 test('the turn usage lands on the done entry, and the thread totals on the agent until New session', async () => {
