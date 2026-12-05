@@ -103,13 +103,13 @@ The `super/goals` and `notes` route aliases have no caller here. Keeping or drop
 
 ### 2.3 On disk (`~/.podcode`)
 
-From [Rhea's section 3](inputs/inventory-core-check.md) (it fills Hal's missing (d)):
+From [Hal's (d)](inputs/inventory-core.md) and [Rhea's section 3](inputs/inventory-core-check.md), checked by [Ivy](inputs/inventory-core-df-check.md). Transcripts are upsert logs: a later line with the same id is shallow-merged into the earlier entry (store.ts:53-62, 289), so a reader merges by id rather than keeping lines.
 
 | Files | Format | Write |
 | --- | --- | --- |
 | `state.json` | compact JSON, no trailing newline (ACH-237) | atomic: `.tmp-async` (async) and `.tmp` (sync flush) |
 | `transcripts/<agent>.jsonl`, `channels/<id>.jsonl` | compact JSONL | append only. The tail cache keeps byte offsets, and an id probe searches for the literal `"id":"<id>"` (store.ts:311) |
-| `super.json`, `issues.json` | compact JSON plus `\n` | atomic; super.json first (superAgent.ts:210) |
+| `super.json`, `issues.json` | compact JSON plus `\n` | atomic; super.json first (superAgent.ts:212-213) |
 | `queued-prompts.json` | compact JSON, mode 0600 | atomic |
 | `owners.json`, `merges.json`, `issue-links/fast-forwards.json` | pretty, 2-space indent, no `\n` | atomic |
 | `projects/<CODE>/{decisions,notes}.md`, `.ids.json`, `project.json`, `codes.json` | Markdown with a fixed heading layout; JSON counters | atomic |
@@ -143,13 +143,13 @@ The only native Node addon at runtime is `node-pty` 1.1.0.
 
 ### 2.5 Coupling: where the core can and cannot be cut
 
-From [Rhea's section 5](inputs/inventory-core-check.md) (it fills Hal's missing (f)). Hal's own section will be folded in when it lands.
+From [Hal's (f)](inputs/inventory-core.md) and [Rhea's section 5](inputs/inventory-core-check.md), checked by [Ivy](inputs/inventory-core-df-check.md).
 
 - **C1: the Store is a set of public mutable fields** (agents, projects, settings, messages, conversations, channels, posts).
   - Outside code writes them directly: Mailbox 9 sites, Channels 5, the manager 31, plus 27 `store.save()` calls.
   - The message and conversation objects are mutated in place.
 - **C2: every mutation site broadcasts its own event.** The store doesn't. Moving the store without its broadcasts leaves the UI stale.
-- **C3: about 30 in-memory maps in the manager.** Examples: runners, tokens, approvals, idle timers, tools in flight, merges and sandboxes running. They tie comms dispatch to the runner lifecycle.
+- **C3: 41 in-memory Maps and Sets in the manager** (manager.ts:343-5852). Examples: runners, tokens, approvals, idle timers, tools in flight, merges and sandboxes running. They tie comms dispatch to the runner lifecycle.
 - **C4: state-driving timers.** The SuperAgent tick (60 s), the store and prompt-queue debounces, wake, the dream timeout, idle timers and the WS ping. Each reads the maps in C1 and C3.
 - **C5: the narrowest real seam is the host callbacks** that the manager passes to Mailbox and Channels (manager.ts:515-560). Mailbox, Channels and the Store form one "comms core".
 - **C6: issue changes call back into the manager** to broadcast `super`.
@@ -158,7 +158,11 @@ From [Rhea's section 5](inputs/inventory-core-check.md) (it fills Hal's missing 
 - There is no cheap way to move part of the core state into Rust while the TypeScript manager keeps mutating it in place.
 - The leaf families that own their own files can move early.
 - The core state moves as one unit (R11), developed in parallel sub-slices and switched on together.
-- R11's internal module order follows C5: comms core first, then issues, then the manager loop.
+- R11's internal order follows Hal's (f):
+  - the SuperStore first (R11b);
+  - then the comms core (R11a), which first needs the Store to get a command API in place of direct field writes (C1);
+  - then the manager loop.
+- All of them are still switched on together by R11.
 
 ---
 
@@ -372,9 +376,9 @@ Sizes, in agent-time:
 | R0c | Goldens (record mode from ts), normaliser, recorded homes per schema era | `tests/contract/golden/`, `homes/` | each home: `/api/state`, entries and posts match | M | R0a | Lux |
 | R0d | Contract files for the six gap areas | `tests/contract/*.test.ts` | each runs green under ts | L | R0a, R0b | all, in parallel |
 | **R1** | **Front door**:<br>- `podcode-core` on 4320 proxies all HTTP and WS (binary frames too) to TS on an internal port;<br>- `PODCODE_PUBLIC_PORT` for every URL internal clients build (MCP tools URL, push-guard hooks, restart slot, login link, Electron origin, browser bridge; §4.1);<br>- the `/ws` event merge and snapshot patch hooks;<br>- `rust.json` reading and the lock file | `rust/podcode-core` (proxy, switches), `electron/coreSidecar.ts`, the startup in `electron/main.ts` | The whole contract suite with `target=rust` and every family on ts must pass 100%: a pure proxy, so this pins the proxy itself | M | R0a | Ada |
-| **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through: SuperStore has no cache, re-reads 527 KB plus 349 KB at 101 manager call sites, and super.json holds the issues twice ([Hal](inputs/inventory-core.md) (d), (f)); per-issue `super` diffs; a per-recipient mailbox index; a cache with mtime check for the per-prompt reads of soul.md, memory.md, user.md and notes and decisions | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
+| **R2** | **Instrumentation and the Node quick wins** (TS, now) | stallLog.ts (a 200 ms histogram, 1 ms profiler sampling, hourly RSS and heap); an in-memory issue store with write-through, which stays synchronous so claims stay atomic (superAgent.ts:305-306: read, check and write in one call, so of two claims on one issue exactly one wins): SuperStore has no cache, and re-reads about 0.9 MB, growing with the issue count, at 101 manager call sites, and super.json holds the issues twice ([Hal](inputs/inventory-core.md) (d), (f)); per-issue `super` diffs; a per-recipient mailbox index; a cache with mtime check for the per-prompt reads of soul.md, memory.md, user.md and notes and decisions | existing suite; before and after numbers with stall-repro and super-reads | M | none | Lux |
 | R3 | **Stateless reads and static files** in Rust: files tree, read and list; fs list and mkdir; git status and diff; `/browser-auth-sw.js`, `/demos/*`, the SPA catch-all with CSP. The front door takes over the `localOnly` and `userOnly` guards for the families it owns. | `rust/podcode-core/src/{files,git,statics,auth}.rs` | contract files for these routes, including 403 and 404 and the guards | M | R1 | Tam |
-| R4 | **Transcript reads**: `GET /api/agents/:id/entries` (with `from=` and resume), a streaming JSONL parse, the tail cache; TS stays the single appender | `src/transcripts.rs` | the entries and resume contract; recorded homes; the memory bench must show no 188 MB transient | M | R1, R0c | Lux |
+| R4 | **Transcript reads**: `GET /api/agents/:id/entries` (with `from=` and resume), a streaming JSONL parse that shallow-merges lines by id (upsert log, store.ts:53-62), the tail cache; TS stays the single appender | `src/transcripts.rs` | the entries and resume contract; recorded homes; the memory bench must show no 188 MB transient | M | R1, R0c | Lux |
 | R5 | **Work view, PRs, usage, storage report**: git, `gh` and the engine usage readers spawned from tokio; their caches (merges.json, fast-forwards.json pretty) | `src/{work,prs,usage,storage}.rs` | contract files with stub `git`, `gh`, `codex app-server` and `agy` on PATH | L | R1 | Eli |
 | R6 | **Notes and decisions**: `/api/refs*`, plus the `note_add`, `decision_add`, `ref_get` and `ref_search` tools. The front door routes `/api/comms` by tool name and asks TS for the caller of a token over an internal route. TS reads the files directly for prompts. | `src/refs.rs`, projects/<CODE>/* | the refs routes and the four tools over `/api/comms`; byte-identical notes.md and decisions.md | M | R1, R0d (comms) | Hal |
 | R7 | **Terminals** with portable-pty: routes, `/ws/terminal/<id>` binary frames, resize and exit, SIGHUP then KILL; the `terminals` event through the merge; drops node-pty | `src/terminals.rs` | terminals.test.ts black-box (7) on Linux and macOS | M | R1 | Ada |
@@ -383,7 +387,7 @@ Sizes, in agent-time:
 | R10 | **Engine layer** (Claude from Rust, per ACH-254; Node worker only as a fallback): pin the claude CLI version range plus a protocol-drift contract test; settle the fast-mode opt-in, `set_permission_mode`, images, `--fork-session` and the binary's source. Defines the runner protocol (JSON lines of RunnerHooks and Runner, `docs/rust-migration/runner-protocol.md`) and its host in Rust; the Codex, OrcaCode and Antigravity adapters; the process tracker on tokio; a Claude adapter in Rust over the CLI control protocol (runner, dream `query`, model listing), with the Node `claude-worker` built only as the fallback. The TS manager switches to external runners through the same protocol first. | `rust/podcode-engines`, `engines/claude-worker/` | Level-1 protocol fakes per engine, replaying recorded ndjson (fake-agy.mjs is the template); the turn-loop contract with each engine | L | R0b, ACH-254 | Tam (Codex, OrcaCode, Antigravity), Lux (Claude worker) |
 | **R11** | **Core switch-over**: one switch, `"core": "rust"`. Developed in parallel sub-slices in `rust/podcode-core`, each with Rust unit tests from shared table fixtures and its contract files: | all remaining state and routes | the whole contract suite under rust, on recorded homes and live-shaped data | XL | R4, R6, R9, R10, R0d | all |
 | R11a | Store and comms core: state.json, Mailbox and Channels behind the host-callback seam (C5) | | mail, delegation and channel contracts | L | | Hal |
-| R11b | Issues, claims, reviews, SuperAgent commands, the decision log (super.json and issues.json, with R2's design) | | claim and review contracts | L | | Pia |
+| R11b | Issues, claims, reviews, SuperAgent commands, the decision log (super.json and issues.json, with R2's design). Each claim, review and release is one command inside the store, never a read then a write across IPC (superAgent.ts:305-306). Built first among R11's sub-slices (§2.5). | | claim and review contracts | L | | Pia |
 | R11c | Manager turn loop: send, queue (queued-prompts.json 0600), stop, new session, approvals, asks, mid-turn mail, idle | | the turn-loop contract | L | | Ada |
 | R11d | Wake-ups, check-backs, watches; the SuperAgent tick and its timers (C4) | | the clock-controlled contracts | M | | Lux |
 | R11e | Dreams, memory, soul, profile, walkthroughs, attachments, produced files | | the dream and memory contracts | M | | Tam |
@@ -461,7 +465,7 @@ flowchart LR
 | --- | --- | --- |
 | ~~ACH-254~~ **Done:** Rust drives `claude` and `codex` directly. The remaining Claude items (fast mode, `set_permission_mode`, images, fork, the binary's source) are in R10. | | |
 | ACH-255: rmcp with the 71 tools and the mid-turn wrapper; binary size and start time | Eli, spike | R8 |
-| ~~Hal's coupling section~~ **Done:** inventory-core.md (f) recommends the same order as this plan: pure leaves, the HTTP/WS front, transcripts (7 manager call sites, the narrowest cut), ProjectRefs, the SuperStore, the comms core after Store gets a command API, and the runtime last. | | |
+| ~~Hal's coupling section~~ **Done:** inventory-core.md (f) recommends pure leaves, the HTTP/WS front, transcripts (7 manager call sites, the narrowest cut), ProjectRefs, the SuperStore, the comms core after Store gets a command API, and the runtime last. The plan follows that order, including the SuperStore before the comms core inside R11 (§2.5). | | |
 | ~~Version policy~~ **Decided by the SuperAgent (2026-12-05):** keep the `super/goals` and `notes` aliases, port them in their slices and drop them only at R14. Rust does not carry the `~/.agentscode` migration: TypeScript keeps running it until R14. | | |
 | ~~Windows code signing~~ **Decided by the SuperAgent:** sign the new binaries the same way release.yml signs the Electron app today. No new certificate or account (outside accounts are ask-first). | | |
 
