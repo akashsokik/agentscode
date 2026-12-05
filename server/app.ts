@@ -29,6 +29,7 @@ import type { LocalView, Machines } from './machines.ts';
 import { trackRequests } from './stallLog.ts';
 import { sendId } from '../shared/sendId.ts';
 import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
+import { mountCoreRefs } from './coreRefs.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -169,6 +170,7 @@ export function createApp(
   app.use(localOnly);
   app.use(userOnly(auth));
   app.use(express.json({ limit: '2mb' }));
+  mountCoreRefs(app, manager, auth);
   // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.
   app.use(trackRequests(undefined, req => {
     if (req.method !== 'POST' || req.path !== '/api/comms') return null;

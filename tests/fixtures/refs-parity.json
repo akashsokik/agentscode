@@ -1,0 +1,155 @@
+[
+  {
+    "name": "hand edits, duplicates, escapes and field boundaries",
+    "code": "ACM",
+    "kind": "D",
+    "text": "# Decisions\r\n## ACM-D0001   First   title \r\n\r\n- decided by: You\r\n- date: 2026-12-05\r\n- added by: Vic\r\n- links: abc1234, acm-n2, docs/a.md\r\n\r\nFirst **body**.\r\n- status: stays body\r\n\\## escaped\r\n## ACM-D1 duplicate\r\nignored\r\n## ACM-D2\r\nignored\r\n## ACM-N3 Wrong kind\r\n## BKE-D4 Wrong code\r\n## ACM-D0 Zero\r\n## ACM-D5 Bare\r\nJust body.\r\n## ACM-D6 Replaced\r\n- status: Replaced by acm-d5\r\n- status: active\r\n### Subheading\r\n# End\r\nstray",
+    "entries": [
+      {
+        "id": "ACM-D1",
+        "code": "ACM",
+        "kind": "D",
+        "num": 1,
+        "title": "First title",
+        "by": "You",
+        "date": "2026-12-05",
+        "why": "",
+        "status": "active",
+        "links": [
+          "abc1234",
+          "acm-n2",
+          "docs/a.md"
+        ],
+        "body": "First **body**.\n- status: stays body\n## escaped",
+        "addedBy": "Vic"
+      },
+      {
+        "id": "ACM-D5",
+        "code": "ACM",
+        "kind": "D",
+        "num": 5,
+        "title": "Bare",
+        "by": "",
+        "date": "",
+        "why": "",
+        "status": "active",
+        "links": [],
+        "body": "Just body."
+      },
+      {
+        "id": "ACM-D6",
+        "code": "ACM",
+        "kind": "D",
+        "num": 6,
+        "title": "Replaced",
+        "by": "",
+        "date": "",
+        "why": "",
+        "status": "active",
+        "links": [],
+        "body": "### Subheading",
+        "replacedBy": "ACM-D5"
+      }
+    ]
+  },
+  {
+    "name": "notes and blank metadata",
+    "code": "ACM",
+    "kind": "N",
+    "text": "## ACM-N1 Current\n- added by: One\n- added by: \n- status: \n\n- author: Author\n\nBody\n## ACM-N2 Old\n- status: outdated by ACM-N1\n- links: , link , , other\n\nOld body\n## ACM-N3 Fields after body\nplain\n- author: body\n",
+    "entries": [
+      {
+        "id": "ACM-N1",
+        "code": "ACM",
+        "kind": "N",
+        "num": 1,
+        "title": "Current",
+        "by": "Author",
+        "date": "",
+        "why": "",
+        "status": "",
+        "links": [],
+        "body": "Body",
+        "addedBy": "One"
+      },
+      {
+        "id": "ACM-N2",
+        "code": "ACM",
+        "kind": "N",
+        "num": 2,
+        "title": "Old",
+        "by": "",
+        "date": "",
+        "why": "",
+        "status": "outdated by ACM-N1",
+        "links": [
+          "link",
+          "other"
+        ],
+        "body": "Old body",
+        "replacedBy": "ACM-N1"
+      },
+      {
+        "id": "ACM-N3",
+        "code": "ACM",
+        "kind": "N",
+        "num": 3,
+        "title": "Fields after body",
+        "by": "",
+        "date": "",
+        "why": "",
+        "status": "",
+        "links": [],
+        "body": "plain\n- author: body"
+      }
+    ]
+  },
+  {
+    "name": "ECMAScript whitespace, ASCII case folds and UTF16 title",
+    "code": "ACM",
+    "kind": "D",
+    "text": "## ACM-D1 title\n- AUTHOR: A\n- statuſ: treated as body\n## ACM-D2 ﻿Space\n- status: replaced by ACM-D1é\n\nUnicode café and 𐐀 text\n## ACM-D3 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa𐐀tail\nBody\n",
+    "entries": [
+      {
+        "id": "ACM-D1",
+        "code": "ACM",
+        "kind": "D",
+        "num": 1,
+        "title": "title",
+        "by": "A",
+        "date": "",
+        "why": "",
+        "status": "active",
+        "links": [],
+        "body": "- statuſ: treated as body"
+      },
+      {
+        "id": "ACM-D2",
+        "code": "ACM",
+        "kind": "D",
+        "num": 2,
+        "title": "Space",
+        "by": "",
+        "date": "",
+        "why": "",
+        "status": "replaced by ACM-D1é",
+        "links": [],
+        "body": "Unicode café and 𐐀 text",
+        "replacedBy": "ACM-D1"
+      },
+      {
+        "id": "ACM-D3",
+        "code": "ACM",
+        "kind": "D",
+        "num": 3,
+        "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa𐐀",
+        "by": "",
+        "date": "",
+        "why": "",
+        "status": "active",
+        "links": [],
+        "body": "Body"
+      }
+    ]
+  }
+]
