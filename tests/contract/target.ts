@@ -229,11 +229,16 @@ export async function makeRun(options: { policy?: 'hold' | 'auto' } = {}): Promi
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-contract-'));
   const run = { root, home: path.join(root, 'home'), data: path.join(root, 'podcode'), bin: path.join(root, 'bin'), engines: await startEngineHub({ dir: root, policy: options.policy }) };
   for (const dir of [run.home, run.data, run.bin]) fs.mkdirSync(dir, { recursive: true });
-  const env = Object.entries(run.engines.env).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(' ');
+  const env = Object.entries(run.engines.env).map(([name, value]) => `${name}=${shQuote(value)}`).join(' ');
   for (const name of [...ENGINE_BINARIES, ...OTHER_STUBS]) {
-    fs.writeFileSync(path.join(run.bin, name), `#!/bin/sh\nexec env ${env} "${process.execPath}" "${STUB}" ${name} "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(run.bin, name), `#!/bin/sh\nexec env ${env} ${shQuote(process.execPath)} ${shQuote(STUB)} ${name} "$@"\n`, { mode: 0o755 });
   }
   return run;
+}
+
+/** A word for sh, taken literally: single quotes, with any single quote closed, escaped and reopened. */
+export function shQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 export async function removeRun(run: Run): Promise<void> {

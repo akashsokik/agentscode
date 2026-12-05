@@ -227,10 +227,54 @@ export interface EngineHubOptions {
   reply?: string;
 }
 
+/** Where every hub's socket folder is made: short, because a unix socket path is capped near 104 bytes on macOS. */
+const SOCKET_PARENT = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+const SOCKET_PREFIX = 'pce-';
+/** A socket folder younger than this may belong to a hub still starting: never swept. */
+const STALE_AFTER_MS = 60_000;
+let swept = false;
+
+/**
+ * Removes socket folders that hubs in processes now gone left behind (one killed before its exit
+ * handler ran). Owners are told apart by asking the socket: a live hub accepts, a dead one refuses or
+ * has no socket. Folders younger than a minute are left alone (their hub may not listen yet). Runs
+ * once per process, in the background. It lists /tmp, never the user's temp folder (ALL-N39).
+ */
+export async function sweepStaleSockets(parent = SOCKET_PARENT, olderThanMs = STALE_AFTER_MS): Promise<string[]> {
+  let names: string[];
+  try { names = fs.readdirSync(parent).filter(name => name.startsWith(SOCKET_PREFIX)); } catch { return []; }
+  const removed: string[] = [];
+  for (const name of names) {
+    const dir = path.join(parent, name);
+    let stat: fs.Stats;
+    try { stat = fs.lstatSync(dir); } catch { continue; }
+    if (!stat.isDirectory() || Date.now() - stat.mtimeMs < olderThanMs) continue;
+    if (await listening(path.join(dir, 'ctl.sock'))) continue;
+    fs.rmSync(dir, { recursive: true, force: true });
+    removed.push(dir);
+  }
+  return removed;
+}
+
+/** Whether a hub still answers on this socket. */
+function listening(socketPath: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = net.createConnection(socketPath);
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => resolve(false));
+  });
+}
+
 export async function startEngineHub(options: EngineHubOptions = {}): Promise<EngineHub> {
-  // A unix socket path is capped near 104 bytes on macOS, so it never goes in a deep run folder.
+  if (!swept) {
+    swept = true;
+    void sweepStaleSockets().catch(() => undefined);
+  }
   // A folder made here, never a listing of the temp folder (ALL-N39).
-  const socketDir = fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'pce-'));
+  const socketDir = fs.mkdtempSync(path.join(SOCKET_PARENT, SOCKET_PREFIX));
+  // A hub nobody closes (a run kept for the whole process) still takes its folder when the process ends.
+  const removeOnExit = () => fs.rmSync(socketDir, { recursive: true, force: true });
+  process.once('exit', removeOnExit);
   const socketPath = path.join(socketDir, 'ctl.sock');
   const logDir = options.dir ?? socketDir;
   fs.mkdirSync(logDir, { recursive: true });
@@ -374,7 +418,8 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
     async close() {
       for (const connection of connections) connection.socket.destroy();
       await new Promise<void>(resolve => server.close(() => resolve()));
-      fs.rmSync(socketDir, { recursive: true, force: true });
+      process.removeListener('exit', removeOnExit);
+      removeOnExit();
     },
   };
 }

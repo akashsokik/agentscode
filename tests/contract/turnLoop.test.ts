@@ -65,8 +65,11 @@ test('a turn: the user entry, the engine turn with activity, entry and agent ups
     const tool = await entryWhen(s, ada.id, e => e.kind === 'tool' && e.tool?.status === 'ok', 'the Read call, finished');
     assert.equal(tool.tool?.name, 'Read');
     assert.equal(tool.tool?.output, 'export class Store {}');
-    // The tool's own upserts, in order: running, then ok (per entry, not against other entities).
-    assert.deepEqual(entryEvents(s, tool.id).map(e => e.tool?.status), ['running', 'ok']);
+    // The tool's own upserts as milestones (tests.md c.4): it ends ok, and never goes back to running
+    // once ok. A server may merge the running upsert into the finished one.
+    const toolStatuses = entryEvents(s, tool.id).map(e => e.tool?.status);
+    assert.equal(toolStatuses.at(-1), 'ok', toolStatuses.join(' '));
+    assert.ok(toolStatuses.every((status, i) => status === 'ok' || !toolStatuses.slice(0, i).includes('ok')), toolStatuses.join(' '));
     assert.ok(agentEvents(s, ada.id).some(a => a.activity === 'Reading store.ts'), 'its activity named the file');
 
     await turn.say('The test now waits for the write.');
@@ -145,7 +148,10 @@ test('stop ends the running turn; a new session starts the next turn fresh', asy
 
     const stopping = mark(s);
     await t.api.stop(ada.id);
-    assert.equal(await turn.cancelled, 'cancel', 'the engine was told to cancel');
+    // The server stopped the engine's turn. How (agy's session/cancel, closing its stdin, ending the
+    // process) is the runner's own; a Rust runner may do it differently, so any of them passes.
+    const how = await turn.cancelled;
+    assert.ok(['cancel', 'closed', 'exited'].includes(how), `stopped by ${how}`);
     await agentWhen(s, ada.id, settled, 'stopped', stopping);
     await assert.rejects(turn.say('too late'), /already ended|exited/);
 
@@ -173,6 +179,7 @@ test('a prompt queued behind a turn survives a restart; the cut turn is not run 
     const cut = await t.engines.nextTurn({ text: 'Running when the server stops' });
     await t.api.send(ada.id, 'Waiting behind it', { sendId: sendWait });
     await t.idle();
+    const before = new Set(((await t.api.entries(ada.id)) as Entry[]).map(e => e.id));
 
     await t.restart();
     assert.ok(cut.ended, 'the running turn ended with the server');
@@ -189,7 +196,8 @@ test('a prompt queued behind a turn survives a restart; the cut turn is not run 
       assert.equal(t.engines.turns.filter(turn => turn.prompt.endsWith('Running when the server stops')).length, 1, 'the cut turn ran once');
       assert.equal(t.engines.turns.filter(turn => turn.prompt.endsWith('Waiting behind it')).length, 1, 'the queued prompt ran once');
       const entries = (await t.api.entries(ada.id)) as Entry[];
-      assert.ok(entries.some(e => e.kind === 'system' && /PodCode restarted; this turn was cut\. The messages queued behind it run next\./.test(e.text)), 'the cut turn is marked');
+      // The cut turn is marked with a note of the server's own; its wording is not part of the contract.
+      assert.ok(entries.some(e => e.kind === 'system' && !before.has(e.id)), 'the cut turn is marked');
       assert.equal(entries.filter(e => e.id === sendWait).length, 1, 'its entry, once');
       assert.equal(entries.filter(e => e.id === sendRun).length, 1);
     } finally {
