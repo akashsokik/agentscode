@@ -211,3 +211,49 @@ test('nothing but the stubs ran', () => {
   for (const engine of engines) assert.ok(['agy', 'claude', 'codex', 'orcacode'].includes(engine), engine);
   assert.ok(hub.processes.every(p => p.env.includes('PODCODE_FAKE_ENGINE_CTL')), 'every engine process reached the hub');
 });
+
+test('codex (exec --json): a turn per process with tool, MCP and file items, usage across a resumed thread, and a stop', async () => {
+  const project = manager.addProject({ name: 'cx', path: path.join(dir, 'cx'), create: true });
+  const cy = await manager.create({ name: 'Codey', engine: 'codex', projectIds: [project.id], autonomy: 'edits' });
+
+  await manager.send(cy.id, 'Run the tests');
+  const turn = await hub.nextTurn({ engine: 'codex' });
+  assert.equal(turn.process?.protocol, 'codex-exec-json');
+  assert.equal(turn.fresh, true);
+  assert.ok(turn.prompt.endsWith('Run the tests'), 'the prompt came on stdin, after the instructions');
+  assert.match(turn.token ?? '', /^[0-9a-f-]{72}$/, 'the comms token came in the -c mcp_servers config');
+  await turn.think('**Planning**');
+  await turn.tool('Bash', { command: 'npm test' }, { output: 'ok 3' });
+  await turn.tool('mcp__podcode__set_task_summary', { summary: 'tests' }, { output: '{"ok":true}' });
+  await turn.tool('Edit', { file_path: 'src/a.ts' });
+  await assert.rejects(turn.ask('Bash', { command: 'rm -rf x' }), /no approvals/);
+  await turn.usage({ input: 100, output: 7 });
+  await turn.complete('Tests pass.');
+  await waitFor(() => settled(cy.id), 'the turn ended');
+  assert.equal(agentOf(cy.id).sessionId, turn.sessionId, 'thread.started gave the thread id');
+  const shell = entries(cy.id).find(e => e.kind === 'tool' && e.tool?.name === 'Shell');
+  assert.equal(shell?.tool?.status, 'ok');
+  assert.equal(shell?.tool?.output, 'ok 3');
+  assert.ok(entries(cy.id).some(e => e.kind === 'tool' && e.tool?.name === 'podcode.set_task_summary'));
+  assert.ok(entries(cy.id).some(e => e.kind === 'tool' && e.tool?.name === 'Edit' && e.tool.summary === 'src/a.ts'));
+  assert.ok(entries(cy.id).some(e => e.kind === 'agent' && e.text === 'Tests pass.'));
+
+  // The next turn resumes the thread in a new process; its usage is this turn's, from the running totals.
+  await manager.send(cy.id, 'Now lint');
+  const second = await hub.nextTurn({ sessionId: turn.sessionId });
+  assert.equal(second.fresh, false);
+  assert.ok(second.process?.pid !== turn.process?.pid, 'one codex process per turn');
+  await second.usage({ input: 40, output: 3 });
+  await second.complete('Lint is clean.');
+  await waitFor(() => settled(cy.id), 'the second turn ended');
+  const done = entries(cy.id).filter(e => e.kind === 'done').at(-1);
+  assert.equal(done?.meta?.tokens, 43, 'the resumed turn counts only its own tokens');
+
+  // A user's stop retires the codex process (SIGTERM through ScopedRunner's dispose): no turn.completed.
+  await manager.send(cy.id, 'And format');
+  const third = await hub.nextTurn({ sessionId: turn.sessionId, text: 'And format' });
+  await waitFor(() => agentOf(cy.id).status === 'working', 'Cy is working');
+  await manager.stop(cy.id);
+  assert.equal(await third.cancelled, 'closed', 'codex was retired');
+  await waitFor(() => settled(cy.id), 'stopped');
+});

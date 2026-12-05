@@ -6,7 +6,10 @@ import { CodexRunner } from '../server/agents/codex.ts';
 import { ExternalRunner, hostBinaryPath, useExternalRunner } from '../server/agents/external.ts';
 import type { ApprovalRequest, RunnerContext, RunnerHooks, TurnResult } from '../server/agents/runner.ts';
 import type { Agent, ApprovalDecision } from '../shared/types.ts';
-import { tempDir } from './helpers.ts';
+import { AgentManager } from '../server/manager.ts';
+import { Store } from '../server/store.ts';
+import { FakeDreamEngine, tempDir, waitFor } from './helpers.ts';
+import { startEngineHub } from './contract/engine/hub.ts';
 
 // ACH-281 (R10 part A, docs/rust-migration/runner-protocol.md): a runner whose engine runs in the Rust
 // engine host. First against a protocol-level fake host (no Rust needed), then, when it is built, the
@@ -218,5 +221,72 @@ test('parity: one recorded codex turn through CodexRunner and through the Rust h
   } finally {
     delete process.env.FAKE_ENGINE_SCRIPT;
     delete process.env.FAKE_ENGINE_RECORD;
+  }
+});
+
+// ---- the acceptance: a manager's Codex turn loop through the Rust host, with the stub codex ----------
+
+test('turn loop: the manager drives the stub codex through ExternalRunner and the Rust host', { skip: fs.existsSync(HOST) ? false : 'The Rust host is not built (npm run build:core).', timeout: 60_000 }, async () => {
+  const dir = tempDir('ext-loop');
+  const hub = await startEngineHub({ dir });
+  const savedEnv = { ...process.env };
+  Object.assign(process.env, hub.env);
+  const store = new Store(path.join(dir, '.podcode'));
+  store.load();
+  const manager = new AgentManager(store, { broadcast: () => {} }, hub.engines(), {
+    worktreesRoot: path.join(dir, 'worktrees'),
+    dreamEngine: new FakeDreamEngine().engine,
+    createRunner: ctx => new ExternalRunner(ctx, HOST),
+  });
+  manager.init();
+  const agentOf = (id: string) => manager.snapshot().agents.find(a => a.id === id)!;
+  const settled = (id: string) => !['working', 'waiting'].includes(agentOf(id).status);
+  try {
+    const project = manager.addProject({ name: 'cx', path: path.join(dir, 'cx'), create: true });
+    const cx = await manager.create({ name: 'Rusty', engine: 'codex', projectIds: [project.id], autonomy: 'edits' });
+
+    await manager.send(cx.id, 'Run the tests');
+    const turn = await hub.nextTurn({ engine: 'codex' });
+    assert.equal(turn.process?.protocol, 'codex-exec-json');
+    assert.equal(turn.fresh, true);
+    assert.ok(turn.prompt.endsWith('Run the tests'), 'the manager prepared the prompt; the host passed it on stdin');
+    assert.match(turn.token ?? '', /^[0-9a-f-]{72}$/, 'the comms MCP server reached codex through the turn spec');
+    await turn.think('**Planning**');
+    await turn.tool('Bash', { command: 'npm test' }, { output: 'ok 3' });
+    await turn.tool('Edit', { file_path: 'src/a.ts' });
+    await turn.usage({ input: 100, output: 7 });
+    await turn.complete('Tests pass.');
+    await waitFor(() => settled(cx.id), 'the turn ended');
+    assert.equal(agentOf(cx.id).sessionId, turn.sessionId, 'the session hook gave the thread id');
+    const entries = () => manager.entries(cx.id);
+    const shell = entries().find(e => e.kind === 'tool' && e.tool?.name === 'Shell');
+    assert.equal(shell?.tool?.status, 'ok');
+    assert.equal(shell?.tool?.output, 'ok 3');
+    assert.ok(entries().some(e => e.kind === 'tool' && e.tool?.name === 'Edit' && e.tool.summary === 'src/a.ts'));
+    assert.ok(entries().some(e => e.kind === 'agent' && e.text === 'Tests pass.'));
+    assert.equal(entries().filter(e => e.kind === 'done').at(-1)?.meta?.tokens, 107);
+
+    // The next turn resumes the thread in a new codex process; its usage is its own, from the totals.
+    await manager.send(cx.id, 'Now lint');
+    const second = await hub.nextTurn({ sessionId: turn.sessionId });
+    assert.equal(second.fresh, false);
+    assert.notEqual(second.process?.pid, turn.process?.pid, 'one codex process per turn');
+    await second.usage({ input: 40, output: 3 });
+    await second.complete('Lint is clean.');
+    await waitFor(() => settled(cx.id), 'the second turn ended');
+    assert.equal(entries().filter(e => e.kind === 'done').at(-1)?.meta?.tokens, 43, 'the resumed turn counts only its own tokens');
+
+    // A user's stop disposes the runner: the host retires codex with SIGTERM, as codex.ts does.
+    await manager.send(cx.id, 'And format');
+    const third = await hub.nextTurn({ sessionId: turn.sessionId, text: 'And format' });
+    await waitFor(() => agentOf(cx.id).status === 'working', 'working');
+    await manager.stop(cx.id);
+    assert.equal(await third.cancelled, 'closed', 'codex was retired');
+    await waitFor(() => settled(cx.id), 'stopped');
+  } finally {
+    await manager.shutdown();
+    await hub.close();
+    for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key];
+    Object.assign(process.env, savedEnv);
   }
 });

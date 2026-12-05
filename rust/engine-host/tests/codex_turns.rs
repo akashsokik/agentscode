@@ -180,6 +180,20 @@ async fn interrupt_stops_the_engine_and_reports_stopped() {
 }
 
 #[tokio::test]
+async fn close_retires_the_engine_with_sigterm_and_ends_the_turn_stopped() {
+    let dir = scratch("close");
+    let record = dir.join("record.json");
+    let mut host = Host::start().await;
+    host.send(turn("hang.ndjson", &record, &dir, None)).await;
+    let pid = host.next().await.unwrap()["pid"].as_u64().unwrap() as i32;
+    loop { if host.next().await.unwrap()["t"] == "session" { break; } }
+    host.send(json!({ "t": "close", "runner": "a1" })).await;
+    let end = host.until_turn_end().await.last().unwrap()["result"].clone();
+    assert_eq!(end, json!({ "ok": false, "stopped": true, "summary": "" }));
+    assert!(!alive(pid));
+}
+
+#[tokio::test]
 async fn the_host_exits_with_its_stdin_and_takes_its_engines_with_it() {
     let dir = scratch("eof");
     let record = dir.join("record.json");

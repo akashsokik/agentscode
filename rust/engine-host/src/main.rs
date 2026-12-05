@@ -20,7 +20,7 @@ const ENGINES: &[&str] = &["codex"];
 
 /// A runner with a turn going: how to ask it to stop.
 struct Running {
-    interrupt: mpsc::Sender<()>,
+    interrupt: mpsc::Sender<codex::Stop>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -68,13 +68,12 @@ async fn main() {
                 }
             }
             Inbound::Interrupt { runner } => {
-                if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(()); }
+                if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(codex::Stop::Interrupt); }
             }
             Inbound::Close { runner } => {
-                if let Some(r) = running.remove(&runner) {
-                    // Dropping the turn drops its engine process (kill_on_drop).
-                    r.task.abort();
-                }
+                // Retire the engine as codex.ts dispose does: SIGTERM, then SIGKILL after 4 s; its
+                // turn ends stopped. The task finishes on its own (no abort: that would skip the TERM).
+                if let Some(r) = running.get(&runner) { let _ = r.interrupt.try_send(codex::Stop::Close); }
             }
             // Engines in this build take no live changes, approvals or mail; the next turn carries settings.
             Inbound::Set { .. } | Inbound::ApprovalResult { .. } | Inbound::Mail { .. } | Inbound::Other => {}

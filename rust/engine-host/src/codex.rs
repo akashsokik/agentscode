@@ -227,8 +227,16 @@ impl Turn<'_> {
     }
 }
 
-/// Runs one turn to its end and reports `turnEnd`. `interrupt` asks it to stop (SIGINT, then SIGKILL after 4 s).
-pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut interrupt: mpsc::Receiver<()>) {
+/// How the manager stops a turn: an interrupt (SIGINT, codex.ts interrupt) or closing the runner
+/// (SIGTERM, codex.ts dispose). Either way SIGKILL follows after 4 s, and the turn ends stopped.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Stop {
+    Interrupt,
+    Close,
+}
+
+/// Runs one turn to its end and reports `turnEnd`. `stop` asks it to stop (see Stop).
+pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut interrupt: mpsc::Receiver<Stop>) {
     let end = |result: Value| out.hook("turnEnd", &runner, json!({ "result": result }));
     if spec.bin.is_empty() {
         end(json!({ "ok": false, "summary": "", "error": "The Codex CLI was not found on this machine. Install it with `npm i -g @openai/codex`." }));
@@ -275,9 +283,9 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut interrupt: m
                 Ok(Some(line)) => turn.line(&line),
                 _ => break,
             },
-            Some(()) = interrupt.recv(), if !stopping => {
+            Some(how) = interrupt.recv(), if !stopping => {
                 stopping = true;
-                if let Some(pid) = child.id() { signal(pid, SIGINT); }
+                if let Some(pid) = child.id() { signal(pid, if how == Stop::Close { SIGTERM } else { SIGINT }); }
                 kill_at = Some(tokio::time::Instant::now() + Duration::from_secs(4));
             }
             _ = tokio::time::sleep_until(deadline), if kill_at.is_some() => {
@@ -317,6 +325,7 @@ pub async fn run_turn(runner: String, spec: TurnSpec, out: Out, mut interrupt: m
 }
 
 const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
 
 #[cfg(unix)]
 fn signal(pid: u32, sig: i32) {

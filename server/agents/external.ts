@@ -73,25 +73,36 @@ export class ExternalRunner implements Runner {
   async setEffort(): Promise<void> {}
 
   close(): void {
-    this.queue = [];
-    const host = this.host;
-    this.host = null;
-    if (!host) return;
-    this.write({ t: 'close', runner: this.runnerId() }, host);
-    host.stdin?.end();
-    host.kill('SIGTERM');
+    void this.dispose().catch(() => { /* the host is gone either way */ });
   }
 
+  /**
+   * Retires the engine as codex.ts dispose does: a running turn is closed (the host sends the engine
+   * SIGTERM, then SIGKILL) and ends stopped; then the host, whose stdin ends, exits.
+   */
   async dispose(): Promise<void> {
+    this.queue = [];
     const host = this.host;
     if (!host) return;
-    const exited = new Promise<void>(resolve => host.once('close', () => resolve()));
-    this.close();
-    const timer = setTimeout(() => host.kill('SIGKILL'), 4000);
-    timer.unref();
+    if (this.running) {
+      const idle = new Promise<void>(resolve => { this.onIdle = resolve; });
+      this.write({ t: 'close', runner: this.runnerId() }, host);
+      await Promise.race([idle, new Promise(resolve => setTimeout(resolve, 5000).unref())]);
+    }
+    if (this.host === host) this.host = null;
+    const exited = host.exitCode !== null || host.signalCode !== null ? Promise.resolve() : new Promise<void>(resolve => host.once('close', () => resolve()));
+    host.stdin?.end();
+    const term = setTimeout(() => host.kill('SIGTERM'), 1000);
+    const kill = setTimeout(() => host.kill('SIGKILL'), 4000);
+    term.unref();
+    kill.unref();
     await exited;
-    clearTimeout(timer);
+    clearTimeout(term);
+    clearTimeout(kill);
   }
+
+  /** Resolved when a running turn ends (dispose waits for it). */
+  private onIdle: (() => void) | null = null;
 
   private runnerId(): string {
     return this.ctx.agent().id;
@@ -219,6 +230,9 @@ export class ExternalRunner implements Runner {
     this.running = false;
     const hooks = this.ctx.hooks;
     hooks.turnEnd({ ...result, pending: this.queue.length });
+    const idle = this.onIdle;
+    this.onIdle = null;
+    idle?.();
     const next = this.queue.shift();
     if (next !== undefined) this.run(next);
     else hooks.ready?.();

@@ -61,7 +61,7 @@ round trip over stdio stalls a turn or deadlocks. Instead:
 | `approval.result` | `runner`, `id`, `decision` (`ApprovalDecision`) | The answer to an `approval.request`. One for an id that is already gone is ignored. |
 | `mail` | `runner`, `text` | Urgent mail for the running turn (ACH-149), attached to the next tool result. |
 | `set` | `runner`, any of `autonomy`, `model`, `effort`, `serviceTier` | A live change. Engines that read these per turn (Codex) ignore it, since the next `turn` carries them. |
-| `close` | `runner` | Stop the runner's engine process, if any, and forget the runner. The host exits once it has no runners and its stdin ends. |
+| `close` | `runner` | Retire the runner's engine process, if any, as codex.ts `dispose` does (Codex: SIGTERM, then SIGKILL after 4 s); a running turn ends with `turnEnd` `stopped: true`. The host exits when its stdin ends. |
 
 ### The turn spec
 
