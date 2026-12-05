@@ -44,7 +44,10 @@ The stubs answer these at once, with no socket:
 | `orcacode --list-providers --json` | Provider `stub` |
 | `orcacode --provider stub --list-models --json` | Model `stub::stub-model` |
 | Claude models (Agent SDK `supportedModels()`) | The `initialize` control response: `default` and `stub-model`. |
-| `codex app-server` (usage), codex `exec`, orcacode turns, unknown argv | Exit 64 with one stderr line. |
+| `codex app-server` (usage, ACH-304) | A JSON-RPC session: `initialize`, then `account/rateLimits/read` answered from `t.engines.usage({ codex })`. It can ask for the clock first, fail either step, or exit early. With no fixture: exit 64. |
+| `agy usage --json` (ACH-304) | The stdout, stderr and exit code `t.engines.usage({ agy })` gives; exit 64 with none. |
+| `security find-generic-password -s <service> -w` (ACH-304) | The Keychain item `t.engines.usage({ keychain })` gives for that service, or exit 44, as the real tool does for a missing item. Anything else: exit 64. |
+| orcacode turns, unknown argv | Exit 64 with one stderr line. |
 | A Claude dream (the session's system prompt is the dream prompt) | An error result. Dreams never reach the hub. |
 
 `hub.invocations()` lists every call (engine, argv, cwd, pid and env names), so a test can assert that nothing real ran.
