@@ -6,13 +6,12 @@
 //! - a folder that is not in a git repository: TypeScript's `empty(project, null)`;
 //! - a git project with no merge to account for: no record of its repository in work/merges.json or
 //!   issue-links/fast-forwards.json, and no entry in its default branch's reflog that `captureMerges`
-//!   would read as a merge; checked out only in its own folder, on its default branch (or detached);
-//!   and at most one other local branch whose work git says is on that branch (cleanup).
+//!   would read as a merge; at most one merged branch outside the checked-out worktrees;
+//! - open checkouts with live agents/messages from TS, provided noteBranch and noteCommits would
+//!   leave owners unchanged. Merged, missing and detached extra worktrees still decline.
 //!
-//! Then the answer needs no merge evidence, no in-progress branch, no `git status`, no message or
-//! note lookup, and TypeScript would write nothing for it (merges.json, fast-forwards.json and
-//! owners.json stay TypeScript's alone). The graph is the default branch's last 20 commits with their
-//! lanes; a commit's owner comes from work/owners.json, as TypeScript last saved it.
+//! The graph reserves active branch tips within its 20 rows and retains TS's owner attribution.
+//! Git status disables filter drivers; filesystem and owner writes remain solely in TS.
 //!
 //! Two or more cleanup branches decline: TypeScript sorts them with `localeCompare`, whose order
 //! depends on the machine's ICU locale.
@@ -20,6 +19,7 @@
 pub mod git;
 pub mod graph;
 pub mod text;
+pub mod worktrees;
 
 #[cfg(test)]
 mod tests;
@@ -158,6 +158,7 @@ fn never_used(log: &GitResult) -> bool {
 }
 
 /// The repository facts `facts()` reads: its top folder, default branch, origin copy and worktrees.
+#[derive(Clone)]
 struct Repo {
     root: String,
     default_branch: String,
@@ -194,9 +195,15 @@ async fn facts(project: &Project) -> Result<Option<(Repo, Vec<text::Worktree>)>,
 }
 
 /// One project's row of the Work view, or why TypeScript must answer it.
+#[cfg(test)]
 pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Value, Declined> {
+    project_view_live(project, facts_in, None).await
+}
+
+/// With a current TS bridge snapshot this slice also proves open worktree rows.
+pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Option<&worktrees::Live>) -> Result<Value, Declined> {
     let Some((repo, worktrees)) = facts(project).await? else { return Ok(empty(project)) };
-    let Repo { root, default_branch: db, remote } = repo;
+    let Repo { root, default_branch: db, remote } = repo.clone();
     let cwd = PathBuf::from(&root);
 
     // captureMerges: nothing recorded, nothing new to record.
@@ -207,14 +214,18 @@ pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Val
         return decline("the default branch's reflog has a merge");
     }
 
-    // Checked out only in the project's own folder, on the default branch or detached.
-    let real_root = real_or_self(Path::new(&root));
-    for wt in &worktrees {
-        let main = real_or_self(Path::new(&wt.path)) == real_root;
-        if !(main && wt.branch.as_deref().is_none_or(|b| b.is_empty() || b == db)) {
-            return decline("a branch is checked out in a worktree or the project's folder");
+    let in_progress = if let Some(live) = live {
+        worktrees::rows(project, &repo, &worktrees, facts_in, live).await?
+    } else {
+        let real_root = real_or_self(Path::new(&root));
+        for wt in &worktrees {
+            let main = real_or_self(Path::new(&wt.path)) == real_root;
+            if !(main && wt.branch.as_deref().is_none_or(|b| b.is_empty() || b == db)) {
+                return decline("an open worktree needs live TS context");
+            }
         }
-    }
+        Vec::new()
+    };
 
     // The default branch's recent first-parent history; what local main has that origin's does not.
     let log = run(&["log", "--first-parent", "-200", "--format=%H%x1f%T%x1f%P%x1f%s%x1f%ct", &db], &cwd).await?;
@@ -227,11 +238,12 @@ pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Val
 
     // Branches whose work is on main by git (no records here); never main itself or backup/*.
     let heads = run(&["for-each-ref", "--format=%(refname:short)%1f%(objectname)", "refs/heads"], &cwd).await?;
+    worktrees::unchanged_owners(project, &repo, &in_progress, &heads.out, facts_in).await?;
     let mut branches = Vec::new();
     for line in heads.out.split('\n').filter(|l| !l.is_empty()) {
         let mut parts = line.split('\x1f');
         let (name, tip) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        if name.is_empty() || tip.is_empty() || name == db || name.starts_with("backup/") {
+        if name.is_empty() || tip.is_empty() || name == db || name.starts_with("backup/") || worktrees.iter().any(|w| w.branch.as_deref() == Some(name)) {
             continue;
         }
         if never_used(&run(&["reflog", "show", "--format=%gs", &format!("refs/heads/{name}")], &cwd).await?) {
@@ -245,15 +257,23 @@ pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Val
         return decline("two or more cleanup branches: localeCompare's order is the machine's locale");
     }
 
-    // The graph: about 20 commits of main (no open branch has a lane here), in topological order.
-    let glog = run(&["log", "--topo-order", &format!("-{GRAPH_ROWS}"), "--decorate=full", "--format=%H%x1f%P%x1f%T%x1f%s%x1f%ct%x1f%D", &db], &cwd).await?;
-    let recent: Vec<&str> = glog.out.split('\n').filter(|l| !l.is_empty()).collect();
-    let present: HashSet<&str> = recent.iter().map(|l| l.split('\x1f').next().unwrap_or("")).collect();
-    if let Some(main_head) = history.first().filter(|h| !h.is_empty()) {
-        if !present.contains(main_head) {
-            return decline("main's head is outside the graph window");
+    let tips: Vec<&Value> = in_progress.iter().filter(|r| !worktrees::stale(r, live.map(|l| l.now).unwrap_or(0))).collect();
+    let format = "--format=%H%x1f%P%x1f%T%x1f%s%x1f%ct%x1f%D";
+    let mut args = vec!["log".into(), "--topo-order".into(), format!("-{GRAPH_ROWS}"), "--decorate=full".into(), format.into(), db.clone()];
+    args.extend(tips.iter().map(|b| format!("refs/heads/{}", b["branch"].as_str().unwrap())));
+    let glog = run(&args.iter().map(String::as_str).collect::<Vec<_>>(), &cwd).await?;
+    let recent: Vec<String> = glog.out.split('\n').filter(|l| !l.is_empty()).map(str::to_string).collect();
+    let mut tip_owner = Vec::new();
+    for b in tips {
+        let tip = run(&["rev-parse", "--verify", "--quiet", &format!("refs/heads/{}", b["branch"].as_str().unwrap())], &cwd).await?;
+        if tip.ok {
+            let hash = js_trim(&tip.out).to_string();
+            let name = b["agentName"].as_str().unwrap_or_else(|| b["branch"].as_str().unwrap()).to_string();
+            if let Some((_, existing)) = tip_owner.iter_mut().find(|(h, _)| h == &hash) { *existing = name; }
+            else { tip_owner.push((hash, name)); }
         }
     }
+    let recent = graph_window(recent, &tip_owner, history.first().copied(), &db, &cwd, format).await?;
     let main_line: HashSet<&str> = history.iter().copied().collect();
     // WorkOwners' `project()`: a project entry that is not an object makes its `??=` throw in TypeScript.
     let owned = facts_in.owners.get(&project.id);
@@ -280,7 +300,7 @@ pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Val
             _ => return decline("a commit time git did not write as digits"),
         };
         let (refs, is_head) = parse_decorations(field(5).unwrap_or(""));
-        let key = main_line.contains(hash).then(|| "main".to_string());
+        let key = if main_line.contains(hash) { Some("main".to_string()) } else { tip_owner.iter().find(|(h, _)| h == hash).map(|(_, n)| n.clone()) };
         let merge_key = match names.first() {
             None | Some(Value::Null) => None,
             Some(Value::String(s)) => Some(s.clone()),
@@ -314,7 +334,7 @@ pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Val
     row.insert("remote".into(), json!(remote));
     row.insert("fetchedAt".into(), fetched_at);
     row.insert("notPushed".into(), json!(not_pushed));
-    row.insert("inProgress".into(), json!([]));
+    row.insert("inProgress".into(), json!(in_progress));
     row.insert("merged".into(), json!([]));
     row.insert("graph".into(), Value::Array(graph_rows));
     row.insert("graphEdges".into(), Value::Array(layout.edges.iter().map(graph::Edge::to_json).collect()));
@@ -339,4 +359,39 @@ pub fn mtime_ms(time: std::time::SystemTime) -> f64 {
             secs as f64 * 1e3 + nanos as f64 / 1e6
         }
     }
+}
+
+/// TS graphWindow: preserve branch tips within the same 20-row budget and topological order.
+async fn graph_window(recent: Vec<String>, tips: &[(String, String)], main: Option<&str>, db: &str, cwd: &Path, format: &str) -> Result<Vec<String>, Declined> {
+    let present: HashSet<&str> = recent.iter().map(|l| l.split('\x1f').next().unwrap_or("")).collect();
+    let mut required: Vec<&str> = main.into_iter().chain(tips.iter().map(|(h, _)| h.as_str())).collect();
+    required.truncate(GRAPH_ROWS);
+    let mut context = Vec::new();
+    for hash in required.iter().filter(|h| !present.contains(**h)) {
+        let is_main = Some(*hash) == main;
+        let mut args = vec!["log", "--topo-order", if is_main { "-1" } else { "-2" }, "--decorate=full", format, hash];
+        if !is_main { args.extend(["--not", db]); }
+        let extra = run(&args, cwd).await?;
+        if extra.ok { context.extend(extra.out.split('\n').filter(|l| !l.is_empty()).map(str::to_string)); }
+    }
+    if context.is_empty() { return Ok(recent); }
+    let mut candidates: Vec<(String, String)> = Vec::new();
+    for line in context.iter().chain(recent.iter()) {
+        let hash = line.split('\x1f').next().unwrap_or("");
+        if let Some((_, old)) = candidates.iter_mut().find(|(h, _)| h == hash) { *old = line.clone(); }
+        else { candidates.push((hash.into(), line.clone())); }
+    }
+    let mut selected: Vec<(String, String)> = candidates.iter().filter(|(h, _)| required.contains(&h.as_str())).cloned().collect();
+    for c in &candidates { if selected.len() < GRAPH_ROWS && !selected.iter().any(|(h, _)| h == &c.0) { selected.push(c.clone()); } }
+    if selected.len() < 2 { return Ok(selected.into_iter().map(|(_, l)| l).collect()); }
+    let mut args = vec!["merge-base", "--octopus"];
+    args.extend(selected.iter().map(|(h, _)| h.as_str()));
+    let base = run(&args, cwd).await?;
+    let boundary = if base.ok { js_trim(&base.out) } else { "" };
+    let mut args = vec!["rev-list", "--topo-order"];
+    args.extend(selected.iter().map(|(h, _)| h.as_str()));
+    if !boundary.is_empty() { args.extend(["--not", boundary]); }
+    let ordered = run(&args, cwd).await?;
+    let rows: Vec<String> = js_trim(&ordered.out).split('\n').chain((!boundary.is_empty()).then_some(boundary)).filter_map(|h| selected.iter().find(|(k, _)| k == h).map(|(_, l)| l.clone())).collect();
+    Ok(if ordered.ok && rows.len() == selected.len() { rows } else { recent })
 }

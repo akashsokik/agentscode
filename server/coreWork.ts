@@ -1,0 +1,19 @@
+import type { Express } from 'express';
+import type { AgentManager } from './manager.ts';
+import type { UserAuth } from './userAuth.ts';
+import { HttpError } from './errors.ts';
+
+/** ACH-353: live Work inputs and shared cache only. Git reads and row construction live in Rust. */
+export function mountCoreWork(app: Express, manager: AgentManager, auth: UserAuth): void {
+  app.post('/api/internal/work/:operation', (req, res) => {
+    if (!auth.allowsCore?.(req.headers)) throw new HttpError(403, 'The core bridge requires the run key.');
+    const { project, fresh, version, rows } = req.body ?? {};
+    if ((project !== null && project !== undefined && typeof project !== 'string') || typeof fresh !== 'boolean') throw new HttpError(400, 'Invalid core Work request.');
+    const projects = project ? [manager.project(project)] : manager.snapshot().projects;
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.params.operation === 'context') res.json(manager.work.coreContext(projects, fresh));
+    else if (req.params.operation === 'result' && typeof version === 'string' && Array.isArray(rows)) {
+      res.json({ accepted: manager.work.coreResult(projects, fresh, version, rows) });
+    } else throw new HttpError(400, 'Unknown core Work operation.');
+  });
+}

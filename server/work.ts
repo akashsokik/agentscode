@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { gitEnv } from './envHygiene.ts';
@@ -197,6 +198,9 @@ export class MergeRecords {
     return [...(this.load()[repo] ?? [])];
   }
 
+  /** ACH-353: live records, including changes not visible in a stale disk snapshot. */
+  coreSnapshot(): unknown { return structuredClone(this.load()); }
+
   /** Add records not seen before (by merge hash), and fill in a reviewer or task found later. */
   merge(repo: string, found: MergeRecord[]): void {
     const data = this.load();
@@ -357,6 +361,40 @@ export class WorkService {
   private owners: WorkOwners;
   /** How long a project's view is reused before git is asked again. */
   ttlMs = 10_000;
+
+  /** ACH-353: bounded by the bridge, no Git reads or owner writes. Keep TS's cache authoritative. */
+  coreContext(projects: Project[], fresh: boolean) {
+    if (projects.some(p => this.building.has(p.id))) return null;
+    const now = Date.now();
+    const owners = this.owners.coreSnapshot();
+    if (!owners) return null;
+    const agents = this.ctx.agents().map(a => ({ id: a.id, name: a.name, role: a.role, status: a.status, worktree: a.worktree, workingIn: a.workingIn }));
+    const messages = this.ctx.messages().map(m => ({
+      id: m.id, fromAgentId: m.fromAgentId, toAgentId: m.toAgentId, fromName: m.fromName, toName: m.toName,
+      text: [m.text, m.delegation?.task, m.delegation?.context, m.delegation?.acceptanceCriteria, m.report?.summary].filter(Boolean).join('\n'),
+      delegation: Boolean(m.delegation), report: Boolean(m.report), outcome: m.report?.outcome,
+      replyTo: m.replyTo, conversationId: m.conversationId,
+      refs: m.delegation ? taskRefs(m.delegation.task).filter(this.ctx.knownRef) : [],
+    }));
+    const cache = projects.map(p => {
+      const hit = this.cache.get(p.id);
+      return !fresh && hit && now - hit.at < this.ttlMs ? hit : null;
+    });
+    const source = { projects: projects.map(({ id, name, code, path }) => ({ id, name, code, path })), agents, messages,
+      agentsDir: this.ctx.agentsDir, dataDir: this.ctx.dataDir, owners, ownersLimit: this.owners.limit,
+      cacheRevision: projects.map(p => this.cache.get(p.id) ?? null),
+      merges: this.records.coreSnapshot(), forwards: this.issueRecords?.coreSnapshot() ?? {}, cache };
+    return { ...source, now, version: createHash('sha256').update(JSON.stringify(source)).digest('hex') };
+  }
+
+  /** Publish only if live inputs and the TS cache still match. A failed proof falls back to TS. */
+  coreResult(projects: Project[], fresh: boolean, version: string, rows: WorkProject[]): boolean {
+    const source = this.coreContext(projects, fresh);
+    if (!source || source.version !== version || rows.length !== projects.length || rows.some((row, i) => row?.projectId !== projects[i].id)) return false;
+    const at = Date.now();
+    rows.forEach((view, i) => { if (!source.cache[i]) this.cache.set(projects[i].id, { at, view }); });
+    return true;
+  }
 
   constructor(records: MergeRecords, ctx: WorkContext, git: GitRunner = readGit) {
     this.records = records;

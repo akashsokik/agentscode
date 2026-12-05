@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { coreIsRust, refuseCoreWrite } from './coreMode.ts';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { AgentTask, ImageAttachment } from '../shared/types.ts';
@@ -86,7 +87,7 @@ export class PromptQueues {
       }
     } catch (err) {
       const aside = `${this.file}.corrupt-${Date.now()}`;
-      try { fs.renameSync(this.file, aside); } catch { /* left where it is; overwritten on the next save */ }
+      if (!coreIsRust(path.dirname(this.file))) try { fs.renameSync(this.file, aside); } catch { /* left where it is; overwritten on the next save */ }
       // Never the parser's message: it quotes the file, which holds the user's own prompts.
       const why = err instanceof SyntaxError ? 'not valid JSON' : 'not a queue file';
       this.log(`[queues] ${path.basename(this.file)} could not be read (${why}); moved aside, starting with empty queues.`);
@@ -156,6 +157,7 @@ export class PromptQueues {
   }
 
   private save(): void {
+    refuseCoreWrite(this.file);
     this.dirty = true;
     // A write under way picks this change up when it ends.
     if (this.timer || this.writing) return;
@@ -196,6 +198,7 @@ export class PromptQueues {
   flush(): void {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (!this.dirty && !this.writing) return;
+    refuseCoreWrite(this.file);
     this.dirty = false;
     this.generation++;
     const data: QueueFile = { version: 1, agents: Object.fromEntries(this.agents) };

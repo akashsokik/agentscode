@@ -90,6 +90,8 @@ import {
   WAKE_TOOLS, type WakeTool,
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
+import { coreIsRust } from './coreMode.ts';
+import type { CoreReads } from './coreReads.ts';
 import { applyWatchHits, planWakes, WAKE_SUMMARY, watchHits } from './wakeups.ts';
 import { newCheckbackId, wakeTool } from './wakeTool.ts';
 import { podcodeHeld } from './wakeGate.ts';
@@ -582,7 +584,25 @@ export class AgentManager {
   }
 
   /** Nothing is running after a restart; settle agents that were mid-turn. */
+  /** Whether the Rust core owns this manager's core files ("core": "rust", ACH-355). */
+  get coreIsRust(): boolean {
+    return coreIsRust(this.store.dataDir);
+  }
+
+  /**
+   * The core state the TypeScript lane reads (server/coreReads.ts): this server's live state, or under
+   * "core": "rust" the copy read at boot, stale once the core writes, until ACH-350 reads it through the core.
+   */
+  readonly coreReads: CoreReads = {
+    agents: () => [...this.store.agents.values()],
+    projects: () => [...this.store.projects.values()],
+    issues: () => this.superStore.issues(),
+  };
+
   init(): void {
+    // Under "core": "rust" the Rust core restores, recovers and runs the agents (ACH-355): this server
+    // starts none of it, and writes none of the core files.
+    if (coreIsRust(this.store.dataDir)) return;
     this.watcher.restore(this.store.superPending);
     // The prompts that waited behind a turn when PodCode last stopped, and the turn that ran (ACH-106).
     const saved = this.queues.load();
@@ -885,11 +905,14 @@ export class AgentManager {
 
   async shutdown(): Promise<void> {
     this.shuttingDown = true;
+    // Under "core": "rust" nothing here started (init returned) and the core files are the core's to
+    // flush (ACH-355): only the in-memory parts close.
+    const writes = !coreIsRust(this.store.dataDir);
     // What waits and what runs now is what the next start replays and marks cut (ACH-106).
     this.queues.freeze();
     this.watcher.stop();
     if (this.superTimer) clearInterval(this.superTimer);
-    this.mailbox.shutdown();
+    if (writes) this.mailbox.shutdown();
     this.dreamer.abort();
     this.tokens.clear();
     for (const timer of this.idleTimers.values()) clearTimeout(timer);
@@ -901,7 +924,7 @@ export class AgentManager {
       if (agent.status === 'working' || agent.status === 'waiting') agent.status = 'idle';
       agent.currentTask = null;
     }
-    this.store.flush();
+    if (writes) this.store.flush();
     await Promise.all(closing);
   }
 
@@ -4729,6 +4752,7 @@ export class AgentManager {
    * most CLAIM_PROMPTS_PER_TICK new PodCode turns (the burst cap), wake-ups first, then a claim prompt.
    */
   private idleTick(): void {
+    if (coreIsRust(this.store.dataDir)) return;
     runIdleTick(this.tickHost());
   }
 
@@ -5228,6 +5252,7 @@ export class AgentManager {
   /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user (server/superTick.ts). */
   // Also invoked explicitly by contract mode (ACH-320); advancing its clock does not fire timers.
   superTick(): void {
+    if (coreIsRust(this.store.dataDir)) return;
     runTick(this.tickHost(), this.stuckNoted);
   }
 

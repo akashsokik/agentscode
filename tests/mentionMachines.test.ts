@@ -72,7 +72,8 @@ test('the paired agents reach direct messages only: channels keep this Mac\'s lo
   assert.match(manager, /const paired = \(origin === 'local' \? this\.pairedMentions\?\.\(\) : null\) \?\? \{ agents: \[\], projects: \[\] \};/);
   assert.match(manager, /mentionLookup: \(\) => this\.mentionLookup\(\),/, 'channels get this Mac\'s agents only');
   assert.match(read('server/comms/channels.ts'), /this\.host\.mentionLookup\(\)/);
-  assert.match(read('server/index.ts'), /linkMachines\(manager, machines\);/);
+  // Under "core": "rust" its mail goes to the Rust core instead (ACH-355): the third argument.
+  assert.match(read('server/index.ts'), /linkMachines\(manager, machines(, core)?\);/);
   assert.match(read('server/pairedMail.ts'), /manager\.pairedMentions = \(\) => machines\.paired\(\);/);
 });
 

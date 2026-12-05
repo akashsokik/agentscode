@@ -184,7 +184,7 @@ struct ProducedGit(tokio::runtime::Handle);
 impl Git for ProducedGit {
     fn run(&self, args: &[String], cwd: &std::path::Path) -> dreams::Result<String> {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        match self.0.block_on(crate::work::git::read_filtered(&args, cwd)) {
+        match self.0.block_on(crate::work::git::read(&args, cwd)) {
             Ok(result) if result.ok => Ok(result.out),
             Ok(_) => Err(Error::new(500, format!("git {} failed", args.first().unwrap_or(&"")))),
             Err(abort) => Err(Error::new(500, abort.0)),

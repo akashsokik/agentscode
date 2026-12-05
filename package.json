@@ -21,7 +21,7 @@
     "start": "vite build && node server/index.ts",
     "setup:dev-signing": "sh scripts/setup-dev-signing.sh",
     "build:core": "cargo build --release --locked --manifest-path rust/Cargo.toml",
-    "build:desktop": "npm run -s build:core && node scripts/rust-notices.mjs --out out && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json",
+    "build:desktop": "npm run -s build:core && node scripts/rust-notices.mjs --out out && npm run -s build:mcp && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json",
     "desktop": "npm run build:desktop && electron .",
     "dist:mac": "node scripts/heavy.mjs build -- npm run -s dist:mac:now --",
     "dist:mac:now": "npm run build:desktop && node scripts/dist-mac.mjs",
@@ -37,7 +37,10 @@
     "dist:linux": "npm run build:desktop && electron-builder --linux --x64 --publish never",
     "release:notes": "node scripts/release.mjs notes",
     "release:prepare": "node scripts/release.mjs prepare",
-    "release:tag": "node scripts/release.mjs tag"
+    "release:tag": "node scripts/release.mjs tag",
+    "test:mcp-schema": "node --import ./tests/isolate.ts rust/podcode-mcp/scripts/schema-equality.mjs",
+    "build:mcp": "node --import ./tests/isolate.ts scripts/generate-rust-mcp-tools.mjs && cargo build --release --locked --manifest-path rust/Cargo.toml -p podcode-mcp",
+    "test:mcp-roundtrip": "node --import ./tests/isolate.ts rust/podcode-mcp/scripts/roundtrip-engines.mjs"
   },
   "engines": {
     "node": ">=23.6"
@@ -69,7 +72,9 @@
           "podcode-core",
           "podcode-core.exe",
           "podcode-engines",
-          "podcode-engines.exe"
+          "podcode-engines.exe",
+          "podcode-mcp",
+          "podcode-mcp.exe"
         ]
       }
     ],

@@ -71,9 +71,9 @@ export interface LocalView {
  */
 export interface MailSink {
   /** An answer from a machine's agent to one of this Mac's agents: delivered here, or refused (cancelled). Called again for the same message, it changes nothing. */
-  receive(machine: MachineRef, message: PeerMessage): 'delivered' | 'cancelled';
+  receive(machine: MachineRef, message: PeerMessage): 'delivered' | 'cancelled' | Promise<'delivered' | 'cancelled'>;
   /** How a message from one of this Mac's agents is doing there (queued, delivering, delivered, failed). */
-  status(machine: MachineRef, message: PeerMessage): void;
+  status(machine: MachineRef, message: PeerMessage): void | Promise<void>;
 }
 
 export interface MachinesDeps {
@@ -912,7 +912,8 @@ export class Machines {
       return true;
     }
     if (conn.ownsPeer(message.fromAgentId)) {
-      this.mail?.status(conn.ref(), message);
+      // Under "core": "rust" this goes to the core (server/coreClient.ts): a failure is logged, and the next status says it again.
+      void Promise.resolve(this.mail?.status(conn.ref(), message)).catch(err => console.error(`[machines] a status from ${friendlyMachineName(conn.name)} could not be passed on: ${(err as Error).message}`));
       return true;
     }
     return false;
@@ -947,8 +948,14 @@ export class Machines {
     try {
       let status: RemoteCollected['status'];
       try {
-        status = this.mail.receive(conn.ref(), message);
+        status = await this.mail.receive(conn.ref(), message);
       } catch (err) {
+        // The Rust core cannot take it now ("core": "rust", ACH-355): left uncollected there, so it is
+        // collected again on the next connect, never refused for good.
+        if ((err as { retryLater?: boolean }).retryLater) {
+          console.error(`[machines] an answer from ${friendlyMachineName(conn.name)} waits there: ${(err as Error).message}`);
+          return;
+        }
         console.error(`[machines] an answer from ${friendlyMachineName(conn.name)} could not be delivered: ${(err as Error).message}`);
         status = 'cancelled';
       }

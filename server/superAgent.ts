@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { coreIsRust, refuseCoreWrite } from './coreMode.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentRole, IssueActor, IssueClaim, IssueEvent, IssueReview, IssuePriority, IssueRelationType, IssueStatus, RoutineSchedule, Settings, SuperAction, SuperAsk, SuperIssue, SuperRoutine, SuperState } from '../shared/types.ts';
@@ -11,6 +12,7 @@ import { deepFreeze, fileStamp, settled } from './fileCache.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
+import { inUntrusted } from '../shared/untrusted.ts';
 import { dailyHeld, updateBlocked, wakeHeld, watcherHeld } from './wakeGate.ts';
 
 export { inQuietHours, validQuietTime };
@@ -119,8 +121,12 @@ export class SuperStore {
     if (this.cache && this.cache.stamp === stamps.stamp) return this.cache.stored;
     this.cache = null;
     const stored = deepFreeze(this.readFile());
-    // Migrated or reconciled issues are written back at once, so it happens once.
-    if (this.pendingWrite) { this.pendingWrite = false; this.write(stored); return stored; }
+    // Migrated or reconciled issues are written back at once, so it happens once; under "core": "rust"
+    // the Rust core owns both files (ACH-355), so this server keeps its reading in memory only.
+    if (this.pendingWrite) {
+      this.pendingWrite = false;
+      if (!coreIsRust(path.dirname(this.file))) { this.write(stored); return stored; }
+    }
     if (stamps.settled) this.cache = { stamp: stamps.stamp, stored };
     return stored;
   }
@@ -203,6 +209,7 @@ export class SuperStore {
         ...(typeof raw.write === 'string' ? { write: raw.write } : {}),
       };
     } catch {
+      if (coreIsRust(path.dirname(this.issuesFile))) return null;
       const aside = `${this.issuesFile}.unreadable-${Date.now()}`;
       try { fs.renameSync(this.issuesFile, aside); console.error(`[super] ${ISSUES_FILE} could not be read; kept as ${path.basename(aside)}`); } catch { /* gone already */ }
       return null;
@@ -1538,7 +1545,7 @@ function issueWatch(g: SuperIssue, issues: readonly SuperIssue[], now: number): 
 export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: number, issues: readonly SuperIssue[] = [], held?: { count: number; reasons: string[] }): string {
   const shown = events.slice(-UPDATE_LINES);
   const time = (ts: number) => new Date(ts).toTimeString().slice(0, 5);
-  const lines = shown.map(e => `- ${time(e.at)} ${e.text}${e.untrusted ? `: <untrusted>${e.untrusted.replace(/<\/?untrusted>/gi, '')}</untrusted>` : ''}`);
+  const lines = shown.map(e => `- ${time(e.at)} ${e.text}${e.untrusted ? `: ${inUntrusted(e.untrusted)}` : ''}`);
   const more = events.length > shown.length ? [`- (${events.length - shown.length} earlier updates left out)`] : [];
   const waiting = openAsks.length ? [``, `Still waiting for the user: ${openAsks.map(a => `"${a.question}"`).join('; ')}. Do not ask these again.`] : [];
   const open = issues.filter(isOpenIssue);
@@ -1694,6 +1701,7 @@ function jsonText(value: unknown): string {
  * from the temporary file before the rename, which keeps its inode, size and mtime.
  */
 function writeText(file: string, text: string): string {
+  refuseCoreWrite(file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, text);
   const stamp = fileStamp(`${file}.tmp`)!.stamp;
