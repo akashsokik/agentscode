@@ -7,6 +7,11 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# R11e persisted dates, dream hashes, archive slugs and TS secret-rule lookarounds (ACH-274).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha2 = "0.10"
+unicode-normalization = "0.1"
+fancy-regex = "0.16"
 sha1 = "0.10"
 data-encoding = "2"
 httpdate = "1"

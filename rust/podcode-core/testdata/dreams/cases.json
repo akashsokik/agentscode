@@ -1,0 +1,661 @@
+{
+  "agent": {
+    "id": "agent-a",
+    "name": "Ada",
+    "instructions": " Be precise.\n "
+  },
+  "entries": [
+    {
+      "id": "11111111",
+      "text": "# Heading",
+      "why": "Keep the source.",
+      "createdAt": 1762346533000,
+      "dreamId": "dream-1"
+    },
+    {
+      "id": "22222222",
+      "text": "Why: literal",
+      "createdAt": 0
+    },
+    {
+      "id": "33333333",
+      "text": "\\ path",
+      "createdAt": -1000
+    }
+  ],
+  "memoryRendered": "# What Ada remembers\n\nPodCode keeps this file. Ada adds entries with the remember tool and removes them with forget; you can edit or delete them in the app.\n\n## 11111111 (2025-11-05T12:42:13Z) [dream dream-1]\n\\# Heading\nWhy: Keep the source.\n\n## 22222222 (1970-01-01T00:00:00Z)\n\\Why: literal\n\n## 33333333 (1969-12-31T23:59:59Z)\n\\\\ path\n",
+  "memoryParsed": [
+    {
+      "id": "11111111",
+      "text": "# Heading",
+      "why": "Keep the source.",
+      "createdAt": 1762346533000,
+      "dreamId": "dream-1"
+    },
+    {
+      "id": "22222222",
+      "text": "Why: literal",
+      "createdAt": 0
+    },
+    {
+      "id": "33333333",
+      "text": "\\ path",
+      "createdAt": -1000
+    }
+  ],
+  "profileRendered": "# About the user\n\nPodCode keeps this file and gives it to every agent. Agents add what they learn about you; edit or delete entries in the app (About you, in the sidebar). A hand edit here must keep each entry under its \"## <id> (<time>)\" heading: lines outside an entry are dropped on the next write.\n\n## 11111111 (2025-11-05T12:42:13Z) [agent agent-a] [dream dream-1]\n\\# Heading\nWhy: Keep the source.\nFrom: From: literal\n\n## 22222222 (1970-01-01T00:00:00Z) [agent agent-a]\n\\Why: literal\nFrom: Ada\n\n## 33333333 (1969-12-31T23:59:59Z) [agent agent-a]\n\\\\ path\nFrom: Ada\n",
+  "profileParsed": [
+    {
+      "id": "11111111",
+      "text": "# Heading",
+      "why": "Keep the source.",
+      "createdAt": 1762346533000,
+      "agentId": "agent-a",
+      "from": "From: literal",
+      "dreamId": "dream-1"
+    },
+    {
+      "id": "22222222",
+      "text": "Why: literal",
+      "createdAt": 0,
+      "agentId": "agent-a",
+      "from": "Ada"
+    },
+    {
+      "id": "33333333",
+      "text": "\\ path",
+      "createdAt": -1000,
+      "agentId": "agent-a",
+      "from": "Ada"
+    }
+  ],
+  "corpus": [
+    {
+      "text": "Use the staging database for migrations.",
+      "secret": false
+    },
+    {
+      "text": "Staging uses Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz as its key",
+      "secret": true
+    },
+    {
+      "text": "DB_PASSWORD=hunter2hunter2",
+      "secret": true
+    },
+    {
+      "text": "OPENAI_API_KEY=abcdef123456",
+      "secret": true
+    },
+    {
+      "text": "API_KEY={abc123def456}",
+      "secret": true
+    },
+    {
+      "text": "API_KEY=<abc123def456>",
+      "secret": true
+    },
+    {
+      "text": "API_KEY=%abc123def%x",
+      "secret": true
+    },
+    {
+      "text": "password: keychain42pass",
+      "secret": true
+    },
+    {
+      "text": "api_key: process.env.OPENAI_API_KEY",
+      "secret": false
+    },
+    {
+      "text": "The password is stored in the macOS keychain",
+      "secret": false
+    },
+    {
+      "text": "API_KEY={{ api_key }}",
+      "secret": false
+    },
+    {
+      "text": "OPENAI_API_KEY=<your-key>",
+      "secret": false
+    },
+    {
+      "text": "API_KEY=~/.secrets/key",
+      "secret": false
+    },
+    {
+      "text": "password: stored in the keychain",
+      "secret": false
+    },
+    {
+      "text": "password: keychain item PodCode",
+      "secret": false
+    },
+    {
+      "text": "-----BEGIN OPENSSH PRIVATE KEY-----",
+      "secret": true
+    },
+    {
+      "text": "Use useComposerImagesWithUploaderAndKey2 for both composers",
+      "secret": false
+    },
+    {
+      "text": "https://user:pass123@localhost",
+      "secret": true
+    },
+    {
+      "text": "DB_PASSWORD=$MY_KEY",
+      "secret": false
+    },
+    {
+      "text": "DB_PASSWORD=$MY_KEY!literal",
+      "secret": true
+    },
+    {
+      "text": "API_KEY=env.NAME",
+      "secret": false
+    },
+    {
+      "text": "API_KEY=env.NAME!literal",
+      "secret": true
+    },
+    {
+      "text": "API_KEY=/etc/app/key",
+      "secret": false
+    },
+    {
+      "text": "API_KEY=/hunter2hunter2",
+      "secret": true
+    },
+    {
+      "text": "The password is hunter2hunter2",
+      "secret": true
+    },
+    {
+      "text": "sk-ant-abcdefghijklmnopqrstuvwxyz123456",
+      "secret": true
+    }
+  ],
+  "reserved": [
+    {
+      "path": "memory.md.tmp",
+      "value": true
+    },
+    {
+      "path": "MEMORY.MD",
+      "value": true
+    },
+    {
+      "path": "workspace/soul.md",
+      "value": false
+    },
+    {
+      "path": ".dream.lock",
+      "value": true
+    },
+    {
+      "path": "history/x",
+      "value": true
+    },
+    {
+      "path": ".handoff.json",
+      "value": false
+    },
+    {
+      "path": "dreaming.state",
+      "value": true
+    },
+    {
+      "path": "dreams.md",
+      "value": true
+    },
+    {
+      "path": "memory.md/child",
+      "value": true
+    }
+  ],
+  "checked": [
+    {
+      "text": "  a b﻿c  ",
+      "why": "why\n now",
+      "ok": {
+        "text": "a b c",
+        "why": "why now"
+      }
+    },
+    {
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀",
+      "why": "",
+      "error": {
+        "status": 400,
+        "message": "Keep each memory under 1000 characters; save the gist and where to find the rest."
+      }
+    },
+    {
+      "text": "Keep examples",
+      "why": null,
+      "ok": {
+        "text": "Keep examples",
+        "why": ""
+      }
+    },
+    {
+      "text": "password=hunter123",
+      "why": "",
+      "error": {
+        "status": 400,
+        "message": "That looks like a password, key or token. Never store secrets in memory; note where the secret lives instead, such as process.env.NAME or a keychain item."
+      }
+    },
+    {
+      "text": 23,
+      "why": {},
+      "ok": {
+        "text": "23",
+        "why": "[object Object]"
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "a": "Always use tabs",
+      "b": "Never use tabs",
+      "same": false
+    },
+    {
+      "a": "Use concise answers",
+      "b": "Prefer concise answers",
+      "same": true
+    },
+    {
+      "a": "Keep detailed comments",
+      "b": "Keep detailed examples",
+      "same": false
+    },
+    {
+      "a": "Use pnpm",
+      "b": "Use npm",
+      "same": false
+    },
+    {
+      "a": "Keep logs in server/log.ts",
+      "b": "The server/log.ts logs are kept",
+      "same": true
+    }
+  ],
+  "words": [
+    {
+      "text": "Always use tabs",
+      "words": [
+        {
+          "key": [
+            "tab",
+            "tabs"
+          ],
+          "forms": [
+            "tab",
+            "tabs"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Never use tabs",
+      "words": [
+        {
+          "key": [
+            "tab",
+            "tabs"
+          ],
+          "forms": [
+            "tab",
+            "tabs"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Use concise answers",
+      "words": [
+        {
+          "key": [
+            "concise"
+          ],
+          "forms": [
+            "concise"
+          ]
+        },
+        {
+          "key": [
+            "answer",
+            "answers"
+          ],
+          "forms": [
+            "answer",
+            "answers"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Prefer concise answers",
+      "words": [
+        {
+          "key": [
+            "prefer"
+          ],
+          "forms": [
+            "prefer"
+          ]
+        },
+        {
+          "key": [
+            "concise"
+          ],
+          "forms": [
+            "concise"
+          ]
+        },
+        {
+          "key": [
+            "answer",
+            "answers"
+          ],
+          "forms": [
+            "answer",
+            "answers"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Keep detailed comments",
+      "words": [
+        {
+          "key": [
+            "detail",
+            "detaile",
+            "detailed"
+          ],
+          "forms": [
+            "detail",
+            "detaile",
+            "detailed"
+          ]
+        },
+        {
+          "key": [
+            "comment",
+            "comments"
+          ],
+          "forms": [
+            "comment",
+            "comments"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Keep detailed examples",
+      "words": [
+        {
+          "key": [
+            "detail",
+            "detaile",
+            "detailed"
+          ],
+          "forms": [
+            "detail",
+            "detaile",
+            "detailed"
+          ]
+        },
+        {
+          "key": [
+            "example",
+            "examples"
+          ],
+          "forms": [
+            "example",
+            "examples"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Use pnpm",
+      "words": [
+        {
+          "key": [
+            "pnpm"
+          ],
+          "forms": [
+            "pnpm"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Use npm",
+      "words": [
+        {
+          "key": [
+            "npm"
+          ],
+          "forms": [
+            "npm"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "Keep logs in server/log.ts",
+      "words": [
+        {
+          "key": [
+            "log",
+            "logs"
+          ],
+          "forms": [
+            "log",
+            "logs"
+          ]
+        },
+        {
+          "key": [
+            "server/log.t",
+            "server/log.ts"
+          ],
+          "forms": [
+            "log",
+            "server",
+            "server/log.t",
+            "server/log.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "text": "The server/log.ts logs are kept",
+      "words": [
+        {
+          "key": [
+            "server/log.t",
+            "server/log.ts"
+          ],
+          "forms": [
+            "log",
+            "server",
+            "server/log.t",
+            "server/log.ts"
+          ]
+        },
+        {
+          "key": [
+            "log",
+            "logs"
+          ],
+          "forms": [
+            "log",
+            "logs"
+          ]
+        },
+        {
+          "key": [
+            "kept"
+          ],
+          "forms": [
+            "kept"
+          ]
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "entry": {
+        "id": "00000001",
+        "text": "Use tabs.",
+        "why": "User asked.",
+        "createdAt": 1762346533000
+      },
+      "added": true,
+      "entries": [
+        {
+          "id": "00000001",
+          "text": "Use tabs.",
+          "why": "User asked.",
+          "createdAt": 1762346533000
+        }
+      ]
+    },
+    {
+      "entry": {
+        "id": "00000001",
+        "text": "Use tabs.",
+        "why": "User asked.",
+        "createdAt": 1762346533000
+      },
+      "added": false,
+      "entries": [
+        {
+          "id": "00000001",
+          "text": "Use tabs.",
+          "why": "User asked.",
+          "createdAt": 1762346533000
+        }
+      ]
+    },
+    {
+      "entry": {
+        "id": "00000002",
+        "text": "Keep replies brief.",
+        "createdAt": 1762346533000
+      },
+      "added": true,
+      "entries": [
+        {
+          "id": "00000001",
+          "text": "Use tabs.",
+          "why": "User asked.",
+          "createdAt": 1762346533000
+        },
+        {
+          "id": "00000002",
+          "text": "Keep replies brief.",
+          "createdAt": 1762346533000
+        }
+      ]
+    },
+    {
+      "entry": {
+        "id": "00000001",
+        "text": "Use tabs for indentation.",
+        "why": "User asked.",
+        "createdAt": 1762346533000,
+        "dreamId": "dream-2"
+      },
+      "entries": [
+        {
+          "id": "00000001",
+          "text": "Use tabs for indentation.",
+          "why": "User asked.",
+          "createdAt": 1762346533000,
+          "dreamId": "dream-2"
+        },
+        {
+          "id": "00000002",
+          "text": "Keep replies brief.",
+          "createdAt": 1762346533000
+        }
+      ]
+    },
+    {
+      "entry": {
+        "id": "00000003",
+        "text": "Use tabs and brief replies.",
+        "why": "Keep both.",
+        "createdAt": 1762346533000,
+        "dreamId": "dream-3"
+      },
+      "entries": [
+        {
+          "id": "00000003",
+          "text": "Use tabs and brief replies.",
+          "why": "Keep both.",
+          "createdAt": 1762346533000,
+          "dreamId": "dream-3"
+        }
+      ]
+    }
+  ],
+  "memory": "# What Ada remembers\n\nPodCode keeps this file. Ada adds entries with the remember tool and removes them with forget; you can edit or delete them in the app.\n\n## 00000003 (2025-11-05T12:42:13Z) [dream dream-3]\nUse tabs and brief replies.\nWhy: Keep both.\n",
+  "profileOps": [
+    {
+      "entry": {
+        "id": "00000004",
+        "text": "Use tabs.",
+        "why": "User said.",
+        "createdAt": 1762346533000,
+        "agentId": "agent-a",
+        "from": "Ada",
+        "dreamId": "dream-3"
+      },
+      "added": true,
+      "entries": [
+        {
+          "id": "00000004",
+          "text": "Use tabs.",
+          "why": "User said.",
+          "createdAt": 1762346533000,
+          "agentId": "agent-a",
+          "from": "Ada",
+          "dreamId": "dream-3"
+        }
+      ]
+    },
+    {
+      "id": "00000005",
+      "kind": "inference",
+      "text": "Use concise answers.",
+      "why": "Repeated preference.",
+      "at": 1762346533000,
+      "agentId": "agent-a",
+      "from": "Ada",
+      "dreamId": "dream-4"
+    },
+    {
+      "proposal": {
+        "id": "00000005",
+        "kind": "inference",
+        "text": "Use concise answers.",
+        "why": "Repeated preference.",
+        "at": 1762346533000,
+        "agentId": "agent-a",
+        "from": "Ada",
+        "dreamId": "dream-4"
+      }
+    }
+  ],
+  "user": "# About the user\n\nPodCode keeps this file and gives it to every agent. Agents add what they learn about you; edit or delete entries in the app (About you, in the sidebar). A hand edit here must keep each entry under its \"## <id> (<time>)\" heading: lines outside an entry are dropped on the next write.\n\n## 00000004 (2025-11-05T12:42:13Z) [agent agent-a] [dream dream-3]\nUse tabs.\nWhy: User said.\nFrom: Ada\n",
+  "proposals": "{\"pending\":[],\"rejected\":[{\"text\":\"Use concise answers.\",\"at\":1762346533123}]}\n"
+}
