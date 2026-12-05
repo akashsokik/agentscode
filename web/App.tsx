@@ -56,7 +56,6 @@ import { useTabCloseMotion } from './mono/useTabCloseMotion.ts';
 import { AgentAvatar } from './ui/Avatar.tsx';
 import { AvatarStack } from './ui/AvatarStack.tsx';
 import { StaleBuildNotice } from './ui/StaleBuildNotice.tsx';
-import { HalftoneBackground } from './ui/HalftoneBackground.tsx';
 import { StatusIcon } from './issues/issueParts.tsx';
 import { agentActivity, firstWorkingActivity, type AgentActivityMark } from './agentActivity.ts';
 import { requestAddIssue } from './issues/addIssueRequest.ts';
@@ -615,10 +614,6 @@ export function App() {
           {spans ? null : tabBar}
           {/* Below 1280px the right panel floats over the panes instead of squeezing them. */}
           <div className="relative flex min-h-0 min-w-0 flex-1">
-            {/* The panes, over one background for them all (ACH-240, ACH-D200): its own stacking
-                context, so the background's canvas sits under every pane and never the right panel. */}
-            <div data-centre className="relative isolate flex min-h-0 min-w-0 flex-1">
-            <HalftoneBackground active={!settingsOpen} />
             {/* Panes share the width by weight (web/paneSizes.ts); dividers move it, one pane can fill it. */}
             {layout.panes.map((pane, index) => {
               const maximized = layout.maximized && layout.panes.some(p => p.id === layout.maximized) ? layout.maximized : null;
@@ -647,7 +642,6 @@ export function App() {
                 </Fragment>
               );
             })}
-            </div>
             {layout.rightPanel ? <><div aria-hidden className="w-px shrink-0 bg-stroke max-xl:hidden" /><RightPanel /></> : null}
           </div>
           <TerminalPanel />

@@ -1,5 +1,9 @@
 # ACH-240 in the app: the centre background (ACH-D199, ACH-D200)
 
+> Removed from the app in ACH-244 (ACH-D202): the user found the backgrounds too distracting. Home keeps
+> its own faint logo halftone, as before ACH-240. This folder stays as the record; its scripts refer to
+> code that no longer exists.
+
 The approved dotted orb (Moon) is the background of the whole centre area, behind every pane. It is
 never behind the sidebars or the right panel. Settings > Appearance > Look > Background picks Orb (the
 default), ASCII, Logo (today's halftone) or None. The choice is kept in this browser like the avatar

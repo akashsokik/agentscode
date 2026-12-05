@@ -83,9 +83,8 @@ test('Settings > Appearance > Look > Avatars: Colour | Ink, Dots | Solid and No 
   const labels = (options: string) => [...options.matchAll(/value: '(\w+)', label: '([^']+)'/g)].map(m => `${m[1]}=${m[2]}`);
   assert.deepEqual(choices.map(c => labels(c[4])), [['colour=Colour', 'ink=Ink'], ['dots=Dots', 'solid=Solid'], ['none=No tile', 'dark=Dark', 'tinted=Tinted']]);
   assert.match(page, /const avatarShape = useAvatarShape\(\);\n\s*const avatarTile = useAvatarTile\(\);/, 'the stored choices, followed live');
-  // No new section: Appearance is Theme and Avatars under Look, since ACH-240 (ACH-D200) Background,
-  // and since ACH-241 (ACH-D201) its ASCII style, shown only while Background is ASCII.
-  assert.deepEqual(sectionRows('appearance').map(g => [g.group, g.rows.map(r => r.id)]), [['Look', ['theme', 'avatars', 'background', 'ascii-style']]]);
+  // No new row or section: Appearance is still Theme and Avatars under Look.
+  assert.deepEqual(sectionRows('appearance').map(g => [g.group, g.rows.map(r => r.id)]), [['Look', ['theme', 'avatars']]]);
   const avatars = SETTINGS_INDEX.find(e => e.id === 'avatars')!;
   assert.equal(avatars.description, 'Its own colour or the text colour; dots or solid cells; with or without a tile');
   // Search finds the row by its new words.

@@ -1,5 +1,9 @@
 # ACH-241 in the app: the ASCII styles (ACH-D201)
 
+> Removed from the app in ACH-244 (ACH-D202): the user found the backgrounds too distracting. Home keeps
+> its own faint logo halftone, as before ACH-240. This folder stays as the record; its scripts refer to
+> code that no longer exists.
+
 Settings > Appearance > Look > ASCII style appears while Background is ASCII. It offers:
 - Orb, ACH-240's orb in characters and the default;
 - Contours;
