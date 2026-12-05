@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { cleanAutonomy } from '../shared/autonomy.ts';
 import { DEFAULT_SETTINGS, type Agent, type Channel, type ChannelPost, type Conversation, type Entry, type PeerMessage, type Project, type Settings } from '../shared/types.ts';
 import { DATA_DIR } from './config.ts';
+import { coreIsRust, refuseCoreWrite } from './coreMode.ts';
 import { threadRoot, withThreadRoots } from './comms/threads.ts';
 import { normalizeProjectIds } from '../shared/agentProjects.ts';
 
@@ -98,10 +99,16 @@ export class Store {
   }
 
   load(): void {
-    fs.mkdirSync(this.transcriptsDir, { recursive: true });
-    fs.mkdirSync(this.channelsDir, { recursive: true });
-    // An async save cut off by a quit leaves its temporary file; state.json itself is whole.
-    fs.rmSync(`${this.stateFile}.tmp-async`, { force: true });
+    // Under "core": "rust" the core files are read, never written (ACH-355): no folders made, no
+    // leftover removed, and an unreadable state.json is left as it is. This copy is then all this
+    // server knows of the core state, and it goes stale as the Rust core writes (server/coreReads.ts).
+    const readOnly = coreIsRust(this.dataDir);
+    if (!readOnly) {
+      fs.mkdirSync(this.transcriptsDir, { recursive: true });
+      fs.mkdirSync(this.channelsDir, { recursive: true });
+      // An async save cut off by a quit leaves its temporary file; state.json itself is whole.
+      fs.rmSync(`${this.stateFile}.tmp-async`, { force: true });
+    }
     if (!fs.existsSync(this.stateFile)) return;
     try {
       const raw = JSON.parse(fs.readFileSync(this.stateFile, 'utf8')) as Partial<PersistedState>;
@@ -123,6 +130,10 @@ export class Store {
         this.posts.set(c.id, this.readPosts(c.id));
       }
     } catch (err) {
+      if (readOnly) {
+        console.error(`[store] could not parse ${this.stateFile}; the Rust core owns it, so it is left as it is`, err);
+        return;
+      }
       const backup = `${this.stateFile}.corrupt-${Date.now()}`;
       fs.copyFileSync(this.stateFile, backup);
       console.error(`[store] could not parse ${this.stateFile}; moved a copy to ${backup}`, err);
@@ -136,6 +147,7 @@ export class Store {
    * still writes at once and synchronously, for shutdown and the few places that need it on disk now.
    */
   save(): void {
+    refuseCoreWrite(this.stateFile);
     this.dirty = true;
     if (this.saveTimer || this.writing) return;
     this.saveTimer = setTimeout(() => {
@@ -151,6 +163,7 @@ export class Store {
 
   /** Writes state.json now, synchronously. Overtakes a save under way. */
   flush(): void {
+    refuseCoreWrite(this.stateFile);
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -223,6 +236,7 @@ export class Store {
 
   /** Entries are upserts: a later line with the same id replaces the earlier one. */
   appendEntry(entry: Entry): void {
+    refuseCoreWrite(this.transcriptPath(entry.agentId));
     fs.appendFileSync(this.transcriptPath(entry.agentId), `${JSON.stringify(entry)}\n`);
   }
 
@@ -320,6 +334,7 @@ export class Store {
   }
 
   deleteTranscript(agentId: string): void {
+    refuseCoreWrite(this.transcriptPath(agentId));
     this.transcripts.delete(agentId);
     fs.rmSync(this.transcriptPath(agentId), { force: true });
   }
@@ -330,6 +345,7 @@ export class Store {
 
   /** Add or update a post in memory and on disk. Like entries, a later line with the same id wins. */
   savePost(post: ChannelPost): void {
+    refuseCoreWrite(this.postsPath(post.channelId));
     const list = this.posts.get(post.channelId) ?? [];
     const index = list.findIndex(p => p.id === post.id);
     if (index === -1) list.push(post);

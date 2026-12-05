@@ -3,9 +3,10 @@
 // cases and records exactly what they return. The Rust tests (src/remote_view.rs) replay every case
 // and must produce the same bytes (JSON.stringify against serde_json::to_string, key order kept).
 //
-//   node --import ./tests/isolate.ts rust/podcode-core/testdata/remote-view/oracle.mjs
+//   node --import ./tests/isolate.ts rust/podcode-core/testdata/remote-view/oracle.mjs [--check]
 //
-// It rewrites cases.json beside this file.
+// It rewrites cases.json beside this file; with --check it only fails when cases.json is out of
+// date (tests/remoteViewOracle.test.ts runs it in npm test, ACH-358).
 import fs from 'node:fs';
 import path from 'node:path';
 import { namespaceIds, remoteAgent, remoteProject, remoteTerminal, remoteBrowserTab, remoteApproval, remoteConversation, remoteEntry, remoteMessage, stripPrefix, BODY_ID_FIELDS } from '../../../../server/machineView.ts';
@@ -137,7 +138,7 @@ const frame = [
   { input: { ...base, delegation: { ...delegation, context: '' } }, device: 'Laptop' },
   { input: { ...base, report }, device: 'Laptop' },
   { input: { ...base, fromName: 'Bea' }, device: 'n'.repeat(200) },
-  // The 120-unit cut lands inside an emoji: TS leaves a lone surrogate (see `wellFormed`).
+  // The 120-unit cut lands inside an emoji, which both sides drop whole (ACH-337).
   // "Bea (" is 5 units: 114 more puts the emoji's two halves at units 119 and 120, across the cut.
   { input: { ...base, fromName: 'Bea' }, device: 'n'.repeat(114) + EMOJI + 'tail' },
   { input: { ...base, fromName: 'Bea' }, device: 'n'.repeat(113) + EMOJI + 'tail' },
@@ -145,13 +146,9 @@ const frame = [
 const frameCases = frame.map(c => {
   const parsed = remoteMessageInput.parse(c.input);
   const r = frameRemoteMessage(parsed, agents, c.device);
-  const out = JSON.stringify(r);
-  // Rust cannot hold a lone surrogate: where TS leaves one, Rust backs off one unit (as ACH-322 did
-  // for wakeups.ts). The case records both, and says which the Rust side must match.
-  const fixed = r.ok && !wellFormed(r.message.fromName)
-    ? JSON.stringify({ ...r, message: { ...r.message, fromName: r.message.fromName.slice(0, -1) } })
-    : null;
-  return { input: c.input, agents, device: c.device, out: fixed ?? out, tsLeavesLoneSurrogate: fixed !== null };
+  // Half a character would be no string Rust can hold: TypeScript must never leave one (ACH-337).
+  if (r.ok && !wellFormed(r.message.fromName)) throw new Error(`frameRemoteMessage left a lone surrogate for device ${JSON.stringify(c.device)}`);
+  return { input: c.input, agents, device: c.device, out: JSON.stringify(r) };
 });
 
 // ---- the new-conversation cap -------------------------------------------------------------------
@@ -194,5 +191,13 @@ const lan = {
 };
 
 const cases = { bodyIdFields: [...BODY_ID_FIELDS], namespace, validate: validateCases, frame: frameCases, cap: capCases, lan };
-fs.writeFileSync(path.join(here, 'cases.json'), `${JSON.stringify(cases, null, 1)}\n`);
+const text = `${JSON.stringify(cases, null, 1)}\n`;
+if (process.argv.includes('--check')) {
+  if (fs.readFileSync(path.join(here, 'cases.json'), 'utf8') !== text) {
+    console.error('remote-view oracle changed: regenerate cases.json (without --check) and port the change to src/remote_view.rs');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+fs.writeFileSync(path.join(here, 'cases.json'), text);
 console.log(`wrote ${namespace.length} namespace, ${validateCases.length} validate, ${frameCases.length} frame, ${capCases.length} cap cases`);

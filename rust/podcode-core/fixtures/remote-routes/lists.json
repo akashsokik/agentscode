@@ -71,6 +71,10 @@
  ],
  "localOnly": [
   [
+   "POST /api/internal/work/:operation",
+   "Rust Work live inputs and cache require the local run key (ACH-353)"
+  ],
+  [
    "POST /api/internal/refs/:operation",
    "Rust refs metadata and tool results require the local run key; paired devices never call this bridge (ACH-265)"
   ],
