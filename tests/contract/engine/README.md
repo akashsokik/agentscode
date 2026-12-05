@@ -31,6 +31,8 @@ Object.assign(process.env, hub.env);
 
 ## Probes
 
+The probes the server gives only 15 s (`--version`, and orcacode `--help`) are answered by the wrapper itself in sh (`probe.sh`, ACH-301), with the same output and log line as `stub.mjs`, so a loaded machine never has to start node in time for them. A contract run links to `bin/` from its own folder instead of writing scripts (target.ts `makeRun`): macOS takes seconds to start a freshly written executable when the machine is busy.
+
 The stubs answer these at once, with no socket:
 
 | Probe | Answer |

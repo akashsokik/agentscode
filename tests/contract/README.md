@@ -39,7 +39,7 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 **Every started server gets its own run folder,** made with `mkdtemp` under the system temp folder (nothing lists that folder; ALL-N39). It holds:
 - `home/`: the server's `HOME`, so nothing it reads or writes is the user's own;
 - `podcode/`: its data folder (`PODCODE_HOME`);
-- `bin/`: stand-ins named `claude`, `codex`, `orcacode`, `agy` and `gh`, first on `PATH` (`engine/stub.mjs`, ACH-259). Each carries this run's engine hub in its own script, so turns reach `t.engines`.
+- `bin/`: `claude`, `codex`, `orcacode`, `agy` and `gh`, first on `PATH`: links to the committed stand-ins in `engine/bin/` (ACH-259, ACH-301), and a `hub.env` they source, which gives them this run's engine hub, so turns reach `t.engines`. Links, not fresh copies: a loaded Mac takes seconds to start a freshly written executable.
 
 **The stand-ins.** `config.ts` `findBinary` searches `PATH` and then `~/.local/bin`, `/opt/homebrew/bin` and others. With all four engine names first on `PATH`, a real engine CLI can never run.
 - This matters most for Claude: the Agent SDK falls back to its own bundled `claude` when it is given no path (`models.ts`, `agents/claude.ts`, `dream.ts`).

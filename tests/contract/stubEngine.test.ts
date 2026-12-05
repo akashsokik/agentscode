@@ -127,7 +127,10 @@ test('agy (ACP): a turn end to end: prompt, thought, tool, approval, reply, then
   // Stop: the server cancels the prompt, and the turn ends stopped.
   await waitFor(() => agentOf(ada.id).status === 'working', 'Ada is working again');
   await manager.stop(ada.id);
-  assert.equal(await second.cancelled, 'cancel', 'agy got session/cancel');
+  // The runner sends session/cancel and ScopedRunner then disposes it, closing stdin: under load the
+  // stub may see either first (the same race turnLoop.test.ts allows for).
+  const how = await second.cancelled;
+  assert.ok(how === 'cancel' || how === 'closed', `stopped by ${how}`);
   await waitFor(() => settled(ada.id), 'stopped');
   await assert.rejects(second.say('too late'), /already ended|exited/);
 });
@@ -206,7 +209,7 @@ test('claude (stream-json): an approval through can_use_tool; a stop retires the
   await waitFor(() => settled(cy.id), 'the resumed turn ended');
 });
 
-test('stale hub socket folders are swept; a live hub\'s and a young one are kept', async () => {
+test('stale hub socket folders are swept; a live hub\'s, a young one and one holding anything else are kept', async () => {
   // Its own parent under /tmp: a socket path must stay short, and the sweep never lists more than it.
   const parent = fs.mkdtempSync('/tmp/pcs-');
   try {
@@ -228,10 +231,15 @@ test('stale hub socket folders are swept; a live hub\'s and a young one are kept
     fs.utimesSync(dead, at, at);
     const gone = make('gone', 10 * 60_000);
     const young = make('young', 0);
+    // Named like a hub's folder, old and with no listener, but holding something else: not ours.
+    const foreign = make('foreign', 0);
+    fs.writeFileSync(path.join(foreign, 'ctl.sock'), '');
+    fs.writeFileSync(path.join(foreign, 'notes.txt'), 'keep me');
+    fs.utimesSync(foreign, at, at);
     try {
       const removed = await sweepStaleSockets(parent, 60_000);
       assert.deepEqual(removed.sort(), [dead, gone].sort());
-      assert.ok(fs.existsSync(live) && fs.existsSync(young));
+      assert.ok(fs.existsSync(live) && fs.existsSync(young) && fs.existsSync(path.join(foreign, 'notes.txt')));
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
