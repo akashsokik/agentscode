@@ -10,7 +10,7 @@ pub const PROTOCOL: u32 = 1;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "t")]
-#[allow(dead_code)] // approval.result, mail and set are read by the Claude and OrcaCode adapters (R10 parts B, C)
+#[allow(dead_code)] // approval.result and mail are read by the OrcaCode adapter (R10 part C)
 pub enum Inbound {
     #[serde(rename = "hello")]
     Hello { protocol: u32 },
@@ -23,7 +23,32 @@ pub enum Inbound {
     #[serde(rename = "mail")]
     Mail { runner: String, text: String },
     #[serde(rename = "set")]
-    Set { runner: String },
+    Set {
+        runner: String,
+        #[serde(default)]
+        autonomy: Option<String>,
+        #[serde(default)]
+        model: Option<String>,
+        #[serde(default)]
+        effort: Option<String>,
+        #[serde(default, rename = "serviceTier")]
+        service_tier: Option<String>,
+    },
+    #[serde(rename = "control.result")]
+    ControlResult {
+        runner: String,
+        id: String,
+        #[serde(default)]
+        response: Option<Value>,
+        #[serde(default)]
+        error: Option<String>,
+    },
+    #[serde(rename = "commands")]
+    Commands { runner: String, id: String },
+    #[serde(rename = "query")]
+    Query { id: String, query: Box<QuerySpec> },
+    #[serde(rename = "query.cancel")]
+    QueryCancel { id: String },
     #[serde(rename = "close")]
     Close { runner: String },
     #[serde(other)]
@@ -48,6 +73,24 @@ pub struct TurnSpec {
     pub writable_roots: Vec<String>,
     pub mcp_servers: Vec<McpServer>,
     pub previous_thread_usage: Option<ThreadUsage>,
+    /// How a Claude process starts (Claude only).
+    pub claude: Option<crate::claude::Start>,
+}
+
+/// A one-shot run beside the runners (runner-protocol.md, "The query spec").
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuerySpec {
+    #[serde(flatten)]
+    pub turn: TurnSpec,
+    /// "turn" or "models".
+    pub kind: String,
+    pub fork_session: bool,
+    pub persist_session: Option<bool>,
+    pub only_tools: Option<Vec<String>>,
+    pub refusal: Option<String>,
+    pub max_turns: Option<u32>,
+    pub system_prompt: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
