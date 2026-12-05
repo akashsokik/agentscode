@@ -8,7 +8,7 @@ import { AgentHomes, looksSecret, MEMORY_LIMIT, parseMemory, renderMemory, reser
 import { ownFileProblem } from '../server/agents/claude.ts';
 import { systemInstructions } from '../server/agents/runner.ts';
 import { codexArgs, CodexRunner } from '../server/agents/codex.ts';
-import type { RunnerHooks } from '../server/agents/runner.ts';
+import type { RunnerHooks, TurnResult } from '../server/agents/runner.ts';
 import { mcpSummary, resultSummary, toolSummary } from '../server/agents/describe.ts';
 import { createApp } from '../server/app.ts';
 import { COMMS_SERVER } from '../server/config.ts';
@@ -573,7 +573,7 @@ test('memory.md round-trips, including text that looks like markup', () => {
   assert.deepEqual(homes.memory(agent), []);
 });
 
-test('Codex gives a new thread the full instructions, and a resumed one only what changed', async () => {
+test('Codex gives a new thread the full instructions, and a resumed one only what changed', async t => {
   const dir = tempDir('codex-home');
   const bin = path.join(dir, 'codex');
   // Records each prompt and argument list, then reports a finished turn on thread-1.
@@ -587,8 +587,11 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
 `, { mode: 0o755 });
   const agent = { id: 'n1', name: 'Nova', engine: 'codex', projectId: null, home: dir, worktree: null, model: '', effort: '', autonomy: 'edits', role: 'dev', instructions: '', sessionId: null } as unknown as Agent;
   const calls: string[] = [];
+  const results: TurnResult[] = [];
+  let onReady: (() => void) | undefined;
   const hooks: RunnerHooks = {
-    session: id => { agent.sessionId = id; }, entry: () => {}, activity: () => {}, turnStart: () => {}, turnEnd: () => {},
+    session: id => { agent.sessionId = id; }, entry: () => {}, activity: () => {}, turnStart: () => {},
+    turnEnd: result => { results.push(result); }, ready: () => onReady?.(),
     approval: async () => ({ allow: true }), closed: () => {},
   };
   const runner = new CodexRunner({
@@ -597,9 +600,24 @@ echo '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
     preparePrompt: text => { calls.push('prepare'); return `[refreshed] ${text}`; },
     directories: () => ['/work/web', '/work/api'],
   });
+  t.after(() => runner.dispose());
   const turn = async (text: string) => {
-    runner.send(text);
-    for (let i = 0; i < 200 && runner.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    const before = results.length;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // ACH-306: ready follows process exit; script startup alone can exceed the old 2 s poll.
+      await new Promise<void>((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`Codex fixture did not become ready after "${text}" within 30 s`)), 30_000);
+        onReady = resolve;
+        runner.send(text);
+      });
+    } finally {
+      clearTimeout(timer);
+      onReady = undefined;
+    }
+    assert.equal(runner.busy, false);
+    assert.equal(results.length, before + 1, `one completed turn for ${text}`);
+    assert.equal(results.at(-1)?.ok, true, results.at(-1)?.error ?? `Codex fixture did not complete ${text} successfully`);
   };
   await turn('First');
   await turn('Second');

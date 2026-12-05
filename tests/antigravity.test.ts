@@ -428,16 +428,20 @@ test('read-only fails closed: an unmapped agy write tool is refused unasked, and
   assert.deepEqual(answers(ask.log()).map(a => a.optionId), ['always', 'always']);
 });
 
-test('`agy models` runs with no stdin: an agy that waits on stdin returns at once with no models (ACH-151)', async () => {
+test('`agy models` runs with no stdin: a signed-out agy observes EOF and returns no models (ACH-151)', async () => {
   const dir = tempDir('agy-models');
   const bin = path.join(dir, 'agy');
+  const stdinClosed = path.join(dir, 'stdin-closed');
   // A signed-out agy that waits for input before it prints anything. With stdin closed it reads
-  // end-of-file at once and exits; with stdin left open it would wait for the 30 s timeout.
-  fs.writeFileSync(bin, '#!/usr/bin/env node\nprocess.stdin.resume();\nprocess.stdin.on("end", () => { process.stderr.write("Sign in to continue\\n"); process.exit(1); });\n');
+  // end-of-file and exits; with stdin left open it would wait for the 30 s timeout. ACH-306:
+  // prove EOF directly, so slow script startup is allowed but a timeout cannot pass this test.
+  fs.writeFileSync(bin, `#!/usr/bin/env node
+process.stdin.resume();
+process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(stdinClosed)}, "closed"); process.stderr.write("Sign in to continue\\n"); process.exit(1); });
+`);
   fs.chmodSync(bin, 0o755);
-  const started = Date.now();
   const models = await discoverAntigravityModels(bin);
-  assert.ok(Date.now() - started < 5_000, `took ${Date.now() - started} ms`);
+  assert.ok(fs.existsSync(stdinClosed), 'the fixture must observe stdin EOF, not be killed by the probe timeout');
   assert.deepEqual(models, emptyModels('antigravity'));
   assert.equal(await runWithoutStdin(path.join(dir, 'missing'), ['models']), null, 'a binary that cannot start is null, not an error');
 });
