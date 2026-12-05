@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+// @ts-expect-error: a plain .mjs script with no type declarations
 import { buildReport, fileStatus, parseTap, renderMarkdown, unportedRoutes, loadTemplates, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
 import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
