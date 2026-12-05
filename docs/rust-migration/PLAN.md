@@ -433,8 +433,8 @@ flowchart LR
 - **The Claude Agent SDK.** It stays in the Node claude-worker unless ACH-254 proves otherwise.
 - **Scripts:** release, heavy.mjs, capture kit and stall-repro.
 - **Web and shared tests:** the 553 web and 72 shared tests stay TypeScript.
-- **One-time migrations:** the `~/.agentscode` move (boot.ts, dataDir.ts). Keep it in TS for one more release, then drop it (§7).
-- **Route aliases with no caller:** `super/goals` and the `notes/:id/issues` alias. Port or drop per the version policy (§7).
+- **One-time migrations:** the `~/.agentscode` move (boot.ts, dataDir.ts). TypeScript keeps running it until R14; Rust never carries it (§7).
+- **Route aliases with no caller:** `super/goals` and the `notes/:id/issues` alias. They are ported in their slices and dropped at R14 (§7).
 
 ---
 
@@ -445,8 +445,8 @@ flowchart LR
 | ACH-254: can Rust drive `claude` directly, with permission callbacks, hooks, MCP config and resume, or does Claude keep the Node worker? Also confirms the Codex, OrcaCode and agy adapters. | Tam, spike | R10's Claude part |
 | ACH-255: rmcp with the 71 tools and the mid-turn wrapper; binary size and start time | Eli, spike | R8 |
 | Hal's coupling section (f): any seam beyond C5 | Hal | R11's sub-slice order |
-| Version policy: keep or drop the `super/goals` and `notes` aliases, and the `~/.agentscode` migration? | SuperAgent | R3, R11f |
-| Windows code signing for the new binaries | SuperAgent and the user | R13 on Windows |
+| ~~Version policy~~ **Decided by the SuperAgent (2026-12-05):** keep the `super/goals` and `notes` aliases, port them in their slices and drop them only at R14. Rust does not carry the `~/.agentscode` migration: TypeScript keeps running it until R14. | | |
+| ~~Windows code signing~~ **Decided by the SuperAgent:** sign the new binaries the same way release.yml signs the Electron app today. No new certificate or account (outside accounts are ask-first). | | |
 
 ---
 
@@ -480,7 +480,7 @@ flowchart LR
 | `server/comms/threads.ts` | 54 | thread resolution | R11a |
 | `server/comms/tools.ts` | 731 | MCP tool registry | R8 (schemas), R11a (dispatch) |
 | `server/config.ts` | 119 | ports, data dir, runtimes, engine detection | R1, R13 |
-| `server/dataDir.ts` | 207 | ~/.agentscode to ~/.podcode move | R11f (or dropped, §7) |
+| `server/dataDir.ts` | 207 | ~/.agentscode to ~/.podcode move | not ported (§7); TS runs it until R14 |
 | `server/dream.ts` | 1,477 | dreaming | R11e (model calls via R10) |
 | `server/engineSwitch.ts` | 85 | switching an agent's engine | R11c |
 | `server/engineUsage.ts` | 183 | usage windows across engines and paired Macs | R5 |
