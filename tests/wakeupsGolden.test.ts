@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { inQuietHours } from '../shared/superAgent.ts';
+import type { Checkback, IssueEvent, IssueWatch, SuperIssue } from '../shared/types.ts';
+import { checkbackDelay, consumedWakes, dueWakes, wakePrompt, watchHits, withHit } from '../server/wakeups.ts';
+import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, HIT_CASES, PROMPT_CASES, QUIET_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+
+// ACH-273 (R11d): the golden table the Rust wake-ups core (rust/podcode-core/src/wakeups) is tested
+// against: what the TypeScript functions return for each case in tests/fixtures/wakeups/cases.ts, with
+// every JSON value written as JSON.stringify writes it, so key order and number forms count too. If
+// wakeups.ts or inQuietHours change on purpose, regenerate it (PODCODE_WRITE_GOLDEN=1) and the Rust
+// test shows what to port.
+
+const GOLDEN = path.join(import.meta.dirname, 'fixtures', 'wakeups', 'wakeups-golden.json');
+
+const outcome = (run: () => unknown) => {
+  try {
+    return { ok: run() };
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+};
+
+function table() {
+  return {
+    checkbackDelay: CHECKBACK_INPUTS.map(value => ({ in: value === undefined ? null : value, ...outcome(() => checkbackDelay(value)) })),
+    dueWakes: DUE_CASES.map(c => {
+      const due = dueWakes(c.checkbacks as Checkback[], c.watches as unknown as IssueWatch[], c.now);
+      return { ...c, out: { checkbacks: JSON.stringify(due.checkbacks), watches: JSON.stringify(due.watches) } };
+    }),
+    withHit: WITH_HIT_CASES.map(c => ({ ...c, out: JSON.stringify(withHit(c.watch as unknown as IssueWatch, c.line)) })),
+    watchHits: HIT_CASES.map(c => {
+      const issue = c.issues.find(i => i.id === c.issueId)!;
+      return { ...c, out: watchHits(c.issues as unknown as SuperIssue[], issue as unknown as SuperIssue, c.event as unknown as IssueEvent, c.who) };
+    }),
+    wakePrompt: PROMPT_CASES.map(c => ({
+      ...c,
+      out: wakePrompt({ checkbacks: c.checkbacks as Checkback[], watches: c.watches as unknown as IssueWatch[] }, id => (c.keys as Record<string, string>)[id] ?? 'a removed issue', at => (c.times as Record<string, string>)[String(at)] ?? `t${at}`),
+    })),
+    consume: CONSUME_CASES.map(c => {
+      const out = consumedWakes(c.checkbacks as Checkback[], c.watches as unknown as IssueWatch[], { checkbacks: c.dueCheckbacks as Checkback[], watches: c.dueWatches as unknown as IssueWatch[] }, c.now, id => c.open[id]);
+      return { ...c, out: { checkbacks: out.checkbacks ? JSON.stringify(out.checkbacks) : null, watches: out.watches ? JSON.stringify(out.watches) : null } };
+    }),
+    quietHours: QUIET_CASES.map(([from, to, hour, minute]) => ({
+      from: from ?? null, to: to ?? null, hour, minute,
+      out: inQuietHours({ superQuietFrom: from as string, superQuietTo: to as string }, new Date(2026, 0, 1, hour, minute)),
+    })),
+  };
+}
+
+test('the wake-ups golden table matches what the TypeScript functions return', () => {
+  const now = `${JSON.stringify(table(), null, 2)}\n`;
+  if (process.env.PODCODE_WRITE_GOLDEN === '1') fs.writeFileSync(GOLDEN, now);
+  assert.equal(fs.readFileSync(GOLDEN, 'utf8'), now, 'wakeups.ts or inQuietHours changed: regenerate the golden (PODCODE_WRITE_GOLDEN=1) and port the change to rust/podcode-core/src/wakeups');
+});

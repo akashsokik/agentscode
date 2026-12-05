@@ -89,6 +89,25 @@ export function dueWakes(checkbacks: readonly Checkback[], watches: readonly Iss
   };
 }
 
+/**
+ * After a delivery (the manager's consumeWakes): the agent's check-backs without the sent ones, and its
+ * watches with each woken one's hits told (gone) and its cooldown started, or ended when its issue is
+ * gone or closed (`issueOpen` gives undefined for a gone issue). Undefined for a list left empty: the
+ * caller deletes that key. Pure, so the Rust core can be held to it (ACH-273).
+ */
+export function consumedWakes(checkbacks: readonly Checkback[], watches: readonly IssueWatch[], due: { checkbacks: readonly Checkback[]; watches: readonly IssueWatch[] }, now: number, issueOpen: (issueId: string) => boolean | undefined): { checkbacks?: Checkback[]; watches?: IssueWatch[] } {
+  const sent = new Set(due.checkbacks.map(c => c.id));
+  const kept = checkbacks.filter(c => !sent.has(c.id));
+  const woke = new Set(due.watches.map(w => w.issueId));
+  const left = watches.flatMap(w => {
+    if (!woke.has(w.issueId)) return [w];
+    if (issueOpen(w.issueId) !== true) return [];
+    const { hits: _told, ...rest } = w;
+    return [{ ...rest, wokeAt: now }];
+  });
+  return { ...(kept.length ? { checkbacks: kept } : {}), ...(left.length ? { watches: left } : {}) };
+}
+
 /** The wake prompt: its check-backs (in its own words) and its watches' hits (others' doings, context). */
 export function wakePrompt(due: { checkbacks: readonly Checkback[]; watches: readonly IssueWatch[] }, keyOf: (issueId: string) => string, timeOf: (at: number) => string): string {
   const lines = ['PodCode (ACH-136): wake-ups you asked for.'];

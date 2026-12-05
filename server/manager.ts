@@ -93,7 +93,7 @@ import {
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
-import { checkbackDelay, CHECKBACKS_MAX, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
+import { checkbackDelay, CHECKBACKS_MAX, consumedWakes, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
@@ -4875,18 +4875,9 @@ export class AgentManager {
 
   /** Delivered: its due check-backs are gone, and its woken watches start their cooldown (or end, their issue closed). */
   private consumeWakes(agent: Agent, due: { checkbacks: Checkback[]; watches: IssueWatch[] }, now: number): void {
-    const sent = new Set(due.checkbacks.map(c => c.id));
-    const checkbacks = (agent.checkbacks ?? []).filter(c => !sent.has(c.id));
-    if (checkbacks.length) agent.checkbacks = checkbacks; else delete agent.checkbacks;
-    const woke = new Set(due.watches.map(w => w.issueId));
-    const watches = (agent.watches ?? []).flatMap(w => {
-      if (!woke.has(w.issueId)) return [w];
-      const issue = this.issueNow(w.issueId);
-      if (!issue || !isOpenIssue(issue)) return [];
-      const { hits: _told, ...rest } = w;
-      return [{ ...rest, wokeAt: now }];
-    });
-    if (watches.length) agent.watches = watches; else delete agent.watches;
+    const { checkbacks, watches } = consumedWakes(agent.checkbacks ?? [], agent.watches ?? [], due, now, id => { const issue = this.issueNow(id); return issue ? isOpenIssue(issue) : undefined; });
+    if (checkbacks) agent.checkbacks = checkbacks; else delete agent.checkbacks;
+    if (watches) agent.watches = watches; else delete agent.watches;
   }
 
   /**
