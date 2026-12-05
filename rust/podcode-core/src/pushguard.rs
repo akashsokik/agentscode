@@ -12,7 +12,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::Mutex,
-    time::{Duration, Instant},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 pub const MARK: &str = "# PodCode push guard (ALL-D9)";
@@ -216,12 +216,18 @@ fn same_remote(url: &str) -> String {
     trimmed.strip_suffix(".git").unwrap_or(trimmed).to_string()
 }
 
-const OVERRIDE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+/// Six hours of wall-clock time, as TypeScript's Date.now() counts it: a monotonic clock stops while
+/// the Mac sleeps, so a token approved before a night's sleep would still redeem.
+const OVERRIDE_TTL_MS: u64 = 6 * 60 * 60 * 1000;
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
 
 struct Override {
     branch: String,
     remotes: Vec<String>,
-    at: Instant,
+    at: u64,
 }
 
 /// Force-pushes the user approved and not yet made, by token. Memory only: a file could be written by anyone.
@@ -244,7 +250,7 @@ impl Overrides {
         let mut bytes = [0u8; 12];
         getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
         let token: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        self.tokens.lock().unwrap().insert(token.clone(), Override { branch: branch.to_string(), remotes: remotes.iter().map(|r| same_remote(r)).collect(), at: Instant::now() });
+        self.tokens.lock().unwrap().insert(token.clone(), Override { branch: branch.to_string(), remotes: remotes.iter().map(|r| same_remote(r)).collect(), at: now_ms() });
         Ok(token)
     }
 
@@ -256,7 +262,7 @@ impl Overrides {
         };
         let mut tokens = self.tokens.lock().unwrap();
         let Some(entry) = tokens.get(token) else { return Err("not a token PodCode issued, or used already".into()) };
-        if entry.at.elapsed() > OVERRIDE_TTL {
+        if now_ms().saturating_sub(entry.at) > OVERRIDE_TTL_MS {
             tokens.remove(token);
             return Err("the approval is over six hours old".into());
         }
@@ -362,6 +368,12 @@ mod tests {
         assert_eq!(overrides.redeem(Some(&token), "refs/heads/feature(overwrite)", Some("https://elsewhere.example/x")), Err("the token is for feature on https://example.com/acme/app only; it is still good for that push".into()));
         assert_eq!(overrides.redeem(Some(&token), " refs/heads/feature(overwrite) refs/heads/feature(delete)", remote), Ok(()));
         assert_eq!(overrides.redeem(Some(&token), "refs/heads/feature(overwrite)", remote), Err("not a token PodCode issued, or used already".into()), "used once");
+
+        // Six hours of wall-clock time after the approval, it is refused and gone.
+        let old = overrides.issue("feature", &remotes).unwrap();
+        overrides.tokens.lock().unwrap().get_mut(&old).unwrap().at -= OVERRIDE_TTL_MS + 1;
+        assert_eq!(overrides.redeem(Some(&old), "refs/heads/feature(overwrite)", remote), Err("the approval is over six hours old".into()));
+        assert_eq!(overrides.redeem(Some(&old), "refs/heads/feature(overwrite)", remote), Err("not a token PodCode issued, or used already".into()));
     }
 
     /// Every file under a folder: its path, bytes and mode.

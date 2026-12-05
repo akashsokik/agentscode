@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { cksum } from './cksum.ts';
+import { HttpError } from './errors.ts';
 import { USER_HEADER } from './userAuth.ts';
 
 /**
@@ -299,11 +300,19 @@ async function askCore(route: 'check' | 'redeem' | 'override', body: object): Pr
   }
 }
 
-/** The core's check: it writes the guard as this server describes it (the hooks' URL, the real git), or puts back changes. */
-async function coreCheck(): Promise<string[] | null> {
-  if (!installed) return null;
-  const answer = await askCore('check', { url: installed.url, realGit: installed.realGit });
-  return answer?.status === 200 && Array.isArray(answer.json?.restored) ? answer.json.restored as string[] : null;
+/**
+ * The core's check: it writes the guard as this server describes it (the hooks' URL, the real git), or
+ * puts back changes. When it does not answer, this server puts the guard back itself, so agents never
+ * run unguarded: the files are byte for byte the core's (tests/pushGuardTemplates.test.ts).
+ */
+async function coreCheck(): Promise<string[]> {
+  if (!installed) return [];
+  const target = installed;
+  const answer = await askCore('check', { url: target.url, realGit: target.realGit });
+  if (answer?.status === 200 && Array.isArray(answer.json?.restored)) return answer.json.restored as string[];
+  const changed = writeAll(target);
+  if (changed.length) console.warn(`[push-guard] podcode-core did not answer; put back here: ${changed.join(', ')}`);
+  return changed;
 }
 
 /**
@@ -363,9 +372,10 @@ function writeAll(target: Installed): string[] {
 export function installPushGuard(dir: string, options: { url?: string; realGit?: string } = {}): string {
   const target: Installed = { dir, url: options.url ?? '', realGit: options.realGit ?? findRealGit(dir) };
   if (core) {
-    // The core writes it (and clears old token files); it may not have the key yet, so every turn asks again.
+    // The core writes it (and clears old token files); it may not have the key yet, so every turn asks
+    // again, and until it answers this server writes it.
     installed = target;
-    void coreCheck();
+    void coreCheck().catch(err => console.warn(`[push-guard] could not put the guard back: ${(err as Error).message}`));
     return dir;
   }
   // One-time tokens used to be files here; none is trusted now (PodCode keeps them in memory). Once
@@ -384,7 +394,7 @@ export function ensurePushGuard(): string[] {
   if (!installed) return [];
   if (core) {
     // Asked, not awaited: a turn starts as before, and the shim checks its pre-push again on every push.
-    void coreCheck();
+    void coreCheck().catch(err => console.warn(`[push-guard] could not put the guard back: ${(err as Error).message}`));
     return [];
   }
   const changed = writeAll(installed);
@@ -491,7 +501,7 @@ export function issueOverride(binding: { branch: string; remotes: string[] }): s
 /** The open check route (the shim, after its pre-push changed): put back what changed, here or in the core. */
 export async function checkPushGuard(): Promise<string[]> {
   if (!core) return ensurePushGuard();
-  return (await coreCheck()) ?? [];
+  return coreCheck();
 }
 
 /** take_action's token for an approved force-push: from the core when it owns the guard, never kept here then. */
@@ -499,7 +509,9 @@ export async function issuePushOverride(binding: { branch: string; remotes: stri
   if (!core) return issueOverride(binding);
   const answer = await askCore('override', { branch: binding.branch, remotes: binding.remotes });
   if (answer?.status === 200 && typeof answer.json?.token === 'string') return answer.json.token;
-  throw new Error(typeof answer?.json?.error === 'string' ? answer.json.error : 'PodCode\'s push check (podcode-core) did not answer, so the force-push could not be approved. Ask again in a moment.');
+  // Thrown before take_action uses up the approval, so the same yes can be tried again.
+  if (typeof answer?.json?.error === 'string') throw new HttpError(answer.status >= 400 && answer.status < 500 ? answer.status : 502, answer.json.error);
+  throw new HttpError(503, 'PodCode\'s push check (podcode-core) did not answer, so the force-push could not be approved. Ask again in a moment.');
 }
 
 /** The open redeem route: the pre-push's question, answered here or by the core. */

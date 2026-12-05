@@ -74,10 +74,26 @@ test('an approved force-push gets its token from the core, and a core that does 
     await core.close();
   }
   // The core gone: no token anywhere, rather than one this server would keep and the core never see.
-  await assert.rejects(issuePushOverride({ branch: 'feature', remotes: [] }), /did not answer, so the force-push could not be approved/);
+  await assert.rejects(issuePushOverride({ branch: 'feature', remotes: [] }), (e: Error & { status?: number }) => e.status === 503 && /did not answer, so the force-push could not be approved/.test(e.message));
   assert.deepEqual(await redeemPushOverride('a'.repeat(24), 'refs/heads/feature', '/tmp/r'), { ok: false, why: 'PodCode\'s push check (podcode-core) did not answer' });
-  assert.deepEqual(await checkPushGuard(), []);
   handPushGuardToRust(null);
+});
+
+test('the core not answering: this server writes the guard itself, so agents are never left unguarded', async () => {
+  const core = await fakeCore(() => ({ status: 404, json: {} }));
+  const dir = path.join(tempDir('guard-silent'), 'git-hooks');
+  try {
+    // A core without the key yet: the front door hands its /__core/ call back here, which has no such route.
+    handPushGuardToRust({ url: core.url, key: 'k'.repeat(64) });
+    installPushGuard(dir, { url: 'http://127.0.0.1:4320', realGit: '/usr/bin/git' });
+    await until(() => fs.existsSync(path.join(dir, 'bin', 'git')));
+    assert.ok(fs.existsSync(path.join(dir, 'pre-push')) && fs.existsSync(path.join(dir, 'bin', 'git')));
+    fs.writeFileSync(path.join(dir, 'pre-push'), 'exit 0\n');
+    assert.deepEqual(await checkPushGuard(), ['pre-push']);
+  } finally {
+    handPushGuardToRust(null);
+    await core.close();
+  }
 });
 
 test('without the hand-off the guard is written and checked here, as before', async () => {
