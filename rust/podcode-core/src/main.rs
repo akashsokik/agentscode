@@ -23,6 +23,7 @@ mod events;
 mod families;
 mod family;
 mod proxy;
+mod state;
 mod switches;
 mod terminals;
 mod transcripts;
