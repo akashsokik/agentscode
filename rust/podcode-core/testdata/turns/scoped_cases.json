@@ -4930,5 +4930,1292 @@
     "queuedUserTasks": 0
    }
   ]
+ },
+ {
+  "name": "callbacks between turnEnd and ready are dropped, a second turnEnd is ignored, and a provider closing without a reason",
+  "disposals": [],
+  "resolutions": [],
+  "steps": [
+   {
+    "op": "send",
+    "args": [
+     "one"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      0
+     ],
+     [
+      "turnStart",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "turnEnd",
+    "args": [
+     0,
+     {
+      "ok": true,
+      "summary": "done"
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "done",
+       "pending": 0
+      }
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "entry",
+    "args": [
+     0,
+     "after the end"
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "activity",
+    "args": [
+     0,
+     "late"
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "approval",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "settled",
+      0,
+      "approval",
+      {
+       "allow": false,
+       "message": "Execution expired."
+      }
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "turnEnd",
+    "args": [
+     0,
+     {
+      "ok": false,
+      "summary": "",
+      "error": "late"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "ready",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "two",
+     {
+      "source": "user",
+      "summary": "two"
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnStart",
+      "two"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "three",
+     {
+      "source": "user",
+      "summary": "three"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "childClosed",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "retired"
+     ],
+     [
+      "cancelled",
+      "three",
+      "The session closed: The session closed before queued work could run."
+     ],
+     [
+      "turnEnd",
+      {
+       "ok": false,
+       "summary": "",
+       "error": "The session closed before queued work could run.",
+       "pending": 0
+      }
+     ],
+     [
+      "closed",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": false,
+    "queuedUserTasks": 0
+   }
+  ]
+ },
+ {
+  "name": "side waits while the folder resolves; full autonomy set before any provider is spent on the first",
+  "disposals": [],
+  "resolutions": [
+   {
+    "mode": "sync",
+    "cwd": "/w"
+   },
+   {
+    "mode": "defer"
+   }
+  ],
+  "steps": [
+   {
+    "op": "setAutonomy",
+    "args": [
+     "full"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "settled",
+      0,
+      "setAutonomy",
+      null
+     ]
+    ],
+    "children": [],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "one"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      0
+     ],
+     [
+      "turnStart",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "two"
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "side",
+    "args": [],
+    "threw": null,
+    "trace": [
+     [
+      "side",
+      "none"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "resolveExec",
+    "args": [
+     "/w"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnStart",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "side",
+    "args": [],
+    "threw": null,
+    "trace": [
+     [
+      "side",
+      "asked"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   }
+  ]
+ },
+ {
+  "name": "a switch puts its turn back at the front of the queue",
+  "disposals": [
+   "defer"
+  ],
+  "resolutions": [
+   {
+    "mode": "sync",
+    "cwd": "/w"
+   },
+   {
+    "mode": "sync",
+    "cwd": "/other"
+   },
+   {
+    "mode": "sync",
+    "cwd": "/other"
+   },
+   {
+    "mode": "sync",
+    "cwd": "/other"
+   }
+  ],
+  "steps": [
+   {
+    "op": "send",
+    "args": [
+     "here"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      0
+     ],
+     [
+      "turnStart",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "there",
+     {
+      "source": "user",
+      "summary": "there"
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "retired"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "after",
+     {
+      "source": "user",
+      "summary": "after"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "finish",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      1
+     ],
+     [
+      "turnStart",
+      "there"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": true
+     },
+     {
+      "sent": [
+       "there"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "complete",
+    "args": [
+     1
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 1
+      }
+     ],
+     [
+      "turnStart",
+      "after"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": true
+     },
+     {
+      "sent": [
+       "there",
+       "after"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     1
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "here"
+      ],
+      "closed": true
+     },
+     {
+      "sent": [
+       "there",
+       "after"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   }
+  ]
+ },
+ {
+  "name": "a stop whose provider cannot be closed fails the turn and closes the queue",
+  "disposals": [
+   "reject"
+  ],
+  "resolutions": [],
+  "steps": [
+   {
+    "op": "send",
+    "args": [
+     "one",
+     {
+      "source": "user",
+      "summary": "one"
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      0
+     ],
+     [
+      "turnStart",
+      "one"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "two",
+     {
+      "source": "user",
+      "summary": "two"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "interrupt",
+    "args": [
+     {
+      "keepQueue": true
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "retired"
+     ],
+     [
+      "cancelled",
+      "two",
+      "The previous provider could not be closed."
+     ],
+     [
+      "turnEnd",
+      {
+       "ok": false,
+       "summary": "",
+       "error": "still alive",
+       "pending": 0
+      }
+     ],
+     [
+      "failed",
+      0,
+      "interrupt",
+      "still alive"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": false,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "refused"
+    ],
+    "threw": "This execution queue is closed.",
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": false,
+    "queuedUserTasks": 0
+   }
+  ]
+ },
+ {
+  "name": "a second stop owns the gate: the first stop ending does not free it early",
+  "disposals": [
+   "defer"
+  ],
+  "resolutions": [],
+  "steps": [
+   {
+    "op": "send",
+    "args": [
+     "one",
+     {
+      "source": "user",
+      "summary": "one"
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      0
+     ],
+     [
+      "turnStart",
+      "one"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "interrupt",
+    "args": [],
+    "threw": null,
+    "trace": [
+     [
+      "retired"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "two",
+     {
+      "source": "user",
+      "summary": "two"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "interrupt",
+    "args": [
+     {
+      "keepQueue": true
+     }
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "retired"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "finish",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": false,
+       "stopped": true,
+       "summary": "",
+       "error": "Stopped by the user.",
+       "pending": 1
+      }
+     ],
+     [
+      "settled",
+      0,
+      "interrupt",
+      null
+     ],
+     [
+      "create",
+      1
+     ],
+     [
+      "turnStart",
+      "two"
+     ],
+     [
+      "settled",
+      1,
+      "interrupt",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": true
+     },
+     {
+      "sent": [
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     1
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": true
+     },
+     {
+      "sent": [
+       "two"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   }
+  ]
+ },
+ {
+  "name": "a stale folder that fails fails nothing",
+  "disposals": [],
+  "resolutions": [
+   {
+    "mode": "sync",
+    "cwd": "/w"
+   },
+   {
+    "mode": "defer"
+   },
+   {
+    "mode": "defer"
+   }
+  ],
+  "steps": [
+   {
+    "op": "send",
+    "args": [
+     "one"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "create",
+      0
+     ],
+     [
+      "turnStart",
+      null
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "two",
+     {
+      "source": "user",
+      "summary": "two"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "send",
+    "args": [
+     "three",
+     {
+      "source": "user",
+      "summary": "three"
+     }
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 1
+   },
+   {
+    "op": "ready",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "rejectExec",
+    "args": [
+     "stale"
+    ],
+    "threw": null,
+    "trace": [],
+    "children": [
+     {
+      "sent": [
+       "one"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "resolveExec",
+    "args": [
+     "/w"
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnStart",
+      "three"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "three"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": true,
+    "accepting": true,
+    "queuedUserTasks": 0
+   },
+   {
+    "op": "complete",
+    "args": [
+     0
+    ],
+    "threw": null,
+    "trace": [
+     [
+      "turnEnd",
+      {
+       "ok": true,
+       "summary": "Finished the work.",
+       "pending": 0
+      }
+     ],
+     [
+      "ready"
+     ]
+    ],
+    "children": [
+     {
+      "sent": [
+       "one",
+       "three"
+      ],
+      "closed": false
+     }
+    ],
+    "busy": false,
+    "accepting": true,
+    "queuedUserTasks": 0
+   }
+  ]
  }
 ]

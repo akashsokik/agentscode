@@ -25,5 +25,5 @@ test('the handoff, whereabouts and worktree fixtures still match TypeScript', { 
 
 test('the ScopedRunner traces still match TypeScript', { timeout: 90_000 }, async () => {
   const { stdout } = await check('scoped_oracle.mjs');
-  assert.match(stdout, /22 cases, 164 steps match scoped_cases\.json/);
+  assert.match(stdout, /28 cases, 207 steps match scoped_cases\.json/);
 });

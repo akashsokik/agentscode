@@ -240,6 +240,36 @@ const CASES = [
     resolutions: [{ mode: 'defer' }],
     steps: [['send', 'one', user('one')], ['send', 'two', user('two')], ['resolveExec', '/w'], ['complete', 0]],
   },
+  {
+    name: 'callbacks between turnEnd and ready are dropped, a second turnEnd is ignored, and a provider closing without a reason',
+    steps: [['send', 'one'], ['turnEnd', 0, { ok: true, summary: 'done' }], ['entry', 0, 'after the end'], ['activity', 0, 'late'], ['approval', 0], ['turnEnd', 0, { ok: false, summary: '', error: 'late' }], ['ready', 0], ['send', 'two', user('two')], ['send', 'three', user('three')], ['childClosed', 0]],
+  },
+  {
+    name: 'side waits while the folder resolves; full autonomy set before any provider is spent on the first',
+    resolutions: [{ mode: 'sync', cwd: '/w' }, { mode: 'defer' }],
+    steps: [['setAutonomy', 'full'], ['send', 'one'], ['complete', 0], ['send', 'two'], ['side'], ['resolveExec', '/w'], ['side'], ['complete', 0]],
+  },
+  {
+    name: 'a switch puts its turn back at the front of the queue',
+    disposals: ['defer'],
+    resolutions: [{ mode: 'sync', cwd: '/w' }, ...Array.from({ length: 3 }, () => ({ mode: 'sync', cwd: '/other' }))],
+    steps: [['send', 'here'], ['complete', 0], ['send', 'there', user('there')], ['send', 'after', user('after')], ['finish', 0], ['complete', 1], ['complete', 1]],
+  },
+  {
+    name: 'a stop whose provider cannot be closed fails the turn and closes the queue',
+    disposals: ['reject'],
+    steps: [['send', 'one', user('one')], ['send', 'two', user('two')], ['interrupt', { keepQueue: true }], ['send', 'refused']],
+  },
+  {
+    name: 'a second stop owns the gate: the first stop ending does not free it early',
+    disposals: ['defer'],
+    steps: [['send', 'one', user('one')], ['interrupt'], ['send', 'two', user('two')], ['interrupt', { keepQueue: true }], ['finish', 0], ['complete', 1]],
+  },
+  {
+    name: 'a stale folder that fails fails nothing',
+    resolutions: [{ mode: 'sync', cwd: '/w' }, { mode: 'defer' }, { mode: 'defer' }],
+    steps: [['send', 'one'], ['complete', 0], ['send', 'two', user('two')], ['send', 'three', user('three')], ['ready', 0], ['rejectExec', 'stale'], ['resolveExec', '/w'], ['complete', 0]],
+  },
 ];
 
 const cases = [];

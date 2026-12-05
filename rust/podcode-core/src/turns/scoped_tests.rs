@@ -271,7 +271,7 @@ fn replays_typescripts_scoped_runner() {
     let text = include_str!("../../testdata/turns/scoped_cases.json");
     let cases: Value = serde_json::from_str(text).expect("scoped_cases.json");
     let cases = cases.as_array().expect("a list of cases");
-    assert!(cases.len() >= 22, "every case is replayed");
+    assert!(cases.len() >= 28, "every case is replayed");
     for case in cases {
         run_case(case);
     }
