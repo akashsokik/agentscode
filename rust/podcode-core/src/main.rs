@@ -36,6 +36,7 @@ mod state;
 mod usage;
 mod usage_read;
 mod untrusted;
+mod work;
 #[cfg(test)]
 mod proxy_tests;
 
