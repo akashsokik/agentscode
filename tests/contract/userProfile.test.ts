@@ -1,0 +1,30 @@
+// Ported from tests/userProfile.test.ts (ACH-256): the profile over HTTP, against any
+// PODCODE_CONTRACT_TARGET. Not kept: the check that an edit reaches an agent's next prompt, which
+// reads a fake runner's prompt (an engine-level check for a later slice).
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import test from 'node:test';
+import { start } from './target.ts';
+
+test('the app reads, adds, edits and deletes the profile and decides proposals over HTTP', async () => {
+  const t = await start();
+  try {
+    const base = '/api/profile';
+    assert.deepEqual((await t.http('GET', base)).json, { entries: [], proposals: [], file: path.join(t.home, 'user.md') });
+    const added = (await t.http('POST', base, { text: 'Keep replies short.', why: 'Reads on a phone.' })).json;
+    const [entry] = added.entries;
+    assert.equal(entry.text, 'Keep replies short.');
+    assert.equal(entry.from, undefined, 'the user wrote it');
+    assert.equal((await t.http('POST', base, { text: 'Keep replies short.' })).status, 409);
+    assert.equal((await t.http('POST', base, { text: 'api_key=AbCdEf123456789' })).status, 400);
+    const edited = (await t.http('PATCH', `${base}/${entry.id}`, { text: 'Keep replies very short.' })).json;
+    assert.equal(edited.entries[0].text, 'Keep replies very short.');
+    assert.equal(edited.entries[0].why, 'Reads on a phone.', 'leaving why out keeps it');
+    assert.equal((await t.http('PATCH', `${base}/nope1234`, { text: 'x' })).status, 404);
+    assert.equal((await t.http('POST', `${base}/proposals/nope1234`, { action: 'accept' })).status, 404);
+    assert.deepEqual((await t.http('DELETE', `${base}/${entry.id}`)).json.entries, []);
+    assert.equal((await t.http('DELETE', `${base}/${entry.id}`)).status, 404);
+  } finally {
+    await t.stop();
+  }
+});

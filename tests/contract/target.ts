@@ -1,0 +1,520 @@
+/**
+ * The contract-test harness (ACH-256: the Rust migration's R0a; docs/rust-migration/PLAN.md section 5,
+ * design in inputs/tests.md (c) with Ivy's corrections in inputs/tests-check.md).
+ *
+ * A contract test talks to a server only through what any client sees: HTTP, the app's WebSocket, and
+ * files in its data folder. Which server is chosen by one variable:
+ *
+ *   PODCODE_CONTRACT_TARGET = inproc   (default) the TS server built in this process: the same
+ *                                       createServer the app runs, without Electron, machines or remote access
+ *                           = ts       `node server/index.ts` as a child process: the TS server, black-box
+ *                           = rust     PODCODE_RUST_BIN as a child process, started like `ts`
+ *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
+ *                                       and PODCODE_CONTRACT_HOME for its data folder; no restart or stop
+ *
+ * Every started server gets a run folder of its own (mkdtemp under the system temp folder; nothing
+ * lists that folder, ALL-N39) holding:
+ *   home/      HOME for the server, so nothing it reads or writes is the user's own
+ *   podcode/   its data folder (PODCODE_HOME)
+ *   bin/       claude, codex, orcacode and agy stand-ins (stubEngine.mjs), first on PATH, so a real
+ *              engine CLI can never run; they answer the start-up probes and refuse everything else
+ * A child server gets a free port the harness picked (with a retry when it was taken meanwhile), the
+ * contract key, PODCODE_CONTRACT=1, and no PODCODE_ or AGENTSCODE_ setting of this process. The
+ * folder is removed on stop(), unless PODCODE_CONTRACT_KEEP=1.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+
+export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
+
+const KINDS: readonly TargetKind[] = ['inproc', 'ts', 'rust', 'url'];
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
+const STUB = path.join(import.meta.dirname, 'stubEngine.mjs');
+/** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
+export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
+/** Other CLIs a route could reach out with: a stand-in that refuses, so no test ever calls GitHub. */
+export const OTHER_STUBS = ['gh'] as const;
+/** How long a child server may take to answer /api/health; a ceiling for a loaded machine. */
+const START_BUDGET_MS = 60_000;
+const START_ATTEMPTS = 5;
+
+export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
+  const kind = (env.PODCODE_CONTRACT_TARGET || 'inproc') as TargetKind;
+  if (!KINDS.includes(kind)) throw new Error(`PODCODE_CONTRACT_TARGET must be one of ${KINDS.join(', ')}; got ${kind}.`);
+  return kind;
+}
+
+export interface HttpResult {
+  status: number;
+  headers: Headers;
+  text: string;
+  /** The body parsed as JSON, or undefined when it is not JSON. */
+  json: any;
+}
+
+/** A request that did not answer 2xx, from the façade. */
+export class ContractHttpError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+  constructor(method: string, route: string, result: HttpResult) {
+    super(`${method} ${route} answered ${result.status}: ${result.text.slice(0, 300)}`);
+    this.status = result.status;
+    this.body = result.json ?? result.text;
+  }
+}
+
+export interface StartOptions {
+  /** Called with the data folder (and the run folder) before the server starts: files to seed. */
+  seed?: (home: string, run: string) => void;
+}
+
+export interface Target {
+  kind: TargetKind;
+  /** http://127.0.0.1:<port>; it changes on restart() for a child server. */
+  base: string;
+  /** The server's data folder. */
+  home: string;
+  /** The run folder: home, data folder, stand-in engines; a place for test files (dir()). */
+  run: string;
+  /** The user key, sent as x-podcode-user. */
+  key: string;
+  /** A request with the key; a write also carries this origin, as the app's own page does. */
+  http(method: string, route: string, body?: unknown, headers?: Record<string, string>): Promise<HttpResult>;
+  /** The app's socket (or another path), signed in the way a browser page is: with a socket ticket. */
+  ws(route?: string): Promise<EventStream>;
+  /** The manager's verbs as the routes that carry them (tests.md c.6). */
+  api: ContractApi;
+  /** A folder of the run's own, made if missing: for test projects. */
+  dir(name: string): string;
+  /**
+   * The browser sign-in code the server printed last (a server with no desktop app prints one at start
+   * and the next after each use, server/index.ts). With `after`, waits for one other than that.
+   */
+  loginCode(after?: string): Promise<string>;
+  /** Waits for the server's own async work to settle (GET /__contract/idle). */
+  idle(timeoutMs?: number): Promise<void>;
+  /** Moves the clock claim leases and quiet hours read (POST /__contract/clock); returns the new now. */
+  advanceClock(ms: number): Promise<number>;
+  /** Stops the server and starts it again on the same data folder. */
+  restart(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+// ---- the façade ---------------------------------------------------------------------------------
+
+export class ContractApi {
+  private request: Target['http'];
+  constructor(request: Target['http']) {
+    this.request = request;
+  }
+
+  async call(method: string, route: string, body?: unknown): Promise<any> {
+    const result = await this.request(method, route, body);
+    if (result.status < 200 || result.status >= 300) throw new ContractHttpError(method, route, result);
+    return result.json ?? result.text;
+  }
+
+  state() { return this.call('GET', '/api/state'); }
+  health() { return this.call('GET', '/api/health'); }
+  settings(patch: Record<string, unknown>) { return this.call('PATCH', '/api/settings', patch); }
+  addProject(input: { path: string; name?: string }) { return this.call('POST', '/api/projects', input); }
+  removeProject(id: string) { return this.call('DELETE', `/api/projects/${id}`); }
+  setProjectLead(id: string, body: unknown) { return this.call('PATCH', `/api/projects/${id}/lead`, body); }
+  createAgent(input: Record<string, unknown>) { return this.call('POST', '/api/agents', input); }
+  updateAgent(id: string, patch: Record<string, unknown>) { return this.call('PATCH', `/api/agents/${id}`, patch); }
+  removeAgent(id: string, worktree = 'keep') { return this.call('DELETE', `/api/agents/${id}?worktree=${worktree}`); }
+  send(id: string, text: string, extra: Record<string, unknown> = {}) { return this.call('POST', `/api/agents/${id}/messages`, { text, ...extra }); }
+  stop(id: string) { return this.call('POST', `/api/agents/${id}/stop`); }
+  newSession(id: string) { return this.call('POST', `/api/agents/${id}/new-session`); }
+  entries(id: string) { return this.call('GET', `/api/agents/${id}/entries`); }
+  memory(id: string) { return this.call('GET', `/api/agents/${id}/memory`); }
+  createChannel(input: Record<string, unknown>) { return this.call('POST', '/api/channels', input); }
+  post(channelId: string, body: Record<string, unknown>) { return this.call('POST', `/api/channels/${channelId}/posts`, body); }
+  channelPosts(channelId: string) { return this.call('GET', `/api/channels/${channelId}/posts`); }
+  createSuper() { return this.call('POST', '/api/super'); }
+  superView() { return this.call('GET', '/api/super'); }
+  addIssue(input: Record<string, unknown>) { return this.call('POST', '/api/super/issues', input); }
+  updateIssue(id: string, patch: Record<string, unknown>) { return this.call('PATCH', `/api/super/issues/${id}`, patch); }
+  removeIssue(id: string) { return this.call('DELETE', `/api/super/issues/${id}`); }
+  issueAction(id: string, action: 'move' | 'retry' | 'release' | 'cancel', body: Record<string, unknown> = {}) { return this.call('POST', `/api/super/issues/${id}/${action}`, body); }
+  answerSuper(askId: string, body: Record<string, unknown>) { return this.call('POST', `/api/super/asks/${askId}`, body); }
+  undoSuper(actionId: string) { return this.call('POST', `/api/super/log/${actionId}/undo`); }
+  profile() { return this.call('GET', '/api/profile'); }
+  /** An agent's tool call, as its MCP server makes it (`token` is the agent's own). */
+  comms(token: string, tool: string, args: Record<string, unknown> = {}) {
+    return this.request('POST', '/api/comms', { tool, args }, { Authorization: `Bearer ${token}` });
+  }
+}
+
+// ---- the app's socket ---------------------------------------------------------------------------
+
+/** One socket: every JSON message it got, in order, and a way to wait for the next that matches. */
+export class EventStream {
+  readonly socket: WebSocket;
+  readonly messages: any[] = [];
+  private waiters: { match: (m: any) => boolean; resolve: (m: any) => void }[] = [];
+  /** Set once the socket has closed: its code. */
+  closed: number | null = null;
+
+  constructor(socket: WebSocket) {
+    this.socket = socket;
+    socket.on('message', data => {
+      let message: unknown;
+      try { message = JSON.parse(String(data)); } catch { message = String(data); }
+      this.messages.push(message);
+      this.waiters = this.waiters.filter(w => (w.match(message) ? (w.resolve(message), false) : true));
+    });
+    socket.on('close', code => { this.closed = code; });
+  }
+
+  /** The first message (already got, or still to come) that matches. */
+  next(match: (message: any) => boolean = () => true, what = 'a socket message', timeoutMs = 20_000): Promise<any> {
+    const got = this.messages.find(match);
+    if (got !== undefined) return Promise.resolve(got);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs} ms waiting for ${what}.`)), timeoutMs);
+      this.waiters.push({ match, resolve: message => { clearTimeout(timer); resolve(message); } });
+    });
+  }
+
+  close(): Promise<void> {
+    if (this.socket.readyState === WebSocket.CLOSED) return Promise.resolve();
+    return new Promise(resolve => { this.socket.once('close', () => resolve()); this.socket.close(); });
+  }
+}
+
+/** Opens a socket the way the app's page does (web/browserAuth.ts): a one-time ticket as its subprotocol. */
+async function openSocket(base: string, request: Target['http'], route: string, origin = base): Promise<EventStream> {
+  const ticket = await request('POST', '/api/auth/socket-ticket', { path: route }, { Origin: origin });
+  if (ticket.status !== 200 || typeof ticket.json?.ticket !== 'string') throw new Error(`No socket ticket for ${route}: ${ticket.status} ${ticket.text}`);
+  const socket = new WebSocket(`${base.replace(/^http/, 'ws')}${route}`, [`podcode-ticket.${ticket.json.ticket}`], { headers: { Origin: origin } });
+  // Listening before it opens: the server's first frames can arrive in the same read as the upgrade.
+  const stream = new EventStream(socket);
+  await new Promise<void>((resolve, reject) => {
+    socket.once('open', () => resolve());
+    socket.once('error', reject);
+    socket.once('unexpected-response', (_req, res) => reject(new Error(`The socket ${route} was refused: ${res.statusCode}`)));
+  });
+  return stream;
+}
+
+// ---- the run folder and the stand-in engines -----------------------------------------------------
+
+export interface Run {
+  root: string;
+  home: string;
+  data: string;
+  bin: string;
+  stubLog: string;
+}
+
+/** A run folder: HOME, data folder and stand-in engines (also for tests/contractGate.test.ts). */
+export function makeRun(): Run {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-contract-'));
+  const run = { root, home: path.join(root, 'home'), data: path.join(root, 'podcode'), bin: path.join(root, 'bin'), stubLog: path.join(root, 'engines.ndjson') };
+  for (const dir of [run.home, run.data, run.bin]) fs.mkdirSync(dir, { recursive: true });
+  for (const name of [...ENGINE_BINARIES, ...OTHER_STUBS]) {
+    fs.writeFileSync(path.join(run.bin, name), `#!/bin/sh\nexec "${process.execPath}" "${STUB}" ${name} "$@"\n`, { mode: 0o755 });
+  }
+  return run;
+}
+
+export function removeRun(run: Run): void {
+  if (process.env.PODCODE_CONTRACT_KEEP === '1') return;
+  fs.rmSync(run.root, { recursive: true, force: true });
+}
+
+/** A port free just now on 127.0.0.1. Another process may take it before the server does: start() retries. */
+export async function freePort(): Promise<number> {
+  const server = net.createServer();
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => resolve()); });
+  const { port } = server.address() as net.AddressInfo;
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  return port;
+}
+
+function requester(getBase: () => string, key: string): Target['http'] {
+  return async (method, route, body, headers = {}) => {
+    const base = getBase();
+    const isWrite = method !== 'GET' && method !== 'HEAD';
+    const raw = Buffer.isBuffer(body) || body instanceof Uint8Array;
+    const response = await fetch(`${base}${route}`, {
+      method,
+      headers: {
+        'x-podcode-user': key,
+        ...(isWrite ? { Origin: base } : {}),
+        ...(body !== undefined && !raw ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : raw ? (body as Uint8Array) : JSON.stringify(body),
+    });
+    const text = await response.text();
+    let json: unknown;
+    try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
+    return { status: response.status, headers: response.headers, text, json };
+  };
+}
+
+function common(kind: TargetKind, run: Run | null, key: string, getBase: () => string): Pick<Target, 'http' | 'ws' | 'api' | 'dir' | 'idle' | 'advanceClock'> {
+  const http = requester(getBase, key);
+  return {
+    http,
+    ws: (route = '/ws') => openSocket(getBase(), http, route),
+    api: new ContractApi(http),
+    dir: (name: string) => {
+      if (!run) throw new Error(`The ${kind} target has no run folder of this harness's own.`);
+      const dir = path.join(run.root, 'files', name);
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    },
+    idle: async (timeoutMs = 10_000) => {
+      const result = await http('GET', `/__contract/idle?timeoutMs=${timeoutMs}`);
+      if (result.status !== 200) throw new Error(`The server did not settle within ${timeoutMs} ms: ${result.text}`);
+    },
+    advanceClock: async (ms: number) => {
+      const result = await http('POST', '/__contract/clock', { advanceMs: ms });
+      if (result.status !== 200) throw new Error(`Could not move the clock: ${result.status} ${result.text}`);
+      return result.json.now as number;
+    },
+  };
+}
+
+/** The latest code `read` gives, once it is one other than `after`; fails after a few seconds. */
+async function waitForCode(read: () => string, after?: string): Promise<string> {
+  const until = Date.now() + 10_000;
+  for (;;) {
+    const code = read();
+    if (code && code !== after) return code;
+    if (Date.now() > until) throw new Error(after ? 'The server printed no new sign-in code.' : 'The server printed no sign-in code.');
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+// ---- inproc --------------------------------------------------------------------------------------
+
+/**
+ * This process's HOME and data folder, set once before the first server module loads: several of them
+ * read the data folder at import (config.ts DATA_DIR). Each inproc server still keeps its own data
+ * folder (its Store's); this one only takes what those modules write.
+ */
+let inprocShared: Run | null = null;
+function pinInprocProcess(): Run {
+  if (inprocShared) return inprocShared;
+  inprocShared = makeRun();
+  process.env.HOME = inprocShared.home;
+  process.env.PODCODE_HOME = inprocShared.data;
+  delete process.env.AGENTSCODE_HOME;
+  process.env.PATH = `${inprocShared.bin}${path.delimiter}${process.env.PATH ?? ''}`;
+  const shared = inprocShared;
+  process.once('exit', () => removeRun(shared));
+  return shared;
+}
+
+async function startInproc(options: StartOptions): Promise<Target> {
+  const shared = pinInprocProcess();
+  const run = makeRun();
+  options.seed?.(run.data, run.root);
+  const key = randomBytes(32).toString('hex');
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }] = await Promise.all([
+    import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
+    import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
+  ]);
+  // The stand-ins, by absolute path: never a real engine, wherever this process's PATH points.
+  const stub = (name: string) => ({ available: true, path: path.join(shared.bin, name), version: '0.0.0' });
+  const engines = { claude: stub('claude'), codex: stub('codex'), orcacode: stub('orcacode'), antigravity: stub('agy') };
+  let base = '';
+  let server: import('node:http').Server | null = null;
+  let manager: InstanceType<typeof AgentManager> | null = null;
+  // Every connection, upgraded sockets included (closeAllConnections misses those), so stop() ends them all.
+  const sockets = new Set<import('node:net').Socket>();
+  let terminals: InstanceType<typeof Terminals> | null = null;
+  const clock = new ContractClock();
+  let latestCode = '';
+  const boot = async () => {
+    const store = new Store(run.data);
+    store.load();
+    const hub = new Hub();
+    manager = new AgentManager(store, hub, engines, { claimClock: clock.now, clock: clock.now });
+    manager.init();
+    // No model discovery here: the Claude probe's 45 s timeout (models.ts) would hold this test
+    // process open long after its tests. The ts target, a whole server, still runs it at start.
+    const m = manager;
+    terminals = new Terminals(id => m.project(id));
+    const usage = new UsageTracker(() => m.engineInfo(), {});
+    // As server/index.ts does without a desktop app: a sign-in code now, and the next after each use.
+    const auth = new UserKey(key);
+    latestCode = auth.newLoginCode();
+    auth.onLoginUsed = () => { latestCode = auth.newLoginCode(); };
+    server = createServer(m, hub, { terminals: terminals!, usage, auth, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    const s = server;
+    s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
+    await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
+    base = `http://127.0.0.1:${(s.address() as net.AddressInfo).port}`;
+  };
+  const halt = async () => {
+    // The shells it started end with it, as a child server's do with its process group.
+    terminals?.closeAll();
+    terminals = null;
+    const s = server;
+    server = null;
+    if (s) {
+      const closed = new Promise<void>(resolve => s.close(() => resolve()));
+      for (const socket of sockets) socket.destroy();
+      sockets.clear();
+      await closed;
+    }
+    await manager?.shutdown?.();
+    manager = null;
+  };
+  await boot();
+  return {
+    kind: 'inproc', get base() { return base; }, home: run.data, run: run.root, key,
+    ...common('inproc', run, key, () => base),
+    loginCode: (after?: string) => waitForCode(() => latestCode, after),
+    restart: async () => { await halt(); await boot(); },
+    stop: async () => { await halt(); removeRun(run); },
+  };
+}
+
+// ---- ts and rust: a child server -----------------------------------------------------------------
+
+/** This process's environment without anything that would change the child server's paths or mode. */
+export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PODCODE|AGENTSCODE)_/.test(name)));
+  for (const name of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete env[name];
+  return {
+    ...env,
+    PORT: String(port),
+    HOME: run.home,
+    PODCODE_HOME: run.data,
+    PATH: `${run.bin}${path.delimiter}${process.env.PATH ?? ''}`,
+    PODCODE_CONTRACT: '1',
+    PODCODE_CONTRACT_KEY: key,
+    PODCODE_STUB_LOG: run.stubLog,
+  };
+}
+
+function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
+  if (kind === 'ts') return { file: process.execPath, args: [path.join(ROOT, 'server', 'index.ts')] };
+  const bin = process.env.PODCODE_RUST_BIN;
+  if (!bin) throw new Error('PODCODE_CONTRACT_TARGET=rust needs PODCODE_RUST_BIN: the Rust server binary to start.');
+  return { file: bin, args: [] };
+}
+
+async function healthy(base: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
+    return response.status === 200;
+  } catch {
+    return false;
+  }
+}
+
+async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
+  const run = makeRun();
+  options.seed?.(run.data, run.root);
+  const key = randomBytes(32).toString('hex');
+  const log = path.join(run.root, 'server.log');
+  let child: ChildProcess | null = null;
+  let base = '';
+
+  const launch = async () => {
+    for (let attempt = 1; attempt <= START_ATTEMPTS; attempt++) {
+      const port = await freePort();
+      const out = fs.openSync(log, 'a');
+      fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
+      const { file, args } = command(kind);
+      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key), detached: true, stdio: ['ignore', out, out] });
+      fs.closeSync(out);
+      let exited: number | null = null;
+      started.once('exit', code => { exited = code ?? -1; });
+      const url = `http://127.0.0.1:${port}`;
+      const until = Date.now() + START_BUDGET_MS;
+      while (exited === null && Date.now() < until && !(await healthy(url))) await new Promise(resolve => setTimeout(resolve, 100));
+      if (exited === null && Date.now() < until) {
+        child = started;
+        base = url;
+        return;
+      }
+      const said = fs.readFileSync(log, 'utf8');
+      if (exited === null) {
+        kill(started);
+        throw new Error(`The ${kind} server did not answer /api/health within ${START_BUDGET_MS / 1000} s. Its output:\n${said.slice(-3000)}`);
+      }
+      // Taken between freePort() and the server's listen: try another.
+      if (/is busy|EADDRINUSE/.test(said.split(`--- start ${attempt} on port ${port}`)[1] ?? '')) continue;
+      throw new Error(`The ${kind} server exited with ${exited} before it answered. Its output:\n${said.slice(-3000)}`);
+    }
+    throw new Error(`The ${kind} server found no free port in ${START_ATTEMPTS} tries.`);
+  };
+
+  const halt = async () => {
+    const running = child;
+    child = null;
+    if (running) await stopProcess(running);
+  };
+
+  await launch();
+  return {
+    kind, get base() { return base; }, home: run.data, run: run.root, key,
+    ...common(kind, run, key, () => base),
+    loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
+    restart: async () => { await halt(); await launch(); },
+    stop: async () => { await halt(); removeRun(run); },
+  };
+}
+
+function kill(child: ChildProcess, signal: NodeJS.Signals = 'SIGTERM'): void {
+  try { process.kill(-child.pid!, signal); } catch { /* already gone */ }
+}
+
+/** The whole process group: the server and anything it started (stand-in engines, shells). TERM, then KILL. */
+async function stopProcess(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) { kill(child, 'SIGKILL'); return; }
+  const exited = new Promise<void>(resolve => child.once('exit', () => resolve()));
+  kill(child, 'SIGTERM');
+  const timer = new Promise<'late'>(resolve => setTimeout(() => resolve('late'), 5_000));
+  if ((await Promise.race([exited, timer])) === 'late') {
+    kill(child, 'SIGKILL');
+    await exited;
+  }
+  // Anything left in the group (a shell a terminal started) goes too.
+  kill(child, 'SIGKILL');
+}
+
+// ---- url -------------------------------------------------------------------------------------------
+
+function attach(): Target {
+  const base = process.env.PODCODE_CONTRACT_URL;
+  const key = process.env.PODCODE_CONTRACT_KEY;
+  if (!base || !key) throw new Error('PODCODE_CONTRACT_TARGET=url needs PODCODE_CONTRACT_URL and PODCODE_CONTRACT_KEY.');
+  const home = process.env.PODCODE_CONTRACT_HOME ?? '';
+  return {
+    kind: 'url', base: base.replace(/\/$/, ''), home, run: '', key,
+    ...common('url', null, key, () => base.replace(/\/$/, '')),
+    loginCode: async () => { throw new Error('A url target\'s sign-in codes are printed where it was started.'); },
+    restart: async () => { throw new Error('A url target cannot be restarted by the harness.'); },
+    stop: async () => {},
+  };
+}
+
+// ---- start -----------------------------------------------------------------------------------------
+
+/** Starts (or, for url, attaches to) the server PODCODE_CONTRACT_TARGET names. */
+export async function start(options: StartOptions = {}): Promise<Target> {
+  const kind = targetKind();
+  if (kind === 'url') {
+    if (options.seed) throw new Error('A url target cannot be seeded by the harness: seed it before it starts.');
+    return attach();
+  }
+  if (kind === 'inproc') return startInproc(options);
+  return startChild(kind, options);
+}
+
+/** Whether the target in use runs in this process (some checks only make sense against a child). */
+export const inProcess = () => targetKind() === 'inproc';

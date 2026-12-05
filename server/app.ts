@@ -28,6 +28,7 @@ import { isRemoteId } from '../shared/machines.ts';
 import type { LocalView, Machines } from './machines.ts';
 import { trackRequests } from './stallLog.ts';
 import { sendId } from '../shared/sendId.ts';
+import { mountContractRoutes, type ContractHooks } from './contract.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -708,13 +709,15 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
   const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError);
+  // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
+  if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame
   // the signed-in shell. Apply before static serving, including /index.html.
   app.use((_req, res, next) => {

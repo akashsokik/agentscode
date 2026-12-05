@@ -162,9 +162,14 @@ export class Store {
     fs.renameSync(tmp, this.stateFile);
   }
 
-  /** Resolves once no save waits or runs; for tests. */
+  /** Resolves once no save waits or runs; for tests and contract mode's /__contract/idle. */
   async idle(): Promise<void> {
     while (this.saveTimer || this.writing) await (this.writing ?? new Promise(resolve => setImmediate(resolve)));
+  }
+
+  /** Whether a save waits or runs (contract mode names it when /__contract/idle times out). */
+  get pending(): boolean {
+    return Boolean(this.saveTimer || this.writing);
   }
 
   private async writeLater(): Promise<boolean> {

@@ -27,13 +27,18 @@ function same(expected: string, given: unknown): boolean {
 
 /** One server run's key, and the one-time sign-in code for a browser without the desktop app. */
 export class UserKey implements UserAuth {
-  readonly token = randomBytes(32).toString('hex');
+  readonly token: string;
   private loginCode: string | null = null;
   private used = false;
   private sessions = new Map<string, number>();
   private tickets = new Map<string, { path: string; origin: string; expires: number }>();
   /** Called after a sign-in code is used, so the server can print the next one (one browser each). */
   onLoginUsed: (() => void) | null = null;
+
+  /** `token`: contract mode's fixed key (server/contract.ts, ACH-256); otherwise a new random one per run. */
+  constructor(token?: string) {
+    this.token = token ?? randomBytes(32).toString('hex');
+  }
 
   allows(headers: IncomingHttpHeaders): boolean {
     const given = headers[USER_HEADER];

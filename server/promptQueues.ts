@@ -211,11 +211,16 @@ export class PromptQueues {
     }
   }
 
-  /** Resolves once no write is waiting or under way (tests). */
+  /** Resolves once no write is waiting or under way (tests and contract mode's /__contract/idle). */
   async idle(): Promise<void> {
     while (this.timer || this.writing) {
       if (this.writing) await this.writing;
       else await new Promise(resolve => setTimeout(resolve, this.delayMs + 5));
     }
+  }
+
+  /** Whether a write is waiting or under way. */
+  get pending(): boolean {
+    return Boolean(this.timer || this.writing);
   }
 }
