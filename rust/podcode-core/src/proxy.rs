@@ -63,7 +63,8 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     // A request a Rust family owns, from a local Host with the user's key (ACH-N198), is answered here
     // unless the family hands it back; everything else goes to TypeScript unchanged.
     if let Some(family) = front.families.iter().find(|f| f.owns(&req)) {
-        if front.context.authorized(&req) {
+        // Or a family that proves its caller itself, behind the same local-Host gate (ACH-265).
+        if front.context.authorized(&req) || (family.checks_caller(&req) && front.context.caller_gate(&req)) {
             match family.handle(req, &front.context).await {
                 Ok(response) => return Ok(response),
                 Err(declined) => req = declined,
@@ -71,6 +72,50 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
         }
     }
     Ok(forward(front.upstream, front.hooks.clone(), req).await)
+}
+
+/// A body a family read, or why it could not (`read_small_body`).
+#[allow(dead_code)] // R6 (ACH-265) reads /api/comms bodies with it
+pub enum SmallBody {
+    /// The request's parts and its whole body: answer it, or pass it on with `forward_buffered`.
+    Read(hyper::http::request::Parts, Bytes),
+    /// Not read at all (an upgrade, no Content-Length, one over the limit, or a Transfer-Encoding):
+    /// hand it back as it came.
+    Untouched(Request<Incoming>),
+    /// The read began and failed or ran out of time, so the body is gone: answer with this.
+    Failed(Response<Body>),
+}
+
+/// Reads a small request body for a family that must look inside it (R6 routes /api/comms by its
+/// `tool`, ACH-265), leaving every other request untouched so it can still go to TypeScript as it came.
+#[allow(dead_code)] // R6 (ACH-265)
+pub async fn read_small_body(req: Request<Incoming>, max: usize, timeout: std::time::Duration) -> SmallBody {
+    let length = req.headers().get(hyper::header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<usize>().ok());
+    let chunked = req.headers().contains_key(hyper::header::TRANSFER_ENCODING);
+    let Some(length) = length.filter(|n| *n <= max && !chunked && !is_upgrade(&req)) else { return SmallBody::Untouched(req) };
+    let (parts, body) = req.into_parts();
+    match tokio::time::timeout(timeout, http_body_util::Limited::new(body, max).collect()).await {
+        Ok(Ok(collected)) => {
+            let bytes = collected.to_bytes();
+            if bytes.len() == length { SmallBody::Read(parts, bytes) } else { SmallBody::Failed(full(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", "The request body did not match its Content-Length.")) }
+        }
+        Ok(Err(err)) => SmallBody::Failed(full(StatusCode::BAD_REQUEST, "text/plain; charset=utf-8", format!("The request body could not be read: {err}"))),
+        Err(_) => SmallBody::Failed(full(StatusCode::REQUEST_TIMEOUT, "text/plain; charset=utf-8", "The request body did not arrive in time.")),
+    }
+}
+
+/// A request whose body a family has read, to the TypeScript server: the same method, target,
+/// headers (Content-Length included) and bytes; its answer as it came.
+#[allow(dead_code)] // R6 (ACH-265)
+pub async fn forward_buffered(upstream: u16, parts: hyper::http::request::Parts, body: Bytes) -> Response<Body> {
+    let mut sender = match connect::<Full<Bytes>>(upstream).await {
+        Ok(sender) => sender,
+        Err(response) => return response,
+    };
+    match sender.send_request(Request::from_parts(parts, Full::new(body))).await {
+        Ok(response) => response.map(|body| body.map_err(BoxError::from).boxed_unsync()),
+        Err(err) => full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", format!("front door: {err}")),
+    }
 }
 
 /// A client connection to the TypeScript server, upgrades allowed; Err: the response that says it is not answering.

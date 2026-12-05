@@ -43,10 +43,20 @@ impl Context {
     pub fn authorized(&self, req: &Request<Incoming>) -> bool {
         let key = self.user_key.read().unwrap();
         let Some(key) = key.as_deref() else { return false };
-        let host_ok = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).map(is_local_host).unwrap_or(false);
         let given = req.headers().get("x-podcode-user").map(|v| v.as_bytes()).unwrap_or(b"");
-        host_ok && same(given, key.as_bytes())
+        local_host(req) && same(given, key.as_bytes())
     }
+    /// The front door's part for a family that proves its caller itself (`Family::checks_caller`,
+    /// R6's Bearer calls to /api/comms, ACH-265): a local Host, and a core that has the user's key,
+    /// which the family needs to ask TypeScript who the caller is (ACH-N198). Everything else is the family's.
+    pub fn caller_gate(&self, req: &Request<Incoming>) -> bool {
+        self.has_user_key() && local_host(req)
+    }
+}
+
+/// Whether the request's Host is this machine's loopback (the shared half of both gates).
+fn local_host(req: &Request<Incoming>) -> bool {
+    req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).map(is_local_host).unwrap_or(false)
 }
 
 /// 127.0.0.1, localhost or [::1], with any port (server/app.ts isLocalHost).
@@ -71,6 +81,13 @@ pub trait Family: Send + Sync {
     /// Answers a request it owns, which the front door has proved local and keyed; or hands it back
     /// (`Err(req)`) when it cannot prove the rest, and TypeScript answers.
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a>;
+    /// Whether this request carries a caller the family proves itself, without the user's key (R6:
+    /// an agent's Bearer token on POST /api/comms, ACH-265). Headers only, never the body. The front
+    /// door still requires `Context::caller_gate`; the family must hand the request back (fail closed)
+    /// whenever it cannot prove the caller. Default: no; only the user's key opens a family.
+    fn checks_caller(&self, _req: &Request<Incoming>) -> bool {
+        false
+    }
     /// Its part in /ws (events.rs): the frames it patches and the events it adds. main.rs combines the
     /// enabled families' hooks. R7's terminals rewrite the `terminals` frames (ACH-266).
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
