@@ -5,8 +5,9 @@
 //!
 //! The files are written from pushguard/*, a copy of server/pushGuard.ts's templates with their values
 //! as @@NAMES@@ (scripts/push-guard-templates.ts writes it; tests/pushGuardTemplates.test.ts fails when
-//! it drifts), so both sides write the same bytes. The merge-lock hook ships inside this binary, so it
-//! is never missing.
+//! it drifts), so both sides write the same bytes. The merge-lock hook's text is built into this
+//! binary, but it is written only where TypeScript would write it: when TypeScript has the script
+//! (a packaged app may not), which it says when it describes the guard.
 
 use std::{
     collections::HashMap,
@@ -131,6 +132,8 @@ pub struct Guard {
     pub dir: PathBuf,
     pub url: String,
     pub real_git: String,
+    /// Whether bin/podcode-merge-lock is written: TypeScript has scripts/hooks/podcode-merge-lock.
+    pub merge_lock: bool,
 }
 
 impl Guard {
@@ -157,7 +160,7 @@ impl Guard {
         if put(&dir.join("env.sh"), &ENV_SH.replace("@@BIN@@", &bin_text), 0o644)? {
             changed.push("env.sh".into());
         }
-        if put(&bin.join("podcode-merge-lock"), MERGE_LOCK, 0o755)? {
+        if self.merge_lock && put(&bin.join("podcode-merge-lock"), MERGE_LOCK, 0o755)? {
             changed.push("bin/podcode-merge-lock".into());
         }
         for name in ZSH_FILES {
@@ -309,7 +312,7 @@ mod tests {
     #[test]
     fn files_are_written_once_and_put_back_when_changed() {
         let dir = temp("put");
-        let guard = Guard { dir: dir.clone(), url: "http://127.0.0.1:4320".into(), real_git: "/usr/bin/git".into() };
+        let guard = Guard { dir: dir.clone(), url: "http://127.0.0.1:4320".into(), real_git: "/usr/bin/git".into(), merge_lock: true };
         std::fs::create_dir_all(dir.join("overrides")).unwrap();
         guard.install().unwrap();
         assert!(!dir.join("overrides").exists(), "tokens are never files");
@@ -327,6 +330,14 @@ mod tests {
         assert!(shim.contains(&cksum(std::fs::read(dir.join("pre-push")).unwrap().as_slice())), "the shim knows the pre-push's sum");
         assert!(!shim.contains("@@"), "every value filled in");
         assert_eq!(std::fs::read_to_string(dir.join("bin/podcode-merge-lock")).unwrap(), MERGE_LOCK);
+        let _ = std::fs::remove_dir_all(dir);
+
+        // Where TypeScript has no merge-lock script (a packaged app), none is written here either.
+        let dir = temp("no-merge-lock");
+        let guard = Guard { dir: dir.clone(), url: "http://127.0.0.1:4320".into(), real_git: "/usr/bin/git".into(), merge_lock: false };
+        guard.install().unwrap();
+        assert!(dir.join("bin/git").exists() && !dir.join("bin/podcode-merge-lock").exists());
+        assert_eq!(guard.ensure(), Vec::<String>::new());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -418,7 +429,7 @@ mod tests {
         assert!(status.success());
         std::fs::create_dir_all(ts_dir.parent().unwrap()).unwrap();
         std::fs::rename(&dir, &ts_dir).unwrap();
-        Guard { dir: dir.clone(), url: url.into(), real_git: real_git.into() }.install().unwrap();
+        Guard { dir: dir.clone(), url: url.into(), real_git: real_git.into(), merge_lock: true }.install().unwrap();
         std::fs::create_dir_all(rust_dir.parent().unwrap()).unwrap();
         std::fs::rename(&dir, &rust_dir).unwrap();
         let (ts, rust) = (tree(&ts_dir), tree(&rust_dir));

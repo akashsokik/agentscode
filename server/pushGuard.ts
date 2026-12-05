@@ -308,7 +308,7 @@ async function askCore(route: 'check' | 'redeem' | 'override', body: object): Pr
 async function coreCheck(): Promise<string[]> {
   if (!installed) return [];
   const target = installed;
-  const answer = await askCore('check', { url: target.url, realGit: target.realGit });
+  const answer = await askCore('check', { url: target.url, realGit: target.realGit, mergeLock: mergeHook() !== null });
   if (answer?.status === 200 && Array.isArray(answer.json?.restored)) return answer.json.restored as string[];
   const changed = writeAll(target);
   if (changed.length) console.warn(`[push-guard] podcode-core did not answer; put back here: ${changed.join(', ')}`);

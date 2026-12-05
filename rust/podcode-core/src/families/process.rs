@@ -2,10 +2,11 @@
 //! rust.json's `front` and `families.process` on Rust, podcode-core owns `<data dir>/git-hooks/` and the
 //! one-time force-push tokens (pushguard.rs); TypeScript only points agents at the folder.
 //!
-//!   POST /__core/push-guard/check     {url, realGit}: write the guard (the first time) or put back what
-//!                                      changed; `{restored}`. TypeScript calls it before every agent turn,
-//!                                      with the URL the hooks ask (PODCODE_PUBLIC_PORT) and the git it found,
-//!                                      so the files are byte for byte the ones it would write.
+//!   POST /__core/push-guard/check     {url, realGit, mergeLock}: write the guard (the first time) or put
+//!                                      back what changed; `{restored}`. TypeScript calls it before every
+//!                                      agent turn, with the URL the hooks ask (PODCODE_PUBLIC_PORT), the git
+//!                                      it found and whether it has the merge-lock script, so the files are
+//!                                      byte for byte the ones it would write.
 //!   POST /__core/push-guard/override  {branch, remotes}: a token for one approved force-push (take_action)
 //!   POST /__core/push-guard/redeem    {token, refs, remote}: the pre-push asking about a token
 //!   POST /api/push-guard/check|redeem the same, as the hooks call them
@@ -80,17 +81,18 @@ pub struct ProcessFamily {
 }
 
 impl ProcessFamily {
-    /// The check: with `{url, realGit}` (TypeScript's), the guard is (re)described and written; without,
+    /// The check: with `{url, realGit, mergeLock}` (TypeScript's), the guard is (re)described and written; without,
     /// the guard as last described is checked. `{restored}` names what was put back.
     fn check(&self, body: &Value, ctx: &Context) -> Value {
         let described = body.get("url").and_then(Value::as_str).map(|url| Guard {
             dir: ctx.data_dir.join("git-hooks"),
             url: url.to_string(),
             real_git: body.get("realGit").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| find_real_git(&ctx.data_dir.join("git-hooks"), std::env::var_os("PATH").as_deref())),
+            merge_lock: body.get("mergeLock").and_then(Value::as_bool).unwrap_or(false),
         });
         let mut current = self.guard.lock().unwrap();
         let restored = match described {
-            Some(guard) if current.as_ref().is_none_or(|g| g.url != guard.url || g.real_git != guard.real_git) => {
+            Some(guard) if current.as_ref().is_none_or(|g| g.url != guard.url || g.real_git != guard.real_git || g.merge_lock != guard.merge_lock) => {
                 // First described (or moved): written as at TypeScript's start, old token files cleared.
                 let result = guard.install();
                 *current = Some(guard);
@@ -234,15 +236,20 @@ mod tests {
         let family = ProcessFamily::default();
         assert_eq!(family.check(&Value::Null, &ctx), json!({ "restored": [] }), "nothing described yet: nothing to do");
         std::fs::create_dir_all(ctx.data_dir.join("git-hooks/overrides")).unwrap();
-        let described = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git" });
+        let described = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git", "mergeLock": false });
         assert_eq!(family.check(&described, &ctx), json!({ "restored": [] }));
         let hooks = ctx.data_dir.join("git-hooks");
         assert!(hooks.join("pre-push").exists() && hooks.join("bin/git").exists());
+        assert!(!hooks.join("bin/podcode-merge-lock").exists(), "TypeScript has no merge-lock script: none here either");
         assert!(!hooks.join("overrides").exists());
         assert!(std::fs::read_to_string(hooks.join("pre-push")).unwrap().contains("url='http://127.0.0.1:4320'"));
         std::fs::write(hooks.join("pre-push"), "exit 0\n").unwrap();
         assert_eq!(family.check(&Value::Null, &ctx), json!({ "restored": ["pre-push"] }), "the hooks' own check");
         assert_eq!(family.check(&described, &ctx), json!({ "restored": [] }));
+        // Described again with the script: written then.
+        let with_lock = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git", "mergeLock": true });
+        assert_eq!(family.check(&with_lock, &ctx), json!({ "restored": [] }));
+        assert!(hooks.join("bin/podcode-merge-lock").exists());
         let _ = std::fs::remove_dir_all(&ctx.data_dir);
     }
 

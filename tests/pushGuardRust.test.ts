@@ -43,7 +43,7 @@ test('the guard handed to the core: no file written here, the core told the hook
     installPushGuard(dir, { url: 'http://127.0.0.1:4320', realGit: '/usr/bin/git' });
     assert.equal(fs.existsSync(dir), false, 'the core writes the guard, not this server');
     await until(() => core.calls.length === 1);
-    assert.deepEqual(core.calls[0], { route: 'check', key: 'k'.repeat(64), body: { url: 'http://127.0.0.1:4320', realGit: '/usr/bin/git' } });
+    assert.deepEqual(core.calls[0], { route: 'check', key: 'k'.repeat(64), body: { url: 'http://127.0.0.1:4320', realGit: '/usr/bin/git', mergeLock: true } }, 'this checkout has scripts/hooks/podcode-merge-lock');
     // Before a turn: asked, not awaited, nothing written here.
     assert.deepEqual(ensurePushGuard(), []);
     await until(() => core.calls.length === 2);
