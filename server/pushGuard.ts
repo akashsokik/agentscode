@@ -215,6 +215,22 @@ ZDOTDIR='${zdot}'
 case "$PATH" in '${bin}:'*) ;; *) PATH='${bin}':"$PATH"; export PATH;; esac
 `;
 
+/**
+ * The guard's files with their values left as @@NAMES@@ (ACH-268): what podcode-core renders when the
+ * Rust "process" family owns the guard. scripts/push-guard-templates.ts writes them to
+ * rust/podcode-core/src/pushguard/, and tests/pushGuardTemplates.test.ts fails when they drift.
+ */
+export function pushGuardTemplates(): Record<string, string> {
+  return {
+    'hooks.txt': `${CLIENT_HOOKS.join('\n')}\n`,
+    'proxy.sh': PROXY,
+    'pre-push.sh': PRE_PUSH('@@URL@@'),
+    'git.sh': SHIM('@@REAL_GIT@@', '@@DIR@@', '@@URL@@', '@@SUM@@').replace(/^#!.*\n/, '#!@@SHELL@@\n'),
+    'env.sh': ENV_SH('@@BIN@@'),
+    'zsh.sh': ZSH_FILE('@@NAME@@', '@@ZDOT@@', '@@BIN@@'),
+  };
+}
+
 /** The first git on PATH that is not PodCode's own. */
 function findRealGit(dir: string): string {
   const own = path.join(dir, 'bin');
