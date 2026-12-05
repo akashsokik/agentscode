@@ -64,6 +64,25 @@ test('the open check route restores a changed guard and then reports no changes'
   }
 });
 
+// ACH-268 (Ivy's B1): the hooks' open check route takes no description of the guard. A keyless caller
+// sending one (a URL that would say yes to every redeem, a "git" of its own) changes nothing.
+test('a body sent to the open check route never re-points the guard', async () => {
+  const t = await start();
+  try {
+    const hooks = path.join(t.home, 'git-hooks');
+    const files = () => ['pre-push', path.join('bin', 'git')].map(name => fs.readFileSync(path.join(hooks, name), 'utf8'));
+    const before = files();
+    const attacker = { url: 'http://127.0.0.1:1', realGit: path.join(t.run, 'not-git'), mergeLock: true };
+    assert.deepEqual(await hookPost(t, 'check', attacker), { status: 200, json: { restored: [] } });
+    assert.deepEqual(files(), before);
+    fs.writeFileSync(path.join(hooks, 'pre-push'), '#!/bin/sh\nexit 0\n');
+    assert.deepEqual(await hookPost(t, 'check', attacker), { status: 200, json: { restored: ['pre-push'] } });
+    assert.deepEqual(files(), before, 'put back as it was, not as the caller described it');
+  } finally {
+    await t.stop();
+  }
+});
+
 test('the open redeem route refuses missing, malformed and invented override codes', async () => {
   const t = await start();
   try {

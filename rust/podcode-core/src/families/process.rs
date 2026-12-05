@@ -114,6 +114,18 @@ impl ProcessFamily {
         json!({ "restored": restored })
     }
 
+    /// A route's answer. Only TypeScript describes the guard, over the keyed route: the hooks' open
+    /// check route has it checked as last described and ignores its body, as app.ts's route does. A
+    /// keyless caller (any process on this Mac) can never re-point the pre-push or the shim's git
+    /// (Ivy's review of ACH-268, B1).
+    fn answer(&self, which: Route, keyed: bool, body: &Value, ctx: &Context) -> Response<Body> {
+        match which {
+            Route::Check => json_response(StatusCode::OK, &self.check(if keyed { body } else { &Value::Null }, ctx)),
+            Route::Redeem => self.redeem(body),
+            Route::Override => self.issue(body),
+        }
+    }
+
     fn redeem(&self, body: &Value) -> Response<Body> {
         let refs = match body.get("refs") {
             Some(Value::String(s)) => s.clone(),
@@ -161,12 +173,9 @@ impl Family for ProcessFamily {
             if open_route(req.uri().path()) && !same_origin(&req) {
                 return Err(req);
             }
+            let keyed = core_route(req.uri().path());
             let body = read_json(req).await;
-            Ok(match which {
-                Route::Check => json_response(StatusCode::OK, &self.check(&body, ctx)),
-                Route::Redeem => self.redeem(&body),
-                Route::Override => self.issue(&body),
-            })
+            Ok(self.answer(which, keyed, &body, ctx))
         })
     }
 }
@@ -268,6 +277,34 @@ mod tests {
         let with_lock = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git", "mergeLock": true });
         assert_eq!(family.check(&with_lock, &ctx), json!({ "restored": [] }));
         assert!(hooks.join("bin/podcode-merge-lock").exists());
+        let _ = std::fs::remove_dir_all(&ctx.data_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_hooks_open_check_never_re_points_the_guard() {
+        let ctx = context("repoint");
+        let family = ProcessFamily::default();
+        let hooks = ctx.data_dir.join("git-hooks");
+        let described = json!({ "url": "http://127.0.0.1:4320", "realGit": "/usr/bin/git", "mergeLock": false });
+        assert_eq!(family.answer(Route::Check, true, &described, &ctx).status(), StatusCode::OK);
+        let files = || (std::fs::read_to_string(hooks.join("pre-push")).unwrap(), std::fs::read_to_string(hooks.join("bin/git")).unwrap());
+        let before = files();
+        // Any local process, no key: a URL of its own that would say yes to every redeem, a "git" of its own.
+        let attacker = json!({ "url": "http://127.0.0.1:1", "realGit": "/tmp/not-git", "mergeLock": true });
+        assert_eq!(family.answer(Route::Check, false, &attacker, &ctx).status(), StatusCode::OK);
+        assert_eq!(files(), before, "the open route only checks");
+        assert!(!hooks.join("bin/podcode-merge-lock").exists());
+        // What it does do: put back a changed pre-push, as described by TypeScript.
+        std::fs::write(hooks.join("pre-push"), "exit 0\n").unwrap();
+        assert_eq!(family.check(&Value::Null, &ctx), json!({ "restored": ["pre-push"] }));
+        std::fs::write(hooks.join("pre-push"), "exit 0\n").unwrap();
+        assert_eq!(family.answer(Route::Check, false, &attacker, &ctx).status(), StatusCode::OK);
+        assert_eq!(files(), before);
+        // The keyed route still re-describes it (TypeScript moving its port, say).
+        let moved = json!({ "url": "http://127.0.0.1:4321", "realGit": "/usr/bin/git", "mergeLock": false });
+        family.answer(Route::Check, true, &moved, &ctx);
+        assert!(files().0.contains("url='http://127.0.0.1:4321'"));
         let _ = std::fs::remove_dir_all(&ctx.data_dir);
     }
 
