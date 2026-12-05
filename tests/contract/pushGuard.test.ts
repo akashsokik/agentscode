@@ -1,20 +1,27 @@
 // ACH-290 (Rust R0d-6): the open push-guard routes and the authenticated local-update
 // routes, through the public API. Fixtures stay in the target's disposable run (ALL-D20).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { start, type Target } from './target.ts';
+import { start, targetKind, type Target } from './target.ts';
+
+const SPAWN_TIMEOUT_MS = 60_000;
+
+function checkSpawnError(error: NodeJS.ErrnoException | undefined, label: string) {
+  assert.notEqual(error?.code, 'ETIMEDOUT', `${label} timed out after ${SPAWN_TIMEOUT_MS} ms`);
+  assert.ifError(error);
+}
 
 /** Git only ever sees this run's fixtures, with identity configured on each working repo. */
 function fixtureRepo(t: Target) {
   const repo = t.dir('repo');
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    !/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+|AUTHOR_.*|COMMITTER_.*)$/.test(key)));
+    !/^GIT_(?:DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|CONFIG_COUNT|CONFIG_PARAMETERS|CONFIG_KEY_\d+|CONFIG_VALUE_\d+|AUTHOR_.*|COMMITTER_.*)$/.test(key)));
   const git = (...args: string[]) => {
-    const result = spawnSync('git', args, { cwd: repo, env, encoding: 'utf8', timeout: 10_000 });
-    assert.ifError(result.error);
+    const result = spawnSync('git', args, { cwd: repo, env, encoding: 'utf8', timeout: SPAWN_TIMEOUT_MS });
+    checkSpawnError(result.error, `git ${args.join(' ')}`);
     assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
     return result.stdout.trim();
   };
@@ -27,6 +34,7 @@ function fixtureRepo(t: Target) {
   const before = git('rev-parse', 'HEAD');
   const remote = path.join(t.run, 'origin.git');
   git('clone', '-q', '--bare', repo, remote);
+  git('--git-dir', remote, 'symbolic-ref', 'HEAD', 'refs/heads/main');
   git('remote', 'add', 'origin', remote);
   git('commit', '-q', '--allow-empty', '--amend', '-m', 'rewritten');
   const after = git('rev-parse', 'HEAD');
@@ -89,10 +97,10 @@ test('a refused force-push remains refused after checking and restoring the guar
       // Feed Git's documented pre-push input directly. With no override, the hook cannot
       // contact any server (inproc's generated hook currently names the configured PORT).
       const result = spawnSync(hook, ['origin', f.remote], {
-        cwd: f.repo, env: { ...f.env, PODCODE_PUSH_OVERRIDE: '' }, encoding: 'utf8', timeout: 10_000,
+        cwd: f.repo, env: { ...f.env, PODCODE_PUSH_OVERRIDE: '' }, encoding: 'utf8', timeout: SPAWN_TIMEOUT_MS,
         input: `refs/heads/feature ${f.after} refs/heads/feature ${f.before}\n`,
       });
-      assert.ifError(result.error);
+      checkSpawnError(result.error, 'pre-push refusal hook');
       assert.equal(result.status, 1, result.stderr);
       assert.match(result.stderr, /PodCode refused this push/);
       assert.match(result.stderr, /refs\/heads\/feature\(overwrite\)/);
@@ -107,15 +115,89 @@ test('a refused force-push remains refused after checking and restoring the guar
   }
 });
 
-// Deferred with the SuperAgent: token issuance needs a running stub SuperAgent's /api/comms
-// calls (ask_user -> user answer -> take_action), not a direct import of issueOverride.
-// Then reject wrong branch/remote without consuming the token, redeem it once, and reject reuse.
-// ACH-259 supplies the turn/token; target.ts wiring belongs to Pia (ACH-N197). ACH-258 supplies
-// the public port so a generated hook never calls the live app's configured port.
+// ACH-294: issue the token through a stub SuperAgent's public approval flow, then run the
+// installed Git shim against only a disposable bare remote. No private token seeding.
 test('an approved override redeems for exactly one push on its branch and remote', {
-  skip: 'Deferred: ACH-258 public hook port and ACH-259 turn/token wiring in target.ts.',
-}, () => {
-  assert.fail('Wire the stub approval flow before enabling this contract; never seed a private override.');
+  skip: targetKind() === 'inproc' && 'Deferred: inproc hooks embed configured PUBLIC_PORT instead of Target.base; harness port fix belongs to Pia (ACH-N197).',
+}, async () => {
+  const t = await start();
+  try {
+    const hooks = path.join(t.home, 'git-hooks');
+    const guardedGit = path.join(hooks, 'bin', 'git');
+    // Fail closed before a token-bearing process starts: neither hook can contact the live app.
+    assert.equal(/^\s*url='([^']*)'/m.exec(fs.readFileSync(path.join(hooks, 'pre-push'), 'utf8'))?.[1], t.base);
+    assert.equal(/^url='([^']*)'/m.exec(fs.readFileSync(guardedGit, 'utf8'))?.[1], t.base);
+    await t.api.settings({ superPaused: true, superAutonomy: 'full', superAskFirst: { forcePush: true } });
+    const f = fixtureRepo(t);
+    const project = await t.api.addProject({ path: f.repo, name: 'Push fixture' });
+    const worker = await t.api.createAgent({ name: 'Fixture worker', engine: 'antigravity', projectId: project.id, autonomy: 'full', worktree: false });
+    const chief = await t.api.createSuper();
+    await t.api.send(chief.id, 'Authorize the disposable feature-branch push fixture');
+    const turn = await t.engines.nextTurn({ engine: 'claude', text: 'Authorize the disposable feature-branch push fixture' });
+    assert.ok(turn.token, 'the stub received the SuperAgent MCP token');
+    const comms = async (tool: string, args: Record<string, unknown>, status = 200) => {
+      const response = await t.http('POST', '/api/comms', { tool, args }, {
+        'x-podcode-user': '', Authorization: `Bearer ${turn.token}`,
+      });
+      assert.equal(response.status, status, `${tool}: ${response.text}`);
+      return response.json;
+    };
+    const task = 'Run git push --force origin HEAD:refs/heads/feature in the disposable fixture repository';
+    const action = { kind: 'force_push', agent: worker.id, project: project.id, branch: 'feature', target: 'feature',
+      summary: 'Approve the fixture push once', why: 'Contract test of one-use redemption', task };
+    const unapproved = await comms('take_action', action, 403);
+    assert.match(unapproved.error, /force-push/);
+    const question = await comms('ask_user', { question: 'Approve the disposable fixture push?', options: ['Yes', 'No'],
+      for_action: { kind: action.kind, target: action.target, task } });
+    await t.api.answerSuper(question.asked.id, { answer: question.asked.options[0] });
+    const approved = await comms('take_action', { ...action, approved_ask_id: question.asked.id });
+    assert.equal(approved.done, 'force_push');
+    assert.equal(approved.verdict, 'ask');
+    const token = /PODCODE_PUSH_OVERRIDE=([a-f0-9]{24})\b/.exec(approved.receipt.delegation.acceptanceCriteria)?.[1];
+    assert.ok(token, 'the approved delegation carries its one-use token');
+    const delegated = await t.engines.nextTurn({ engine: 'agy', text: task });
+    assert.ok(delegated.prompt.includes(`PODCODE_PUSH_OVERRIDE=${token}`), 'the worker actually receives the token');
+
+    for (const [refs, remote, reason] of [
+      ['refs/heads/other(overwrite)', f.remote, /for feature only/],
+      ['refs/tags/feature(overwrite)', f.remote, /tags are never force-pushed/],
+      ['refs/heads/feature(overwrite)', path.join(t.run, 'other.git'), /on .* only/],
+    ] as const) {
+      const refused = await hookPost(t, 'redeem', { token, refs, remote });
+      assert.equal(refused.status, 403);
+      const body = refused.json;
+      assert.ok(body && typeof body === 'object' && 'ok' in body && 'why' in body);
+      assert.equal(body.ok, false);
+      assert.ok(typeof body.why === 'string');
+      assert.match(body.why, reason);
+    }
+    // Async: a future inproc implementation must remain able to answer the hook's HTTP request.
+    const push = () => new Promise<{ status: number; stderr: string }>((resolve, reject) => {
+      execFile(guardedGit, ['push', '--force', 'origin', 'HEAD:refs/heads/feature'], {
+        cwd: f.repo, env: { ...f.env, PODCODE_PUSH_OVERRIDE: token }, encoding: 'utf8', timeout: SPAWN_TIMEOUT_MS,
+      }, (error, _stdout, stderr) => {
+        if (error?.killed) return reject(new Error(`guarded fixture push timed out after ${SPAWN_TIMEOUT_MS} ms`, { cause: error }));
+        const status = error?.code ?? 0;
+        if (typeof status !== 'number') return reject(error);
+        resolve({ status, stderr });
+      });
+    });
+    const first = await push();
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stderr, /the force-push you approved, once/);
+    assert.equal(f.git('--git-dir', f.remote, 'rev-parse', 'refs/heads/feature'), f.after);
+    // A second divergent commit requires another approval; a no-op push would not test reuse.
+    f.git('commit', '-q', '--allow-empty', '--amend', '-m', 'rewritten again');
+    assert.notEqual(f.git('rev-parse', 'HEAD'), f.after);
+    const reused = await push();
+    assert.equal(reused.status, 1, reused.stderr);
+    assert.match(reused.stderr, /used already/);
+    assert.match(reused.stderr, /PodCode refused this push/);
+    assert.equal(f.git('--git-dir', f.remote, 'rev-parse', 'refs/heads/feature'), f.after, 'the refused replay does not change the remote');
+    assert.deepEqual(await hookPost(t, 'redeem', { token, refs: 'refs/heads/feature(overwrite)', remote: f.remote }), {
+      status: 403, json: { ok: false, why: 'not a token PodCode issued, or used already' },
+    });
+  } finally { await t.stop(); }
 });
 
 test('open push-guard routes still refuse cross-origin writes', async () => {
