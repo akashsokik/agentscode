@@ -1,11 +1,12 @@
 /**
  * Contract mode (ACH-256, the Rust migration's R0a; docs/rust-migration). The contract tests in
- * tests/contract/ start this server as a black box, and later the Rust one, and need four things a
+ * tests/contract/ start this server as a black box, and later the Rust one, and need controls a
  * normal run never offers:
  *
  * - a user key they know (`PODCODE_CONTRACT_KEY`, 64 hex), in place of the random one per run;
  * - `GET /__contract/idle`: resolves once the server's own async work has settled;
  * - `POST /__contract/clock {advanceMs}`: moves the clock the claim leases and quiet hours read;
+ * - `POST /__contract/tick`: runs the SuperAgent's minute callback now, on that clock;
  * - no reads of the user's engine logins for usage: the readers ask only the stand-ins a run gives
  *   (`PODCODE_CONTRACT_SECURITY`, `PODCODE_CONTRACT_CLAUDE_USAGE_URL`, the stub engines), ACH-304.
  *
@@ -96,6 +97,8 @@ export function takeContract(env: NodeJS.ProcessEnv, where: { desktop: boolean; 
 
 export interface ContractHooks {
   clock: ContractClock;
+  /** Runs the same callback as the SuperAgent's minute timer, without advancing time. */
+  tick(): void;
   /** Resolves once the server's own async work has settled (AgentManager.idle). */
   idle(): Promise<void>;
   /** What is still pending, for a 503 from /__contract/idle. */
@@ -128,5 +131,9 @@ export function mountContractRoutes(app: Express, auth: UserAuth, hooks: Contrac
       return;
     }
     res.json({ now: hooks.clock.advance(advanceMs) });
+  });
+  app.post('/__contract/tick', keyed, (_req, res) => {
+    hooks.tick();
+    res.json({ now: hooks.clock.now() });
   });
 }

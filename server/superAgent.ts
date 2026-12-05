@@ -11,6 +11,7 @@ import { deepFreeze, fileStamp, settled } from './fileCache.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
+import { dailyHeld, updateBlocked, wakeHeld, watcherHeld } from './wakeGate.ts';
 
 export { inQuietHours, validQuietTime };
 
@@ -1633,26 +1634,22 @@ export class SuperWatcher {
    */
   held(): string | null {
     // Paused by the user (ALL-D9): nothing it would start on its own, whatever the other limits say.
-    if (this.host.settings().superPaused) return 'you paused it';
-    return this.wakeHeld() ?? this.dailyHeld();
+    return watcherHeld(this.host.settings(), new Date(this.now()), () => this.wakesLastHour(), () => this.spentToday());
   }
 
   /** The wake-up limits alone: the switch, quiet hours and the hourly budget. Work you asked for ignores these. */
   wakeHeld(): string | null {
-    const settings = this.host.settings();
-    if (!settings.superWake) return 'wake-ups are off';
-    if (inQuietHours(settings, new Date(this.now()))) return 'quiet hours';
-    // 0 means no cap (ACH-153, ALL-D19), as for the daily budget below.
-    if (settings.superMaxWakesPerHour > 0 && this.host.store.wakesSince(this.now() - 3_600_000) >= settings.superMaxWakesPerHour) return 'the hourly wake budget is used';
-    return null;
+    // 0 means no cap (ACH-153, ALL-D19), as for the daily budget below (server/wakeGate.ts).
+    return wakeHeld(this.host.settings(), new Date(this.now()), () => this.wakesLastHour());
   }
 
   /** The daily dollar budget: it holds what the SuperAgent starts on its own, never your turns or work you asked for. */
   dailyHeld(): string | null {
-    const settings = this.host.settings();
-    if (settings.superDailyBudgetUsd > 0 && this.host.store.spentToday(new Date(this.now())) >= settings.superDailyBudgetUsd) return 'the daily budget is used';
-    return null;
+    return dailyHeld(this.host.settings(), () => this.spentToday());
   }
+
+  private wakesLastHour(): number { return this.host.store.wakesSince(this.now() - 3_600_000); }
+  private spentToday(): number { return this.host.store.spentToday(new Date(this.now())); }
 
   /** Mail to the SuperAgent that had to wait, by message, with why: told in the next update. */
   private heldMail = new Map<string, string>();
@@ -1663,11 +1660,7 @@ export class SuperWatcher {
 
   /** Why an update cannot go now, or null. */
   blocked(): string | null {
-    if (!this.host.superId()) return 'there is no SuperAgent';
-    const held = this.held();
-    if (held) return held;
-    if (!this.host.idle()) return 'the SuperAgent is busy';
-    return null;
+    return updateBlocked(Boolean(this.host.superId()), this.host.settings(), new Date(this.now()), () => this.wakesLastHour(), () => this.spentToday(), () => this.host.idle());
   }
 
   /** Send what is waiting, if it may go now; otherwise keep it for the next try. True when it went. */

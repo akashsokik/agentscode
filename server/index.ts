@@ -122,7 +122,7 @@ manager.engineUsage = new EngineUsageBoard({
 const server = createServer(manager, hub, {
   distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError,
   assetRoots: contract?.assets,
-  ...(contract ? { contract: { clock: contract.clock, idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
+  ...(contract ? { contract: { clock: contract.clock, tick: () => manager.superTick(), idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
 });
 
 server.on('error', (err: NodeJS.ErrnoException) => {

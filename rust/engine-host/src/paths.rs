@@ -23,7 +23,7 @@ fn unquote(token: &str) -> String {
     if b.len() >= 2 && (b[0] == b'"' || b[0] == b'\'') && b[b.len() - 1] == b[0] { token[1..token.len() - 1].to_string() } else { token.to_string() }
 }
 
-fn expand_home(p: &str, home: Option<&str>) -> String {
+pub fn expand_home(p: &str, home: Option<&str>) -> String {
     match home {
         Some(home) if p == "~" || p.starts_with("~/") => format!("{home}{}", &p[1..]),
         _ => p.to_string(),
@@ -44,9 +44,27 @@ pub fn command_paths(command: &str, cwd: &str, home: Option<&str>) -> Vec<String
     found.iter().map(|p| resolve(cwd, &expand_home(p, home))).collect()
 }
 
+/// whereabouts.ts toolPaths: the paths a tool call names (its file or folder) and, for a shell
+/// command, the folders it works in.
+pub fn tool_paths(name: &str, input: &serde_json::Map<String, serde_json::Value>, cwd: &str, home: Option<&str>) -> Vec<String> {
+    let s = |k: &str| input.get(k).and_then(|v| v.as_str()).unwrap_or("");
+    let file = [s("file_path"), s("notebook_path"), s("path")].into_iter().find(|f| !f.is_empty());
+    let mut found: Vec<String> = file.map(|f| vec![resolve(cwd, &expand_home(f, home))]).unwrap_or_default();
+    if matches!(name, "Bash" | "Shell" | "bash" | "shell") { found.extend(command_paths(s("command"), cwd, home)); }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tool_paths_like_whereabouts() {
+        let input = |v: serde_json::Value| v.as_object().unwrap().clone();
+        assert_eq!(tool_paths("Read", &input(serde_json::json!({ "file_path": "~/a.ts" })), "/w", Some("/h")), vec!["/h/a.ts"]);
+        assert_eq!(tool_paths("Bash", &input(serde_json::json!({ "command": "cd sub && ls" })), "/w", None), vec!["/w/sub"]);
+        assert!(tool_paths("WebSearch", &input(serde_json::json!({ "query": "x" })), "/w", None).is_empty());
+    }
 
     #[test]
     fn resolve_like_node() {
