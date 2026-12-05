@@ -1,10 +1,11 @@
 //! The `/ws` merge and snapshot-patch hooks (docs/rust-migration/PLAN.md section 4.1, "Events from
 //! two processes"). `/ws` carries events from server to client only, so the front door can:
-//! - patch the fields it owns in the first `snapshot` frame (say `terminals`, once R7 owns them);
+//! - patch the fields it owns in the first `snapshot` frame;
+//! - patch the TypeScript server's later frames (`patch_event`: R7's `terminals` frames, ACH-266);
 //! - merge its own events into the TypeScript stream.
 //!
-//! The client still sees one stream. No slice owns any field in this build: `NoHooks` is inactive,
-//! and /ws is joined byte for byte in proxy.rs.
+//! The client still sees one stream. With no enabled family's hooks, `NoHooks` is inactive and /ws
+//! is joined byte for byte in proxy.rs.
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;

@@ -21,6 +21,7 @@ use tokio::sync::{broadcast, mpsc};
 /// Output kept per terminal for pages that attach later, in bytes (about 1 MB, as server/terminals.ts).
 pub const REPLAY_LIMIT: usize = 1_000_000;
 /// A shell gets a hang-up first, like a closed terminal window; this long later, a kill.
+#[cfg(unix)]
 pub const KILL_GRACE: Duration = Duration::from_secs(3);
 pub const MAX_PER_PROJECT: usize = 24;
 /// Chunks of output a page may lag behind before the shell stops being read: up to 64 reads of at
@@ -28,6 +29,7 @@ pub const MAX_PER_PROJECT: usize = 24;
 const CLIENT_BACKLOG: usize = 64;
 const READ_CHUNK: usize = 64 * 1024;
 /// What an idle terminal's foreground process is called: a shell. Anything else is a running program.
+#[cfg(unix)]
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "nu", "xonsh", "elvish", "pwsh"];
 /// OSC 7's start: the folder a shell reports after each command.
 const OSC7: &[u8] = b"\x1b]7;file://";
@@ -173,19 +175,10 @@ fn percent_decode(raw: &[u8]) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+#[cfg(unix)]
 fn is_executable(file: &Path) -> bool {
-    if !file.is_absolute() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(file).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
-    }
-    #[cfg(not(unix))]
-    {
-        file.is_file()
-    }
+    use std::os::unix::fs::PermissionsExt;
+    file.is_absolute() && std::fs::metadata(file).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
 }
 
 #[cfg(unix)]
@@ -263,7 +256,7 @@ fn process_name(pid: i32) -> Option<String> {
     first.or_else(|| std::fs::read_to_string(format!("/proc/{pid}/comm")).ok().map(|s| s.trim().to_string()))
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
 fn process_name(_pid: i32) -> Option<String> {
     None
 }
@@ -313,14 +306,20 @@ impl Session {
     }
 
     /// The program in the foreground when it is not the shell itself, such as "npm" or "vim".
+    /// None on Windows: a console has no foreground process group to ask.
     pub fn running_program(&self) -> Option<String> {
         if self.state.lock().unwrap().exited {
             return None;
         }
-        let leader = self.master.lock().unwrap().process_group_leader()?;
-        let name = process_name(leader)?;
-        let base = Path::new(&name).file_name()?.to_string_lossy().trim_start_matches('-').to_string();
-        (!base.is_empty() && !SHELLS.contains(&base.as_str()) && base != self.info.shell).then_some(base)
+        #[cfg(unix)]
+        {
+            let leader = self.master.lock().unwrap().process_group_leader()?;
+            let name = process_name(leader)?;
+            let base = Path::new(&name).file_name()?.to_string_lossy().trim_start_matches('-').to_string();
+            (!base.is_empty() && !SHELLS.contains(&base.as_str()) && base != self.info.shell).then_some(base)
+        }
+        #[cfg(not(unix))]
+        None
     }
 
     /// The folder the shell last reported.
