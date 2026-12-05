@@ -1241,8 +1241,7 @@
     }
    ],
    "device": "Akashs-Mac-mini.local",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1276,8 +1275,7 @@
     }
    ],
    "device": "Laptop",
-   "out": "{\"ok\":false,\"status\":403,\"code\":\"super-not-allowed\",\"message\":\"The SuperAgent takes messages only from agents on its own machine.\"}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":false,\"status\":403,\"code\":\"super-not-allowed\",\"message\":\"The SuperAgent takes messages only from agents on its own machine.\"}"
   },
   {
    "input": {
@@ -1311,8 +1309,7 @@
     }
    ],
    "device": "Akashs-Mac-mini.local",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"bea (Akashs Mac mini)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"bea (Akashs Mac mini)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1346,8 +1343,7 @@
     }
    ],
    "device": "My Laptop",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"BEA (My Laptop)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"BEA (My Laptop)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1381,8 +1377,7 @@
     }
    ],
    "device": "x.local",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"i̇rem (x)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"i̇rem (x)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1416,8 +1411,7 @@
     }
    ],
    "device": "x.local",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"οδυσσευς (x)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"οδυσσευς (x)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1463,8 +1457,7 @@
     }
    ],
    "device": "Laptop",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (Laptop)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true,\"delegation\":{\"kind\":\"review\",\"task\":\"Review it\",\"acceptanceCriteria\":\"One pass\",\"context\":\"ctx\"}}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (Laptop)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true,\"delegation\":{\"kind\":\"review\",\"task\":\"Review it\",\"acceptanceCriteria\":\"One pass\",\"context\":\"ctx\"}}}"
   },
   {
    "input": {
@@ -1510,8 +1503,7 @@
     }
    ],
    "device": "Laptop",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true,\"delegation\":{\"kind\":\"review\",\"task\":\"Review it\",\"acceptanceCriteria\":\"One pass\"}}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true,\"delegation\":{\"kind\":\"review\",\"task\":\"Review it\",\"acceptanceCriteria\":\"One pass\"}}}"
   },
   {
    "input": {
@@ -1554,8 +1546,7 @@
     }
    ],
    "device": "Laptop",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true,\"report\":{\"outcome\":\"passed\",\"summary\":\"ok\",\"evidence\":\"ran tests\",\"lesson\":{\"id\":\"L1\",\"text\":\"lesson\"}}}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true,\"report\":{\"outcome\":\"passed\",\"summary\":\"ok\",\"evidence\":\"ran tests\",\"lesson\":{\"id\":\"L1\",\"text\":\"lesson\"}}}}"
   },
   {
    "input": {
@@ -1589,8 +1580,7 @@
     }
    ],
    "device": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1624,8 +1614,7 @@
     }
    ],
    "device": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn😀tail",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": true
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {
@@ -1659,8 +1648,7 @@
     }
    ],
    "device": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn😀tail",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn😀\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}",
-   "tsLeavesLoneSurrogate": false
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Bea (nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn😀\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   }
  ],
  "cap": [

@@ -23,6 +23,7 @@ import { normalizeDir } from './projects.ts';
 import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from './remoteRoutes.ts';
 import { remoteBrowserTabs, remoteTabAllowed, STREAM } from '../shared/remoteBrowser.ts';
 import { friendlyMachineName } from '../shared/machineName.ts';
+import { sliceUnits } from '../shared/clip.ts';
 import { BrowserStreams, bridgeStreamPort } from './browserStreams.ts';
 import type { ServerEvent } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
@@ -130,7 +131,8 @@ export function frameRemoteMessage(input: z.infer<typeof remoteMessageInput>, ag
   const { delegation, ...rest } = input;
   if (agents.some(agent => agent.id === rest.toAgentId && agent.role === 'super')) return { ok: false, status: 403, code: 'super-not-allowed', message: 'The SuperAgent takes messages only from agents on its own machine.' };
   const clash = agents.some(agent => agent.name.toLowerCase() === rest.fromName.toLowerCase());
-  const fromName = clash ? `${rest.fromName} (${friendlyMachineName(deviceName)})`.slice(0, 120) : rest.fromName;
+  // At most 120 UTF-16 units, an emoji the cut lands in dropped whole (ACH-337).
+  const fromName = clash ? sliceUnits(`${rest.fromName} (${friendlyMachineName(deviceName)})`, 120) : rest.fromName;
   return {
     ok: true,
     message: {
