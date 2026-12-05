@@ -62,3 +62,17 @@ test('each Rust result rechecks the caller; only successful main non-Claude read
     }
   } finally { await h.manager.shutdown(); }
 });
+
+test('tool metadata does not scan citation history', async () => {
+  const h = harness();
+  try {
+    const mentions = h.manager.coreRefsSources().mentions;
+    let scans = 0;
+    const original = mentions.counts.bind(mentions);
+    mentions.counts = () => { scans++; return original(); };
+    assert.deepEqual(coreRefsContext(h.manager, 'ALL-N1', false), { projects: [], counts: {}, citations: [] });
+    assert.equal(scans, 0);
+    coreRefsContext(h.manager);
+    assert.equal(scans, 1, 'HTTP views still receive live counts');
+  } finally { await h.manager.shutdown(); }
+});

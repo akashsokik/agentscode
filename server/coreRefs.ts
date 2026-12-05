@@ -15,7 +15,7 @@ export function mountCoreRefs(app: Express, manager: AgentManager, auth: UserAut
         if (req.body?.tool !== 'ref_get' && req.body?.tool !== 'ref_search') throw new HttpError(400, 'Unknown core refs tool.');
         manager.checkCoreReadCaller(typeof req.body.token === 'string' ? req.body.token : '', req.body.tool);
       }
-      res.json(coreRefsContext(manager, typeof req.body?.id === 'string' ? req.body.id : undefined));
+      res.json(coreRefsContext(manager, typeof req.body?.id === 'string' ? req.body.id : undefined, req.body?.token === undefined));
     } else if (req.params.operation === 'result') {
       res.json(coreRefsResult(manager, req.body?.token, req.body?.tool, req.body?.result));
     } else {
@@ -24,13 +24,17 @@ export function mountCoreRefs(app: Express, manager: AgentManager, auth: UserAut
   });
 }
 
-export function coreRefsContext(manager: AgentManager, rawId?: string): unknown {
+export function coreRefsContext(manager: AgentManager, rawId?: string, includeCitations = true): unknown {
   const { projects, mentions } = manager.coreRefsSources();
+  const live = projects.map(({ id, code, name }) => ({ id, code, name }));
+  // Tool reads need only project resolution. Their TS implementation never scans transcripts;
+  // keep that property, especially for the first read of a large history.
+  if (!includeCitations) return { projects: live, counts: {}, citations: [] };
   const ref = parseRefId(rawId);
   const detail = ref ? mentions.citations(ref.id) : undefined;
   const counts = Object.fromEntries(mentions.counts());
   if (ref && detail) counts[ref.id] = detail.count;
-  return { projects: projects.map(({ id, code, name }) => ({ id, code, name })), counts, citations: detail?.citations ?? [] };
+  return { projects: live, counts, citations: detail?.citations ?? [] };
 }
 
 export function coreRefsResult(manager: AgentManager, token: unknown, tool: unknown, result: unknown): unknown {
