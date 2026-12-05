@@ -15,7 +15,7 @@ pub enum Inbound {
     #[serde(rename = "hello")]
     Hello { protocol: u32 },
     #[serde(rename = "turn")]
-    Turn { runner: String, turn: TurnSpec },
+    Turn { runner: String, turn: Box<TurnSpec> },
     #[serde(rename = "interrupt")]
     Interrupt { runner: String },
     #[serde(rename = "approval.result")]

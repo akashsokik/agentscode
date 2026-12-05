@@ -105,7 +105,8 @@ test('wiring: main starts it beside the server and stops it on quit; it ships as
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; build: { extraResources: { from: string; to: string; filter: string[] }[] } };
   assert.match(pkg.scripts['build:core'], /^cargo build --release --locked --manifest-path rust\/Cargo\.toml$/);
   assert.match(pkg.scripts['build:desktop'], /^npm run -s build:core && /, 'every desktop build (dist:mac, dist:win, dist:linux, release) builds it');
-  assert.deepEqual(pkg.build.extraResources, [{ from: 'rust/target/release', to: '.', filter: ['podcode-core', 'podcode-core.exe'] }]);
+  // ACH-281: the engine host ships beside it.
+  assert.deepEqual(pkg.build.extraResources, [{ from: 'rust/target/release', to: '.', filter: ['podcode-core', 'podcode-core.exe', 'podcode-engines', 'podcode-engines.exe'] }]);
   assert.match(read('.github/workflows/release.yml'), /- name: rust\n        run: \|\n          rustup toolchain install stable/);
   assert.match(read('scripts/release/verify-package.mjs'), /'podcode-core \(Rust sidecar\)'/);
   assert.match(read('rust/Cargo.toml'), /members = \["podcode-core"\]/);

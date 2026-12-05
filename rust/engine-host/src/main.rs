@@ -61,7 +61,7 @@ async fn main() {
                 match turn.engine.as_str() {
                     "codex" => {
                         let (interrupt, rx) = mpsc::channel(1);
-                        let task = tokio::spawn(codex::run_turn(runner.clone(), turn, out.clone(), rx));
+                        let task = tokio::spawn(codex::run_turn(runner.clone(), *turn, out.clone(), rx));
                         running.insert(runner, Running { interrupt, task });
                     }
                     other => out.hook("turnEnd", &runner, json!({ "result": { "ok": false, "summary": "", "error": format!("This engine host has no {other} adapter yet.") } })),

@@ -58,7 +58,9 @@
         "to": ".",
         "filter": [
           "podcode-core",
-          "podcode-core.exe"
+          "podcode-core.exe",
+          "podcode-engines",
+          "podcode-engines.exe"
         ]
       }
     ],
