@@ -13,3 +13,4 @@ pub mod remote_store;
 pub mod remote_routes;
 // R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
 pub mod superstore;
+pub mod localtime;

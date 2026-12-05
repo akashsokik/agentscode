@@ -47,5 +47,7 @@ unicode-normalization = "0.1"
 [dev-dependencies]
 # The SuperStore replay's zone, named (superstore/tests.rs): Windows' Local ignores TZ (ACH-271 review B1).
 chrono-tz = { version = "0.10", default-features = false }
+# The machine's zone by its IANA name (localtime.rs, ACH-341); already in the lock through chrono.
+iana-time-zone = "0.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake", "connect"] }
