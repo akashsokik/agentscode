@@ -20,7 +20,8 @@
     "build": "vite build",
     "start": "vite build && node server/index.ts",
     "setup:dev-signing": "sh scripts/setup-dev-signing.sh",
-    "build:desktop": "node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json",
+    "build:core": "cargo build --release --locked --manifest-path rust/Cargo.toml",
+    "build:desktop": "npm run -s build:core && node scripts/prepare-pty.mjs && node scripts/bundle-guard.mjs pre && vite build --outDir out/dist && node scripts/bundle-guard.mjs post && tsc -p tsconfig.desktop.json",
     "desktop": "npm run build:desktop && electron .",
     "dist:mac": "node scripts/heavy.mjs build -- npm run -s dist:mac:now --",
     "dist:mac:now": "npm run build:desktop && node scripts/dist-mac.mjs",
@@ -49,6 +50,16 @@
       "package.json"
     ],
     "asar": false,
+    "extraResources": [
+      {
+        "from": "rust/target/release",
+        "to": ".",
+        "filter": [
+          "podcode-core",
+          "podcode-core.exe"
+        ]
+      }
+    ],
     "protocols": [
       {
         "name": "PodCode",

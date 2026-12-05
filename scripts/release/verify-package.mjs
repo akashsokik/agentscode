@@ -40,6 +40,8 @@ const checks = [
   ['web app', path.join(app, 'out', 'dist', 'index.html')],
   ['electron-updater', path.join(modules, 'electron-updater', 'package.json')],
   [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
+  // The Rust sidecar (ACH-253), an extra resource beside the app folder.
+  ['podcode-core (Rust sidecar)', path.join(resources, platform === 'win32' ? 'podcode-core.exe' : 'podcode-core')],
 ];
 const ptyBinary = [path.join(pty, 'build', 'Release', 'pty.node'), path.join(pty, 'prebuilds', `${platform}-${arch}`, 'pty.node')];
 

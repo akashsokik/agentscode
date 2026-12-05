@@ -178,6 +178,16 @@ jobs:
       - name: install
         run: npm ci
 
+      # The Rust sidecar (ACH-253): build:desktop runs `cargo build --release`, native on each runner
+      # (macos-15 is arm64, macos-15-intel x64), so each package gets its own platform's podcode-core.
+      # rustup is on every GitHub-hosted image; this pins the toolchain to the current stable.
+      - name: rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+
       - name: build app
         run: npm run build:desktop
 
