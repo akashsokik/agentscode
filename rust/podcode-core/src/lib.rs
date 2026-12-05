@@ -11,5 +11,7 @@ pub mod remote_view;
 pub mod core_routes;
 pub mod remote_store;
 pub mod remote_routes;
+// R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
+pub mod superstore;
 // ACH-356: one rule for text others wrote, for the superwatch (main) and dreams (ACH-274).
 pub mod untrusted;
