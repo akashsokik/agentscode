@@ -1,0 +1,201 @@
+// The agent turn loop over the wire (ACH-285, area 1 of R0d; docs/rust-migration/inputs/tests.md (d) 1),
+// against any PODCODE_CONTRACT_TARGET. A test sends over HTTP, watches the app's socket, and drives the
+// engine's side of each turn through the stub engines (t.engines, tests/contract/engine/, ACH-259).
+//
+// Events are matched per entity (tests.md c.4): an agent's `agent` events in order among themselves, an
+// entry's `entry` upserts in order among themselves, never one global order. A server may interleave
+// unrelated entities differently and still be right. The agents here run on agy (ACP), the stub's
+// general engine; nothing below depends on which engine it is.
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import test from 'node:test';
+import { start, type EventStream, type Target } from './target.ts';
+
+type Agent = { id: string; status: string; activity: string; queued: number; sessionId: string | null; currentTask: { summary?: string } | null };
+type Entry = { id: string; agentId: string; kind: string; text: string; tool?: { name: string; status: string; output?: string } };
+
+/** The `agent` events for one agent, in the order they came. */
+const agentEvents = (s: EventStream, id: string): Agent[] => s.messages.filter(m => m?.type === 'agent' && m.agent.id === id).map(m => m.agent);
+/** The `entry` upserts for one entry, in the order they came. */
+const entryEvents = (s: EventStream, id: string): Entry[] => s.messages.filter(m => m?.type === 'entry' && m.entry.id === id).map(m => m.entry);
+/** Where the stream is now: a wait given this mark counts only what comes after it. */
+const mark = (s: EventStream) => new Set(s.messages);
+/** The next `agent` event for this agent that matches (after `since`, when given). */
+const agentWhen = (s: EventStream, id: string, match: (a: Agent) => boolean, what: string, since?: Set<unknown>): Promise<Agent> =>
+  s.next(m => !since?.has(m) && m?.type === 'agent' && m.agent.id === id && match(m.agent), what).then(m => m.agent);
+/** The next `entry` event for this agent that matches. */
+const entryWhen = (s: EventStream, agentId: string, match: (e: Entry) => boolean, what: string): Promise<Entry> =>
+  s.next(m => m?.type === 'entry' && m.entry.agentId === agentId && match(m.entry), what).then(m => m.entry);
+/** A turn that ended leaves the agent done, idle or in error: never working or waiting. */
+const settled = (a: Agent) => a.status !== 'working' && a.status !== 'waiting';
+
+async function agentOn(t: Target, name: string): Promise<Agent> {
+  return t.api.createAgent({ name, engine: 'antigravity', projectId: null, autonomy: 'full' });
+}
+
+async function stateOf(t: Target, id: string): Promise<Agent> {
+  return (await t.api.state()).agents.find((a: Agent) => a.id === id);
+}
+
+test('a turn: the user entry, the engine turn with activity, entry and agent upserts, then done', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    await s.next(m => m?.type === 'snapshot', 'the snapshot first');
+    const ada = await agentOn(t, 'Ada');
+    // The composer's own id for the send (ACH-228: a UUID, or the server picks one).
+    const sendId = randomUUID();
+    await t.api.send(ada.id, 'Fix the flaky test', { sendId });
+
+    // The user's entry, under the id the window gave it (ACH-228), and the agent at work.
+    const user = await entryWhen(s, ada.id, e => e.kind === 'user', 'the user entry');
+    assert.equal(user.id, sendId);
+    assert.equal(user.text, 'Fix the flaky test');
+    await agentWhen(s, ada.id, a => a.status === 'working', 'Ada working');
+
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: 'Fix the flaky test' });
+    assert.ok(turn.prompt.endsWith('Fix the flaky test'), 'the prompt reached the engine');
+    assert.equal(turn.fresh, true);
+
+    await turn.think();
+    await agentWhen(s, ada.id, a => a.activity === 'Thinking', 'Thinking');
+    const file = path.join(turn.cwd, 'store.ts');
+    await turn.tool('Read', { file_path: file }, { output: 'export class Store {}' });
+    const tool = await entryWhen(s, ada.id, e => e.kind === 'tool' && e.tool?.status === 'ok', 'the Read call, finished');
+    assert.equal(tool.tool?.name, 'Read');
+    assert.equal(tool.tool?.output, 'export class Store {}');
+    // The tool's own upserts, in order: running, then ok (per entry, not against other entities).
+    assert.deepEqual(entryEvents(s, tool.id).map(e => e.tool?.status), ['running', 'ok']);
+    assert.ok(agentEvents(s, ada.id).some(a => a.activity === 'Reading store.ts'), 'its activity named the file');
+
+    await turn.say('The test now waits for the write.');
+    const ending = mark(s);
+    await turn.complete();
+    const done = await agentWhen(s, ada.id, settled, 'the turn ended', ending);
+    assert.equal(done.status, 'done');
+    assert.equal(done.currentTask, null);
+    const reply = await entryWhen(s, ada.id, e => e.kind === 'agent', 'the reply');
+    assert.equal(reply.text, 'The test now waits for the write.');
+
+    // Ada's own events, in her order: working, then done; the turn's prompt is now hers in the state.
+    const statuses = agentEvents(s, ada.id).map(a => a.status);
+    assert.ok(statuses.indexOf('working') < statuses.lastIndexOf('done'), statuses.join(' '));
+    assert.equal((await stateOf(t, ada.id)).sessionId, turn.sessionId);
+
+    // What a reconnecting window loads: the same entries, merged.
+    const entries = (await t.api.entries(ada.id)) as Entry[];
+    const byId = new Map(entries.map(e => [e.id, e]));
+    assert.equal(byId.get(sendId)?.kind, 'user');
+    assert.equal(byId.get(tool.id)?.tool?.status, 'ok');
+    assert.equal(byId.get(reply.id)?.text, 'The test now waits for the write.');
+    assert.ok(entries.findIndex(e => e.id === sendId) < entries.findIndex(e => e.id === reply.id));
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
+test('a send while a turn runs shows at once and queues; a retried send id is one entry and one turn', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    const [sendA, sendB] = [randomUUID(), randomUUID()];
+    await t.api.send(ada.id, 'First task', { sendId: sendA });
+    const first = await t.engines.nextTurn({ text: 'First task' });
+
+    // Mid-turn: the entry shows at once (ACH-D190), the turn waits behind the running one.
+    await t.api.send(ada.id, 'Second task', { sendId: sendB });
+    const queuedEntry = await entryWhen(s, ada.id, e => e.id === sendB, 'the queued prompt\'s entry');
+    assert.equal(queuedEntry.kind, 'user');
+    await agentWhen(s, ada.id, a => a.queued === 1, 'one prompt queued');
+
+    // The window retries the same send (a timeout, a reconnect): nothing new (ACH-228).
+    await t.api.send(ada.id, 'Second task', { sendId: sendB });
+    await t.idle();
+    assert.equal(entryEvents(s, sendB).length, 1, 'one entry for the send id');
+    assert.equal(t.engines.turns.length, 1, 'no turn for the retry while the first runs');
+
+    await first.complete('First done.');
+    const second = await t.engines.nextTurn({ text: 'Second task' });
+    assert.ok(second.prompt.endsWith('Second task'));
+    assert.equal(second.sessionId, first.sessionId, 'the same session goes on');
+    const ending = mark(s);
+    await second.complete('Second done.');
+    await agentWhen(s, ada.id, a => settled(a) && a.queued === 0, 'both turns done', ending);
+    await t.idle();
+    assert.equal(t.engines.turns.filter(turn => turn.prompt.endsWith('Second task')).length, 1, 'one turn for the retried send');
+    const entries = (await t.api.entries(ada.id)) as Entry[];
+    assert.equal(entries.filter(e => e.id === sendB).length, 1);
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
+test('stop ends the running turn; a new session starts the next turn fresh', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    await t.api.send(ada.id, 'Long job');
+    const turn = await t.engines.nextTurn({ text: 'Long job' });
+    await agentWhen(s, ada.id, a => a.status === 'working', 'working');
+
+    const stopping = mark(s);
+    await t.api.stop(ada.id);
+    assert.equal(await turn.cancelled, 'cancel', 'the engine was told to cancel');
+    await agentWhen(s, ada.id, settled, 'stopped', stopping);
+    await assert.rejects(turn.say('too late'), /already ended|exited/);
+
+    await t.api.newSession(ada.id);
+    await agentWhen(s, ada.id, a => a.sessionId === null, 'the session cleared');
+    await t.api.send(ada.id, 'Start over');
+    const next = await t.engines.nextTurn({ text: 'Start over' });
+    assert.equal(next.fresh, true, 'a new session');
+    assert.notEqual(next.sessionId, turn.sessionId);
+    const ending = mark(s);
+    await next.complete('Fresh start.');
+    await agentWhen(s, ada.id, a => settled(a) && a.sessionId === next.sessionId, 'done on the new session', ending);
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
+test('a prompt queued behind a turn survives a restart; the cut turn is not run again', async () => {
+  const t = await start();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    const [sendRun, sendWait] = [randomUUID(), randomUUID()];
+    await t.api.send(ada.id, 'Running when the server stops', { sendId: sendRun });
+    const cut = await t.engines.nextTurn({ text: 'Running when the server stops' });
+    await t.api.send(ada.id, 'Waiting behind it', { sendId: sendWait });
+    await t.idle();
+
+    await t.restart();
+    assert.ok(cut.ended, 'the running turn ended with the server');
+
+    // After the restart: the queued prompt runs, once; the cut one is marked, not run again.
+    const s = await t.ws();
+    try {
+      const resumed = await t.engines.nextTurn({ text: 'Waiting behind it' });
+      assert.ok(resumed.prompt.endsWith('Waiting behind it'));
+      const ending = mark(s);
+      await resumed.complete('Picked up.');
+      await agentWhen(s, ada.id, settled, 'the replayed turn ended', ending);
+      await t.idle();
+      assert.equal(t.engines.turns.filter(turn => turn.prompt.endsWith('Running when the server stops')).length, 1, 'the cut turn ran once');
+      assert.equal(t.engines.turns.filter(turn => turn.prompt.endsWith('Waiting behind it')).length, 1, 'the queued prompt ran once');
+      const entries = (await t.api.entries(ada.id)) as Entry[];
+      assert.ok(entries.some(e => e.kind === 'system' && /PodCode restarted; this turn was cut\. The messages queued behind it run next\./.test(e.text)), 'the cut turn is marked');
+      assert.equal(entries.filter(e => e.id === sendWait).length, 1, 'its entry, once');
+      assert.equal(entries.filter(e => e.id === sendRun).length, 1);
+    } finally {
+      await s.close();
+    }
+  } finally {
+    await t.stop();
+  }
+});

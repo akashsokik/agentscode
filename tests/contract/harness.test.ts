@@ -1,8 +1,6 @@
 // The contract harness's own checks (ACH-256): what every target must give, under any
 // PODCODE_CONTRACT_TARGET. Run with `npm run test:contract` (inproc), or with the variable set.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import test from 'node:test';
 import { start, targetKind } from './target.ts';
 
@@ -69,16 +67,16 @@ test('only the stand-in engines run, and only to answer start-up probes', { skip
     await t.idle();
     const state = await t.api.state();
     assert.ok(state.agents.length === 0);
-    const log = path.join(t.run, 'engines.ndjson');
     if (targetKind() !== 'inproc') {
       // The child's stand-ins log each call; nothing but probes ran.
-      const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l) as { name: string; args: string[] }) : [];
+      const calls = t.engines.invocations();
       assert.ok(calls.length > 0, 'the server asked its engines for their versions');
       for (const call of calls) {
-        assert.ok(['claude', 'codex', 'orcacode', 'agy'].includes(call.name));
-        const probe = call.args.includes('--version') || call.args.includes('--help') || call.args.includes('models') || call.args.includes('--list-models') || call.args.includes('--list-providers') || call.name === 'claude';
-        assert.ok(probe, `only start-up probes: ${call.name} ${call.args.join(' ')}`);
+        assert.ok(['claude', 'codex', 'orcacode', 'agy'].includes(call.engine));
+        const probe = call.argv.includes('--version') || call.argv.includes('--help') || call.argv.includes('models') || call.argv.includes('--list-models') || call.argv.includes('--list-providers') || call.engine === 'claude';
+        assert.ok(probe, `only start-up probes: ${call.engine} ${call.argv.join(' ')}`);
       }
+      assert.equal(t.engines.turns.length, 0, 'no turn reached an engine');
     }
   } finally {
     await t.stop();

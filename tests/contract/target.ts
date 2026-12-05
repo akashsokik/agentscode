@@ -16,8 +16,9 @@
  * lists that folder, ALL-N39) holding:
  *   home/      HOME for the server, so nothing it reads or writes is the user's own
  *   podcode/   its data folder (PODCODE_HOME)
- *   bin/       claude, codex, orcacode and agy stand-ins (stubEngine.mjs), first on PATH, so a real
- *              engine CLI can never run; they answer the start-up probes and refuse everything else
+ *   bin/       claude, codex, orcacode and agy stand-ins (engine/stub.mjs, ACH-259), first on PATH, so a
+ *              real engine CLI can never run; they answer the start-up probes, and run the turns a test
+ *              drives through t.engines (engine/hub.ts); gh is refused
  * A child server gets a free port the harness picked (with a retry when it was taken meanwhile), the
  * contract key, PODCODE_CONTRACT=1, and no PODCODE_ or AGENTSCODE_ setting of this process. The
  * folder is removed on stop(), unless PODCODE_CONTRACT_KEEP=1.
@@ -29,12 +30,13 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
+import { startEngineHub, type EngineHub } from './engine/hub.ts';
 
 export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
 
 const KINDS: readonly TargetKind[] = ['inproc', 'ts', 'rust', 'url'];
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
-const STUB = path.join(import.meta.dirname, 'stubEngine.mjs');
+const STUB = path.join(import.meta.dirname, 'engine', 'stub.mjs');
 /** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
 export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
 /** Other CLIs a route could reach out with: a stand-in that refuses, so no test ever calls GitHub. */
@@ -89,6 +91,11 @@ export interface Target {
   ws(route?: string): Promise<EventStream>;
   /** The manager's verbs as the routes that carry them (tests.md c.6). */
   api: ContractApi;
+  /**
+   * The run's stub engines (engine/hub.ts, ACH-259): `nextTurn()` hands out each prompt that reaches
+   * an engine, for the test to drive; `invocations()` lists every call. Not on a url target.
+   */
+  engines: EngineHub;
   /** A folder of the run's own, made if missing: for test projects. */
   dir(name: string): string;
   /**
@@ -210,21 +217,27 @@ export interface Run {
   home: string;
   data: string;
   bin: string;
-  stubLog: string;
+  /** The stub engines' control socket and invocation log, for this run only. */
+  engines: EngineHub;
 }
 
-/** A run folder: HOME, data folder and stand-in engines (also for tests/contractGate.test.ts). */
-export function makeRun(): Run {
+/**
+ * A run folder: HOME, data folder and stand-in engines. Each stand-in carries this run's hub in its
+ * own script, never in process.env, so two servers in one test process never drive each other's turns.
+ */
+export async function makeRun(options: { policy?: 'hold' | 'auto' } = {}): Promise<Run> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-contract-'));
-  const run = { root, home: path.join(root, 'home'), data: path.join(root, 'podcode'), bin: path.join(root, 'bin'), stubLog: path.join(root, 'engines.ndjson') };
+  const run = { root, home: path.join(root, 'home'), data: path.join(root, 'podcode'), bin: path.join(root, 'bin'), engines: await startEngineHub({ dir: root, policy: options.policy }) };
   for (const dir of [run.home, run.data, run.bin]) fs.mkdirSync(dir, { recursive: true });
+  const env = Object.entries(run.engines.env).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join(' ');
   for (const name of [...ENGINE_BINARIES, ...OTHER_STUBS]) {
-    fs.writeFileSync(path.join(run.bin, name), `#!/bin/sh\nexec "${process.execPath}" "${STUB}" ${name} "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(run.bin, name), `#!/bin/sh\nexec env ${env} "${process.execPath}" "${STUB}" ${name} "$@"\n`, { mode: 0o755 });
   }
   return run;
 }
 
-export function removeRun(run: Run): void {
+export async function removeRun(run: Run): Promise<void> {
+  await run.engines.close();
   if (process.env.PODCODE_CONTRACT_KEEP === '1') return;
   fs.rmSync(run.root, { recursive: true, force: true });
 }
@@ -260,10 +273,14 @@ function requester(getBase: () => string, key: string): Target['http'] {
   };
 }
 
-function common(kind: TargetKind, run: Run | null, key: string, getBase: () => string): Pick<Target, 'http' | 'ws' | 'api' | 'dir' | 'idle' | 'advanceClock'> {
+function common(kind: TargetKind, run: Run | null, key: string, getBase: () => string): Pick<Target, 'http' | 'ws' | 'api' | 'engines' | 'dir' | 'idle' | 'advanceClock'> {
   const http = requester(getBase, key);
   return {
     http,
+    get engines(): EngineHub {
+      if (!run) throw new Error(`The ${kind} target runs its own engines, not this harness's stubs.`);
+      return run.engines;
+    },
     ws: (route = '/ws') => openSocket(getBase(), http, route),
     api: new ContractApi(http),
     dir: (name: string) => {
@@ -303,30 +320,33 @@ async function waitForCode(read: () => string, after?: string): Promise<string> 
  * folder (its Store's); this one only takes what those modules write.
  */
 let inprocShared: Run | null = null;
-function pinInprocProcess(): Run {
+async function pinInprocProcess(): Promise<Run> {
   if (inprocShared) return inprocShared;
-  inprocShared = makeRun();
+  // Its stand-ins are only on PATH, for a lookup that misses the engines map: a turn there ends at once.
+  inprocShared = await makeRun({ policy: 'auto' });
   process.env.HOME = inprocShared.home;
   process.env.PODCODE_HOME = inprocShared.data;
   delete process.env.AGENTSCODE_HOME;
   process.env.PATH = `${inprocShared.bin}${path.delimiter}${process.env.PATH ?? ''}`;
   const shared = inprocShared;
-  process.once('exit', () => removeRun(shared));
+  // Its hub's socket must not keep the test process alive; the folder goes when the process does.
+  process.once('exit', () => { if (process.env.PODCODE_CONTRACT_KEEP !== '1') fs.rmSync(shared.root, { recursive: true, force: true }); });
   return shared;
 }
 
 async function startInproc(options: StartOptions): Promise<Target> {
-  const shared = pinInprocProcess();
-  const run = makeRun();
+  await pinInprocProcess();
+  const run = await makeRun();
   options.seed?.(run.data, run.root);
   const key = randomBytes(32).toString('hex');
   const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
   ]);
-  // The stand-ins, by absolute path: never a real engine, wherever this process's PATH points.
-  const stub = (name: string) => ({ available: true, path: path.join(shared.bin, name), version: '0.0.0' });
-  const engines = { claude: stub('claude'), codex: stub('codex'), orcacode: stub('orcacode'), antigravity: stub('agy') };
+  // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
+  // and each server's turns reach its own hub (t.engines).
+  const hubEngines = run.engines.engines();
+  const engines = Object.fromEntries(Object.entries(hubEngines).map(([kind, info]) => [kind, { ...info, path: path.join(run.bin, path.basename(info.path!)) }])) as typeof hubEngines;
   let base = '';
   let server: import('node:http').Server | null = null;
   let manager: InstanceType<typeof AgentManager> | null = null;
@@ -377,7 +397,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
     ...common('inproc', run, key, () => base),
     loginCode: (after?: string) => waitForCode(() => latestCode, after),
     restart: async () => { await halt(); await boot(); },
-    stop: async () => { await halt(); removeRun(run); },
+    stop: async () => { await halt(); await removeRun(run); },
   };
 }
 
@@ -395,7 +415,6 @@ export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv
     PATH: `${run.bin}${path.delimiter}${process.env.PATH ?? ''}`,
     PODCODE_CONTRACT: '1',
     PODCODE_CONTRACT_KEY: key,
-    PODCODE_STUB_LOG: run.stubLog,
   };
 }
 
@@ -416,7 +435,7 @@ async function healthy(base: string): Promise<boolean> {
 }
 
 async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
-  const run = makeRun();
+  const run = await makeRun();
   options.seed?.(run.data, run.root);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
@@ -465,7 +484,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
     ...common(kind, run, key, () => base),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
     restart: async () => { await halt(); await launch(); },
-    stop: async () => { await halt(); removeRun(run); },
+    stop: async () => { await halt(); await removeRun(run); },
   };
 }
 

@@ -55,7 +55,7 @@ test('the contract clock only moves forward by what a test adds', () => {
 
 /** Starts server/index.ts with `extra` settings in a run folder; resolves with its exit, or a probe of it once it answers. */
 async function server(extra: NodeJS.ProcessEnv, probe: (base: string) => Promise<void>): Promise<{ exited: number | null; log: string }> {
-  const run = makeRun();
+  const run = await makeRun();
   const port = await freePort();
   const env = childEnv(run, port, KEY);
   delete env[CONTRACT_ENV];
@@ -76,7 +76,7 @@ async function server(extra: NodeJS.ProcessEnv, probe: (base: string) => Promise
   } finally {
     try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* gone */ }
     await Promise.race([gone, new Promise(resolve => setTimeout(resolve, 3000))]);
-    removeRun(run);
+    await removeRun(run);
   }
 }
 

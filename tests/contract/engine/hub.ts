@@ -335,6 +335,9 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
     server.once('error', reject);
     server.listen(socketPath, () => resolve());
   });
+  // A hub nobody closed (a shared run's) never keeps the test process alive; a test waiting on a
+  // turn has its own timer.
+  server.unref();
 
   const env = { PODCODE_FAKE_ENGINE: 'stub', PODCODE_FAKE_ENGINE_CTL: socketPath, PODCODE_FAKE_ENGINE_LOG: logPath };
 
