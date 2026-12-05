@@ -75,6 +75,7 @@ anyhow 1.0.105 (LICENSE-APACHE)
 itoa 1.0.19 (LICENSE-APACHE)
 libc 0.2.191 (LICENSE-APACHE)
 proc-macro2 1.0.107 (LICENSE-APACHE)
+process-wrap 11.0.0 (LICENSE-APACHE)
 quote 1.0.47 (LICENSE-APACHE)
 ryu 1.0.23 (LICENSE-APACHE)
 serde 1.0.229 (LICENSE-APACHE)
@@ -280,6 +281,7 @@ linux-raw-sys 0.12.1 (LICENSE-MIT)
 once_cell 1.21.4 (LICENSE-MIT)
 pin-project-lite 0.2.19 (LICENSE-MIT)
 proc-macro2 1.0.107 (LICENSE-MIT)
+process-wrap 11.0.0 (LICENSE-MIT)
 quote 1.0.47 (LICENSE-MIT)
 rustix 1.1.6 (LICENSE-MIT)
 serde 1.0.229 (LICENSE-MIT)
@@ -1503,7 +1505,12 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 --------------------------------------------------------------------------------
+futures 0.3.34 (LICENSE-APACHE)
+futures-channel 0.3.34 (LICENSE-APACHE)
 futures-core 0.3.34 (LICENSE-APACHE)
+futures-executor 0.3.34 (LICENSE-APACHE)
+futures-io 0.3.34 (LICENSE-APACHE)
+futures-macro 0.3.34 (LICENSE-APACHE)
 futures-sink 0.3.34 (LICENSE-APACHE)
 futures-task 0.3.34 (LICENSE-APACHE)
 futures-util 0.3.34 (LICENSE-APACHE)
@@ -1713,7 +1720,12 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 --------------------------------------------------------------------------------
+futures 0.3.34 (LICENSE-MIT)
+futures-channel 0.3.34 (LICENSE-MIT)
 futures-core 0.3.34 (LICENSE-MIT)
+futures-executor 0.3.34 (LICENSE-MIT)
+futures-io 0.3.34 (LICENSE-MIT)
+futures-macro 0.3.34 (LICENSE-MIT)
 futures-sink 0.3.34 (LICENSE-MIT)
 futures-task 0.3.34 (LICENSE-MIT)
 futures-util 0.3.34 (LICENSE-MIT)
@@ -3039,6 +3051,7 @@ THE SOFTWARE.
 
 --------------------------------------------------------------------------------
 nix 0.28.0 (LICENSE)
+nix 0.32.0 (LICENSE)
 --------------------------------------------------------------------------------
 
 The MIT License (MIT)
@@ -3510,6 +3523,40 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+process-wrap 11.0.0 (COPYRIGHT)
+--------------------------------------------------------------------------------
+
+Short version for non-lawyers:
+
+This project is dual-licensed under Apache 2.0 and MIT terms.
+
+
+Longer version:
+
+Copyrights in this project are retained by their contributors. No copyright
+assignment is required to contribute.
+
+Some files include explicit copyright notices and/or license notices.
+For full authorship information, see the version control history.
+
+Except as otherwise noted (below and/or in individual files), the project is
+licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
+<http://www.apache.org/licenses/LICENSE-2.0> or the MIT license <LICENSE-MIT>
+or <http://opensource.org/licenses/MIT>, at your option.
+
+
+The read2() method in src/std/core.rs is adapted from the read2()
+function in the Rust stdlib at sys/unix/pipe.rs, copyright the Rust Contributors,
+licensed under Apache 2.0 and MIT.
+<https://github.com/rust-lang/rust/blob/c9aa2595d9ba2313bbfcc8e0244231baa9c5d9e0/library/std/src/sys/unix/pipe.rs#L76-L122>
+
+
+The job_object() and resume_threads() methods in src/windows.rs are
+adapted from the Windows™ version of the new() method in watchexec at
+src/process.rs, copyright Matt Green, licensed under Apache 2.0 only.
+<https://github.com/watchexec/watchexec/blob/07974e0d1411e79e653a5a5f610f923834628038/lib/src/process.rs#L305-L393>
 
 --------------------------------------------------------------------------------
 rand 0.9.5 (COPYRIGHT)
@@ -5191,8 +5238,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 --------------------------------------------------------------------------------
+windows 0.62.2 (license-apache-2.0)
+windows-collections 0.3.2 (license-apache-2.0)
+windows-core 0.62.2 (license-apache-2.0)
+windows-future 0.3.2 (license-apache-2.0)
+windows-implement 0.60.2 (license-apache-2.0)
+windows-interface 0.59.3 (license-apache-2.0)
 windows-link 0.2.1 (license-apache-2.0)
+windows-numerics 0.3.1 (license-apache-2.0)
+windows-result 0.4.1 (license-apache-2.0)
+windows-strings 0.5.1 (license-apache-2.0)
 windows-sys 0.61.2 (license-apache-2.0)
+windows-threading 0.2.1 (license-apache-2.0)
 --------------------------------------------------------------------------------
 
 Apache License
@@ -5398,8 +5455,18 @@ Apache License
    limitations under the License.
 
 --------------------------------------------------------------------------------
+windows 0.62.2 (license-mit)
+windows-collections 0.3.2 (license-mit)
+windows-core 0.62.2 (license-mit)
+windows-future 0.3.2 (license-mit)
+windows-implement 0.60.2 (license-mit)
+windows-interface 0.59.3 (license-mit)
 windows-link 0.2.1 (license-mit)
+windows-numerics 0.3.1 (license-mit)
+windows-result 0.4.1 (license-mit)
+windows-strings 0.5.1 (license-mit)
 windows-sys 0.61.2 (license-mit)
+windows-threading 0.2.1 (license-mit)
 --------------------------------------------------------------------------------
 
 MIT License

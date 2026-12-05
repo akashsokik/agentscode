@@ -124,7 +124,12 @@ Compiled into podcode-core and podcode-engines. Each crate's license files are i
   - filedescriptor 0.8.3, MIT, https://github.com/wezterm/wezterm
   - foldhash 0.2.0, Zlib, https://github.com/orlp/foldhash
   - form_urlencoded 1.2.3, MIT OR Apache-2.0, https://github.com/servo/rust-url
+  - futures 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
+  - futures-channel 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
   - futures-core 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
+  - futures-executor 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
+  - futures-io 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
+  - futures-macro 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
   - futures-sink 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
   - futures-task 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
   - futures-util 0.3.34, MIT OR Apache-2.0, https://github.com/rust-lang/futures-rs
@@ -149,12 +154,14 @@ Compiled into podcode-core and podcode-engines. Each crate's license files are i
   - mime 0.3.18, MIT OR Apache-2.0, https://github.com/hyperium/mime
   - mio 1.2.5, MIT, https://github.com/tokio-rs/mio
   - nix 0.28.0, MIT, https://github.com/nix-rust/nix
+  - nix 0.32.0, MIT, https://github.com/nix-rust/nix
   - once_cell 1.21.4, MIT OR Apache-2.0, https://github.com/matklad/once_cell
   - percent-encoding 2.3.2, MIT OR Apache-2.0, https://github.com/servo/rust-url/
   - pin-project-lite 0.2.19, Apache-2.0 OR MIT, https://github.com/taiki-e/pin-project-lite
   - portable-pty 0.9.0, MIT, https://github.com/wezterm/wezterm
   - ppv-lite86 0.2.21, MIT OR Apache-2.0, https://github.com/cryptocorrosion/cryptocorrosion
   - proc-macro2 1.0.107, MIT OR Apache-2.0, https://github.com/dtolnay/proc-macro2
+  - process-wrap 11.0.0, Apache-2.0 OR MIT, https://github.com/watchexec/process-wrap
   - quote 1.0.47, MIT OR Apache-2.0, https://github.com/dtolnay/quote
   - r-efi 5.3.0, MIT OR Apache-2.0 OR LGPL-2.1-or-later, https://github.com/r-efi/r-efi
   - rand 0.9.5, MIT OR Apache-2.0, https://github.com/rust-random/rand
@@ -204,12 +211,22 @@ Compiled into podcode-core and podcode-engines. Each crate's license files are i
   - winapi 0.3.9, MIT/Apache-2.0, https://github.com/retep998/winapi-rs
   - winapi-i686-pc-windows-gnu 0.4.0, MIT/Apache-2.0, https://github.com/retep998/winapi-rs
   - winapi-x86_64-pc-windows-gnu 0.4.0, MIT/Apache-2.0, https://github.com/retep998/winapi-rs
+  - windows 0.62.2, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-collections 0.3.2, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-core 0.62.2, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-future 0.3.2, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-implement 0.60.2, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-interface 0.59.3, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
   - windows-link 0.2.1, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-numerics 0.3.1, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-result 0.4.1, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-strings 0.5.1, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
   - windows-sys 0.61.2, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+  - windows-threading 0.2.1, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
   - winreg 0.10.1, MIT, https://github.com/gentoo90/winreg-rs
   - wit-bindgen 0.57.1, Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT, https://github.com/bytecodealliance/wit-bindgen
   - zerocopy 0.8.66, BSD-2-Clause OR Apache-2.0 OR MIT, https://github.com/google/zerocopy
   - zerocopy-derive 0.8.66, BSD-2-Clause OR Apache-2.0 OR MIT, https://github.com/google/zerocopy
   - zmij 1.0.23, MIT, https://github.com/dtolnay/zmij
-Build and test only, not shipped: cfg_aliases 0.1.1, version_check 0.9.5.
+Build and test only, not shipped: cfg_aliases 0.1.1, cfg_aliases 0.2.2, version_check 0.9.5.
 End of the Rust crates.
