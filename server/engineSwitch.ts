@@ -4,6 +4,7 @@
 // engines, so the new one opens with a short handoff: a summary of the old session, built here from
 // PodCode's own transcript (no model call), bounded in size. Pure; AgentManager.update drives it.
 import { ENGINE_LABELS, type EngineKind, type Entry } from '../shared/types.ts';
+import { clip as clipText } from '../shared/clip.ts';
 
 /** The handoff's whole size, in characters: about a page. */
 export const HANDOFF_MAX = 3000;
@@ -24,10 +25,8 @@ export interface PendingHandoff {
   body: string;
 }
 
-const clip = (text: string, max: number) => {
-  const flat = String(text ?? '').replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
-};
+/** One line, at most `max` units, '…' when cut; never half an emoji (shared/clip.ts, ACH-332). */
+const clip = (text: string, max: number) => clipText(String(text ?? ''), max, '…');
 
 /** The entries of the session that just ended: everything since its last fresh start, oldest first. */
 export function lastSession(entries: readonly Entry[]): Entry[] {

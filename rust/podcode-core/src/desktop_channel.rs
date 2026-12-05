@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
 use std::{
     collections::HashMap,
-    future::Future,
-    pin::Pin,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -406,29 +404,8 @@ impl Client {
     }
 }
 
-// Replaced by remote_store::{SealKind, SealFuture, Sealer} once ACH-328 merges.
-// Keep this provisional seam identical to ACH-328 at 7b12600; do not fork its contract.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SealKind {
-    SafeStorage,
-    None,
-}
-impl SealKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::SafeStorage => "safeStorage",
-            Self::None => "none",
-        }
-    }
-}
-
-pub type SealFuture<'a> = Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>>;
-/// R12a seam: None means unavailable/refused/timed out, exactly as TS's Sealer null result.
-pub trait Sealer: Send + Sync {
-    fn kind(&self) -> SealKind;
-    fn seal<'a>(&'a self, text: &'a str) -> SealFuture<'a>;
-    fn open<'a>(&'a self, sealed: &'a str) -> SealFuture<'a>;
-}
+// ACH-328 owns the sealing contract; re-export it for existing channel consumers.
+pub use crate::remote_store::{SealFuture, SealKind, Sealer};
 #[derive(Clone)]
 pub struct ChannelSealer {
     client: Client,
@@ -536,13 +513,15 @@ mod tests {
             let case = case.clone();
             let expected = case["result"].as_str().map(str::to_owned);
             let request = case["request"].clone();
+            // Exercise the same trait object MachineStore accepts, not a parallel local seam.
+            let sealer: Box<dyn crate::remote_store::Sealer> = Box::new(sealer);
             let call = tokio::spawn(async move {
-                sealer
-                    .ask(
-                        request["op"].as_str().unwrap(),
-                        request["data"].as_str().unwrap(),
-                    )
-                    .await
+                let data = request["data"].as_str().unwrap();
+                match request["op"].as_str().unwrap() {
+                    "seal" => sealer.seal(data).await,
+                    "open" => sealer.open(data).await,
+                    op => panic!("unexpected oracle operation {op}"),
+                }
             });
             let request = receive(&mut peer).await;
             assert_eq!(request.payload_value().unwrap(), case["request"]);

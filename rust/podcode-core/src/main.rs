@@ -25,9 +25,12 @@ mod family;
 mod proxy;
 mod refs;
 mod switches;
+mod storage;
 mod terminals;
 mod transcripts;
+mod wakeups;
 mod prs;
+mod state;
 #[cfg(test)]
 mod proxy_tests;
 

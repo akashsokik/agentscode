@@ -20,7 +20,8 @@ test('the packaged files put the hook at out/scripts/hooks, and only the hook', 
   const pkg = JSON.parse(read('package.json')) as { build: { files: (string | { from: string; to: string; filter: string[] })[] } };
   const sets = pkg.build.files.filter((f): f is { from: string; to: string; filter: string[] } => typeof f === 'object');
   assert.deepEqual(sets, [{ from: 'scripts/hooks', to: 'out/scripts/hooks', filter: ['podcode-merge-lock'] }]);
-  assert.deepEqual(pkg.build.files.filter(f => typeof f === 'string'), ['out/**/*', 'package.json'], 'the rest of the package is unchanged');
+  // NOTICE and the Rust crates' license texts ship too (ACH-327).
+  assert.deepEqual(pkg.build.files.filter(f => typeof f === 'string'), ['out/**/*', 'package.json', 'NOTICE', 'RUST-LICENSES.txt'], 'the rest of the package is unchanged');
   const hook = path.join(root, 'scripts', 'hooks', 'podcode-merge-lock');
   assert.ok(fs.statSync(hook).isFile(), 'the source of the file set exists');
   assert.match(fs.readFileSync(hook, 'utf8'), /^#!/, 'it is a script');

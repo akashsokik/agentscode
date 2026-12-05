@@ -151,8 +151,9 @@ server/agents/describe.ts, checked against the TypeScript functions by a golden 
 ### The query spec
 
 The turn spec's fields, plus:
-- `kind`: `"turn"` (one turn, its result; a dream or a side answer) or `"models"` (only `initialize`;
-  `query.result.models` is its `models` list).
+- `kind`: `"turn"` (one turn, its result; a dream or a side answer), `"models"` (only `initialize`;
+  `query.result.models` is its `models` list), or `"run"` (OrcaCode and agy model listing: `args`
+  run with stdin closed, within `timeoutMs`; `query.result` has `ok`, `code`, `stdout`, `stderr`).
 - `forkSession`, `persistSession: false`: a side answer's copy of the session (`--fork-session`,
   `--no-session-persistence`).
 - `onlyTools`: the tools a side answer may call. Every other tool is refused by a PreToolUse hook,
@@ -175,8 +176,9 @@ The turn spec's fields, plus:
 | --- | --- | --- |
 | Codex | `codex exec --json` per turn, `exec resume <thread>` after. MCP servers get `default_tools_approval_mode="approve"`. | R10 part A |
 | Claude | `claude --output-format stream-json --input-format stream-json --verbose --permission-prompt-tool=stdio`, the arguments in the Agent SDK's order. `initialize` registers the manager's hooks; `can_use_tool` and `hook_callback` go up as `control`; `interrupt` (an 8 s fallback ends a turn the CLI never reports, and drops its late result, ACH-162); `set` becomes `set_permission_mode`, `set_model` and `apply_flag_settings`; `--resume`. One long-lived process, `longLived: true`. The supported CLI range is checked once per binary (below the minimum: the turn fails; above the range: a warning). | R10 part B |
-| OrcaCode | `orcacode --json --prompt-file`, with approvals over stdio. | R10 part C |
-| Antigravity | `agy acp` (JSON-RPC). | R10 part C |
+| OrcaCode | `orcacode --json --prompt-file <0600 file> --max-steps N [--mcp-config <0600 file>] [--resume]` per turn, the folder removed with the turn. An `approval_request` goes up as `control` (`request`: the event); the manager answers `{ decision: allow \| deny \| always }`, written to stdin. Stop: SIGINT (interrupt) or SIGTERM (close), KILL after 4 s. The turn spec's `orcacode` carries `maxSteps` and the context `windows` the manager has listed. | R10 part C |
+| Antigravity | `agy acp [--sandbox]` per turn: initialize, `session/resume` (a missing session starts over) or `session/new`, the mode, model and thought level, `session/prompt` with images. A `session/request_permission` goes up as `control` (`request`: its params); the manager answers `{ kind: allow_once \| allow_always \| reject_once }`, and the host picks the option. Stop: `session/cancel`, then TERM after the cancel grace, KILL 4 s later; a no-progress watchdog, paused while the user is asked. The turn spec's `antigravity` carries `mode`, `thoughtLevel`, `freshPrompt` (the prompt if the session turns out new) and the timings. | R10 part C |
 
-Switch: in `<data dir>/rust.json`, `"engines": { "codex": "rust" }` makes the manager use the
-external runner for that engine. Absent or `"ts"`: the in-process TypeScript runner, as before.
+Switch: in `<data dir>/rust.json`, `"engines": { "codex": "rust" }` (or `claude`, `orcacode`,
+`antigravity`) makes the manager use the external runner for that engine; its dreams and model
+listing go through the host too. Absent or `"ts"`: the in-process TypeScript runner, as before.

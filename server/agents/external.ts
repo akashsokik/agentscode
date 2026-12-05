@@ -11,6 +11,9 @@ import { commsMcpConfig, COMMS_INSTRUCTIONS, hasEyes } from '../comms/tools.ts';
 import { COMMS_SERVER } from '../config.ts';
 import { readRustSwitches } from '../rustSwitches.ts';
 import { ClaudePolicy, claudeToolPolicy } from './claude.ts';
+import { ORCACODE_COMMS_NOTE, ORCACODE_MAX_STEPS, orcacodeDecision } from './orcacode.ts';
+import { ANTIGRAVITY_COMMS_NOTE, ANTIGRAVITY_EFFORTS, ANTIGRAVITY_MODES, ANTIGRAVITY_NOT_INSTALLED, antigravityDecision } from './antigravity.ts';
+import { orcacodeWindowEntries } from '../models.ts';
 import { type ApprovalRequest, type InterruptOptions, systemInstructions, type Runner, type RunnerCommand, type RunnerContext, type RunnerImage, type RunnerInput, type SideOptions, type SideResult, type TurnResult } from './runner.ts';
 
 // ACH-281 (R10 part A, docs/rust-migration/runner-protocol.md): a Runner whose engine runs in the Rust
@@ -21,7 +24,7 @@ import { type ApprovalRequest, type InterruptOptions, systemInstructions, type R
 // arguments, its events as hooks, usage and stopping.
 
 /** Engines the host has an adapter for. */
-export const EXTERNAL_ENGINES: readonly EngineKind[] = ['codex', 'claude'];
+export const EXTERNAL_ENGINES: readonly EngineKind[] = ['codex', 'claude', 'orcacode', 'antigravity'];
 export const PROTOCOL = 1;
 export const HOST_BINARY = process.platform === 'win32' ? 'podcode-engines.exe' : 'podcode-engines';
 
@@ -42,6 +45,17 @@ export function useExternalRunner(engine: EngineKind, dataDir: string, binary: s
 type Message = Record<string, unknown> & { t?: string };
 
 const CODEX_MISSING = 'The Codex CLI was not found on this machine. Install it with `npm i -g @openai/codex`.';
+const ORCACODE_MISSING = 'The OrcaCode CLI was not found on this machine. Install it with `curl -fsSL https://orcapods.ai/orcacode.sh | sh`.';
+
+/** A folder an engine can be pointed at: absolute and there (OrcaCode and agy refuse others). */
+function isDirectory(dir: string): boolean {
+  try {
+    return path.isAbsolute(dir) && fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 const CLAUDE_MISSING = 'The Claude Code CLI was not found on this machine. Install it with `npm i -g @anthropic-ai/claude-code`.';
 const SIDE_REFUSAL = 'This is a side answer beside your running turn: you can only read here, and only in your own folders. If the answer needs this, say so as your instructions for side answers tell you.';
 
@@ -101,9 +115,13 @@ export class ExternalRunner implements Runner {
   /** Side answers running now (query ids), so a stop or a close ends them too. */
   private sides = new Set<string>();
 
-  constructor(ctx: RunnerContext, binary: string) {
+  /** agy's timings, shorter in tests (antigravity.ts AntigravityTimings). */
+  private timings: { startMs?: number; cancelMs?: number; watchdogMs?: number };
+
+  constructor(ctx: RunnerContext, binary: string, options: { antigravity?: { startMs?: number; cancelMs?: number; watchdogMs?: number } } = {}) {
     this.ctx = ctx;
     this.binary = binary;
+    this.timings = options.antigravity ?? {};
     this.policy = ctx.agent().engine === 'claude' ? new ClaudePolicy(ctx) : null;
   }
 
@@ -124,6 +142,8 @@ export class ExternalRunner implements Runner {
     if (!options.keepQueue) this.queue = [];
     this.stopSides();
     if (!this.running) return;
+    // OrcaCode and agy: a pending approval goes with the stop (orcacode.ts, antigravity.ts approvals.abort()).
+    if (!this.claude) this.abortControls();
     this.write({ t: 'interrupt', runner: this.runnerId() });
   }
 
@@ -266,6 +286,8 @@ export class ExternalRunner implements Runner {
 
   private run(input: RunnerInput): void {
     if (this.claude) return this.runClaude(input);
+    const engine = this.ctx.agent().engine;
+    if (engine === 'orcacode' || engine === 'antigravity') return this.runOneShot(input, engine);
     const hooks = this.ctx.hooks;
     const agent = this.ctx.agent();
     this.running = true;
@@ -301,6 +323,59 @@ export class ExternalRunner implements Runner {
     };
     const host = this.ensureHost();
     if (!host) return; // ensureHost ended the turn
+    this.write({ t: 'turn', runner: agent.id, turn }, host);
+  }
+
+  /**
+   * An OrcaCode or agy turn (ACH-283): one process per turn in the host, as OrcacodeRunner and
+   * AntigravityRunner run it. The prompt is built here, as they build it.
+   */
+  private runOneShot(input: RunnerInput, engine: 'orcacode' | 'antigravity'): void {
+    const hooks = this.ctx.hooks;
+    const agent = this.ctx.agent();
+    this.running = true;
+    hooks.turnStart(input.task);
+    if (!this.ctx.binPath) {
+      this.finish({ ok: false, summary: '', error: engine === 'orcacode' ? ORCACODE_MISSING : ANTIGRAVITY_NOT_INSTALLED });
+      return;
+    }
+    const text = this.ctx.preparePrompt?.(input.text) ?? input.text;
+    const note = engine === 'orcacode' ? ORCACODE_COMMS_NOTE : ANTIGRAVITY_COMMS_NOTE;
+    const comms = this.ctx.commsToken ? `${COMMS_INSTRUCTIONS}\n${note}` : '';
+    // A new session gets the full instructions first; a resumed one only the comms rules and what changed.
+    const fresh = () => `${this.ctx.instructions?.() ?? systemInstructions(agent, this.ctx.project)}${comms ? `\n${note}` : ''}\n\n---\n\n${text}`;
+    const resumed = `${comms ? `${comms}\n\n` : ''}${text}`;
+    const config = this.ctx.commsToken ? commsMcpConfig(this.ctx.commsToken, agent.role === 'super', hasEyes(agent.role)) : null;
+    const images = (input.images ?? []).filter(image => engine === 'antigravity' || fs.existsSync(image.path)).map(image => ({ path: image.path, mediaType: image.mediaType }));
+    const turn = {
+      engine,
+      bin: this.ctx.binPath,
+      cwd: this.ctx.cwd,
+      // git in the agent's shell runs PodCode's push check (server/pushGuard.ts, ALL-D9).
+      env: Object.fromEntries(Object.entries({ ...pushGuardEnv(process.env), NO_COLOR: '1' }).filter((e): e is [string, string] => typeof e[1] === 'string')),
+      // agy picks the form once it knows whether its session resumed; OrcaCode's is decided here.
+      prompt: engine === 'orcacode' && !agent.sessionId ? fresh() : resumed,
+      images,
+      ...(agent.sessionId ? { sessionId: agent.sessionId } : {}),
+      autonomy: agent.autonomy,
+      model: agent.model ?? '',
+      effort: agent.effort ?? '',
+      mcpServers: mcpServers(config),
+      // Read each turn: a project added since is reached, and a folder that is gone is left out.
+      directories: (this.ctx.directories?.() ?? []).filter(isDirectory),
+      ...(engine === 'orcacode'
+        ? { orcacode: { maxSteps: ORCACODE_MAX_STEPS, windows: orcacodeWindowEntries() } }
+        : {
+          antigravity: {
+            mode: ANTIGRAVITY_MODES[agent.autonomy],
+            ...((ANTIGRAVITY_EFFORTS as readonly string[]).includes(agent.effort ?? '') ? { thoughtLevel: agent.effort } : {}),
+            freshPrompt: fresh(),
+            ...this.timings,
+          },
+        }),
+    };
+    const host = this.ensureHost();
+    if (!host) return;
     this.write({ t: 'turn', runner: agent.id, turn }, host);
   }
 
@@ -467,7 +542,10 @@ export class ExternalRunner implements Runner {
     const hooks = this.ctx.hooks;
     switch (m.t) {
       case 'processStarted': hooks.processStarted?.(Number(m.pid) || 0, m.longLived === true); return;
-      case 'session': if (typeof m.id === 'string') hooks.session(m.id); return;
+      case 'session':
+        // OrcaCode's summary names its session again: only a different one is news (orcacode.ts).
+        if (typeof m.id === 'string' && !(m.ifChanged === true && m.id === this.ctx.agent().sessionId)) hooks.session(m.id);
+        return;
       case 'entry': {
         const entry = m.entry as { id: string; kind: 'agent' | 'tool' | 'system'; text: string; tool?: ToolCall } | undefined;
         if (entry?.id && entry.kind) hooks.entry(entry);
@@ -522,7 +600,12 @@ export class ExternalRunner implements Runner {
     const signal = controller.signal;
     try {
       let response: unknown;
-      if (request.subtype === 'can_use_tool' && policy) {
+      const engine = this.ctx.agent().engine;
+      if (engine === 'orcacode') {
+        response = { decision: await orcacodeDecision(this.ctx, request, signal) };
+      } else if (engine === 'antigravity') {
+        response = { kind: await antigravityDecision(this.ctx, request, signal) };
+      } else if (request.subtype === 'can_use_tool' && policy) {
         const rule = request.matched_ask_rule as { source?: string; tool_name?: string; rule_content?: string } | undefined;
         const result = await policy.canUseTool(String(request.tool_name ?? ''), (request.input ?? {}) as Record<string, unknown>, {
           signal,

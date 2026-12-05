@@ -5,3 +5,6 @@ pub mod files;
 pub mod git;
 pub mod statics;
 pub mod desktop_channel;
+// ACH-275: R11f library modules only. ACH-276 owns live core registration.
+pub mod core_routes;
+pub mod remote_store;

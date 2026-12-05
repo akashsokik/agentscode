@@ -93,7 +93,9 @@ import {
   WAKE_TOOLS, type WakeTool, scheduleCheckbackInput, cancelCheckbackInput, watchIssueInput, unwatchIssueInput,
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
-import { checkbackDelay, CHECKBACKS_MAX, dueWakes, WAKE_SUMMARY, wakePrompt, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
+import { applyWatchHits, checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits } from './wakeups.ts';
+import { podcodeHeld } from './wakeGate.ts';
+import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
@@ -287,7 +289,7 @@ const CLAIM_SUGGEST_MS = 5 * 60_000;
  * turn's cost lands only when it ends, so this bounds what can run past the daily budget.
  */
 export const CLAIM_PROMPTS_IN_FLIGHT = 2;
-export const CLAIM_PROMPTS_PER_TICK = 1;
+export { CLAIM_PROMPTS_PER_TICK };
 
 export interface ManagerOptions {
   createRunner?: (ctx: RunnerContext) => Runner;
@@ -324,11 +326,12 @@ function codexWritesOnlyStart(agent: Agent): boolean {
 }
 
 /** The runner for an agent's engine. */
-/** The Rust engine host when rust.json runs Claude there (ACH-282): dreams and model listing go through it too. */
-function claudeHost(): string | null {
+/** The Rust engine host when rust.json runs this engine there (ACH-282, ACH-283): its dreams and model listing go through it too. */
+function engineHost(engine: EngineKind): string | null {
   const host = hostBinaryPath(ROOT_DIR, (process as { resourcesPath?: string }).resourcesPath);
-  return host && useExternalRunner('claude', DATA_DIR, host) ? host : null;
+  return host && useExternalRunner(engine, DATA_DIR, host) ? host : null;
 }
+const claudeHost = () => engineHost('claude');
 
 export function createEngineRunner(ctx: RunnerContext): Runner {
   const engine = ctx.agent().engine;
@@ -869,8 +872,8 @@ export class AgentManager {
       if (!this.engines[engine].available) return;
       try {
         const found = engine === 'claude' ? await discoverClaudeModels(this.engines.claude.path, claudeHost())
-          : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path)
-          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null)
+          : engine === 'orcacode' ? await discoverOrcacodeModels(this.engines.orcacode.path, engineHost('orcacode'))
+          : engine === 'antigravity' ? await discoverAntigravityModels(this.engines.antigravity?.path ?? null, engineHost('antigravity'))
           : await discoverCodexModels(this.engines.codex.path);
         this.models = { ...this.models, [engine]: found };
         this.hub.broadcast({ type: 'models', models: this.models });
@@ -4008,20 +4011,11 @@ export class AgentManager {
    * minute tick to deliver. Never to the actor's own watch. True when a watch got it.
    */
   private recordWatchHits(issues: readonly SuperIssue[], issue: SuperIssue, e: IssueEvent, who: string): boolean {
-    const hits = watchHits(issues, issue, e, who);
-    if (!hits.length) return false;
     const superId = this.superId();
-    let hit = false;
-    for (const agent of this.store.agents.values()) {
-      if (!agent.watches?.length) continue;
-      const own = (e.by.kind === 'agent' && e.by.id === agent.id) || (e.by.kind === 'super' && agent.id === superId);
-      if (own) continue;
-      agent.watches = agent.watches.map(w => {
-        const lines = hits.filter(h => h.watchedId === w.issueId && w.on.includes(h.on)).map(h => h.line);
-        if (!lines.length) return w;
-        hit = true;
-        return lines.reduce(withHit, w);
-      });
+    const { changed, hit } = applyWatchHits([...this.store.agents.values()], watchHits(issues, issue, e, who), id => (e.by.kind === 'agent' && e.by.id === id) || (e.by.kind === 'super' && id === superId));
+    for (const { agentId, watches } of changed) {
+      const agent = this.store.agents.get(agentId);
+      if (agent) agent.watches = watches;
     }
     return hit;
   }
@@ -4503,16 +4497,12 @@ export class AgentManager {
    * hours and daily budget.
    */
   private podcodeTurnHeld(agent: Agent, userWork = false): string | null {
-    if (this.mailbox.stopped(agent.id) || agent.stoppedByUser) return 'stopped by the user';
-    if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
-    if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.waitingMail(agent, userWork) > 0) return 'something is queued';
-    if (this.pairedTurn.has(agent.id)) return 'on paired-machine mail';
-    if (userWork) return null;
-    const settings = this.store.settings;
-    if (settings.superPaused) return 'paused';
-    if (inQuietHours(settings, new Date(this.clock()))) return 'quiet hours';
-    if (this.watcher.dailyHeld()) return 'the daily budget is used';
-    return null;
+    return podcodeHeld({
+      stoppedByUser: this.mailbox.stopped(agent.id) || Boolean(agent.stoppedByUser),
+      status: agent.status,
+      somethingQueued: () => Boolean(this.runners.get(agent.id)?.busy) || agent.queued > 0 || this.waitingMail(agent, userWork) > 0,
+      onPairedMail: this.pairedTurn.has(agent.id),
+    }, userWork, this.store.settings, new Date(this.clock()), () => this.watcher.dailyHeld() !== null);
   }
 
   /**
@@ -4794,11 +4784,34 @@ export class AgentManager {
    * most CLAIM_PROMPTS_PER_TICK new PodCode turns (the burst cap), wake-ups first, then a claim prompt.
    */
   private idleTick(): void {
-    this.expireClaims();
-    this.warnLapsing();
-    const woke = this.deliverWakes(CLAIM_PROMPTS_PER_TICK);
-    this.promptIdleToClaim(CLAIM_PROMPTS_PER_TICK - woke);
+    runIdleTick(this.tickHost());
   }
+
+  /** The minute tick's host (server/superTick.ts): each step is the manager's own. */
+  private tickHost(): TickHost {
+    return {
+      // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
+      refreshIssueLinks: () => { void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ }); },
+      expireClaims: () => this.expireClaims(),
+      warnLapsing: () => this.warnLapsing(),
+      deliverWakes: max => this.deliverWakes(max),
+      promptIdleToClaim: max => this.promptIdleToClaim(max),
+      superId: () => this.superId(),
+      morning: () => { this.watcher.morning(); },
+      dueRoutines: () => this.superStore.takeDueRoutines(new Date()).map(({ routine, dueAt }) => ({
+        id: routine.id, name: routine.name, instruction: routine.instruction, dueAt,
+        ...((project => (project ? { project } : {}))(routine.projectId ? this.store.projects.get(routine.projectId)?.name : undefined)),
+      })),
+      agents: () => [...this.store.agents.values()].map(a => ({ id: a.id, name: a.name, role: a.role, status: a.status, turnStartedAt: a.turnStartedAt, activity: a.activity })),
+      approvals: () => [...this.approvals.values()].map(({ approval }) => ({ id: approval.id, agentId: approval.agentId, createdAt: approval.createdAt, title: approval.title })),
+      note: event => this.watcher.note(event),
+      flush: () => this.watcher.flush(),
+      drainMail: superId => this.mailbox.drain(superId),
+      publishSuper: () => this.publishSuper(),
+      now: () => Date.now(),
+    };
+  }
+
 
   /**
    * Due wake-ups go out (ACH-136): each agent's due check-backs and watch hits in one turn, through the
@@ -4808,84 +4821,44 @@ export class AgentManager {
    * Watches on an issue that was removed, or closed with nothing left to tell, end here. Returns how
    * many turns it started.
    */
+  // Planned, then applied: every watcher note and every agent's mayStart check run before the first
+  // runner.send. The old loop sent each turn as it went; the two agree because nothing a send does
+  // changes another agent's mayStart, and CLAIM_PROMPTS_PER_TICK is 1. Raising the cap means checking
+  // that again (ACH-273).
   private deliverWakes(max: number): number {
     if (this.shuttingDown) return 0;
     const now = this.claimClock();
-    let started = 0;
-    let changed = false;
-    for (const agent of [...this.store.agents.values()]) {
-      if (agent.watches?.length) {
-        const kept = agent.watches.filter(w => { const issue = this.issueNow(w.issueId); return issue !== undefined && (isOpenIssue(issue) || (w.hits?.length ?? 0) > 0); });
-        if (kept.length !== agent.watches.length) {
-          changed = true;
-          if (kept.length) agent.watches = kept; else delete agent.watches;
-        }
-      }
-      const all = dueWakes(agent.checkbacks ?? [], agent.watches ?? [], now);
-      // The user's wake-ups (set in their work, ALL-D2) and PodCode's go in separate turns, so each
-      // turn is one or the other: what a user's wake-up turn sets is the user's work too.
-      const origin = (forUser: boolean) => ({ checkbacks: all.checkbacks.filter(c => Boolean(c.forUser) === forUser), watches: all.watches.filter(w => Boolean(w.forUser) === forUser) });
-      const some = (d: { checkbacks: unknown[]; watches: unknown[] }) => d.checkbacks.length + d.watches.length > 0;
-      const users = origin(true), podcode = origin(false);
-      // The SuperAgent's own go through its updates (the watcher), under its own wake limits.
-      if (agent.role === 'super' && some(podcode)) {
-        this.superWakeUps(podcode);
-        this.consumeWakes(agent, podcode, now);
-        changed = true;
-      }
-      const due = some(users) ? users : agent.role !== 'super' && some(podcode) ? podcode : null;
-      if (!due) continue;
-      const forUser = due === users;
-      if (started >= max || !this.canStartTurn(agent.id) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(agent, forUser)) continue;
-      const keyOf = (id: string) => this.issueNow(id)?.key ?? 'a removed issue';
-      const prompt = wakePrompt(due, keyOf, clockTime);
-      this.consumeWakes(agent, due, now);
-      changed = true;
-      const what = [
-        due.checkbacks.length ? `${due.checkbacks.length === 1 ? 'a check-back' : `${due.checkbacks.length} check-backs`}` : '',
-        due.watches.length ? `news on ${due.watches.map(w => keyOf(w.issueId)).join(', ')}` : '',
-      ].filter(Boolean).join(' and ');
-      this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: `PodCode woke ${agent.name}: ${what}.` });
+    const agents = [...this.store.agents.values()];
+    const plan = planWakes(agents, now, max, {
+      issue: id => { const issue = this.issueNow(id); return issue ? { key: issue.key, open: isOpenIssue(issue) } : undefined; },
+      // claimTurns grows by each turn this pass starts, as it did when the loop added them one by one.
+      mayStart: (id, forUser, started) => {
+        const agent = this.store.agents.get(id);
+        return Boolean(agent) && this.canStartTurn(id) && this.claimTurns.size + started < CLAIM_PROMPTS_IN_FLIGHT && !this.podcodeTurnHeld(agent!, forUser);
+      },
+      timeOf: clockTime,
+    });
+    for (const { agentId, checkbacks, watches } of plan.lists) {
+      const agent = this.store.agents.get(agentId);
+      if (!agent) continue;
+      if (checkbacks) agent.checkbacks = checkbacks; else delete agent.checkbacks;
+      if (watches) agent.watches = watches; else delete agent.watches;
+    }
+    // The SuperAgent's own go through its updates (the watcher), under its own wake limits.
+    for (const note of plan.notes) this.watcher.note(note);
+    for (const turn of plan.turns) {
+      const agent = this.store.agents.get(turn.agentId)!;
+      this.addEntry(agent.id, { id: randomUUID(), kind: 'system', text: turn.entry });
       this.clearIdleTimer(agent.id);
       agent.lastActiveAt = Date.now();
       ensurePushGuard();
       this.claimTurns.add(agent.id);
-      if (forUser) this.userWakesSent.add(agent.id); else this.userWakesSent.delete(agent.id);
-      this.runnerFor(agent).send(prompt, { summary: WAKE_SUMMARY, source: 'system' });
+      if (turn.forUser) this.userWakesSent.add(agent.id); else this.userWakesSent.delete(agent.id);
+      this.runnerFor(agent).send(turn.prompt, { summary: WAKE_SUMMARY, source: 'system' });
       this.emitAgent(agent);
-      started++;
     }
-    if (changed) this.store.save();
-    return started;
-  }
-
-  /** The SuperAgent's due wake-ups, as updates: others' doings go as untrusted text. */
-  private superWakeUps(due: { checkbacks: Checkback[]; watches: IssueWatch[] }): void {
-    for (const c of due.checkbacks) this.watcher.note({ agentId: 'checkback', key: `checkback:${c.id}`, text: `Your check-back, scheduled at ${clockTime(c.at)}: ${clip(c.note, 1000)}` });
-    for (const w of due.watches) {
-      const issue = this.issueNow(w.issueId);
-      this.watcher.note({
-        agentId: 'watch', key: `watch:${w.issueId}:${(w.hits ?? []).length}:${w.hits?.at(-1) ?? ''}`,
-        text: `News on ${issue?.key ?? 'a removed issue'}, which you watch${w.note ? ` (${clip(w.note, 200)})` : ''}`,
-        untrusted: (w.hits ?? []).join('\n'),
-      });
-    }
-  }
-
-  /** Delivered: its due check-backs are gone, and its woken watches start their cooldown (or end, their issue closed). */
-  private consumeWakes(agent: Agent, due: { checkbacks: Checkback[]; watches: IssueWatch[] }, now: number): void {
-    const sent = new Set(due.checkbacks.map(c => c.id));
-    const checkbacks = (agent.checkbacks ?? []).filter(c => !sent.has(c.id));
-    if (checkbacks.length) agent.checkbacks = checkbacks; else delete agent.checkbacks;
-    const woke = new Set(due.watches.map(w => w.issueId));
-    const watches = (agent.watches ?? []).flatMap(w => {
-      if (!woke.has(w.issueId)) return [w];
-      const issue = this.issueNow(w.issueId);
-      if (!issue || !isOpenIssue(issue)) return [];
-      const { hits: _told, ...rest } = w;
-      return [{ ...rest, wokeAt: now }];
-    });
-    if (watches.length) agent.watches = watches; else delete agent.watches;
+    if (plan.changed) this.store.save();
+    return plan.turns.length;
   }
 
   /**
@@ -5307,45 +5280,10 @@ export class AgentManager {
     return { queued: total - held, held };
   }
 
-  /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user. */
+  /** Every minute: send what waits if it may go now, and report agents stuck in a turn or on the user (server/superTick.ts). */
   // Also invoked explicitly by contract mode (ACH-320); advancing its clock does not fire timers.
   superTick(): void {
-    // Uses Work's existing cache; independent of whether a SuperAgent exists. No GitHub polling.
-    void this.issueLinks.refresh().catch(() => { /* A failed read is retried next tick; no closure is inferred. */ });
-    // Claims whose lease ran out go back to the queue, with or without a SuperAgent; wake-ups that are
-    // due go out, and idle agents hear of issues that became ready for them (ACH-131, ACH-136).
-    this.idleTick();
-    const superId = this.superId();
-    if (!superId) return;
-    this.watcher.morning();
-    // Routines that are due become updates, so every wake limit and the daily budget apply.
-    for (const { routine, dueAt } of this.superStore.takeDueRoutines(new Date())) {
-      const project = routine.projectId ? this.store.projects.get(routine.projectId)?.name : undefined;
-      this.watcher.note({ agentId: 'routine', key: `routine:${routine.id}:${dueAt}`, text: `Routine "${routine.name}"${project ? ` for ${project}` : ''}, as the user set it up: ${routine.instruction}` });
-    }
-    const now = Date.now();
-    for (const agent of this.store.agents.values()) {
-      if (agent.role === 'super') continue;
-      if (agent.status === 'working' && agent.turnStartedAt && now - agent.turnStartedAt > STUCK_WORKING_MS) {
-        const key = `stuck:${agent.id}:${agent.turnStartedAt}`;
-        if (!this.stuckNoted.has(key)) {
-          this.stuckNoted.add(key);
-          this.watcher.note({ agentId: agent.id, key, text: `${agent.name} has been working on one turn for ${Math.round((now - agent.turnStartedAt) / 60_000)} minutes (${agent.activity || 'no activity'})` });
-        }
-      }
-    }
-    for (const { approval } of this.approvals.values()) {
-      const key = `waiting:${approval.id}`;
-      if (now - approval.createdAt > STUCK_WAITING_MS && !this.stuckNoted.has(key)) {
-        this.stuckNoted.add(key);
-        const agent = this.store.agents.get(approval.agentId);
-        if (agent) this.watcher.note({ agentId: agent.id, key, text: `${agent.name} has waited ${Math.round((now - approval.createdAt) / 60_000)} minutes for the user to answer`, untrusted: approval.title });
-      }
-    }
-    // An update takes the wake slot first; held mail follows once that turn ends (its ready()
-    // drain), or here on a later minute, so a mail backlog never crowds out the update about it.
-    if (!this.watcher.flush()) this.mailbox.drain(superId);
-    this.publishSuper();
+    runTick(this.tickHost(), this.stuckNoted);
   }
 
   // ---- the user profile ----------------------------------------------------
