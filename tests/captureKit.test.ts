@@ -10,7 +10,7 @@ import express from 'express';
 import { createApp, demosRoute, DEMOS_DIR } from '../server/app.ts';
 import { UserKey } from '../server/userAuth.ts';
 import { findChrome, launchChrome, parseCpuTime } from '../scripts/capture-kit/chrome.ts';
-import { harness, tempDir } from './helpers.ts';
+import { harness, LOAD_BUDGET_MS, tempDir } from './helpers.ts';
 
 // ACH-217 (part (b) of ACH-177): the offscreen capture kit (scripts/capture-kit) and the /demos route.
 // The kit's cleanup is tested with a stand-in Chrome, so CI needs none; the real-Chrome shot skips
@@ -165,7 +165,13 @@ test('launchChrome: a Chrome that exits before DevTools opens leaves no profile 
   const stub = stubChrome(dir, false);
   const profiles = path.join(dir, 'profiles');
   fs.mkdirSync(profiles);
-  await assert.rejects(launchChrome({ chromePath: stub.bin, timeoutMs: 5000, profileParent: profiles }), /exited \(code 3\) before it opened DevTools/);
+  // The stub exits at once; the budget only covers a loaded machine starting it (ACH-298), and a
+  // timeout is reported as one rather than as a missing exit.
+  await assert.rejects(launchChrome({ chromePath: stub.bin, timeoutMs: LOAD_BUDGET_MS, profileParent: profiles }), (error: Error) => {
+    assert.doesNotMatch(error.message, /in time/, `timed out after ${LOAD_BUDGET_MS / 1000} s instead of seeing the stub exit`);
+    assert.match(error.message, /exited \(code 3\) before it opened DevTools/);
+    return true;
+  });
   assert.deepEqual(fs.readdirSync(profiles), [], 'its profile is removed');
   await assert.rejects(launchChrome({ chromePath: path.join(dir, 'missing') }), /Could not start/);
 });

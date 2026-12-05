@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { mergeCheckEnv, mergeIssue } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
+import { LOAD_BUDGET_MS } from './helpers.ts';
 
 const FIXTURE_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8', env: FIXTURE_ENV, stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 });
@@ -96,12 +97,19 @@ test('the shared checkout is blocked while a linked worktree and git -C targetin
   fs.writeFileSync(path.join(common, 'podcode-merge.lock'), 'someone-else\n999999999\n');
   const env = pushGuardEnv({ ...process.env, PATH: `${hooks}/bin:${process.env.PATH}`, PODCODE_HOME: path.join(f.root, 'podcode') }, hooks);
   fs.writeFileSync(path.join(common, 'podcode-merge.lock'), `someone-else\n${process.pid}\n`);
-  assert.throws(() => execFileSync('git', ['checkout', 'feat/ACH-212'], { cwd: f.root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }), /shared checkout is locked during verified merge/);
-  assert.throws(() => execFileSync('git', ['-C', f.root, 'checkout', 'feat/ACH-212'], { cwd: os.tmpdir(), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 }), /shared checkout is locked during verified merge/, 'honors -C even when invoked from elsewhere');
+  // git runs the guard's hooks, node scripts: on a loaded machine they get the load budget (ACH-298),
+  // and a git that ran out of it is reported as a timeout, not as a checkout that was let through.
+  const refused = (error: NodeJS.ErrnoException) => {
+    assert.notEqual(error.code, 'ETIMEDOUT', `git took over ${LOAD_BUDGET_MS / 1000} s: a timeout, not a refusal`);
+    assert.match(error.message, /shared checkout is locked during verified merge/);
+    return true;
+  };
+  assert.throws(() => execFileSync('git', ['checkout', 'feat/ACH-212'], { cwd: f.root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LOAD_BUDGET_MS }), refused);
+  assert.throws(() => execFileSync('git', ['-C', f.root, 'checkout', 'feat/ACH-212'], { cwd: os.tmpdir(), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LOAD_BUDGET_MS }), refused, 'honors -C even when invoked from elsewhere');
   const linked = path.join(os.tmpdir(), `ach212-linked-${Date.now()}`);
   git(f.root, 'worktree', 'add', '--detach', linked, 'main');
   try {
-    execFileSync('git', ['checkout', '--detach', 'HEAD'], { cwd: linked, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 });
+    execFileSync('git', ['checkout', '--detach', 'HEAD'], { cwd: linked, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: LOAD_BUDGET_MS });
   } finally { git(f.root, 'worktree', 'remove', '--force', linked); }
   assert.equal(git(f.root, 'branch', '--show-current').trim(), 'main');
 });
