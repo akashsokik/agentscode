@@ -1,0 +1,256 @@
+{
+ "trace": "api/profile-routines",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/profile",
+     "body": {
+      "text": "Keep replies short.",
+      "why": "Reads on a phone."
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "entries": [
+       {
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "text": "Keep replies short.",
+        "why": "Reads on a phone."
+       }
+      ],
+      "file": "$DATA/user.md",
+      "proposals": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/profile",
+     "body": {
+      "text": "Keep replies short."
+     }
+    },
+    "res": {
+     "status": 409,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "The profile already says that."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/profile/<id:1>",
+     "body": {
+      "text": "Keep replies very short."
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "entries": [
+       {
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "text": "Keep replies very short.",
+        "why": "Reads on a phone."
+       }
+      ],
+      "file": "$DATA/user.md",
+      "proposals": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/profile"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "entries": [
+       {
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "text": "Keep replies very short.",
+        "why": "Reads on a phone."
+       }
+      ],
+      "file": "$DATA/user.md",
+      "proposals": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/super/routines",
+     "body": {
+      "instruction": "Brief me.",
+      "name": "Morning",
+      "projectId": null,
+      "schedule": {
+       "at": "08:30",
+       "kind": "daily"
+      }
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [],
+      "log": [],
+      "routines": [
+       {
+        "by": "user",
+        "createdAt": "<ts>",
+        "enabled": true,
+        "id": "<id:2>",
+        "instruction": "Brief me.",
+        "name": "Morning",
+        "projectId": null,
+        "schedule": {
+         "at": "08:30",
+         "kind": "daily"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/super/routines",
+     "body": {
+      "instruction": "x",
+      "name": "Bad",
+      "schedule": {
+       "at": "noon",
+       "kind": "daily"
+      }
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "A schedule is daily at a time like 09:00, or every 1 to 168 hours."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/super/routines/<id:2>",
+     "body": {
+      "enabled": false
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [],
+      "log": [],
+      "routines": [
+       {
+        "by": "user",
+        "createdAt": "<ts>",
+        "enabled": false,
+        "id": "<id:2>",
+        "instruction": "Brief me.",
+        "name": "Morning",
+        "projectId": null,
+        "schedule": {
+         "at": "08:30",
+         "kind": "daily"
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/super/routines/<id:2>"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [],
+      "log": [],
+      "routines": []
+     }
+    }
+   }
+  }
+ ]
+}

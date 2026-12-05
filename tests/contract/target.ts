@@ -6,7 +6,7 @@
  * files in its data folder. Which server is chosen by one variable:
  *
  *   PODCODE_CONTRACT_TARGET = inproc   (default) the TS server built in this process: the same
- *                                       createServer the app runs, without Electron, machines or remote access
+ *                                       createServer the app runs, without Electron or remote access, no machine paired
  *                           = ts       `node server/index.ts` as a child process: the TS server, black-box
  *                           = rust     PODCODE_RUST_BIN as a child process, started like `ts`
  *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
@@ -33,6 +33,7 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { startEngineHub, STUB_BIN, type EngineHub } from './engine/hub.ts';
+import { runPlaceholders } from './normalise.ts';
 
 export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
 
@@ -99,6 +100,8 @@ export interface Target {
   engines: EngineHub;
   /** A folder of the run's own, made if missing: for test projects. */
   dir(name: string): string;
+  /** This run's folders as the normaliser's placeholders ($DATA, $FILES, $HOME, $RUN, $REPO; normalise.ts). */
+  placeholders(): [string, string][];
   /**
    * The browser sign-in code the server printed last (a server with no desktop app prints one at start
    * and the next after each use, server/index.ts). With `after`, waits for one other than that.
@@ -343,13 +346,14 @@ async function pinInprocProcess(): Promise<Run> {
 }
 
 async function startInproc(options: StartOptions): Promise<Target> {
-  await pinInprocProcess();
+  const shared = await pinInprocProcess();
   const run = await makeRun();
   options.seed?.(run.data, run.root);
   const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }] = await Promise.all([
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }, { MachineStore, plainSealer }, { Machines }, { linkMachines }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
+    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'),
   ]);
   // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
   // and each server's turns reach its own hub (t.engines).
@@ -361,6 +365,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
   // Every connection, upgraded sockets included (closeAllConnections misses those), so stop() ends them all.
   const sockets = new Set<import('node:net').Socket>();
   let terminals: InstanceType<typeof Terminals> | null = null;
+  let machines: InstanceType<typeof Machines> | null = null;
   const clock = new ContractClock();
   let latestCode = '';
   const boot = async () => {
@@ -372,13 +377,26 @@ async function startInproc(options: StartOptions): Promise<Target> {
     // No model discovery here: the Claude probe's 45 s timeout (models.ts) would hold this test
     // process open long after its tests. The ts target, a whole server, still runs it at start.
     const m = manager;
-    terminals = new Terminals(id => m.project(id));
+    const t = new Terminals(id => m.project(id));
+    terminals = t;
     const usage = new UsageTracker(() => m.engineInfo(), {});
     // As server/index.ts does without a desktop app: a sign-in code now, and the next after each use.
     const auth = new UserKey(key);
     latestCode = auth.newLoginCode();
     auth.onLoginUsed = () => { latestCode = auth.newLoginCode(); };
-    server = createServer(m, hub, { terminals: terminals!, usage, auth, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    // Paired machines as server/index.ts has them without the desktop app: none paired, so nothing
+    // connects, but the routes and the state's `machines` list are the same as a child server's.
+    const machineStore = new MachineStore(store.dataDir, plainSealer);
+    machineStore.load();
+    machines = new Machines({
+      store: machineStore,
+      hub,
+      local: { snapshot: () => m.snapshot(), terminals: () => t.list(), busy: ids => t.busy(ids) },
+      localNetwork: async () => 'unknown',
+    });
+    linkMachines(m, machines);
+    server = createServer(m, hub, { terminals: t, usage, auth, machines, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
@@ -388,6 +406,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
     // The shells it started end with it, as a child server's do with its process group.
     terminals?.closeAll();
     terminals = null;
+    machines?.close();
+    machines = null;
     const s = server;
     server = null;
     if (s) {
@@ -403,6 +423,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
   return {
     kind: 'inproc', get base() { return base; }, home: run.data, run: run.root, key,
     ...common('inproc', run, key, () => base),
+    // HOME is this process's, pinned once for every inproc server (pinInprocProcess).
+    placeholders: () => [...runPlaceholders({ root: run.root, home: shared.home, data: run.data }, ROOT), ...runPlaceholders({ root: shared.root, home: shared.home, data: shared.data }, ROOT)],
     loginCode: (after?: string) => waitForCode(() => latestCode, after),
     restart: async () => { await halt(); await boot(); },
     stop: async () => { await halt(); await removeRun(run); },
@@ -504,6 +526,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
   return {
     kind, get base() { return base; }, home: run.data, run: run.root, key,
     ...common(kind, run, key, () => base),
+    placeholders: () => runPlaceholders(run, ROOT),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
     restart: async () => { await halt(); await launch(); },
     stop: async () => { await halt(); await removeRun(run); },
@@ -538,6 +561,7 @@ function attach(): Target {
   return {
     kind: 'url', base: base.replace(/\/$/, ''), home, run: '', key,
     ...common('url', null, key, () => base.replace(/\/$/, '')),
+    placeholders: () => (home ? [[home, '$DATA']] : []),
     loginCode: async () => { throw new Error('A url target\'s sign-in codes are printed where it was started.'); },
     restart: async () => { throw new Error('A url target cannot be restarted by the harness.'); },
     stop: async () => {},

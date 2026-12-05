@@ -1,0 +1,267 @@
+{
+ "trace": "api/projects",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/projects",
+     "body": {
+      "path": "$FILES/web"
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "code": "WEB",
+      "createdAt": "<ts>",
+      "exists": true,
+      "id": "<id:1>",
+      "isGit": false,
+      "name": "web",
+      "path": "$FILES/web"
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/projects",
+     "body": {
+      "path": "$FILES/api"
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "code": "API",
+      "createdAt": "<ts>",
+      "exists": true,
+      "id": "<id:2>",
+      "isGit": false,
+      "name": "api",
+      "path": "$FILES/api"
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/projects",
+     "body": {
+      "path": "/no/such/folder/anywhere"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "/no/such/folder/anywhere does not exist."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/projects",
+     "body": {
+      "path": "$FILES/web"
+     }
+    },
+    "res": {
+     "status": 409,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "That folder is already open as \"web\"."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/projects",
+     "body": {}
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Choose a folder for the project."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/state"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agents": [],
+      "approvals": [],
+      "channels": [],
+      "conversations": [],
+      "engines": {
+       "antigravity": {
+        "available": true,
+        "path": "$RUN/bin/agy",
+        "version": "<build>"
+       },
+       "claude": {
+        "available": true,
+        "path": "$RUN/bin/claude",
+        "version": "<build>"
+       },
+       "codex": {
+        "available": true,
+        "path": "$RUN/bin/codex",
+        "version": "<build>"
+       },
+       "orcacode": {
+        "addDir": true,
+        "available": true,
+        "path": "$RUN/bin/orcacode",
+        "version": "<build>"
+       }
+      },
+      "home": "$HOME",
+      "machines": [],
+      "messages": [],
+      "models": "<models>",
+      "platform": "<platform>",
+      "profile": {
+       "entries": [],
+       "file": "$DATA/user.md",
+       "proposals": []
+      },
+      "projects": [
+       {
+        "code": "API",
+        "createdAt": "<ts>",
+        "exists": true,
+        "id": "<id:2>",
+        "isGit": false,
+        "name": "api",
+        "path": "$FILES/api"
+       },
+       {
+        "code": "WEB",
+        "createdAt": "<ts>",
+        "exists": true,
+        "id": "<id:1>",
+        "isGit": false,
+        "name": "web",
+        "path": "$FILES/web"
+       }
+      ],
+      "settings": {
+       "autoTeamContext": true,
+       "awareness": "all",
+       "browserEval": false,
+       "messageLimit": 12,
+       "shareActivity": true,
+       "superAskFirst": {
+        "deleteData": true,
+        "forcePush": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true
+       },
+       "superAutonomy": "full",
+       "superDailyBudgetUsd": 10,
+       "superMaxCreatesPerDay": 25,
+       "superMaxWakesPerHour": 6,
+       "superNotify": true,
+       "superPaused": false,
+       "superQuietFrom": "22:00",
+       "superQuietTo": "08:00",
+       "superWake": true,
+       "wakeCapZeroIsUnlimited": true
+      },
+      "super": {
+       "agentId": null,
+       "asks": [],
+       "held": null,
+       "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+       ],
+       "issues": [],
+       "log": [],
+       "routines": []
+      }
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/projects/<id:1>"
+    },
+    "res": {
+     "status": 204,
+     "headers": {},
+     "body": ""
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/projects/<id:1>"
+    },
+    "res": {
+     "status": 404,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "No project with that id."
+     }
+    }
+   }
+  },
+  {
+   "projects after": [
+    {
+     "code": "API",
+     "createdAt": "<ts>",
+     "exists": true,
+     "id": "<id:2>",
+     "isGit": false,
+     "name": "api",
+     "path": "$FILES/api"
+    }
+   ]
+  }
+ ]
+}

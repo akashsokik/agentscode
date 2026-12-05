@@ -1,0 +1,615 @@
+{
+ "trace": "api/issues",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/super/issues",
+     "body": {
+      "projectId": null,
+      "text": "First"
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "key": "ALL-1",
+        "labels": [],
+        "order": 0,
+        "priority": "none",
+        "projectId": null,
+        "relations": [],
+        "status": "todo",
+        "text": "First",
+        "title": "First",
+        "updatedAt": "<ts>"
+       }
+      ],
+      "log": [],
+      "routines": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/super/issues",
+     "body": {
+      "projectId": "<id:2>",
+      "text": "Second\n\nWith a description."
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "key": "ALL-1",
+        "labels": [],
+        "order": 0,
+        "priority": "none",
+        "projectId": null,
+        "relations": [],
+        "status": "todo",
+        "text": "First",
+        "title": "First",
+        "updatedAt": "<ts>"
+       },
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:3>",
+        "key": "WEB-1",
+        "labels": [],
+        "order": 1,
+        "priority": "none",
+        "projectId": "<id:2>",
+        "relations": [],
+        "status": "todo",
+        "text": "Second\n\nWith a description.",
+        "title": "Second",
+        "updatedAt": "<ts>"
+       }
+      ],
+      "log": [],
+      "routines": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/super/issues",
+     "body": {
+      "text": ""
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Say what the issue is."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/super/issues/<id:3>/move",
+     "body": {
+      "to": 0
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:3>",
+        "key": "WEB-1",
+        "labels": [],
+        "order": 0,
+        "priority": "none",
+        "projectId": "<id:2>",
+        "relations": [],
+        "status": "todo",
+        "text": "Second\n\nWith a description.",
+        "title": "Second",
+        "updatedAt": "<ts>"
+       },
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "key": "ALL-1",
+        "labels": [],
+        "order": 1,
+        "priority": "none",
+        "projectId": null,
+        "relations": [],
+        "status": "todo",
+        "text": "First",
+        "title": "First",
+        "updatedAt": "<ts>"
+       }
+      ],
+      "log": [],
+      "routines": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/super/issues/<id:3>",
+     "body": {
+      "labels": [
+       "ui"
+      ],
+      "priority": "high",
+      "status": "in_progress"
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         },
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "from": "none",
+          "kind": "priority",
+          "to": "high"
+         },
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "from": "",
+          "kind": "labels",
+          "to": "ui"
+         },
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "from": "todo",
+          "kind": "status",
+          "to": "in_progress"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:3>",
+        "key": "WEB-1",
+        "labels": [
+         "ui"
+        ],
+        "order": 0,
+        "priority": "high",
+        "projectId": "<id:2>",
+        "relations": [],
+        "status": "in_progress",
+        "text": "Second\n\nWith a description.",
+        "title": "Second",
+        "updatedAt": "<ts>"
+       },
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "key": "ALL-1",
+        "labels": [],
+        "order": 1,
+        "priority": "none",
+        "projectId": null,
+        "relations": [],
+        "status": "todo",
+        "text": "First",
+        "title": "First",
+        "updatedAt": "<ts>"
+       }
+      ],
+      "log": [],
+      "routines": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/super/issues/<id:3>",
+     "body": {
+      "priority": "asap"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "An issue's priority is one of: urgent, high, normal, low, none."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/super/issues/<id:3>"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agentId": null,
+      "asks": [],
+      "held": null,
+      "issueActions": [
+       "retry",
+       "release",
+       "cancel"
+      ],
+      "issues": [
+       {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:1>",
+        "key": "ALL-1",
+        "labels": [],
+        "order": 0,
+        "priority": "none",
+        "projectId": null,
+        "relations": [],
+        "status": "todo",
+        "text": "First",
+        "title": "First",
+        "updatedAt": "<ts>"
+       }
+      ],
+      "log": [
+       {
+        "at": "<ts>",
+        "forUser": true,
+        "id": "<id:4>",
+        "summary": "You removed the issue \"Second With a description.\"",
+        "tool": "remove_issue",
+        "undo": {
+         "before": {
+          "activity": [
+           {
+            "at": "<ts>",
+            "by": {
+             "kind": "user"
+            },
+            "kind": "created"
+           },
+           {
+            "at": "<ts>",
+            "by": {
+             "kind": "user"
+            },
+            "from": "none",
+            "kind": "priority",
+            "to": "high"
+           },
+           {
+            "at": "<ts>",
+            "by": {
+             "kind": "user"
+            },
+            "from": "",
+            "kind": "labels",
+            "to": "ui"
+           },
+           {
+            "at": "<ts>",
+            "by": {
+             "kind": "user"
+            },
+            "from": "todo",
+            "kind": "status",
+            "to": "in_progress"
+           }
+          ],
+          "by": "user",
+          "createdAt": "<ts>",
+          "id": "<id:3>",
+          "key": "WEB-1",
+          "labels": [
+           "ui"
+          ],
+          "order": 0,
+          "priority": "high",
+          "projectId": "<id:2>",
+          "relations": [],
+          "status": "in_progress",
+          "text": "Second\n\nWith a description.",
+          "title": "Second",
+          "updatedAt": "<ts>"
+         },
+         "issueId": "<id:3>",
+         "kind": "issue",
+         "removed": true
+        },
+        "why": "You removed it in the Issues tab."
+       }
+      ],
+      "routines": []
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/super/issues/<id:3>"
+    },
+    "res": {
+     "status": 404,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "No issue with that id."
+     }
+    }
+   }
+  },
+  {
+   "super after": {
+    "agentId": null,
+    "asks": [],
+    "held": null,
+    "issueActions": [
+     "retry",
+     "release",
+     "cancel"
+    ],
+    "issues": [
+     {
+      "activity": [
+       {
+        "at": "<ts>",
+        "by": {
+         "kind": "user"
+        },
+        "kind": "created"
+       }
+      ],
+      "by": "user",
+      "createdAt": "<ts>",
+      "id": "<id:1>",
+      "key": "ALL-1",
+      "labels": [],
+      "order": 0,
+      "priority": "none",
+      "projectId": null,
+      "relations": [],
+      "status": "todo",
+      "text": "First",
+      "title": "First",
+      "updatedAt": "<ts>"
+     }
+    ],
+    "log": [
+     {
+      "at": "<ts>",
+      "forUser": true,
+      "id": "<id:4>",
+      "summary": "You removed the issue \"Second With a description.\"",
+      "tool": "remove_issue",
+      "undo": {
+       "before": {
+        "activity": [
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "kind": "created"
+         },
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "from": "none",
+          "kind": "priority",
+          "to": "high"
+         },
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "from": "",
+          "kind": "labels",
+          "to": "ui"
+         },
+         {
+          "at": "<ts>",
+          "by": {
+           "kind": "user"
+          },
+          "from": "todo",
+          "kind": "status",
+          "to": "in_progress"
+         }
+        ],
+        "by": "user",
+        "createdAt": "<ts>",
+        "id": "<id:3>",
+        "key": "WEB-1",
+        "labels": [
+         "ui"
+        ],
+        "order": 0,
+        "priority": "high",
+        "projectId": "<id:2>",
+        "relations": [],
+        "status": "in_progress",
+        "text": "Second\n\nWith a description.",
+        "title": "Second",
+        "updatedAt": "<ts>"
+       },
+       "issueId": "<id:3>",
+       "kind": "issue",
+       "removed": true
+      },
+      "why": "You removed it in the Issues tab."
+     }
+    ],
+    "routines": []
+   }
+  }
+ ]
+}

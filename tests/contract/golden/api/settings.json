@@ -1,0 +1,112 @@
+{
+ "trace": "api/settings",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/settings",
+     "body": {
+      "messageLimit": 20,
+      "superQuietFrom": "23:00",
+      "superQuietTo": "07:00"
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "autoTeamContext": true,
+      "awareness": "all",
+      "browserEval": false,
+      "messageLimit": 20,
+      "shareActivity": true,
+      "superAskFirst": {
+       "deleteData": true,
+       "forcePush": true,
+       "outsideAccounts": true,
+       "removeUserAgents": true
+      },
+      "superAutonomy": "full",
+      "superDailyBudgetUsd": 10,
+      "superMaxCreatesPerDay": 25,
+      "superMaxWakesPerHour": 6,
+      "superNotify": true,
+      "superPaused": false,
+      "superQuietFrom": "23:00",
+      "superQuietTo": "07:00",
+      "superWake": true,
+      "wakeCapZeroIsUnlimited": true
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/settings",
+     "body": {
+      "superQuietFrom": "25:00"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Quiet hours are times like 22:00."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/settings",
+     "body": {
+      "messageLimit": "many"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "The message budget must be a whole number of zero or more."
+     }
+    }
+   }
+  },
+  {
+   "settings after": {
+    "autoTeamContext": true,
+    "awareness": "all",
+    "browserEval": false,
+    "messageLimit": 20,
+    "shareActivity": true,
+    "superAskFirst": {
+     "deleteData": true,
+     "forcePush": true,
+     "outsideAccounts": true,
+     "removeUserAgents": true
+    },
+    "superAutonomy": "full",
+    "superDailyBudgetUsd": 10,
+    "superMaxCreatesPerDay": 25,
+    "superMaxWakesPerHour": 6,
+    "superNotify": true,
+    "superPaused": false,
+    "superQuietFrom": "23:00",
+    "superQuietTo": "07:00",
+    "superWake": true,
+    "wakeCapZeroIsUnlimited": true
+   }
+  }
+ ]
+}

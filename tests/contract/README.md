@@ -54,7 +54,7 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 
 It runs in its own process group. `stop()` sends TERM and then KILL to the whole group.
 
-**`inproc`** builds the same `createServer` the app runs, in this process, without Electron, paired machines or remote access.
+**`inproc`** builds the same `createServer` the app runs, in this process, without Electron or remote access. Paired machines are wired as `server/index.ts` wires them, with none paired, so its `/api/state` (its `machines` list included) matches a child server's.
 - It sets this process's `HOME`, `PODCODE_HOME` and `PATH` once, before any server module loads, because some read the data folder at import.
 - It runs no model discovery: the Claude probe's 45 s timer would hold the process open.
 
