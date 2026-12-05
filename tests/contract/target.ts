@@ -480,6 +480,12 @@ function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
   if (kind === 'ts') return { file: process.execPath, args: [path.join(ROOT, 'server', 'index.ts')] };
   const bin = process.env.PODCODE_RUST_BIN;
   if (!bin) throw new Error('PODCODE_CONTRACT_TARGET=rust needs PODCODE_RUST_BIN: the Rust server binary to start.');
+  // A missing or stale path fails the run with what to do, never a skip or a spawn error mid-suite (ACH-300).
+  try {
+    fs.accessSync(bin, fs.constants.X_OK);
+  } catch {
+    throw new Error(`PODCODE_RUST_BIN=${bin} is not an executable file. Build it first: (cd rust && cargo build --release -p podcode-core), then PODCODE_RUST_BIN=${path.join(ROOT, 'rust', 'target', 'release', 'podcode-core')}.`);
+  }
   return { file: bin, args: [] };
 }
 
