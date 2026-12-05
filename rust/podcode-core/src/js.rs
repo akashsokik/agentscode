@@ -1,4 +1,5 @@
-//! JavaScript's view of JSON data (shared: the turn loop here; the SuperStore's copy in ACH-271 becomes a re-export of this one), for files that must match what TypeScript writes byte for byte.
+//! JavaScript's view of JSON data, for files that must match what TypeScript writes byte for byte.
+//! superstore/js.rs is the same code (ACH-271); folding the two into this one is a backlog issue.
 //!
 //! - `stringify` is `JSON.stringify(value)`: compact; numbers as JavaScript prints them (`3`, not
 //!   `3.0`; `1e+21`); strings escaped as JavaScript escapes them; object keys in JavaScript's order.

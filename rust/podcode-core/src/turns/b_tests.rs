@@ -2,9 +2,11 @@
 
 use super::handoff::{handoff_body, handoff_note, last_session, switched_text, Held};
 use super::whereabouts::{command_paths, locate, tool_paths, Place};
+#[cfg(unix)]
 use super::worktrees::{create_worktree, remove_worktree, Worktree};
 use crate::js;
 use serde_json::Value;
+#[cfg(unix)]
 use std::path::{Path, PathBuf};
 
 fn cases() -> Value {
@@ -62,6 +64,7 @@ fn worktree_names_hash_as_node_does() {
 }
 
 /// The oracle's repository, built the same way: same files, identity and dates, so the same commits.
+#[cfg(unix)]
 fn setup(root: &Path, script: &[Value], env: &serde_json::Map<String, Value>) {
     for step in script {
         let a: Vec<String> = step.as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
@@ -80,6 +83,9 @@ fn setup(root: &Path, script: &[Value], env: &serde_json::Map<String, Value>) {
     }
 }
 
+// TypeScript recorded these paths on POSIX ($ROOT/wt/...). On Windows the same worktrees have drive
+// letters and backslashes, and GIT_CONFIG_GLOBAL=/dev/null names no file, so the replay runs on Unix only.
+#[cfg(unix)]
 #[test]
 fn worktrees_match_typescript() {
     let c = cases();

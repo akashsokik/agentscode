@@ -691,8 +691,9 @@ impl ScopedRunner {
                 let outcome = outcome.clone();
                 self.jobs.push_back((reaction, outcome));
             }
-            // Only the draining and resolution gates are reacted to after their call, and both are kept.
-            None => debug_assert!(false, "a reaction on a promise no longer kept"),
+            // Only the draining and resolution gates are reacted to after their call, and drain() keeps
+            // both. Dropping the reaction would leave a handle that never settles, so say so loudly.
+            None => panic!("ScopedRunner: a reaction on promise {p}, which was already forgotten"),
         }
     }
 
