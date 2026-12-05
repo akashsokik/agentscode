@@ -44,6 +44,7 @@ async function fixture() {
     fs.writeFileSync(file, JSON.stringify(scenario));
     // The same isolated executable seam used by ACH-286: this run's gh replaces the harness's
     // refusing gh; no real executable, account, credentials or network is involved.
+    fs.rmSync(path.join(run, 'bin', 'gh'), { force: true });
     fs.writeFileSync(path.join(run, 'bin', 'gh'), `#!${process.execPath}\n` + [
       "import fs from 'node:fs';",
       'const args = process.argv.slice(2);',
