@@ -1,0 +1,149 @@
+//! JSON as JavaScript's `JSON.stringify` writes it (ACH-270), so what the Rust core writes to
+//! state.json and the channel JSONL is byte-identical to what the TypeScript Store writes.
+//!
+//! Where serde_json differs from JavaScript, this follows JavaScript:
+//! - **Numbers** are f64 in JavaScript, whatever the file held: `1.0` is written `1`, `1e21` is
+//!   `1e+21`, `0.000001` stays fixed-point, `-0` is `0`, and an integer past 2^53 comes back as
+//!   JavaScript rounds it. The digits are the shortest that read back the same (both languages use
+//!   the shortest round-trip form); only the layout rules differ (ECMA-262 Number::toString).
+//! - **Strings** escape `"`, `\` and the C0 controls (`\b \f \n \r \t`, else `\u00XX` lowercase),
+//!   nothing else. Rust strings hold no lone surrogates, so JavaScript's well-formed escape of them
+//!   never arises: a file with an escaped lone surrogate is a known limit (it fails to parse).
+//! - **Objects** keep their keys in insertion order (serde_json's preserve_order).
+//! - **undefined**: JavaScript's `o.k = undefined` keeps `k`'s place in the object while
+//!   `JSON.stringify` leaves it out, so a later `o.k = x` lands in that place, not at the end. The
+//!   Rust core writes [`undefined()`] there: it is skipped in objects (and `null` in arrays), as
+//!   JavaScript does, and [`get`] reads it as absent.
+
+use serde_json::Value;
+
+const UNDEFINED: &str = "\u{10FFFF}\u{0}undefined";
+
+/// JavaScript's `undefined`, for a key that keeps its place but is not written.
+pub fn undefined() -> Value { Value::String(UNDEFINED.into()) }
+
+pub fn is_undefined(v: &Value) -> bool { matches!(v, Value::String(s) if s == UNDEFINED) }
+
+/// `o[key]` as JavaScript reads it: None for a missing key and for one set to undefined.
+pub fn get<'a>(o: &'a Value, key: &str) -> Option<&'a Value> { o.get(key).filter(|v| !is_undefined(v)) }
+
+/// `JSON.stringify(value)`, compact.
+pub fn to_string(value: &Value) -> String {
+    let mut out = String::new();
+    write(value, &mut out);
+    out
+}
+
+fn write(value: &Value, out: &mut String) {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) => out.push_str(&number(n.as_f64().unwrap_or(f64::NAN))),
+        Value::String(s) if s == UNDEFINED => out.push_str("null"),
+        Value::String(s) => string(s, out),
+        Value::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 { out.push(','); }
+                write(item, out);
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            out.push('{');
+            let mut first = true;
+            for (key, item) in map {
+                if is_undefined(item) { continue; }
+                if !first { out.push(','); }
+                first = false;
+                string(key, out);
+                out.push(':');
+                write(item, out);
+            }
+            out.push('}');
+        }
+    }
+}
+
+fn string(s: &str, out: &mut String) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// ECMA-262 Number::toString for a finite number; `null` for NaN and the infinities, as JSON has it.
+pub fn number(x: f64) -> String {
+    if !x.is_finite() { return "null".into(); }
+    if x == 0.0 { return "0".into(); }
+    let sign = if x < 0.0 { "-" } else { "" };
+    // Rust's `{:e}` is the shortest round-trip form: "d.ddde±N" (digits, then the exponent).
+    let formatted = format!("{:e}", x.abs());
+    let (mantissa, exp) = formatted.split_once('e').unwrap_or((&formatted, "0"));
+    let digits: String = mantissa.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    let k = digits.len() as i64;
+    // n: where the decimal point goes, as the spec has it (value = 0.d1d2... × 10^n).
+    let n = exp.parse::<i64>().unwrap_or(0) + 1;
+    let body = if k <= n && n <= 21 {
+        format!("{digits}{}", "0".repeat((n - k) as usize))
+    } else if 0 < n && n <= 21 {
+        format!("{}.{}", &digits[..n as usize], &digits[n as usize..])
+    } else if -6 < n && n <= 0 {
+        format!("0.{}{digits}", "0".repeat((-n) as usize))
+    } else {
+        let e = n - 1;
+        let sign_e = if e >= 0 { "+" } else { "-" };
+        if k == 1 { format!("{digits}e{sign_e}{}", e.abs()) } else { format!("{}.{}e{sign_e}{}", &digits[..1], &digits[1..], e.abs()) }
+    };
+    format!("{sign}{body}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn numbers_as_javascript_writes_them() {
+        let cases: &[(f64, &str)] = &[
+            (1.0, "1"), (-1.5, "-1.5"), (0.1, "0.1"), (1e21, "1e+21"), (1e20, "100000000000000000000"),
+            (123456789012345680000.0, "123456789012345680000"), (0.000001, "0.000001"), (1e-7, "1e-7"),
+            (1.5e-7, "1.5e-7"), (-0.0, "0"), (1796493586311.0, "1796493586311"), (2.5e300, "2.5e+300"),
+            (12345678901234567890.0, "12345678901234567000"), (0.1 + 0.2, "0.30000000000000004"),
+        ];
+        for (x, want) in cases { assert_eq!(number(*x), *want, "{x}"); }
+        assert_eq!(number(f64::NAN), "null");
+    }
+
+    #[test]
+    fn strings_objects_and_arrays() {
+        let v = json!({ "b": 1, "a": ["x\"y\\z", "\u{1}\u{8}\n\t\r\u{c}\u{1f}", "é ✓ 😀 \u{2028}"], "c": null, "d": true });
+        assert_eq!(to_string(&v), "{\"b\":1,\"a\":[\"x\\\"y\\\\z\",\"\\u0001\\b\\n\\t\\r\\f\\u001f\",\"é ✓ 😀 \u{2028}\"],\"c\":null,\"d\":true}");
+    }
+
+    #[test]
+    fn undefined_keeps_its_place_but_is_not_written() {
+        let mut v = json!({ "a": 1, "error": "x", "b": 2 });
+        v["error"] = undefined();
+        assert_eq!(to_string(&v), "{\"a\":1,\"b\":2}");
+        assert!(get(&v, "error").is_none());
+        v["c"] = json!(3);
+        v["error"] = json!("y");
+        assert_eq!(to_string(&v), "{\"a\":1,\"error\":\"y\",\"b\":2,\"c\":3}");
+        assert_eq!(to_string(&json!([1, undefined()])), "[1,null]");
+        assert_eq!(to_string(&json!({ "only": undefined() })), "{}");
+    }
+}

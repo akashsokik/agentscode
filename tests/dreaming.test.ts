@@ -52,6 +52,31 @@ function sampleSession(start = 0): Entry[] {
 
 // ---- the digest ---------------------------------------------------------------------------------
 
+test('digest clipping keeps whole supplementary characters and the existing three-period suffix', () => {
+  const pair = '\u{1f600}';
+  for (const [text, expected] of [
+    ['a'.repeat(798) + pair + 'tail', 'a'.repeat(798) + '...'],
+    ['b'.repeat(797) + pair + 'tail', 'b'.repeat(797) + pair + '...'],
+    ['c'.repeat(801), 'c'.repeat(799) + '...'],
+    ['d'.repeat(798) + pair, 'd'.repeat(798) + pair],
+    [`  Short\n\t${pair} summary  `, `Short ${pair} summary`],
+  ]) {
+    const [item] = buildDigest([entry('done', text, 0)]).items;
+    assert.ok(item.text.isWellFormed(), 'clipping must not leave a lone surrogate');
+    assert.equal(item.text, expected);
+  }
+});
+
+test('digest clipping keeps stopped-turn context well formed at its shorter limit', () => {
+  const prefix = 'x'.repeat(298);
+  const [item] = buildDigest([
+    entry('agent', prefix + '\u{1f600}tail', 0),
+    entry('system', 'Stopped.', 1),
+  ]).items;
+  assert.equal(item.context, prefix + '...');
+  assert.ok(item.context.isWellFormed());
+});
+
 test('the digest puts corrections first, then failures, preferences and summaries, each tagged with its source', () => {
   const entries = sampleSession();
   const digest = buildDigest(entries);

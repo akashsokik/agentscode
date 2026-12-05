@@ -461,6 +461,11 @@
       "clipped": "emoji 😀..."
     },
     {
+      "text": "abcd😀efg",
+      "max": 6,
+      "clipped": "abcd..."
+    },
+    {
       "text": "",
       "max": 3,
       "clipped": ""
