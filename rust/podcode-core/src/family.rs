@@ -40,3 +40,29 @@ pub fn enabled(switches: &crate::switches::Switches) -> Vec<Arc<dyn Family>> {
     let on = switches.rust_families();
     all().into_iter().filter(|f| on.iter().any(|name| name == f.name())).collect()
 }
+
+/// A family made of an axum router (R3 on: `files::router()`, `statics::router(config)`), for the
+/// requests `owns` picks. The router sees the request exactly as it came.
+pub struct AxumFamily {
+    pub name: &'static str,
+    pub owns: fn(&Request<Incoming>) -> bool,
+    pub router: axum::Router,
+}
+
+impl Family for AxumFamily {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        (self.owns)(req)
+    }
+    fn handle<'a>(&'a self, req: Request<Incoming>, _ctx: &'a Context) -> Reply<'a> {
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let router = self.router.clone();
+        Box::pin(async move {
+            let response = router.oneshot(req).await.unwrap_or_else(|never| match never {});
+            response.map(|body| body.map_err(|e| -> crate::proxy::BoxError { e.into() }).boxed_unsync())
+        })
+    }
+}

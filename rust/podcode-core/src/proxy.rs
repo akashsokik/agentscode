@@ -12,7 +12,7 @@
 use crate::events::{self, EventHooks};
 use crate::family::{Context, Family};
 use bytes::Bytes;
-use http_body_util::{combinators::BoxBody, BodyExt, Full};
+use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full};
 use hyper::{
     body::Incoming,
     header::{CONNECTION, SEC_WEBSOCKET_EXTENSIONS, UPGRADE},
@@ -23,7 +23,9 @@ use hyper::{server::conn::http1, service::service_fn};
 use std::sync::Arc;
 use tokio::net::{TcpListener, TcpStream};
 
-pub type Body = BoxBody<Bytes, hyper::Error>;
+pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
+/// Every response body the front door sends: the TypeScript server's (hyper), its own, or a family's.
+pub type Body = UnsyncBoxBody<Bytes, BoxError>;
 
 pub struct Front {
     /// The TypeScript server, on loopback.
@@ -38,7 +40,7 @@ fn full(status: StatusCode, content_type: &str, body: impl Into<Bytes>) -> Respo
     Response::builder()
         .status(status)
         .header("content-type", content_type)
-        .body(Full::new(body.into()).map_err(|never| match never {}).boxed())
+        .body(Full::new(body.into()).map_err(|never| match never {}).boxed_unsync())
         .unwrap()
 }
 
@@ -53,7 +55,7 @@ fn health(front: &Front) -> Response<Body> {
     full(StatusCode::OK, "application/json", body.to_string())
 }
 
-pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Response<Body>, BoxError> {
     if req.uri().path() == "/__core/health" {
         return Ok(health(&front));
     }
@@ -82,7 +84,7 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
             Ok(response) => response,
             Err(err) => return Ok(full(StatusCode::BAD_GATEWAY, "text/plain; charset=utf-8", format!("front door: {err}"))),
         };
-        return Ok(response.map(|body| body.boxed()));
+        return Ok(response.map(|body| body.map_err(BoxError::from).boxed_unsync()));
     }
 
     // An upgrade (WebSockets: /ws, terminals, browser streams, the browser bridge): the handshake goes
@@ -97,7 +99,7 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     };
     if response.status() != StatusCode::SWITCHING_PROTOCOLS {
         // Refused (a bad ticket, a foreign origin): the refusal goes back as it came.
-        return Ok(response.map(|body| body.boxed()));
+        return Ok(response.map(|body| body.map_err(BoxError::from).boxed_unsync()));
     }
     let upstream_side = hyper::upgrade::on(&mut response);
     // Frames can be read only without a negotiated extension (compression changes the payloads).
@@ -113,11 +115,11 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
             let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
         }
     });
-    Ok(response.map(|body| body.boxed()))
+    Ok(response.map(|body| body.map_err(BoxError::from).boxed_unsync()))
 }
 
 /// The standalone sidecar (no upstream): GET /healthz only, as the ACH-253 spike shipped it.
-pub async fn standalone(req: Request<Incoming>) -> Result<Response<Body>, hyper::Error> {
+pub async fn standalone(req: Request<Incoming>) -> Result<Response<Body>, BoxError> {
     if req.uri().path() == "/healthz" {
         let body = serde_json::json!({ "ok": true, "name": "podcode-core", "version": env!("CARGO_PKG_VERSION") });
         return Ok(full(StatusCode::OK, "application/json", body.to_string()));

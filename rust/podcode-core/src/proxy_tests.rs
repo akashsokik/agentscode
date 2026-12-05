@@ -196,7 +196,7 @@ impl crate::family::Family for Pong {
         req.uri().path() == "/api/pong"
     }
     fn handle<'a>(&'a self, _req: Request<Incoming>, ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
-        Box::pin(async move { Response::new(Full::new(Bytes::from(format!("rust pong, upstream {}", ctx.upstream))).map_err(|never| match never {}).boxed()) })
+        Box::pin(async move { Response::new(Full::new(Bytes::from(format!("rust pong, upstream {}", ctx.upstream))).map_err(|never| match never {}).boxed_unsync()) })
     }
 }
 
@@ -221,4 +221,21 @@ fn only_families_rust_json_gives_to_rust_are_enabled() {
     switches.families.insert("files".into(), "rust".into());
     // R1 ships no families, so even a switched-on name enables nothing yet.
     assert!(crate::family::enabled(&switches).is_empty());
+}
+
+#[tokio::test]
+async fn an_axum_router_plugs_in_as_a_family() {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    let router = axum::Router::new().route("/api/files/tree", axum::routing::get(|| async { axum::Json(json!({ "from": "rust" })) }));
+    let family = crate::family::AxumFamily { name: "files", owns: |req| req.uri().path().starts_with("/api/files/"), router };
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(family)];
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context { data_dir: std::env::temp_dir(), upstream } }))));
+    let (status, _, body) = raw(front, "GET /api/files/tree?root=x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "from": "rust" }));
+    let (status, head, _) = raw(front, "GET /api/state HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    assert_eq!(status, 200);
+    assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
 }
