@@ -3,7 +3,45 @@
 // socket shows it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { start } from './target.ts';
+import { applySuperPatch } from '../../shared/superPatch.ts';
+import type { SuperState } from '../../shared/types.ts';
+import { start, type EventStream } from './target.ts';
+
+/**
+ * The SuperAgent's view on the app's socket (ACH-257, PLAN.md R2 "per-issue super diffs"; R11b must
+ * send the same):
+ * - the `snapshot` carries the view in `super`, with its `version`;
+ * - each change after it is a `superPatch` { from, to, patch }: `from` is the version the window holds,
+ *   `to` the one it makes. Per list (asks, log, issues, routines) the patch has the items new or changed
+ *   (`upsert`) and, when the order or membership moved, every id in order (`order`); changed scalars
+ *   (agentId, held, issueActions) are present only when they changed;
+ * - a whole `super` { super } (with its `version`) may come instead, and replaces the view;
+ * - GET /api/super answers the view as sent, with its version.
+ * Applied in order, as web/store.ts applies them, they chain without a gap.
+ *
+ * Returns every view the window held, in order, once one has `version`, failing on a gap.
+ */
+async function superViewsUntil(events: EventStream, version: string): Promise<SuperState[]> {
+  await events.next(m => (m.type === 'superPatch' && m.to === version) || (m.type === 'super' && m.super.version === version) || (m.type === 'snapshot' && m.data.super.version === version), `the SuperAgent's view at version ${version}`);
+  const views: SuperState[] = [];
+  let view: SuperState | null = null;
+  for (const message of events.messages) {
+    if (message.type === 'snapshot') view = message.data.super;
+    else if (message.type === 'super') view = message.super;
+    else if (message.type === 'superPatch') {
+      if (!view) throw new Error('a superPatch before the snapshot');
+      assert.equal(message.from, view.version, `a superPatch builds on the version the window holds: ${JSON.stringify(message).slice(0, 200)}`);
+      const next = applySuperPatch(view, message.patch);
+      assert.ok(next, 'a superPatch names only items the window has');
+      view = { ...next, version: message.to };
+    } else continue;
+    if (!view) throw new Error('no SuperAgent view in the snapshot');
+    assert.equal(typeof view.version, 'string', 'every view carries its version');
+    views.push(view);
+    if (view.version === version) break;
+  }
+  return views;
+}
 
 test('the user manages issues over HTTP: add, edit, reorder, remove', async () => {
   const t = await start();
@@ -31,7 +69,11 @@ test('the user manages issues over HTTP: add, edit, reorder, remove', async () =
     const left = (await t.http('DELETE', `${base}/${second.id}`)).json;
     assert.deepEqual(left.issues.map((g: { text: string }) => g.text), ['First']);
     assert.equal((await t.http('DELETE', `${base}/${second.id}`)).status, 404);
-    await events.next(m => m.type === 'super' && m.super.issues.length === 2, 'a super event with both issues');
+    // The window followed every change: at one point both issues, and at the end the view the API gives.
+    const now = (await t.http('GET', '/api/super')).json as SuperState;
+    const views = await superViewsUntil(events, now.version!);
+    assert.ok(views.some(view => view.issues.length === 2), 'a view with both issues');
+    assert.deepEqual(views.at(-1), now);
     await events.close();
   } finally {
     await t.stop();
