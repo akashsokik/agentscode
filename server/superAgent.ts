@@ -7,6 +7,7 @@ import { ISSUE_PRIORITIES, ISSUE_STATUSES, ISSUE_TEXT_MAX, ISSUE_TITLE_MAX, issu
 export { openBlockers };
 import { CODE_PATTERN, nextIssueKey, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { HttpError } from './errors.ts';
+import { deepFreeze, fileStamp, settled } from './fileCache.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
@@ -96,28 +97,49 @@ export class SuperStore {
     return (projectId && this.codeFor(projectId)) || NO_PROJECT_CODE;
   }
 
+  /**
+   * super.json and issues.json as this store last read or wrote them, with both files' stamps (ACH-257).
+   * Every operation reads the store, many of them several times: claim_issue read and parsed both files
+   * 20 times. Kept while neither file changed on disk, so an older build's write, a hand edit or another
+   * process is still seen at the next read. Frozen: the store only ever builds new objects to write.
+   */
+  private cache: { stamp: string; stored: Stored } | null = null;
+
+  /** Both files' stamps, taken before they are read; settled when neither changed within the racy window. */
+  private stamps(): { stamp: string; settled: boolean } {
+    const main = fileStamp(this.file);
+    const issues = fileStamp(this.issuesFile);
+    const now = Date.now();
+    return { stamp: `${main?.stamp ?? '-'}|${issues?.stamp ?? '-'}`, settled: (!main || settled(main.mtimeMs, now)) && (!issues || settled(issues.mtimeMs, now)) };
+  }
+
   private read(): Stored {
-    const stored = this.readFile();
+    const stamps = this.stamps();
+    if (this.cache && this.cache.stamp === stamps.stamp) return this.cache.stored;
+    this.cache = null;
+    const stored = deepFreeze(this.readFile());
     // Migrated or reconciled issues are written back at once, so it happens once.
-    if (this.pendingWrite) { this.pendingWrite = false; this.write(stored); }
+    if (this.pendingWrite) { this.pendingWrite = false; this.write(stored); return stored; }
+    if (stamps.settled) this.cache = { stamp: stamps.stamp, stored };
     return stored;
   }
 
-  private readFile(): Stored {
+  /** The two files as stored: from disk, or from the text this store just wrote (`texts`). */
+  private readFile(texts?: { main: string; issues: string }): Stored {
     try {
-      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<Stored> & LegacyStored;
+      const raw = JSON.parse(texts ? texts.main : fs.readFileSync(this.file, 'utf8')) as Partial<Stored> & LegacyStored;
       return {
         asks: Array.isArray(raw.asks) ? raw.asks : [],
         log: Array.isArray(raw.log) ? raw.log.map(migrateAction) : [],
         wakes: Array.isArray(raw.wakes) ? raw.wakes.filter(n => typeof n === 'number') : [],
         ...(raw.autoSpend && typeof raw.autoSpend.usd === 'number' && typeof raw.autoSpend.day === 'string' ? { autoSpend: raw.autoSpend } : {}),
         ...(typeof raw.briefDay === 'string' ? { briefDay: raw.briefDay } : {}),
-        ...this.readIssues(raw),
+        ...this.readIssues(raw, texts?.issues),
         routines: Array.isArray(raw.routines) ? raw.routines.filter(validRoutine) : [],
       };
     } catch {
       // No super.json (or none readable): issues.json still holds the issues.
-      return { asks: [], log: [], wakes: [], ...this.readIssues({}), routines: [] };
+      return { asks: [], log: [], wakes: [], ...this.readIssues({}, texts?.issues), routines: [] };
     }
   }
 
@@ -129,8 +151,8 @@ export class SuperStore {
    * order the issues were made; a list a d2d597e build kept in super.json ("issues2") moves over as
    * it is. Either way the result is written back once.
    */
-  private readIssues(raw: Partial<Stored> & LegacyStored & { issues2?: unknown; issueKeys?: unknown; issuesWrite?: unknown }): { issues: SuperIssue[]; issueKeys: Record<string, number> } {
-    const file = this.readIssuesFile();
+  private readIssues(raw: Partial<Stored> & LegacyStored & { issues2?: unknown; issueKeys?: unknown; issuesWrite?: unknown }, text?: string): { issues: SuperIssue[]; issueKeys: Record<string, number> } {
+    const file = this.readIssuesFile(text);
     // Counters from both files, the higher of each: super.json keeps a copy, so losing issues.json
     // (or a crash in the one-time move) never hands a key out again.
     // Known limit (Ivy, deb4af9 review): a double fault, an older build's write (which drops super.json's
@@ -165,10 +187,11 @@ export class SuperStore {
     return { issues, issueKeys: counters };
   }
 
-  /** issues.json, or null when there is none yet. A file that cannot be read is set aside, never overwritten. */
-  private readIssuesFile(): IssuesFile | null {
-    let text: string;
-    try { text = fs.readFileSync(this.issuesFile, 'utf8'); } catch { return null; }
+  /** issues.json (or `text`, as just written), or null when there is none yet. A file that cannot be read is set aside, never overwritten. */
+  private readIssuesFile(text?: string): IssuesFile | null {
+    if (text === undefined) {
+      try { text = fs.readFileSync(this.issuesFile, 'utf8'); } catch { return null; }
+    }
     try {
       const raw = JSON.parse(text) as Partial<IssuesFile>;
       if (!Array.isArray(raw.issues)) throw new Error('no issues list');
@@ -209,8 +232,17 @@ export class SuperStore {
     };
     // super.json first: if the second write never happens, its copy is newer than issues.json's
     // stamp, and the next read reconciles it like an older build's edit (an added issue is kept).
-    writeJson(this.file, next);
-    writeJson(this.issuesFile, { issues, issueKeys: stored.issueKeys, legacy: legacyStamp(JSON.parse(JSON.stringify(legacy)) as unknown[]), write: save } satisfies IssuesFile);
+    const main = jsonText(next);
+    const issuesText = jsonText({ issues, issueKeys: stored.issueKeys, legacy: legacyStamp(JSON.parse(JSON.stringify(legacy)) as unknown[]), write: save } satisfies IssuesFile);
+    this.cache = null;
+    const mainStamp = writeText(this.file, main);
+    const issuesStamp = writeText(this.issuesFile, issuesText);
+    // What a read of the two files gives, from the text just written, under the stamps that text has
+    // on disk: the next read needs neither the disk nor a wait for the racy window.
+    const written = deepFreeze(this.readFile({ main, issues: issuesText }));
+    // This build's own write never needs reconciling; if it ever did, the next read does it from disk.
+    if (this.pendingWrite) { this.pendingWrite = false; return; }
+    this.cache = { stamp: `${mainStamp}|${issuesStamp}`, stored: written };
   }
 
   view(agentId: string | null): SuperState {
@@ -1659,10 +1691,21 @@ export class SuperWatcher {
   }
 }
 
-function writeJson(file: string, value: unknown): void {
+/** Compact JSON and a newline: how both files have always been written. */
+function jsonText(value: unknown): string {
+  return `${JSON.stringify(value)}\n`;
+}
+
+/**
+ * Writes a file whole (a temporary file renamed over it) and returns the stamp it has on disk: taken
+ * from the temporary file before the rename, which keeps its inode, size and mtime.
+ */
+function writeText(file: string, text: string): string {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(value)}\n`);
+  fs.writeFileSync(`${file}.tmp`, text);
+  const stamp = fileStamp(`${file}.tmp`)!.stamp;
   fs.renameSync(`${file}.tmp`, file);
+  return stamp;
 }
 
 /** Key counters as stored: whole numbers only, so a hand edit cannot make a key go back. */
