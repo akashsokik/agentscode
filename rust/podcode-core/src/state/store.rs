@@ -65,6 +65,10 @@ pub struct Store {
     channels: IndexMap<String, Value>,
     /// Recent posts per channel, oldest first.
     posts: HashMap<String, Vec<Value>>,
+    /// A change not written yet (save()); flush() writes it.
+    dirty: bool,
+    /// How many times state.json was written, for tests of who flushes when.
+    flushes: u64,
 }
 
 fn id_of(v: &Value) -> Option<String> {
@@ -83,6 +87,7 @@ impl Store {
         let mut store = Store {
             data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
             messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: HashMap::new(),
+            dirty: false, flushes: 0,
         };
         fs::create_dir_all(data_dir.join("transcripts"))?;
         fs::create_dir_all(store.channels_dir())?;
@@ -185,12 +190,30 @@ impl Store {
 
     /// Writes state.json now (to a temporary file, then renamed over it).
     pub fn flush(&mut self) -> io::Result<()> {
+        self.dirty = false;
+        self.flushes += 1;
         let body = self.snapshot();
         fs::create_dir_all(&self.data_dir)?;
         let tmp = self.state_file().with_extension("json.tmp");
         fs::write(&tmp, body)?;
         fs::rename(tmp, self.state_file())
     }
+
+    /// A change to save (`save()`: the TypeScript Store writes 150 ms after the last one). The host
+    /// writes a dirty Store with flush(); Mailbox and Channels flush themselves where the TypeScript
+    /// flushes (a stop, a recover, a shutdown).
+    pub fn save(&mut self) { self.dirty = true; }
+    pub fn dirty(&self) -> bool { self.dirty }
+    pub fn flushes(&self) -> u64 { self.flushes }
+
+    /// Mail, for Mailbox and Channels: they change messages and conversations in place, and say so
+    /// through their host (the Delivery's `changed` and `conversation_changed`).
+    pub fn messages_mut(&mut self) -> &mut Vec<Value> { &mut self.messages }
+    pub fn conversations_mut(&mut self) -> &mut Vec<Value> { &mut self.conversations }
+    pub fn message_index(&self, id: &str) -> Option<usize> { self.messages.iter().position(|m| m.get("id").and_then(Value::as_str) == Some(id)) }
+    pub fn conversation_index(&self, id: &str) -> Option<usize> { self.conversations.iter().position(|c| c.get("id").and_then(Value::as_str) == Some(id)) }
+    pub fn projects(&self) -> impl Iterator<Item = &Value> { self.projects.values() }
+    pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 
     pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
     pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }

@@ -10,8 +10,22 @@
 //!   nothing else. Rust strings hold no lone surrogates, so JavaScript's well-formed escape of them
 //!   never arises: a file with an escaped lone surrogate is a known limit (it fails to parse).
 //! - **Objects** keep their keys in insertion order (serde_json's preserve_order).
+//! - **undefined**: JavaScript's `o.k = undefined` keeps `k`'s place in the object while
+//!   `JSON.stringify` leaves it out, so a later `o.k = x` lands in that place, not at the end. The
+//!   Rust core writes [`undefined()`] there: it is skipped in objects (and `null` in arrays), as
+//!   JavaScript does, and [`get`] reads it as absent.
 
 use serde_json::Value;
+
+const UNDEFINED: &str = "\u{10FFFF}\u{0}undefined";
+
+/// JavaScript's `undefined`, for a key that keeps its place but is not written.
+pub fn undefined() -> Value { Value::String(UNDEFINED.into()) }
+
+pub fn is_undefined(v: &Value) -> bool { matches!(v, Value::String(s) if s == UNDEFINED) }
+
+/// `o[key]` as JavaScript reads it: None for a missing key and for one set to undefined.
+pub fn get<'a>(o: &'a Value, key: &str) -> Option<&'a Value> { o.get(key).filter(|v| !is_undefined(v)) }
 
 /// `JSON.stringify(value)`, compact.
 pub fn to_string(value: &Value) -> String {
@@ -25,6 +39,7 @@ fn write(value: &Value, out: &mut String) {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Number(n) => out.push_str(&number(n.as_f64().unwrap_or(f64::NAN))),
+        Value::String(s) if s == UNDEFINED => out.push_str("null"),
         Value::String(s) => string(s, out),
         Value::Array(items) => {
             out.push('[');
@@ -36,8 +51,11 @@ fn write(value: &Value, out: &mut String) {
         }
         Value::Object(map) => {
             out.push('{');
-            for (i, (key, item)) in map.iter().enumerate() {
-                if i > 0 { out.push(','); }
+            let mut first = true;
+            for (key, item) in map {
+                if is_undefined(item) { continue; }
+                if !first { out.push(','); }
+                first = false;
                 string(key, out);
                 out.push(':');
                 write(item, out);
@@ -114,5 +132,18 @@ mod tests {
     fn strings_objects_and_arrays() {
         let v = json!({ "b": 1, "a": ["x\"y\\z", "\u{1}\u{8}\n\t\r\u{c}\u{1f}", "é ✓ 😀 \u{2028}"], "c": null, "d": true });
         assert_eq!(to_string(&v), "{\"b\":1,\"a\":[\"x\\\"y\\\\z\",\"\\u0001\\b\\n\\t\\r\\f\\u001f\",\"é ✓ 😀 \u{2028}\"],\"c\":null,\"d\":true}");
+    }
+
+    #[test]
+    fn undefined_keeps_its_place_but_is_not_written() {
+        let mut v = json!({ "a": 1, "error": "x", "b": 2 });
+        v["error"] = undefined();
+        assert_eq!(to_string(&v), "{\"a\":1,\"b\":2}");
+        assert!(get(&v, "error").is_none());
+        v["c"] = json!(3);
+        v["error"] = json!("y");
+        assert_eq!(to_string(&v), "{\"a\":1,\"error\":\"y\",\"b\":2,\"c\":3}");
+        assert_eq!(to_string(&json!([1, undefined()])), "[1,null]");
+        assert_eq!(to_string(&json!({ "only": undefined() })), "{}");
     }
 }
