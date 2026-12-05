@@ -16,6 +16,8 @@ test('ids are labelled by first appearance, keys in sorted order, the same id th
   assert.equal(n.string(`/api/agents/${ADA}/entries`), '/api/agents/<id:2>/entries');
   assert.equal(n.string('/api/super/issues/a77535f8/move'), '/api/super/issues/<id:3>/move');
   assert.deepEqual(n.normalise({ toAgentId: ADA.toUpperCase() }), { toAgentId: '<id:2>' });
+  // An id met before the field that defines it, as in a superPatch's order and upsert.
+  assert.deepEqual(new Normaliser().normalise({ order: ['50b66fdb'], upsert: [{ id: '50b66fdb' }] }), { order: ['<id:1>'], upsert: [{ id: '<id:1>' }] });
   // A terminal id inside any string.
   assert.equal(n.string('closed term_0123456789ab'), 'closed <id:4>');
 });
@@ -35,6 +37,9 @@ test('times, builds and secrets become markers; other numbers stay', () => {
   assert.equal(n.string(`key ${'ab'.repeat(32)} sent`), 'key <secret> sent');
   assert.deepEqual(normaliseEvent(n, { type: 'build', id: 'deadbeef' }), { type: 'build', id: '<build>' });
   assert.deepEqual(normaliseEvent(n, { type: 'build', id: null }), { type: 'build', id: null });
+  // The SuperAgent view's version (ACH-257): a run id and a count, by its shape only.
+  assert.deepEqual(n.normalise({ version: 'a1b2c3d4:17', from: 'a1b2c3d4:16', to: 'a1b2c3d4:17' }), { from: '<version>', to: '<version>', version: '<version>' });
+  assert.deepEqual(n.normalise({ kind: 'status', from: 'todo', to: 'done' }), { from: 'todo', kind: 'status', to: 'done' });
 });
 
 test('paths and the port become placeholders, longest first, with and without /private', () => {

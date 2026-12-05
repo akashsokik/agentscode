@@ -11,7 +11,8 @@
  *   discovery), `platform`, `avatar` (a look picked at random for a new agent). Each becomes a fixed marker.
  * - **Timestamps**: `ts`, `at`, any key ending in `At` or `Until`, `expires`: a number or an ISO date becomes `<ts>`.
  * - **Builds and versions**: `version`, `build`, `buildId`, `commit` become `<build>` (also the
- *   `build` event's `id`).
+ *   `build` event's `id`). The SuperAgent view's version (`a1b2c3d4:17` under `version`, `from`, `to`;
+ *   ACH-257) becomes `<version>`: its run id is random and its count depends on how publishes batch.
  * - **Ids**: a random-looking string (a UUID, 8 or more hex digits with an optional short prefix, a
  *   long token) under `id`, a key ending in `Id`, or in a list under a key ending in `Ids`, and any UUID
  *   or terminal id (`term_` and 12 hex) inside any string, become `<id:N>`, numbered by first
@@ -37,6 +38,9 @@ const TIME_KEY = /^(ts|at|expires)$|At$|Until$/;
 /** An id that was made at random (a UUID, hex with an optional short prefix, a long token); ids people chose (ACH-D7, WEB-1) stay. */
 const RANDOM_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[a-z]{1,8}[-_])?[0-9a-f]{8,}|[A-Za-z0-9_-]{24,})$/i;
 const BUILD_KEYS = new Set(['version', 'build', 'buildId', 'commit']);
+/** The SuperAgent view's version (ACH-257, shared/superPatch.ts): this server run's id and a count, as under `version`, `from` and `to`. */
+const SUPER_VERSION = /^[0-9a-f]{8}:\d+$/;
+const SUPER_VERSION_KEYS = new Set(['version', 'from', 'to']);
 /** Keys whose value depends on the machine or on timing, never on the server's behaviour. */
 export const VOLATILE_KEYS: Record<string, string> = { models: '<models>', platform: '<platform>', avatar: '<look>' };
 /** Lists in no meaningful order, and the field to sort each by first. */
@@ -102,9 +106,15 @@ export class Normaliser {
     return label;
   }
 
-  /** A normalised copy of `value`. */
+  /**
+   * A normalised copy of `value`. Walked twice: the first walk numbers every id, the second labels an
+   * id met before the field that defines it (a patch's `order` sorts before its `upsert`). Labels are
+   * the same either way, since the second walk meets the ids in the same order.
+   */
   normalise(value: unknown): unknown {
-    return this.walk(sortLists(value), undefined);
+    const sorted = sortLists(value);
+    this.walk(sorted, undefined);
+    return this.walk(sorted, undefined);
   }
 
   string(text: string): string {
@@ -122,6 +132,7 @@ export class Normaliser {
   private walk(value: unknown, key: string | undefined): unknown {
     if (key !== undefined && Object.hasOwn(this.volatile, key) && value !== undefined && value !== null) return this.volatile[key];
     if (key !== undefined && TIME_KEY.test(key) && (typeof value === 'number' || (typeof value === 'string' && ISO_DATE.test(value)))) return '<ts>';
+    if (key !== undefined && SUPER_VERSION_KEYS.has(key) && typeof value === 'string' && SUPER_VERSION.test(value)) return '<version>';
     if (key !== undefined && BUILD_KEYS.has(key) && typeof value === 'string') return '<build>';
     if (typeof value === 'string') {
       if (key !== undefined && (key === 'id' || /Id$/.test(key)) && RANDOM_ID.test(value)) return this.id(value.toLowerCase());

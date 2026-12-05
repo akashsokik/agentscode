@@ -34,6 +34,8 @@ import path from 'node:path';
 import WebSocket from 'ws';
 import { startEngineHub, STUB_BIN, type EngineHub } from './engine/hub.ts';
 import { runPlaceholders } from './normalise.ts';
+import { receiveSuperPatch } from '../../shared/superPatch.ts';
+import type { SuperState } from '../../shared/types.ts';
 
 export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
 
@@ -191,6 +193,32 @@ export class EventStream {
       const timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs} ms waiting for ${what}.`)), timeoutMs);
       this.waiters.push({ match, resolve: message => { clearTimeout(timer); resolve(message); } });
     });
+  }
+
+  /**
+   * The SuperAgent's view as a window holds it (ACH-257): the snapshot's, replaced by each `super`
+   * event and moved on by each `superPatch` through the app's own reducer (shared/superPatch.ts
+   * receiveSuperPatch). Resolves with the first view that matches. A patch the window could not build
+   * on (it would fetch GET /api/super again) fails the wait: the server sent a gap.
+   */
+  async superView(match: (view: SuperState) => boolean, what = 'a SuperAgent view', timeoutMs = 20_000): Promise<SuperState> {
+    const deadline = Date.now() + timeoutMs;
+    let view: SuperState | null = null;
+    for (let seen = 0; ; ) {
+      while (seen < this.messages.length) {
+        const m = this.messages[seen++];
+        if (m?.type === 'snapshot') view = m.data.super;
+        else if (m?.type === 'super') view = m.super;
+        else if (m?.type === 'superPatch' && view) {
+          const next = receiveSuperPatch(view, m);
+          if (next === 'refetch') throw new Error(`A superPatch from ${m.from} does not build on the view's version ${view.version}: a window would fetch again.`);
+          if (next !== 'stale') view = next;
+        } else continue;
+        if (view && match(view)) return view;
+      }
+      const after = this.messages.length;
+      await this.next(() => this.messages.length > after, what, Math.max(1, deadline - Date.now()));
+    }
   }
 
   close(): Promise<void> {

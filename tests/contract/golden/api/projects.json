@@ -214,7 +214,8 @@
        ],
        "issues": [],
        "log": [],
-       "routines": []
+       "routines": [],
+       "version": "<version>"
       }
      }
     }

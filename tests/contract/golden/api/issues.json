@@ -52,7 +52,8 @@
        }
       ],
       "log": [],
-      "routines": []
+      "routines": [],
+      "version": "<version>"
      }
     }
    }
@@ -132,7 +133,8 @@
        }
       ],
       "log": [],
-      "routines": []
+      "routines": [],
+      "version": "<version>"
      }
     }
    }
@@ -231,7 +233,8 @@
        }
       ],
       "log": [],
-      "routines": []
+      "routines": [],
+      "version": "<version>"
      }
     }
    }
@@ -343,7 +346,8 @@
        }
       ],
       "log": [],
-      "routines": []
+      "routines": [],
+      "version": "<version>"
      }
     }
    }
@@ -608,7 +612,8 @@
       "why": "You removed it in the Issues tab."
      }
     ],
-    "routines": []
+    "routines": [],
+    "version": "<version>"
    }
   }
  ]

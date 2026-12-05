@@ -120,7 +120,8 @@
        ],
        "issues": [],
        "log": [],
-       "routines": []
+       "routines": [],
+       "version": "<version>"
       }
      },
      "type": "snapshot"
@@ -138,47 +139,85 @@
   {
    "after an issue": [
     {
-     "super": {
-      "agentId": null,
-      "asks": [],
-      "held": null,
-      "issueActions": [
-       "retry",
-       "release",
-       "cancel"
-      ],
-      "issues": [
-       {
-        "activity": [
-         {
-          "at": "<ts>",
-          "by": {
-           "kind": "user"
-          },
-          "kind": "created"
-         }
-        ],
-        "by": "user",
-        "createdAt": "<ts>",
-        "id": "<id:3>",
-        "key": "WEB-1",
-        "labels": [],
-        "order": 0,
-        "priority": "none",
-        "projectId": "<id:2>",
-        "relations": [],
-        "status": "todo",
-        "text": "Live one",
-        "title": "Live one",
-        "updatedAt": "<ts>"
-       }
-      ],
-      "log": [],
-      "routines": []
+     "from": "<version>",
+     "patch": {
+      "issues": {
+       "order": [
+        "<id:3>"
+       ],
+       "upsert": [
+        {
+         "activity": [
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "user"
+           },
+           "kind": "created"
+          }
+         ],
+         "by": "user",
+         "createdAt": "<ts>",
+         "id": "<id:3>",
+         "key": "WEB-1",
+         "labels": [],
+         "order": 0,
+         "priority": "none",
+         "projectId": "<id:2>",
+         "relations": [],
+         "status": "todo",
+         "text": "Live one",
+         "title": "Live one",
+         "updatedAt": "<ts>"
+        }
+       ]
+      }
      },
-     "type": "super"
+     "to": "<version>",
+     "type": "superPatch"
     }
    ]
+  },
+  {
+   "the view after it": {
+    "agentId": null,
+    "asks": [],
+    "held": null,
+    "issueActions": [
+     "retry",
+     "release",
+     "cancel"
+    ],
+    "issues": [
+     {
+      "activity": [
+       {
+        "at": "<ts>",
+        "by": {
+         "kind": "user"
+        },
+        "kind": "created"
+       }
+      ],
+      "by": "user",
+      "createdAt": "<ts>",
+      "id": "<id:3>",
+      "key": "WEB-1",
+      "labels": [],
+      "order": 0,
+      "priority": "none",
+      "projectId": "<id:2>",
+      "relations": [],
+      "status": "todo",
+      "text": "Live one",
+      "title": "Live one",
+      "updatedAt": "<ts>"
+     }
+    ],
+    "log": [],
+    "routines": [],
+    "version": "<version>"
+   }
   }
  ]
 }

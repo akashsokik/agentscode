@@ -428,7 +428,8 @@
           "kind": "daily"
          }
         }
-       ]
+       ],
+       "version": "<version>"
       }
      }
     }

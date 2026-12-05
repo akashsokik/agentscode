@@ -151,7 +151,8 @@
          "kind": "daily"
         }
        }
-      ]
+      ],
+      "version": "<version>"
      }
     }
    }
@@ -220,7 +221,8 @@
          "kind": "daily"
         }
        }
-      ]
+      ],
+      "version": "<version>"
      }
     }
    }
@@ -247,7 +249,8 @@
       ],
       "issues": [],
       "log": [],
-      "routines": []
+      "routines": [],
+      "version": "<version>"
      }
     }
    }

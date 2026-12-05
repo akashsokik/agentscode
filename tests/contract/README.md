@@ -28,7 +28,7 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 |---|---|
 | `base`, `key`, `home`, `run` | The server's URL, the user key, its data folder, and the run folder |
 | `http(method, route, body?, headers?)` | A request with the key. A write also carries the server's own Origin, as the app's page does. |
-| `ws(route?)` | A socket opened as a browser page does: a one-time ticket (`POST /api/auth/socket-ticket`) as its subprotocol. It listens before the socket opens. |
+| `ws(route?)` | A socket opened as a browser page does: a one-time ticket (`POST /api/auth/socket-ticket`) as its subprotocol. It listens before the socket opens. `superView(match)` folds the SuperAgent's view as a window does: the snapshot, then `super` events and `superPatch` events (ACH-257) through the app's own reducer. |
 | `api` | The manager's verbs as the routes that carry them (tests.md c.6): `addProject`, `createAgent`, `send`, `createChannel`, `addIssue`, `comms(token, tool, args)`, and the rest |
 | `engines` | The run's stub engines (`engine/hub.ts`): `nextTurn({ engine, sessionId, token, text })` hands out each prompt that reaches an engine, as a turn to drive (`say`, `tool`, `ask`, `complete`...); `invocations()`, `turns`. Not on a url target. |
 | `dir(name)` | A folder in the run, for test projects |
@@ -89,8 +89,8 @@ A test can pin what the server answered, as well as assert what is right. Design
 At the end, the trace is compared with `golden/<name>.json`. On a difference, the test fails and lists JSON paths. With `PODCODE_CONTRACT_RECORD=1`, the trace is written there instead. That is allowed only from `PODCODE_CONTRACT_TARGET=ts`, which is the reference. Review a re-recorded golden's diff like code.
 
 **The normaliser (`normalise.ts`)** makes two runs of the same behaviour compare equal. Its header lists the rules:
-- ids become `<id:N>`, in order of first appearance;
-- times become `<ts>`; builds and versions become `<build>`; 64-hex secrets become `<secret>`;
+- ids become `<id:N>`, in order of first appearance, and the same label marks the id wherever it appears later, routes included;
+- times become `<ts>`; builds and versions become `<build>`; the SuperAgent view's version (`a1b2c3d4:17`) becomes `<version>`; 64-hex secrets become `<secret>`;
 - the run's folders become `$DATA`, `$FILES`, `$HOME`, `$RUN` and `$REPO`, and the port becomes `$PORT`;
 - keys are sorted, and lists the server keeps in no order (agents, projects, channels, machines, terminals) are sorted;
 - `models`, `platform` and `avatar` become markers. A trace can keep `avatar`, as the homes do, because their looks are stored.

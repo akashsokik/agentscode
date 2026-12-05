@@ -103,8 +103,11 @@ test('golden: the app socket says snapshot, terminals and build on connect, then
   const ws = await t.ws();
   await ws.next(m => m.type === 'build', 'the build');
   trace.frames('on connect', ws.messages.slice(0, 3));
+  const before = ws.messages.length;
   await t.api.addIssue({ text: 'Live one', projectId: web.id });
-  const live = await ws.next(m => m.type === 'super' && m.super.issues.length === 1, 'the super event');
+  // What the window gets for it (a superPatch since ACH-257), and the view it then holds.
+  const live = await ws.next(m => ws.messages.indexOf(m) >= before && (m.type === 'super' || m.type === 'superPatch'), 'the SuperAgent change');
   trace.frames('after an issue', [live]);
+  trace.note('the view after it', await ws.superView(view => view.issues.length === 1, 'a view with the issue'));
   await ws.close();
 }));
