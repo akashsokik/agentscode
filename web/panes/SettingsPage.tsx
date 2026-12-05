@@ -9,6 +9,7 @@ import { ENGINES, type EngineKind, type Settings } from '../../shared/types.ts';
 import { buildLabel, channelLabel } from '../../shared/buildInfo.ts';
 import { releaseNotesUrl } from '../../shared/updates.ts';
 import { ASK_FIRST_KEYS, createCapText, type AskFirst, type SuperAutonomy } from '../../shared/autonomy.ts';
+import { QUIET_HOURS_DEFAULT, QUIET_HOURS_OFF, quietHoursOn, WAKE_CAP_DEFAULT, wakeCapOn } from '../../shared/superAgent.ts';
 import { api } from '../api.ts';
 import { BUILD } from '../buildInfo.ts';
 import { IS_MAC } from '../platform.ts';
@@ -233,15 +234,29 @@ export function SettingsPage({ section }: { section: AppSettingsSection }) {
     pause: <SecondaryButton onClick={() => void save({ superPaused: !settings.superPaused })}>{settings.superPaused ? 'Resume' : 'Pause'}</SecondaryButton>,
     'soul-line': showButton('soul-line'),
     'super-wake': <Toggle label="Wake the SuperAgent" on={settings.superWake} onChange={superWake => void save({ superWake })} />,
-    'wakes-per-hour': number(wakes, setWakes, superMaxWakesPerHour => void save({ superMaxWakesPerHour }), { min: 0, max: 60, valid: v => Number.isInteger(v) && v >= 0 && v !== settings.superMaxWakesPerHour }),
+    // Off is no cap (0, ACH-246): shown as Off, with a number only while there is a cap.
+    'wakes-per-hour': (
+      <>
+        {wakeCapOn(settings)
+          ? number(wakes, setWakes, superMaxWakesPerHour => void save({ superMaxWakesPerHour }), { min: 1, max: 60, valid: v => Number.isInteger(v) && v >= 1 && v <= 60 && v !== settings.superMaxWakesPerHour })
+          : <span className="text-[12px] text-content/45">Off</span>}
+        <Toggle label="Cap wake-ups an hour" on={wakeCapOn(settings)} onChange={on => { setWakes(String(on ? WAKE_CAP_DEFAULT : 0)); void save({ superMaxWakesPerHour: on ? WAKE_CAP_DEFAULT : 0 }); }} />
+      </>
+    ),
     'super-notify': <Toggle label="SuperAgent notifications" on={settings.superNotify} onChange={superNotify => void save({ superNotify })} />,
     'daily-budget': number(budget, setBudget, superDailyBudgetUsd => void save({ superDailyBudgetUsd }), { min: 0, step: 1, valid: v => Number.isFinite(v) && v >= 0 && v !== settings.superDailyBudgetUsd }),
     'creates-per-day': number(creates, setCreates, superMaxCreatesPerDay => void save({ superMaxCreatesPerDay }), { min: 0, max: 200, disabled: level === 'full', title: level === 'full' ? 'Not used on Full' : undefined, valid: v => Number.isInteger(v) && v >= 0 && v <= 200 && v !== settings.superMaxCreatesPerDay }),
+    // Off (equal times, ACH-246): shown as Off, not as a time range; the times only while they apply.
     'quiet-hours': (
       <>
-        <div className="w-24"><input type="time" aria-label="Quiet from" value={settings.superQuietFrom} onChange={e => void save({ superQuietFrom: e.target.value })} className={INPUT} /></div>
-        <span className="text-[12px] text-content/45">to</span>
-        <div className="w-24"><input type="time" aria-label="Quiet to" value={settings.superQuietTo} onChange={e => void save({ superQuietTo: e.target.value })} className={INPUT} /></div>
+        {quietHoursOn(settings) ? (
+          <>
+            <div className="w-24"><input type="time" aria-label="Quiet from" value={settings.superQuietFrom} onChange={e => void save({ superQuietFrom: e.target.value })} className={INPUT} /></div>
+            <span className="text-[12px] text-content/45">to</span>
+            <div className="w-24"><input type="time" aria-label="Quiet to" value={settings.superQuietTo} onChange={e => void save({ superQuietTo: e.target.value })} className={INPUT} /></div>
+          </>
+        ) : <span className="text-[12px] text-content/45">Off</span>}
+        <Toggle label="Quiet hours" on={quietHoursOn(settings)} onChange={on => void save(on ? QUIET_HOURS_DEFAULT : QUIET_HOURS_OFF)} />
       </>
     ),
     version: <span className="text-[12px] text-content/45">{channelLabel(version)}</span>,
