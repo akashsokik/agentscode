@@ -198,6 +198,10 @@ function orcacodeConfigDir(): string {
 
 /** Context windows from the last catalogs, by picker value (`provider::id`, or a bare id from 0.10). */
 const orcacodeWindows = new Map<string, number>();
+/** The context windows learned so far, for the Rust engine host's OrcaCode turns (ACH-283). */
+export function orcacodeWindowEntries(): Record<string, number> {
+  return Object.fromEntries(orcacodeWindows);
+}
 
 export function orcacodeContextWindow(model: string, provider?: string | null): number | undefined {
   return (provider ? orcacodeWindows.get(orcacodeModelValue(provider, model)) : undefined) ?? orcacodeWindows.get(model);

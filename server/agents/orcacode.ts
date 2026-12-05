@@ -425,34 +425,38 @@ export class OrcacodeRunner implements Runner {
     if (!id) return;
     const signal = this.approvals?.signal;
     if (!signal || signal.aborted) return;
-    const tool = normalizeTool(str(event.tool_name), (event.input && typeof event.input === 'object' ? event.input : {}) as Input);
-    const readOnlyShell = this.ctx.agent().autonomy === 'readonly' && tool.name === 'Bash';
-    const write = (decision: 'allow' | 'deny' | 'always') => {
-      if (this.child === child && child.stdin?.writable) child.stdin.write(`${JSON.stringify({ type: 'approval', id, decision })}\n`);
-    };
-    // OrcaCode has no OS sandbox, so read-only still asks before a shell command, which could write.
-    // The SuperAgent never edits: anything gated but its own PodCode tools is refused unasked.
-    if (this.ctx.agent().role === 'super' && !tool.name.includes(COMMS_SERVER)) {
-      write('deny');
-      return;
-    }
-    this.ctx.hooks.activity('Waiting for approval');
-    try {
-      const decision = await this.ctx.hooks.approval(
-        {
-          type: 'tool',
-          toolName: tool.name,
-          title: approvalTitle(tool.name, tool.input, this.ctx.cwd),
-          detail: toolDetail(tool.name, tool.input, this.ctx.cwd),
-          description: readOnlyShell ? 'Read-only: OrcaCode asks before every shell command.' : '',
-          // OrcaCode never applies "always" to a read-only shell, so do not offer it there.
-          canAlwaysAllow: !readOnlyShell,
-        },
-        signal,
-      );
-      write(decision.allow ? (decision.always && !readOnlyShell ? 'always' : 'allow') : 'deny');
-    } catch {
-      write('deny');
-    }
+    const decision = await orcacodeDecision(this.ctx, event, signal);
+    if (this.child === child && child.stdin?.writable) child.stdin.write(`${JSON.stringify({ type: 'approval', id, decision })}\n`);
+  }
+}
+
+/**
+ * PodCode's answer to one OrcaCode approval_request (ACH-283: the in-process runner and the Rust
+ * engine host both ask this). OrcaCode has no OS sandbox, so read-only still asks before a shell
+ * command, which could write; the SuperAgent never edits, so anything gated but its own PodCode
+ * tools is refused unasked.
+ */
+export async function orcacodeDecision(ctx: RunnerContext, event: Record<string, unknown>, signal: AbortSignal): Promise<'allow' | 'deny' | 'always'> {
+  const tool = normalizeTool(str(event.tool_name), (event.input && typeof event.input === 'object' ? event.input : {}) as Input);
+  const agent = ctx.agent();
+  const readOnlyShell = agent.autonomy === 'readonly' && tool.name === 'Bash';
+  if (agent.role === 'super' && !tool.name.includes(COMMS_SERVER)) return 'deny';
+  ctx.hooks.activity('Waiting for approval');
+  try {
+    const decision = await ctx.hooks.approval(
+      {
+        type: 'tool',
+        toolName: tool.name,
+        title: approvalTitle(tool.name, tool.input, ctx.cwd),
+        detail: toolDetail(tool.name, tool.input, ctx.cwd),
+        description: readOnlyShell ? 'Read-only: OrcaCode asks before every shell command.' : '',
+        // OrcaCode never applies "always" to a read-only shell, so do not offer it there.
+        canAlwaysAllow: !readOnlyShell,
+      },
+      signal,
+    );
+    return decision.allow ? (decision.always && !readOnlyShell ? 'always' : 'allow') : 'deny';
+  } catch {
+    return 'deny';
   }
 }
