@@ -1,0 +1,321 @@
+{
+ "trace": "api/agents",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/agents",
+     "body": {
+      "engine": "claude",
+      "name": "Ada",
+      "projectId": "<id:1>"
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "activity": "",
+      "autonomy": "edits",
+      "avatar": "<look>",
+      "costUsd": 0,
+      "createdAt": "<ts>",
+      "currentTask": null,
+      "dreaming": true,
+      "effort": "",
+      "engine": "claude",
+      "error": null,
+      "home": "$DATA/agents/<id:2>",
+      "id": "<id:2>",
+      "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+      "lastActiveAt": "<ts>",
+      "lastSummary": "",
+      "model": "",
+      "name": "Ada",
+      "projectIds": [
+       "<id:1>"
+      ],
+      "queued": 0,
+      "role": "dev",
+      "sessionId": null,
+      "status": "idle",
+      "tokens": 0,
+      "turnStartedAt": null,
+      "turns": 0,
+      "unread": false,
+      "useMcp": false,
+      "worktree": null
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/agents",
+     "body": {
+      "engine": "codex",
+      "name": "Bo",
+      "projectId": null,
+      "role": "reviewer"
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "activity": "",
+      "autonomy": "ask",
+      "avatar": "<look>",
+      "costUsd": 0,
+      "createdAt": "<ts>",
+      "currentTask": null,
+      "dreaming": true,
+      "effort": "",
+      "engine": "codex",
+      "error": null,
+      "home": "$DATA/agents/<id:3>",
+      "id": "<id:3>",
+      "instructions": "You review recent changes for bugs, risky patterns and missing tests, and report findings ranked by severity with file references.",
+      "lastActiveAt": "<ts>",
+      "lastSummary": "",
+      "model": "",
+      "name": "Bo",
+      "projectIds": null,
+      "queued": 0,
+      "role": "reviewer",
+      "sessionId": null,
+      "status": "idle",
+      "tokens": 0,
+      "turnStartedAt": null,
+      "turns": 0,
+      "unread": false,
+      "useMcp": false,
+      "worktree": null
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/agents",
+     "body": {
+      "engine": "nope",
+      "name": "Cy",
+      "projectId": "<id:1>"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Pick Claude Code, Codex, OrcaCode or Antigravity."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/agents",
+     "body": {
+      "engine": "claude",
+      "projectId": "<id:1>"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Give the agent a name."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/agents/<id:2>",
+     "body": {
+      "name": "Ada Lovelace"
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "activity": "",
+      "autonomy": "edits",
+      "avatar": "<look>",
+      "costUsd": 0,
+      "createdAt": "<ts>",
+      "currentTask": null,
+      "dreaming": true,
+      "effort": "",
+      "engine": "claude",
+      "error": null,
+      "home": "$DATA/agents/<id:2>",
+      "id": "<id:2>",
+      "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+      "lastActiveAt": "<ts>",
+      "lastSummary": "",
+      "model": "",
+      "name": "Ada Lovelace",
+      "projectIds": [
+       "<id:1>"
+      ],
+      "queued": 0,
+      "role": "dev",
+      "sessionId": null,
+      "status": "idle",
+      "tokens": 0,
+      "turnStartedAt": null,
+      "turns": 0,
+      "unread": false,
+      "useMcp": false,
+      "worktree": null
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/agents/<id:4>",
+     "body": {
+      "name": "Nobody"
+     }
+    },
+    "res": {
+     "status": 404,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "No agent with that id."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:2>/entries"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "agentId": "<id:2>",
+       "id": "<id:5>",
+       "kind": "system",
+       "sessionStart": true,
+       "text": "Ada works on web at $FILES/web.",
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:2>/memory"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": []
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/agents/<id:2>?worktree=keep"
+    },
+    "res": {
+     "status": 204,
+     "headers": {},
+     "body": ""
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:2>/entries"
+    },
+    "res": {
+     "status": 404,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "No agent with that id."
+     }
+    }
+   }
+  },
+  {
+   "agents after": [
+    {
+     "activity": "",
+     "autonomy": "ask",
+     "avatar": "<look>",
+     "costUsd": 0,
+     "createdAt": "<ts>",
+     "currentTask": null,
+     "dreaming": true,
+     "effort": "",
+     "engine": "codex",
+     "error": null,
+     "home": "$DATA/agents/<id:3>",
+     "id": "<id:3>",
+     "instructions": "You review recent changes for bugs, risky patterns and missing tests, and report findings ranked by severity with file references.",
+     "lastActiveAt": "<ts>",
+     "lastSummary": "",
+     "model": "",
+     "name": "Bo",
+     "projectIds": null,
+     "queued": 0,
+     "role": "reviewer",
+     "sessionId": null,
+     "status": "idle",
+     "tokens": 0,
+     "turnStartedAt": null,
+     "turns": 0,
+     "unread": false,
+     "useMcp": false,
+     "worktree": null
+    }
+   ]
+  }
+ ]
+}

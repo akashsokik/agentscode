@@ -1,0 +1,55 @@
+{
+  "asks": [],
+  "log": [],
+  "wakes": [],
+  "issues": [
+    {
+      "id": "417c862d",
+      "text": "Fix the flaky login test\n\nIt fails about one run in ten on a slow machine.",
+      "projectId": "0458e3c7-1b46-41a5-9d86-69fddf7e4c92",
+      "status": "queued",
+      "order": 0,
+      "createdAt": 1796493586311,
+      "updatedAt": 1796493586386,
+      "by": "user",
+      "agentId": "8ecd179c-d32c-4738-9c08-4f5355f6c1be"
+    },
+    {
+      "id": "9ded7eab",
+      "text": "Write the API docs\n\nCover every route the app calls.",
+      "projectId": "877a6190-ba65-43bb-9cef-fae6c5850dc1",
+      "status": "queued",
+      "order": 1,
+      "createdAt": 1796493586329,
+      "updatedAt": 1796493586402,
+      "by": "user",
+      "agentId": "bb571f39-cc04-4f58-bc09-86b3f705c1cf"
+    },
+    {
+      "id": "11b65afc",
+      "text": "Tidy the README",
+      "projectId": null,
+      "status": "done",
+      "order": 2,
+      "createdAt": 1796493586348,
+      "updatedAt": 1796493586420,
+      "by": "user",
+      "doneAt": 1796493586420
+    }
+  ],
+  "routines": [
+    {
+      "id": "000e867c",
+      "name": "Morning brief",
+      "projectId": null,
+      "instruction": "Say what changed overnight.",
+      "schedule": {
+        "kind": "daily",
+        "at": "08:30"
+      },
+      "enabled": false,
+      "by": "user",
+      "createdAt": 1796493586470
+    }
+  ]
+}

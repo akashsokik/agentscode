@@ -14,6 +14,8 @@ PODCODE_CONTRACT_TARGET=url PODCODE_CONTRACT_URL=http://127.0.0.1:4320 PODCODE_C
 
 `PODCODE_CONTRACT_KEEP=1` keeps each run folder (server log, stand-in log, data folder) for a look afterwards.
 
+`npm run contract:record` re-records the goldens (below) from the TS server. Any other run compares with them.
+
 These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are typechecked with the server sources (`tsconfig.server.json` includes `tests/`).
 
 `test:contract:now` passes `--test-force-exit`. Under `inproc`, a route that starts model discovery arms the Claude probe's 45 s timer (`models.ts` `withTimeout` never clears it), and that would hold a test file's process open long after its tests. A child server is simply killed.
@@ -26,7 +28,7 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 |---|---|
 | `base`, `key`, `home`, `run` | The server's URL, the user key, its data folder, and the run folder |
 | `http(method, route, body?, headers?)` | A request with the key. A write also carries the server's own Origin, as the app's page does. |
-| `ws(route?)` | A socket opened as a browser page does: a one-time ticket (`POST /api/auth/socket-ticket`) as its subprotocol. It listens before the socket opens. |
+| `ws(route?)` | A socket opened as a browser page does: a one-time ticket (`POST /api/auth/socket-ticket`) as its subprotocol. It listens before the socket opens. `superView(match)` folds the SuperAgent's view as a window does: the snapshot, then `super` events and `superPatch` events (ACH-257) through the app's own reducer. |
 | `api` | The manager's verbs as the routes that carry them (tests.md c.6): `addProject`, `createAgent`, `send`, `createChannel`, `addIssue`, `comms(token, tool, args)`, and the rest |
 | `engines` | The run's stub engines (`engine/hub.ts`): `nextTurn({ engine, sessionId, token, text })` hands out each prompt that reaches an engine, as a turn to drive (`say`, `tool`, `ask`, `complete`...); `invocations()`, `turns`. Not on a url target. |
 | `dir(name)` | A folder in the run, for test projects |
@@ -54,7 +56,7 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 
 It runs in its own process group. `stop()` sends TERM and then KILL to the whole group.
 
-**`inproc`** builds the same `createServer` the app runs, in this process, without Electron, paired machines or remote access.
+**`inproc`** builds the same `createServer` the app runs, in this process, without Electron or remote access. Paired machines are wired as `server/index.ts` wires them, with none paired, so its `/api/state` (its `machines` list included) matches a child server's.
 - It sets this process's `HOME`, `PODCODE_HOME` and `PATH` once, before any server module loads, because some read the data folder at import.
 - It runs no model discovery: the Claude probe's 45 s timer would hold the process open.
 
@@ -75,6 +77,48 @@ It gives:
 - **no usage reads:** the usage tracker has no readers, so the user's engine logins are never read.
 
 Both routes need the key; they sit outside `/api`, so they check it themselves. They are mounted by `createServer` only when it is given contract hooks, never by `apiRoutes`, so the `/api` route sweeps never see them.
+
+## Golden traces and recorded homes (ACH-260, R0c)
+
+A test can pin what the server answered, as well as assert what is right. Design: tests.md c.2 and c.4.
+
+**Traces (`golden.ts`).** `traced(name, scenario, options?)` starts a target and gives the scenario a `Trace`:
+- `trace.http(method, route, body?, headers?)` makes the request and records it with its status, the contract headers (content type, caching, auth challenge, security headers, location) and its body;
+- `trace.note(label, value)` and `trace.frames(label, frames)` record anything else, such as state after a step or socket frames.
+
+At the end, the trace is compared with `golden/<name>.json`. On a difference, the test fails and lists JSON paths. With `PODCODE_CONTRACT_RECORD=1`, the trace is written there instead. That is allowed only from `PODCODE_CONTRACT_TARGET=ts`, which is the reference. Review a re-recorded golden's diff like code.
+
+**The normaliser (`normalise.ts`)** makes two runs of the same behaviour compare equal. Its header lists the rules:
+- ids become `<id:N>`, in order of first appearance, and the same label marks the id wherever it appears later, routes included;
+- times become `<ts>`; builds and versions become `<build>`; the SuperAgent view's version (`a1b2c3d4:17`) becomes `<version>`; 64-hex secrets become `<secret>`;
+- the run's folders become `$DATA`, `$FILES`, `$HOME`, `$RUN` and `$REPO`, and the port becomes `$PORT`;
+- keys are sorted, and lists the server keeps in no order (agents, projects, channels, machines, terminals) are sorted;
+- `models`, `platform` and `avatar` become markers. A trace can keep `avatar`, as the homes do, because their looks are stored.
+
+`tests/contractNormalise.test.ts` checks it as part of `npm test`.
+
+**API goldens (`goldenApi.test.ts`, `golden/api/`, `golden/ws/`)** cover projects, agents, settings, issues, channels, the profile and routines, refusals (no key, a wrong key, another origin, an unknown route), and the socket on connect. No scenario starts a turn.
+
+**Recorded homes (`homes/`, `homes.test.ts`, `golden/homes/`).** There is one data folder per schema era, all synthetic. Each test boots one and compares `/api/state`, every agent's entries and every channel's posts with its golden. The checks beside each golden name what that era's migration must do.
+
+| Era | Written as | What its reader must migrate |
+|---|---|---|
+| `2026-12-05` | recorded (`homes/generate.ts`) | Nothing. Cy was mid-turn, so the start cuts that turn and says so (all eras). |
+| `2026-12-01` | the newest, by 2e6b851^'s writer | An hourly wake cap of 0 meant no wake-ups (ACH-153), so `superWake` becomes false. |
+| `2026-11-12` | by c62e80c's writer | The backlog in super.json's `issues`, in the old record: keys are given, issues.json is made. |
+| `2026-11-09` | by e6ca59c^'s writer | One `projectId` per agent; looks under the first shape names; the backlog as `goals` with a `goal` undo in the log; a reply that names only its parent (`inReplyTo`). |
+
+How the homes are made:
+- `generate.ts` scripts a `ts` child server through its routes.
+- It writes what has no route (history, peer mail, a running turn) with the server's own `Store`.
+- It leaves out logs, tokens, remote access, paired machines, the push guard and agent caches.
+- It writes paths as `$DATA` and `$FILES`. `homes.ts` `seedHome(era)` puts a run's own paths back.
+- It derives each older era by a transform that follows that build's writer, using `shared/issues.ts` `legacyIssue` for the old backlog.
+- No home has an issue ready to offer (each open one has its agent), and its routine is off, so a boot starts no turn. The test checks this: no new turn markers, and no agent left working.
+
+Breaking each legacy reader fails the matching era: projectId, first-set looks, the wake cap, `goals`, the old `issues`, reply chains, the `goal` undo, and the cut turn (all eras).
+
+Found while recording, and pinned as it is today: a home from before project codes (2026-11-09) gets ALL- keys for its project issues. Its issues are migrated before the start gives its projects their codes.
 
 ## What a Rust target must honour (R1, ACH-258)
 
