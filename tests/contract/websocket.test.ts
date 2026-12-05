@@ -20,8 +20,10 @@ test('a local socket gets a snapshot, then live events', async () => {
     assert.ok(build.id === null || typeof build.id === 'string');
     const response = await t.http('POST', '/api/projects', { path: t.dir('live') });
     assert.equal(response.status, 201);
-    const next = await events.next(m => events.messages.indexOf(m) > 2, 'a live event');
-    assert.equal(next.type, 'project');
+    // Live events after those three: the new project's among them. Not necessarily first: a child
+    // server's model discovery can broadcast `models` at any moment after it starts.
+    const next = await events.next(m => events.messages.indexOf(m) > 2 && m.type === 'project', 'the project, live');
+    assert.equal(next.project.id, response.json.id);
     await events.close();
   } finally {
     await t.stop();

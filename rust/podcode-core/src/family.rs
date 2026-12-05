@@ -71,6 +71,11 @@ pub trait Family: Send + Sync {
     /// Answers a request it owns, which the front door has proved local and keyed; or hands it back
     /// (`Err(req)`) when it cannot prove the rest, and TypeScript answers.
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a>;
+    /// Its part in /ws (events.rs): the frames it patches and the events it adds. main.rs combines the
+    /// enabled families' hooks. R7's terminals rewrite the `terminals` frames (ACH-266).
+    fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
+        None
+    }
 }
 
 /// Every family this build has. A slice adds its own here.
@@ -78,7 +83,19 @@ pub fn all() -> Vec<Arc<dyn Family>> {
     vec![
         // R4 (ACH-263): GET /api/agents/:id/entries.
         Arc::new(crate::families::transcripts::Transcripts::default()),
+        // R7 (ACH-266): the terminal routes, /ws/terminal/:id, and the terminals frames on /ws.
+        Arc::new(crate::families::terminals::TerminalsFamily::new()),
     ]
+}
+
+/// The enabled families' event hooks as one: NoHooks when none has any.
+pub fn hooks(families: &[Arc<dyn Family>]) -> Arc<dyn crate::events::EventHooks> {
+    let hooks: Vec<_> = families.iter().filter_map(|f| f.event_hooks()).collect();
+    match hooks.len() {
+        0 => Arc::new(crate::events::NoHooks),
+        1 => hooks.into_iter().next().unwrap(),
+        _ => Arc::new(crate::events::Combined(hooks)),
+    }
 }
 
 /// The families rust.json switches to Rust, in `all()` order.

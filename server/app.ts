@@ -614,6 +614,20 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
     res.json(remoteBrowserTabs(manager.browser.tabList(), manager.snapshot().agents));
   });
 
+  // The Rust front door's families ask here whether a request would pass this server's guards, which
+  // hold the user's key, browser sessions and socket tickets (ACH-266, docs/rust-migration/PLAN.md R7):
+  // 200 when it would. With a projectId, that project too (404 when there is none), for the terminal
+  // podcode-core starts in its folder. It changes nothing.
+  app.post('/api/front/check', (req, res) => {
+    const projectId = req.body?.projectId;
+    if (projectId === undefined) {
+      res.json({});
+      return;
+    }
+    const project = manager.project(String(projectId));
+    res.json({ project: { id: project.id, name: project.name, path: project.path } });
+  });
+
   // Shells for the terminal panel, one project folder each. Their bytes go over /ws/terminal/<id>.
   app.get('/api/terminals', (_req, res) => {
     res.json(view.terminals());

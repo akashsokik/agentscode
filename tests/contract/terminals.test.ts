@@ -180,6 +180,17 @@ test('the event feed lists terminals on connect and when they change', async () 
     assert.deepEqual(await nextTerminals(1), []);
     const info = (await app.call('POST', '/api/terminals', { projectId: project.id })).data as TerminalInfo;
     assert.deepEqual(await nextTerminals(2), [info]);
+    // A window that opens (or reloads) while the shell runs is told about it on connect.
+    const late = new WebSocket(`${app.ws}/ws`, { headers: { Origin: app.t.base, 'x-podcode-user': app.t.key } });
+    const lateTerminals = new Promise<TerminalInfo[]>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('No terminals event on the late socket.')), 3000);
+      late.on('message', data => {
+        const event = JSON.parse(String(data)) as { type: string; terminals?: TerminalInfo[] };
+        if (event.type === 'terminals') { clearTimeout(timer); resolve(event.terminals!); }
+      });
+    });
+    assert.deepEqual(await lateTerminals, [info]);
+    late.close();
     await app.call('DELETE', `/api/terminals/${info.id}`);
     assert.deepEqual(await nextTerminals(3), []);
     ws.close();

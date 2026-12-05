@@ -8,6 +8,7 @@ These tests pin the server's behaviour through what any client sees: HTTP, the a
 npm run test:contract                                  # inproc, through scripts/heavy.mjs
 PODCODE_CONTRACT_TARGET=ts npm run test:contract       # `node server/index.ts` as a child server
 PODCODE_CONTRACT_TARGET=rust PODCODE_RUST_BIN=… npm run test:contract
+PODCODE_CONTRACT_TARGET=rust PODCODE_RUST_BIN=… PODCODE_CONTRACT_FAMILIES=terminals npm run test:contract   # those families on Rust (rust.json)
 PODCODE_CONTRACT_TARGET=url PODCODE_CONTRACT_URL=http://127.0.0.1:4320 PODCODE_CONTRACT_KEY=… npm run test:contract
 ```
 

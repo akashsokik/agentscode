@@ -439,9 +439,23 @@ async function healthy(base: string): Promise<boolean> {
   }
 }
 
+/**
+ * target=rust: the route families PODCODE_CONTRACT_FAMILIES names (comma-separated, say `terminals`)
+ * are switched to Rust in the run's rust.json, with the front door (docs/rust-migration/PLAN.md 4.6),
+ * unless the test seeded its own. Without it, every family stays on TypeScript, as a build ships.
+ */
+export function seedRustFamilies(data: string, families = process.env.PODCODE_CONTRACT_FAMILIES ?? ''): void {
+  const names = families.split(',').map(name => name.trim()).filter(Boolean);
+  const file = path.join(data, 'rust.json');
+  if (!names.length || fs.existsSync(file)) return;
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ front: 'rust', families: Object.fromEntries(names.map(name => [name, 'rust'])) })}\n`);
+}
+
 async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
   const run = await makeRun();
   options.seed?.(run.data, run.root);
+  if (kind === 'rust') seedRustFamilies(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
