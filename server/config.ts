@@ -16,6 +16,7 @@ function takeEnv(name: string): string | undefined {
 }
 const desktopNode = takeEnv('NODE');
 
+const frontDoorPort = process.env.PODCODE_PUBLIC_PORT;
 export const PORT = Number(process.env.PORT ?? 4320);
 /**
  * The port every client reaches PodCode on (ACH-258, R1 of the Rust plan, docs/rust-migration/PLAN.md
@@ -23,7 +24,14 @@ export const PORT = Number(process.env.PORT ?? 4320);
  * itself. Every URL a client is handed is built from it (agents' tools URL, push-guard hooks, the
  * restart slot, the login link), so their calls pass the front door.
  */
-export const PUBLIC_PORT = Number(process.env.PODCODE_PUBLIC_PORT || PORT);
+export const PUBLIC_PORT = Number(frontDoorPort || PORT);
+// Behind the front door, the parent set both PORT (this server's hidden loopback port) and
+// PODCODE_PUBLIC_PORT for this server alone. Like takeEnv, both leave the environment, so an
+// agent's shell, terminal or dev server never binds the hidden port or hands out the app's own.
+if (frontDoorPort) {
+  delete process.env.PODCODE_PUBLIC_PORT;
+  delete process.env.PORT;
+}
 export const HOST = '127.0.0.1';
 /** The Vite dev server's port (vite.config.ts), whose pages call the API through its proxy during `npm run dev`. */
 export const DEV_WEB_PORT = 5174;

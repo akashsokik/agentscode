@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -36,7 +36,7 @@ test('rust.json: missing means everything on TypeScript; the plan\'s example par
 });
 
 test('every URL a client is handed uses PUBLIC_PORT, and the allowed origins include it', () => {
-  assert.match(read('server/config.ts'), /export const PUBLIC_PORT = Number\(process\.env\.PODCODE_PUBLIC_PORT \|\| PORT\);/);
+  assert.match(read('server/config.ts'), /export const PUBLIC_PORT = Number\(frontDoorPort \|\| PORT\);/);
   assert.match(read('server/comms/tools.ts'), /PODCODE_TOOLS_URL: `http:\/\/127\.0\.0\.1:\$\{PUBLIC_PORT\}\/api\/comms`/);
   const manager = read('server/manager.ts');
   assert.match(manager, /installPushGuard\(path\.join\(store\.dataDir, 'git-hooks'\), \{ url: `http:\/\/127\.0\.0\.1:\$\{PUBLIC_PORT\}` \}\)/);
@@ -45,6 +45,16 @@ test('every URL a client is handed uses PUBLIC_PORT, and the allowed origins inc
   assert.match(read('server/app.ts'), /const APP_PORTS: readonly number\[\] = \[\.\.\.new Set\(\[PUBLIC_PORT, PORT,/);
   // Nothing else builds a client URL from the listen port.
   for (const file of ['server/manager.ts', 'server/comms/tools.ts', 'server/restartSlot.ts']) assert.doesNotMatch(read(file), /127\.0\.0\.1:\$\{PORT\}/, file);
+});
+
+test('behind the front door, PORT and PODCODE_PUBLIC_PORT leave the server\'s environment, so agents never inherit them', () => {
+  const probe = (env: Record<string, string>) => JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
+    const { PORT, PUBLIC_PORT } = await import(${JSON.stringify(path.join(ROOT, 'server', 'config.ts'))});
+    console.log(JSON.stringify({ PORT, PUBLIC_PORT, env: { PORT: process.env.PORT ?? null, PUBLIC: process.env.PODCODE_PUBLIC_PORT ?? null } }));
+  `], { env: { ...process.env, PODCODE_PUBLIC_PORT: '', PORT: '', ...env }, encoding: 'utf8' }).trim().split('\n').at(-1)!);
+  assert.deepEqual(probe({ PORT: '5555', PODCODE_PUBLIC_PORT: '4321' }), { PORT: 5555, PUBLIC_PORT: 4321, env: { PORT: null, PUBLIC: null } });
+  // Not behind the front door: a PORT the user set stays, as before.
+  assert.deepEqual(probe({ PORT: '5556' }), { PORT: 5556, PUBLIC_PORT: 5556, env: { PORT: '5556', PUBLIC: '' } });
 });
 
 test('Electron: the front door when rust.json says so and the binary is there, else the server takes the port as before', () => {
