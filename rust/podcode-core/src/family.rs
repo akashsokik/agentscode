@@ -32,11 +32,20 @@ pub struct Context {
     pub assets: Option<podcode_core::statics::AssetRoots>,
     /// The user's key: from Electron over stdin, or PODCODE_CONTRACT_KEY in a contract run. None: no family serves.
     user_key: RwLock<Option<String>>,
+    /// The core runtime, set only under `"core": "rust"` (ACH-339); the front door asks it first.
+    core: std::sync::OnceLock<Arc<crate::core_runtime::Runtime>>,
 }
 
 impl Context {
     pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())) }
+        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new() }
+    }
+    /// Makes this front door the core's (ACH-339, `"core": "rust"` only); once.
+    pub fn set_core(&self, core: Arc<crate::core_runtime::Runtime>) {
+        let _ = self.core.set(core);
+    }
+    pub fn core(&self) -> Option<&Arc<crate::core_runtime::Runtime>> {
+        self.core.get()
     }
     pub fn set_user_key(&self, key: Option<String>) {
         *self.user_key.write().unwrap() = key.filter(|k| !k.is_empty());

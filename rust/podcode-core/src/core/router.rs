@@ -1,0 +1,283 @@
+//! The core router (ACH-339): under `"core": "rust"`, which process answers each request, and the
+//! table the wiring slices register their core routes into.
+//!
+//! Lanes, in order (docs/rust-migration/R11.md has the same table):
+//! 1. `/ws` (the event stream): the core hub (hub.rs).
+//! 2. A route a Rust family owns (family.rs): the family, as before; families own their files.
+//! 3. What TypeScript still serves under core=rust ([`TYPESCRIPT`]): forwarded, as before.
+//! 4. Every other `/api` path is a core route: its registered handler, or 503
+//!    `{"error":"core route not ported"}`. A core route is never forwarded, whatever its auth:
+//!    TypeScript accepts callers this gate does not (device tokens, agents' Bearer tokens), and a
+//!    forwarded write would make TypeScript a second writer of the core files (PLAN.md §4.5 rule 1).
+//! 5. Anything else (the web app, /login, /demos, other upgrades): forwarded.
+//!
+//! Paths are matched as Express and TypeScript's guards match them: `/api` and the TypeScript
+//! prefixes case-insensitively, a pattern's fixed segments case-insensitively, one trailing slash
+//! allowed. So `/API/state` is a core route too, and never reaches TypeScript's stale Store.
+//!
+//! Before a core route answers, TypeScript's own guards run here, in its order (server/app.ts):
+//! a localhost Host (403), a local Origin for anything but GET and HEAD (403), then the user's key
+//! (401) unless the route is open (server/userAuth.ts OPEN_ROUTES). Every response the core
+//! answers itself carries `x-podcode-core: rust` (the contract harness's check that the core is on).
+
+use crate::family::Family;
+use crate::proxy::{full, Body};
+use hyper::{body::Incoming, Method, Request, Response, StatusCode};
+use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc};
+
+/// What TypeScript still serves under core=rust, by path prefix, and why (R11.md). Nothing here
+/// writes state.json, super.json or issues.json; each part reaches core state through the core.
+pub const TYPESCRIPT: &[(&str, &str)] = &[
+    ("/api/remote/", "R12: the remote listener's pairing, hello, proof and collected mail"),
+    ("/api/machines", "R12: paired machines (machines.json, remote.json)"),
+    ("/api/push-guard/", "R9b (ACH-310): the push guard"),
+    ("/api/front/check", "R9b (ACH-310): the front-door check"),
+    ("/api/update/local", "R9b (ACH-310): the restart slot"),
+    ("/api/auth/", "the user's key, browser sessions and socket tickets"),
+];
+
+/// Who answers a request under core=rust.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lane {
+    /// The event stream, on the core hub.
+    Hub,
+    /// A Rust family's route.
+    Family,
+    /// Forwarded to the TypeScript server.
+    Typescript,
+    /// A core route: its handler, or 503.
+    Core,
+}
+
+fn is_typescript(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    TYPESCRIPT.iter().any(|(prefix, _)| path == prefix.trim_end_matches('/') || path.starts_with(prefix))
+}
+
+/// server/userAuth.ts OPEN_ROUTES: what needs no user key (each checks its own caller).
+pub const OPEN_ROUTES: &[&str] = &["POST /api/comms", "POST /api/push-guard/redeem", "POST /api/push-guard/check", "GET /api/health", "GET /login"];
+
+/// server/userAuth.ts isOpenRoute: HEAD as GET, the path lower-cased without trailing slashes.
+pub fn is_open_route(method: &Method, path: &str) -> bool {
+    let method = if method == Method::HEAD { "GET".to_string() } else { method.to_string() };
+    let lower = path.to_ascii_lowercase();
+    let trimmed = lower.trim_end_matches('/');
+    let key = format!("{method} {}", if trimmed.is_empty() { "/" } else { trimmed });
+    OPEN_ROUTES.contains(&key.as_str())
+}
+
+/// The marker on every response the core answers itself.
+pub const MARKER: (&str, &str) = ("x-podcode-core", "rust");
+
+fn json_error(status: StatusCode, message: &str) -> Response<Body> {
+    full(status, "application/json; charset=utf-8", serde_json::json!({ "error": message }).to_string())
+}
+
+/// server/app.ts isLocalOrigin, with the ports this core knows are PodCode's own: the Host's (the
+/// front door's, as the page loaded) and the TypeScript server's.
+fn local_origin(origin: Option<&str>, host: &str, upstream: u16) -> bool {
+    let Some(origin) = origin else { return true };
+    if origin == format!("http://{host}") { return true; }
+    let Some(rest) = origin.strip_prefix("http://") else { return false };
+    if !crate::family::is_local_host(rest) { return false; }
+    let port_of = |h: &str| h.rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()).unwrap_or(80);
+    let port = if rest.ends_with(']') { 80 } else { port_of(rest) };
+    port == upstream || port == if host.ends_with(']') { 80 } else { port_of(host) }
+}
+
+/// The lane for a request, given every family this build has (switched on or not: a family's route
+/// is never a core route).
+pub fn lane(req: &Request<Incoming>, families: &[Arc<dyn Family>]) -> Lane {
+    lane_for(req.uri().path(), crate::proxy::is_upgrade(req), || families.iter().any(|f| f.owns(req)))
+}
+
+/// `lane` without a request: `family` says whether a family owns it.
+pub fn lane_for(path: &str, upgrade: bool, family: impl FnOnce() -> bool) -> Lane {
+    if path == "/ws" && upgrade { return Lane::Hub; }
+    if family() { return Lane::Family; }
+    if is_typescript(path) { return Lane::Typescript; }
+    let lower = path.to_ascii_lowercase();
+    if lower == "/api" || lower.starts_with("/api/") { return Lane::Core; }
+    Lane::Typescript
+}
+
+/// The path parameters a pattern's `:name` segments matched.
+pub type Params = BTreeMap<String, String>;
+
+/// A core request as its handler gets it, past TypeScript's guards (above). `user`: it carries the
+/// user's key; false only on an open route, whose handler proves its own caller (an agent's Bearer
+/// token on /api/comms) and answers 401 or 403 itself. Nothing a handler refuses goes to TypeScript.
+pub struct CoreRequest {
+    pub req: Request<Incoming>,
+    pub params: Params,
+    pub user: bool,
+    /// The TypeScript server's port, for a handler that must ask it something it still owns.
+    pub upstream: u16,
+}
+
+pub type HandlerFuture = Pin<Box<dyn Future<Output = Response<Body>> + Send>>;
+pub type Handler = Arc<dyn Fn(CoreRequest) -> HandlerFuture + Send + Sync>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Segment {
+    Fixed(String),
+    Param(String),
+}
+
+fn segments(pattern: &str) -> Vec<Segment> {
+    pattern.trim_matches('/').split('/').map(|s| match s.strip_prefix(':') { Some(name) => Segment::Param(name.into()), None => Segment::Fixed(s.into()) }).collect()
+}
+
+/// Express's matching: each segment, case-sensitive, one trailing slash allowed; a parameter is one
+/// non-empty segment, percent-decoded.
+fn matches(pattern: &[Segment], path: &str) -> Option<Params> {
+    let path = path.strip_suffix('/').filter(|p| !p.is_empty()).unwrap_or(path);
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    if parts.len() != pattern.len() { return None; }
+    let mut params = Params::new();
+    for (segment, part) in pattern.iter().zip(parts) {
+        match segment {
+            Segment::Fixed(fixed) if fixed.eq_ignore_ascii_case(part) => {}
+            Segment::Param(name) if !part.is_empty() => { params.insert(name.clone(), percent_decode(part)?); }
+            _ => return None,
+        }
+    }
+    Some(params)
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = text.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The core routes the wiring slices registered, in registration order (the first match answers).
+#[derive(Default, Clone)]
+pub struct CoreRouter {
+    routes: Vec<(Method, String, Vec<Segment>, Handler)>,
+}
+
+impl CoreRouter {
+    /// Registers `method pattern` (`/api/agents/:id/stop`). Only `/api` paths outside TYPESCRIPT
+    /// are core routes; anything else is refused, so a slice cannot take a route from another lane.
+    pub fn register(&mut self, method: Method, pattern: &str, handler: Handler) -> Result<(), String> {
+        if lane_for(pattern, false, || false) != Lane::Core { return Err(format!("{pattern} is not a core route")); }
+        if self.routes.iter().any(|(m, p, _, _)| *m == method && p == pattern) { return Err(format!("{method} {pattern} is registered twice")); }
+        self.routes.push((method, pattern.to_string(), segments(pattern), handler));
+        Ok(())
+    }
+
+    /// The registered routes, as `METHOD pattern`.
+    pub fn routes(&self) -> Vec<String> { self.routes.iter().map(|(m, p, _, _)| format!("{m} {p}")).collect() }
+
+    fn find(&self, method: &Method, path: &str) -> Option<(Handler, Params)> {
+        self.routes.iter().find_map(|(m, _, pattern, handler)| (m == method).then(|| matches(pattern, path).map(|params| (handler.clone(), params))).flatten())
+    }
+
+    /// Answers a core request: TypeScript's guards in its order, then the handler, or 503 when no
+    /// slice has ported the route yet.
+    pub async fn dispatch(&self, req: Request<Incoming>, ctx: &crate::family::Context) -> Response<Body> {
+        let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
+        if !crate::family::is_local_host(&host) {
+            return json_error(StatusCode::FORBIDDEN, "PodCode only answers on localhost.");
+        }
+        let origin = req.headers().get(hyper::header::ORIGIN).and_then(|o| o.to_str().ok());
+        if req.method() != Method::GET && req.method() != Method::HEAD && !local_origin(origin, &host, ctx.upstream) {
+            return json_error(StatusCode::FORBIDDEN, "Cross-origin request refused.");
+        }
+        let path = req.uri().path().to_string();
+        let user = ctx.authorized(&req);
+        if !user && !is_open_route(req.method(), &path) {
+            let mut response = json_error(StatusCode::UNAUTHORIZED, "This window is not signed in to PodCode's server. Quit PodCode and open it again.");
+            response.headers_mut().insert(hyper::header::WWW_AUTHENTICATE, hyper::header::HeaderValue::from_static("PodCode-User"));
+            return response;
+        }
+        match self.find(req.method(), &path) {
+            Some((handler, params)) => handler(CoreRequest { req, params, user, upstream: ctx.upstream }).await,
+            None => not_ported(),
+        }
+    }
+}
+
+/// 503 `{"error":"core route not ported"}`: a core route no wiring slice has registered.
+pub fn not_ported() -> Response<Body> {
+    full(StatusCode::SERVICE_UNAVAILABLE, "application/json; charset=utf-8", r#"{"error":"core route not ported"}"#)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lanes_under_core_rust() {
+        let no = || false;
+        assert_eq!(lane_for("/ws", true, no), Lane::Hub);
+        assert_eq!(lane_for("/ws", false, no), Lane::Typescript, "a plain GET /ws is not the event stream");
+        assert_eq!(lane_for("/api/agents/a/entries", false, || true), Lane::Family);
+        assert_eq!(lane_for("/api/machines", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/api/machines/m1/folders", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/api/remote/pair", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/api/auth/socket-ticket", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/api/state", false, no), Lane::Core);
+        assert_eq!(lane_for("/api/comms", false, no), Lane::Core);
+        assert_eq!(lane_for("/api/never-heard-of", false, no), Lane::Core, "an unknown /api path fails closed");
+        assert_eq!(lane_for("/api", false, no), Lane::Core);
+        assert_eq!(lane_for("/apis", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/API/State", false, no), Lane::Core, "Express and the guards match /api case-insensitively");
+        assert_eq!(lane_for("/API/Machines", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/login", false, no), Lane::Typescript);
+        assert_eq!(lane_for("/ws/terminal/t1", true, no), Lane::Typescript);
+    }
+
+    #[test]
+    fn patterns_match_as_express_does() {
+        let p = segments("/api/agents/:id/stop");
+        assert_eq!(matches(&p, "/api/agents/a%20b/stop").unwrap()["id"], "a b");
+        assert_eq!(matches(&p, "/api/agents/a/stop/").unwrap()["id"], "a");
+        assert!(matches(&p, "/api/agents//stop").is_none());
+        assert!(matches(&p, "/api/agents/a/stop/x").is_none());
+        assert_eq!(matches(&p, "/API/Agents/Ab/stop").unwrap()["id"], "Ab", "fixed segments case-insensitive, parameters as given");
+        assert!(matches(&segments("/api/state"), "/api/state").unwrap().is_empty());
+    }
+
+    #[test]
+    fn open_routes_and_origins_as_typescript_has_them() {
+        assert!(is_open_route(&Method::GET, "/api/health"));
+        assert!(is_open_route(&Method::HEAD, "/API/Health/"));
+        assert!(is_open_route(&Method::POST, "/api/comms"));
+        assert!(!is_open_route(&Method::GET, "/api/comms"));
+        assert!(!is_open_route(&Method::GET, "/api/state"));
+        assert!(local_origin(None, "127.0.0.1:4320", 5000));
+        assert!(local_origin(Some("http://127.0.0.1:4320"), "127.0.0.1:4320", 5000));
+        assert!(local_origin(Some("http://localhost:5000"), "127.0.0.1:4320", 5000));
+        assert!(local_origin(Some("http://localhost:4320"), "127.0.0.1:4320", 5000));
+        assert!(!local_origin(Some("http://localhost:9999"), "127.0.0.1:4320", 5000));
+        assert!(!local_origin(Some("http://evil.example:4320"), "127.0.0.1:4320", 5000));
+        assert!(!local_origin(Some("https://127.0.0.1:4320"), "127.0.0.1:4320", 5000));
+        assert!(!local_origin(Some("null"), "127.0.0.1:4320", 5000));
+    }
+
+    #[test]
+    fn only_core_routes_register_and_once_each() {
+        let handler: Handler = Arc::new(|_| Box::pin(async { not_ported() }));
+        let mut router = CoreRouter::default();
+        assert!(router.register(Method::GET, "/api/state", handler.clone()).is_ok());
+        assert!(router.register(Method::GET, "/api/state", handler.clone()).is_err());
+        assert!(router.register(Method::POST, "/api/state", handler.clone()).is_ok());
+        assert!(router.register(Method::GET, "/api/machines", handler.clone()).is_err());
+        assert!(router.register(Method::GET, "/login", handler).is_err());
+        assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state"]);
+    }
+}

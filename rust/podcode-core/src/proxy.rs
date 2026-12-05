@@ -60,6 +60,14 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     if req.uri().path() == "/__core/health" {
         return Ok(health(&front));
     }
+    // Under "core": "rust" (ACH-339), the core answers /ws and every core route itself, and a core
+    // route never goes to TypeScript (core_runtime/router.rs); the rest continues below as before.
+    if let Some(core) = front.context.core() {
+        match core.handle(req, &front.context).await {
+            Ok(response) => return Ok(response),
+            Err(not_core) => req = not_core,
+        }
+    }
     // A request a Rust family owns, from a local Host with the user's key (ACH-N198), is answered here
     // unless the family hands it back; everything else goes to TypeScript unchanged.
     if let Some(family) = front.families.iter().find(|f| f.owns(&req)) {
