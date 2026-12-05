@@ -139,9 +139,15 @@ fn tools(executive: bool, eyes: bool) -> Result<ToolRouter<Proxy>, Box<dyn Error
         .ok_or("invalid tools manifest")?
     {
         let name = tool["name"].as_str().ok_or("tool missing name")?;
-        let is_executive = tool["executive"].as_bool().unwrap_or(false);
-        let is_eyes = tool["eyes"].as_bool().unwrap_or(false);
-        if (is_executive && !executive) || (is_eyes && !(eyes || executive)) {
+        let variants = &tool["variants"];
+        let registered_for_client = if executive {
+            variants["executiveEyes"].as_bool().unwrap_or(false)
+        } else if eyes {
+            variants["eyes"].as_bool().unwrap_or(false)
+        } else {
+            variants["ordinary"].as_bool().unwrap_or(false)
+        };
+        if !registered_for_client {
             continue;
         }
         let mut attrs = Tool::new_with_raw(

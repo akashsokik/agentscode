@@ -48,6 +48,8 @@ try {
     const listing = await rust.listTools();
     assert(listing.tools.some(tool => tool.name === 'list_agents'));
     assert.equal(listing.tools.some(tool => tool.name === 'list_issues'), superExec);
+    assert.equal(listing.tools.some(tool => tool.name === 'browser_click'), !superExec);
+    assert.equal(listing.tools.some(tool => tool.name === 'browser_eval'), !superExec);
     const result = await rust.callTool({ name: 'list_agents', arguments: {} });
     assert.deepEqual(result.content, expected.content, `${engine} result must match TS MCP`);
     await rust.close(); fs.rmSync(home, { recursive: true, force: true });
