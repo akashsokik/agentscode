@@ -1,6 +1,4 @@
-#!/Users/akashswamy/.hermes/node/bin/node
-import fs from 'node:fs';
-const args = process.argv.slice(2);
-if (args[0] !== 'pr' || args[1] !== 'list' || !args.includes('contract/fixture')) process.exit(64);
-fs.appendFileSync("/var/folders/n7/shsj_t096d50t8dx465nkh3h0000gn/T/podcode-contract-w22J6d/gh.ndjson", JSON.stringify(args) + '\n');
-process.stdout.write(JSON.stringify(args.includes('merged') ? [] : [{"number":57,"title":"Contract fixture","url":"https://github.com/contract/fixture/pull/57","state":"OPEN","isDraft":false,"author":{"login":"fixture","is_bot":false},"headRefName":"feature","updatedAt":"2026-11-13T07:00:00Z","reviewDecision":"","reviews":[],"statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS","name":"test"}],"body":""}]));
+#!/bin/sh
+# A gh stand-in that refuses, so no contract run reaches GitHub (target.ts links it into each run's bin/).
+printf 'podcode stub gh: not available in contract tests: %s\n' "$*" >&2
+exit 64
