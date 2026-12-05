@@ -1,4 +1,4 @@
-//! Static service worker, demo files and SPA fallback response helpers (unmounted until R1).
+//! Static service worker, demo files and SPA fallback responses (ACH-262).
 use super::files::ApiError;
 use axum::{
     body::Body,
@@ -39,7 +39,7 @@ fn path_parts(uri: &Uri) -> Result<Vec<String>, ApiError> {
         });
     }
     let parts: Vec<String> = decoded
-        .split('/')
+        .split(['/', '\\'])
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect();
@@ -149,20 +149,45 @@ fn serve_file(
     csp_header: Option<&str>,
     extra: &[(&'static str, &'static str)],
 ) -> Response {
-    let body = if head {
-        Vec::new()
-    } else {
-        fs::read(file).unwrap_or_default()
+    let Ok(meta) = fs::metadata(file) else {
+        return error(ApiError::new(404, "Not found."));
     };
-    let mut res = response(StatusCode::OK, mime(file), body);
+    let Ok(bytes) = fs::read(file) else {
+        return error(ApiError::new(404, "Not found."));
+    };
+    let mut res = response(
+        StatusCode::OK,
+        mime(file),
+        if head { Vec::new() } else { bytes },
+    );
+    let h = res.headers_mut();
+    h.insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from_str(&meta.len().to_string()).unwrap(),
+    );
+    h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=0"),
+    );
+    if let Ok(time) = meta.modified() {
+        h.insert(
+            header::LAST_MODIFIED,
+            HeaderValue::from_str(&httpdate::fmt_http_date(time)).unwrap(),
+        );
+        if let Ok(time) = time.duration_since(std::time::UNIX_EPOCH) {
+            let tag = format!("W/\"{:x}-{:x}\"", meta.len(), time.as_millis());
+            h.insert(header::ETAG, HeaderValue::from_str(&tag).unwrap());
+        }
+    }
     if let Some(value) = csp_header {
-        res.headers_mut().insert(
+        h.insert(
             header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_bytes(value.as_bytes()).expect("header constant is valid"),
+            HeaderValue::from_str(value).unwrap(),
         );
     }
     for (k, v) in extra {
-        res.headers_mut().insert(*k, HeaderValue::from_static(v));
+        h.insert(*k, HeaderValue::from_static(v));
     }
     res
 }
@@ -185,21 +210,7 @@ pub fn browser_auth_sw(public_dir: &Path, dist_dir: &Path, method: &Method) -> R
     } else {
         dist_dir.join("browser-auth-sw.js")
     };
-    let mut res = match fs::read(&file) {
-        Ok(bytes) => response(
-            StatusCode::OK,
-            "text/javascript; charset=utf-8",
-            if method == Method::HEAD {
-                Vec::new()
-            } else {
-                bytes
-            },
-        ),
-        Err(_) => error(ApiError {
-            status: 404,
-            message: "Not found.".into(),
-        }),
-    };
+    let mut res = serve_file(&file, method == Method::HEAD, None, &[]);
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     res
@@ -232,6 +243,7 @@ pub fn demo(root: &Path, uri: &Uri, method: &Method) -> Response {
             &[
                 ("access-control-allow-origin", "*"),
                 ("x-content-type-options", "nosniff"),
+                ("cache-control", "no-store"),
             ],
         ),
         CSP_DEMO,
@@ -241,6 +253,9 @@ pub fn demo(root: &Path, uri: &Uri, method: &Method) -> Response {
 /// Static dist asset; caller's router decides whether a missing path proceeds to SPA fallback.
 pub fn static_asset(dist: &Path, uri: &Uri, method: &Method) -> Option<Response> {
     if method != Method::GET && method != Method::HEAD {
+        return None;
+    }
+    if percent_decode(uri.path()).ok()?.contains('\\') {
         return None;
     }
     let parts = match path_parts(uri) {
@@ -264,6 +279,47 @@ pub fn spa(dist: &Path, method: &Method) -> Option<Response> {
         return None;
     }
     Some(csp(serve_file(&index, false, Some(CSP_SPA), &[]), CSP_SPA))
+}
+
+/// Roots belong to the spawner, never guessed from cwd, compiler paths or persistent user state.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct AssetRoots {
+    pub dist: PathBuf,
+    pub public: PathBuf,
+    pub demos: PathBuf,
+}
+impl AssetRoots {
+    pub fn from_env() -> Option<Self> {
+        Self::parse(&std::env::var("PODCODE_ASSET_ROOTS").ok()?)
+    }
+    pub fn parse(json: &str) -> Option<Self> {
+        let roots: Self = serde_json::from_str(json).ok()?;
+        (roots.dist.is_absolute() && roots.public.is_absolute() && roots.demos.is_absolute())
+            .then_some(roots)
+    }
+    pub fn serve(&self, uri: &Uri, method: &Method) -> Option<Response> {
+        let path = uri.path();
+        let response = if path.trim_end_matches('/') == "/browser-auth-sw.js" {
+            browser_auth_sw(&self.public, &self.dist, method)
+        } else if path == "/demos" || path.starts_with("/demos/") {
+            if !self.demos.is_dir() {
+                return None;
+            }
+            let stripped: Uri = path
+                .strip_prefix("/demos")
+                .filter(|p| !p.is_empty())
+                .unwrap_or("/")
+                .parse()
+                .ok()?;
+            demo(&self.demos, &stripped, method)
+        } else {
+            if !self.dist.join("index.html").is_file() {
+                return None;
+            }
+            static_asset(&self.dist, uri, method).or_else(|| spa(&self.dist, method))?
+        };
+        response.status().is_success().then_some(response)
+    }
 }
 
 #[cfg(test)]

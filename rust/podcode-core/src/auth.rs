@@ -8,22 +8,17 @@ pub struct GuardError {
     pub message: &'static str,
 }
 pub fn local_host(host: Option<&str>) -> bool {
-    let Some(h) = host else { return false };
-    let h = h.trim();
-    if h.starts_with('[') {
-        let Some(close) = h.find(']') else {
-            return false;
-        };
-        let host = &h[1..close];
-        let suffix = &h[close + 1..];
-        return host.eq_ignore_ascii_case("::1") && (suffix.is_empty() || suffix.starts_with(':'));
+    let Some(mut h) = host else { return false };
+    if let Some((name, port)) = h.rsplit_once(':') {
+        if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) {
+            h = name;
+        }
     }
-    let name = h.rsplit_once(':').map(|x| x.0).unwrap_or(h);
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "localhost" | "127.0.0.1" | "::1"
-    )
+    h = h.strip_prefix('[').unwrap_or(h);
+    h = h.strip_suffix(']').unwrap_or(h);
+    matches!(h, "localhost" | "127.0.0.1" | "::1")
 }
+
 pub fn local_origin(origin: Option<&str>, ports: &[u16]) -> bool {
     let Some(o) = origin else { return true };
     let Some(rest) = o.strip_prefix("http://") else {

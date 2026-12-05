@@ -1,7 +1,6 @@
-//! R3 filesystem handlers. They are unit tested here and intentionally not mounted until R1.
+//! R3 filesystem handlers matching server/workspace.ts, fileList.ts and projects.ts.
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -59,21 +58,10 @@ impl ApiError {
 fn real(path: &Path) -> Result<PathBuf, ApiError> {
     fs::canonicalize(path).map_err(|_| ApiError::new(404, "That file no longer exists."))
 }
-fn resolve_inside(root: &Path, rel: &str) -> Result<(PathBuf, PathBuf), ApiError> {
+pub fn resolve_inside(root: &Path, rel: &str) -> Result<(PathBuf, PathBuf), ApiError> {
     let base = real(root)?;
     let joined = base.join(if rel.is_empty() { "." } else { rel });
-    let target = real(&joined).map_err(|err| {
-        // If the path exists but canonicalized outside root, it is a forbidden traversal, not missing.
-        if joined.exists()
-            || Path::new(rel)
-                .components()
-                .any(|part| matches!(part, std::path::Component::ParentDir))
-        {
-            ApiError::new(403, "That path is outside the workspace.")
-        } else {
-            err
-        }
-    })?;
+    let target = real(&joined)?;
     if target != base && !target.starts_with(&base) {
         return Err(ApiError::new(403, "That path is outside the workspace."));
     }
@@ -119,6 +107,8 @@ pub fn tree(root: &Path, rel: &str) -> Result<Value, ApiError> {
             json!({"name":name,"path":relative(&base,&entry.path()),"dir":dir}),
         ));
     }
+    entries.sort_by(|(an, _), (bn, _)| an.cmp(bn));
+    entries.truncate(MAX_ENTRIES);
     entries.sort_by(|(an, av), (bn, bv)| {
         bv["dir"]
             .as_bool()
@@ -229,20 +219,51 @@ fn git_list(root: &Path) -> Result<String, ApiError> {
     }
     Ok(String::from_utf8_lossy(&o.stdout).into_owned())
 }
-pub fn list_files(root: &Path) -> Value {
+fn listed(root: &Path) -> (Value, bool) {
     if is_git_repo(root) {
         if let Ok(s) = git_list(root) {
-            let set: HashSet<_> = s
+            let mut seen = std::collections::HashSet::new();
+            let files = s
                 .split('\0')
-                .filter(|s| !s.is_empty())
+                .filter(|p| !p.is_empty() && seen.insert(*p))
                 .map(str::to_string)
                 .collect();
-            let mut files: Vec<_> = set.into_iter().collect();
-            files.sort();
-            return capped(files);
+            return (capped(files), true);
         }
     }
-    capped(walk(root))
+    let files = walk(root);
+    let proved = files.iter().all(|p| {
+        p.split('/')
+            .all(|n| simple_name(n) && !n.bytes().any(|b| b.is_ascii_uppercase()))
+    });
+    (capped(files), proved)
+}
+
+pub fn list_files(root: &Path) -> Value {
+    listed(root).0
+}
+pub fn list_files_proven(root: &Path) -> Option<Value> {
+    let (value, proved) = listed(root);
+    proved.then_some(value)
+}
+
+/// For other names the family forwards to TS's locale-aware collation. A byte sort must not
+/// silently replace Intl.Collator (whose locale/version belongs to the running Node server).
+pub fn simple_name(name: &str) -> bool {
+    let locale = std::env::var("LC_ALL")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("LANG").ok())
+        .unwrap_or_default();
+    let locale = locale.split('.').next().unwrap_or("");
+    (locale == "C"
+        || locale == "POSIX"
+        || locale == "en"
+        || locale.starts_with("en_")
+        || locale.starts_with("en-"))
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b' ')
 }
 
 pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, ApiError> {
@@ -256,9 +277,7 @@ pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, A
     } else {
         PathBuf::from(input)
     };
-    let dir = raw
-        .canonicalize()
-        .map_err(|e| ApiError::new(400, format!("Cannot open that folder: {e}")))?;
+    let dir = absolute(&raw);
     let markers = [
         ".git",
         "package.json",
@@ -293,15 +312,35 @@ pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, A
             ));
         }
     }
+    dirs.sort_by(|a, b| a.0.cmp(&b.0));
     dirs.sort_by_key(|a| a.0.to_lowercase());
     let parent = dir.parent().map(|p| json!(p)).unwrap_or(Value::Null);
     Ok(json!({"path":dir,"parent":parent,"dirs":dirs.into_iter().map(|x|x.1).collect::<Vec<_>>()}))
 }
+pub fn absolute(input: &Path) -> PathBuf {
+    let full = if input.is_absolute() {
+        input.to_path_buf()
+    } else {
+        std::env::current_dir().unwrap_or_default().join(input)
+    };
+    let mut out = PathBuf::new();
+    for part in full.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
 pub fn mkdir(input: &str, home: &Path) -> Result<Value, ApiError> {
-    let input = input.trim();
     if input.is_empty() {
         return Err(ApiError::new(400, "Folder path is empty."));
     }
+    let input = input.trim();
     let expanded = if input == "~" {
         home.to_path_buf()
     } else if let Some(rest) = input.strip_prefix("~/") {
@@ -309,11 +348,7 @@ pub fn mkdir(input: &str, home: &Path) -> Result<Value, ApiError> {
     } else {
         PathBuf::from(input)
     };
-    let full = if expanded.is_absolute() {
-        expanded
-    } else {
-        std::env::current_dir().unwrap_or_default().join(expanded)
-    };
+    let full = absolute(&expanded);
     fs::create_dir_all(&full)
         .map_err(|e| ApiError::new(400, format!("Cannot create {}: {e}", full.display())))?;
     Ok(json!({"path":full}))

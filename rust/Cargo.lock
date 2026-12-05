@@ -461,6 +461,7 @@ dependencies = [
  "getrandom",
  "http",
  "http-body-util",
+ "httpdate",
  "hyper",
  "hyper-util",
  "indexmap",
