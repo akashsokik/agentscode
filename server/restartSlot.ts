@@ -544,15 +544,49 @@ export function nativeRestartDependencies(options: RestartSlotOptions, execute: 
       } finally { fs.rmSync(profile,{recursive:true,force:true,maxRetries:3,retryDelay:100}); }
     },
     grants: async since => {
-      const date = new Date(since), two = (n: number) => String(n).padStart(2,'0');
-      const start = `${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
-      const result = await run('/usr/bin/log',['show','--style','compact','--start',start,'--predicate','process == "tccd" AND eventMessage CONTAINS "com.agentscode.app" AND eventMessage CONTAINS "Failed to match existing code requirement"'],cwd,30_000);
-      if (result.code !== 0 || /not permitted|permission denied|must be root/i.test(result.stderr)) return { ok: false, detail: 'Could not read tccd grants evidence: ' + result.stderr };
-      const failures = result.stdout.match(/Failed to match existing code requirement/g)?.length ?? 0;
-      return { ok: failures === 0, detail: `tccd requirement-match failures since restart: ${failures}. Absence of failures is not a grant inventory.` };
+      // Two windows: since the restart, and the week before it (ACH-250). A record macOS already
+      // refused before the quit (one pinned to an old build's cdhash fails at every launch) is not
+      // a regression of this restart; it is reported as a notice, and the user re-grants it.
+      const stamp = (at: number) => { const date = new Date(at), two = (n: number) => String(n).padStart(2,'0'); return `${date.getFullYear()}-${two(date.getMonth()+1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`; };
+      const show = (extra: string[]) => run('/usr/bin/log',['show','--style','compact',...extra,'--predicate',TCC_FAILURE_PREDICATE],cwd,120_000);
+      const unreadable = (r: { code: number; stderr: string }) => r.code !== 0 || /not permitted|permission denied|must be root/i.test(r.stderr);
+      const after = await show(['--start',stamp(since)]);
+      if (unreadable(after)) return { ok: false, detail: 'Could not read tccd grants evidence: ' + after.stderr };
+      const before = await show(['--start',stamp(since - GRANTS_BASELINE_MS),'--end',stamp(since)]);
+      // Without a readable baseline every failure counts as new, as before ACH-250.
+      return grantsVerdict(unreadable(before) ? '' : before.stdout, after.stdout);
     },
   };
   return deps;
+}
+
+const TCC_FAILURE_PREDICATE = 'process == "tccd" AND eventMessage CONTAINS "com.agentscode.app" AND eventMessage CONTAINS "Failed to match existing code requirement"';
+/** How far before the restart the grants check looks for failures that were already there. */
+export const GRANTS_BASELINE_MS = 7 * 24 * 60 * 60_000;
+const TCC_SERVICE_NAMES: Record<string, string> = {
+  kTCCServiceScreenCapture: 'Screen Recording', kTCCServiceSystemPolicyAllFiles: 'Full Disk Access', kTCCServiceAccessibility: 'Accessibility',
+  kTCCServiceListenEvent: 'Input Monitoring', kTCCServiceAppleEvents: 'Automation', kTCCServiceMicrophone: 'Microphone', kTCCServiceCamera: 'Camera',
+};
+
+/** Each "subject and service" tccd could not match, from `log show` output. */
+export function tccFailures(logText: string): Set<string> {
+  const found = new Set<string>();
+  for (const m of logText.matchAll(/Failed to match existing code requirement for subject (\S+) and service (\w+)/g)) found.add(`${m[1]} ${m[2]}`);
+  return found;
+}
+
+/**
+ * The grants check (ACH-250): it fails only on a requirement-match failure that is new since the
+ * restart. One that tccd already reported for the same subject and service before the quit is a
+ * stale record (it fails at every launch until the user re-grants), so it passes with a notice.
+ */
+export function grantsVerdict(beforeLog: string, afterLog: string): RestartEvidence {
+  const before = tccFailures(beforeLog), after = tccFailures(afterLog);
+  const fresh = [...after].filter(key => !before.has(key)), stale = [...after].filter(key => before.has(key));
+  const name = (key: string) => { const service = key.split(' ')[1]!; return `${TCC_SERVICE_NAMES[service] ?? service} (${key})`; };
+  const notice = stale.length ? ` Notice: already refused before the restart, not a regression: ${stale.map(name).join(', ')}. Re-add PodCode in System Settings > Privacy & Security to restore ${stale.length === 1 ? 'it' : 'them'}.` : '';
+  if (fresh.length) return { ok: false, detail: `tccd requirement-match failures new since restart: ${fresh.length}: ${fresh.map(name).join(', ')}.${notice}` };
+  return { ok: true, detail: `tccd requirement-match failures new since restart: 0.${notice} Absence of failures is not a grant inventory.` };
 }
 
 /** The worker is independent of Electron/agent runtimes and never hands their credentials onward. */
