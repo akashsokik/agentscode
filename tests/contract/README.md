@@ -27,6 +27,7 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 | `http(method, route, body?, headers?)` | A request with the key. A write also carries the server's own Origin, as the app's page does. |
 | `ws(route?)` | A socket opened as a browser page does: a one-time ticket (`POST /api/auth/socket-ticket`) as its subprotocol. It listens before the socket opens. |
 | `api` | The manager's verbs as the routes that carry them (tests.md c.6): `addProject`, `createAgent`, `send`, `createChannel`, `addIssue`, `comms(token, tool, args)`, and the rest |
+| `engines` | The run's stub engines (`engine/hub.ts`): `nextTurn({ engine, sessionId, token, text })` hands out each prompt that reaches an engine, as a turn to drive (`say`, `tool`, `ask`, `complete`...); `invocations()`, `turns`. Not on a url target. |
 | `dir(name)` | A folder in the run, for test projects |
 | `loginCode(after?)` | The browser sign-in code the server printed last |
 | `idle()` | `GET /__contract/idle` |
@@ -37,12 +38,13 @@ These files are not part of `npm test`: its glob is `tests/*.test.ts`. They are 
 **Every started server gets its own run folder,** made with `mkdtemp` under the system temp folder (nothing lists that folder; ALL-N39). It holds:
 - `home/`: the server's `HOME`, so nothing it reads or writes is the user's own;
 - `podcode/`: its data folder (`PODCODE_HOME`);
-- `bin/`: stand-ins named `claude`, `codex`, `orcacode`, `agy` and `gh`, first on `PATH` (`stubEngine.mjs`).
+- `bin/`: stand-ins named `claude`, `codex`, `orcacode`, `agy` and `gh`, first on `PATH` (`engine/stub.mjs`, ACH-259). Each carries this run's engine hub in its own script, so turns reach `t.engines`.
 
 **The stand-ins.** `config.ts` `findBinary` searches `PATH` and then `~/.local/bin`, `/opt/homebrew/bin` and others. With all four engine names first on `PATH`, a real engine CLI can never run.
 - This matters most for Claude: the Agent SDK falls back to its own bundled `claude` when it is given no path (`models.ts`, `agents/claude.ts`, `dream.ts`).
 - The stand-ins answer the start-up probes: `--version`, `--help`, and the model listings.
-- Everything else gets exit 1 at once: a turn, the SDK session, usage, a dream. `gh` is always refused, so no test reaches GitHub.
+- Turns run through the stub engines (`engine/README.md`): agy speaks ACP and claude the Agent SDK's stream-json, and each prompt waits in `t.engines.nextTurn()` for the test to drive. Usage reads, codex and orcacode turns, and a Claude dream end at once. `gh` is always refused, so no test reaches GitHub.
+- `t.engines.invocations()` lists every call a stand-in got.
 
 **A child server** (`ts`, `rust`) gets:
 - a port the harness picked free, with up to 5 retries when the server says it is busy (`PORT=0` is not used: the port is read at import in many places);

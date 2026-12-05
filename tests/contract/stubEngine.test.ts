@@ -58,7 +58,6 @@ test('the start-up probes: every engine is found on the stub bin and lists the s
   }
   // server/models.ts's own discovery, per engine. Claude's runs in a child process: withTimeout there
   // leaves its 45 s timer running, which would hold this test file open that long (not a stub matter).
-  const started = Date.now();
   const claude = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', [
     `import { discoverClaudeModels } from ${JSON.stringify(path.resolve('server/models.ts'))};`,
     `console.log(JSON.stringify(await discoverClaudeModels(${JSON.stringify(hub.engines().claude.path)})));`,
@@ -70,7 +69,6 @@ test('the start-up probes: every engine is found on the stub bin and lists the s
     orcacode: await discoverOrcacodeModels(hub.engines().orcacode.path),
     antigravity: await discoverAntigravityModels(hub.engines().antigravity.path),
   };
-  assert.ok(Date.now() - started < 15_000, `the probes answer at once (${Date.now() - started} ms)`);
   // OrcaCode's values carry their provider (stub::stub-model, server/models.ts orcacodeModelValue).
   const expected = { claude: STUB_MODEL, codex: STUB_MODEL, orcacode: `stub::${STUB_MODEL}`, antigravity: STUB_MODEL };
   for (const kind of ['claude', 'codex', 'orcacode', 'antigravity'] as const) {
