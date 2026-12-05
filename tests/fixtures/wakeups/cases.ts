@@ -162,3 +162,37 @@ export const PLAN_CASES = [
     ],
   },
 ];
+
+const gateSettings = { superWake: true, superQuietFrom: '22:00', superQuietTo: '07:00', superMaxWakesPerHour: 3, superDailyBudgetUsd: 10, superPaused: false };
+
+/** The gate's cases: settings, the local time, and what each lazy count would answer. */
+export const GATE_CASES = [
+  { name: 'all clear', settings: gateSettings, hour: 12, minute: 0, wakes: 2, spent: 9.99, idle: true, hasSuper: true },
+  { name: 'wake-ups off', settings: { ...gateSettings, superWake: false }, hour: 12, minute: 0, wakes: 0, spent: 0, idle: true, hasSuper: true },
+  { name: 'quiet hours', settings: gateSettings, hour: 23, minute: 0, wakes: 0, spent: 0, idle: true, hasSuper: true },
+  { name: 'quiet hours off (equal ends)', settings: { ...gateSettings, superQuietFrom: '07:00', superQuietTo: '07:00' }, hour: 23, minute: 0, wakes: 0, spent: 0, idle: true, hasSuper: true },
+  { name: 'the hourly budget used', settings: gateSettings, hour: 12, minute: 0, wakes: 3, spent: 0, idle: true, hasSuper: true },
+  { name: 'an hourly cap of 0 is no cap', settings: { ...gateSettings, superMaxWakesPerHour: 0 }, hour: 12, minute: 0, wakes: 500, spent: 0, idle: true, hasSuper: true },
+  { name: 'the daily budget used', settings: gateSettings, hour: 12, minute: 0, wakes: 0, spent: 10, idle: true, hasSuper: true },
+  { name: 'a daily budget of 0 is none', settings: { ...gateSettings, superDailyBudgetUsd: 0 }, hour: 12, minute: 0, wakes: 0, spent: 1e9, idle: true, hasSuper: true },
+  { name: 'paused before anything else', settings: { ...gateSettings, superPaused: true, superWake: false }, hour: 23, minute: 0, wakes: 9, spent: 99, idle: false, hasSuper: true },
+  { name: 'busy', settings: gateSettings, hour: 12, minute: 0, wakes: 0, spent: 0, idle: false, hasSuper: true },
+  { name: 'no SuperAgent', settings: gateSettings, hour: 12, minute: 0, wakes: 0, spent: 0, idle: true, hasSuper: false },
+  { name: 'settings missing their numbers', settings: { superWake: true, superQuietFrom: '', superQuietTo: '' }, hour: 12, minute: 0, wakes: 9, spent: 9, idle: true, hasSuper: true },
+];
+
+const idleAgent = { stoppedByUser: false, status: 'idle', queued: false, onPairedMail: false };
+
+/** podcodeHeld's cases: the agent's facts, user work or not, and the same settings and time. */
+export const HELD_CASES = [
+  { name: 'free', agent: idleAgent, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: false },
+  { name: 'done counts as idle', agent: { ...idleAgent, status: 'done' }, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: false },
+  { name: 'stopped by the user, before anything', agent: { ...idleAgent, stoppedByUser: true, status: 'working', queued: true }, userWork: true, settings: gateSettings, hour: 23, minute: 0, daily: true },
+  { name: 'working', agent: { ...idleAgent, status: 'working' }, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: false },
+  { name: 'something queued', agent: { ...idleAgent, queued: true }, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: false },
+  { name: 'on paired mail', agent: { ...idleAgent, onPairedMail: true }, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: false },
+  { name: 'user work skips the pause, quiet hours and the budget', agent: idleAgent, userWork: true, settings: { ...gateSettings, superPaused: true }, hour: 23, minute: 0, daily: true },
+  { name: 'paused', agent: idleAgent, userWork: false, settings: { ...gateSettings, superPaused: true }, hour: 12, minute: 0, daily: false },
+  { name: 'quiet hours', agent: idleAgent, userWork: false, settings: gateSettings, hour: 6, minute: 59, daily: true },
+  { name: 'the daily budget', agent: idleAgent, userWork: false, settings: gateSettings, hour: 12, minute: 0, daily: true },
+];

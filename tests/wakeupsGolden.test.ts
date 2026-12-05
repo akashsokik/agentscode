@@ -5,7 +5,8 @@ import test from 'node:test';
 import { inQuietHours } from '../shared/superAgent.ts';
 import type { Checkback, IssueEvent, IssueWatch, SuperIssue } from '../shared/types.ts';
 import { checkbackDelay, consumedWakes, dueWakes, planWakes, wakePrompt, watchHits, withHit, type WakeAgent } from '../server/wakeups.ts';
-import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+import { CHECKBACK_INPUTS, CONSUME_CASES, DUE_CASES, GATE_CASES, HELD_CASES, HIT_CASES, PLAN_CASES, PROMPT_CASES, QUIET_CASES, WITH_HIT_CASES } from './fixtures/wakeups/cases.ts';
+import { dailyHeld, podcodeHeld, updateBlocked, wakeHeld, watcherHeld, type GateSettings } from '../server/wakeGate.ts';
 
 // ACH-273 (R11d): the golden table the Rust wake-ups core (rust/podcode-core/src/wakeups) is tested
 // against: what the TypeScript functions return for each case in tests/fixtures/wakeups/cases.ts, with
@@ -53,6 +54,27 @@ function table() {
         timeOf: at => times[String(at)] ?? `t${at}`,
       });
       return { ...c, out: { turns: plan.turns, notes: plan.notes, lists: plan.lists.map(l => JSON.stringify(l)), changed: plan.changed } };
+    }),
+    // Each check with the lazy counts it asked for, in order: the Rust gate must ask the same.
+    gate: GATE_CASES.map(c => {
+      const now = new Date(2026, 0, 1, c.hour, c.minute);
+      const settings = c.settings as GateSettings;
+      const run = (check: (asked: string[]) => string | null) => { const asked: string[] = []; return { out: check(asked), asked }; };
+      const wakes = (asked: string[]) => () => (asked.push('wakes'), c.wakes);
+      const spent = (asked: string[]) => () => (asked.push('spent'), c.spent);
+      const idle = (asked: string[]) => () => (asked.push('idle'), c.idle);
+      return {
+        ...c,
+        wakeHeld: run(asked => wakeHeld(settings, now, wakes(asked))),
+        dailyHeld: run(asked => dailyHeld(settings, spent(asked))),
+        watcherHeld: run(asked => watcherHeld(settings, now, wakes(asked), spent(asked))),
+        updateBlocked: run(asked => updateBlocked(c.hasSuper, settings, now, wakes(asked), spent(asked), idle(asked))),
+      };
+    }),
+    podcodeHeld: HELD_CASES.map(c => {
+      const asked: string[] = [];
+      const out = podcodeHeld({ ...c.agent, somethingQueued: () => (asked.push('queued'), c.agent.queued) }, c.userWork, c.settings as GateSettings, new Date(2026, 0, 1, c.hour, c.minute), () => (asked.push('daily'), c.daily));
+      return { ...c, out, asked };
     }),
     quietHours: QUIET_CASES.map(([from, to, hour, minute]) => ({
       from: from ?? null, to: to ?? null, hour, minute,

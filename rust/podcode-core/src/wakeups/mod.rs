@@ -515,5 +515,7 @@ pub fn in_quiet_hours(from: &str, to: &str, minute_of_day: u32) -> bool {
     }
 }
 
+pub mod gate;
+
 #[cfg(test)]
 mod tests;

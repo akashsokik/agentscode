@@ -94,6 +94,7 @@ import {
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
 import { checkbackDelay, CHECKBACKS_MAX, planWakes, WAKE_SUMMARY, WATCHES_MAX, watchHits, withHit } from './wakeups.ts';
+import { podcodeHeld } from './wakeGate.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
@@ -4504,16 +4505,12 @@ export class AgentManager {
    * hours and daily budget.
    */
   private podcodeTurnHeld(agent: Agent, userWork = false): string | null {
-    if (this.mailbox.stopped(agent.id) || agent.stoppedByUser) return 'stopped by the user';
-    if (agent.status !== 'done' && agent.status !== 'idle') return 'not idle after a normal turn';
-    if (this.runners.get(agent.id)?.busy || agent.queued > 0 || this.waitingMail(agent, userWork) > 0) return 'something is queued';
-    if (this.pairedTurn.has(agent.id)) return 'on paired-machine mail';
-    if (userWork) return null;
-    const settings = this.store.settings;
-    if (settings.superPaused) return 'paused';
-    if (inQuietHours(settings, new Date(this.clock()))) return 'quiet hours';
-    if (this.watcher.dailyHeld()) return 'the daily budget is used';
-    return null;
+    return podcodeHeld({
+      stoppedByUser: this.mailbox.stopped(agent.id) || Boolean(agent.stoppedByUser),
+      status: agent.status,
+      somethingQueued: () => Boolean(this.runners.get(agent.id)?.busy) || agent.queued > 0 || this.waitingMail(agent, userWork) > 0,
+      onPairedMail: this.pairedTurn.has(agent.id),
+    }, userWork, this.store.settings, new Date(this.clock()), () => this.watcher.dailyHeld() !== null);
   }
 
   /**

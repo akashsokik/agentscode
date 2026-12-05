@@ -184,3 +184,51 @@ fn plan_wakes_matches_turns_notes_and_lists() {
 fn js_number(n: f64) -> String {
     super::js_number(n).to_string()
 }
+
+#[test]
+fn the_gate_holds_as_typescript_does_and_asks_for_the_same_counts() {
+    use super::gate::*;
+    use std::cell::RefCell;
+    let table = golden();
+    for case in cases(&table, "gate") {
+        let s = GateSettings::from_json(&case["settings"]);
+        let minute = case["hour"].as_u64().unwrap() as u32 * 60 + case["minute"].as_u64().unwrap() as u32;
+        let asked = RefCell::new(Vec::<&str>::new());
+        let wakes = || { asked.borrow_mut().push("wakes"); case["wakes"].as_f64().unwrap() };
+        let spent = || { asked.borrow_mut().push("spent"); case["spent"].as_f64().unwrap() };
+        let idle = || { asked.borrow_mut().push("idle"); case["idle"].as_bool().unwrap() };
+        let check = |name: &str, out: Option<&str>, asked: &RefCell<Vec<&str>>| {
+            let expected = &case[name];
+            assert_eq!(out.map(Value::from).unwrap_or(Value::Null), expected["out"], "{} {name}", case["name"]);
+            assert_eq!(serde_json::json!(*asked.borrow()), expected["asked"], "{} {name}: the counts asked for", case["name"]);
+            asked.borrow_mut().clear();
+        };
+        check("wakeHeld", wake_held(&s, minute, wakes), &asked);
+        check("dailyHeld", daily_held(&s, spent), &asked);
+        check("watcherHeld", watcher_held(&s, minute, wakes, spent), &asked);
+        check("updateBlocked", update_blocked(case["hasSuper"].as_bool().unwrap(), &s, minute, wakes, spent, idle), &asked);
+    }
+}
+
+#[test]
+fn podcode_held_matches_with_user_work_skipping_the_soft_limits() {
+    use super::gate::*;
+    use std::cell::RefCell;
+    let table = golden();
+    for case in cases(&table, "podcodeHeld") {
+        let a = &case["agent"];
+        let facts = TurnFacts { stopped_by_user: a["stoppedByUser"].as_bool().unwrap(), status: a["status"].as_str().unwrap().into(), on_paired_mail: a["onPairedMail"].as_bool().unwrap() };
+        let asked = RefCell::new(Vec::<&str>::new());
+        let minute = case["hour"].as_u64().unwrap() as u32 * 60 + case["minute"].as_u64().unwrap() as u32;
+        let out = podcode_held(
+            &facts,
+            || { asked.borrow_mut().push("queued"); a["queued"].as_bool().unwrap() },
+            case["userWork"].as_bool().unwrap(),
+            &GateSettings::from_json(&case["settings"]),
+            minute,
+            || { asked.borrow_mut().push("daily"); case["daily"].as_bool().unwrap() },
+        );
+        assert_eq!(out.map(Value::from).unwrap_or(Value::Null), case["out"], "{}", case["name"]);
+        assert_eq!(serde_json::json!(*asked.borrow()), case["asked"], "{}: asked", case["name"]);
+    }
+}

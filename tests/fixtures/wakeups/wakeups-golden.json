@@ -1727,6 +1727,732 @@
       }
     }
   ],
+  "gate": [
+    {
+      "name": "all clear",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 2,
+      "spent": 9.99,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "spent"
+        ]
+      },
+      "updateBlocked": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "spent",
+          "idle"
+        ]
+      }
+    },
+    {
+      "name": "wake-ups off",
+      "settings": {
+        "superWake": false,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 0,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": "wake-ups are off",
+        "asked": []
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": "wake-ups are off",
+        "asked": []
+      },
+      "updateBlocked": {
+        "out": "wake-ups are off",
+        "asked": []
+      }
+    },
+    {
+      "name": "quiet hours",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 23,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 0,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": "quiet hours",
+        "asked": []
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": "quiet hours",
+        "asked": []
+      },
+      "updateBlocked": {
+        "out": "quiet hours",
+        "asked": []
+      }
+    },
+    {
+      "name": "quiet hours off (equal ends)",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "07:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 23,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 0,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "spent"
+        ]
+      },
+      "updateBlocked": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "spent",
+          "idle"
+        ]
+      }
+    },
+    {
+      "name": "the hourly budget used",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 3,
+      "spent": 0,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": "the hourly wake budget is used",
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": "the hourly wake budget is used",
+        "asked": [
+          "wakes"
+        ]
+      },
+      "updateBlocked": {
+        "out": "the hourly wake budget is used",
+        "asked": [
+          "wakes"
+        ]
+      }
+    },
+    {
+      "name": "an hourly cap of 0 is no cap",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 0,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 500,
+      "spent": 0,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": []
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "updateBlocked": {
+        "out": null,
+        "asked": [
+          "spent",
+          "idle"
+        ]
+      }
+    },
+    {
+      "name": "the daily budget used",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 10,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": "the daily budget is used",
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": "the daily budget is used",
+        "asked": [
+          "wakes",
+          "spent"
+        ]
+      },
+      "updateBlocked": {
+        "out": "the daily budget is used",
+        "asked": [
+          "wakes",
+          "spent"
+        ]
+      }
+    },
+    {
+      "name": "a daily budget of 0 is none",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 0,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 1000000000,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": []
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "updateBlocked": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "idle"
+        ]
+      }
+    },
+    {
+      "name": "paused before anything else",
+      "settings": {
+        "superWake": false,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": true
+      },
+      "hour": 23,
+      "minute": 0,
+      "wakes": 9,
+      "spent": 99,
+      "idle": false,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": "wake-ups are off",
+        "asked": []
+      },
+      "dailyHeld": {
+        "out": "the daily budget is used",
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": "you paused it",
+        "asked": []
+      },
+      "updateBlocked": {
+        "out": "you paused it",
+        "asked": []
+      }
+    },
+    {
+      "name": "busy",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 0,
+      "idle": false,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "spent"
+        ]
+      },
+      "updateBlocked": {
+        "out": "the SuperAgent is busy",
+        "asked": [
+          "wakes",
+          "spent",
+          "idle"
+        ]
+      }
+    },
+    {
+      "name": "no SuperAgent",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 0,
+      "spent": 0,
+      "idle": true,
+      "hasSuper": false,
+      "wakeHeld": {
+        "out": null,
+        "asked": [
+          "wakes"
+        ]
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": [
+          "spent"
+        ]
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": [
+          "wakes",
+          "spent"
+        ]
+      },
+      "updateBlocked": {
+        "out": "there is no SuperAgent",
+        "asked": []
+      }
+    },
+    {
+      "name": "settings missing their numbers",
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "",
+        "superQuietTo": ""
+      },
+      "hour": 12,
+      "minute": 0,
+      "wakes": 9,
+      "spent": 9,
+      "idle": true,
+      "hasSuper": true,
+      "wakeHeld": {
+        "out": null,
+        "asked": []
+      },
+      "dailyHeld": {
+        "out": null,
+        "asked": []
+      },
+      "watcherHeld": {
+        "out": null,
+        "asked": []
+      },
+      "updateBlocked": {
+        "out": null,
+        "asked": [
+          "idle"
+        ]
+      }
+    }
+  ],
+  "podcodeHeld": [
+    {
+      "name": "free",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": false,
+      "out": null,
+      "asked": [
+        "queued",
+        "daily"
+      ]
+    },
+    {
+      "name": "done counts as idle",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "done",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": false,
+      "out": null,
+      "asked": [
+        "queued",
+        "daily"
+      ]
+    },
+    {
+      "name": "stopped by the user, before anything",
+      "agent": {
+        "stoppedByUser": true,
+        "status": "working",
+        "queued": true,
+        "onPairedMail": false
+      },
+      "userWork": true,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 23,
+      "minute": 0,
+      "daily": true,
+      "out": "stopped by the user",
+      "asked": []
+    },
+    {
+      "name": "working",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "working",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": false,
+      "out": "not idle after a normal turn",
+      "asked": []
+    },
+    {
+      "name": "something queued",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": true,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": false,
+      "out": "something is queued",
+      "asked": [
+        "queued"
+      ]
+    },
+    {
+      "name": "on paired mail",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": false,
+        "onPairedMail": true
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": false,
+      "out": "on paired-machine mail",
+      "asked": [
+        "queued"
+      ]
+    },
+    {
+      "name": "user work skips the pause, quiet hours and the budget",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": true,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": true
+      },
+      "hour": 23,
+      "minute": 0,
+      "daily": true,
+      "out": null,
+      "asked": [
+        "queued"
+      ]
+    },
+    {
+      "name": "paused",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": true
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": false,
+      "out": "paused",
+      "asked": [
+        "queued"
+      ]
+    },
+    {
+      "name": "quiet hours",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 6,
+      "minute": 59,
+      "daily": true,
+      "out": "quiet hours",
+      "asked": [
+        "queued"
+      ]
+    },
+    {
+      "name": "the daily budget",
+      "agent": {
+        "stoppedByUser": false,
+        "status": "idle",
+        "queued": false,
+        "onPairedMail": false
+      },
+      "userWork": false,
+      "settings": {
+        "superWake": true,
+        "superQuietFrom": "22:00",
+        "superQuietTo": "07:00",
+        "superMaxWakesPerHour": 3,
+        "superDailyBudgetUsd": 10,
+        "superPaused": false
+      },
+      "hour": 12,
+      "minute": 0,
+      "daily": true,
+      "out": "the daily budget is used",
+      "asked": [
+        "queued",
+        "daily"
+      ]
+    }
+  ],
   "quietHours": [
     {
       "from": "22:00",
