@@ -55,6 +55,51 @@ export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
   return kind;
 }
 
+/**
+ * target=rust only: who serves the core (ACH-340, R11-2). `ts` (the default) is how a build ships:
+ * podcode-core is the front door with the TypeScript server behind it. `rust` switches the core to
+ * Rust in the run's rust.json (ACH-276); a server that does not take it up fails the start, never a
+ * pass measured against TypeScript.
+ */
+export type CoreKind = 'ts' | 'rust';
+
+/** The header the Rust core puts on every answer of its own, never on one it proxies (ACH-339). */
+export const CORE_MARKER = 'x-podcode-core';
+/** The Rust core's answer for a core route it does not serve yet (ACH-339). */
+export const UNPORTED_ERROR = 'core route not ported';
+
+export function coreKind(env: NodeJS.ProcessEnv = process.env): CoreKind {
+  const core = (env.PODCODE_CONTRACT_CORE || 'ts') as CoreKind;
+  if (core !== 'ts' && core !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE must be ts or rust; got ${core}.`);
+  if (core === 'rust' && targetKind(env) !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE=rust needs PODCODE_CONTRACT_TARGET=rust; got ${targetKind(env)}.`);
+  return core;
+}
+
+/**
+ * Core=rust: the run's rust.json gets front and core on Rust, merged into what the test seeded, so its
+ * families (and anything else in it) stay as the test wrote them.
+ */
+export function seedRustCore(data: string): void {
+  const file = path.join(data, 'rust.json');
+  let seeded: Record<string, unknown> = {};
+  if (fs.existsSync(file)) {
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
+  }
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ ...seeded, front: 'rust', core: 'rust' })}\n`);
+}
+
+/**
+ * A 503 "core route not ported" goes on a line of PODCODE_CONTRACT_CORE_LOG, when it is set: the
+ * coverage report (scripts/contract-core-report.mjs) lists what each contract file met.
+ */
+export function noteUnported(method: string, route: string, status: number, json: unknown, env: NodeJS.ProcessEnv = process.env): void {
+  const log = env.PODCODE_CONTRACT_CORE_LOG;
+  if (!log || status !== 503 || (json as { error?: unknown } | undefined)?.error !== UNPORTED_ERROR) return;
+  fs.appendFileSync(log, `${JSON.stringify({ method, route: route.split('?')[0] })}\n`);
+}
+
 export interface HttpResult {
   status: number;
   headers: Headers;
@@ -239,7 +284,10 @@ async function openSocket(base: string, request: Target['http'], route: string, 
   await new Promise<void>((resolve, reject) => {
     socket.once('open', () => resolve());
     socket.once('error', reject);
-    socket.once('unexpected-response', (_req, res) => reject(new Error(`The socket ${route} was refused: ${res.statusCode}`)));
+    socket.once('unexpected-response', (_req, res) => {
+      if (res.statusCode === 503 && process.env.PODCODE_CONTRACT_CORE_LOG) fs.appendFileSync(process.env.PODCODE_CONTRACT_CORE_LOG, `${JSON.stringify({ method: 'WS', route: route.split('?')[0] })}\n`);
+      reject(new Error(`The socket ${route} was refused: ${res.statusCode}`));
+    });
   });
   return stream;
 }
@@ -367,6 +415,7 @@ function requester(getBase: () => string, key: string): Target['http'] {
     const text = await response.text();
     let json: unknown;
     try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
+    noteUnported(method, route, response.status, json);
     return { status: response.status, headers: response.headers, text, json };
   };
 }
@@ -549,6 +598,17 @@ function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
   return { file: bin, args: [] };
 }
 
+/** Core=rust: whether the server's own /api/health came from the Rust core, by its marker. */
+async function rustCoreAnswers(base: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
+    await response.arrayBuffer();
+    return response.headers.get(CORE_MARKER) === 'rust';
+  } catch {
+    return false;
+  }
+}
+
 async function healthy(base: string): Promise<boolean> {
   try {
     const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
@@ -574,7 +634,9 @@ export function seedRustFamilies(data: string, families = process.env.PODCODE_CO
 async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
   const run = await makeRun();
   await seeded(run, options.seed);
+  const core = coreKind();
   if (kind === 'rust') seedRustFamilies(run.data);
+  if (core === 'rust') seedRustCore(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
@@ -594,6 +656,10 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const until = Date.now() + START_BUDGET_MS;
       while (exited === null && Date.now() < until && !(await healthy(url))) await new Promise(resolve => setTimeout(resolve, 100));
       if (exited === null && Date.now() < until) {
+        if (core === 'rust' && !(await rustCoreAnswers(url))) {
+          kill(started);
+          throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
+        }
         child = started;
         base = url;
         return;

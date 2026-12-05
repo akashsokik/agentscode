@@ -138,6 +138,14 @@ In that mode podcode-core is the server:
 - **A taken port** prints `Port N is busy (…; EADDRINUSE)` and exits 1. The harness then retries on another port.
 - **TERM stops both;** the TS server gets 4 s before KILL. If the TS server ends, the core ends with its code.
 
+### Core=rust (R11, ACH-340)
+
+`PODCODE_CONTRACT_CORE=rust`, with `PODCODE_CONTRACT_TARGET=rust`, switches the core to Rust for a run (ACH-276):
+- **rust.json** gets `"front": "rust"` and `"core": "rust"`, merged into whatever the test seeded, so its families stay as it wrote them.
+- **The Rust core must say so.** Every answer of its own carries `x-podcode-core: rust` (ACH-339). If `/api/health` lacks it after start, the run fails with `core not active`. It never counts as a pass measured against TypeScript.
+- **An unported core route** answers 503 `{"error":"core route not ported"}`. With `PODCODE_CONTRACT_CORE_LOG` set, the harness's requests and socket upgrades write each one there. Direct `fetch` calls in a test are not counted, but the report still notes the text in that file's output.
+- **The report:** `PODCODE_RUST_BIN=… node scripts/contract-core-report.mjs [--json out.json] [--strict] [files…]`. It runs each contract file on its own, with a time limit, and continues after a failure. Per file it gives pass, fail, skip, timeout, error or core not active, with the unported routes it met by `routes.json` template. CI's contract job runs it on Linux and macOS and never fails the workflow, until ACH-350 makes it required.
+
 Everything else a Rust server must honour is what `ts` already does, and the suite checks it the same way:
 - `GET /api/health` answers 200 without the key;
 - the contract routes `/__contract/idle` and `/__contract/clock` need the key;
