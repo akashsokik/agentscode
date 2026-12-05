@@ -73,10 +73,11 @@ Both settings are removed from the environment when they are read, so agents, te
 It gives:
 - **the fixed user key;**
 - **`GET /__contract/idle[?timeoutMs=]`:** 200 once the server's own async work has settled. That is sends still being checked (ACH-228), prompt-queue writes and the state.json save (`AgentManager.idle`). It never waits for an agent's turn. On a timeout it answers 503 with what is still pending.
-- **`POST /__contract/clock {advanceMs}`:** moves the clock that claim leases (`claimClock`), quiet hours and the SuperAgent's wake checks (`clock`) read. Only forward, at most a year per step. **Limit:** timers already set on real time (lease sweeps, debounces) are not fired by a move; a test that needs one must wait for it.
+- **`POST /__contract/clock {advanceMs}`:** moves the clock that claim leases (`claimClock`), quiet hours and the SuperAgent's wake checks (`clock`) read. Only forward, at most a year per step. Timers already set on real time are not fired by a move.
+- **`POST /__contract/tick`:** runs one SuperAgent minute callback now: due check-backs, watch hits, claim maintenance and pending updates. It returns `{now}` from the contract clock, without advancing it or waiting for an engine turn. `wakeups.test.ts` moves the clock, ticks, then drives the resulting stub turn; use `/__contract/idle` separately to settle writes. Other timers, such as debounces, still use real time. The Rust front door forwards this control to TS; the Rust core must implement the same control when enabled (ACH-276).
 - **no usage reads:** the usage tracker has no readers, so the user's engine logins are never read.
 
-Both routes need the key; they sit outside `/api`, so they check it themselves. They are mounted by `createServer` only when it is given contract hooks, never by `apiRoutes`, so the `/api` route sweeps never see them.
+All three routes need the key; they sit outside `/api`, so they check it themselves. They are mounted by `createServer` only when it is given contract hooks, never by `apiRoutes`, so the `/api` route sweeps never see them.
 
 ## Golden traces and recorded homes (ACH-260, R0c)
 
