@@ -38,8 +38,15 @@ const checks = [
   ['electron updater module', path.join(app, 'out', 'electron', 'updater.js')],
   ['server', path.join(app, 'out', 'server', 'index.js')],
   ['web app', path.join(app, 'out', 'dist', 'index.html')],
+  // The merge-lock git hook (ACH-318): out/server/pushGuard.js reads it from ../scripts/hooks, and
+  // installs it as bin/podcode-merge-lock. Without it releases silently have no merge lock.
+  ['podcode-merge-lock hook', path.join(app, 'out', 'scripts', 'hooks', 'podcode-merge-lock')],
   ['electron-updater', path.join(modules, 'electron-updater', 'package.json')],
   [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
+  // Third-party notices (ACH-327, ACH-338): NOTICE and the Rust crates' license texts, which
+  // build:desktop writes into out/ for the Cargo.lock it builds.
+  ['NOTICE', path.join(app, 'out', 'NOTICE')],
+  ['Rust crates\' license texts', path.join(app, 'out', 'RUST-LICENSES.txt')],
   // The Rust sidecar (ACH-253), an extra resource beside the app folder.
   ['podcode-core (Rust sidecar)', path.join(resources, platform === 'win32' ? 'podcode-core.exe' : 'podcode-core')],
   ['podcode-mcp (Rust comms MCP)', path.join(resources, platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp')],

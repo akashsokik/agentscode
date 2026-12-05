@@ -23,9 +23,21 @@ mod events;
 mod families;
 mod family;
 mod proxy;
+mod refs;
 mod switches;
+mod storage;
 mod terminals;
 mod transcripts;
+mod wakeups;
+// R11b's follow-up (ACH-352): the SuperAgent's update batching, library-first until R11 (ACH-276).
+mod superwatch;
+mod prs;
+mod state;
+mod usage;
+mod usage_read;
+mod work;
+#[path = "core/mod.rs"]
+mod core_runtime;
 #[cfg(test)]
 mod proxy_tests;
 
@@ -159,21 +171,36 @@ async fn main() {
         if let Some(warning) = warning {
             eprintln!("podcode-core: {warning}");
         }
-        match switches::Lock::acquire(&dir, &switches.rust_families()) {
+        // Under "core": "rust" (ACH-339) this process is also the core: "core" in the lock's owns
+        // tells TypeScript not to write the core files.
+        let core_on = switches.core == "rust";
+        match switches::Lock::acquire(&dir, &core_runtime::lock_owns(&switches)) {
             Ok(lock) => _lock = Some(lock),
             Err(why) => {
                 eprintln!("podcode-core: {why}");
                 std::process::exit(1);
             }
         }
-        let families = family::enabled(&switches);
         let (contract, key) = (std::env::var("PODCODE_CONTRACT").ok(), std::env::var("PODCODE_CONTRACT_KEY").ok());
         let key = contract_key(args.serve, contract.as_deref(), key.as_deref()).unwrap_or_else(|why| {
             eprintln!("podcode-core: {why}");
             None
         });
+        // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
+        usage_read::set_contract_run(key.is_some());
+        let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
-        Some(Arc::new(proxy::Front { upstream, hooks, families, context: family::Context::new(dir, upstream, key) }))
+        let context = family::Context::new(dir.clone(), upstream, key);
+        if core_on {
+            match core_runtime::Runtime::boot(&dir, core_runtime::services()) {
+                Ok(core) => context.set_core(core),
+                Err(why) => {
+                    eprintln!("podcode-core: the core did not start: {why}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        Some(Arc::new(proxy::Front { upstream, hooks, families, context }))
     } else {
         None
     };
@@ -246,5 +273,27 @@ mod tests {
         assert_eq!(contract_key(true, None, Some(&key)), Ok(None), "PODCODE_CONTRACT=1 is needed");
         assert_eq!(contract_key(true, Some("1"), Some("short")), Ok(None), "64 hex digits only");
         assert_eq!(contract_key(false, None, None), Ok(None));
+    }
+
+    #[test]
+    fn usage_stand_ins_count_only_in_an_accepted_contract_run() {
+        use crate::usage_read::ReadOptions;
+        let key = "ab".repeat(32);
+        let stand_ins = |name: &str| match name {
+            "PODCODE_CONTRACT_SECURITY" => Some("/tmp/run/bin/security".to_string()),
+            "PODCODE_CONTRACT_CLAUDE_USAGE_URL" => Some("http://127.0.0.1:9/usage".to_string()),
+            _ => None,
+        };
+        // As main() decides: the stand-ins only when contract_key accepted the run.
+        let accepted = |serve: bool, contract: Option<&str>| contract_key(serve, contract, Some(&key)).ok().flatten().is_some();
+        let run = ReadOptions::for_run(accepted(true, Some("1")), stand_ins);
+        assert!(run.contract);
+        assert_eq!(run.security.as_deref(), Some(std::path::Path::new("/tmp/run/bin/security")));
+        assert_eq!(run.claude_usage_url.as_deref(), Some("http://127.0.0.1:9/usage"));
+        // Electron's front-door mode with the same environment: the real tools, never the stand-ins.
+        let front = ReadOptions::for_run(accepted(false, Some("1")), stand_ins);
+        assert!(!front.contract && front.security.is_none() && front.claude_usage_url.is_none());
+        let unflagged = ReadOptions::for_run(accepted(true, None), stand_ins);
+        assert!(!unflagged.contract && unflagged.security.is_none() && unflagged.claude_usage_url.is_none());
     }
 }

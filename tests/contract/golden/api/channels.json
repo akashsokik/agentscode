@@ -1,0 +1,267 @@
+{
+ "trace": "api/channels",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/channels",
+     "body": {
+      "memberIds": [
+       "<id:1>"
+      ],
+      "name": "Release Prep",
+      "topic": "Ship v2"
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "createdAt": "<ts>",
+      "id": "<id:2>",
+      "lastPostAt": "<ts>",
+      "memberIds": [
+       "<id:1>"
+      ],
+      "name": "release-prep",
+      "topic": "Ship v2",
+      "unread": false
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/channels",
+     "body": {
+      "memberIds": [],
+      "name": "release-prep"
+     }
+    },
+    "res": {
+     "status": 409,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "There is already a #release-prep channel."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/channels",
+     "body": {
+      "memberIds": [
+       "nobody"
+      ],
+      "name": "x"
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "One of the chosen agents was removed."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/channels/<id:2>/posts",
+     "body": {
+      "mentions": [],
+      "text": "The release is on Friday."
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "channelId": "<id:2>",
+      "from": "user",
+      "fromName": "You",
+      "id": "<id:3>",
+      "kind": "post",
+      "text": "The release is on Friday.",
+      "to": [],
+      "ts": "<ts>"
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/channels/<id:2>/posts",
+     "body": {
+      "mentions": [],
+      "text": "Noted, thanks.",
+      "threadId": "<id:3>"
+     }
+    },
+    "res": {
+     "status": 201,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "channelId": "<id:2>",
+      "from": "user",
+      "fromName": "You",
+      "id": "<id:4>",
+      "inReplyTo": "<id:3>",
+      "kind": "post",
+      "text": "Noted, thanks.",
+      "threadId": "<id:3>",
+      "to": [],
+      "ts": "<ts>"
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "POST",
+     "route": "/api/channels/<id:2>/posts",
+     "body": {
+      "mentions": [],
+      "text": ""
+     }
+    },
+    "res": {
+     "status": 400,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "Message is empty."
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/channels/<id:2>/posts"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "channelId": "<id:2>",
+       "from": "system",
+       "fromName": "PodCode",
+       "id": "<id:5>",
+       "kind": "event",
+       "text": "You created #release-prep with Ada.",
+       "to": [],
+       "ts": "<ts>"
+      },
+      {
+       "channelId": "<id:2>",
+       "from": "user",
+       "fromName": "You",
+       "id": "<id:3>",
+       "kind": "post",
+       "text": "The release is on Friday.",
+       "to": [],
+       "ts": "<ts>"
+      },
+      {
+       "channelId": "<id:2>",
+       "from": "user",
+       "fromName": "You",
+       "id": "<id:4>",
+       "inReplyTo": "<id:3>",
+       "kind": "post",
+       "text": "Noted, thanks.",
+       "threadId": "<id:3>",
+       "to": [],
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "PATCH",
+     "route": "/api/channels/<id:2>",
+     "body": {
+      "topic": "Ship v3"
+     }
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "createdAt": "<ts>",
+      "id": "<id:2>",
+      "lastPostAt": "<ts>",
+      "memberIds": [
+       "<id:1>"
+      ],
+      "name": "release-prep",
+      "topic": "Ship v3",
+      "unread": false
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "DELETE",
+     "route": "/api/channels/<id:2>"
+    },
+    "res": {
+     "status": 204,
+     "headers": {},
+     "body": ""
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/channels/<id:2>/posts"
+    },
+    "res": {
+     "status": 404,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "error": "That channel no longer exists."
+     }
+    }
+   }
+  }
+ ]
+}

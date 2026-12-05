@@ -46,12 +46,12 @@ fn flatten(text: &str) -> String {
     out.trim_matches(js_space).to_string()
 }
 
-fn utf16_len(text: &str) -> usize {
+pub(crate) fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
 /// `text.slice(0, n)` by UTF-16 code units (a cut through a surrogate pair drops the half).
-fn utf16_prefix(text: &str, n: usize) -> String {
+pub(crate) fn utf16_prefix(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().take(n).collect();
     String::from_utf16_lossy(&units).trim_end_matches('\u{fffd}').to_string()
 }

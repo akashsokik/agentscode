@@ -1,3 +1,4 @@
+import { clip } from './clip.ts';
 import type { IssueEvent, IssuePriority, IssueStatus, SuperIssue } from './types.ts';
 
 // Goals became Issues (ACH-D38). The old command names still run (server/comms/tools.ts maps them),
@@ -75,7 +76,8 @@ export function issueTitle(text: string): string {
   const line = String(text ?? '').split(/\r?\n/).map(l => l.trim()).find(Boolean) ?? '';
   const flat = line.replace(/\s+/g, ' ');
   const first = flat.split(/(?<=[.!?])\s/)[0] ?? flat;
-  return first.length > ISSUE_TITLE_MAX ? `${first.slice(0, ISSUE_TITLE_MAX - 3).trimEnd()}…` : first;
+  // 117 UTF-16 units, one fewer when the cut would split a surrogate pair (ACH-351, as ACH-322/323).
+  return first.length > ISSUE_TITLE_MAX ? `${clip(first, ISSUE_TITLE_MAX - 2, '').trimEnd()}…` : first;
 }
 
 /** A record as builds before ACH-D41 stored it. */

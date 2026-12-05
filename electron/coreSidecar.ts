@@ -12,6 +12,13 @@ import path from 'node:path';
 
 export const CORE_BINARY = process.platform === 'win32' ? 'podcode-core.exe' : 'podcode-core';
 
+export interface CoreAssetRoots { dist: string; public: string; demos: string }
+/** The bundled server lives in out/server; resolve the same roots from Electron's app root. */
+export function coreAssetRoots(appRoot: string): CoreAssetRoots {
+  const root = path.resolve(appRoot, 'out');
+  return { dist: path.join(root, 'dist'), public: path.join(root, 'public'), demos: path.join(root, 'docs', 'demos') };
+}
+
 /**
  * Where the binary is: in a packaged app, the bundle's resources (package.json build.extraResources);
  * from source, the Cargo release build. Null when it is not there (a source checkout with no Rust
@@ -54,14 +61,15 @@ export interface CoreSidecar {
  * variables (PODCODE_CONTRACT, PODCODE_CONTRACT_KEY and the like), so an app started from a shell
  * that has them never hands the front door a key the user didn't give it (ACH-258 L1, ACH-N198).
  */
-export function coreEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('PODCODE_CONTRACT')));
+export function coreEnv(env: NodeJS.ProcessEnv = process.env, assets?: CoreAssetRoots): NodeJS.ProcessEnv {
+  const clean = Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('PODCODE_CONTRACT') && name !== 'PODCODE_ASSET_ROOTS'));
+  return { ...clean, ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}) };
 }
 
 /** Starts podcode-core on `port` and waits until it listens (or fails: it exited, or the timeout). */
-export async function startCoreSidecar(binary: string, port: number, options: { timeoutMs?: number; log?: (line: string) => void; args?: string[] } = {}): Promise<CoreSidecar> {
+export async function startCoreSidecar(binary: string, port: number, options: { timeoutMs?: number; log?: (line: string) => void; args?: string[]; assets?: CoreAssetRoots } = {}): Promise<CoreSidecar> {
   const started = performance.now();
-  const child: ChildProcess = spawn(binary, ['--port', String(port), ...(options.args ?? [])], { env: coreEnv(), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const child: ChildProcess = spawn(binary, ['--port', String(port), ...(options.args ?? [])], { env: coreEnv(process.env, options.assets), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
   const log = options.log ?? (() => {});
   child.stderr?.on('data', chunk => log(String(chunk).trim()));
@@ -105,6 +113,7 @@ export async function startCoreSidecar(binary: string, port: number, options: { 
 
 export interface FrontDoorOptions {
   binary: string;
+  assets?: CoreAssetRoots;
   /** The port clients use (4320 in the app): podcode-core listens here. */
   publicPort: number;
   /** The TypeScript server's own loopback port, behind it. */
@@ -123,7 +132,7 @@ export interface FrontDoorOptions {
  */
 export function startFrontDoor(options: FrontDoorOptions): Promise<CoreSidecar> {
   const args = ['--upstream', String(options.upstreamPort), ...(options.dataDir ? ['--data-dir', options.dataDir] : [])];
-  return startCoreSidecar(options.binary, options.publicPort, { args, timeoutMs: options.timeoutMs, log: options.log });
+  return startCoreSidecar(options.binary, options.publicPort, { args, timeoutMs: options.timeoutMs, log: options.log, assets: options.assets });
 }
 
 /**

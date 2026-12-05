@@ -23,6 +23,7 @@ import { normalizeDir } from './projects.ts';
 import { isRemoteRoute, remoteDream, remoteDreams, remoteEvent, remoteSnapshot, routeKey } from './remoteRoutes.ts';
 import { remoteBrowserTabs, remoteTabAllowed, STREAM } from '../shared/remoteBrowser.ts';
 import { friendlyMachineName } from '../shared/machineName.ts';
+import { sliceUnits } from '../shared/clip.ts';
 import { BrowserStreams, bridgeStreamPort } from './browserStreams.ts';
 import type { ServerEvent } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
@@ -75,7 +76,7 @@ const agentId = z.string().min(1).max(100);
  * (server/comms/tools.ts). Who sent it is the device's token; `fromAgentId` only names which of
  * its agents. A delegation's project code and issue are the device's own, so they are not kept.
  */
-const remoteMessageInput = z.object({
+export const remoteMessageInput = z.object({
   id: z.string().regex(/^[\w-]{1,100}$/),
   fromAgentId: agentId,
   fromName: z.string().trim().min(1).max(80),
@@ -106,6 +107,40 @@ const collectedInput = z.object({ status: z.enum(['delivered', 'cancelled']).def
  * not counted. Generous for an agent's real work (a SuperAgent handing out a batch of tasks).
  */
 export const NEW_CONVERSATIONS: { max: number; windowMs: number } = { max: 30, windowMs: 10 * 60_000 };
+
+/**
+ * The cap on new conversations from one device (ACH-105), as a pure check (ACH-330: the Rust port
+ * replays it). `recent` is when that device's agents started conversations, already cut to the
+ * window. Null when one more may start; else the wait in seconds and the refusal text.
+ */
+export function conversationCapRefusal(recent: readonly number[], now: number, cap: { max: number; windowMs: number }): { wait: number; message: string } | null {
+  if (recent.length < cap.max) return null;
+  const wait = Math.max(1, Math.ceil((recent[0] + cap.windowMs - now) / 1000));
+  const minutes = Math.max(1, Math.round(cap.windowMs / 60_000));
+  return { wait, message: `Too many new conversations from that machine's agents: at most ${cap.max} every ${minutes === 1 ? 'minute' : `${minutes} minutes`}. Answers still go through. Try again in ${wait} s.` };
+}
+
+/**
+ * A device's agent's validated message as this Mac keeps it (ACH-112, ACH-D128, ACH-D134), as a
+ * pure step (ACH-330: the Rust port replays it). The SuperAgent here takes mail only from its own
+ * machine. The sender's name gets its machine's name when one of this Mac's agents has the same
+ * name. A delegation keeps only its kind, task, criteria and context: its project code and issue
+ * are the device's own.
+ */
+export function frameRemoteMessage(input: z.infer<typeof remoteMessageInput>, agents: readonly { id: string; name: string; role?: string }[], deviceName: string): { ok: true; message: RemoteMessageRequest } | { ok: false; status: 403; code: 'super-not-allowed'; message: string } {
+  const { delegation, ...rest } = input;
+  if (agents.some(agent => agent.id === rest.toAgentId && agent.role === 'super')) return { ok: false, status: 403, code: 'super-not-allowed', message: 'The SuperAgent takes messages only from agents on its own machine.' };
+  const clash = agents.some(agent => agent.name.toLowerCase() === rest.fromName.toLowerCase());
+  // At most 120 UTF-16 units, an emoji the cut lands in dropped whole (ACH-337).
+  const fromName = clash ? sliceUnits(`${rest.fromName} (${friendlyMachineName(deviceName)})`, 120) : rest.fromName;
+  return {
+    ok: true,
+    message: {
+      ...rest, fromName,
+      ...(delegation ? { delegation: { kind: delegation.kind, task: delegation.task, acceptanceCriteria: delegation.acceptanceCriteria, ...(delegation.context ? { context: delegation.context } : {}) } } : {}),
+    },
+  };
+}
 
 export interface RemoteBinding {
   /** Canonical, as checkBindAddress returns it. */
@@ -437,7 +472,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.post(REMOTE_MESSAGES_PATH, (req: Request, res: Response) => {
     const parsed = remoteMessageInput.safeParse(req.body);
     if (!parsed.success) throw new HttpError(400, 'Send a message id, the sending and receiving agents, 1 to 10,000 characters of text and whether it expects a reply, within the tool limits.');
-    const { delegation, ...input } = parsed.data;
+    const input = parsed.data;
     const device = deviceOf(res);
     // A new conversation counts against the device's cap; an answer or a retry never does (ACH-105).
     const starts = !input.replyTo && !manager.peerSent(device.id, input.id);
@@ -445,23 +480,15 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       const now = clock();
       const recent = (started.get(device.id) ?? []).filter(at => now - at < newConversations.windowMs);
       started.set(device.id, recent);
-      if (recent.length >= newConversations.max) {
-        const wait = Math.max(1, Math.ceil((recent[0] + newConversations.windowMs - now) / 1000));
-        res.setHeader('Retry-After', String(wait));
-        const minutes = Math.max(1, Math.round(newConversations.windowMs / 60_000));
-        return refuse(res, 429, 'too-many-conversations', `Too many new conversations from that machine's agents: at most ${newConversations.max} every ${minutes === 1 ? 'minute' : `${minutes} minutes`}. Answers still go through. Try again in ${wait} s.`);
+      const capped = conversationCapRefusal(recent, now, newConversations);
+      if (capped) {
+        res.setHeader('Retry-After', String(capped.wait));
+        return refuse(res, 429, 'too-many-conversations', capped.message);
       }
     }
-    const agents = manager.snapshot().agents;
-    if (agents.some(agent => agent.id === input.toAgentId && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent takes messages only from agents on its own machine.');
-    // Its name as this Mac's agents see it: with its Mac's name only when one of theirs has the same (ACH-D134).
-    const clash = agents.some(agent => agent.name.toLowerCase() === input.fromName.toLowerCase());
-    const fromName = clash ? `${input.fromName} (${friendlyMachineName(device.name)})`.slice(0, 120) : input.fromName;
-    const message: RemoteMessageRequest = {
-      ...input, fromName,
-      // Its project code and issue are the device's own: the handoff text names them, and nothing here acts on them.
-      ...(delegation ? { delegation: { kind: delegation.kind, task: delegation.task, acceptanceCriteria: delegation.acceptanceCriteria, ...(delegation.context ? { context: delegation.context } : {}) } } : {}),
-    };
+    const framed = frameRemoteMessage(input, manager.snapshot().agents, device.name);
+    if (!framed.ok) return refuse(res, framed.status, framed.code, framed.message);
+    const message = framed.message;
     const sent = manager.peerMessage(device.id, message);
     if (starts) started.get(device.id)!.push(clock());
     res.status(201).json(sent);

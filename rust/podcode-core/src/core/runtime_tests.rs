@@ -1,0 +1,285 @@
+//! The core runtime's tests (ACH-339): the lock both ways, every recorded home loaded and saved back
+//! byte for byte, and the front door under core=rust: a /ws client gets hub events, a core route
+//! that no slice ported answers 503 without reaching TypeScript, and the rest still goes there.
+
+use super::*;
+use crate::core_runtime::router::{not_ported, CoreRequest, Handler};
+use crate::events::NoHooks;
+use crate::proxy::Front;
+#[cfg(unix)]
+use crate::switches::Lock;
+use crate::switches::Switches;
+use futures_util::StreamExt;
+use hyper::Method;
+use podcode_core::core_routes::events::{Audience, ServerEvent};
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+fn temp(name: &str) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("podcode-core-runtime-{name}-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn copy_dir(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let to = dst.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() { copy_dir(&entry.path(), &to) } else { std::fs::copy(entry.path(), to).unwrap(); }
+    }
+}
+
+// ---- the lock -------------------------------------------------------------------------------------
+
+#[test]
+fn the_lock_names_the_core_only_under_core_rust() {
+    let mut switches = Switches::default();
+    switches.families.insert("files".into(), "rust".into());
+    assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files"]);
+    switches.core = "rust".into();
+    assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files", "core"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_core_does_not_start_while_another_live_process_holds_the_lock() {
+    let dir = temp("lock-held");
+    // Another process (alive), holding the data dir as the core.
+    let mut other = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+    std::fs::write(dir.join(crate::switches::LOCK_FILE), json!({ "pid": other.id(), "startedAt": 1, "owns": ["core"] }).to_string()).unwrap();
+    let err = Lock::acquire(&dir, &["core".into()]).unwrap_err();
+    assert!(err.contains(&format!("pid {}", other.id())), "{err}");
+    other.kill().unwrap();
+    other.wait().unwrap();
+    // Once it is gone, its lock is taken over, and this one names the core.
+    let lock = Lock::acquire(&dir, &["core".into()]).unwrap();
+    let held: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(crate::switches::LOCK_FILE)).unwrap()).unwrap();
+    assert_eq!(held["pid"], json!(std::process::id()));
+    assert_eq!(held["owns"], json!(["core"]));
+    drop(lock);
+    assert!(!dir.join(crate::switches::LOCK_FILE).exists(), "the lock goes with the core");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- the recorded homes ---------------------------------------------------------------------------
+
+#[test]
+fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
+    let homes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/contract/homes");
+    let golden: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/core-homes/saved.json")).expect("the core-homes golden (tests/coreHomesGolden.test.ts writes it)")).unwrap();
+    let eras = golden.as_object().unwrap();
+    assert!(eras.len() >= 4, "every era");
+    for (era, want) in eras {
+        let dir = temp("home");
+        copy_dir(&homes.join(era), &dir);
+        let before = std::fs::read_to_string(dir.join("state.json")).unwrap();
+        let core = Runtime::boot(&dir, vec![]).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: booting writes nothing");
+        let mut store = core.store.try_lock().unwrap();
+        assert_eq!(store.snapshot(), want.as_str().unwrap(), "{era}: what TypeScript writes back");
+        store.flush().unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want.as_str().unwrap(), "{era}: saved back");
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    // The newest era is already in today's form: loaded and saved back, it is the file itself.
+    let newest = eras.keys().max().unwrap();
+    assert_eq!(eras[newest].as_str().unwrap(), std::fs::read_to_string(homes.join(newest).join("state.json")).unwrap());
+}
+
+// ---- the front door under core=rust ---------------------------------------------------------------
+
+/// A stand-in TypeScript server: answers a /ws handshake with 101 (its accept value computed from
+/// the key, as ws does), and anything else with 200 "ts <path>"; counts what reached it.
+async fn fake_typescript(hits: Arc<AtomicUsize>) -> u16 {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else { break };
+            let hits = hits.clone();
+            tokio::spawn(async move {
+                let mut buf = vec![0u8; 8192];
+                let mut read = 0;
+                while !buf[..read].windows(4).any(|w| w == b"\r\n\r\n") {
+                    let Ok(n) = socket.read(&mut buf[read..]).await else { return };
+                    if n == 0 { return; }
+                    read += n;
+                }
+                hits.fetch_add(1, Ordering::SeqCst);
+                let head = String::from_utf8_lossy(&buf[..read]).to_string();
+                let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
+                let key = head.lines().find_map(|l| l.strip_prefix("sec-websocket-key: ").or_else(|| l.strip_prefix("Sec-WebSocket-Key: "))).map(str::trim);
+                if let Some(key) = key {
+                    use sha1::Digest;
+                    let accept = data_encoding::BASE64.encode(&sha1::Sha1::digest(format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()));
+                    let _ = socket.write_all(format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n").as_bytes()).await;
+                    // TypeScript's side of the socket: its own (stale) snapshot, which must never reach the page.
+                    let _ = socket.write_all(&[0x81, 0x05, b's', b't', b'a', b'l', b'e']).await;
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                } else {
+                    let body = format!("ts {path}");
+                    let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+                }
+            });
+        }
+    });
+    port
+}
+
+const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+struct Door {
+    port: u16,
+    core: Arc<Runtime>,
+    typescript: Arc<AtomicUsize>,
+    dir: PathBuf,
+}
+
+async fn door(services: Vec<Arc<dyn Service>>) -> Door { door_with(services, Vec::new()).await }
+
+/// The front door under core=rust with these families switched on in rust.json.
+async fn door_with(services: Vec<Arc<dyn Service>>, families: Vec<Arc<dyn crate::family::Family>>) -> Door {
+    let dir = temp("door");
+    let typescript = Arc::new(AtomicUsize::new(0));
+    let upstream = fake_typescript(typescript.clone()).await;
+    let core = Runtime::boot(&dir, services).unwrap();
+    let context = crate::family::Context::new(dir.clone(), upstream, Some(KEY.into()));
+    context.set_core(core.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context }))));
+    Door { port, core, typescript, dir }
+}
+
+/// One request; (status, the core marker if any, body).
+async fn send(port: u16, method: &str, path: &str, headers: &[(&str, String)]) -> (u16, Option<String>, String) {
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let mut head = format!("{method} {path} HTTP/1.1\r\nConnection: close\r\nContent-Length: 0\r\n");
+    if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("host")) { head.push_str(&format!("Host: 127.0.0.1:{port}\r\n")); }
+    for (k, v) in headers { head.push_str(&format!("{k}: {v}\r\n")); }
+    head.push_str("\r\n");
+    socket.write_all(head.as_bytes()).await.unwrap();
+    let mut text = String::new();
+    tokio::time::timeout(std::time::Duration::from_secs(10), socket.read_to_string(&mut text)).await.expect("an answer in time").unwrap();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let marker = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("x-podcode-core: ").map(String::from));
+    (status, marker, body.to_string())
+}
+
+fn key() -> (&'static str, String) { ("x-podcode-user", KEY.to_string()) }
+
+async fn waiting_for(what: &str, mut until: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !until() {
+        assert!(std::time::Instant::now() < deadline, "timed out waiting for {what}");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
+    let door = door(vec![]).await;
+    let connect = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{}/ws", door.port));
+    let (mut client, response) = tokio::time::timeout(std::time::Duration::from_secs(10), connect).await.expect("the handshake in time").unwrap();
+    assert_eq!(response.headers().get("x-podcode-core").map(|v| v.to_str().unwrap()), Some("rust"), "the core serves /ws");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "TypeScript saw the handshake (its guard decides)");
+    waiting_for("the client to join the hub", || door.core.hub.clients() == 1).await;
+    let event = ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
+    door.core.hub.broadcast(&event, None, Audience::All);
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap();
+    assert_eq!(frame.into_text().unwrap().as_str(), r#"{"type":"agentRemoved","id":"a1"}"#, "the hub's event, not TypeScript's frame");
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() {
+    struct Memory;
+    impl Service for Memory {
+        fn name(&self) -> &'static str { "test" }
+        fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+            let handler: Handler = Arc::new(|r: CoreRequest| Box::pin(async move {
+                crate::proxy::full(hyper::StatusCode::OK, "application/json", format!(r#"{{"user":{},"id":"{}"}}"#, r.user, r.params.get("id").cloned().unwrap_or_default()))
+            }));
+            router.register(Method::GET, "/api/agents/:id/memory", handler)
+        }
+    }
+    let door = door(vec![Arc::new(Memory)]).await;
+    let core = Some("rust".to_string());
+    assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[key()]).await, (200, core.clone(), r#"{"user":true,"id":"a1"}"#.into()), "a registered core route");
+    assert_eq!(send(door.port, "GET", "/api/agents/a1/memory/", &[key()]).await.0, 200, "one trailing slash, as Express allows");
+    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()), "case-sensitive like server/app.ts, and never TypeScript's");
+    let (status, marker, body) = send(door.port, "GET", "/api/agents/a1/memory", &[]).await;
+    assert_eq!((status, marker), (401, core.clone()), "no key: TypeScript's 401, from the core");
+    assert!(body.contains("not signed in"), "{body}");
+    assert_eq!(send(door.port, "GET", "/api/state", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()));
+    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await.0, 503, "never TypeScript's stale Store, whatever the case");
+    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await.0, 503, "an unknown /api path fails closed");
+    assert_eq!(send(door.port, "GET", "/api/state", &[key(), ("Host", "evil.example".into())]).await.0, 403, "only localhost");
+    assert_eq!(send(door.port, "POST", "/api/state", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "a foreign origin");
+    let (status, marker, body) = send(door.port, "GET", "/api/health", &[]).await;
+    assert_eq!((status, marker), (200, core.clone()), "/api/health is open and the core's from the start");
+    let health: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": false, "rendererError": null }));
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
+    assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
+    assert_eq!(send(door.port, "GET", "/login", &[]).await, (200, None, "ts /login".into()), "the web app stays TypeScript's");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 2);
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+/// The agents' tool calls and the routes a family owns stay in the core, with the family switched
+/// on or off (Kai's B1 on ACH-339).
+#[tokio::test(flavor = "multi_thread")]
+async fn comms_and_family_routes_never_leave_the_core() {
+    let core = Some("rust".to_string());
+    let bearer = ("Authorization", "Bearer agent-token".to_string());
+    let comms = r#"{"tool":"send_message","args":{"to_agent_id":"b","text":"hi"}}"#;
+    // Every family switched off: their routes are core routes, 503 until a slice ports them.
+    let door = door_with(vec![], Vec::new()).await;
+    for (method, path, headers) in [
+        ("POST", "/api/comms", vec![bearer.clone(), ("Content-Type", "application/json".into())]),
+        ("GET", "/api/agents/a1/entries", vec![key()]),
+        ("POST", "/api/storage/refresh", vec![key()]),
+        ("GET", "/api/refs", vec![key()]),
+        ("GET", "/api/terminals", vec![key()]),
+    ] {
+        let (status, marker, _) = send(door.port, method, path, &headers).await;
+        assert_eq!((status, marker), (503, core.clone()), "{method} {path} with every family off");
+    }
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "none of them reached TypeScript");
+    std::fs::remove_dir_all(&door.dir).unwrap();
+
+    // The refs family switched on, which owns POST /api/comms under core=ts and passes the tools it
+    // does not answer to TypeScript itself: under core=rust the core keeps the tool calls.
+    let door = door_with(vec![], vec![Arc::new(crate::families::refs::Refs)]).await;
+    let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", door.port)).await.unwrap();
+    socket.write_all(format!("POST /api/comms HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nAuthorization: Bearer agent-token\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{comms}", door.port, comms.len()).as_bytes()).await.unwrap();
+    let mut text = String::new();
+    tokio::time::timeout(std::time::Duration::from_secs(10), socket.read_to_string(&mut text)).await.expect("an answer in time").unwrap();
+    assert!(text.starts_with("HTTP/1.1 503"), "{text}");
+    assert!(text.to_ascii_lowercase().contains("x-podcode-core: rust"), "{text}");
+    assert!(!text.contains("ts /api/comms"), "TypeScript's answer never reaches the agent: {text}");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "the tool call never reached TypeScript");
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+#[test]
+fn a_service_that_registers_a_route_it_cannot_own_stops_the_boot() {
+    struct Greedy;
+    impl Service for Greedy {
+        fn name(&self) -> &'static str { "greedy" }
+        fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+            router.register(Method::GET, "/api/machines", Arc::new(|_| Box::pin(async { not_ported() })))
+        }
+    }
+    let dir = temp("greedy");
+    let err = Runtime::boot(&dir, vec![Arc::new(Greedy)]).err().unwrap();
+    assert!(err.contains("greedy") && err.contains("not a core route"), "{err}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

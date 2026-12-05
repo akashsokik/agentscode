@@ -14,6 +14,9 @@
 // - `claude ... --input-format stream-json`: the Agent SDK's stream-json and control protocol, as
 //   server/agents/claude.ts drives it through the SDK: initialize (models, hooks), can_use_tool,
 //   hook_callback (PostToolUse carries mid-turn mail, ACH-149), interrupt. One process per session.
+// - `orcacode --json --prompt-file <file> ...`: one headless turn per process, as
+//   server/agents/orcacode.ts and the engine host drive it (ACH-283): metadata, tool_call and
+//   tool_result, approval_request answered on stdin, usage, result and summary; SIGINT ends the turn.
 // - `codex exec [resume <thread>] --json ... -`: one JSONL turn per process, as server/agents/codex.ts
 //   and the Rust engine host drive it (ACH-281): thread.started, turn.started, items, turn.completed
 //   with the thread's running totals. No approvals (codex exec has none); SIGINT ends the turn.
@@ -38,6 +41,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 // Above every engine's minimum (shared/engines.ts), so the server accepts each stub.
 const STUB_VERSION = '99.0.0-podcode-stub';
+// Set before the protocol loops start below (a top-level await): shutDown and the hub socket read them.
+/** The code this process exits with once its hub socket closes (shutDown sets it). */
+let exitCode = 0;
+let shuttingDown = false;
+/** Longest a stand-in waits for its hub socket to flush before it exits anyway (ACH-315). */
+const DRAIN_MS = 1000;
 const STUB_MODEL = 'stub-model';
 const DREAM_SYSTEM = 'You review coding sessions';
 
@@ -50,6 +59,40 @@ if (env.PODCODE_FAKE_ENGINE_LOG) {
 /** Appends one protocol line to the trace, when asked for. */
 function trace(direction, line) {
   if (env.PODCODE_FAKE_ENGINE_TRACE) fs.appendFileSync(env.PODCODE_FAKE_ENGINE_TRACE, `${direction} ${engine}[${process.pid}] ${line}\n`);
+}
+
+/** A usage fixture the run's hub wrote (hub.usage), or null when there is none. */
+function usageFixture(name) {
+  if (!env.PODCODE_FAKE_USAGE_DIR) return null;
+  try { return JSON.parse(fs.readFileSync(path.join(env.PODCODE_FAKE_USAGE_DIR, name), 'utf8')); } catch { return null; }
+}
+
+/**
+ * `codex app-server` as the usage reader talks to it: initialize, then account/rateLimits/read,
+ * answered with the fixture's result or error. With askClock, it first asks the reader for the time
+ * (currentTime/read) and answers only once that is answered. With exitEarly, it exits before answering.
+ */
+async function runCodexAppServer(fixture) {
+  const write = message => { const line = JSON.stringify(message); trace('<', line); process.stdout.write(`${line}\n`); };
+  const answer = id => write(fixture.error ? { id, error: { code: -32000, message: fixture.error } } : { id, result: fixture.result ?? {} });
+  let pending = null;
+  readline.createInterface({ input: process.stdin }).on('line', line => {
+    trace('>', line);
+    let message;
+    try { message = JSON.parse(line); } catch { return; }
+    if (message.id === 1 && message.method === 'initialize') {
+      if (fixture.exitEarly) process.exit(1);
+      return write(fixture.initError ? { id: 1, error: { code: -32000, message: fixture.initError } } : { id: 1, result: {} });
+    }
+    if (message.id === 2 && message.method === 'account/rateLimits/read') {
+      if (!fixture.askClock) return answer(2);
+      pending = 2;
+      return write({ id: 'clock', method: 'currentTime/read', params: {} });
+    }
+    if (message.id === 'clock' && pending !== null && message.result) answer(pending);
+  });
+  process.stdin.on('end', () => process.exit(0));
+  await new Promise(() => {});
 }
 
 function refuse(why) {
@@ -87,7 +130,7 @@ if (engine === 'orcacode') {
     process.stdout.write(has('--json') ? `${JSON.stringify({ models: [{ id: STUB_MODEL, name: 'Stub model', contextWindow: 200000, efforts: ['low', 'medium', 'high'] }] })}\n` : `${STUB_MODEL}  200k ctx\n`);
     process.exit(0);
   }
-  refuse('orcacode turns are not scripted in the stub yet; use an agy or claude agent');
+  if (!has('--json') || !flagValue('--prompt-file')) refuse('only `orcacode --json --prompt-file` turns are stubbed');
 }
 
 if (engine === 'codex') {
@@ -95,13 +138,27 @@ if (engine === 'codex') {
     process.stdout.write(`${JSON.stringify({ models: [{ slug: STUB_MODEL, display_name: 'Stub model', description: 'PodCode stub', visibility: 'list', priority: 1, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }, { effort: 'high' }] }] })}\n`);
     process.exit(0);
   }
-  if (argv[0] !== 'exec' || !has('--json')) refuse(argv[0] === 'app-server' ? 'usage reads are off in the stub' : 'only `codex exec --json` turns are stubbed');
+  if (argv[0] === 'app-server') {
+    // The usage reader's JSON-RPC session (server/usage.ts fetchCodexUsage), answered from the run's
+    // fixture (hub.usage({ codex })); with none, usage reads stay off.
+    const fixture = usageFixture('codex.json');
+    if (!fixture) refuse('usage reads are off in the stub');
+    await runCodexAppServer(fixture);
+  } else if (argv[0] !== 'exec' || !has('--json')) refuse('only `codex exec --json` turns are stubbed');
 }
 
 if (engine === 'agy') {
   if (argv[0] === 'models') {
     process.stdout.write(`${STUB_MODEL}\tStub model\n`);
     process.exit(0);
+  }
+  if (argv[0] === 'usage' && has('--json')) {
+    // `agy usage --json` (server/usage.ts fetchAntigravityUsage), from the run's fixture (hub.usage({ agy })).
+    const fixture = usageFixture('agy.json');
+    if (!fixture) refuse('usage reads are off in the stub');
+    if (fixture.stdout !== undefined) process.stdout.write(typeof fixture.stdout === 'string' ? fixture.stdout : JSON.stringify(fixture.stdout));
+    if (fixture.stderr) process.stderr.write(fixture.stderr);
+    process.exit(fixture.exit ?? 0);
   }
   if (argv[0] !== 'acp') refuse('unknown agy command');
   if (env.FAKE_AGY_FIXTURE) {
@@ -112,6 +169,8 @@ if (engine === 'agy') {
   }
 } else if (engine === 'codex') {
   await runCodexExec();
+} else if (engine === 'orcacode') {
+  await runOrcacode();
 } else if (engine === 'claude') {
   if (flagValue('--input-format') !== 'stream-json') refuse('only the Agent SDK stream-json mode is stubbed');
   await runClaude();
@@ -135,12 +194,36 @@ async function connectHub(hello) {
     try { message = JSON.parse(line); } catch { return; }
     for (const handler of handlers) handler(message);
   });
-  // The hub went away (the test ended): nothing can drive this engine any more.
-  socket.on('close', () => process.exit(0));
-  socket.on('error', () => process.exit(0));
+  // The hub went away (the test ended, or shutDown ended the socket): nothing can drive this engine.
+  socket.on('close', () => process.exit(exitCode));
+  socket.on('error', () => process.exit(exitCode));
   const send = message => socket.write(`${JSON.stringify(message)}\n`);
   send({ t: 'hello', engine, argv, cwd: process.cwd(), pid: process.pid, env: Object.keys(env).filter(k => /TOKEN|PODCODE|FAKE_/.test(k)).sort(), ...hello });
-  return { send, on: handler => handlers.add(handler) };
+  // Everything written so far has left this process: the kernel delivers it even after an exit.
+  const flushed = done => (socket.writableLength === 0 ? done() : socket.once('drain', done));
+  return { send, on: handler => handlers.add(handler), flushed };
+}
+
+/**
+ * Ends this stand-in once the hub has everything it was sent (ACH-315). The server ends an engine
+ * with its turn: it closes stdin and, for agy and codex, sends SIGTERM straight after
+ * (antigravity.ts, codex.ts). SIGTERM's default action used to kill the stand-in before an ack or
+ * a 'closed' cancel left it, so a test saw "exited before answering" or a stop as 'exited'. Now:
+ * - `report` says what ended (open turns closed, a cancel);
+ * - an ack still being sent goes first (serveCommands sends it a microtask after its command);
+ * - the process exits once its socket has nothing left to write, after the same 20 ms grace as
+ *   before, and within DRAIN_MS whatever the hub does. The socket is never half-closed first: a
+ *   hub still sending to a stand-in that had ended its side met EPIPE.
+ * Only the first call counts: stdin's end and SIGTERM often both come.
+ */
+function shutDown(hub, report, code = 0) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  exitCode = code;
+  report();
+  const exit = () => process.exit(code);
+  setTimeout(exit, DRAIN_MS);
+  setImmediate(() => (hub ? hub.flushed(() => setTimeout(exit, 20)) : exit()));
 }
 
 /**
@@ -312,7 +395,9 @@ async function runAcp() {
     }
   });
   // PodCode ends an agy process with its turn: closing stdin, then a kill. A turn still open is cut.
-  process.stdin.on('end', () => { closeTurns(hub, drivers); setTimeout(() => process.exit(0), 20); });
+  const close = () => shutDown(hub, () => closeTurns(hub, drivers));
+  process.stdin.on('end', close);
+  process.on('SIGTERM', close);
 }
 
 // ---- claude: the Agent SDK's stream-json -----------------------------------------------------------
@@ -477,8 +562,10 @@ async function runClaude() {
     }
   });
   // The SDK retires the CLI by closing stdin (claude.ts retire/close; a user's stop does this too,
-  // through ScopedRunner): the session's process ends, and a turn still open is cut.
-  process.stdin.on('end', () => { closeTurns(hub, drivers); setTimeout(() => process.exit(0), 20); });
+  // through ScopedRunner): the session's process ends, and a turn still open is cut. A kill drains too.
+  const close = () => shutDown(hub, () => closeTurns(hub, drivers));
+  process.stdin.on('end', close);
+  process.on('SIGTERM', close);
 }
 
 // ---- codex: exec --json --------------------------------------------------------------------------
@@ -523,8 +610,7 @@ async function runCodexExec() {
   };
   const end = code => {
     driver.ended = true;
-    hub?.send({ t: 'closed' });
-    setTimeout(() => process.exit(code), 20);
+    shutDown(hub, () => hub?.send({ t: 'closed' }), code);
   };
   const driver = {
     ended: false,
@@ -563,11 +649,103 @@ async function runCodexExec() {
   // A stop: SIGINT is an interrupt (codex.ts interrupt, the engine host's); SIGTERM is the server
   // retiring the engine (codex.ts dispose, which a user's stop runs through ScopedRunner). No
   // turn.completed follows either.
-  const stopped = how => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } setTimeout(() => process.exit(1), 20); };
+  const stopped = how => shutDown(hub, () => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } }, 1);
   process.on('SIGINT', () => stopped('interrupt'));
   process.on('SIGTERM', () => stopped('closed'));
   write({ type: 'thread.started', thread_id: thread });
   write({ type: 'turn.started' });
   if (!hub) return driver.complete({ reply: 'Stub reply.' });
   hub.send({ t: 'prompt', turn, engine, sessionId: thread, fresh: !resumed, token, cwd: process.cwd(), options: { model, sandbox: configValue('sandbox_mode')?.replace(/"/g, '') ?? null }, text: prompt, images });
+}
+
+// ---- orcacode: --json --prompt-file --------------------------------------------------------------
+
+/** PodCode's (Claude Code's) tool names in OrcaCode's own, the inverse of orcacode.ts normalizeTool. */
+function orcaTool(name, input = {}) {
+  switch (name) {
+    case 'Bash': return { name: 'shell', input: { command: input.command ?? '' } };
+    case 'Read': return { name: 'read_file', input: { path: input.file_path ?? '' } };
+    case 'Write': return { name: 'write_file', input: { path: input.file_path ?? '', content: input.content ?? '' } };
+    case 'Edit': return { name: 'edit_file', input: { path: input.file_path ?? '', old: input.old_string ?? '', new: input.new_string ?? '' } };
+    case 'WebSearch': return { name: 'web_search', input: { query: input.query ?? '' } };
+    default: return { name, input };
+  }
+}
+
+async function runOrcacode() {
+  const write = event => { const line = JSON.stringify(event); trace('<', line); process.stdout.write(`${line}\n`); };
+  const prompt = fs.readFileSync(flagValue('--prompt-file'), 'utf8');
+  trace('>', prompt);
+  const mcp = (() => { try { return JSON.parse(fs.readFileSync(flagValue('--mcp-config'), 'utf8')); } catch { return {}; } })();
+  const token = Object.values(mcp).map(s => s?.env?.PODCODE_TOKEN).find(Boolean) ?? null;
+  const resumed = Boolean(flagValue('--resume'));
+  const sessionId = flagValue('--resume') ?? randomUUID();
+  const model = flagValue('--model') ?? STUB_MODEL;
+  const asks = flagValue('--approvals') === 'stdio';
+  const images = argv.filter(a => a === '--image').length;
+  const drivers = new Map();
+  const hub = await connectHub({ protocol: 'orcacode-json', sessionId, resumed });
+  if (hub) serveCommands(hub, drivers);
+  // Decisions come back on stdin, one JSON line each, by approval id.
+  const waiting = new Map();
+  if (asks) {
+    readline.createInterface({ input: process.stdin }).on('line', line => {
+      trace('>', line);
+      let m;
+      try { m = JSON.parse(line); } catch { return; }
+      if (m.type === 'approval') { waiting.get(m.id)?.(m.decision); waiting.delete(m.id); }
+    });
+  }
+  // One turn per process (newTurnId is not initialised yet: this runs inside the top-level await).
+  const turn = `${process.pid}-1`;
+  let calls = 0;
+  let usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreateTokens: 0 };
+  const end = (status, code) => {
+    driver.ended = true;
+    write({ type: 'summary', status, sessionId, usage: { ...usage, cost: 0 } });
+    hub?.send({ t: 'closed' });
+    setTimeout(() => process.exit(code), 20);
+  };
+  const call = (name, input) => { const tool = orcaTool(name, input); const id = `call_${++calls}`; write({ type: 'tool_call', tool_call_id: id, tool_name: tool.name, input: tool.input }); return { id, tool }; };
+  const driver = {
+    ended: false,
+    say: ({ text }) => { write({ type: 'assistant', message: text }); },
+    think: () => { write({ type: 'reasoning_delta', delta: '...' }); },
+    tool: ({ name, input = {}, output = 'ok', ok = true }) => {
+      const { id, tool } = call(name, input);
+      write({ type: 'tool_result', tool_call_id: id, tool_name: tool.name, output, is_error: !ok });
+      return { id };
+    },
+    // A gated tool: OrcaCode asks over stdin (--approvals stdio), then runs it or reports the denial.
+    ask: async ({ name, input = {}, output = 'ok' }) => {
+      if (!asks) throw new Error('this orcacode runs without approvals (--auto or --yolo)');
+      const { id, tool } = call(name, input);
+      const approval = `approval-${calls}`;
+      const decision = await new Promise(resolve => { waiting.set(approval, resolve); write({ type: 'approval_request', id: approval, tool_call_id: id, tool_name: tool.name, input: tool.input }); });
+      const allowed = decision === 'allow' || decision === 'always';
+      if (!driver.ended) write({ type: 'tool_result', tool_call_id: id, tool_name: tool.name, output: allowed ? output : 'Denied by the user.', is_error: !allowed });
+      return { allowed, option: decision };
+    },
+    usage: ({ input, output }) => {
+      usage = { ...usage, inputTokens: input ?? 0, outputTokens: output ?? 0 };
+      write({ type: 'usage', usage });
+    },
+    complete: ({ reply }) => {
+      if (reply) driver.say({ text: reply });
+      write({ type: 'result', message: reply ?? '' });
+      end('success', 0);
+    },
+    fail: ({ message = 'The stub engine failed this turn.' }) => { write({ type: 'error', message }); end('error', 1); },
+    crash: ({ code = 1 }) => { setImmediate(() => process.exit(code)); },
+  };
+  drivers.set(turn, driver);
+  // A stop: SIGINT is an interrupt (orcacode.ts interrupt, the engine host's); SIGTERM is the server
+  // retiring the engine (dispose). No summary follows either.
+  const stopped = how => { if (!driver.ended) { driver.ended = true; hub?.send({ t: 'cancel', turn, how }); } setTimeout(() => process.exit(130), 20); };
+  process.on('SIGINT', () => stopped('interrupt'));
+  process.on('SIGTERM', () => stopped('closed'));
+  write({ type: 'metadata', model, sessionId, resumed });
+  if (!hub) return driver.complete({ reply: 'Stub reply.' });
+  const mode = has('--yolo') ? 'full' : has('--auto') ? 'edits' : has('--read-only') ? 'readonly' : 'ask';
+  hub.send({ t: 'prompt', turn, engine, sessionId, fresh: !resumed, token, cwd: process.cwd(), options: { model, mode }, text: prompt, images });
 }

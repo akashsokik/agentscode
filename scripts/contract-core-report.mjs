@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// The core=rust coverage report (ACH-340, R11-2): the progress view for the switch-over (ACH-276).
+//
+//   PODCODE_RUST_BIN=rust/target/release/podcode-core node scripts/contract-core-report.mjs \
+//     [--core rust|ts] [--timeout-ms 300000] [--json report.json] [--strict] [tests/contract/x.test.ts ...]
+//
+// Runs each contract file on its own, as `npm run test:contract:now` does, with
+// PODCODE_CONTRACT_TARGET=rust and PODCODE_CONTRACT_CORE=<core> (rust by default). Each file gets a time
+// limit, and the report goes on after a failure. Per file it says pass, fail, skip, timeout, error or
+// "core not active" (the binary does not take up core=rust, so nothing was measured), with its counts,
+// and every 503 "core route not ported" the file met, by route template from tests/contract/routes.json.
+// It exits 0 unless --strict is given and a file did not pass.
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+export const CORE_NOT_ACTIVE = 'core not active';
+const UNPORTED = 'core route not ported';
+
+/** The summary counts of a node --test run with the tap reporter, or null when it printed none. */
+export function parseTap(output) {
+  const count = name => {
+    const match = output.match(new RegExp(`^# ${name} (\\d+)$`, 'm'));
+    return match ? Number(match[1]) : null;
+  };
+  const tests = count('tests');
+  if (tests === null) return null;
+  return { tests, pass: count('pass') ?? 0, fail: count('fail') ?? 0, skipped: (count('skipped') ?? 0) + (count('todo') ?? 0), cancelled: count('cancelled') ?? 0 };
+}
+
+/** One file's status from its counts and output. */
+export function fileStatus(counts, output, { timedOut = false } = {}) {
+  if (output.includes(CORE_NOT_ACTIVE)) return CORE_NOT_ACTIVE;
+  if (timedOut) return 'timeout';
+  if (!counts) return 'error';
+  if (counts.fail > 0 || counts.cancelled > 0) return 'fail';
+  if (counts.pass === 0) return 'skip';
+  return 'pass';
+}
+
+/** Turns a route template from routes.json into a matcher for concrete paths. */
+function templateMatcher(template) {
+  const pattern = template.split('/').map(part => (part.startsWith(':') ? '[^/]+' : part === '*' ? '.*' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).join('/');
+  return new RegExp(`^${pattern}$`);
+}
+
+export function loadTemplates(file = path.join(ROOT, 'tests', 'contract', 'routes.json')) {
+  try {
+    const { routes } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return routes.map(r => ({ method: r.method, path: r.path, match: templateMatcher(r.path) }));
+  } catch {
+    return [];
+  }
+}
+
+/** The unported lines of a log, grouped by method and route template (the concrete path when none fits). */
+export function unportedRoutes(logText, templates = []) {
+  const seen = new Map();
+  for (const line of logText.split('\n')) {
+    if (!line.trim()) continue;
+    let entry;
+    try { entry = JSON.parse(line); } catch { continue; }
+    const fit = templates.find(t => (t.method === entry.method || entry.method === 'WS') && t.match.test(entry.route));
+    const key = `${entry.method} ${fit ? fit.path : entry.route}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  return [...seen].map(([route, times]) => ({ route, times })).sort((a, b) => a.route.localeCompare(b.route));
+}
+
+export function renderMarkdown(report) {
+  const lines = [`Contract suite with core=${report.core} (${report.files.length} files)`, ''];
+  const tally = {};
+  for (const f of report.files) tally[f.status] = (tally[f.status] ?? 0) + 1;
+  lines.push(Object.entries(tally).map(([status, n]) => `${status}: ${n}`).join(', '), '');
+  lines.push('| File | Status | Pass | Fail | Skip | Unported routes met |', '| --- | --- | --- | --- | --- | --- |');
+  for (const f of report.files) {
+    const c = f.counts ?? { pass: '-', fail: '-', skipped: '-' };
+    const routes = f.unported.length ? f.unported.map(u => `${u.route}${u.times > 1 ? ` (${u.times})` : ''}`).join('; ') : f.unportedInOutput ? '(named in output only)' : '';
+    lines.push(`| ${f.file} | ${f.status} | ${c.pass} | ${c.fail} | ${c.skipped} | ${routes} |`);
+  }
+  const all = new Map();
+  for (const f of report.files) for (const u of f.unported) all.set(u.route, [...(all.get(u.route) ?? []), f.file]);
+  if (all.size) {
+    lines.push('', `Unported core routes met (${all.size}):`, '');
+    for (const [route, files] of [...all].sort()) lines.push(`- ${route}: ${files.join(', ')}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+function runFile(file, { core, timeoutMs, env }) {
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-core-report-')), 'unported.jsonl');
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, ['--import', './tests/isolate.ts', '--test', '--test-force-exit', '--test-reporter=tap', file], {
+      cwd: ROOT,
+      // Without NODE_TEST_CONTEXT: under a parent node --test, the child would report to it, not print tap.
+      env: { ...Object.fromEntries(Object.entries(env).filter(([name]) => name !== 'NODE_TEST_CONTEXT')), PODCODE_CONTRACT_TARGET: 'rust', PODCODE_CONTRACT_CORE: core, PODCODE_CONTRACT_CORE_LOG: log },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    });
+    let output = '';
+    child.stdout.on('data', d => { output += d; });
+    child.stderr.on('data', d => { output += d; });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { process.kill(process.platform === 'win32' ? child.pid : -child.pid, 'SIGKILL'); } catch { /* gone */ }
+    }, timeoutMs);
+    child.on('close', code => {
+      clearTimeout(timer);
+      const logText = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+      fs.rmSync(path.dirname(log), { recursive: true, force: true });
+      resolve({ output, code, timedOut, logText });
+    });
+  });
+}
+
+export async function buildReport(files, { core = 'rust', timeoutMs = 300_000, env = process.env, run = runFile, templates = loadTemplates() } = {}) {
+  const report = { core, at: new Date().toISOString(), files: [] };
+  for (const file of files) {
+    const { output, timedOut, logText } = await run(file, { core, timeoutMs, env });
+    const counts = parseTap(output);
+    report.files.push({
+      file: path.relative(ROOT, path.resolve(ROOT, file)),
+      status: fileStatus(counts, output, { timedOut }),
+      counts,
+      unported: unportedRoutes(logText, templates),
+      unportedInOutput: output.includes(UNPORTED),
+    });
+  }
+  return report;
+}
+
+function parseArgs(argv) {
+  const options = { core: 'rust', timeoutMs: 300_000, json: null, strict: false, files: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--core') options.core = argv[++i];
+    else if (arg === '--timeout-ms') options.timeoutMs = Number(argv[++i]);
+    else if (arg === '--json') options.json = argv[++i];
+    else if (arg === '--strict') options.strict = true;
+    else if (arg.startsWith('--')) throw new Error(`Unknown option ${arg}.`);
+    else options.files.push(arg);
+  }
+  if (options.core !== 'rust' && options.core !== 'ts') throw new Error('--core is rust or ts.');
+  if (!(options.timeoutMs > 0)) throw new Error('--timeout-ms is a positive number.');
+  return options;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  let options;
+  try {
+    options = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    process.stderr.write(`${err.message}\n`);
+    process.exit(2);
+  }
+  if (!process.env.PODCODE_RUST_BIN) {
+    process.stderr.write('Set PODCODE_RUST_BIN to a release podcode-core: (cd rust && cargo build --release -p podcode-core).\n');
+    process.exit(2);
+  }
+  const dir = path.join(ROOT, 'tests', 'contract');
+  const files = options.files.length ? options.files : fs.readdirSync(dir).filter(f => f.endsWith('.test.ts')).sort().map(f => path.join('tests', 'contract', f));
+  const report = await buildReport(files, options);
+  process.stdout.write(renderMarkdown(report));
+  if (options.json) fs.writeFileSync(options.json, `${JSON.stringify(report, null, 2)}\n`);
+  if (options.strict && report.files.some(f => f.status !== 'pass')) process.exit(1);
+}

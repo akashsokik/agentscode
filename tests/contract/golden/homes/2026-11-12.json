@@ -1,0 +1,801 @@
+{
+ "trace": "homes/2026-11-12",
+ "steps": [
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/state"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": {
+      "agents": [
+       {
+        "activity": "",
+        "autonomy": "edits",
+        "avatar": {
+         "color": "teal",
+         "eyes": "round",
+         "shape": "disc"
+        },
+        "costUsd": 0,
+        "createdAt": "<ts>",
+        "currentTask": null,
+        "dreaming": true,
+        "effort": "",
+        "engine": "claude",
+        "error": null,
+        "home": "$DATA/agents/<id:1>",
+        "id": "<id:1>",
+        "instructions": "You build the web app. Keep each change small and say what you checked.",
+        "lastActiveAt": "<ts>",
+        "lastSummary": "",
+        "model": "",
+        "name": "Ada",
+        "projectIds": [
+         "<id:2>"
+        ],
+        "queued": 0,
+        "role": "dev",
+        "sessionId": null,
+        "status": "idle",
+        "tokens": 0,
+        "turnStartedAt": null,
+        "turns": 0,
+        "unread": false,
+        "useMcp": false,
+        "worktree": null
+       },
+       {
+        "activity": "",
+        "autonomy": "ask",
+        "avatar": {
+         "color": "orange",
+         "eyes": "tall",
+         "shape": "tile"
+        },
+        "costUsd": 0,
+        "createdAt": "<ts>",
+        "currentTask": null,
+        "dreaming": true,
+        "effort": "",
+        "engine": "codex",
+        "error": null,
+        "home": "$DATA/agents/<id:3>",
+        "id": "<id:3>",
+        "instructions": "You review recent changes for bugs, risky patterns and missing tests, and report findings ranked by severity with file references.",
+        "lastActiveAt": "<ts>",
+        "lastSummary": "",
+        "model": "",
+        "name": "Bo",
+        "projectIds": null,
+        "queued": 0,
+        "role": "reviewer",
+        "sessionId": null,
+        "status": "idle",
+        "tokens": 0,
+        "turnStartedAt": null,
+        "turns": 0,
+        "unread": false,
+        "useMcp": false,
+        "worktree": null
+       },
+       {
+        "activity": "",
+        "autonomy": "edits",
+        "avatar": {
+         "color": "rose",
+         "eyes": "wide",
+         "shape": "dome"
+        },
+        "costUsd": 0,
+        "createdAt": "<ts>",
+        "currentTask": null,
+        "dreaming": true,
+        "effort": "",
+        "engine": "orcacode",
+        "error": null,
+        "home": "$DATA/agents/<id:4>",
+        "id": "<id:4>",
+        "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+        "lastActiveAt": "<ts>",
+        "lastSummary": "",
+        "model": "",
+        "name": "Cy",
+        "projectIds": [
+         "<id:2>"
+        ],
+        "queued": 0,
+        "role": "dev",
+        "sessionId": null,
+        "status": "idle",
+        "tokens": 0,
+        "turnStartedAt": null,
+        "turns": 0,
+        "unread": false,
+        "useMcp": false,
+        "worktree": null
+       },
+       {
+        "activity": "",
+        "autonomy": "edits",
+        "avatar": {
+         "color": "green",
+         "eyes": "round",
+         "shape": "bean"
+        },
+        "costUsd": 0,
+        "createdAt": "<ts>",
+        "currentTask": null,
+        "dreaming": true,
+        "effort": "",
+        "engine": "antigravity",
+        "error": null,
+        "home": "$DATA/agents/<id:5>",
+        "id": "<id:5>",
+        "instructions": "You implement features and fix bugs end to end, and run the relevant checks before reporting back.",
+        "lastActiveAt": "<ts>",
+        "lastSummary": "",
+        "model": "",
+        "name": "Dee",
+        "projectIds": [
+         "<id:6>"
+        ],
+        "queued": 0,
+        "role": "dev",
+        "sessionId": null,
+        "status": "idle",
+        "tokens": 0,
+        "turnStartedAt": null,
+        "turns": 0,
+        "unread": false,
+        "useMcp": false,
+        "worktree": null
+       }
+      ],
+      "approvals": [],
+      "channels": [
+       {
+        "createdAt": "<ts>",
+        "id": "<id:7>",
+        "lastPostAt": "<ts>",
+        "memberIds": [
+         "<id:1>",
+         "<id:3>"
+        ],
+        "name": "release",
+        "topic": "Ship v2 on Friday",
+        "unread": false
+       }
+      ],
+      "conversations": [
+       {
+        "createdAt": "<ts>",
+        "id": "<id:8>",
+        "messageLimit": 30,
+        "startedBy": "<id:1>",
+        "stopped": false
+       }
+      ],
+      "engines": {
+       "antigravity": {
+        "available": true,
+        "path": "$RUN/bin/agy",
+        "version": "<build>"
+       },
+       "claude": {
+        "available": true,
+        "path": "$RUN/bin/claude",
+        "version": "<build>"
+       },
+       "codex": {
+        "available": true,
+        "path": "$RUN/bin/codex",
+        "version": "<build>"
+       },
+       "orcacode": {
+        "addDir": true,
+        "available": true,
+        "path": "$RUN/bin/orcacode",
+        "version": "<build>"
+       }
+      },
+      "home": "$HOME",
+      "machines": [],
+      "messages": [
+       {
+        "conversationId": "<id:8>",
+        "expectsReply": true,
+        "fromAgentId": "<id:1>",
+        "fromName": "Ada",
+        "id": "<id:9>",
+        "status": "delivered",
+        "text": "Could you review the login fix on feat/login-wait?",
+        "toAgentId": "<id:3>",
+        "toName": "Bo",
+        "ts": "<ts>"
+       },
+       {
+        "conversationId": "<id:8>",
+        "expectsReply": false,
+        "fromAgentId": "<id:3>",
+        "fromName": "Bo",
+        "id": "<id:10>",
+        "replyTo": "<id:9>",
+        "status": "delivered",
+        "text": "Reviewed: no findings.",
+        "toAgentId": "<id:1>",
+        "toName": "Ada",
+        "ts": "<ts>"
+       }
+      ],
+      "models": "<models>",
+      "platform": "<platform>",
+      "profile": {
+       "entries": [
+        {
+         "createdAt": "<ts>",
+         "id": "<id:11>",
+         "text": "Keep replies short and concrete.",
+         "why": "Reads them on a phone between meetings."
+        },
+        {
+         "createdAt": "<ts>",
+         "id": "<id:12>",
+         "text": "Ask before pushing to a shared branch."
+        }
+       ],
+       "file": "$DATA/user.md",
+       "proposals": []
+      },
+      "projects": [
+       {
+        "code": "API",
+        "createdAt": "<ts>",
+        "exists": true,
+        "id": "<id:6>",
+        "isGit": false,
+        "name": "api",
+        "path": "$FILES/api"
+       },
+       {
+        "code": "WEB",
+        "createdAt": "<ts>",
+        "exists": true,
+        "id": "<id:2>",
+        "isGit": false,
+        "name": "web",
+        "path": "$FILES/web"
+       }
+      ],
+      "settings": {
+       "autoTeamContext": true,
+       "awareness": "all",
+       "browserEval": false,
+       "messageLimit": 30,
+       "shareActivity": true,
+       "superAskFirst": {
+        "deleteData": true,
+        "forcePush": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true
+       },
+       "superAutonomy": "full",
+       "superDailyBudgetUsd": 10,
+       "superMaxCreatesPerDay": 25,
+       "superMaxWakesPerHour": 4,
+       "superNotify": true,
+       "superPaused": false,
+       "superQuietFrom": "22:00",
+       "superQuietTo": "07:00",
+       "superWake": true,
+       "wakeCapZeroIsUnlimited": true
+      },
+      "super": {
+       "agentId": null,
+       "asks": [],
+       "held": null,
+       "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+       ],
+       "issues": [
+        {
+         "activity": [
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "user"
+           },
+           "kind": "created"
+          },
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "podcode"
+           },
+           "kind": "migrated",
+           "text": "Status queued became todo; key WEB-1."
+          }
+         ],
+         "agentId": "<id:1>",
+         "by": "user",
+         "createdAt": "<ts>",
+         "id": "<id:13>",
+         "key": "WEB-1",
+         "labels": [],
+         "order": 0,
+         "priority": "none",
+         "projectId": "<id:2>",
+         "relations": [],
+         "status": "todo",
+         "text": "Fix the flaky login test\n\nIt fails about one run in ten on a slow machine.",
+         "title": "Fix the flaky login test",
+         "updatedAt": "<ts>"
+        },
+        {
+         "activity": [
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "user"
+           },
+           "kind": "created"
+          },
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "podcode"
+           },
+           "kind": "migrated",
+           "text": "Status queued became todo; key API-1."
+          }
+         ],
+         "agentId": "<id:5>",
+         "by": "user",
+         "createdAt": "<ts>",
+         "id": "<id:14>",
+         "key": "API-1",
+         "labels": [],
+         "order": 1,
+         "priority": "none",
+         "projectId": "<id:6>",
+         "relations": [],
+         "status": "todo",
+         "text": "Write the API docs\n\nCover every route the app calls.",
+         "title": "Write the API docs",
+         "updatedAt": "<ts>"
+        },
+        {
+         "activity": [
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "user"
+           },
+           "kind": "created"
+          },
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "user"
+           },
+           "kind": "status",
+           "to": "done"
+          },
+          {
+           "at": "<ts>",
+           "by": {
+            "kind": "podcode"
+           },
+           "kind": "migrated",
+           "text": "Status done became done; key ALL-1."
+          }
+         ],
+         "by": "user",
+         "createdAt": "<ts>",
+         "doneAt": "<ts>",
+         "id": "<id:15>",
+         "key": "ALL-1",
+         "labels": [],
+         "order": 2,
+         "priority": "none",
+         "projectId": null,
+         "relations": [],
+         "status": "done",
+         "text": "Tidy the README",
+         "title": "Tidy the README",
+         "updatedAt": "<ts>"
+        }
+       ],
+       "log": [],
+       "routines": [
+        {
+         "by": "user",
+         "createdAt": "<ts>",
+         "enabled": false,
+         "id": "<id:16>",
+         "instruction": "Say what changed overnight.",
+         "name": "Morning brief",
+         "projectId": null,
+         "schedule": {
+          "at": "08:30",
+          "kind": "daily"
+         }
+        }
+       ],
+       "version": "<version>"
+      }
+     }
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:1>/entries"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "agentId": "<id:1>",
+       "id": "<id:17>",
+       "kind": "system",
+       "sessionStart": true,
+       "text": "Ada works on web at $FILES/web.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:1>",
+       "id": "<id:18>",
+       "kind": "user",
+       "text": "Fix the flaky login test in web.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:1>",
+       "id": "<id:19>",
+       "kind": "turn",
+       "text": "",
+       "ts": "<ts>",
+       "turn": {
+        "entryId": "<id:18>",
+        "source": "user"
+       }
+      },
+      {
+       "agentId": "<id:1>",
+       "id": "<id:20>",
+       "kind": "tool",
+       "text": "",
+       "tool": {
+        "name": "Bash",
+        "output": "10 passed",
+        "status": "ok",
+        "summary": "npm test -- login"
+       },
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:1>",
+       "id": "<id:21>",
+       "kind": "agent",
+       "text": "The test waited on a fixed timer. It now waits for the page to say it is ready; ten runs passed.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:1>",
+       "id": "<id:22>",
+       "kind": "done",
+       "meta": {
+        "costUsd": 0.0123,
+        "durationMs": 4200,
+        "tokens": 1800
+       },
+       "text": "",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:1>",
+       "id": "peer:<id:10>",
+       "kind": "peer",
+       "peer": {
+        "conversationId": "<id:8>",
+        "expectsReply": false,
+        "fromAgentId": "<id:3>",
+        "fromName": "Bo",
+        "id": "<id:10>",
+        "replyTo": "<id:9>",
+        "status": "delivered",
+        "text": "Reviewed: no findings.",
+        "toAgentId": "<id:1>",
+        "toName": "Ada",
+        "ts": "<ts>"
+       },
+       "text": "Reviewed: no findings.",
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:3>/entries"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "agentId": "<id:3>",
+       "id": "<id:23>",
+       "kind": "system",
+       "sessionStart": true,
+       "text": "Bo works across all projects from $DATA/agents/<id:3>/workspace.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:3>",
+       "id": "<id:24>",
+       "kind": "user",
+       "text": "Review the login fix.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:3>",
+       "id": "<id:25>",
+       "kind": "turn",
+       "text": "",
+       "ts": "<ts>",
+       "turn": {
+        "entryId": "<id:24>",
+        "source": "user"
+       }
+      },
+      {
+       "agentId": "<id:3>",
+       "id": "<id:26>",
+       "kind": "agent",
+       "text": "No findings. The wait has a ceiling, so a broken page still fails the test.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:3>",
+       "id": "<id:27>",
+       "kind": "done",
+       "meta": {
+        "costUsd": 0.0123,
+        "durationMs": 4200,
+        "tokens": 1800
+       },
+       "text": "",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:3>",
+       "id": "peer:<id:9>",
+       "kind": "peer",
+       "peer": {
+        "conversationId": "<id:8>",
+        "expectsReply": true,
+        "fromAgentId": "<id:1>",
+        "fromName": "Ada",
+        "id": "<id:9>",
+        "status": "delivered",
+        "text": "Could you review the login fix on feat/login-wait?",
+        "toAgentId": "<id:3>",
+        "toName": "Bo",
+        "ts": "<ts>"
+       },
+       "text": "Could you review the login fix on feat/login-wait?",
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:4>/entries"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "agentId": "<id:4>",
+       "id": "<id:28>",
+       "kind": "system",
+       "sessionStart": true,
+       "text": "Cy works on web at $FILES/web.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:4>",
+       "id": "<id:29>",
+       "kind": "user",
+       "text": "Split the settings page into tabs.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:4>",
+       "id": "<id:30>",
+       "kind": "turn",
+       "text": "",
+       "ts": "<ts>",
+       "turn": {
+        "entryId": "<id:29>",
+        "source": "user"
+       }
+      },
+      {
+       "agentId": "<id:4>",
+       "id": "<id:31>",
+       "kind": "system",
+       "text": "PodCode restarted; this turn was cut. Send a message to pick it back up.",
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/agents/<id:5>/entries"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "agentId": "<id:5>",
+       "id": "<id:32>",
+       "kind": "system",
+       "sessionStart": true,
+       "text": "Dee works on api at $FILES/api.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:5>",
+       "id": "<id:33>",
+       "kind": "user",
+       "text": "List the routes the app calls.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:5>",
+       "id": "<id:34>",
+       "kind": "turn",
+       "text": "",
+       "ts": "<ts>",
+       "turn": {
+        "entryId": "<id:33>",
+        "source": "user"
+       }
+      },
+      {
+       "agentId": "<id:5>",
+       "id": "<id:35>",
+       "kind": "tool",
+       "text": "",
+       "tool": {
+        "name": "Read",
+        "status": "ok",
+        "summary": "server/routes.ts"
+       },
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:5>",
+       "id": "<id:36>",
+       "kind": "agent",
+       "text": "Twelve routes; the list is in docs/routes.md.",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:5>",
+       "id": "<id:37>",
+       "kind": "done",
+       "meta": {
+        "costUsd": 0.0123,
+        "durationMs": 4200,
+        "tokens": 1800
+       },
+       "text": "",
+       "ts": "<ts>"
+      },
+      {
+       "agentId": "<id:5>",
+       "id": "<id:38>",
+       "kind": "system",
+       "sessionStart": true,
+       "text": "Session started fresh.",
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "http": {
+    "req": {
+     "method": "GET",
+     "route": "/api/channels/<id:7>/posts"
+    },
+    "res": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json; charset=utf-8"
+     },
+     "body": [
+      {
+       "channelId": "<id:7>",
+       "from": "system",
+       "fromName": "PodCode",
+       "id": "<id:39>",
+       "kind": "event",
+       "text": "You created #release with Ada and Bo.",
+       "to": [],
+       "ts": "<ts>"
+      },
+      {
+       "channelId": "<id:7>",
+       "from": "user",
+       "fromName": "You",
+       "id": "<id:40>",
+       "kind": "post",
+       "text": "Release v2 is on Friday. Fixes go in by Thursday noon.",
+       "to": [],
+       "ts": "<ts>"
+      },
+      {
+       "channelId": "<id:7>",
+       "from": "user",
+       "fromName": "You",
+       "id": "<id:41>",
+       "inReplyTo": "<id:40>",
+       "kind": "post",
+       "text": "Noted. The login fix is the last one.",
+       "threadId": "<id:40>",
+       "to": [],
+       "ts": "<ts>"
+      },
+      {
+       "channelId": "<id:7>",
+       "from": "user",
+       "fromName": "You",
+       "id": "<id:42>",
+       "kind": "post",
+       "text": "Docs for the new routes are ready for review.",
+       "to": [],
+       "ts": "<ts>"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

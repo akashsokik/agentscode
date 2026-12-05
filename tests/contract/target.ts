@@ -6,7 +6,7 @@
  * files in its data folder. Which server is chosen by one variable:
  *
  *   PODCODE_CONTRACT_TARGET = inproc   (default) the TS server built in this process: the same
- *                                       createServer the app runs, without Electron, machines or remote access
+ *                                       createServer the app runs, without Electron or remote access, no machine paired
  *                           = ts       `node server/index.ts` as a child process: the TS server, black-box
  *                           = rust     PODCODE_RUST_BIN as a child process, started like `ts`
  *                           = url      a server already running: PODCODE_CONTRACT_URL, PODCODE_CONTRACT_KEY,
@@ -33,6 +33,9 @@ import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
 import { startEngineHub, STUB_BIN, type EngineHub } from './engine/hub.ts';
+import { runPlaceholders } from './normalise.ts';
+import { receiveSuperPatch } from '../../shared/superPatch.ts';
+import type { SuperState } from '../../shared/types.ts';
 
 export type TargetKind = 'inproc' | 'ts' | 'rust' | 'url';
 
@@ -40,8 +43,8 @@ const KINDS: readonly TargetKind[] = ['inproc', 'ts', 'rust', 'url'];
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** The engine CLIs the server looks for (config.ts detectEngine): all four always get a stand-in. */
 export const ENGINE_BINARIES = ['claude', 'codex', 'orcacode', 'agy'] as const;
-/** Other CLIs a route could reach out with: a stand-in that refuses, so no test ever calls GitHub. */
-export const OTHER_STUBS = ['gh'] as const;
+/** Other tools a route reaches for: gh (refused, so no test ever calls GitHub) and macOS's security (the usage reader's Keychain stand-in, ACH-304). */
+export const OTHER_STUBS = ['gh', 'security'] as const;
 /** How long a child server may take to answer /api/health; a ceiling for a loaded machine. */
 const START_BUDGET_MS = 60_000;
 const START_ATTEMPTS = 5;
@@ -50,6 +53,51 @@ export function targetKind(env: NodeJS.ProcessEnv = process.env): TargetKind {
   const kind = (env.PODCODE_CONTRACT_TARGET || 'inproc') as TargetKind;
   if (!KINDS.includes(kind)) throw new Error(`PODCODE_CONTRACT_TARGET must be one of ${KINDS.join(', ')}; got ${kind}.`);
   return kind;
+}
+
+/**
+ * target=rust only: who serves the core (ACH-340, R11-2). `ts` (the default) is how a build ships:
+ * podcode-core is the front door with the TypeScript server behind it. `rust` switches the core to
+ * Rust in the run's rust.json (ACH-276); a server that does not take it up fails the start, never a
+ * pass measured against TypeScript.
+ */
+export type CoreKind = 'ts' | 'rust';
+
+/** The header the Rust core puts on every answer of its own, never on one it proxies (ACH-339). */
+export const CORE_MARKER = 'x-podcode-core';
+/** The Rust core's answer for a core route it does not serve yet (ACH-339). */
+export const UNPORTED_ERROR = 'core route not ported';
+
+export function coreKind(env: NodeJS.ProcessEnv = process.env): CoreKind {
+  const core = (env.PODCODE_CONTRACT_CORE || 'ts') as CoreKind;
+  if (core !== 'ts' && core !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE must be ts or rust; got ${core}.`);
+  if (core === 'rust' && targetKind(env) !== 'rust') throw new Error(`PODCODE_CONTRACT_CORE=rust needs PODCODE_CONTRACT_TARGET=rust; got ${targetKind(env)}.`);
+  return core;
+}
+
+/**
+ * Core=rust: the run's rust.json gets front and core on Rust, merged into what the test seeded, so its
+ * families (and anything else in it) stay as the test wrote them.
+ */
+export function seedRustCore(data: string): void {
+  const file = path.join(data, 'rust.json');
+  let seeded: Record<string, unknown> = {};
+  if (fs.existsSync(file)) {
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) seeded = parsed as Record<string, unknown>;
+  }
+  fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify({ ...seeded, front: 'rust', core: 'rust' })}\n`);
+}
+
+/**
+ * A 503 "core route not ported" goes on a line of PODCODE_CONTRACT_CORE_LOG, when it is set: the
+ * coverage report (scripts/contract-core-report.mjs) lists what each contract file met.
+ */
+export function noteUnported(method: string, route: string, status: number, json: unknown, env: NodeJS.ProcessEnv = process.env): void {
+  const log = env.PODCODE_CONTRACT_CORE_LOG;
+  if (!log || status !== 503 || (json as { error?: unknown } | undefined)?.error !== UNPORTED_ERROR) return;
+  fs.appendFileSync(log, `${JSON.stringify({ method, route: route.split('?')[0] })}\n`);
 }
 
 export interface HttpResult {
@@ -72,6 +120,8 @@ export class ContractHttpError extends Error {
 }
 
 export interface StartOptions {
+  /** Disposable static fixtures; TypeScript accepts the override only in gated contract mode. */
+  assets?: { dist: string; public: string; demos: string };
   /** Called with the data folder (and the run folder) before the server starts: files to seed. */
   seed?: (home: string, run: string) => void;
 }
@@ -99,6 +149,8 @@ export interface Target {
   engines: EngineHub;
   /** A folder of the run's own, made if missing: for test projects. */
   dir(name: string): string;
+  /** This run's folders as the normaliser's placeholders ($DATA, $FILES, $HOME, $RUN, $REPO; normalise.ts). */
+  placeholders(): [string, string][];
   /**
    * The browser sign-in code the server printed last (a server with no desktop app prints one at start
    * and the next after each use, server/index.ts). With `after`, waits for one other than that.
@@ -190,6 +242,32 @@ export class EventStream {
     });
   }
 
+  /**
+   * The SuperAgent's view as a window holds it (ACH-257): the snapshot's, replaced by each `super`
+   * event and moved on by each `superPatch` through the app's own reducer (shared/superPatch.ts
+   * receiveSuperPatch). Resolves with the first view that matches. A patch the window could not build
+   * on (it would fetch GET /api/super again) fails the wait: the server sent a gap.
+   */
+  async superView(match: (view: SuperState) => boolean, what = 'a SuperAgent view', timeoutMs = 20_000): Promise<SuperState> {
+    const deadline = Date.now() + timeoutMs;
+    let view: SuperState | null = null;
+    for (let seen = 0; ; ) {
+      while (seen < this.messages.length) {
+        const m = this.messages[seen++];
+        if (m?.type === 'snapshot') view = m.data.super;
+        else if (m?.type === 'super') view = m.super;
+        else if (m?.type === 'superPatch' && view) {
+          const next = receiveSuperPatch(view, m);
+          if (next === 'refetch') throw new Error(`A superPatch from ${m.from} does not build on the view's version ${view.version}: a window would fetch again.`);
+          if (next !== 'stale') view = next;
+        } else continue;
+        if (view && match(view)) return view;
+      }
+      const after = this.messages.length;
+      await this.next(() => this.messages.length > after, what, Math.max(1, deadline - Date.now()));
+    }
+  }
+
   close(): Promise<void> {
     if (this.socket.readyState === WebSocket.CLOSED) return Promise.resolve();
     return new Promise(resolve => { this.socket.once('close', () => resolve()); this.socket.close(); });
@@ -206,7 +284,10 @@ async function openSocket(base: string, request: Target['http'], route: string, 
   await new Promise<void>((resolve, reject) => {
     socket.once('open', () => resolve());
     socket.once('error', reject);
-    socket.once('unexpected-response', (_req, res) => reject(new Error(`The socket ${route} was refused: ${res.statusCode}`)));
+    socket.once('unexpected-response', (_req, res) => {
+      if (res.statusCode === 503 && process.env.PODCODE_CONTRACT_CORE_LOG) fs.appendFileSync(process.env.PODCODE_CONTRACT_CORE_LOG, `${JSON.stringify({ method: 'WS', route: route.split('?')[0] })}\n`);
+      reject(new Error(`The socket ${route} was refused: ${res.statusCode}`));
+    });
   });
   return stream;
 }
@@ -239,6 +320,62 @@ export async function makeRun(options: { policy?: 'hold' | 'auto' } = {}): Promi
   return run;
 }
 
+/**
+ * Gives one run its own stand-in in place of the shared one (say a `gh` that answers a fixture): the
+ * link is removed first, so the script lands in the run's bin/ and never in the committed stand-in
+ * it linked to (ACH-313). `root` is the run folder, as `seed` gets it.
+ */
+export function replaceStandIn(root: string, name: string, script: string): string {
+  const file = path.join(root, 'bin', name);
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, script, { mode: 0o755 });
+  return file;
+}
+
+/** The committed stand-ins' bytes, by name: what each run's bin/ links to. */
+export function snapshotStandIns(dir = STUB_BIN): Map<string, Buffer> {
+  return new Map(fs.readdirSync(dir).map(name => [name, fs.readFileSync(path.join(dir, name))]));
+}
+
+/** As this process found them when it loaded the harness. */
+const COMMITTED_STAND_INS = snapshotStandIns();
+
+/**
+ * A committed stand-in that changed since `committed` was taken was written through a run's link
+ * (ACH-313): put back, and an error naming it, so the test that did it fails instead of the checkout
+ * keeping a fixture (and every later run in it calling that). Runs in other test processes share
+ * the folder, so the run that notices may not be the one that wrote; the message says what to look for.
+ */
+export function checkStandIns(dir = STUB_BIN, committed = COMMITTED_STAND_INS): void {
+  const changed: string[] = [];
+  for (const [name, bytes] of committed) {
+    const file = path.join(dir, name);
+    let now: Buffer | null = null;
+    try {
+      now = fs.readFileSync(file);
+    } catch {
+      // removed: put back below
+    }
+    if (now && now.equals(bytes)) continue;
+    fs.writeFileSync(file, bytes, { mode: 0o755 });
+    changed.push(name);
+  }
+  if (changed.length) {
+    throw new Error(`The committed stand-in${changed.length > 1 ? 's' : ''} ${changed.map(name => path.join(path.relative(ROOT, dir), name)).join(', ')} changed during a contract run, so a test wrote through a run's bin/ link to ${changed.length > 1 ? 'them' : 'it'}; ${changed.length > 1 ? 'they are' : 'it is'} put back. Give a run its own stand-in with replaceStandIn() (target.ts), which removes the link first.`);
+  }
+}
+
+/** After a test's seed: its writes stayed in the run. When not, the run is removed and the start fails. */
+async function seeded(run: Run, seed: StartOptions['seed']): Promise<void> {
+  try {
+    seed?.(run.data, run.root);
+    checkStandIns();
+  } catch (err) {
+    await removeRun(run);
+    throw err;
+  }
+}
+
 /** A word for sh, taken literally: single quotes, with any single quote closed, escaped and reopened. */
 export function shQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -246,8 +383,9 @@ export function shQuote(value: string): string {
 
 export async function removeRun(run: Run): Promise<void> {
   await run.engines.close();
-  if (process.env.PODCODE_CONTRACT_KEEP === '1') return;
-  fs.rmSync(run.root, { recursive: true, force: true });
+  if (process.env.PODCODE_CONTRACT_KEEP !== '1') fs.rmSync(run.root, { recursive: true, force: true });
+  // Nothing the run did may stay in the checkout's stand-ins (ACH-313).
+  checkStandIns();
 }
 
 /** A port free just now on 127.0.0.1. Another process may take it before the server does: start() retries. */
@@ -277,6 +415,7 @@ function requester(getBase: () => string, key: string): Target['http'] {
     const text = await response.text();
     let json: unknown;
     try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
+    noteUnported(method, route, response.status, json);
     return { status: response.status, headers: response.headers, text, json };
   };
 }
@@ -343,13 +482,14 @@ async function pinInprocProcess(): Promise<Run> {
 }
 
 async function startInproc(options: StartOptions): Promise<Target> {
-  await pinInprocProcess();
+  const shared = await pinInprocProcess();
   const run = await makeRun();
-  options.seed?.(run.data, run.root);
+  await seeded(run, options.seed);
   const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }] = await Promise.all([
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }, { MachineStore, plainSealer }, { Machines }, { linkMachines }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
+    import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'),
   ]);
   // This run's stand-ins, by absolute path: never a real engine, wherever this process's PATH points,
   // and each server's turns reach its own hub (t.engines).
@@ -361,6 +501,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
   // Every connection, upgraded sockets included (closeAllConnections misses those), so stop() ends them all.
   const sockets = new Set<import('node:net').Socket>();
   let terminals: InstanceType<typeof Terminals> | null = null;
+  let machines: InstanceType<typeof Machines> | null = null;
   const clock = new ContractClock();
   let latestCode = '';
   const boot = async () => {
@@ -372,13 +513,26 @@ async function startInproc(options: StartOptions): Promise<Target> {
     // No model discovery here: the Claude probe's 45 s timeout (models.ts) would hold this test
     // process open long after its tests. The ts target, a whole server, still runs it at start.
     const m = manager;
-    terminals = new Terminals(id => m.project(id));
+    const t = new Terminals(id => m.project(id));
+    terminals = t;
     const usage = new UsageTracker(() => m.engineInfo(), {});
     // As server/index.ts does without a desktop app: a sign-in code now, and the next after each use.
     const auth = new UserKey(key);
     latestCode = auth.newLoginCode();
     auth.onLoginUsed = () => { latestCode = auth.newLoginCode(); };
-    server = createServer(m, hub, { terminals: terminals!, usage, auth, contract: { clock, idle: () => m.idle(), pending: () => m.pendingWork() } });
+    // Paired machines as server/index.ts has them without the desktop app: none paired, so nothing
+    // connects, but the routes and the state's `machines` list are the same as a child server's.
+    const machineStore = new MachineStore(store.dataDir, plainSealer);
+    machineStore.load();
+    machines = new Machines({
+      store: machineStore,
+      hub,
+      local: { snapshot: () => m.snapshot(), terminals: () => t.list(), busy: ids => t.busy(ids) },
+      localNetwork: async () => 'unknown',
+    });
+    linkMachines(m, machines);
+    server = createServer(m, hub, { assetRoots: options.assets, distDir: options.assets?.dist, terminals: t, usage, auth, machines, contract: { clock, tick: () => m.superTick(), idle: () => m.idle(), pending: () => m.pendingWork() } });
+    machines.start();
     const s = server;
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
@@ -388,6 +542,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
     // The shells it started end with it, as a child server's do with its process group.
     terminals?.closeAll();
     terminals = null;
+    machines?.close();
+    machines = null;
     const s = server;
     server = null;
     if (s) {
@@ -403,6 +559,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
   return {
     kind: 'inproc', get base() { return base; }, home: run.data, run: run.root, key,
     ...common('inproc', run, key, () => base),
+    // HOME is this process's, pinned once for every inproc server (pinInprocProcess).
+    placeholders: () => [...runPlaceholders({ root: run.root, home: shared.home, data: run.data }, ROOT), ...runPlaceholders({ root: shared.root, home: shared.home, data: shared.data }, ROOT)],
     loginCode: (after?: string) => waitForCode(() => latestCode, after),
     restart: async () => { await halt(); await boot(); },
     stop: async () => { await halt(); await removeRun(run); },
@@ -412,7 +570,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
 // ---- ts and rust: a child server -----------------------------------------------------------------
 
 /** This process's environment without anything that would change the child server's paths or mode. */
-export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv {
+export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets']): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PODCODE|AGENTSCODE)_/.test(name)));
   for (const name of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete env[name];
   return {
@@ -423,6 +581,10 @@ export function childEnv(run: Run, port: number, key: string): NodeJS.ProcessEnv
     PATH: `${run.bin}${path.delimiter}${process.env.PATH ?? ''}`,
     PODCODE_CONTRACT: '1',
     PODCODE_CONTRACT_KEY: key,
+    // The usage readers' stand-ins (ACH-304): macOS's security tool, and Claude's usage endpoint on the hub.
+    PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
+    PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
+    ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
   };
 }
 
@@ -430,7 +592,24 @@ function command(kind: 'ts' | 'rust'): { file: string; args: string[] } {
   if (kind === 'ts') return { file: process.execPath, args: [path.join(ROOT, 'server', 'index.ts')] };
   const bin = process.env.PODCODE_RUST_BIN;
   if (!bin) throw new Error('PODCODE_CONTRACT_TARGET=rust needs PODCODE_RUST_BIN: the Rust server binary to start.');
+  // A missing or stale path fails the run with what to do, never a skip or a spawn error mid-suite (ACH-300).
+  try {
+    fs.accessSync(bin, fs.constants.X_OK);
+  } catch {
+    throw new Error(`PODCODE_RUST_BIN=${bin} is not an executable file. Build it first: (cd rust && cargo build --release -p podcode-core), then PODCODE_RUST_BIN=${path.join(ROOT, 'rust', 'target', 'release', 'podcode-core')}.`);
+  }
   return { file: bin, args: [] };
+}
+
+/** Core=rust: whether the server's own /api/health came from the Rust core, by its marker. */
+async function rustCoreAnswers(base: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
+    await response.arrayBuffer();
+    return response.headers.get(CORE_MARKER) === 'rust';
+  } catch {
+    return false;
+  }
 }
 
 async function healthy(base: string): Promise<boolean> {
@@ -457,8 +636,10 @@ export function seedRustFamilies(data: string, families = process.env.PODCODE_CO
 
 async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<Target> {
   const run = await makeRun();
-  options.seed?.(run.data, run.root);
+  await seeded(run, options.seed);
+  const core = coreKind();
   if (kind === 'rust') seedRustFamilies(run.data);
+  if (core === 'rust') seedRustCore(run.data);
   const key = randomBytes(32).toString('hex');
   const log = path.join(run.root, 'server.log');
   let child: ChildProcess | null = null;
@@ -470,7 +651,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command(kind);
-      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key), detached: true, stdio: ['ignore', out, out] });
+      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets), detached: true, stdio: ['ignore', out, out] });
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });
@@ -478,6 +659,10 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const until = Date.now() + START_BUDGET_MS;
       while (exited === null && Date.now() < until && !(await healthy(url))) await new Promise(resolve => setTimeout(resolve, 100));
       if (exited === null && Date.now() < until) {
+        if (core === 'rust' && !(await rustCoreAnswers(url))) {
+          kill(started);
+          throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
+        }
         child = started;
         base = url;
         return;
@@ -504,6 +689,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
   return {
     kind, get base() { return base; }, home: run.data, run: run.root, key,
     ...common(kind, run, key, () => base),
+    placeholders: () => runPlaceholders(run, ROOT),
     loginCode: (after?: string) => waitForCode(() => [...fs.readFileSync(log, 'utf8').matchAll(/\/login\?code=([A-Za-z0-9_-]+)/g)].at(-1)?.[1] ?? '', after),
     restart: async () => { await halt(); await launch(); },
     stop: async () => { await halt(); await removeRun(run); },
@@ -538,6 +724,7 @@ function attach(): Target {
   return {
     kind: 'url', base: base.replace(/\/$/, ''), home, run: '', key,
     ...common('url', null, key, () => base.replace(/\/$/, '')),
+    placeholders: () => (home ? [[home, '$DATA']] : []),
     loginCode: async () => { throw new Error('A url target\'s sign-in codes are printed where it was started.'); },
     restart: async () => { throw new Error('A url target cannot be restarted by the harness.'); },
     stop: async () => {},

@@ -18,12 +18,12 @@ test('a local socket gets a snapshot, then live events', async () => {
     const build = await events.next(m => m.type === 'build', 'the build');
     assert.equal(events.messages.indexOf(build), 2);
     assert.ok(build.id === null || typeof build.id === 'string');
+    const cursor = events.messages.length;
     const response = await t.http('POST', '/api/projects', { path: t.dir('live') });
     assert.equal(response.status, 201);
-    // Live events after those three: the new project's among them. Not necessarily first: a child
-    // server's model discovery can broadcast `models` at any moment after it starts.
-    const next = await events.next(m => events.messages.indexOf(m) > 2 && m.type === 'project', 'the project, live');
-    assert.equal(next.project.id, response.json.id);
+    // ACH-302: async model discovery may publish between the initial frames and this project.
+    const next = await events.next(m => m.type === 'project' && events.messages.indexOf(m) >= cursor, 'the newly added project', 20_000);
+    assert.deepEqual(next.project, response.json);
     await events.close();
   } finally {
     await t.stop();

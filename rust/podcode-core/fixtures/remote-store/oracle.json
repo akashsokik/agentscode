@@ -1,0 +1,2292 @@
+{
+  "table": {
+    "validToken": [
+      {
+        "token": "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "valid": true
+      },
+      {
+        "token": "dev_0123456789abcde.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "valid": false
+      },
+      {
+        "token": "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "valid": false
+      },
+      {
+        "token": "dev_0123456789ABCDEF.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "valid": false
+      },
+      {
+        "token": 7,
+        "valid": false
+      }
+    ],
+    "cleanMachineName": [
+      {
+        "name": "  a\u0000b  c ",
+        "clean": "a b c"
+      },
+      {
+        "name": "x",
+        "clean": "x"
+      },
+      {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "clean": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      {
+        "name": "",
+        "clean": ""
+      },
+      {
+        "name": 5,
+        "clean": ""
+      },
+      {
+        "name": null,
+        "clean": ""
+      },
+      {
+        "name": " line ",
+        "clean": "line"
+      },
+      {
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "clean": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    ],
+    "cleanDeviceName": [
+      {
+        "name": "  a\u0000b  c ",
+        "clean": "a b c"
+      },
+      {
+        "name": "x",
+        "clean": "x"
+      },
+      {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "clean": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      {
+        "name": "",
+        "clean": "Unnamed device"
+      },
+      {
+        "name": 5,
+        "clean": "Unnamed device"
+      },
+      {
+        "name": null,
+        "clean": "Unnamed device"
+      },
+      {
+        "name": " line ",
+        "clean": "line"
+      },
+      {
+        "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "clean": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    ],
+    "validPort": [
+      {
+        "port": 1024,
+        "valid": true
+      },
+      {
+        "port": 1023,
+        "valid": false
+      },
+      {
+        "port": 65535,
+        "valid": true
+      },
+      {
+        "port": 65536,
+        "valid": false
+      },
+      {
+        "port": 4330.5,
+        "valid": false
+      },
+      {
+        "port": "4330",
+        "valid": false
+      },
+      {
+        "port": null,
+        "valid": false
+      }
+    ],
+    "tokenSecretHash": [
+      {
+        "token": "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "hash": "f01b57226261ae3756b93936e1c4e6b849f9a5b0933fa3b91843bf4195b9d964"
+      },
+      {
+        "token": "nodot",
+        "hash": "5f2640dd97cc09392522eb3635e47590eb2c469b2226e537fd1332517947f9b4"
+      }
+    ],
+    "deviceProof": [
+      {
+        "hash": "abababababababababababababababababababababababababababababababab",
+        "host": "MyMac.LOCAL",
+        "nonce": "nnnnnnnnnnnnnnnnnnnnnn",
+        "proof": "Az_v5zvOjEWhZr2zjoiEWpwMTsQkEnzjT_N3w0BIOFs"
+      },
+      {
+        "hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "host": "Ä-host",
+        "nonce": "nonce-nonce-nonce-nonce",
+        "proof": "kdtrfHf-cfrNi6G9qCHHqU9G2qwtrPioxGOgwxqcliE"
+      }
+    ],
+    "checkBindAddress": [
+      {
+        "address": "100.64.0.1",
+        "check": {
+          "ok": true,
+          "address": "100.64.0.1",
+          "family": 4,
+          "kind": "tailscale"
+        }
+      },
+      {
+        "address": "100.127.255.255",
+        "check": {
+          "ok": true,
+          "address": "100.127.255.255",
+          "family": 4,
+          "kind": "tailscale"
+        }
+      },
+      {
+        "address": "100.128.0.1",
+        "check": {
+          "ok": false,
+          "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+        }
+      },
+      {
+        "address": "10.0.0.1",
+        "check": {
+          "ok": true,
+          "address": "10.0.0.1",
+          "family": 4,
+          "kind": "lan"
+        }
+      },
+      {
+        "address": "172.16.5.4",
+        "check": {
+          "ok": true,
+          "address": "172.16.5.4",
+          "family": 4,
+          "kind": "lan"
+        }
+      },
+      {
+        "address": "172.32.0.1",
+        "check": {
+          "ok": false,
+          "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+        }
+      },
+      {
+        "address": "192.168.0.1",
+        "check": {
+          "ok": true,
+          "address": "192.168.0.1",
+          "family": 4,
+          "kind": "lan"
+        }
+      },
+      {
+        "address": "8.8.8.8",
+        "check": {
+          "ok": false,
+          "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+        }
+      },
+      {
+        "address": "0.0.0.0",
+        "check": {
+          "ok": false,
+          "reason": "A wildcard address would listen on every network, public ones included."
+        }
+      },
+      {
+        "address": "127.0.0.1",
+        "check": {
+          "ok": false,
+          "reason": "Loopback is the local window's address. Choose a Tailscale or LAN address."
+        }
+      },
+      {
+        "address": "010.0.0.1",
+        "check": {
+          "ok": false,
+          "reason": "Use a plain IPv4 address such as 100.101.102.103."
+        }
+      },
+      {
+        "address": "10.0.0.256",
+        "check": {
+          "ok": false,
+          "reason": "Use a plain IPv4 address such as 100.101.102.103."
+        }
+      },
+      {
+        "address": " 10.0.0.1",
+        "check": {
+          "ok": false,
+          "reason": "That is not an IP address."
+        }
+      },
+      {
+        "address": "",
+        "check": {
+          "ok": false,
+          "reason": "Choose an address."
+        }
+      },
+      {
+        "address": "fe80::1%en0",
+        "check": {
+          "ok": false,
+          "reason": "Zone ids (such as %en0) are refused; link-local addresses cannot be used."
+        }
+      },
+      {
+        "address": "10.0.0.1:80",
+        "check": {
+          "ok": false,
+          "reason": "Give the address without a port; the port is set separately."
+        }
+      },
+      {
+        "address": "[fd7a:115c:a1e0::1]:80",
+        "check": {
+          "ok": false,
+          "reason": "Give the address without a port; the port is set separately."
+        }
+      },
+      {
+        "address": "fd7a:115c:a1e0::1",
+        "check": {
+          "ok": true,
+          "address": "fd7a:115c:a1e0::1",
+          "family": 6,
+          "kind": "tailscale"
+        }
+      },
+      {
+        "address": "[FD7A:115C:A1E0:0:0:0:0:1]",
+        "check": {
+          "ok": true,
+          "address": "fd7a:115c:a1e0::1",
+          "family": 6,
+          "kind": "tailscale"
+        }
+      },
+      {
+        "address": "fd7a:115c:a1e1::1",
+        "check": {
+          "ok": false,
+          "reason": "Only Tailscale's IPv6 range (fd7a:115c:a1e0::/48) can be used; other IPv6 addresses are refused."
+        }
+      },
+      {
+        "address": "::",
+        "check": {
+          "ok": false,
+          "reason": "A wildcard address would listen on every network, public ones included."
+        }
+      },
+      {
+        "address": "::1",
+        "check": {
+          "ok": false,
+          "reason": "Loopback is the local window's address. Choose a Tailscale or LAN address."
+        }
+      },
+      {
+        "address": "::ffff:10.0.0.1",
+        "check": {
+          "ok": false,
+          "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+        }
+      },
+      {
+        "address": "::ffff:a00:1",
+        "check": {
+          "ok": false,
+          "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+        }
+      },
+      {
+        "address": "::a00:1",
+        "check": {
+          "ok": false,
+          "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+        }
+      },
+      {
+        "address": "fd7a:115c:a1e0:0:0:0:0:0:1",
+        "check": {
+          "ok": false,
+          "reason": "That is not an IP address."
+        }
+      },
+      {
+        "address": "host.local",
+        "check": {
+          "ok": false,
+          "reason": "Use a plain IPv4 address such as 100.101.102.103."
+        }
+      },
+      {
+        "address": "fd7a:115c:a1e0:1:0:0:2:0",
+        "check": {
+          "ok": true,
+          "address": "fd7a:115c:a1e0:1::2:0",
+          "family": 6,
+          "kind": "tailscale"
+        }
+      }
+    ]
+  },
+  "newMachineId": "mach_00010203",
+  "scenarios": [
+    {
+      "name": "machines: no file",
+      "store": "machines",
+      "steps": [
+        {
+          "op": "list"
+        },
+        {
+          "op": "token",
+          "args": [
+            "mach_00000001"
+          ]
+        }
+      ],
+      "results": [
+        {
+          "result": [],
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "machines: reading, cleaning and dropping records",
+      "store": "machines",
+      "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+      "steps": [
+        {
+          "op": "list"
+        },
+        {
+          "op": "get",
+          "args": [
+            "mach_00000001"
+          ]
+        },
+        {
+          "op": "get",
+          "args": [
+            "mach_00000009"
+          ]
+        },
+        {
+          "op": "findByInstance",
+          "args": [
+            "inst_0123456789abcdef"
+          ]
+        },
+        {
+          "op": "findByAddress",
+          "args": [
+            "100.64.0.2",
+            4331
+          ]
+        },
+        {
+          "op": "sealOf",
+          "args": [
+            "mach_00000008"
+          ]
+        },
+        {
+          "op": "sealOf",
+          "args": [
+            "mach_00000001"
+          ]
+        },
+        {
+          "op": "sealOf",
+          "args": [
+            "nope"
+          ]
+        },
+        {
+          "op": "token",
+          "args": [
+            "mach_00000001"
+          ]
+        },
+        {
+          "op": "token",
+          "args": [
+            "mach_00000008"
+          ]
+        },
+        {
+          "op": "setInstance",
+          "args": [
+            "mach_00000001",
+            "inst_00000000000000aa"
+          ]
+        },
+        {
+          "op": "setInstance",
+          "args": [
+            "mach_00000001",
+            "inst_00000000000000bb"
+          ]
+        },
+        {
+          "op": "setInstance",
+          "args": [
+            "mach_00000003",
+            "bad"
+          ]
+        },
+        {
+          "op": "rename",
+          "args": [
+            "mach_00000003",
+            "Renamed"
+          ]
+        },
+        {
+          "op": "rename",
+          "args": [
+            "nope",
+            "x"
+          ]
+        },
+        {
+          "op": "remove",
+          "args": [
+            "mach_00000002"
+          ]
+        },
+        {
+          "op": "remove",
+          "args": [
+            "mach_00000002"
+          ]
+        }
+      ],
+      "results": [
+        {
+          "result": [
+            {
+              "id": "mach_00000003",
+              "name": "100.64.0.2",
+              "host": "100.64.0.2",
+              "port": 4330,
+              "deviceId": "dev_00112233445566aa",
+              "addedAt": 0
+            },
+            {
+              "id": "mach_00000008",
+              "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "host": "100.64.0.2",
+              "port": 80,
+              "deviceId": "dev_00112233445566aa",
+              "addedAt": 1000
+            },
+            {
+              "id": "mach_00000001",
+              "name": "Ada s Mac",
+              "host": "100.64.0.2",
+              "port": 4331,
+              "deviceId": "",
+              "addedAt": 1500
+            },
+            {
+              "id": "mach_00000002",
+              "name": "Again",
+              "host": "100.64.0.2",
+              "port": 4330,
+              "deviceId": "dev_00112233445566aa",
+              "addedAt": 2500
+            }
+          ],
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "mach_00000001",
+            "name": "Ada s Mac",
+            "host": "100.64.0.2",
+            "port": 4331,
+            "deviceId": "",
+            "addedAt": 1500
+          },
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "mach_00000001",
+            "name": "Ada s Mac",
+            "host": "100.64.0.2",
+            "port": 4331,
+            "deviceId": "",
+            "addedAt": 1500
+          },
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "safeStorage",
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "none",
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\"version\":1,\"machines\":[{\"id\":\"mach_00000002\",\"name\":\"Mac mach_00000002\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_0123456789abcdef\"},{\"id\":\"mach_00000001\",\"name\":\" Ada\\u0007s \\n Mac  \",\"host\":\"100.64.0.2\",\"port\":\"4331\",\"deviceId\":7,\"addedAt\":\"1500\",\"seal\":\"odd\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000003\",\"name\":\"\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":\"soon\",\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"instanceId\":\"inst_bad\"},{\"id\":\"mach_0000000x\",\"name\":\"Mac mach_0000000x\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000004\",\"name\":\"Mac mach_00000004\",\"host\":\"100.64.0.2\",\"port\":70000,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000005\",\"name\":\"Mac mach_00000005\",\"host\":\"100.64.0.2\",\"port\":4.5,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000006\",\"name\":\"Mac mach_00000006\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"\"},{\"id\":\"mach_00000007\",\"name\":\"Mac mach_00000007\",\"host\":7,\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},null,\"text\",{\"id\":\"mach_00000002\",\"name\":\"Again\",\"host\":\"100.64.0.2\",\"port\":4330,\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":2500,\"seal\":\"none\",\"token\":\"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"},{\"id\":\"mach_00000008\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"host\":\"100.64.0.2\",\"port\":\" 0x50 \",\"deviceId\":\"dev_00112233445566aa\",\"addedAt\":1000,\"seal\":\"safeStorage\",\"token\":\"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"}]}",
+          "mode": "644",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000002\",\n      \"name\": \"Again\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 2500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"100.64.0.2\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000002\",\n      \"name\": \"Again\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 2500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"100.64.0.2\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000002\",\n      \"name\": \"Again\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 2500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"100.64.0.2\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000002\",\n      \"name\": \"Again\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 2500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"Renamed\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000002\",\n      \"name\": \"Again\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 2500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"Renamed\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": true,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"Renamed\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": false,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_00000001\",\n      \"name\": \"Ada s Mac\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4331,\n      \"deviceId\": \"\",\n      \"addedAt\": 1500,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n      \"instanceId\": \"inst_00000000000000aa\"\n    },\n    {\n      \"id\": \"mach_00000003\",\n      \"name\": \"Renamed\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 0,\n      \"seal\": \"none\",\n      \"token\": \"dev_0011223344556677.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"\n    },\n    {\n      \"id\": \"mach_00000008\",\n      \"name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n      \"host\": \"100.64.0.2\",\n      \"port\": 80,\n      \"deviceId\": \"dev_00112233445566aa\",\n      \"addedAt\": 1000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "machines: putting with a sealer that seals",
+      "store": "machines",
+      "sealer": "sealing",
+      "steps": [
+        {
+          "op": "put",
+          "args": [
+            {
+              "id": "mach_000000a1",
+              "name": "New Mac",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 3000
+            },
+            "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        },
+        {
+          "op": "put",
+          "args": [
+            {
+              "id": "mach_000000a2",
+              "name": "New Mac",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 100,
+              "instanceId": "inst_1111111111111111"
+            },
+            "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        },
+        {
+          "op": "put",
+          "args": [
+            {
+              "id": "mach_000000a3",
+              "name": "New Mac",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 3000
+            },
+            "not a token"
+          ]
+        },
+        {
+          "op": "list"
+        },
+        {
+          "op": "token",
+          "args": [
+            "mach_000000a1"
+          ]
+        },
+        {
+          "op": "reload"
+        },
+        {
+          "op": "token",
+          "args": [
+            "mach_000000a1"
+          ]
+        },
+        {
+          "op": "sealOf",
+          "args": [
+            "mach_000000a1"
+          ]
+        },
+        {
+          "op": "put",
+          "args": [
+            {
+              "id": "mach_000000a1",
+              "name": "Replaced",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 3000
+            },
+            "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        }
+      ],
+      "results": [
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "error": "Not a device token."
+          },
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": [
+            {
+              "id": "mach_000000a2",
+              "name": "New Mac",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 100,
+              "instanceId": "inst_1111111111111111"
+            },
+            {
+              "id": "mach_000000a1",
+              "name": "New Mac",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 3000
+            }
+          ],
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "safeStorage",
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000a1\",\n      \"name\": \"Replaced\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    },\n    {\n      \"id\": \"mach_000000a2\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 100,\n      \"instanceId\": \"inst_1111111111111111\",\n      \"seal\": \"safeStorage\",\n      \"token\": \"sealed:ZGV2XzAxMjM0NTY3ODlhYmNkZWYuYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "machines: a sealer that cannot seal keeps the token as it is",
+      "store": "machines",
+      "sealer": "failing",
+      "steps": [
+        {
+          "op": "put",
+          "args": [
+            {
+              "id": "mach_000000b1",
+              "name": "New Mac",
+              "host": "192.168.1.5",
+              "port": 4330,
+              "deviceId": "dev_aaaaaaaaaaaaaaaa",
+              "addedAt": 3000
+            },
+            "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          ]
+        },
+        {
+          "op": "sealOf",
+          "args": [
+            "mach_000000b1"
+          ]
+        },
+        {
+          "op": "reload"
+        },
+        {
+          "op": "token",
+          "args": [
+            "mach_000000b1"
+          ]
+        }
+      ],
+      "results": [
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000b1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"none\",\n      \"token\": \"dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "none",
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000b1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"none\",\n      \"token\": \"dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000b1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"none\",\n      \"token\": \"dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "file": "{\n  \"version\": 1,\n  \"machines\": [\n    {\n      \"id\": \"mach_000000b1\",\n      \"name\": \"New Mac\",\n      \"host\": \"192.168.1.5\",\n      \"port\": 4330,\n      \"deviceId\": \"dev_aaaaaaaaaaaaaaaa\",\n      \"addedAt\": 3000,\n      \"seal\": \"none\",\n      \"token\": \"dev_0123456789abcdef.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "machines.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "machines: an unreadable file is set aside",
+      "store": "machines",
+      "file": "{\"machines\": [",
+      "steps": [
+        {
+          "op": "clock",
+          "at": 1796000000123
+        },
+        {
+          "op": "reload"
+        },
+        {
+          "op": "list"
+        }
+      ],
+      "results": [
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [
+            "machines.json.corrupt-<ms>"
+          ],
+          "corrupt": [
+            "1000"
+          ]
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [
+            "machines.json.corrupt-<ms>"
+          ],
+          "corrupt": [
+            "1000"
+          ]
+        },
+        {
+          "result": [],
+          "file": null,
+          "mode": null,
+          "dir": [
+            "machines.json.corrupt-<ms>"
+          ],
+          "corrupt": [
+            "1000"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "machines: null is unreadable too",
+      "store": "machines",
+      "file": "null",
+      "steps": [
+        {
+          "op": "clock",
+          "at": 77
+        },
+        {
+          "op": "reload"
+        },
+        {
+          "op": "list"
+        }
+      ],
+      "results": [
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [
+            "machines.json.corrupt-<ms>"
+          ],
+          "corrupt": [
+            "1000"
+          ]
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [
+            "machines.json.corrupt-<ms>"
+          ],
+          "corrupt": [
+            "1000"
+          ]
+        },
+        {
+          "result": [],
+          "file": null,
+          "mode": null,
+          "dir": [
+            "machines.json.corrupt-<ms>"
+          ],
+          "corrupt": [
+            "1000"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "remote: reading settings and devices",
+      "store": "remote",
+      "file": "{\"version\":1,\"instanceId\":\"inst_abcdefabcdefabcd\",\"enabled\":true,\"address\":\"100.64.1.2\",\"port\":4400,\"devices\":[{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":900,\"lastSeenAt\":950,\"lastAddress\":\"100.64.9.9\"},{\"id\":\"dev_0000000000000001\",\"name\":\" Old phone \",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":\"800\",\"lastSeenAt\":\"5\",\"lastAddress\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"id\":\"dev_000000000000000z\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},null,{\"id\":\"dev_0000000000000004\",\"name\":\"\\u0000\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":null,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+      "steps": [
+        {
+          "op": "settings"
+        },
+        {
+          "op": "devices"
+        },
+        {
+          "op": "instanceId"
+        },
+        {
+          "op": "flush"
+        }
+      ],
+      "results": [
+        {
+          "result": {
+            "enabled": true,
+            "address": "100.64.1.2",
+            "port": 4400
+          },
+          "file": "{\"version\":1,\"instanceId\":\"inst_abcdefabcdefabcd\",\"enabled\":true,\"address\":\"100.64.1.2\",\"port\":4400,\"devices\":[{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":900,\"lastSeenAt\":950,\"lastAddress\":\"100.64.9.9\"},{\"id\":\"dev_0000000000000001\",\"name\":\" Old phone \",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":\"800\",\"lastSeenAt\":\"5\",\"lastAddress\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"id\":\"dev_000000000000000z\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},null,{\"id\":\"dev_0000000000000004\",\"name\":\"\\u0000\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":null,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": [
+            {
+              "id": "dev_0000000000000004",
+              "name": "Unnamed device",
+              "createdAt": 0,
+              "lastSeenAt": null,
+              "lastAddress": null
+            },
+            {
+              "id": "dev_0000000000000001",
+              "name": "Old phone",
+              "createdAt": 800,
+              "lastSeenAt": null,
+              "lastAddress": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            {
+              "id": "dev_0000000000000002",
+              "name": "Phone",
+              "createdAt": 900,
+              "lastSeenAt": 950,
+              "lastAddress": "100.64.9.9"
+            }
+          ],
+          "file": "{\"version\":1,\"instanceId\":\"inst_abcdefabcdefabcd\",\"enabled\":true,\"address\":\"100.64.1.2\",\"port\":4400,\"devices\":[{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":900,\"lastSeenAt\":950,\"lastAddress\":\"100.64.9.9\"},{\"id\":\"dev_0000000000000001\",\"name\":\" Old phone \",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":\"800\",\"lastSeenAt\":\"5\",\"lastAddress\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"id\":\"dev_000000000000000z\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},null,{\"id\":\"dev_0000000000000004\",\"name\":\"\\u0000\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":null,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "inst_abcdefabcdefabcd",
+          "file": "{\"version\":1,\"instanceId\":\"inst_abcdefabcdefabcd\",\"enabled\":true,\"address\":\"100.64.1.2\",\"port\":4400,\"devices\":[{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":900,\"lastSeenAt\":950,\"lastAddress\":\"100.64.9.9\"},{\"id\":\"dev_0000000000000001\",\"name\":\" Old phone \",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":\"800\",\"lastSeenAt\":\"5\",\"lastAddress\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"id\":\"dev_000000000000000z\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB\",\"createdAt\":500,\"lastSeenAt\":null,\"lastAddress\":null},null,{\"id\":\"dev_0000000000000004\",\"name\":\"\\u0000\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":null,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"instanceId\": \"inst_abcdefabcdefabcd\",\n  \"enabled\": true,\n  \"address\": \"100.64.1.2\",\n  \"port\": 4400,\n  \"devices\": [\n    {\n      \"id\": \"dev_0000000000000002\",\n      \"name\": \"Phone\",\n      \"secretHash\": \"abababababababababababababababababababababababababababababababab\",\n      \"createdAt\": 900,\n      \"lastSeenAt\": 950,\n      \"lastAddress\": \"100.64.9.9\"\n    },\n    {\n      \"id\": \"dev_0000000000000001\",\n      \"name\": \"Old phone\",\n      \"secretHash\": \"abababababababababababababababababababababababababababababababab\",\n      \"createdAt\": 800,\n      \"lastSeenAt\": null,\n      \"lastAddress\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n    },\n    {\n      \"id\": \"dev_0000000000000004\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"abababababababababababababababababababababababababababababababab\",\n      \"createdAt\": 0,\n      \"lastSeenAt\": null,\n      \"lastAddress\": null\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "remote: odd settings fall back",
+      "store": "remote",
+      "file": "{\"enabled\":\"yes\",\"address\":\"8.8.8.8\",\"port\":80,\"devices\":\"none\"}",
+      "steps": [
+        {
+          "op": "settings"
+        },
+        {
+          "op": "devices"
+        },
+        {
+          "op": "flush"
+        },
+        {
+          "op": "instanceId"
+        },
+        {
+          "op": "instanceId"
+        }
+      ],
+      "results": [
+        {
+          "result": {
+            "enabled": false,
+            "address": null,
+            "port": 4330
+          },
+          "file": "{\"enabled\":\"yes\",\"address\":\"8.8.8.8\",\"port\":80,\"devices\":\"none\"}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": [],
+          "file": "{\"enabled\":\"yes\",\"address\":\"8.8.8.8\",\"port\":80,\"devices\":\"none\"}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\"enabled\":\"yes\",\"address\":\"8.8.8.8\",\"port\":80,\"devices\":\"none\"}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "inst_0001020304050607",
+          "file": "{\n  \"version\": 1,\n  \"instanceId\": \"inst_0001020304050607\",\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": []\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "inst_0001020304050607",
+          "file": "{\n  \"version\": 1,\n  \"instanceId\": \"inst_0001020304050607\",\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": []\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "remote: IPv6 Tailscale address is kept canonical",
+      "store": "remote",
+      "file": "{\"enabled\":true,\"address\":\"FD7A:115C:A1E0:0:0:0:0:0001\",\"port\":4330}",
+      "steps": [
+        {
+          "op": "settings"
+        },
+        {
+          "op": "configure",
+          "args": [
+            {
+              "enabled": false,
+              "address": null,
+              "port": 5000
+            }
+          ]
+        },
+        {
+          "op": "settings"
+        }
+      ],
+      "results": [
+        {
+          "result": {
+            "enabled": true,
+            "address": "fd7a:115c:a1e0::1",
+            "port": 4330
+          },
+          "file": "{\"enabled\":true,\"address\":\"FD7A:115C:A1E0:0:0:0:0:0001\",\"port\":4330}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 5000,\n  \"devices\": []\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "enabled": false,
+            "address": null,
+            "port": 5000
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 5000,\n  \"devices\": []\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "remote: pairing, tokens, proofs and revoking",
+      "store": "remote",
+      "steps": [
+        {
+          "op": "clock",
+          "at": 10000
+        },
+        {
+          "op": "pairingInfo"
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "Phone",
+            "100.64.0.9"
+          ]
+        },
+        {
+          "op": "createPairing"
+        },
+        {
+          "op": "pairingInfo"
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "$code",
+            " My\tPhone ",
+            "100.64.0.9"
+          ]
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "$code",
+            "Again",
+            null
+          ]
+        },
+        {
+          "op": "createPairing"
+        },
+        {
+          "op": "clock",
+          "at": 610000
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "$code",
+            "Late",
+            null
+          ]
+        },
+        {
+          "op": "createPairing"
+        },
+        {
+          "op": "cancelPairing"
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "$code",
+            "Cancelled",
+            null
+          ]
+        },
+        {
+          "op": "createPairing"
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "$code",
+            "",
+            null
+          ]
+        },
+        {
+          "op": "devices"
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$token",
+            "100.64.0.9"
+          ]
+        },
+        {
+          "op": "clock",
+          "at": 700000
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$token",
+            "100.64.0.9"
+          ]
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$token",
+            "100.64.0.10"
+          ]
+        },
+        {
+          "op": "clock",
+          "at": 700010
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$token",
+            null
+          ]
+        },
+        {
+          "op": "clock",
+          "at": 800000
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$token",
+            null
+          ]
+        },
+        {
+          "op": "verify",
+          "args": [
+            "dev_0000000000000000.ccccccccccccccccccccccccccccccccccccccccccc",
+            null
+          ]
+        },
+        {
+          "op": "verify",
+          "args": [
+            "nodot",
+            null
+          ]
+        },
+        {
+          "op": "verify",
+          "args": [
+            42,
+            null
+          ]
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$tokenbad",
+            null
+          ]
+        },
+        {
+          "op": "prove",
+          "args": [
+            "$device",
+            "MyMac.Local",
+            "nnnnnnnnnnnnnnnnnnnnnn"
+          ]
+        },
+        {
+          "op": "prove",
+          "args": [
+            "$device",
+            "host",
+            "short"
+          ]
+        },
+        {
+          "op": "prove",
+          "args": [
+            "dev_ffffffffffffffff",
+            "host",
+            "nnnnnnnnnnnnnnnnnnnnnn"
+          ]
+        },
+        {
+          "op": "revoke",
+          "args": [
+            "$device"
+          ]
+        },
+        {
+          "op": "revoke",
+          "args": [
+            "$device"
+          ]
+        },
+        {
+          "op": "verify",
+          "args": [
+            "$token",
+            null
+          ]
+        },
+        {
+          "op": "devices"
+        }
+      ],
+      "results": [
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": false,
+            "reason": "invalid"
+          },
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "code": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "expiresAt": 610000
+          },
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "expiresAt": 610000
+          },
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": true,
+            "token": "dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+            "device": {
+              "id": "dev_1f20212223242526",
+              "name": "My Phone",
+              "createdAt": 10000,
+              "lastSeenAt": 10000,
+              "lastAddress": "100.64.0.9"
+            }
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": false,
+            "reason": "invalid"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "code": "XV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3w",
+            "expiresAt": 610000
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": false,
+            "reason": "expired"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "code": "fH1-f4CBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmps",
+            "expiresAt": 1210000
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": false,
+            "reason": "invalid"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "code": "m5ydnp-goaKjpKWmp6ipqqusra6vsLGys7S1tre4ubo",
+            "expiresAt": 1210000
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": true,
+            "token": "dev_babbbcbdbebfc0c1.2drb3N3e3-Dh4uPk5ebn6Onq6-zt7u_w8fLz9PX29_g",
+            "device": {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Unnamed device",
+              "createdAt": 610000,
+              "lastSeenAt": 610000,
+              "lastAddress": null
+            }
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 610000,\n      \"lastAddress\": null\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": [
+            {
+              "id": "dev_1f20212223242526",
+              "name": "My Phone",
+              "createdAt": 10000,
+              "lastSeenAt": 10000,
+              "lastAddress": "100.64.0.9"
+            },
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Unnamed device",
+              "createdAt": 610000,
+              "lastSeenAt": 610000,
+              "lastAddress": null
+            }
+          ],
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 610000,\n      \"lastAddress\": null\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "dev_babbbcbdbebfc0c1",
+            "name": "Unnamed device",
+            "createdAt": 610000,
+            "lastSeenAt": 610000,
+            "lastAddress": "100.64.0.9"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 610000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 610000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "dev_babbbcbdbebfc0c1",
+            "name": "Unnamed device",
+            "createdAt": 610000,
+            "lastSeenAt": 700000,
+            "lastAddress": "100.64.0.9"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 700000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "dev_babbbcbdbebfc0c1",
+            "name": "Unnamed device",
+            "createdAt": 610000,
+            "lastSeenAt": 700000,
+            "lastAddress": "100.64.0.10"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 700000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 700000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "dev_babbbcbdbebfc0c1",
+            "name": "Unnamed device",
+            "createdAt": 610000,
+            "lastSeenAt": 700010,
+            "lastAddress": "100.64.0.10"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 700000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 700000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "id": "dev_babbbcbdbebfc0c1",
+            "name": "Unnamed device",
+            "createdAt": 610000,
+            "lastSeenAt": 800000,
+            "lastAddress": "100.64.0.10"
+          },
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": "SY0D-HQoX9WFALFTTasDlUYr8eE-b3LUBrZ-fxNOB68",
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    },\n    {\n      \"id\": \"dev_babbbcbdbebfc0c1\",\n      \"name\": \"Unnamed device\",\n      \"secretHash\": \"a77e702dcd64e0d1c28a6f3a5439e795d5b7758eccbb53af84f33ba73c66a8e5\",\n      \"createdAt\": 610000,\n      \"lastSeenAt\": 800000,\n      \"lastAddress\": \"100.64.0.10\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": true,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": false,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": [
+            {
+              "id": "dev_1f20212223242526",
+              "name": "My Phone",
+              "createdAt": 10000,
+              "lastSeenAt": 10000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "file": "{\n  \"version\": 1,\n  \"enabled\": false,\n  \"address\": null,\n  \"port\": 4330,\n  \"devices\": [\n    {\n      \"id\": \"dev_1f20212223242526\",\n      \"name\": \"My Phone\",\n      \"secretHash\": \"4eae8c0b465a543f4627d350ff4c64743c306be3604b436c758e45c1bfe4b11c\",\n      \"createdAt\": 10000,\n      \"lastSeenAt\": 10000,\n      \"lastAddress\": \"100.64.0.9\"\n    }\n  ]\n}",
+          "mode": "600",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "remote: the pairing rate limit",
+      "store": "remote",
+      "steps": [
+        {
+          "op": "clock",
+          "at": 1000
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        },
+        {
+          "op": "clock",
+          "at": 30500
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-0"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-1"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-2"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-3"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-4"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-5"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-6"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-7"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-8"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-9"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-10"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-11"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-12"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-13"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-14"
+          ]
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-15"
+          ]
+        },
+        {
+          "op": "clock",
+          "at": 61001
+        },
+        {
+          "op": "pairAttempt",
+          "args": [
+            "peer-a"
+          ]
+        }
+      ],
+      "results": [
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": 60,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": 31,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        },
+        {
+          "result": null,
+          "file": null,
+          "mode": null,
+          "dir": [],
+          "corrupt": []
+        }
+      ]
+    },
+    {
+      "name": "remote: no more than MAX_DEVICES",
+      "store": "remote",
+      "file": "{\"version\":1,\"enabled\":false,\"address\":null,\"port\":4330,\"devices\":[{\"id\":\"dev_0000000000000000\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":0,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000001\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":1,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":2,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":3,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000004\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":4,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000005\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":5,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000006\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":6,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000007\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":7,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000008\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":8,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000009\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":9,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":10,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":11,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":12,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":13,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":14,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":15,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000010\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":16,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000011\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":17,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000012\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":18,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000013\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":19,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000014\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":20,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000015\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":21,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000016\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":22,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000017\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":23,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000018\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":24,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000019\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":25,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":26,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":27,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":28,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":29,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":30,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":31,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000020\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":32,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000021\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":33,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000022\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":34,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000023\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":35,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000024\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":36,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000025\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":37,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000026\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":38,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000027\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":39,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000028\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":40,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000029\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":41,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":42,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":43,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":44,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":45,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":46,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":47,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000030\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":48,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000031\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":49,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+      "steps": [
+        {
+          "op": "createPairing"
+        },
+        {
+          "op": "redeem",
+          "args": [
+            "$code",
+            "One too many",
+            null
+          ]
+        }
+      ],
+      "results": [
+        {
+          "result": {
+            "code": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "expiresAt": 601000
+          },
+          "file": "{\"version\":1,\"enabled\":false,\"address\":null,\"port\":4330,\"devices\":[{\"id\":\"dev_0000000000000000\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":0,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000001\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":1,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":2,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":3,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000004\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":4,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000005\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":5,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000006\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":6,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000007\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":7,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000008\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":8,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000009\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":9,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":10,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":11,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":12,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":13,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":14,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":15,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000010\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":16,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000011\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":17,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000012\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":18,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000013\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":19,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000014\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":20,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000015\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":21,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000016\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":22,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000017\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":23,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000018\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":24,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000019\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":25,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":26,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":27,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":28,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":29,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":30,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":31,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000020\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":32,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000021\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":33,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000022\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":34,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000023\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":35,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000024\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":36,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000025\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":37,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000026\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":38,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000027\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":39,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000028\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":40,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000029\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":41,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":42,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":43,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":44,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":45,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":46,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":47,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000030\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":48,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000031\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":49,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        },
+        {
+          "result": {
+            "ok": false,
+            "reason": "full"
+          },
+          "file": "{\"version\":1,\"enabled\":false,\"address\":null,\"port\":4330,\"devices\":[{\"id\":\"dev_0000000000000000\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":0,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000001\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":1,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000002\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":2,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000003\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":3,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000004\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":4,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000005\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":5,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000006\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":6,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000007\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":7,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000008\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":8,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000009\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":9,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":10,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":11,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":12,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":13,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":14,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000000f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":15,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000010\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":16,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000011\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":17,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000012\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":18,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000013\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":19,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000014\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":20,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000015\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":21,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000016\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":22,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000017\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":23,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000018\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":24,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000019\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":25,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":26,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":27,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":28,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":29,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":30,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000001f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":31,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000020\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":32,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000021\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":33,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000022\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":34,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000023\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":35,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000024\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":36,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000025\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":37,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000026\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":38,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000027\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":39,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000028\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":40,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000029\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":41,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002a\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":42,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002b\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":43,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002c\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":44,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002d\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":45,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002e\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":46,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_000000000000002f\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":47,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000030\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":48,\"lastSeenAt\":null,\"lastAddress\":null},{\"id\":\"dev_0000000000000031\",\"name\":\"Phone\",\"secretHash\":\"abababababababababababababababababababababababababababababababab\",\"createdAt\":49,\"lastSeenAt\":null,\"lastAddress\":null}]}",
+          "mode": "644",
+          "dir": [
+            "remote.json"
+          ],
+          "corrupt": []
+        }
+      ]
+    }
+  ]
+}

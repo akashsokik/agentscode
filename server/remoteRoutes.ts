@@ -104,6 +104,7 @@ export const REMOTE_OWN_ROUTES: readonly string[] = [
 
 /** Every other route of the local app, with why it stays on this Mac. */
 export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
+  'POST /api/internal/refs/:operation': 'Rust refs metadata and tool results require the local run key; paired devices never call this bridge (ACH-265)',
   'POST /api/front/check': 'podcode-core asks it, on this Mac, whether a request passes the guards (ACH-266); a paired device never needs it',
   // Required local only (ACH-85).
   'GET /api/remote': 'remote access settings',
@@ -128,6 +129,7 @@ export const LOCAL_ONLY_ROUTES: Readonly<Record<string, string>> = {
   'GET /browser-auth-sw.js': 'origin-scoped local browser authentication worker',
   'POST /api/auth/socket-ticket': 'local browser session socket credentials',
   'GET /api/storage': 'storage settings',
+  'GET /api/internal/storage/source': 'local core bridge: storage inputs and cleanup generation (ACH-305)',
   'POST /api/storage/refresh': 'storage settings',
   'POST /api/storage/reveal': 'desktop only: opens Finder',
   'GET /api/storage/cleanup/candidates': 'storage cleanup',

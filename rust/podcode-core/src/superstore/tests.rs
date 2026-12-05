@@ -1,0 +1,324 @@
+//! The SuperStore against TypeScript's own (testdata/superstore/oracle.mjs): every case's steps run
+//! here on a fresh data dir with the same clock and ids, and each answer (value or error) and every
+//! file left in the dir must match what TypeScript gave, byte for byte.
+
+use super::*;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The oracle's clock and ids: `now` per step, and 00000001-0000-4000-8000-000000000001 onward.
+struct FakeEnv {
+    now: Mutex<f64>,
+    ids: AtomicU64,
+}
+
+impl Env for FakeEnv {
+    fn now_ms(&self) -> f64 {
+        *self.now.lock().unwrap()
+    }
+    fn uuid(&self) -> String {
+        let n = self.ids.fetch_add(1, Ordering::SeqCst) + 1;
+        format!("{n:08x}-0000-4000-8000-{n:012x}")
+    }
+}
+
+fn files(dir: &std::path::Path) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        out.insert(name, std::fs::read_to_string(entry.path()).unwrap());
+    }
+    out
+}
+
+fn issues_value(list: Vec<Issue>) -> Value {
+    Value::Array(list.into_iter().map(Value::Object).collect())
+}
+
+/// The oracle's `resolve`: "@prev" the last answer, "@stepN" step N's, "@ACH-3" that issue's id.
+fn resolve(store: &SuperStore, value: &Value, prev: &Value, done: &[Value]) -> Value {
+    match value {
+        Value::String(s) if s == "@prev" => prev.clone(),
+        Value::String(s) if s.starts_with("@step") && s[5..].split('.').next().is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) => {
+            let (n, field) = s[5..].split_once('.').map_or((&s[5..], None), |(n, f)| (n, Some(f)));
+            let v = done.get(n.parse::<usize>().unwrap()).cloned().unwrap_or(Value::Null);
+            match field {
+                Some(f) => v.get(f).cloned().unwrap_or(Value::Null),
+                None => v,
+            }
+        }
+        Value::String(s) if s.starts_with('@') => store.issues().unwrap().iter().find(|g| js::string(g.get("key")) == Some(&s[1..])).and_then(|g| g.get("id").cloned()).unwrap_or_else(|| value.clone()),
+        Value::Array(items) => Value::Array(items.iter().map(|v| resolve(store, v, prev, done)).collect()),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), resolve(store, v, prev, done))).collect()),
+        other => other.clone(),
+    }
+}
+
+fn actor(v: Option<&Value>) -> Actor {
+    match v.and_then(|b| b.get("kind")).and_then(Value::as_str) {
+        Some("agent") => Actor::Agent(v.and_then(|b| b.get("id")).and_then(Value::as_str).unwrap_or_default().to_string()),
+        Some("user") => Actor::User,
+        Some("podcode") => Actor::Podcode,
+        _ => Actor::Super,
+    }
+}
+
+/// The oracle's scope: true, false, or the project ids in scope (null for none).
+fn scope(v: Option<&Value>) -> impl Fn(&Issue) -> bool {
+    let v = v.cloned().unwrap_or(Value::Bool(true));
+    move |g: &Issue| match &v {
+        Value::Bool(b) => *b,
+        Value::Array(list) => list.contains(g.get("projectId").unwrap_or(&Value::Null)),
+        _ => true,
+    }
+}
+
+/// A list of ids as a predicate; null (or missing) picks everything.
+fn listed(v: Option<&Value>) -> impl Fn(&str) -> bool {
+    let list: Option<Vec<String>> = v.and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect());
+    move |x: &str| list.as_ref().is_none_or(|l| l.iter().any(|y| y == x))
+}
+
+fn opt_str(v: Option<&Value>) -> Option<&str> {
+    v.and_then(Value::as_str)
+}
+
+fn as_str(v: Option<&Value>) -> String {
+    opt_str(v).unwrap_or_default().to_string()
+}
+
+/// One step's call, as the oracle's `call` makes it, with its arguments resolved.
+fn call(store: &SuperStore, step: &Value, a: &[Value]) -> Result<Value, StoreError> {
+    let op = step["op"].as_str().unwrap();
+    let now = step["now"].as_f64().unwrap();
+    let at = |i: usize| a.get(i);
+    let issue = |r: Result<Issue, StoreError>| r.map(Value::Object);
+    let list = |r: Result<Vec<Issue>, StoreError>| r.map(issues_value);
+    match op {
+        "issues" => list(store.issues()),
+        "routines" => store.routines().map(Value::Array),
+        "view" => store.view(opt_str(at(0))),
+        "issue" => issue(store.issue(&as_str(at(0)))),
+        "issueByRef" => issue(store.issue_by_ref(&as_str(at(0)))),
+        "readyIssues" => {
+            let who_v = at(2).cloned().unwrap_or(Value::Null);
+            let taken: Option<Vec<String>> = who_v.get("reviewTaken").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect());
+            let taken_fn = |g: &Issue| taken.as_ref().is_some_and(|t| t.iter().any(|x| Some(x.as_str()) == js::string(g.get("id"))));
+            let labels: Vec<String> = at(1).and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+            let who = Who { agent_id: opt_str(who_v.get("agentId")), role: opt_str(who_v.get("role")), reviews: who_v.get("reviews").and_then(Value::as_bool).unwrap_or(false), review_taken: taken.is_some().then_some(&taken_fn as &dyn Fn(&Issue) -> bool) };
+            store.ready_issues(&scope(at(0)), &labels, &who)
+        }
+        "claimIssue" => {
+            let c = at(2).cloned().unwrap_or(Value::Null);
+            let names = c.get("names").cloned().unwrap_or(Value::Null);
+            let name_of = |id: &str| names.get(id).and_then(Value::as_str).unwrap_or(id).to_string();
+            let in_scope = scope(c.get("scope"));
+            let check = ClaimCheck { in_scope: &in_scope, name_of: &name_of, role: opt_str(c.get("role")), reviews: c.get("reviews").and_then(Value::as_bool).unwrap_or(false) };
+            store.claim_issue(&as_str(at(0)), &as_str(at(1)), &check, now)
+        }
+        "releaseIssue" => issue(store.release_issue(&as_str(at(0)), &actor(at(1)), opt_str(at(2)), now)),
+        "retryIssue" => issue(store.retry_issue(&as_str(at(0)), &actor(at(1)), now)),
+        "submitIssue" => issue(store.submit_issue(&as_str(at(0)), &as_str(at(1)), opt_str(at(2)), now)),
+        "postProgress" => issue(store.post_progress(&as_str(at(0)), &as_str(at(1)), &as_str(at(2)), now)),
+        "failIssue" => issue(store.fail_issue(&as_str(at(0)), &as_str(at(1)), &as_str(at(2)), now)),
+        "cancelIssue" => issue(store.cancel_issue(&as_str(at(0)), &actor(at(1)), opt_str(at(2)), now, opt_str(at(3)))),
+        "reopenIssue" => issue(store.reopen_issue(&as_str(at(0)), &as_str(at(1)), opt_str(at(2)), now)),
+        "addIssueBatch" => {
+            let input = at(0).cloned().unwrap_or(Value::Null);
+            let items: Vec<BatchItem> = input["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| BatchItem {
+                    reference: as_str(i.get("ref")),
+                    text: i.get("text").cloned().unwrap_or(Value::Null),
+                    title: i.get("title").cloned(),
+                    labels: i.get("labels").cloned(),
+                    priority: i.get("priority").cloned(),
+                    agent_id: opt_str(i.get("agentId")).map(str::to_string),
+                    needs: i.get("needs").and_then(Value::as_array).map(|n| n.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default(),
+                })
+                .collect();
+            list(store.add_issue_batch(opt_str(input.get("projectId")), &as_str(input.get("leadId")), &scope(input.get("scope")), &items, opt_str(input.get("parentId")), now))
+        }
+        "finishBatches" => store.finish_batches().map(Value::Array),
+        "takeDelegatedClaim" => store.take_delegated_claim(&as_str(at(0)), &as_str(at(1)), opt_str(at(2)) == Some("review"), &actor(at(3)), now).map(|o| o.map_or(Value::Null, Value::Object)),
+        "releaseSplitParents" => list(store.release_split_parents(&actor(at(0)), now)),
+        "freeClaims" | "freeReviews" => {
+            let who = at(0).and_then(|w| w.get("agentId")).and_then(Value::as_str).map(str::to_string);
+            let by = if at(2).is_some_and(|b| !b.is_null()) { actor(at(2)) } else { Actor::Podcode };
+            let why = as_str(at(1));
+            if op == "freeClaims" {
+                let which = |g: &Issue| who.as_deref().is_none_or(|w| g.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(w));
+                list(store.free_claims(&which, &why, now, &by))
+            } else {
+                let which = |r: &Map<String, Value>, _: &Issue| who.as_deref().is_none_or(|w| r.get("agentId").and_then(Value::as_str) == Some(w));
+                list(store.free_reviews(&which, &why, now, &by))
+            }
+        }
+        "refreshLeases" => store.refresh_leases(&listed(at(0)), now).map(Value::from),
+        "expireClaims" => {
+            let pairs: Vec<(String, String)> = at(0).and_then(Value::as_array).map(|l| l.iter().map(|p| (as_str(p.get(0)), as_str(p.get(1)))).collect()).unwrap_or_default();
+            list(store.expire_claims(&|agent: &str, issue_id: &str| pairs.iter().any(|(x, y)| x == agent && y == issue_id), now))
+        }
+        "reviewIssue" => issue(store.review_issue(&as_str(at(0)), &as_str(at(1)), opt_str(at(2)) == Some("passed"), &as_str(at(3)), now)),
+        "renewClaims" => {
+            let touched = listed(at(1));
+            let working_ids = listed(at(2));
+            store.renew_claims(&as_str(at(0)), now, &touched, &|g: &Issue| working_ids(js::string(g.get("id")).unwrap_or(""))).map(Value::Bool)
+        }
+        "addIssue" => {
+            let i = at(0).cloned().unwrap_or(Value::Null);
+            let input = NewIssue {
+                text: i.get("text").cloned().unwrap_or(Value::Null),
+                project_id: opt_str(i.get("projectId")).map(str::to_string),
+                by_user: opt_str(i.get("by")) == Some("user"),
+                title: i.get("title").cloned(),
+                status: i.get("status").cloned(),
+                priority: i.get("priority").cloned(),
+                due_date: i.get("dueDate").cloned(),
+                labels: i.get("labels").cloned(),
+                parent_id: opt_str(i.get("parentId")).map(str::to_string),
+            };
+            issue(store.add_issue(&input, now))
+        }
+        "updateIssue" => {
+            let patch = Patch::from_json(at(1).and_then(Value::as_object).unwrap_or(&Map::new()));
+            let by = if at(2).is_some_and(|b| !b.is_null()) { actor(at(2)) } else { Actor::Super };
+            issue(store.update_issue(&as_str(at(0)), &patch, now, &by))
+        }
+        "removeIssue" => issue(store.remove_issue(&as_str(at(0)))),
+        "moveIssue" => list(store.move_issue(&as_str(at(0)), at(1).and_then(Value::as_f64).unwrap_or(f64::NAN))),
+        "restoreIssue" => store.restore_issue(&as_str(at(0)), at(1).filter(|v| !v.is_null()), at(2).and_then(Value::as_bool).unwrap_or(false)).map(|()| Value::Null),
+        "addRoutine" => store.add_routine(at(0).and_then(Value::as_object).unwrap(), opt_str(at(1)) == Some("user"), now),
+        "updateRoutine" => store.update_routine(&as_str(at(0)), at(1).and_then(Value::as_object).unwrap()),
+        "removeRoutine" => store.remove_routine(&as_str(at(0))),
+        "takeDueRoutines" => store.take_due_routines(&local(now)).map(|due| Value::Array(due.into_iter().map(|(r, at)| serde_json::json!({ "routine": r, "dueAt": js::js_num(at) })).collect())),
+        "consumeAsk" => store.consume_ask(&as_str(at(0)), &as_str(at(1)), now).map(|()| Value::Null),
+        "openAsks" => store.open_asks().map(Value::Array),
+        "ask" => store.ask(at(0).and_then(Value::as_object).unwrap(), now),
+        "expireAsks" => store.expire_asks(at(0).and_then(Value::as_f64).unwrap(), now).map(Value::Array),
+        "answer" => store.answer(&as_str(at(0)), opt_str(at(1)), now),
+        "record" => store.record(at(0).and_then(Value::as_object).unwrap(), now),
+        "action" => store.action(&as_str(at(0))),
+        "updateAction" => store.update_action(&as_str(at(0)), at(1).and_then(Value::as_object).unwrap()),
+        "markUndone" => store.mark_undone(&as_str(at(0)), now),
+        "createdSince" => store.created_since(at(0).and_then(Value::as_f64).unwrap()).map(Value::from),
+        "wakesSince" => store.wakes_since(at(0).and_then(Value::as_f64).unwrap()).map(Value::from),
+        "takeBrief" => store.take_brief(&local(now)).map(Value::Bool),
+        "spentToday" => store.spent_today(&local(now)).map(js::js_num),
+        "addAutonomousCost" => store.add_autonomous_cost(at(0).and_then(Value::as_f64).unwrap(), &local(now)).map(|()| Value::Null),
+        "noteWake" => store.note_wake(now).map(|()| Value::Null),
+        other => panic!("unknown op {other}"),
+    }
+}
+
+/// `new Date(now)` in the oracle's zone, Europe/Berlin, named here rather than read from TZ: chrono's
+/// Local ignores TZ on Windows, and setting it races other test threads.
+fn local(now: f64) -> chrono::DateTime<chrono_tz::Tz> {
+    use chrono::TimeZone;
+    chrono_tz::Europe::Berlin.timestamp_millis_opt(now as i64).unwrap()
+}
+
+/// Where two texts first differ, with some context, for a readable failure.
+fn first_difference(a: &str, b: &str) -> String {
+    let at = a.chars().zip(b.chars()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
+    let around = |s: &str| s.chars().skip(at.saturating_sub(80)).take(200).collect::<String>();
+    format!("at char {at}:\n  rust: …{}…\n  ts:   …{}…", around(a), around(b))
+}
+
+#[test]
+fn super_store_matches_typescript_byte_for_byte() {
+    let cases: Value = js::parse(include_str!("../../testdata/superstore/cases.json")).expect("cases.json");
+    let mut failures = Vec::new();
+    for (n, case) in cases.as_array().unwrap().iter().enumerate() {
+        let name = case["name"].as_str().unwrap();
+        let dir = std::env::temp_dir().join(format!("podcode-superstore-test-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        if let Some(seed) = case.get("seed").and_then(Value::as_object) {
+            for (file, text) in seed {
+                std::fs::write(dir.join(file), text.as_str().unwrap()).unwrap();
+            }
+        }
+        let codes: Map<String, Value> = case.get("codes").and_then(Value::as_object).cloned().unwrap_or_default();
+        let env = Arc::new(FakeEnv { now: Mutex::new(0.0), ids: AtomicU64::new(0) });
+        let store = SuperStore::new(&dir, Arc::new(move |id: &str| codes.get(id).and_then(Value::as_str).map(str::to_string)), env.clone());
+        let (mut prev, mut done) = (Value::Null, Vec::new());
+        for (s, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            *env.now.lock().unwrap() = step["now"].as_f64().unwrap();
+            let label = format!("case {n} \"{name}\", step {s} ({})", step["op"]);
+            let args = resolve(&store, step.get("args").unwrap_or(&Value::Array(Vec::new())), &prev, &done);
+            let got = call(&store, step, args.as_array().map(Vec::as_slice).unwrap_or(&[]));
+            prev = got.as_ref().cloned().unwrap_or(Value::Null);
+            done.push(prev.clone());
+            match (&got, step.get("value"), step.get("error")) {
+                (Ok(value), Some(want), _) => {
+                    let (rust, ts) = (js::stringify(value), js::stringify(want));
+                    if rust != ts {
+                        failures.push(format!("{label}: value differs {}", first_difference(&rust, &ts)));
+                    }
+                }
+                (Err(err), _, Some(want)) => {
+                    let want = StoreError::new(want["status"].as_u64().unwrap() as u16, want["message"].as_str().unwrap());
+                    if *err != want {
+                        failures.push(format!("{label}: error {err} where TypeScript gave {want}"));
+                    }
+                }
+                _ => failures.push(format!("{label}: {got:?} where TypeScript gave {}", js::stringify(step))),
+            }
+            let ids = env.ids.load(Ordering::SeqCst);
+            if Some(ids) != step["ids"].as_u64() {
+                failures.push(format!("{label}: {ids} ids taken where TypeScript took {}", step["ids"]));
+            }
+            let want: BTreeMap<String, String> = step["files"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string())).collect();
+            let have = files(&dir);
+            if have.keys().ne(want.keys()) {
+                failures.push(format!("{label}: files {:?} where TypeScript left {:?}", have.keys().collect::<Vec<_>>(), want.keys().collect::<Vec<_>>()));
+            }
+            for (file, text) in &want {
+                if let Some(mine) = have.get(file).filter(|mine| *mine != text) {
+                    failures.push(format!("{label}: {file} differs {}", first_difference(mine, text)));
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    assert!(failures.is_empty(), "{} difference(s) from TypeScript:\n{}", failures.len(), failures.join("\n\n"));
+}
+
+#[test]
+fn numbers_print_as_javascript_prints_them() {
+    let cases = [(0.0, "0"), (-0.0, "0"), (3.0, "3"), (2.5, "2.5"), (1796399460000.0, "1796399460000"), (1e21, "1e+21"), (1.5e21, "1.5e+21"), (1e-7, "1e-7"), (1.25e-7, "1.25e-7"), (0.000001, "0.000001"), (123456789012345680000.0, "123456789012345680000"), (0.1 + 0.2, "0.30000000000000004"), (-42.75, "-42.75")];
+    for (x, want) in cases {
+        assert_eq!(js::number_string(x), want, "{x:e}");
+    }
+    assert_eq!(js::stringify(&js::parse(r#"{"b":1,"10":2,"a":[3.0,1.79639946e12],"2":"x\u0001\"\\\n"}"#).unwrap()), r#"{"2":"x\u0001\"\\\n","10":2,"b":1,"a":[3,1796399460000]}"#);
+}
+
+/// R2's read cache (ACH-257): with both files settled, reads come from the kept copy, and a change
+/// made outside the store (a hand edit, an older build) is still seen at the next read.
+#[test]
+fn a_hand_edit_is_seen_after_the_cache_is_warm() {
+    let dir = std::env::temp_dir().join(format!("podcode-superstore-cache-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Well past the racy window: every read may be kept.
+    let later = SystemEnv.now_ms() + 600_000.0;
+    let env = Arc::new(FakeEnv { now: Mutex::new(later), ids: AtomicU64::new(0) });
+    let store = SuperStore::new(&dir, Arc::new(|_: &str| Some("ACH".to_string())), env);
+    let input = NewIssue { text: Value::from("Cached"), project_id: Some("p1".into()), by_user: true, ..NewIssue::default() };
+    store.add_issue(&input, later).unwrap();
+    assert_eq!(js::string(store.issues().unwrap()[0].get("title")), Some("Cached"));
+    assert_eq!(js::string(store.issues().unwrap()[0].get("title")), Some("Cached"), "a kept read");
+    // A hand edit of issues.json alone: super.json's old-format copy is unchanged, so the edit stands.
+    let path = dir.join("issues.json");
+    let edited = std::fs::read_to_string(&path).unwrap().replace("\"title\":\"Cached\"", "\"title\":\"Edited by hand\"");
+    std::fs::write(&path, edited).unwrap();
+    assert_eq!(js::string(store.issues().unwrap()[0].get("title")), Some("Edited by hand"));
+    // Both files gone: nothing is kept past them.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_file(dir.join("super.json")).unwrap();
+    assert!(store.issues().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
