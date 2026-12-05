@@ -31,6 +31,9 @@ regex = "1"
 portable-pty = "0.9.0"
 libc = "0.2"
 getrandom = "0.3"
+# Remote access stores (remote_store.rs, ACH-328): token hashes and device proofs.
+sha2 = "0.10"
+hmac = "0.12"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
