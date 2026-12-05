@@ -1,0 +1,669 @@
+{
+ "check": [
+  {
+   "input": null,
+   "result": {
+    "ok": false,
+    "reason": "Choose an address."
+   }
+  },
+  {
+   "input": 12,
+   "result": {
+    "ok": false,
+    "reason": "Choose an address."
+   }
+  },
+  {
+   "input": "",
+   "result": {
+    "ok": false,
+    "reason": "Choose an address."
+   }
+  },
+  {
+   "input": " 100.64.0.1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "100.64.0.1 ",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": " 100.64.0.1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "﻿100.64.0.1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "100.64.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "100.64.0.1 ",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "100.64.0.1",
+   "result": {
+    "ok": true,
+    "address": "100.64.0.1",
+    "family": 4,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "100.127.255.255",
+   "result": {
+    "ok": true,
+    "address": "100.127.255.255",
+    "family": 4,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "100.128.0.0",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "100.63.255.255",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "10.0.0.1",
+   "result": {
+    "ok": true,
+    "address": "10.0.0.1",
+    "family": 4,
+    "kind": "lan"
+   }
+  },
+  {
+   "input": "10.255.255.255",
+   "result": {
+    "ok": true,
+    "address": "10.255.255.255",
+    "family": 4,
+    "kind": "lan"
+   }
+  },
+  {
+   "input": "172.16.0.1",
+   "result": {
+    "ok": true,
+    "address": "172.16.0.1",
+    "family": 4,
+    "kind": "lan"
+   }
+  },
+  {
+   "input": "172.31.255.255",
+   "result": {
+    "ok": true,
+    "address": "172.31.255.255",
+    "family": 4,
+    "kind": "lan"
+   }
+  },
+  {
+   "input": "172.32.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "172.15.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "192.168.1.2",
+   "result": {
+    "ok": true,
+    "address": "192.168.1.2",
+    "family": 4,
+    "kind": "lan"
+   }
+  },
+  {
+   "input": "192.169.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "0.0.0.0",
+   "result": {
+    "ok": false,
+    "reason": "A wildcard address would listen on every network, public ones included."
+   }
+  },
+  {
+   "input": "127.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Loopback is the local window's address. Choose a Tailscale or LAN address."
+   }
+  },
+  {
+   "input": "127.1.2.3",
+   "result": {
+    "ok": false,
+    "reason": "Loopback is the local window's address. Choose a Tailscale or LAN address."
+   }
+  },
+  {
+   "input": "8.8.8.8",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "169.254.1.1",
+   "result": {
+    "ok": false,
+    "reason": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used."
+   }
+  },
+  {
+   "input": "010.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "10.0.0.01",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "10.0.0",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "10.0.0.1.2",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "256.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "10.0.0.-1",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "1e1.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "١٠.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "10.0.0.1:80",
+   "result": {
+    "ok": false,
+    "reason": "Give the address without a port; the port is set separately."
+   }
+  },
+  {
+   "input": "[fd7a:115c:a1e0::1]:443",
+   "result": {
+    "ok": false,
+    "reason": "Give the address without a port; the port is set separately."
+   }
+  },
+  {
+   "input": "[fd7a:115c:a1e0::1]",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "[a\nb]:80",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "[a\rb]:80",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "[a]b]:80",
+   "result": {
+    "ok": false,
+    "reason": "Give the address without a port; the port is set separately."
+   }
+  },
+  {
+   "input": "100.64.0.1:",
+   "result": {
+    "ok": false,
+    "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+   }
+  },
+  {
+   "input": "fe80::1%en0",
+   "result": {
+    "ok": false,
+    "reason": "Zone ids (such as %en0) are refused; link-local addresses cannot be used."
+   }
+  },
+  {
+   "input": "host.local",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "localhost",
+   "result": {
+    "ok": false,
+    "reason": "Use a plain IPv4 address such as 100.101.102.103."
+   }
+  },
+  {
+   "input": "::",
+   "result": {
+    "ok": false,
+    "reason": "A wildcard address would listen on every network, public ones included."
+   }
+  },
+  {
+   "input": "::0",
+   "result": {
+    "ok": false,
+    "reason": "A wildcard address would listen on every network, public ones included."
+   }
+  },
+  {
+   "input": "0:0:0:0:0:0:0:0",
+   "result": {
+    "ok": false,
+    "reason": "A wildcard address would listen on every network, public ones included."
+   }
+  },
+  {
+   "input": "::1",
+   "result": {
+    "ok": false,
+    "reason": "Loopback is the local window's address. Choose a Tailscale or LAN address."
+   }
+  },
+  {
+   "input": "0:0:0:0:0:0:0:1",
+   "result": {
+    "ok": false,
+    "reason": "Loopback is the local window's address. Choose a Tailscale or LAN address."
+   }
+  },
+  {
+   "input": "::ffff:10.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+   }
+  },
+  {
+   "input": "::ffff:a00:1",
+   "result": {
+    "ok": false,
+    "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+   }
+  },
+  {
+   "input": "::a00:1",
+   "result": {
+    "ok": false,
+    "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+   }
+  },
+  {
+   "input": "64:ff9b::10.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+   }
+  },
+  {
+   "input": "::10.0.0.1",
+   "result": {
+    "ok": false,
+    "reason": "IPv4-mapped and embedded IPv4 addresses are refused. Use the IPv4 address itself."
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0::1",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "FD7A:115C:A1E0::1",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:0:0:0:0:1",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:ab12:4843:cd96:6258:b240",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0:ab12:4843:cd96:6258:b240",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e1::1",
+   "result": {
+    "ok": false,
+    "reason": "Only Tailscale's IPv6 range (fd7a:115c:a1e0::/48) can be used; other IPv6 addresses are refused."
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:0000::0001",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0::0:0:1",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:0:1:2:3:4",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0:0:1:2:3:4",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:0:0:1:0:0",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0::1:0:0",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:1:0:0:2:3",
+   "result": {
+    "ok": true,
+    "address": "fd7a:115c:a1e0:1::2:3",
+    "family": 6,
+    "kind": "tailscale"
+   }
+  },
+  {
+   "input": "fe80::1",
+   "result": {
+    "ok": false,
+    "reason": "Only Tailscale's IPv6 range (fd7a:115c:a1e0::/48) can be used; other IPv6 addresses are refused."
+   }
+  },
+  {
+   "input": "2001:db8::1",
+   "result": {
+    "ok": false,
+    "reason": "Only Tailscale's IPv6 range (fd7a:115c:a1e0::/48) can be used; other IPv6 addresses are refused."
+   }
+  },
+  {
+   "input": "fc00::1",
+   "result": {
+    "ok": false,
+    "reason": "Only Tailscale's IPv6 range (fd7a:115c:a1e0::/48) can be used; other IPv6 addresses are refused."
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:::1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0::1::2",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0:00001::1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "gd7a::1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": ":fd7a:115c:a1e0::1",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "fd7a:115c:a1e0::1:",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "1:2:3:4:5:6:7:8:9",
+   "result": {
+    "ok": false,
+    "reason": "That is not an IP address."
+   }
+  },
+  {
+   "input": "1:2:3:4:5:6:7::",
+   "result": {
+    "ok": false,
+    "reason": "Only Tailscale's IPv6 range (fd7a:115c:a1e0::/48) can be used; other IPv6 addresses are refused."
+   }
+  }
+ ],
+ "hostFor": [
+  {
+   "address": "100.64.0.1",
+   "port": 4320,
+   "result": "100.64.0.1:4320"
+  },
+  {
+   "address": "fd7a:115c:a1e0::1",
+   "port": 80,
+   "result": "[fd7a:115c:a1e0::1]:80"
+  }
+ ],
+ "candidates": {
+  "interfaces": [
+   [
+    "lo0",
+    [
+     {
+      "address": "127.0.0.1",
+      "internal": true
+     },
+     {
+      "address": "::1",
+      "internal": true
+     }
+    ]
+   ],
+   [
+    "en0",
+    [
+     {
+      "address": "192.168.1.20",
+      "internal": false
+     },
+     {
+      "address": "fe80::1",
+      "internal": false
+     },
+     {
+      "address": "2001:db8::5",
+      "internal": false
+     }
+    ]
+   ],
+   [
+    "utun4",
+    [
+     {
+      "address": "fd7a:115c:a1e0::9",
+      "internal": false
+     },
+     {
+      "address": "100.100.1.2",
+      "internal": false
+     }
+    ]
+   ],
+   [
+    "en1",
+    [
+     {
+      "address": "10.1.2.3",
+      "internal": false
+     },
+     {
+      "address": "192.168.1.20",
+      "internal": false
+     },
+     {
+      "address": "8.8.4.4",
+      "internal": false
+     }
+    ]
+   ]
+  ],
+  "result": [
+   {
+    "address": "100.100.1.2",
+    "family": 4,
+    "kind": "tailscale",
+    "encrypted": true,
+    "interface": "utun4"
+   },
+   {
+    "address": "fd7a:115c:a1e0::9",
+    "family": 6,
+    "kind": "tailscale",
+    "encrypted": true,
+    "interface": "utun4"
+   },
+   {
+    "address": "192.168.1.20",
+    "family": 4,
+    "kind": "lan",
+    "encrypted": false,
+    "interface": "en0"
+   },
+   {
+    "address": "10.1.2.3",
+    "family": 4,
+    "kind": "lan",
+    "encrypted": false,
+    "interface": "en1"
+   }
+  ]
+ }
+}

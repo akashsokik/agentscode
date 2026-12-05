@@ -1,0 +1,1166 @@
+{
+ "events": [
+  {
+   "event": {
+    "type": "agent",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "agent",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "agentRemoved",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "agentRemoved",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "project",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "project",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "projectRemoved",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "projectRemoved",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "entry",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "entry",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "a1",
+     "toAgentId": "a2",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "a1",
+     "toAgentId": "a2",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "channel",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "channel",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "channelRemoved",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "channelRemoved",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "post",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "post",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "approval",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "approval",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "approvalResolved",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "approvalResolved",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "terminals",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "terminals",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "models",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "models",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "refs",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "refs",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "memory",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "memory",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "dream",
+    "dream": {
+     "id": "d1",
+     "agentId": "a1",
+     "at": 5,
+     "reason": "idle",
+     "status": "applied",
+     "ops": [
+      {
+       "op": "add"
+      }
+     ],
+     "profile": [
+      {
+       "op": "add",
+       "text": "about the user"
+      }
+     ],
+     "diary": "line",
+     "metrics": {
+      "n": 1
+     }
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "dream",
+    "dream": {
+     "id": "d1",
+     "agentId": "a1",
+     "at": 5,
+     "reason": "idle",
+     "status": "applied",
+     "ops": [
+      {
+       "op": "add"
+      }
+     ],
+     "diary": "line",
+     "metrics": {
+      "n": 1
+     }
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "soulProposal",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "soulProposal",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "browserTabs",
+    "value": 1
+   },
+   "device": null,
+   "result": {
+    "type": "browserTabs",
+    "value": 1
+   }
+  },
+  {
+   "event": {
+    "type": "super",
+    "value": 1
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "settings",
+    "value": 1
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "profile",
+    "value": 1
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "build",
+    "value": 1
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "snapshot",
+    "value": 1
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "unknownFuture",
+    "value": 1
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "a1",
+     "toAgentId": "remote:dev1:x",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev2:y",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:x",
+     "toAgentId": "remote:dev2:y",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote::x",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote::x",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   },
+   "device": null,
+   "result": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev1:x",
+     "title": "t"
+    }
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev2:y",
+     "title": "t"
+    }
+   },
+   "device": null,
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "a1",
+     "toAgentId": "remote:dev1:x",
+     "text": "hi"
+    }
+   },
+   "device": "dev1",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "a1",
+     "toAgentId": "remote:dev1:x",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev2:y",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev1",
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:x",
+     "toAgentId": "remote:dev2:y",
+     "text": "hi"
+    }
+   },
+   "device": "dev1",
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev1",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev1",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote::x",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev1",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote::x",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   },
+   "device": "dev1",
+   "result": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev1:x",
+     "title": "t"
+    }
+   },
+   "device": "dev1",
+   "result": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev1:x",
+     "title": "t"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev2:y",
+     "title": "t"
+    }
+   },
+   "device": "dev1",
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "a1",
+     "toAgentId": "remote:dev1:x",
+     "text": "hi"
+    }
+   },
+   "device": "dev2",
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev2:y",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev2",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev2:y",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:x",
+     "toAgentId": "remote:dev2:y",
+     "text": "hi"
+    }
+   },
+   "device": "dev2",
+   "result": null
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev2",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev2",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote:dev1:",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote::x",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   },
+   "device": "dev2",
+   "result": {
+    "type": "message",
+    "message": {
+     "id": "m",
+     "fromAgentId": "remote::x",
+     "toAgentId": "a1",
+     "text": "hi"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   },
+   "device": "dev2",
+   "result": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "a1",
+     "title": "t"
+    }
+   }
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev1:x",
+     "title": "t"
+    }
+   },
+   "device": "dev2",
+   "result": null
+  },
+  {
+   "event": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev2:y",
+     "title": "t"
+    }
+   },
+   "device": "dev2",
+   "result": {
+    "type": "conversation",
+    "conversation": {
+     "id": "c",
+     "startedBy": "remote:dev2:y",
+     "title": "t"
+    }
+   }
+  }
+ ],
+ "dream": {
+  "input": {
+   "id": "d1",
+   "agentId": "a1",
+   "at": 5,
+   "reason": "idle",
+   "status": "applied",
+   "ops": [
+    {
+     "op": "add"
+    }
+   ],
+   "profile": [
+    {
+     "op": "add",
+     "text": "about the user"
+    }
+   ],
+   "diary": "line",
+   "metrics": {
+    "n": 1
+   }
+  },
+  "result": {
+   "id": "d1",
+   "agentId": "a1",
+   "at": 5,
+   "reason": "idle",
+   "status": "applied",
+   "ops": [
+    {
+     "op": "add"
+    }
+   ],
+   "diary": "line",
+   "metrics": {
+    "n": 1
+   }
+  }
+ },
+ "dreams": {
+  "input": {
+   "agentId": "a1",
+   "dreams": [
+    {
+     "id": "d1",
+     "agentId": "a1",
+     "at": 5,
+     "reason": "idle",
+     "status": "applied",
+     "ops": [
+      {
+       "op": "add"
+      }
+     ],
+     "profile": [
+      {
+       "op": "add",
+       "text": "about the user"
+      }
+     ],
+     "diary": "line",
+     "metrics": {
+      "n": 1
+     }
+    },
+    {
+     "id": "d2",
+     "agentId": "a1",
+     "at": 5,
+     "reason": "idle",
+     "status": "applied",
+     "ops": [
+      {
+       "op": "add"
+      }
+     ],
+     "diary": "line",
+     "metrics": {
+      "n": 1
+     }
+    }
+   ],
+   "more": true
+  },
+  "result": {
+   "agentId": "a1",
+   "dreams": [
+    {
+     "id": "d1",
+     "agentId": "a1",
+     "at": 5,
+     "reason": "idle",
+     "status": "applied",
+     "ops": [
+      {
+       "op": "add"
+      }
+     ],
+     "diary": "line",
+     "metrics": {
+      "n": 1
+     }
+    },
+    {
+     "id": "d2",
+     "agentId": "a1",
+     "at": 5,
+     "reason": "idle",
+     "status": "applied",
+     "ops": [
+      {
+       "op": "add"
+      }
+     ],
+     "diary": "line",
+     "metrics": {
+      "n": 1
+     }
+    }
+   ],
+   "more": true
+  }
+ },
+ "snapshots": [
+  {
+   "device": null,
+   "input": {
+    "agents": [
+     {
+      "id": "a1"
+     }
+    ],
+    "profile": {
+     "text": "user.md"
+    },
+    "super": {
+     "on": true
+    },
+    "projects": [],
+    "settings": {
+     "theme": "dark",
+     "superAutonomy": "full",
+     "superDailyBudgetUsd": 5,
+     "superior": 1,
+     "model": "x"
+    },
+    "messages": [
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "a2",
+      "text": "hi"
+     },
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "remote:dev2:y",
+      "text": "hi"
+     }
+    ],
+    "conversations": [
+     {
+      "id": "c",
+      "startedBy": "a1",
+      "title": "t"
+     },
+     {
+      "id": "c",
+      "startedBy": "remote:dev1:x",
+      "title": "t"
+     }
+    ],
+    "home": {
+     "at": 1
+    }
+   },
+   "result": {
+    "agents": [
+     {
+      "id": "a1"
+     }
+    ],
+    "projects": [],
+    "home": {
+     "at": 1
+    },
+    "messages": [
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "a2",
+      "text": "hi"
+     }
+    ],
+    "conversations": [
+     {
+      "id": "c",
+      "startedBy": "a1",
+      "title": "t"
+     }
+    ],
+    "settings": {
+     "theme": "dark",
+     "model": "x"
+    }
+   }
+  },
+  {
+   "device": "dev1",
+   "input": {
+    "agents": [
+     {
+      "id": "a1"
+     }
+    ],
+    "profile": {
+     "text": "user.md"
+    },
+    "super": {
+     "on": true
+    },
+    "projects": [],
+    "settings": {
+     "theme": "dark",
+     "superAutonomy": "full",
+     "superDailyBudgetUsd": 5,
+     "superior": 1,
+     "model": "x"
+    },
+    "messages": [
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "a2",
+      "text": "hi"
+     },
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "remote:dev2:y",
+      "text": "hi"
+     }
+    ],
+    "conversations": [
+     {
+      "id": "c",
+      "startedBy": "a1",
+      "title": "t"
+     },
+     {
+      "id": "c",
+      "startedBy": "remote:dev1:x",
+      "title": "t"
+     }
+    ],
+    "home": {
+     "at": 1
+    }
+   },
+   "result": {
+    "agents": [
+     {
+      "id": "a1"
+     }
+    ],
+    "projects": [],
+    "home": {
+     "at": 1
+    },
+    "messages": [
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "a2",
+      "text": "hi"
+     }
+    ],
+    "conversations": [
+     {
+      "id": "c",
+      "startedBy": "a1",
+      "title": "t"
+     },
+     {
+      "id": "c",
+      "startedBy": "remote:dev1:x",
+      "title": "t"
+     }
+    ],
+    "settings": {
+     "theme": "dark",
+     "model": "x"
+    }
+   }
+  },
+  {
+   "device": "dev2",
+   "input": {
+    "agents": [
+     {
+      "id": "a1"
+     }
+    ],
+    "profile": {
+     "text": "user.md"
+    },
+    "super": {
+     "on": true
+    },
+    "projects": [],
+    "settings": {
+     "theme": "dark",
+     "superAutonomy": "full",
+     "superDailyBudgetUsd": 5,
+     "superior": 1,
+     "model": "x"
+    },
+    "messages": [
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "a2",
+      "text": "hi"
+     },
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "remote:dev2:y",
+      "text": "hi"
+     }
+    ],
+    "conversations": [
+     {
+      "id": "c",
+      "startedBy": "a1",
+      "title": "t"
+     },
+     {
+      "id": "c",
+      "startedBy": "remote:dev1:x",
+      "title": "t"
+     }
+    ],
+    "home": {
+     "at": 1
+    }
+   },
+   "result": {
+    "agents": [
+     {
+      "id": "a1"
+     }
+    ],
+    "projects": [],
+    "home": {
+     "at": 1
+    },
+    "messages": [
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "a2",
+      "text": "hi"
+     },
+     {
+      "id": "m",
+      "fromAgentId": "a1",
+      "toAgentId": "remote:dev2:y",
+      "text": "hi"
+     }
+    ],
+    "conversations": [
+     {
+      "id": "c",
+      "startedBy": "a1",
+      "title": "t"
+     }
+    ],
+    "settings": {
+     "theme": "dark",
+     "model": "x"
+    }
+   }
+  }
+ ]
+}

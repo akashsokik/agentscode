@@ -3,18 +3,35 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-// ACH-327: the Rust crates' license notices ship with every packaged app. scripts/rust-notices.mjs
-// writes NOTICE's Rust section and RUST-LICENSES.txt from cargo metadata, and build:desktop runs it
-// right after building the Rust binaries, so a package's notices match the Cargo.lock it was built
-// from. Nothing here compares them with Cargo.lock: the committed copies may lag between releases,
-// and a branch that changes Cargo.lock must never fail npm test for it.
+// ACH-327, ACH-338: the Rust crates' license notices ship with every packaged app.
+// scripts/rust-notices.mjs writes NOTICE and RUST-LICENSES.txt from cargo metadata. build:desktop
+// runs it into out/ right after building the Rust binaries, and the package takes them from there:
+// a package's notices match the Cargo.lock it was built from, and a build never dirties the
+// checkout. release:prepare refreshes the committed copies. Nothing here compares them with
+// Cargo.lock: the committed copies may lag between releases, and a branch that changes Cargo.lock
+// must never fail npm test for it.
 
 const root = path.join(import.meta.dirname, '..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
-test('build:desktop regenerates the Rust notices right after building the Rust binaries', () => {
+test('build:desktop writes the Rust notices into out/ right after building the Rust binaries', () => {
   const scripts = (JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts;
-  assert.match(scripts['build:desktop'], /^npm run -s build:core && node scripts\/rust-notices\.mjs && /);
+  assert.match(scripts['build:desktop'], /^npm run -s build:core && node scripts\/rust-notices\.mjs --out out && /);
+  assert.match(read('.gitignore'), /^\/out\/$/m, 'out/ is ignored, so a build leaves the checkout clean');
+});
+
+test('release:prepare refreshes the committed notices in its release commit', () => {
+  const release = read('scripts/release.mjs');
+  assert.match(release, /execFileSync\(process\.execPath, \[path\.join\(root, 'scripts', 'rust-notices\.mjs'\)\]/);
+  assert.match(release, /git\('add', 'package\.json', 'package-lock\.json', notesRel, 'NOTICE', 'RUST-LICENSES\.txt'\)/);
+});
+
+test('the canonical MIT and Apache-2.0 texts are there for crates that ship no license file', () => {
+  assert.match(read('scripts/licenses/MIT.txt'), /^MIT License\n\nCopyright \(c\) <year> <copyright holders>\n\nPermission is hereby granted/);
+  const apache = read('scripts/licenses/Apache-2.0.txt');
+  assert.match(apache, /Apache License\s+Version 2\.0, January 2004/);
+  assert.match(apache, /END OF TERMS AND CONDITIONS/);
+  assert.match(read('scripts/rust-notices.mjs'), /The canonical \$\{spdx\} text, for the crates above that ship no license file/);
 });
 
 test('NOTICE has the generated Rust section, and RUST-LICENSES.txt its texts', () => {
@@ -26,10 +43,11 @@ test('NOTICE has the generated Rust section, and RUST-LICENSES.txt its texts', (
   assert.match(read('RUST-LICENSES.txt'), /^License texts of the Rust crates in podcode-core and podcode-engines/);
 });
 
-test('the release package includes NOTICE and the Rust license texts, and checks them', () => {
+test('the package takes the notices from out/, and verify-package checks the packaged copies', () => {
   const files = (JSON.parse(read('package.json')) as { build: { files: unknown[] } }).build.files;
+  assert.ok(files.includes('out/**/*'), 'out/ is packaged');
   for (const file of ['NOTICE', 'RUST-LICENSES.txt']) {
-    assert.ok(files.includes(file), `${file} is packaged`);
-    assert.ok(read('scripts/release/verify-package.mjs').includes(`path.join(app, '${file}')`), `verify-package checks ${file}`);
+    assert.ok(!files.includes(file), `the committed ${file} is not what ships`);
+    assert.ok(read('scripts/release/verify-package.mjs').includes(`path.join(app, 'out', '${file}')`), `verify-package checks out/${file}`);
   }
 });

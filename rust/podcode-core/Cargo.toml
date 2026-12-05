@@ -7,6 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# R11e secret-rule lookarounds (ACH-274); chrono, sha2 and normalization are shared below.
+fancy-regex = "0.16"
 sha1 = "0.10"
 data-encoding = "2"
 httpdate = "1"
@@ -43,5 +45,7 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 unicode-normalization = "0.1"
 
 [dev-dependencies]
+# The SuperStore replay's zone, named (superstore/tests.rs): Windows' Local ignores TZ (ACH-271 review B1).
+chrono-tz = { version = "0.10", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["handshake", "connect"] }

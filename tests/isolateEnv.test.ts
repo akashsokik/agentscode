@@ -80,3 +80,29 @@ test('a child that only inherits its parent\'s fresh home gets one of its own', 
   assert.notEqual(seen.home, process.env.PODCODE_HOME);
   assert.ok(seen.home && path.basename(seen.home).startsWith('podcode-test-home-'));
 });
+
+test('a mark that names no real test home is not trusted: the process is scrubbed as an unmarked one (ACH-338)', () => {
+  const live = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-live-stand-in-'));
+  const notATestHome = fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-other-'));
+  try {
+    const bogus = [
+      os.homedir(), // not under the temp folder
+      '/', // nor this
+      path.join(os.tmpdir(), `podcode-test-home-missing-${process.pid}`), // the right name, but no such folder
+      notATestHome, // a real temp folder, but not a test home
+      live, // the live home itself
+    ];
+    for (const mark of bogus) {
+      const seen = child({ ...process.env, [ISOLATED_HOME]: mark, PODCODE_HOME: live, PODCODE_NODE: '/Applications/PodCode.app/Contents/MacOS/PodCode', PODCODE_PUBLIC_PORT: '4999' },
+        `console.log(JSON.stringify({ home: process.env.PODCODE_HOME ?? null, node: process.env.PODCODE_NODE ?? null, port: process.env.PODCODE_PUBLIC_PORT ?? null }));`);
+      assert.notEqual(seen.home, live, `mark ${mark}: not the inherited home`);
+      assert.ok(seen.home && path.basename(seen.home).startsWith('podcode-test-home-'), `mark ${mark}: a fresh home`);
+      assert.equal(seen.node, null, `mark ${mark}: PODCODE_NODE dropped`);
+      assert.equal(seen.port, null, `mark ${mark}: everything inherited dropped`);
+    }
+    assert.deepEqual(fs.readdirSync(live), [], 'nothing was written to the live home');
+  } finally {
+    fs.rmSync(live, { recursive: true, force: true });
+    fs.rmSync(notATestHome, { recursive: true, force: true });
+  }
+});

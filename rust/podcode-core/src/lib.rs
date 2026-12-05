@@ -1,6 +1,8 @@
 //! Reusable request-handler modules for PodCode's Rust front door (ACH-262).
 //! The R1 sidecar router will mount these handlers after its API contract is agreed.
+pub mod desktop_channel;
 pub mod auth;
+pub mod dreams;
 pub mod files;
 pub mod git;
 pub mod statics;
@@ -8,6 +10,9 @@ pub mod remote_view;
 // ACH-275: R11f library modules only. ACH-276 owns live core registration.
 pub mod core_routes;
 pub mod remote_store;
+pub mod remote_routes;
+// R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
+pub mod superstore;
 // JSON as JavaScript reads and writes it, for files TypeScript and Rust both write (ACH-272).
 pub mod js;
 // R11c (ACH-272): the manager's turn loop, library-first behind core=ts until R11 (ACH-276).

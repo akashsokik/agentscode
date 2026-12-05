@@ -71,3 +71,54 @@ jobs:
         run: cargo clippy --locked -p podcode-core --all-targets -- -D warnings
       - name: test
         run: cargo test --locked -p podcode-core
+
+  # The contract suite through podcode-core (ACH-340, R11-2), on Linux and macOS. Core ts is how a build
+  # ships: podcode-core as the front door with the TypeScript server behind it, and every contract file
+  # must pass. Core rust switches the core to Rust in each run's rust.json (ACH-276): its leg prints the
+  # coverage report (scripts/contract-core-report.mjs) to the job summary and never fails the workflow,
+  # until the flip (ACH-350) makes it required. tests/contract is outside npm test and merge_issue
+  # (ALL-N45), so this job is where a contract regression shows.
+  contract:
+    name: contract (${{ matrix.os }}, core ${{ matrix.core }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.core == 'rust' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        core: [ts, rust]
+    env:
+      PODCODE_CONTRACT_TARGET: rust
+      PODCODE_RUST_BIN: ${{ github.workspace }}/rust/target/release/podcode-core
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - run: npm ci
+      - name: build podcode-core
+        run: cargo build --locked --release -p podcode-core
+        working-directory: rust
+      - name: contract suite, core ts
+        if: matrix.core == 'ts'
+        run: npm run -s test:contract:now
+      - name: coverage report, core rust
+        if: matrix.core == 'rust'
+        run: |
+          node scripts/contract-core-report.mjs --core rust --json contract-core-${{ matrix.os }}.json | tee contract-core.md
+          cat contract-core.md >> "$GITHUB_STEP_SUMMARY"
+      - name: keep the report
+        if: matrix.core == 'rust' && always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: contract-core-${{ matrix.os }}
+          path: contract-core-${{ matrix.os }}.json
+          if-no-files-found: ignore
