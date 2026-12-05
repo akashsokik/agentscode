@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { mergeCheckEnv, mergeIssue } from '../server/mergeIssue.ts';
+import { mergeCheckEnv, mergeIssue, type MergeCheckName } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
 
 const FIXTURE_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
@@ -26,7 +26,7 @@ function fixture() {
   git(root, 'checkout', '-q', 'main');
   return { root, base, sha };
 }
-const checks = async (name: 'typecheck' | 'test', cwd: string, timeout: number) => ({ name, exitCode: 0, log: path.join(cwd, `${name}.log`) });
+const checks = async (name: MergeCheckName, cwd: string, timeout: number) => ({ name, exitCode: 0, log: path.join(cwd, `${name}.log`) });
 
 test('moved branch SHA is refused before creating a verifier or changing main', async () => {
   const f = fixture();
@@ -78,6 +78,74 @@ test('success runs checks on a pinned no-ff merge and fast-forwards main only af
   assert.equal(result.checks.length, 2);
   assert.notEqual(result.treeSha, '');
   assert.equal(git(f.root, 'show', '-s', '--format=%s', result.mergeSha).trim(), `Merge feat/ACH-212: reviewed ${f.sha}`, 'no key given: none in the message');
+});
+
+test('ACH-293: a newly introduced contract suite is checked on the pinned tree with the same timeout', async t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  git(f.root, 'checkout', '-q', 'feat/ACH-212');
+  fs.writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({ scripts: { 'test:contract': 'node contract.mjs' } }));
+  git(f.root, 'add', 'package.json'); git(f.root, 'commit', '-qm', 'introduce contracts');
+  const sha = git(f.root, 'rev-parse', 'HEAD').trim();
+  git(f.root, 'checkout', '-q', 'main');
+  const seen: MergeCheckName[] = [];
+  const result = await mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha, check: async (name, cwd, timeoutMs) => {
+    seen.push(name);
+    assert.equal(timeoutMs, 15 * 60_000);
+    assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), f.base, 'main waits for all checks');
+    assert.ok(fs.existsSync(path.join(cwd, 'feature.txt')));
+    return { name, exitCode: 0, log: `${name}.log` };
+  } });
+  assert.deepEqual(seen, ['typecheck', 'test', 'test:contract']);
+  assert.deepEqual(result.checks.map(c => c.name), seen);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), result.mergeSha);
+});
+
+test('ACH-293: a real failing contract runs through heavy with target=ts and refuses the merge with its test name', async t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  git(f.root, 'checkout', '-q', 'feat/ACH-212');
+  fs.mkdirSync(path.join(f.root, 'scripts'));
+  fs.mkdirSync(path.join(f.root, 'tests', 'contract'), { recursive: true });
+  fs.copyFileSync(new URL('../scripts/heavy.mjs', import.meta.url), path.join(f.root, 'scripts', 'heavy.mjs'));
+  fs.writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({ name: 'fixture', private: true, scripts: {
+    typecheck: 'node -e "process.exit(0)"', test: 'node -e "process.exit(0)"',
+    'test:contract': 'node scripts/heavy.mjs suite -- node --test tests/contract/refusal.test.mjs',
+  } }));
+  fs.writeFileSync(path.join(f.root, 'tests', 'contract', 'refusal.test.mjs'), [
+    "import assert from 'node:assert/strict'; import test from 'node:test';",
+    "test('contract target is the isolated TS server', () => assert.equal(process.env.PODCODE_CONTRACT_TARGET, 'ts'));",
+    "test('contract runs inside a heavy suite slot', () => assert.ok(process.env.PODCODE_HEAVY_HELD.split(',').includes('suite')));",
+    "test('comms rejects a forged token', () => assert.equal(200, 401));",
+  ].join('\n'));
+  git(f.root, 'add', '.'); git(f.root, 'commit', '-qm', 'regressed contract');
+  const sha = git(f.root, 'rev-parse', 'HEAD').trim();
+  git(f.root, 'checkout', '-q', 'main');
+  // Only these tiny fixture scripts use this queue. They never start PodCode's suite or a server.
+  const saved = { target: process.env.PODCODE_CONTRACT_TARGET, queue: process.env.PODCODE_HEAVY_DIR };
+  process.env.PODCODE_CONTRACT_TARGET = 'url';
+  process.env.PODCODE_HEAVY_DIR = path.join(f.root, '.git', 'fixture-heavy');
+  let log = '';
+  try {
+    await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha }), error => {
+      const message = (error as Error).message;
+      assert.match(message, /test:contract failed in the pinned merge worktree/);
+      assert.match(message, /comms rejects a forged token/);
+      log = message.split(' Log: ')[1];
+      assert.ok(log, 'the issue gets a retained log path');
+      return true;
+    });
+  } finally {
+    if (saved.target === undefined) delete process.env.PODCODE_CONTRACT_TARGET; else process.env.PODCODE_CONTRACT_TARGET = saved.target;
+    if (saved.queue === undefined) delete process.env.PODCODE_HEAVY_DIR; else process.env.PODCODE_HEAVY_DIR = saved.queue;
+  }
+  const output = fs.readFileSync(log, 'utf8');
+  t.after(() => fs.rmSync(log, { force: true }));
+  assert.match(output, /(?:ok 1 -|\u2714) contract target is the isolated TS server/);
+  assert.match(output, /(?:ok 2 -|\u2714) contract runs inside a heavy suite slot/);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), f.base);
+  assert.equal(git(f.root, 'worktree', 'list', '--porcelain').trim().split('\n').length, 3);
+  assert.equal(fs.existsSync(path.join(f.root, '.git', 'podcode-merge.lock')), false);
 });
 
 test('the merge message names the issue it is for (ACH-213), and a key that is not one is refused', async () => {
