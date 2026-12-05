@@ -65,6 +65,11 @@ fn open_route(path: &str) -> bool {
     path.starts_with("/api/push-guard/")
 }
 
+/// One of the keyed routes in podcode-core's own namespace, which TypeScript has no route for.
+fn core_route(path: &str) -> bool {
+    path.starts_with("/__core/push-guard/")
+}
+
 /// TypeScript's localOnly for a write: no Origin (the hooks' curl sends none) or the page's own,
 /// `http://<Host>`. Another local origin (the dev server's) goes back to TypeScript, which knows its ports.
 fn same_origin(req: &Request<Incoming>) -> bool {
@@ -139,12 +144,19 @@ impl Family for ProcessFamily {
         route(req.method(), req.uri().path()).is_some()
     }
     /// The hooks' keyless calls to the open routes: proven here (a local Host is the front door's part).
+    /// The keyed /__core/ routes too, so a call without the key is refused here (403, `handle`), not
+    /// passed to TypeScript: /__core/ is the core's namespace.
     fn checks_caller(&self, req: &Request<Incoming>) -> bool {
-        open_route(req.uri().path()) && same_origin(req)
+        let path = req.uri().path();
+        (open_route(path) && same_origin(req)) || core_route(path)
     }
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
             let Some(which) = route(req.method(), req.uri().path()) else { return Err(req) };
+            // The keyed routes take the front door's own check (Context::authorized), nothing of their own.
+            if core_route(req.uri().path()) && !ctx.authorized(&req) {
+                return Ok(json_response(StatusCode::FORBIDDEN, &json!({ "error": "This needs PodCode's user key." })));
+            }
             // A cross-origin write, even with the key: TypeScript refuses it as it always did.
             if open_route(req.uri().path()) && !same_origin(&req) {
                 return Err(req);
@@ -225,8 +237,14 @@ mod tests {
         assert!(!family.checks_caller(&foreign));
         let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
         assert!(family.handle(foreign, &ctx).await.is_err(), "handed back, even if it had the key: TypeScript refuses it");
+        // The keyed /__core/ routes are claimed too, and refused here without the key: tokens only to a keyed caller.
         let internal = request("/__core/push-guard/override", &[("Host", "127.0.0.1:4320")]).await;
-        assert!(!family.checks_caller(&internal), "tokens are issued only to a keyed caller");
+        assert!(family.checks_caller(&internal));
+        let Ok(refused) = family.handle(internal, &ctx).await else { panic!("answered here, not handed to TypeScript") };
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let wrong = request("/__core/push-guard/override", &[("Host", "127.0.0.1:4320"), ("x-podcode-user", &"f".repeat(64))]).await;
+        let Ok(refused) = family.handle(wrong, &ctx).await else { panic!("a wrong key: answered here too") };
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     }
 
     #[cfg(unix)]
