@@ -1,0 +1,974 @@
+{
+  "parseWorktrees": [
+    {
+      "in": "worktree /repo\u0000HEAD aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\u0000branch refs/heads/main\u0000\u0000worktree /repo/wt\u0000HEAD 0123456789abcdef0123456789abcdef01234567\u0000detached\u0000\u0000worktree /gone\u0000HEAD 123\u0000branch refs/heads/feat/x\u0000locked\u0000prunable gitdir file points to non-existent location\u0000\u0000",
+      "out": "[{\"path\":\"/repo\",\"head\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"branch\":\"main\",\"locked\":false,\"prunable\":false},{\"path\":\"/repo/wt\",\"head\":\"0123456789abcdef0123456789abcdef01234567\",\"branch\":null,\"locked\":false,\"prunable\":false},{\"path\":\"/gone\",\"head\":\"123\",\"branch\":\"feat/x\",\"locked\":true,\"prunable\":true}]"
+    },
+    {
+      "in": "worktree /a\nHEAD 1\nbranch refs/heads/main\n\nworktree /b\nHEAD 2\nbare\n\n\n",
+      "out": "[{\"path\":\"/a\",\"head\":\"1\",\"branch\":\"main\",\"locked\":false,\"prunable\":false},{\"path\":\"/b\",\"head\":\"2\",\"branch\":null,\"locked\":false,\"prunable\":false}]"
+    },
+    {
+      "in": "",
+      "out": "[]"
+    },
+    {
+      "in": "worktree /x\u0000HEAD\u0000branch\u0000\u0000",
+      "out": "[{\"path\":\"/x\",\"head\":\"\",\"branch\":\"\",\"locked\":false,\"prunable\":false}]"
+    },
+    {
+      "in": "worktree /p with space\u0000HEAD abc\u0000branch refs/heads/refs/heads/odd\u0000\u0000",
+      "out": "[{\"path\":\"/p with space\",\"head\":\"abc\",\"branch\":\"refs/heads/odd\",\"locked\":false,\"prunable\":false}]"
+    },
+    {
+      "in": "garbage\u0000\u0000worktree /y\u0000locked reason\u0000\u0000",
+      "out": "[{\"path\":\"/y\",\"head\":null,\"branch\":null,\"locked\":true,\"prunable\":false}]"
+    },
+    {
+      "in": "worktree /z\u0000HEADX 1\u0000branchy 2\u0000\u0000",
+      "out": "[{\"path\":\"/z\",\"head\":null,\"branch\":null,\"locked\":false,\"prunable\":false}]"
+    },
+    {
+      "in": "worktree /n\nHEAD 1\n\n\n\nworktree /m\nbranch refs/heads/dev",
+      "out": "[{\"path\":\"/n\",\"head\":\"1\",\"branch\":null,\"locked\":false,\"prunable\":false},{\"path\":\"/m\",\"head\":null,\"branch\":\"dev\",\"locked\":false,\"prunable\":false}]"
+    }
+  ],
+  "parseDecorations": [
+    {
+      "in": "HEAD -> refs/heads/main, refs/remotes/origin/main, refs/remotes/origin/HEAD, tag: refs/tags/v1.0",
+      "out": "{\"refs\":[{\"kind\":\"local\",\"name\":\"main\",\"remote\":\"origin/main\"},{\"kind\":\"tag\",\"name\":\"v1.0\"}],\"head\":true}"
+    },
+    {
+      "in": "refs/heads/feat/x, refs/remotes/upstream/feat/x, refs/remotes/origin/feat/x",
+      "out": "{\"refs\":[{\"kind\":\"local\",\"name\":\"feat/x\",\"remote\":\"upstream/feat/x\"},{\"kind\":\"remote\",\"name\":\"origin/feat/x\"}],\"head\":false}"
+    },
+    {
+      "in": "HEAD",
+      "out": "{\"refs\":[],\"head\":true}"
+    },
+    {
+      "in": "",
+      "out": "{\"refs\":[],\"head\":false}"
+    },
+    {
+      "in": "refs/remotes/origin/only",
+      "out": "{\"refs\":[{\"kind\":\"remote\",\"name\":\"origin/only\"}],\"head\":false}"
+    },
+    {
+      "in": "tag: v2",
+      "out": "{\"refs\":[{\"kind\":\"tag\",\"name\":\"v2\"}],\"head\":false}"
+    },
+    {
+      "in": " refs/heads/a , refs/heads/b , ﻿refs/heads/c, refs/heads/d",
+      "out": "{\"refs\":[{\"kind\":\"local\",\"name\":\"a\"},{\"kind\":\"local\",\"name\":\"b\"},{\"kind\":\"local\",\"name\":\"c\"}],\"head\":false}"
+    },
+    {
+      "in": "refs/heads/x, refs/heads/x, refs/remotes/origin/x, refs/remotes/upstream/x",
+      "out": "{\"refs\":[{\"kind\":\"local\",\"name\":\"x\",\"remote\":\"origin/x\"},{\"kind\":\"local\",\"name\":\"x\",\"remote\":\"upstream/x\"}],\"head\":false}"
+    },
+    {
+      "in": "refs/remotes/noslash",
+      "out": "{\"refs\":[{\"kind\":\"remote\",\"name\":\"noslash\"}],\"head\":false}"
+    },
+    {
+      "in": "refs/stash, HEAD -> refs/heads/dev, refs/tags/plain",
+      "out": "{\"refs\":[{\"kind\":\"local\",\"name\":\"dev\"}],\"head\":true}"
+    },
+    {
+      "in": ",,, ,refs/heads/y",
+      "out": "{\"refs\":[{\"kind\":\"local\",\"name\":\"y\"}],\"head\":false}"
+    }
+  ],
+  "namesInMergeSubject": [
+    {
+      "in": "Merge feat/x (Fen, Ada): done",
+      "out": "[\"Fen\",\"Ada\"]"
+    },
+    {
+      "in": "Merge feat/x (Fen and Ada)",
+      "out": "[\"Fen\",\"Ada\"]"
+    },
+    {
+      "in": "Merge feat/x (Fen,Ada ,  Bo and  Cy)",
+      "out": "[\"Fen\",\"Ada\",\"Bo\",\"Cy\"]"
+    },
+    {
+      "in": "Merge  feat/x  (Pia)",
+      "out": "[\"Pia\"]"
+    },
+    {
+      "in": "Merge feat/x(Pia)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge (Pia)",
+      "out": "[]"
+    },
+    {
+      "in": "Merged feat/x (Pia)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x ()",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x (aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x (Ünïcode, Bob)",
+      "out": "[\"Bob\"]"
+    },
+    {
+      "in": "Merge feat/x (Sand andrew, Bo)",
+      "out": "[\"Sand andrew\",\"Bo\"]"
+    },
+    {
+      "in": "Merge feat/x (A and B and C)",
+      "out": "[\"A\",\"B\",\"C\"]"
+    },
+    {
+      "in": "Merge feat/x (Pia):\nsecond",
+      "out": "[\"Pia\"]"
+    },
+    {
+      "in": "Merge feat/x (Pia)",
+      "out": "[\"Pia\"]"
+    },
+    {
+      "in": "Merge feat/x (😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x (😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x (Pia, )",
+      "out": "[\"Pia\"]"
+    },
+    {
+      "in": "Merge feat/x (and)",
+      "out": "[\"and\"]"
+    },
+    {
+      "in": "Merge feat/x ( and Bo)",
+      "out": "[\"Bo\"]"
+    },
+    {
+      "in": "Merge feat/x (Bo ,, Cy)",
+      "out": "[\"Bo\",\"Cy\"]"
+    },
+    {
+      "in": "Merge feat/x (a.b-c_d e)",
+      "out": "[\"a.b-c_d e\"]"
+    },
+    {
+      "in": "Merge feat/x (x y, Zed)",
+      "out": "[\"Zed\"]"
+    },
+    {
+      "in": "Merge feat/x (Bo, Cy)",
+      "out": "[\"Cy\"]"
+    },
+    {
+      "in": "Merge feat/x (Abcdefghijklmnopqrstuvwxy, Abcdefghijklmnopqrstuvwx)",
+      "out": "[\"Abcdefghijklmnopqrstuvwx\"]"
+    },
+    {
+      "in": "Merge pull request #12 from user/branch",
+      "out": "[]"
+    },
+    {
+      "in": "merge feat/x (Pia)",
+      "out": "[]"
+    },
+    {
+      "in": "Merge feat/x (Pia) (Bo)",
+      "out": "[\"Pia\"]"
+    },
+    {
+      "in": "Merge feat/x (Pia, Bo)) tail",
+      "out": "[\"Pia\",\"Bo\"]"
+    },
+    {
+      "in": "Merge feat/x\t(Tab)",
+      "out": "[\"Tab\"]"
+    }
+  ],
+  "isReadOnlyGit": [
+    {
+      "in": [
+        "reflog",
+        "show",
+        "--format=%gs",
+        "refs/heads/x"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "reflog"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "reflog",
+        "expire"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "worktree",
+        "list",
+        "--porcelain",
+        "-z"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "worktree",
+        "remove",
+        "x"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "worktree",
+        "list"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "rev-list",
+        "--first-parent",
+        "a..b"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "log",
+        "--output=/tmp/x"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "-o"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--outputs"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "log",
+        "--exec-path"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--write"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--ext-diff"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--textconv"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--no-textconv"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "log",
+        "--output"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--exec"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--writeable"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "log",
+        "--write-tree"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "log",
+        "--execute"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "log",
+        "--ext-diffs"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "log",
+        "--write_x"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "status",
+        "--porcelain"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "status"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "ls-files",
+        "--stage",
+        "-z"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "ls-files",
+        "--stage"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "merge-base",
+        "--is-ancestor",
+        "a",
+        "b"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "merge-base",
+        "--octopus",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "merge-base",
+        "--octopus",
+        "HEAD",
+        "x"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "merge-base",
+        "--octopus",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "0123456789abcdef0123456789abcdef01234567"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "merge-base",
+        "--octopus",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "merge-base",
+        "a",
+        "b"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "merge-base",
+        "-a",
+        "b"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "merge-base",
+        "a",
+        "b",
+        "c"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--quiet"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "diff",
+        "--quiet"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--stat"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "show",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--format=",
+        "--patch",
+        "x"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "show",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--patch",
+        "x"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "for-each-ref",
+        "--format=x",
+        "refs/heads"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "symbolic-ref",
+        "--quiet",
+        "--short",
+        "HEAD"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "symbolic-ref",
+        "--short",
+        "HEAD",
+        "refs/heads/x"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "symbolic-ref",
+        "HEAD"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "config",
+        "--get",
+        "x"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "push"
+      ],
+      "out": false
+    },
+    {
+      "in": [
+        "commit"
+      ],
+      "out": false
+    },
+    {
+      "in": [],
+      "out": false
+    },
+    {
+      "in": [
+        "rev-parse",
+        "--git-path",
+        "FETCH_HEAD"
+      ],
+      "out": true
+    },
+    {
+      "in": [
+        "rev-parse",
+        "--show-toplevel",
+        "-o"
+      ],
+      "out": false
+    }
+  ],
+  "layoutGraph": [
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "a",
+          "parents": [
+            "b"
+          ],
+          "key": "main",
+          "mergeKey": null
+        },
+        {
+          "hash": "b",
+          "parents": [
+            "c"
+          ],
+          "key": "main",
+          "mergeKey": null
+        },
+        {
+          "hash": "c",
+          "parents": [],
+          "key": "main",
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"b\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"c\",\"lane\":0,\"key\":\"main\"}],\"edges\":[{\"from\":0,\"fromLane\":0,\"lane\":0,\"to\":1,\"toLane\":0,\"key\":\"main\"},{\"from\":1,\"fromLane\":0,\"lane\":0,\"to\":2,\"toLane\":0,\"key\":\"main\"}],\"lanes\":1}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "a",
+          "parents": [
+            "b"
+          ],
+          "key": "main",
+          "mergeKey": null
+        },
+        {
+          "hash": "b",
+          "parents": [
+            "z"
+          ],
+          "key": "main",
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"b\",\"lane\":0,\"key\":\"main\"}],\"edges\":[{\"from\":0,\"fromLane\":0,\"lane\":0,\"to\":1,\"toLane\":0,\"key\":\"main\"},{\"from\":1,\"fromLane\":0,\"lane\":0,\"to\":2,\"toLane\":0,\"key\":\"main\"}],\"lanes\":1}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "a",
+          "parents": [
+            "b",
+            "x"
+          ],
+          "key": "main",
+          "mergeKey": "Pia"
+        },
+        {
+          "hash": "x",
+          "parents": [
+            "b"
+          ],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "b",
+          "parents": [
+            "y"
+          ],
+          "key": "main",
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"x\",\"lane\":1,\"key\":\"Pia\"},{\"hash\":\"b\",\"lane\":0,\"key\":\"main\"}],\"edges\":[{\"from\":0,\"fromLane\":0,\"lane\":1,\"to\":1,\"toLane\":1,\"key\":\"Pia\"},{\"from\":0,\"fromLane\":0,\"lane\":0,\"to\":2,\"toLane\":0,\"key\":\"main\"},{\"from\":1,\"fromLane\":1,\"lane\":1,\"to\":2,\"toLane\":0,\"key\":\"Pia\"},{\"from\":2,\"fromLane\":0,\"lane\":0,\"to\":3,\"toLane\":0,\"key\":\"main\"}],\"lanes\":2}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "t1",
+          "parents": [
+            "t0"
+          ],
+          "key": "Ada",
+          "mergeKey": null
+        },
+        {
+          "hash": "a",
+          "parents": [
+            "b"
+          ],
+          "key": "main",
+          "mergeKey": null
+        },
+        {
+          "hash": "t0",
+          "parents": [
+            "b"
+          ],
+          "key": "Ada",
+          "mergeKey": null
+        },
+        {
+          "hash": "b",
+          "parents": [],
+          "key": "main",
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"t1\",\"lane\":1,\"key\":\"Ada\"},{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"t0\",\"lane\":1,\"key\":\"Ada\"},{\"hash\":\"b\",\"lane\":0,\"key\":\"main\"}],\"edges\":[{\"from\":0,\"fromLane\":1,\"lane\":1,\"to\":2,\"toLane\":1,\"key\":\"Ada\"},{\"from\":1,\"fromLane\":0,\"lane\":0,\"to\":3,\"toLane\":0,\"key\":\"main\"},{\"from\":2,\"fromLane\":1,\"lane\":1,\"to\":3,\"toLane\":0,\"key\":\"Ada\"}],\"lanes\":2}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "m",
+          "parents": [
+            "a",
+            "x",
+            "y"
+          ],
+          "key": "main",
+          "mergeKey": "Bo"
+        },
+        {
+          "hash": "x",
+          "parents": [
+            "a"
+          ],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "y",
+          "parents": [
+            "a"
+          ],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "a",
+          "parents": [],
+          "key": "main",
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"m\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"x\",\"lane\":1,\"key\":\"Bo\"},{\"hash\":\"y\",\"lane\":2,\"key\":\"Bo\"},{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"}],\"edges\":[{\"from\":0,\"fromLane\":0,\"lane\":1,\"to\":1,\"toLane\":1,\"key\":\"Bo\"},{\"from\":0,\"fromLane\":0,\"lane\":2,\"to\":2,\"toLane\":2,\"key\":\"Bo\"},{\"from\":0,\"fromLane\":0,\"lane\":0,\"to\":3,\"toLane\":0,\"key\":\"main\"},{\"from\":1,\"fromLane\":1,\"lane\":1,\"to\":3,\"toLane\":0,\"key\":\"Bo\"},{\"from\":2,\"fromLane\":2,\"lane\":2,\"to\":3,\"toLane\":0,\"key\":\"Bo\"}],\"lanes\":3}"
+    },
+    {
+      "main": false,
+      "commits": [
+        {
+          "hash": "m",
+          "parents": [
+            "a",
+            "x"
+          ],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "x",
+          "parents": [
+            "a"
+          ],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "a",
+          "parents": [],
+          "key": null,
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"m\",\"lane\":0,\"key\":null},{\"hash\":\"x\",\"lane\":1,\"key\":null},{\"hash\":\"a\",\"lane\":0,\"key\":null}],\"edges\":[{\"from\":0,\"fromLane\":0,\"lane\":1,\"to\":1,\"toLane\":1,\"key\":null},{\"from\":0,\"fromLane\":0,\"lane\":0,\"to\":2,\"toLane\":0,\"key\":null},{\"from\":1,\"fromLane\":1,\"lane\":1,\"to\":2,\"toLane\":0,\"key\":null}],\"lanes\":2}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "a",
+          "parents": [
+            "n"
+          ],
+          "key": "main",
+          "mergeKey": null
+        },
+        {
+          "hash": "n",
+          "parents": [
+            "b"
+          ],
+          "key": "",
+          "mergeKey": null
+        },
+        {
+          "hash": "b",
+          "parents": [
+            "q",
+            "r"
+          ],
+          "key": "main",
+          "mergeKey": ""
+        },
+        {
+          "hash": "q",
+          "parents": [],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "r",
+          "parents": [
+            "s"
+          ],
+          "key": null,
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"n\",\"lane\":0,\"key\":\"\"},{\"hash\":\"b\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"q\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"r\",\"lane\":1,\"key\":\"\"}],\"edges\":[{\"from\":0,\"fromLane\":0,\"lane\":0,\"to\":1,\"toLane\":0,\"key\":\"main\"},{\"from\":1,\"fromLane\":0,\"lane\":0,\"to\":2,\"toLane\":0,\"key\":\"\"},{\"from\":2,\"fromLane\":0,\"lane\":0,\"to\":3,\"toLane\":0,\"key\":\"main\"},{\"from\":2,\"fromLane\":0,\"lane\":1,\"to\":4,\"toLane\":1,\"key\":\"\"},{\"from\":4,\"fromLane\":1,\"lane\":1,\"to\":5,\"toLane\":1,\"key\":\"\"}],\"lanes\":2}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "s",
+          "parents": [
+            "a"
+          ],
+          "key": "Cy",
+          "mergeKey": null
+        },
+        {
+          "hash": "a",
+          "parents": [
+            "b",
+            "s2"
+          ],
+          "key": "main",
+          "mergeKey": "Cy"
+        },
+        {
+          "hash": "s2",
+          "parents": [
+            "b"
+          ],
+          "key": null,
+          "mergeKey": "Dee"
+        },
+        {
+          "hash": "b",
+          "parents": [
+            "off"
+          ],
+          "key": "main",
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"s\",\"lane\":1,\"key\":\"Cy\"},{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"s2\",\"lane\":1,\"key\":\"Cy\"},{\"hash\":\"b\",\"lane\":0,\"key\":\"main\"}],\"edges\":[{\"from\":0,\"fromLane\":1,\"lane\":1,\"to\":1,\"toLane\":0,\"key\":\"Cy\"},{\"from\":1,\"fromLane\":0,\"lane\":1,\"to\":2,\"toLane\":1,\"key\":\"Cy\"},{\"from\":1,\"fromLane\":0,\"lane\":0,\"to\":3,\"toLane\":0,\"key\":\"main\"},{\"from\":2,\"fromLane\":1,\"lane\":1,\"to\":3,\"toLane\":0,\"key\":\"Cy\"},{\"from\":3,\"fromLane\":0,\"lane\":0,\"to\":4,\"toLane\":0,\"key\":\"main\"}],\"lanes\":2}"
+    },
+    {
+      "main": true,
+      "commits": [],
+      "out": "{\"rows\":[],\"edges\":[],\"lanes\":0}"
+    },
+    {
+      "main": true,
+      "commits": [
+        {
+          "hash": "x",
+          "parents": [
+            "y"
+          ],
+          "key": null,
+          "mergeKey": null
+        },
+        {
+          "hash": "a",
+          "parents": [
+            "b"
+          ],
+          "key": "main",
+          "mergeKey": null
+        },
+        {
+          "hash": "y",
+          "parents": [
+            "b"
+          ],
+          "key": null,
+          "mergeKey": null
+        }
+      ],
+      "out": "{\"rows\":[{\"hash\":\"x\",\"lane\":1,\"key\":null},{\"hash\":\"a\",\"lane\":0,\"key\":\"main\"},{\"hash\":\"y\",\"lane\":1,\"key\":null}],\"edges\":[{\"from\":0,\"fromLane\":1,\"lane\":1,\"to\":2,\"toLane\":1,\"key\":null},{\"from\":1,\"fromLane\":0,\"lane\":0,\"to\":3,\"toLane\":0,\"key\":\"main\"},{\"from\":2,\"fromLane\":1,\"lane\":1,\"to\":3,\"toLane\":1,\"key\":null}],\"lanes\":2}"
+    }
+  ],
+  "objectKeys": [
+    {
+      "in": [
+        "Pia",
+        "10",
+        "2",
+        "main",
+        "0",
+        "01",
+        "4294967295",
+        "4294967294",
+        "-1",
+        "1.5",
+        ""
+      ],
+      "out": "{\"0\":4,\"2\":2,\"10\":1,\"4294967294\":7,\"Pia\":0,\"main\":3,\"01\":5,\"4294967295\":6,\"-1\":8,\"1.5\":9,\"\":10}"
+    },
+    {
+      "in": [
+        "b",
+        "a",
+        "c"
+      ],
+      "out": "{\"b\":0,\"a\":1,\"c\":2}"
+    },
+    {
+      "in": [
+        "00",
+        "0",
+        " 1",
+        "1 ",
+        "+1",
+        "1e3",
+        "9007199254740993"
+      ],
+      "out": "{\"0\":1,\"00\":0,\" 1\":2,\"1 \":3,\"+1\":4,\"1e3\":5,\"9007199254740993\":6}"
+    }
+  ],
+  "numbers": [
+    {
+      "in": "1796507230664.0852",
+      "out": "1796507230664.0852"
+    },
+    {
+      "in": "1796507230664",
+      "out": "1796507230664"
+    },
+    {
+      "in": "1700000000000.5",
+      "out": "1700000000000.5"
+    },
+    {
+      "in": "1700000000000.123",
+      "out": "1700000000000.123"
+    },
+    {
+      "in": "1.5",
+      "out": "1.5"
+    },
+    {
+      "in": "0.30000000000000004",
+      "out": "0.30000000000000004"
+    },
+    {
+      "in": "123.456",
+      "out": "123.456"
+    },
+    {
+      "in": "1733420000123.4568",
+      "out": "1733420000123.4568"
+    },
+    {
+      "in": "0",
+      "out": "0"
+    },
+    {
+      "in": "0",
+      "out": "0"
+    },
+    {
+      "in": "1e-7",
+      "out": "1e-7"
+    },
+    {
+      "in": "9007199254740994",
+      "out": "9007199254740994"
+    }
+  ]
+}
