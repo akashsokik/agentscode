@@ -50,6 +50,8 @@ let server: UtilityProcess | null = null;
 let core: CoreSidecar | null = null;
 /** The TypeScript server's own port behind the front door, or null: it listens on PORT itself, as before R1. */
 let upstreamPort: number | null = null;
+/** The user's key, once the server sent it: the front door gets it too, again after a restart (ACH-N198). */
+let userKey: string | null = null;
 
 /**
  * Before the server starts: when rust.json says "front": "rust" and podcode-core is built, the front
@@ -70,6 +72,7 @@ async function prepareFront(): Promise<void> {
   const start = async () => {
     const started = await startFrontDoor({ binary, publicPort: PORT, upstreamPort: upstream, dataDir, log: line => console.error(`[podcode-core] ${line}`) });
     core = started;
+    if (userKey) started.sendUserKey(userKey);
     console.log(`podcode-core is the front door on 127.0.0.1:${PORT}, to the server on ${upstream} (pid ${started.pid}, ${Math.round(started.startMs)} ms)`);
     // It should never stop while the app runs; if it does, it is started again on the same ports.
     void started.exited.then(code => {
@@ -167,6 +170,8 @@ function markReady(): void {
  * (electron/browser.ts), so a page an agent opens there never gets it.
  */
 function useUserKey(token: string): void {
+  userKey = token;
+  core?.sendUserKey(token);
   const hosts = ['127.0.0.1', 'localhost'];
   const urls = hosts.flatMap(host => [`http://${host}:${PORT}/*`, `ws://${host}:${PORT}/*`]);
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {

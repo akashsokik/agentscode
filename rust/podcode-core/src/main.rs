@@ -4,10 +4,20 @@
 //!   podcode-core --port <n> --upstream <m> [--data-dir <dir>]  the front door (ACH-258): every request
 //!                                                              and upgrade to 127.0.0.1:<m>
 //!
+//!   podcode-core                                               the server (PORT set, no arguments): the
+//!                                                              front door on PORT, with the TypeScript
+//!                                                              server it starts itself behind it (below)
+//!
 //! It listens on 127.0.0.1:<n> (0: a free port) and prints one line, `podcode-core listening on
 //! 127.0.0.1:<port>`, once it does. It exits when its parent goes (its stdin, a pipe from the parent,
 //! ends), on SIGTERM or on Ctrl-C. As the front door it reads `<data dir>/rust.json` and holds
 //! `<data dir>/rust-core.lock` while it runs (switches.rs).
+//!
+//! The server mode is how PodCode runs without Electron, and what the contract suite's target=rust
+//! starts (tests/contract/README.md, "What a Rust target must honour"): it takes its settings from the
+//! environment like `node server/index.ts` does, starts that server on a free loopback port with
+//! PODCODE_PUBLIC_PORT=PORT, passes its output through (sign-in codes included), and stops it on TERM.
+//! Until R14 retires TypeScript, the TypeScript server is the whole app behind the front door.
 
 mod events;
 mod family;
@@ -17,15 +27,21 @@ mod switches;
 mod proxy_tests;
 
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
-use tokio::io::AsyncReadExt;
 
 struct Args {
     port: u16,
     upstream: Option<u16>,
     data_dir: Option<PathBuf>,
+    /// No arguments and PORT set: the server mode.
+    serve: bool,
 }
 
 fn args() -> Result<Args, String> {
+    if std::env::args().len() == 1 {
+        if let Some(port) = std::env::var("PORT").ok().and_then(|p| p.parse().ok()) {
+            return Ok(Args { port, upstream: None, data_dir: None, serve: true });
+        }
+    }
     let mut it = std::env::args().skip(1);
     let (mut port, mut upstream, mut data_dir) = (None, None, None);
     let num = |name: &str, v: Option<String>| -> Result<u16, String> {
@@ -44,19 +60,26 @@ fn args() -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>]]")?, upstream, data_dir })
+    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>]], or PORT=<n> podcode-core")?, upstream, data_dir, serve: false })
 }
 
-/// Resolves when the parent is gone: stdin reaches its end (or fails).
-async fn parent_gone() {
-    let mut stdin = tokio::io::stdin();
-    let mut buf = [0u8; 256];
-    loop {
-        match stdin.read(&mut buf).await {
-            Ok(0) | Err(_) => return,
-            Ok(_) => continue,
+/// Resolves when the parent is gone: stdin reaches its end (or fails). Until then each line from the
+/// parent may carry the user's key, `{"userKey":"<hex>"}` (ACH-N198: over stdin, never argv or env).
+async fn parent_gone(front: Option<Arc<proxy::Front>>) {
+    use tokio::io::AsyncBufReadExt;
+    let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        let Ok(message) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+        if let (Some(front), Some(key)) = (front.as_ref(), message.get("userKey").and_then(|k| k.as_str())) {
+            front.context.set_user_key(Some(key.to_string()));
         }
     }
+}
+
+/// A contract run's key (tests/contract/README.md): PODCODE_CONTRACT_KEY, 64 hex digits, only with PODCODE_CONTRACT=1.
+fn contract_key() -> Option<String> {
+    if std::env::var("PODCODE_CONTRACT").ok().as_deref() != Some("1") { return None; }
+    std::env::var("PODCODE_CONTRACT_KEY").ok().filter(|k| k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 async fn terminated() {
@@ -84,6 +107,42 @@ async fn main() {
             std::process::exit(2);
         }
     };
+    // The server mode: the public port first (a taken one is reported as the harness expects), then
+    // the TypeScript server on a free loopback port behind it.
+    let mut server_listener = None;
+    let mut typescript: Option<tokio::process::Child> = None;
+    let mut args = args;
+    if args.serve {
+        let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], args.port))).await {
+            Ok(listener) => listener,
+            Err(err) => {
+                eprintln!("Port {} is busy ({err}; EADDRINUSE). Is PodCode already running? Set PORT=... to use another port.", args.port);
+                std::process::exit(1);
+            }
+        };
+        let internal = match std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()) {
+            Ok(addr) => addr.port(),
+            Err(err) => {
+                eprintln!("podcode-core: no free port for the TypeScript server: {err}");
+                std::process::exit(1);
+            }
+        };
+        match tokio::process::Command::new("node")
+            .arg("server/index.ts")
+            .env("PORT", internal.to_string())
+            .env("PODCODE_PUBLIC_PORT", args.port.to_string())
+            .kill_on_drop(true)
+            .spawn()
+        {
+            Ok(child) => typescript = Some(child),
+            Err(err) => {
+                eprintln!("podcode-core: cannot start the TypeScript server (node server/index.ts): {err}");
+                std::process::exit(1);
+            }
+        }
+        args.upstream = Some(internal);
+        server_listener = Some(listener);
+    }
     // The front door's switches and lock, before it listens: a second core on the same data dir stops here.
     let mut _lock = None;
     let front = if let Some(upstream) = args.upstream {
@@ -100,27 +159,62 @@ async fn main() {
             }
         }
         let families = family::enabled(&switches);
-        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks), families, context: family::Context { data_dir: dir, upstream } }))
+        Some(Arc::new(proxy::Front { upstream, hooks: Arc::new(events::NoHooks), families, context: family::Context::new(dir, upstream, contract_key()) }))
     } else {
         None
     };
-    let listener = match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], args.port))).await {
-        Ok(listener) => listener,
-        Err(err) => {
-            eprintln!("podcode-core: cannot listen on 127.0.0.1:{}: {err}", args.port);
-            std::process::exit(1);
-        }
+    let listener = match server_listener {
+        Some(listener) => listener,
+        None => match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], args.port))).await {
+            Ok(listener) => listener,
+            Err(err) => {
+                eprintln!("podcode-core: cannot listen on 127.0.0.1:{}: {err}", args.port);
+                std::process::exit(1);
+            }
+        },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
     }
-    let serve = proxy::serve(listener, front);
+    let serve = proxy::serve(listener, front.clone());
+    if let Some(mut ts) = typescript {
+        // The server mode: no parent pipe (stdin may be closed from the start); TERM ends both, and the
+        // TypeScript server ending ends this too, with its code.
+        tokio::select! {
+            _ = serve => {}
+            status = ts.wait() => {
+                let code = status.ok().and_then(|s| s.code()).unwrap_or(1);
+                eprintln!("podcode-core: the TypeScript server exited ({code})");
+                drop(_lock);
+                std::process::exit(if code == 0 { 1 } else { code });
+            }
+            _ = terminated() => {
+                // It stops its agents on TERM (server/index.ts); KILL after 4 s.
+                if let Some(pid) = ts.id() { signal(pid, SIGTERM); }
+                if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
+            }
+        }
+        return;
+    }
     tokio::select! {
         _ = serve => {}
-        _ = parent_gone() => {}
+        _ = parent_gone(front) => {}
         _ = terminated() => {}
     }
     // _lock drops here: the lock file goes with the process.
 }
+
+const SIGTERM: i32 = 15;
+
+#[cfg(unix)]
+fn signal(pid: u32, sig: i32) {
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    unsafe { kill(pid as i32, sig); }
+}
+
+#[cfg(not(unix))]
+fn signal(_pid: u32, _sig: i32) {}

@@ -2,6 +2,7 @@
 //! two processes"). `/ws` carries events from server to client only, so the front door can:
 //! - patch the fields it owns in the first `snapshot` frame (say `terminals`, once R7 owns them);
 //! - merge its own events into the TypeScript stream.
+//!
 //! The client still sees one stream. No slice owns any field in this build: `NoHooks` is inactive,
 //! and /ws is joined byte for byte in proxy.rs.
 

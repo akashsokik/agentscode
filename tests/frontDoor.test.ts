@@ -53,6 +53,10 @@ test('Electron: the front door when rust.json says so and the binary is there, e
   assert.match(main, /startFrontDoor\(\{ binary, publicPort: PORT, upstreamPort: upstream, dataDir,/);
   assert.match(main, /\.\.\.\(upstreamPort \? \{ PORT: String\(upstreamPort\), PODCODE_PUBLIC_PORT: String\(PORT\) \} : \{\}\),/);
   assert.match(main, /await prepareFront\(\);\n      startServer\(\);/);
+  // The user's key goes to the front door over stdin as soon as the server sends it, and again after a restart (ACH-N198).
+  assert.match(main, /function useUserKey\(token: string\): void \{\n  userKey = token;\n  core\?\.sendUserKey\(token\);/);
+  assert.match(main, /core = started;\n    if \(userKey\) started\.sendUserKey\(userKey\);/);
+  assert.doesNotMatch(read('electron/coreSidecar.ts'), /userKey.*args|PODCODE_USER_KEY/, 'never argv or env');
 });
 
 /** The TypeScript server in a child process, on `upstream`, told its public port is `publicPort`. */
@@ -99,7 +103,14 @@ test('the real TypeScript server behind podcode-core: guards, tickets, /ws and h
     const base = `http://127.0.0.1:${pub}`;
     const health = await (await fetch(`${base}/api/health`)).json() as { ok: boolean };
     assert.equal(health.ok, true, 'the TypeScript server answers through it');
-    assert.equal((await (await fetch(`${base}/__core/health`)).json() as { front: boolean; upstream: number }).upstream, upstream);
+    const coreHealth = async () => await (await fetch(`${base}/__core/health`)).json() as { front: boolean; upstream: number; keyed: boolean };
+    assert.equal((await coreHealth()).upstream, upstream);
+    // The user key reaches it over stdin (ACH-N198); until then its families serve nothing.
+    assert.equal((await coreHealth()).keyed, false);
+    front.sendUserKey('not a key');
+    front.sendUserKey(ts.info.token);
+    for (let i = 0; i < 50 && !(await coreHealth()).keyed; i++) await new Promise(r => setTimeout(r, 20));
+    assert.equal((await coreHealth()).keyed, true, 'keyed once Electron sends the key');
     // The user-key guard works unchanged behind it.
     assert.equal((await fetch(`${base}/api/state`)).status, 401);
     assert.equal((await fetch(`${base}/api/state`, { headers: { 'x-podcode-user': ts.info.token } })).status, 200);

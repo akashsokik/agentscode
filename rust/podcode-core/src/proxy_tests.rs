@@ -78,7 +78,7 @@ async fn start_upstream() -> u16 {
 async fn start_front(upstream: u16, hooks: Arc<dyn EventHooks>) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks, families: Vec::new(), context: crate::family::Context { data_dir: std::env::temp_dir(), upstream } }))));
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks, families: Vec::new(), context: crate::family::Context::new(std::env::temp_dir(), upstream, None) }))));
     port
 }
 
@@ -196,7 +196,7 @@ impl crate::family::Family for Pong {
         req.uri().path() == "/api/pong"
     }
     fn handle<'a>(&'a self, _req: Request<Incoming>, ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
-        Box::pin(async move { Response::new(Full::new(Bytes::from(format!("rust pong, upstream {}", ctx.upstream))).map_err(|never| match never {}).boxed_unsync()) })
+        Box::pin(async move { Ok(Response::new(Full::new(Bytes::from(format!("rust pong, upstream {}", ctx.upstream))).map_err(|never| match never {}).boxed_unsync())) })
     }
 }
 
@@ -206,8 +206,8 @@ async fn a_family_answers_what_it_owns_and_everything_else_still_goes_to_typescr
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let front = listener.local_addr().unwrap().port();
     let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(Pong)];
-    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context { data_dir: std::env::temp_dir(), upstream } }))));
-    let (status, _, body) = raw(front, "GET /api/pong HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, Some(KEY.into())) }))));
+    let (status, _, body) = raw(front, "GET /api/pong HTTP/1.1\r\nHost: 127.0.0.1:4320\r\nX-PodCode-User: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\nConnection: close\r\n\r\n").await;
     assert_eq!((status, body), (200, format!("rust pong, upstream {upstream}")));
     let (status, head, _) = raw(front, "GET /api/other HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
     assert_eq!(status, 200);
@@ -231,11 +231,62 @@ async fn an_axum_router_plugs_in_as_a_family() {
     let router = axum::Router::new().route("/api/files/tree", axum::routing::get(|| async { axum::Json(json!({ "from": "rust" })) }));
     let family = crate::family::AxumFamily { name: "files", owns: |req| req.uri().path().starts_with("/api/files/"), router };
     let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(family)];
-    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context { data_dir: std::env::temp_dir(), upstream } }))));
-    let (status, _, body) = raw(front, "GET /api/files/tree?root=x HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    tokio::spawn(serve(listener, Some(Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, Some(KEY.into())) }))));
+    let (status, _, body) = raw(front, "GET /api/files/tree?root=x HTTP/1.1\r\nHost: localhost:4320\r\nX-PodCode-User: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\r\nConnection: close\r\n\r\n").await;
     assert_eq!(status, 200);
     assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "from": "rust" }));
     let (status, head, _) = raw(front, "GET /api/state HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
     assert_eq!(status, 200);
     assert!(head.to_ascii_lowercase().contains("x-upstream: ts"));
+}
+
+const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// Answers /api/pong/<id> only for id "known"; hands anything else back to TypeScript.
+struct Picky;
+impl crate::family::Family for Picky {
+    fn name(&self) -> &'static str {
+        "picky"
+    }
+    fn owns(&self, req: &Request<Incoming>) -> bool {
+        req.uri().path().starts_with("/api/pong/")
+    }
+    fn handle<'a>(&'a self, req: Request<Incoming>, _ctx: &'a crate::family::Context) -> crate::family::Reply<'a> {
+        Box::pin(async move {
+            if req.uri().path() == "/api/pong/known" { Ok(Response::new(Full::new(Bytes::from("rust")).map_err(|never| match never {}).boxed_unsync())) } else { Err(req) }
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_family_serves_only_what_it_can_prove_and_typescript_answers_the_rest() {
+    let upstream = start_upstream().await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let front = listener.local_addr().unwrap().port();
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![Arc::new(Picky)];
+    let front_state = Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families, context: crate::family::Context::new(std::env::temp_dir(), upstream, None) });
+    tokio::spawn(serve(listener, Some(front_state.clone())));
+    let ask = |host: &str, key: &str, path: &str| format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nX-PodCode-User: {key}\r\nConnection: close\r\n\r\n");
+    let from_ts = |head: &str| head.to_ascii_lowercase().contains("x-upstream: ts");
+    // No key given to the front door yet: inert, TypeScript answers.
+    let (_, head, _) = raw(front, &ask("127.0.0.1:1", KEY, "/api/pong/known")).await;
+    assert!(from_ts(&head), "no key: everything to TS");
+    front_state.context.set_user_key(Some(KEY.into()));
+    let (_, head, body) = raw(front, &ask("127.0.0.1:1", KEY, "/api/pong/known")).await;
+    assert!(!from_ts(&head) && body == "rust", "local, keyed, known: Rust serves it");
+    for (host, key, path, why) in [
+        ("127.0.0.1:1", &KEY[1..], "/api/pong/known", "a wrong key"),
+        ("127.0.0.1:1", "", "/api/pong/known", "no key"),
+        ("evil.example:1", KEY, "/api/pong/known", "a foreign Host"),
+        ("127.0.0.1:1", KEY, "/api/pong/unknown", "an entity the family cannot confirm"),
+    ] {
+        let (_, head, _) = raw(front, &ask(host, key, path)).await;
+        assert!(from_ts(&head), "{why}: TypeScript answers");
+    }
+}
+
+#[test]
+fn local_hosts() {
+    for host in ["127.0.0.1", "127.0.0.1:4320", "localhost:1", "LOCALHOST", "[::1]:4320"] { assert!(crate::family::is_local_host(host), "{host}"); }
+    for host in ["evil.example", "127.0.0.1.evil:1", "[::2]:1", ""] { assert!(!crate::family::is_local_host(host), "{host}"); }
 }

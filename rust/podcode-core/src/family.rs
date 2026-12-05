@@ -5,6 +5,14 @@
 //!
 //! A family lives in its own module (src/families/<name>.rs) and is listed in `all()`. It never
 //! touches the proxy or main.rs.
+//!
+//! Rust serves only what it can prove (ACH-N198). The front door hands a request to a family only
+//! when its Host is local and its x-podcode-user equals the user key podcode-core was given
+//! (constant-time). Everything else goes to TypeScript unchanged, which keeps rendering every 401,
+//! 403 and 404. With no key yet, no family sees anything. A family that cannot confirm the rest (the
+//! agent or transcript it names exists) declines, handing the request back to go to TypeScript.
+
+use std::sync::RwLock;
 
 use crate::proxy::Body;
 use hyper::{body::Incoming, Request, Response};
@@ -17,16 +25,51 @@ pub struct Context {
     pub data_dir: PathBuf,
     /// The TypeScript server's port, for a family that must still ask it something.
     pub upstream: u16,
+    /// The user's key: from Electron over stdin, or PODCODE_CONTRACT_KEY in a contract run. None: no family serves.
+    user_key: RwLock<Option<String>>,
 }
 
-pub type Reply<'a> = Pin<Box<dyn Future<Output = Response<Body>> + Send + 'a>>;
+impl Context {
+    pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
+        Context { data_dir, upstream, user_key: RwLock::new(user_key.filter(|k| !k.is_empty())) }
+    }
+    pub fn set_user_key(&self, key: Option<String>) {
+        *self.user_key.write().unwrap() = key.filter(|k| !k.is_empty());
+    }
+    pub fn has_user_key(&self) -> bool {
+        self.user_key.read().unwrap().is_some()
+    }
+    /// What the front door proves before a family sees a request: a local Host and the user's key.
+    pub fn authorized(&self, req: &Request<Incoming>) -> bool {
+        let key = self.user_key.read().unwrap();
+        let Some(key) = key.as_deref() else { return false };
+        let host_ok = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).map(is_local_host).unwrap_or(false);
+        let given = req.headers().get("x-podcode-user").map(|v| v.as_bytes()).unwrap_or(b"");
+        host_ok && same(given, key.as_bytes())
+    }
+}
+
+/// 127.0.0.1, localhost or [::1], with any port (server/app.ts isLocalHost).
+pub fn is_local_host(host: &str) -> bool {
+    let name = if let Some(rest) = host.strip_prefix('[') { rest.split(']').next().map(|h| format!("[{h}]")).unwrap_or_default() } else { host.split(':').next().unwrap_or("").to_string() };
+    matches!(name.to_ascii_lowercase().as_str(), "127.0.0.1" | "localhost" | "[::1]")
+}
+
+/// Equal in constant time for equal lengths (the length itself is not secret: keys are 64 hex digits).
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// A family's answer: the response, or the request handed back (`Err`) to go to TypeScript unchanged.
+pub type Reply<'a> = Pin<Box<dyn Future<Output = Result<Response<Body>, Request<Incoming>>> + Send + 'a>>;
 
 pub trait Family: Send + Sync {
     /// Its name in rust.json's "families" (say "files"); it answers only while that says "rust".
     fn name(&self) -> &'static str;
     /// Whether the request is this family's, from its method and path (cheap: called per request).
     fn owns(&self, req: &Request<Incoming>) -> bool;
-    /// Answers a request it owns. Its guards (localOnly, userOnly) are its own to apply (R3, auth.rs).
+    /// Answers a request it owns, which the front door has proved local and keyed; or hands it back
+    /// (`Err(req)`) when it cannot prove the rest, and TypeScript answers.
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a>;
 }
 
@@ -63,7 +106,7 @@ impl Family for AxumFamily {
         let router = self.router.clone();
         Box::pin(async move {
             let response = router.oneshot(req).await.unwrap_or_else(|never| match never {});
-            response.map(|body| body.map_err(|e| -> crate::proxy::BoxError { e.into() }).boxed_unsync())
+            Ok(response.map(|body| body.map_err(|e| -> crate::proxy::BoxError { e.into() }).boxed_unsync()))
         })
     }
 }

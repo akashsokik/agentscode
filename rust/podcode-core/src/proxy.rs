@@ -51,7 +51,8 @@ fn is_upgrade(req: &Request<Incoming>) -> bool {
 
 /// podcode-core's own route: whether it runs and where it forwards. Under /__core/ so it never shadows a TypeScript route.
 fn health(front: &Front) -> Response<Body> {
-    let body = serde_json::json!({ "ok": true, "name": "podcode-core", "version": env!("CARGO_PKG_VERSION"), "front": true, "upstream": front.upstream });
+    // keyed: whether it has the user's key, so families may serve (ACH-N198). Never the key itself.
+    let body = serde_json::json!({ "ok": true, "name": "podcode-core", "version": env!("CARGO_PKG_VERSION"), "front": true, "upstream": front.upstream, "keyed": front.context.has_user_key() });
     full(StatusCode::OK, "application/json", body.to_string())
 }
 
@@ -59,9 +60,15 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     if req.uri().path() == "/__core/health" {
         return Ok(health(&front));
     }
-    // A request a Rust family owns is answered here; everything else goes to TypeScript.
+    // A request a Rust family owns, from a local Host with the user's key (ACH-N198), is answered here
+    // unless the family hands it back; everything else goes to TypeScript unchanged.
     if let Some(family) = front.families.iter().find(|f| f.owns(&req)) {
-        return Ok(family.handle(req, &front.context).await);
+        if front.context.authorized(&req) {
+            match family.handle(req, &front.context).await {
+                Ok(response) => return Ok(response),
+                Err(declined) => req = declined,
+            }
+        }
     }
     let upstream = match TcpStream::connect(("127.0.0.1", front.upstream)).await {
         Ok(stream) => stream,

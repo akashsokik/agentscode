@@ -42,6 +42,11 @@ export interface CoreSidecar {
   stop(graceMs?: number): Promise<void>;
   /** Resolves when it exits, by stop() or on its own. */
   readonly exited: Promise<number | null>;
+  /**
+   * Gives the front door the user's key (ACH-N198) over its stdin, never argv or env, so its Rust
+   * families can serve requests they can prove are the user's. Without one they serve nothing.
+   */
+  sendUserKey(key: string): void;
 }
 
 /** Starts podcode-core on `port` and waits until it listens (or fails: it exited, or the timeout). */
@@ -82,7 +87,11 @@ export async function startCoreSidecar(binary: string, port: number, options: { 
     throw err;
   }
   if (child.pid === undefined) throw new Error('podcode-core has no pid.');
-  return { pid: child.pid, port, startMs: performance.now() - started, stop, exited };
+  const sendUserKey = (key: string) => {
+    if (!/^[a-f0-9]{64}$/.test(key) || child.exitCode !== null || child.signalCode !== null) return;
+    child.stdin?.write(`${JSON.stringify({ userKey: key })}\n`);
+  };
+  return { pid: child.pid, port, startMs: performance.now() - started, stop, exited, sendUserKey };
 }
 
 export interface FrontDoorOptions {
