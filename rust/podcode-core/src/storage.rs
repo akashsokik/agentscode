@@ -5,11 +5,18 @@
 pub mod cache;
 
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
 use std::collections::{HashMap, HashSet};
+#[cfg(unix)]
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::PathBuf;
+#[cfg(unix)]
+use std::path::{Component, Path};
+#[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
+// Keep the source DTOs identical on every platform; non-Unix scans decline before reading them.
+#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
@@ -18,6 +25,7 @@ pub struct Source {
     pub agents: Vec<Agent>,
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Agent {
@@ -28,6 +36,7 @@ pub struct Agent {
     pub name_order: usize,
     pub worktree: Option<Worktree>,
 }
+#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Clone, Deserialize)]
 pub struct Worktree {
     pub path: PathBuf,
@@ -57,6 +66,7 @@ pub struct Snapshot {
     pub agents: Vec<AgentBytes>,
     pub shared: indexmap::IndexMap<&'static str, u64>,
 }
+#[cfg(unix)]
 const CATEGORIES: [&str; 10] = [
     "transcripts",
     "channels",
@@ -69,8 +79,10 @@ const CATEGORIES: [&str; 10] = [
     "unassignedAgents",
     "unassignedWorktrees",
 ];
+#[cfg(unix)]
 const MAX_SAFE: u64 = 9_007_199_254_740_991;
 
+#[cfg(unix)]
 fn absolute(path: &Path) -> Option<PathBuf> {
     let path = if path.is_absolute() {
         path.to_owned()
@@ -333,6 +345,6 @@ pub fn scan(source: Source) -> Option<Snapshot> {
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "storage_tests.rs"]
 mod tests;
