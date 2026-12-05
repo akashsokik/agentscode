@@ -43,9 +43,10 @@ const checks = [
   ['podcode-merge-lock hook', path.join(app, 'out', 'scripts', 'hooks', 'podcode-merge-lock')],
   ['electron-updater', path.join(modules, 'electron-updater', 'package.json')],
   [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
-  // Third-party notices (ACH-327): NOTICE, and the Rust crates' license texts beside it.
-  ['NOTICE', path.join(app, 'NOTICE')],
-  ['Rust crates\' license texts', path.join(app, 'RUST-LICENSES.txt')],
+  // Third-party notices (ACH-327, ACH-338): NOTICE and the Rust crates' license texts, which
+  // build:desktop writes into out/ for the Cargo.lock it builds.
+  ['NOTICE', path.join(app, 'out', 'NOTICE')],
+  ['Rust crates\' license texts', path.join(app, 'out', 'RUST-LICENSES.txt')],
   // The Rust sidecar (ACH-253), an extra resource beside the app folder.
   ['podcode-core (Rust sidecar)', path.join(resources, platform === 'win32' ? 'podcode-core.exe' : 'podcode-core')],
 ];

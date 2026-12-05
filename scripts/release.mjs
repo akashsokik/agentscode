@@ -88,7 +88,9 @@ function prepare() {
   if (packageVersion() !== version) {
     execFileSync('npm', ['version', version, '--no-git-tag-version', '--allow-same-version'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
   }
-  git('add', 'package.json', 'package-lock.json', notesRel);
+  // The committed notices are refreshed here only (ACH-338): every build writes its own into out/.
+  execFileSync(process.execPath, [path.join(root, 'scripts', 'rust-notices.mjs')], { cwd: root, stdio: 'inherit' });
+  git('add', 'package.json', 'package-lock.json', notesRel, 'NOTICE', 'RUST-LICENSES.txt');
   git('commit', '-q', '-m', `chore(release): PodCode v${version}`);
   console.log(`committed: chore(release): PodCode v${version}`);
   console.log(`next: git push origin ${branch} && npm run release:tag -- ${version}`);
