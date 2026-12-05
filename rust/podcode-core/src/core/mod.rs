@@ -14,6 +14,7 @@
 
 pub mod dreams;
 pub mod hub;
+pub mod issues;
 pub mod router;
 pub mod runtime;
 
