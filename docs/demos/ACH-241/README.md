@@ -1,5 +1,9 @@
 # ACH-241: more ASCII backgrounds (demo, ACH-D200 follow-up)
 
+> Removed from the app in ACH-244 (ACH-D202): the user found the backgrounds too distracting. Home keeps
+> its own faint logo halftone, as before ACH-240. This folder stays as the record; its scripts refer to
+> code that no longer exists.
+
 A look demo for the user's OK. Nothing in `web/` changes until it is approved.
 
 Five new ASCII backgrounds, beside ACH-240's ASCII orb. All are our own procedural designs: brightness

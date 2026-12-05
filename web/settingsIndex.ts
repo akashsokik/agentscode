@@ -39,8 +39,6 @@ export const AWARENESS_HELP: Record<Settings['awareness'], string> = {
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'theme', section: 'appearance', group: 'Look', title: 'Theme', description: 'Dark, light, or follow the system', keywords: 'dark light system mode colours' },
   { id: 'avatars', section: 'appearance', group: 'Look', title: 'Avatars', description: 'Its own colour or the text colour; dots or solid cells; with or without a tile', keywords: 'ink colour icons dots solid cells tile tinted background' },
-  { id: 'background', section: 'appearance', group: 'Look', title: 'Background', description: 'Behind the panes: a dotted orb, the same orb in characters, the logo\'s halftone, or nothing', keywords: 'orb ascii halftone logo wallpaper dots home' },
-  { id: 'ascii-style', section: 'appearance', group: 'Look', title: 'ASCII style', description: 'What the characters draw: the orb, contour lines, drifting characters, or a tunnel', keywords: 'ascii orb contours drift tunnel characters background' },
 
   { id: 'awareness', section: 'messaging', group: 'Who can message', title: 'Agents can message', description: 'Replies, and members of a shared channel, always get through', keywords: 'awareness off own project this machine same project all projects paired machines communication' },
   { id: 'message-budget', section: 'messaging', group: 'Who can message', title: 'Message budget', description: 'Messages per collaboration, replies included; 0 means no limit', keywords: 'limit hand-offs' },
