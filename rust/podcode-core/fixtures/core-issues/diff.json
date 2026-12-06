@@ -1,0 +1,933 @@
+[
+  {
+    "name": "nothing changed",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": null
+  },
+  {
+    "name": "the agent changed",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": null,
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "agentId": null
+    }
+  },
+  {
+    "name": "held mail appeared",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": {
+        "count": 2,
+        "reason": "quiet hours"
+      },
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "held": {
+        "count": 2,
+        "reason": "quiet hours"
+      }
+    }
+  },
+  {
+    "name": "held mail went",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": {
+        "count": 1,
+        "reason": "r"
+      },
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "held": null
+    }
+  },
+  {
+    "name": "held mail missing on one side",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": null
+  },
+  {
+    "name": "one issue changed",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "done",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [
+          {
+            "id": "1",
+            "key": "ACH-1",
+            "text": "Issue 1",
+            "status": "done",
+            "order": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "an issue added",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        },
+        {
+          "id": "3",
+          "key": "ACH-3",
+          "text": "Issue 3",
+          "status": "todo",
+          "order": 2
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [
+          {
+            "id": "3",
+            "key": "ACH-3",
+            "text": "Issue 3",
+            "status": "todo",
+            "order": 2
+          }
+        ],
+        "order": [
+          "1",
+          "2",
+          "3"
+        ]
+      }
+    }
+  },
+  {
+    "name": "an issue removed",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [],
+        "order": [
+          "2"
+        ]
+      }
+    }
+  },
+  {
+    "name": "reordered",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        },
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [],
+        "order": [
+          "2",
+          "1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "reordered and changed",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [
+          {
+            "id": "2",
+            "key": "ACH-2",
+            "text": "Issue 2",
+            "status": "todo",
+            "order": 0
+          },
+          {
+            "id": "1",
+            "key": "ACH-1",
+            "text": "Issue 1",
+            "status": "todo",
+            "order": 1
+          }
+        ],
+        "order": [
+          "2",
+          "1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "the same text in another key order",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "key": "ACH-1",
+          "id": "1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [
+          {
+            "key": "ACH-1",
+            "id": "1",
+            "text": "Issue 1",
+            "status": "todo",
+            "order": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "several lists",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [
+        {
+          "id": "a1",
+          "question": "Q?"
+        }
+      ],
+      "log": [
+        {
+          "id": "l1",
+          "at": 5
+        }
+      ],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [
+        {
+          "id": "r1",
+          "name": "R"
+        }
+      ],
+      "held": null,
+      "issueActions": [
+        "retry"
+      ]
+    },
+    "patch": {
+      "issueActions": [
+        "retry"
+      ],
+      "asks": {
+        "upsert": [
+          {
+            "id": "a1",
+            "question": "Q?"
+          }
+        ],
+        "order": [
+          "a1"
+        ]
+      },
+      "log": {
+        "upsert": [
+          {
+            "id": "l1",
+            "at": 5
+          }
+        ],
+        "order": [
+          "l1"
+        ]
+      },
+      "routines": {
+        "upsert": [
+          {
+            "id": "r1",
+            "name": "R"
+          }
+        ],
+        "order": [
+          "r1"
+        ]
+      }
+    }
+  },
+  {
+    "name": "from empty",
+    "previous": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "next": {
+      "agentId": "sup",
+      "asks": [],
+      "log": [],
+      "issues": [
+        {
+          "id": "1",
+          "key": "ACH-1",
+          "text": "Issue 1",
+          "status": "todo",
+          "order": 0
+        },
+        {
+          "id": "2",
+          "key": "ACH-2",
+          "text": "Issue 2",
+          "status": "todo",
+          "order": 1
+        }
+      ],
+      "routines": [],
+      "held": null,
+      "issueActions": [
+        "retry",
+        "release",
+        "cancel"
+      ]
+    },
+    "patch": {
+      "issues": {
+        "upsert": [
+          {
+            "id": "1",
+            "key": "ACH-1",
+            "text": "Issue 1",
+            "status": "todo",
+            "order": 0
+          },
+          {
+            "id": "2",
+            "key": "ACH-2",
+            "text": "Issue 2",
+            "status": "todo",
+            "order": 1
+          }
+        ],
+        "order": [
+          "1",
+          "2"
+        ]
+      }
+    }
+  }
+]

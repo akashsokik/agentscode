@@ -23,7 +23,7 @@ import { createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
-import { coreIsRust, enterCoreRustMode, rustOwnsCore } from './coreMode.ts';
+import { coreIsRust, coreOwnership, enterCoreRustMode, guardCoreWrites } from './coreMode.ts';
 import { coreMail } from './coreClient.ts';
 import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
@@ -45,9 +45,13 @@ const watchdog = new StallWatchdog({ dir: LOGS_DIR }).start();
 const [claude, codex, orcacode, antigravity] = await Promise.all([detectEngine('claude'), detectEngine('codex'), detectEngine('orcacode'), detectEngine('agy')]);
 // "core": "rust" (ACH-355, R11-12): rust.json, or a running podcode-core's lock, gives the core files to
 // the Rust core. Decided before the Store reads them: this server then reads them and never writes them.
-if (rustOwnsCore(DATA_DIR)) {
+const ownership = coreOwnership(DATA_DIR);
+if (ownership.rust) {
   enterCoreRustMode(DATA_DIR);
-  console.log('[core] "core": "rust": the Rust core owns state.json, super.json, issues.json and the agents; this server only reads them');
+  guardCoreWrites();
+  console.log(`[core] "core": "rust" (${ownership.why}): the Rust core owns state.json, super.json, issues.json and the agents; this server only reads them`);
+} else if (/stale/.test(ownership.why)) {
+  console.log(`[core] "core": "ts": ${ownership.why}`);
 }
 // The user's key to the API (server/userAuth.ts): to the desktop app's main process over
 // parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main

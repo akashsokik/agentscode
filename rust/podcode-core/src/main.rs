@@ -40,6 +40,7 @@ mod prs;
 mod state;
 mod usage;
 mod usage_read;
+mod untrusted;
 mod work;
 #[path = "core/mod.rs"]
 mod core_runtime;

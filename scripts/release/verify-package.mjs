@@ -49,6 +49,7 @@ const checks = [
   ['Rust crates\' license texts', path.join(app, 'out', 'RUST-LICENSES.txt')],
   // The Rust sidecar (ACH-253), an extra resource beside the app folder.
   ['podcode-core (Rust sidecar)', path.join(resources, platform === 'win32' ? 'podcode-core.exe' : 'podcode-core')],
+  ['podcode-mcp (Rust comms MCP)', path.join(resources, platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp')],
 ];
 const ptyBinary = [path.join(pty, 'build', 'Release', 'pty.node'), path.join(pty, 'prebuilds', `${platform}-${arch}`, 'pty.node')];
 
