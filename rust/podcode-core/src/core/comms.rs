@@ -17,8 +17,15 @@
 //! Locking: the Store's lock first, then the Mailbox's, then Channels'; a command and the events it
 //! produces happen under the Store lock.
 
-use super::issues::IssuesService;
+use super::issues::{Issues, IssuesService};
+use super::router::{CoreRequest, CoreRouter, Handler};
 use super::runtime::{Runtime, Service};
+use crate::proxy::{full, Body};
+use crate::state::mailbox::{split_peer_id, MailError};
+use http_body_util::BodyExt;
+use hyper::{Method, Response, StatusCode};
+use podcode_core::superstore::{Actor, Patch};
+use serde_json::Map;
 use crate::state::channels::{ChannelHost, Channels, ChannelsCtx, Host};
 use crate::state::{js, jsjson};
 use crate::state::mailbox::{Ctx, Delivery, Mailbox};
@@ -76,8 +83,7 @@ pub struct Comms {
 impl Default for Comms {
     fn default() -> Self {
         let now = Box::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0));
-        let new_id = Box::new(uuid);
-        Comms { mailbox: Mutex::new(Mailbox::new(now, new_id)), channels: Mutex::new(Channels::new()), turns: RwLock::new(Arc::new(NoTurns)), tokens: RwLock::new(Arc::new(NoTokens)) }
+        Comms::with_clock(now, Box::new(uuid))
     }
 }
 
@@ -92,6 +98,13 @@ fn uuid() -> String {
 }
 
 impl Comms {
+    /// With its clock (Date.now) and ids (randomUUID), set: tests replay TypeScript's traces with them.
+    pub fn with_clock(now: Box<dyn Fn() -> f64 + Send>, new_id: Box<dyn FnMut() -> String + Send>) -> Comms {
+        Comms { mailbox: Mutex::new(Mailbox::new(now, new_id)), channels: Mutex::new(Channels::new()), turns: RwLock::new(Arc::new(NoTurns)), tokens: RwLock::new(Arc::new(NoTokens)) }
+    }
+
+    fn now(&self) -> f64 { self.mailbox.lock().unwrap().now() }
+
     /// The turn loop's part (ACH-346/357).
     pub fn set_turn_host(&self, turns: Arc<dyn TurnHost>) { *self.turns.write().unwrap() = turns; }
     pub fn set_tokens(&self, tokens: Arc<dyn CommsTokens>) { *self.tokens.write().unwrap() = tokens; }
@@ -131,6 +144,116 @@ impl Comms {
         self.with_mail(core, |mailbox, cx| mailbox.recover(cx)).await;
         self.with_channels(core, |channels, cx| channels.recover(cx)).await;
         self.with_mail(core, |mailbox, cx| mailbox.drain_all(cx)).await;
+    }
+}
+
+// ---- paired mail (ACH-342; the routes ACH-355's server/coreClient.ts calls) -----------------------
+
+/// What receivePaired decided under the Store lock, and the report to log after it.
+enum Received {
+    Done(&'static str),
+    Delivered { reporter: String, request: String, report: Value, sent: Value },
+}
+
+impl Comms {
+    /// manager.ts receivePaired: an answer from a paired Mac's agent to a message one of this Mac's
+    /// agents sent it there, delivered as its own copy; `cancelled` for anything else, and the same
+    /// message again changes nothing. A report on a delegation with an issue goes on its activity.
+    pub async fn paired_receive(&self, core: &Runtime, issues: Option<Arc<Issues>>, machine: &Value, message: &Value) -> Result<&'static str, MailError> {
+        let machine_id = js::string(jsjson::get(machine, "id"));
+        let ns = |id: &str| format!("{machine_id}--{id}");
+        let (Some(id), Some(from)) = (message.get("id").and_then(Value::as_str), message.get("fromAgentId").and_then(Value::as_str)) else { return Ok("cancelled") };
+        let now = self.now();
+        let received = self.with_mail(core, |mailbox, cx| -> Result<Received, MailError> {
+            if cx.store.message_index(&ns(id)).is_some() { return Ok(Received::Done("delivered")); }
+            let to = message.get("toAgentId").and_then(Value::as_str).and_then(split_peer_id).map(|(_, agent)| agent).unwrap_or("");
+            let Some(agent) = cx.store.agent(to).cloned() else { return Ok(Received::Done("cancelled")) };
+            let original = message.get("replyTo").and_then(Value::as_str).and_then(|r| cx.store.message_index(&ns(r))).map(|i| cx.store.messages()[i].clone());
+            let Some(original) = original else { return Ok(Received::Done("cancelled")) };
+            let agent_id = js::string(jsjson::get(&agent, "id"));
+            if js::string(jsjson::get(&original, "fromAgentId")) != agent_id || js::string(jsjson::get(&original, "toAgentId")) != ns(from) { return Ok(Received::Done("cancelled")); }
+            let text = message.get("text").and_then(Value::as_str).map(|t| js::slice_to(js::trim(t), 10_000).to_string()).unwrap_or_default();
+            if text.is_empty() { return Ok(Received::Done("cancelled")); }
+            let raw = message.get("report").filter(|r| js::truthy(Some(r)));
+            let report = match raw {
+                Some(r) if js::has(&original, "delegation")
+                    && r.get("summary").is_some_and(Value::is_string)
+                    && r.get("evidence").is_some_and(Value::is_string)
+                    && r.get("outcome").and_then(Value::as_str).is_some_and(|o| ["passed", "failed", "blocked", "done"].contains(&o)) =>
+                {
+                    Some(json!({ "outcome": r["outcome"], "summary": js::clip(r["summary"].as_str().unwrap_or(""), 2000), "evidence": js::clip(r["evidence"].as_str().unwrap_or(""), 5000) }))
+                }
+                _ => None,
+            };
+            let from_name = js::clip(message.get("fromName").and_then(Value::as_str).unwrap_or("An agent"), 120);
+            let mut copy = json!({ "id": ns(id), "conversationId": original["conversationId"], "replyTo": original["id"], "fromAgentId": ns(from), "fromName": from_name, "toAgentId": agent_id, "toName": agent["name"] });
+            if let Some(report) = &report { js::set(&mut copy, "report", report.clone()); }
+            for (k, v) in [("text", json!(text)), ("expectsReply", json!(message.get("expectsReply") == Some(&json!(true)))), ("ts", crate::wakeups::js_number(now)), ("status", json!("queued"))] { js::set(&mut copy, k, v); }
+            let conversation_id = js::string(jsjson::get(&original, "conversationId"));
+            let conversation = cx.store.conversation_index(&conversation_id).map(|i| cx.store.conversations()[i].clone())
+                .unwrap_or_else(|| json!({ "id": original["conversationId"], "startedBy": agent_id, "messageLimit": 0, "stopped": false, "createdAt": crate::wakeups::js_number(now) }));
+            let sent = mailbox.copy(cx, copy, conversation, true)?;
+            Ok(match report {
+                Some(report) => Received::Delivered { reporter: ns(from), request: js::string(jsjson::get(&original, "id")), report, sent },
+                None => Received::Done("delivered"),
+            })
+        }).await?;
+        match received {
+            Received::Done(answer) => Ok(answer),
+            Received::Delivered { reporter, request, report, sent } => {
+                self.log_report(core, issues, &reporter, &request, &report, &sent, now).await?;
+                Ok("delivered")
+            }
+        }
+    }
+
+    /// manager.ts logReportOnIssue for a paired report: the issue its delegation names gets the report
+    /// on its activity, and the SuperAgent's view goes out. The verdict part never applies: the
+    /// reporter is a paired Mac's agent, never this Mac's reviewer (ACH-D145, limit 3).
+    #[allow(clippy::too_many_arguments)]
+    async fn log_report(&self, core: &Runtime, issues: Option<Arc<Issues>>, reporter: &str, request: &str, report: &Value, sent: &Value, now: f64) -> Result<(), MailError> {
+        let issue = {
+            let store = core.store.lock().await;
+            store.message_index(request).and_then(|i| store.messages()[i].get("delegation").and_then(|d| d.get("issue")).and_then(|i| i.get("id")).cloned())
+        };
+        let Some(issue) = issue.and_then(|i| i.as_str().map(str::to_string)) else { return Ok(()) };
+        // Without the SuperStore live this cannot be recorded: refused, so the mail waits there.
+        let Some(issues) = issues else { return Err(MailError { status: 503, message: "The issues are not live in the core yet.".into() }) };
+        let mut fields = Map::new();
+        fields.insert("activityText".into(), json!(format!("Reported {}: {}", js::string(jsjson::get(report, "outcome")), js::clip(&js::string(jsjson::get(report, "summary")), 300))));
+        fields.insert("activityRef".into(), json!(format!("report:{}", js::string(jsjson::get(sent, "id")))));
+        match issues.store.update_issue(&issue, &Patch::from_json(&fields), now, &Actor::Agent(reporter.to_string())) {
+            Ok(_) => {
+                let _ = issues.flush(core).await;
+                Ok(())
+            }
+            Err(e) if e.status == 404 => Ok(()),
+            Err(e) => Err(MailError { status: e.status, message: e.message }),
+        }
+    }
+
+    /// manager.ts pairedStatus: how a message this Mac's agent sent a paired Mac's agent is doing there.
+    pub async fn paired_status(&self, core: &Runtime, machine: &Value, message: &Value) {
+        let Some(id) = message.get("id").and_then(Value::as_str) else { return };
+        let id = format!("{}--{id}", js::string(jsjson::get(machine, "id")));
+        let status = js::string(jsjson::get(message, "status"));
+        let error = message.get("error").cloned();
+        self.with_mail(core, |mailbox, cx| mailbox.mirror(cx, &id, &status, error.as_ref())).await;
+    }
+
+    /// manager.ts peerMessage: a message from an agent on a paired device.
+    pub async fn peer_message(&self, core: &Runtime, device: &str, input: &Value) -> Result<Value, MailError> {
+        self.with_mail(core, |mailbox, cx| mailbox.receive_from_peer(cx, device, input)).await
+    }
+
+    /// manager.ts peerPending: what this Mac's agents answered and the device has not collected.
+    pub async fn peer_pending(&self, core: &Runtime, device: &str) -> Vec<Value> {
+        self.with_mail(core, |mailbox, cx| mailbox.pending_for(cx, device)).await
+    }
+
+    /// manager.ts peerCollected.
+    pub async fn peer_collected(&self, core: &Runtime, device: &str, id: &str, status: &str) -> Result<Value, MailError> {
+        self.with_mail(core, |mailbox, cx| mailbox.collected(cx, device, id, status == "delivered")).await
     }
 }
 
@@ -211,8 +334,100 @@ impl CommsService {
     pub fn comms(&self) -> Option<Arc<Comms>> { self.comms.get().map(|(_, c)| c.clone()) }
 }
 
+/// The paired-mail routes (server/coreClient.ts CORE_MAIL_ROUTES), outside the TypeScript lane.
+pub const PAIRED_RECEIVE: &str = "/api/core/paired-mail/receive";
+pub const PAIRED_STATUS: &str = "/api/core/paired-mail/status";
+pub const PEER_MESSAGE: &str = "/api/core/peer-message";
+pub const PEER_PENDING: &str = "/api/core/peer-pending";
+pub const PEER_COLLECTED: &str = "/api/core/peer-collected";
+
+/// An answer as Express's res.json sends it: JSON.stringify's bytes (a whole-number f64 is `1`, not `1.0`).
+fn json_answer(status: StatusCode, body: &Value) -> Response<Body> {
+    full(status, "application/json; charset=utf-8", jsjson::to_string(body))
+}
+
+fn mail_answer(result: Result<Value, MailError>) -> Response<Body> {
+    match result {
+        Ok(value) => json_answer(StatusCode::OK, &value),
+        Err(e) => json_answer(StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), &json!({ "error": e.message })),
+    }
+}
+
+/// A JSON body (2 MB at most, as Express's json limit), or {} when there is none.
+async fn body(req: hyper::Request<hyper::body::Incoming>) -> Result<Value, Response<Body>> {
+    let bytes = match http_body_util::Limited::new(req.into_body(), 2 * 1024 * 1024).collect().await {
+        Ok(c) => c.to_bytes(),
+        Err(_) => return Err(json_answer(StatusCode::PAYLOAD_TOO_LARGE, &json!({ "error": "That upload is too large." }))),
+    };
+    if bytes.is_empty() { return Ok(json!({})); }
+    serde_json::from_slice(&bytes).map_err(|e| json_answer(StatusCode::BAD_REQUEST, &json!({ "error": e.to_string() })))
+}
+
+/// The query's `deviceId`, decoded.
+fn device_of(req: &hyper::Request<hyper::body::Incoming>) -> String {
+    req.uri().query().unwrap_or("").split('&').find_map(|p| p.strip_prefix("deviceId=")).map(|v| percent_decode(v)).unwrap_or_default()
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = (bytes[i] == b'%' && i + 2 < bytes.len()).then(|| std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        match hex {
+            Some(b) => { out.push(b); i += 3; }
+            None => { out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] }); i += 1; }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+type MailOp = fn(Arc<Runtime>, Arc<Comms>, Option<Arc<Issues>>, hyper::Request<hyper::body::Incoming>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response<Body>> + Send>>;
+
+impl CommsService {
+    fn route(&self, router: &mut CoreRouter, method: Method, pattern: &str, op: MailOp) -> Result<(), String> {
+        let cell = self.comms.clone();
+        let issues = self.issues.clone();
+        let handler: Handler = Arc::new(move |r: CoreRequest| {
+            let (cell, issues) = (cell.clone(), issues.clone());
+            Box::pin(async move {
+                let Some((core, comms)) = cell.get().cloned() else { return super::router::not_ported() };
+                op(core, comms, issues.issues(), r.req).await
+            })
+        });
+        router.register(method, pattern, handler)
+    }
+}
+
 impl Service for CommsService {
     fn name(&self) -> &'static str { "comms" }
+
+    fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+        self.route(router, Method::POST, PAIRED_RECEIVE, |core, comms, issues, req| Box::pin(async move {
+            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            match comms.paired_receive(&core, issues, &b["machine"], &b["message"]).await {
+                Ok(result) => json_answer(StatusCode::OK, &json!({ "result": result })),
+                Err(e) => mail_answer(Err(e)),
+            }
+        }))?;
+        self.route(router, Method::POST, PAIRED_STATUS, |core, comms, _, req| Box::pin(async move {
+            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            comms.paired_status(&core, &b["machine"], &b["message"]).await;
+            full(StatusCode::NO_CONTENT, "text/plain; charset=utf-8", "")
+        }))?;
+        self.route(router, Method::POST, PEER_MESSAGE, |core, comms, _, req| Box::pin(async move {
+            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            mail_answer(comms.peer_message(&core, &js::string(jsjson::get(&b, "deviceId")), &b["message"]).await)
+        }))?;
+        self.route(router, Method::GET, PEER_PENDING, |core, comms, _, req| Box::pin(async move {
+            let device = device_of(&req);
+            json_answer(StatusCode::OK, &Value::Array(comms.peer_pending(&core, &device).await))
+        }))?;
+        self.route(router, Method::POST, PEER_COLLECTED, |core, comms, _, req| Box::pin(async move {
+            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            mail_answer(comms.peer_collected(&core, &js::string(jsjson::get(&b, "deviceId")), &js::string(jsjson::get(&b, "id")), &js::string(jsjson::get(&b, "status"))).await)
+        }))
+    }
 
     fn start(&self, core: Arc<Runtime>) {
         let comms = Arc::new(Comms::default());

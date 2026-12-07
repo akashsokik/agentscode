@@ -38,3 +38,51 @@ async fn mail_cut_mid_delivery_is_queued_once_more_at_boot_and_written() {
     assert!(transcript.lines().any(|l| l.starts_with("{\"id\":\"peer:m1\",\"kind\":\"peer\"")), "a peer entry for the recipient");
     assert!(service.comms().is_some());
 }
+
+/// tests/coreMailGolden.test.ts's trace: the TypeScript manager's receivePaired, pairedStatus,
+/// peerMessage, peerPending and peerCollected on a seeded home, replayed here step by step. Each answer,
+/// then state.json and the transcripts as written, must be TypeScript's bytes.
+#[tokio::test]
+async fn paired_mail_replays_the_typescript_managers_trace_byte_for_byte() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/mail/core-mail-golden.json");
+    let golden: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the core-mail golden (tests/coreMailGolden.test.ts writes it)")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().to_str().unwrap().to_string();
+    let put = |s: &str| s.replace("<HOME>", &home);
+    std::fs::write(dir.path().join("state.json"), put(golden["start"].as_str().unwrap())).unwrap();
+    std::fs::create_dir_all(dir.path().join("transcripts")).unwrap();
+    for (agent, text) in golden["startTranscripts"].as_object().unwrap() {
+        if let Some(text) = text.as_str() { std::fs::write(dir.path().join("transcripts").join(format!("{agent}.jsonl")), put(text)).unwrap(); }
+    }
+    // No services: the replay drives the Mailbox itself (the TypeScript manager had already run init()).
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let now = golden["now"].as_f64().unwrap();
+    let mut n = 0;
+    let comms = Comms::with_clock(Box::new(move || now), Box::new(move || { n += 1; format!("u{n}") }));
+    let read = |name: &str| -> Value {
+        std::fs::read_to_string(dir.path().join(name)).map(|s| json!(s.replace(&home, "<HOME>"))).unwrap_or(Value::Null)
+    };
+    let answer = |r: Result<Value, MailError>| match r {
+        Ok(v) => json!({ "ok": v }),
+        Err(e) => json!({ "status": e.status, "error": e.message }),
+    };
+    for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
+        let device = js::string(jsjson::get(step, "deviceId"));
+        let out = match step["op"].as_str().unwrap() {
+            "receive" => answer(comms.paired_receive(&core, None, &step["machine"], &step["message"]).await.map(|r| json!(r))),
+            "status" => { comms.paired_status(&core, &step["machine"], &step["message"]).await; json!({ "ok": null }) }
+            "peerMessage" => answer(comms.peer_message(&core, &device, &step["message"]).await),
+            "peerPending" => json!({ "ok": comms.peer_pending(&core, &device).await }),
+            "peerCollected" => answer(comms.peer_collected(&core, &device, step["id"].as_str().unwrap(), step["status"].as_str().unwrap()).await),
+            op => panic!("unknown step {op}"),
+        };
+        let label = format!("step {i}: {}", step["op"]);
+        // As the route sends it (JSON.stringify's numbers: a whole f64 is 1800000000000, not ...0.0).
+        assert_eq!(jsjson::to_string(&out), jsjson::to_string(&step["out"]), "{label}: the answer");
+        core.flush().await.unwrap();
+        assert_eq!(read("state.json"), step["state"], "{label}: state.json");
+        for agent in ["a1", "b2"] {
+            assert_eq!(read(&format!("transcripts/{agent}.jsonl")), step["transcripts"][agent], "{label}: {agent}'s transcript");
+        }
+    }
+}
