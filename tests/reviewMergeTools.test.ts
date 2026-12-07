@@ -207,11 +207,11 @@ test('2. take_action merge named by its issue merges in-process with mergeIssue 
   assert.ok(superSent.length > superBefore, 'the SuperAgent hears the result once it is free');
   assert.match(superSent.at(-1)!.text, new RegExp(`${t.issue.key}: Merged ${t.branch} at ${t.sha.slice(0, 7)}`));
   t.tokens.sup = t.runners.get(t.sup.id)!.at(-1)!.ctx.commsToken!;
-  // A failure says main was not changed.
+  // ACH-293: contract failures name the test on the issue and retain the check's log path.
   await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
-  fail(new Error('test failed in the pinned merge worktree; main was not changed.'));
+  fail(new Error('test:contract failed in the pinned merge worktree; main was not changed. not ok 3 - comms rejects a forged token Log: /tmp/fixture-contract.log'));
   await settle();
-  assert.match(t.now().activity.at(-1)!.text ?? '', /^merge_issue did not merge .*: test failed in the pinned merge worktree; main was not changed\. Main was not changed\.$/);
+  assert.match(t.now().activity.at(-1)!.text ?? '', /^merge_issue did not merge .*: test:contract failed in the pinned merge worktree; main was not changed\. not ok 3 - comms rejects a forged token Log: \/tmp\/fixture-contract\.log Main was not changed\.$/);
 });
 
 // ACH-223: Rhea's follow-ups on ACH-213.
