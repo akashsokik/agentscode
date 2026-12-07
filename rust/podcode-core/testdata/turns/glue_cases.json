@@ -1,0 +1,1566 @@
+[
+ {
+  "name": "a user turn starts, works and ends done; the idle close is set and a claim prompt deferred",
+  "world": {},
+  "agent": {},
+  "steps": [
+   {
+    "op": "world",
+    "args": [
+     {
+      "busy": true
+     }
+    ],
+    "now": 1796600001000,
+    "value": null,
+    "threw": null,
+    "calls": [],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "idle",
+     "activity": "",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796599940000,
+     "turnStartedAt": null,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "turnStart",
+     {
+      "summary": "Fix the header",
+      "source": "user",
+      "entryId": "e-Fix the header"
+     }
+    ],
+    "now": 1796600002000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "tracker.beginTurn"
+     ],
+     [
+      "queues.started",
+      "a1",
+      "e-Fix the header"
+     ],
+     [
+      "store.appendEntry",
+      {
+       "id": "u1",
+       "kind": "turn",
+       "text": "",
+       "turn": {
+        "source": "user",
+        "entryId": "e-Fix the header"
+       },
+       "agentId": "a1",
+       "ts": 1796600002000
+      }
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "entry",
+       "entry": {
+        "id": "u1",
+        "kind": "turn",
+        "text": "",
+        "turn": {
+         "source": "user",
+         "entryId": "e-Fix the header"
+        },
+        "agentId": "a1",
+        "ts": 1796600002000
+       }
+      }
+     ],
+     [
+      "channels.turnStarted",
+      "a1",
+      {
+       "summary": "Fix the header",
+       "source": "user",
+       "entryId": "e-Fix the header"
+      }
+     ],
+     [
+      "mailbox.pending",
+      "a1"
+     ],
+     [
+      "whereabouts.seed",
+      "a1"
+     ],
+     [
+      "store.save"
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "working",
+        "activity": "Thinking",
+        "currentTask": {
+         "summary": "Fix the header",
+         "source": "user",
+         "entryId": "e-Fix the header"
+        },
+        "sessionId": null,
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600002000,
+        "turnStartedAt": 1796600002000,
+        "unread": false,
+        "costUsd": 0,
+        "tokens": 0,
+        "turns": 0,
+        "queued": 0,
+        "lastSummary": "",
+        "error": null,
+        "projectId": "p1"
+       }
+      }
+     ],
+     [
+      "claims.renew",
+      "a1",
+      true
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "working",
+     "activity": "Thinking",
+     "currentTask": {
+      "summary": "Fix the header",
+      "source": "user",
+      "entryId": "e-Fix the header"
+     },
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": 1796600002000,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "activity",
+     "Reading files"
+    ],
+    "now": 1796600003000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "working",
+        "activity": "Reading files",
+        "currentTask": {
+         "summary": "Fix the header",
+         "source": "user",
+         "entryId": "e-Fix the header"
+        },
+        "sessionId": null,
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600002000,
+        "turnStartedAt": 1796600002000,
+        "unread": false,
+        "costUsd": 0,
+        "tokens": 0,
+        "turns": 0,
+        "queued": 0,
+        "lastSummary": "",
+        "error": null,
+        "projectId": "p1"
+       }
+      }
+     ],
+     [
+      "claims.renew",
+      "a1",
+      null
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "working",
+     "activity": "Reading files",
+     "currentTask": {
+      "summary": "Fix the header",
+      "source": "user",
+      "entryId": "e-Fix the header"
+     },
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": 1796600002000,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "activity",
+     "Reading files"
+    ],
+    "now": 1796600004000,
+    "value": null,
+    "threw": null,
+    "calls": [],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "working",
+     "activity": "Reading files",
+     "currentTask": {
+      "summary": "Fix the header",
+      "source": "user",
+      "entryId": "e-Fix the header"
+     },
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": 1796600002000,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "turnEnd",
+     {
+      "ok": true,
+      "summary": "Done.\n\nThe header fits on one line now.",
+      "costUsd": 0.25,
+      "tokens": 1200
+     }
+    ],
+    "now": 1796600005000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "tracker.endTurn"
+     ],
+     [
+      "produced.invalidate",
+      "a1"
+     ],
+     [
+      "queues.ended",
+      "a1"
+     ],
+     [
+      "channels.turnEnded",
+      "a1",
+      {
+       "summary": "Fix the header",
+       "source": "user",
+       "entryId": "e-Fix the header"
+      },
+      {
+       "ok": true,
+       "summary": "Done.\n\nThe header fits on one line now.",
+       "costUsd": 0.25,
+       "tokens": 1200
+      },
+      {
+       "durationMs": 3000,
+       "costUsd": 0.25,
+       "tokens": 1200
+      }
+     ],
+     [
+      "super.note",
+      "a1",
+      {
+       "summary": "Fix the header",
+       "source": "user",
+       "entryId": "e-Fix the header"
+      },
+      {
+       "ok": true,
+       "summary": "Done.\n\nThe header fits on one line now.",
+       "costUsd": 0.25,
+       "tokens": 1200
+      }
+     ],
+     [
+      "mailbox.finish",
+      "a1",
+      true,
+      null
+     ],
+     [
+      "mailbox.pending",
+      "a1"
+     ],
+     [
+      "claims.renew",
+      "a1",
+      true
+     ],
+     [
+      "dreamer.turnEnded",
+      "a1"
+     ],
+     [
+      "store.appendEntry",
+      {
+       "id": "u2",
+       "kind": "done",
+       "text": "The header fits on one line now.",
+       "meta": {
+        "durationMs": 3000,
+        "costUsd": 0.25,
+        "tokens": 1200
+       },
+       "agentId": "a1",
+       "ts": 1796600005000
+      }
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "entry",
+       "entry": {
+        "id": "u2",
+        "kind": "done",
+        "text": "The header fits on one line now.",
+        "meta": {
+         "durationMs": 3000,
+         "costUsd": 0.25,
+         "tokens": 1200
+        },
+        "agentId": "a1",
+        "ts": 1796600005000
+       }
+      }
+     ],
+     [
+      "store.save"
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "done",
+        "activity": "",
+        "currentTask": null,
+        "sessionId": null,
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600005000,
+        "turnStartedAt": null,
+        "unread": true,
+        "costUsd": 0.25,
+        "tokens": 1200,
+        "turns": 1,
+        "queued": 0,
+        "lastSummary": "The header fits on one line now.",
+        "error": null,
+        "projectId": "p1"
+       }
+      }
+     ]
+    ],
+    "deferred": 1,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "done",
+     "activity": "",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600005000,
+     "turnStartedAt": null,
+     "unread": true,
+     "costUsd": 0.25,
+     "tokens": 1200,
+     "turns": 1,
+     "queued": 0,
+     "lastSummary": "The header fits on one line now.",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": 1796600305000,
+     "podcode": null,
+     "processCost": 0.25,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "tick",
+    "args": [],
+    "now": 1796600006000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "claims.promptToClaim",
+      "a1"
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "done",
+     "activity": "",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600005000,
+     "turnStartedAt": null,
+     "unread": true,
+     "costUsd": 0.25,
+     "tokens": 1200,
+     "turns": 1,
+     "queued": 0,
+     "lastSummary": "The header fits on one line now.",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": 1796600305000,
+     "podcode": null,
+     "processCost": 0.25,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "a failed turn records the error, and a lost session is cleared",
+  "world": {},
+  "agent": {
+   "sessionId": "s1",
+   "context": {
+    "used": 10
+   }
+  },
+  "steps": [
+   {
+    "op": "world",
+    "args": [
+     {
+      "busy": true
+     }
+    ],
+    "now": 1796600001000,
+    "value": null,
+    "threw": null,
+    "calls": [],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "idle",
+     "activity": "",
+     "currentTask": null,
+     "sessionId": "s1",
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796599940000,
+     "turnStartedAt": null,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1",
+     "context": {
+      "used": 10
+     }
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "turnStart",
+     {
+      "summary": "Build",
+      "source": "user",
+      "entryId": "e-Build"
+     }
+    ],
+    "now": 1796600002000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "tracker.beginTurn"
+     ],
+     [
+      "queues.started",
+      "a1",
+      "e-Build"
+     ],
+     [
+      "store.appendEntry",
+      {
+       "id": "u1",
+       "kind": "turn",
+       "text": "",
+       "turn": {
+        "source": "user",
+        "entryId": "e-Build"
+       },
+       "agentId": "a1",
+       "ts": 1796600002000
+      }
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "entry",
+       "entry": {
+        "id": "u1",
+        "kind": "turn",
+        "text": "",
+        "turn": {
+         "source": "user",
+         "entryId": "e-Build"
+        },
+        "agentId": "a1",
+        "ts": 1796600002000
+       }
+      }
+     ],
+     [
+      "channels.turnStarted",
+      "a1",
+      {
+       "summary": "Build",
+       "source": "user",
+       "entryId": "e-Build"
+      }
+     ],
+     [
+      "mailbox.pending",
+      "a1"
+     ],
+     [
+      "whereabouts.seed",
+      "a1"
+     ],
+     [
+      "store.save"
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "working",
+        "activity": "Thinking",
+        "currentTask": {
+         "summary": "Build",
+         "source": "user",
+         "entryId": "e-Build"
+        },
+        "sessionId": "s1",
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600002000,
+        "turnStartedAt": 1796600002000,
+        "unread": false,
+        "costUsd": 0,
+        "tokens": 0,
+        "turns": 0,
+        "queued": 0,
+        "lastSummary": "",
+        "error": null,
+        "projectId": "p1",
+        "context": {
+         "used": 10
+        }
+       }
+      }
+     ],
+     [
+      "claims.renew",
+      "a1",
+      true
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "working",
+     "activity": "Thinking",
+     "currentTask": {
+      "summary": "Build",
+      "source": "user",
+      "entryId": "e-Build"
+     },
+     "sessionId": "s1",
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": 1796600002000,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1",
+     "context": {
+      "used": 10
+     }
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "turnEnd",
+     {
+      "ok": false,
+      "summary": "",
+      "error": "No conversation found with session ID s1"
+     }
+    ],
+    "now": 1796600003000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "tracker.endTurn"
+     ],
+     [
+      "produced.invalidate",
+      "a1"
+     ],
+     [
+      "queues.ended",
+      "a1"
+     ],
+     [
+      "channels.turnEnded",
+      "a1",
+      {
+       "summary": "Build",
+       "source": "user",
+       "entryId": "e-Build"
+      },
+      {
+       "ok": false,
+       "summary": "",
+       "error": "No conversation found with session ID s1"
+      },
+      {
+       "durationMs": 1000
+      }
+     ],
+     [
+      "super.note",
+      "a1",
+      {
+       "summary": "Build",
+       "source": "user",
+       "entryId": "e-Build"
+      },
+      {
+       "ok": false,
+       "summary": "",
+       "error": "No conversation found with session ID s1"
+      }
+     ],
+     [
+      "mailbox.finish",
+      "a1",
+      false,
+      "No conversation found with session ID s1"
+     ],
+     [
+      "mailbox.pending",
+      "a1"
+     ],
+     [
+      "claims.renew",
+      "a1",
+      true
+     ],
+     [
+      "dreamer.turnEnded",
+      "a1"
+     ],
+     [
+      "store.appendEntry",
+      {
+       "id": "u2",
+       "kind": "error",
+       "text": "No conversation found with session ID s1",
+       "meta": {
+        "durationMs": 1000
+       },
+       "agentId": "a1",
+       "ts": 1796600003000
+      }
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "entry",
+       "entry": {
+        "id": "u2",
+        "kind": "error",
+        "text": "No conversation found with session ID s1",
+        "meta": {
+         "durationMs": 1000
+        },
+        "agentId": "a1",
+        "ts": 1796600003000
+       }
+      }
+     ],
+     [
+      "store.save"
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "error",
+        "activity": "Hit a problem",
+        "currentTask": null,
+        "sessionId": null,
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600003000,
+        "turnStartedAt": null,
+        "unread": true,
+        "costUsd": 0,
+        "tokens": 0,
+        "turns": 1,
+        "queued": 0,
+        "lastSummary": "",
+        "error": "No conversation found with session ID s1",
+        "projectId": "p1"
+       }
+      }
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "error",
+     "activity": "Hit a problem",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600003000,
+     "turnStartedAt": null,
+     "unread": true,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 1,
+     "queued": 0,
+     "lastSummary": "",
+     "error": "No conversation found with session ID s1",
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": 1796600303000,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "the provider closes on its own mid-turn",
+  "world": {},
+  "agent": {},
+  "steps": [
+   {
+    "op": "world",
+    "args": [
+     {
+      "busy": true
+     }
+    ],
+    "now": 1796600001000,
+    "value": null,
+    "threw": null,
+    "calls": [],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "idle",
+     "activity": "",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796599940000,
+     "turnStartedAt": null,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "turnStart",
+     {
+      "summary": "Build",
+      "source": "user",
+      "entryId": "e-Build"
+     }
+    ],
+    "now": 1796600002000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "tracker.beginTurn"
+     ],
+     [
+      "queues.started",
+      "a1",
+      "e-Build"
+     ],
+     [
+      "store.appendEntry",
+      {
+       "id": "u1",
+       "kind": "turn",
+       "text": "",
+       "turn": {
+        "source": "user",
+        "entryId": "e-Build"
+       },
+       "agentId": "a1",
+       "ts": 1796600002000
+      }
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "entry",
+       "entry": {
+        "id": "u1",
+        "kind": "turn",
+        "text": "",
+        "turn": {
+         "source": "user",
+         "entryId": "e-Build"
+        },
+        "agentId": "a1",
+        "ts": 1796600002000
+       }
+      }
+     ],
+     [
+      "channels.turnStarted",
+      "a1",
+      {
+       "summary": "Build",
+       "source": "user",
+       "entryId": "e-Build"
+      }
+     ],
+     [
+      "mailbox.pending",
+      "a1"
+     ],
+     [
+      "whereabouts.seed",
+      "a1"
+     ],
+     [
+      "store.save"
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "working",
+        "activity": "Thinking",
+        "currentTask": {
+         "summary": "Build",
+         "source": "user",
+         "entryId": "e-Build"
+        },
+        "sessionId": null,
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600002000,
+        "turnStartedAt": 1796600002000,
+        "unread": false,
+        "costUsd": 0,
+        "tokens": 0,
+        "turns": 0,
+        "queued": 0,
+        "lastSummary": "",
+        "error": null,
+        "projectId": "p1"
+       }
+      }
+     ],
+     [
+      "claims.renew",
+      "a1",
+      true
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "working",
+     "activity": "Thinking",
+     "currentTask": {
+      "summary": "Build",
+      "source": "user",
+      "entryId": "e-Build"
+     },
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": 1796600002000,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": null,
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "hook",
+    "args": [
+     "closed",
+     "The engine exited."
+    ],
+    "now": 1796600003000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "channels.sessionClosed",
+      "a1",
+      "The engine exited."
+     ],
+     [
+      "mailbox.pending",
+      "a1"
+     ],
+     [
+      "store.save"
+     ],
+     [
+      "hub.broadcast",
+      {
+       "type": "agent",
+       "agent": {
+        "id": "a1",
+        "name": "Ada",
+        "engine": "claude",
+        "avatar": {
+         "shape": "disc",
+         "color": "teal",
+         "eyes": "round"
+        },
+        "projectIds": [
+         "p1"
+        ],
+        "worktree": null,
+        "home": "/data/agents/a1",
+        "dreaming": true,
+        "model": "",
+        "effort": "",
+        "autonomy": "edits",
+        "useMcp": false,
+        "role": "dev",
+        "instructions": "You build the web app.",
+        "status": "error",
+        "activity": "Hit a problem",
+        "currentTask": null,
+        "sessionId": null,
+        "createdAt": 1796599940000,
+        "lastActiveAt": 1796600002000,
+        "turnStartedAt": null,
+        "unread": false,
+        "costUsd": 0,
+        "tokens": 0,
+        "turns": 0,
+        "queued": 0,
+        "lastSummary": "",
+        "error": "The engine exited.",
+        "projectId": "p1"
+       }
+      }
+     ]
+    ],
+    "deferred": 1,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "error",
+     "activity": "Hit a problem",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": null,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": "The engine exited.",
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   },
+   {
+    "op": "tick",
+    "args": [],
+    "now": 1796600004000,
+    "value": null,
+    "threw": null,
+    "calls": [
+     [
+      "mailbox.drain",
+      "a1"
+     ]
+    ],
+    "deferred": 0,
+    "agent": {
+     "id": "a1",
+     "name": "Ada",
+     "engine": "claude",
+     "avatar": {
+      "shape": "disc",
+      "color": "teal",
+      "eyes": "round"
+     },
+     "projectIds": [
+      "p1"
+     ],
+     "worktree": null,
+     "home": "/data/agents/a1",
+     "dreaming": true,
+     "model": "",
+     "effort": "",
+     "autonomy": "edits",
+     "useMcp": false,
+     "role": "dev",
+     "instructions": "You build the web app.",
+     "status": "error",
+     "activity": "Hit a problem",
+     "currentTask": null,
+     "sessionId": null,
+     "createdAt": 1796599940000,
+     "lastActiveAt": 1796600002000,
+     "turnStartedAt": null,
+     "unread": false,
+     "costUsd": 0,
+     "tokens": 0,
+     "turns": 0,
+     "queued": 0,
+     "lastSummary": "",
+     "error": "The engine exited.",
+     "projectId": "p1"
+    },
+    "glue": {
+     "approvals": [],
+     "idle": null,
+     "podcode": null,
+     "processCost": null,
+     "midTurnHints": null,
+     "toolsInFlight": null,
+     "switching": false
+    }
+   }
+  ]
+ }
+]
