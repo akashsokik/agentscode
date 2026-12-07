@@ -1229,6 +1229,7 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "iana-time-zone",
  "indexmap",
  "libc",
  "portable-pty",
