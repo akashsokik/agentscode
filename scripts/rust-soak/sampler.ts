@@ -61,12 +61,15 @@ export interface Sample {
   /** The server's processes: podcode-core and the TypeScript server behind it, or the one server. */
   server: { pids: number[]; rssKb: number; cpuSec: number; byName: Record<string, number> };
   engines: { count: number; rssKb: number; cpuSec: number };
+  /** Short-lived children the server runs (ps, git, shells): counted apart, so they never read as the server's memory. */
+  helpers?: { count: number; rssKb: number };
 }
 
-const shortName = (command: string) => {
+/** podcode-core, or the TypeScript server; null for anything else the server started. */
+export const serverName = (command: string): string | null => {
   if (/podcode-core/.test(command)) return 'podcode-core';
   if (/server\/index\.ts/.test(command)) return 'ts-server';
-  return command.split(/\s+/)[0].split('/').pop() ?? command;
+  return null;
 };
 
 /**
@@ -76,15 +79,18 @@ const shortName = (command: string) => {
  */
 export function sample(rootPid: number, rows = readProcesses()): Sample {
   const all = tree(rows, rootPid);
-  const server = all.filter(r => !isEngine(r.command) && !all.some(p => isEngine(p.command) && isDescendantOf(rows, r.pid, p.pid)));
-  const engines = all.filter(r => !server.includes(r));
+  const underEngine = (r: ProcRow) => isEngine(r.command) || all.some(p => isEngine(p.command) && isDescendantOf(rows, r.pid, p.pid));
+  const engines = all.filter(underEngine);
+  const server = all.filter(r => !underEngine(r) && serverName(r.command) !== null);
+  const helpers = all.filter(r => !underEngine(r) && serverName(r.command) === null);
   const byName: Record<string, number> = {};
-  for (const r of server) byName[shortName(r.command)] = (byName[shortName(r.command)] ?? 0) + r.rssKb;
+  for (const r of server) byName[serverName(r.command)!] = (byName[serverName(r.command)!] ?? 0) + r.rssKb;
   return {
     at: Date.now(),
     load1: Math.round(os.loadavg()[0] * 100) / 100,
     server: { pids: server.map(r => r.pid), rssKb: sum(server.map(r => r.rssKb)), cpuSec: sum(server.map(r => r.cpuSec)), byName },
     engines: { count: engines.length, rssKb: sum(engines.map(r => r.rssKb)), cpuSec: sum(engines.map(r => r.cpuSec)) },
+    helpers: { count: helpers.length, rssKb: sum(helpers.map(r => r.rssKb)) },
   };
 }
 
@@ -120,6 +126,8 @@ export interface Summary {
     cpuPercent: { mean: number; perHour: number[] };
   };
   engines: { rssMbPeak: number; cpuPercentMean: number };
+  /** ps, git and shells the server runs: their RSS peak, never in the server's own figures. */
+  helpers: { rssMbPeak: number };
   probes: { count: number; p50: number; p95: number; p99: number; max: number; over200ms: number; failed: number };
   events: { count: number; totalMb: number; byType: Record<string, { count: number; p50Bytes: number; maxBytes: number; totalKb: number }> };
   ops: Record<string, { count: number; byStatus: Record<string, number>; p50: number; p95: number; errors: Record<string, string> }>;
@@ -171,6 +179,7 @@ export function summarise(samples: Sample[], probes: Probe[], events: EventSize[
       cpuPercent: { mean: cpu(s => s.server.cpuSec, first, last), perHour },
     },
     engines: { rssMbPeak: mb(Math.max(0, ...samples.map(s => s.engines.rssKb))), cpuPercentMean: cpu(s => s.engines.cpuSec, first, last) },
+    helpers: { rssMbPeak: mb(Math.max(0, ...samples.map(s => s.helpers?.rssKb ?? 0))) },
     probes: { count: probes.length, p50: quantile(ok, 0.5), p95: quantile(ok, 0.95), p99: quantile(ok, 0.99), max: ok.length ? Math.max(...ok) : 0, over200ms: ok.filter(ms => ms > 200).length, failed: probes.length - ok.length },
     events: { count: events.length, totalMb: Math.round((sum(events.map(e => e.bytes)) / 1024 / 1024) * 10) / 10, byType },
     ops: opSummary,
@@ -191,6 +200,7 @@ export function renderSummary(s: Summary, label: string): string {
     `| Server RSS peak by process | ${Object.entries(s.server.byNameMbPeak).map(([n, v]) => `${n} ${v} MB`).join(', ')} |`,
     `| Server CPU, mean (one core = 100%) | ${s.server.cpuPercent.mean}%${s.server.cpuPercent.perHour.length > 1 ? `; by hour ${s.server.cpuPercent.perHour.join(', ')}` : ''} |`,
     `| Stand-in engines: RSS peak / CPU mean | ${s.engines.rssMbPeak} MB / ${s.engines.cpuPercentMean}% |`,
+    `| Helpers the server runs (ps, git): RSS peak | ${s.helpers.rssMbPeak} MB |`,
     `| /api/health probes: p50 / p95 / p99 / max | ${s.probes.p50} / ${s.probes.p95} / ${s.probes.p99} / ${s.probes.max} ms (${s.probes.count} probes, ${s.probes.failed} failed) |`,
     `| Stalls: probes over 200 ms / TS stalls.log lines | ${s.probes.over200ms} / ${s.tsStallLines ?? 'n/a'} |`,
     `| Socket events: count / total | ${s.events.count} / ${s.events.totalMb} MB |`,

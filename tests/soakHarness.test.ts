@@ -6,7 +6,7 @@ import test from 'node:test';
 import { drive, pick, type OpRecord } from '../scripts/rust-soak/driver.ts';
 import { assertScratch, buildTemplate, hashDir, prose, rng, seedSoakHome } from '../scripts/rust-soak/home.ts';
 import { parseArgs } from '../scripts/rust-soak/run.ts';
-import { cpuSeconds, quantile, renderSummary, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
+import { cpuSeconds, quantile, renderSummary, sample, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-367 (R11-10a): the soak harness's own pieces. The soak itself (minutes to hours) never runs in
@@ -63,6 +63,9 @@ test('soak sampler: ps times, the process tree, quantiles', () => {
     { pid: 99, ppid: 1, rssKb: 999, cpuSec: 9, command: 'other' },
   ];
   assert.deepEqual(tree(rows, 10).map(r => r.pid), [10, 11, 12]);
+  // A ps the server runs is a helper, never the server's memory; a stand-in engine is counted apart.
+  const s = sample(10, [...rows, { pid: 13, ppid: 11, rssKb: 70, cpuSec: 0, command: '(ps)' }]);
+  assert.deepEqual([s.server.pids, s.server.byName, s.engines.count, s.helpers], [[10, 11], { 'podcode-core': 100, 'ts-server': 200 }, 1, { count: 1, rssKb: 70 }]);
   assert.equal(quantile([5, 1, 3, 2, 4], 0.5), 3);
   assert.equal(quantile([], 0.5), 0);
 });
