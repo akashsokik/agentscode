@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { gitEnv } from './envHygiene.ts';
 
-export interface MergeCheck { name: 'typecheck' | 'test'; exitCode: number; log: string }
+export type MergeCheckName = 'typecheck' | 'test' | 'test:contract';
+export interface MergeCheck { name: MergeCheckName; exitCode: number; log: string; failure?: string }
 export interface MergeIssueResult { mergeSha: string; treeSha: string; checks: MergeCheck[]; logs: string[] }
 export interface MergeIssueOptions {
   repo: string;
@@ -16,8 +17,10 @@ export interface MergeIssueOptions {
   tempRoot?: string;
   lockDir?: string;
   run?: (command: string, args: string[], cwd: string, timeoutMs: number, env?: NodeJS.ProcessEnv) => Promise<{ code: number; stdout: string; stderr: string }>;
-  check?: (name: 'typecheck' | 'test', cwd: string, timeoutMs: number) => Promise<MergeCheck>;
+  check?: (name: MergeCheckName, cwd: string, timeoutMs: number) => Promise<MergeCheck>;
 }
+
+const CHECK_TIMEOUT_MS = 15 * 60_000;
 
 const exec = (command: string, args: string[], cwd: string, timeoutMs: number, extraEnv: NodeJS.ProcessEnv = {}) => new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
   execFile(command, args, { cwd, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: gitEnv({ GIT_TERMINAL_PROMPT: '0', ...extraEnv }) }, (error, stdout, stderr) => {
@@ -98,10 +101,15 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     if (tree.code !== 0 || tree.stdout.trim() !== expectedTree) fail('The merged worktree tree does not match merge-tree preview.');
     const mergeSha = (await command(run, worktree, lock.token, 'rev-parse', 'HEAD')).stdout.trim();
     const checks: MergeCheck[] = [];
-    for (const name of ['typecheck', 'test'] as const) {
-      const result = options.check ? await options.check(name, worktree, 15 * 60_000) : await defaultCheck(name, worktree);
+    const names: MergeCheckName[] = ['typecheck', 'test'];
+    // Other projects need not have PodCode's contract suite. Read the merged manifest, so a
+    // branch introducing contracts is checked before main moves too (ACH-293, ALL-N45).
+    const manifest = path.join(worktree, 'package.json');
+    if (fs.existsSync(manifest) && typeof JSON.parse(fs.readFileSync(manifest, 'utf8')).scripts?.['test:contract'] === 'string') names.push('test:contract');
+    for (const name of names) {
+      const result = options.check ? await options.check(name, worktree, CHECK_TIMEOUT_MS) : await defaultCheck(name, worktree);
       checks.push(result); logs.push(result.log);
-      if (result.exitCode !== 0) fail(`${name} failed in the pinned merge worktree; main was not changed.`);
+      if (result.exitCode !== 0) fail(`${name} failed in the pinned merge worktree; main was not changed.${result.failure ? ` ${result.failure}` : ''} Log: ${result.log}`);
     }
     const unchanged = await command(run, repo, lock.token, 'rev-parse', 'HEAD');
     if (unchanged.code !== 0 || unchanged.stdout.trim() !== base.stdout.trim()) fail('main moved while verifying; refusing to publish the tested merge.');
@@ -127,21 +135,29 @@ export function mergeCheckEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-async function defaultCheck(name: 'typecheck' | 'test', cwd: string): Promise<MergeCheck> {
-  const log = path.join(os.tmpdir(), `podcode-merge-${name}-${randomUUID()}.log`);
-  const child = spawn('npm', ['run', name], { cwd, detached: true, env: mergeCheckEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+async function defaultCheck(name: MergeCheckName, cwd: string): Promise<MergeCheck> {
+  const log = path.join(os.tmpdir(), `podcode-merge-${name.replace(':', '-')}-${randomUUID()}.log`);
+  const env = mergeCheckEnv();
+  if (name === 'test:contract') env.PODCODE_CONTRACT_TARGET = 'ts';
+  // npm's test:contract script takes the shared heavy.mjs slot, as typecheck/test do.
+  const child = spawn('npm', ['run', name], { cwd, detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const output: Buffer[] = [];
   child.stdout.on('data', chunk => output.push(Buffer.from(chunk)));
   child.stderr.on('data', chunk => output.push(Buffer.from(chunk)));
-  const timeoutMs = 15 * 60_000;
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
     try { process.kill(-child.pid!, 'SIGTERM'); } catch { /* exited between timer and signal */ }
     setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* exited */ } }, 5_000).unref();
-  }, timeoutMs);
+  }, CHECK_TIMEOUT_MS);
   const exitCode = await new Promise<number>(resolve => child.once('close', code => resolve(timedOut ? 124 : code ?? 1)));
   clearTimeout(timer);
-  fs.writeFileSync(log, Buffer.concat(output));
-  return { name, exitCode, log };
+  const text = Buffer.concat(output).toString('utf8');
+  fs.writeFileSync(log, text);
+  // Node's TAP and spec reporters both name failed tests. Preserve that evidence in the error
+  // startMerge records on the issue; the complete output stays in the log after worktree removal.
+  const failures = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/)
+    .filter(line => /^\s*(?:not ok\b|[\u2716\u2717\u00d7])/.test(line)).map(line => line.trim());
+  const failure = timedOut ? 'Timed out after 15 minutes.' : [...new Set(failures)].slice(0, 3).join('; ').slice(0, 500);
+  return { name, exitCode, log, ...(exitCode !== 0 && failure ? { failure } : {}) };
 }

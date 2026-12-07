@@ -5,7 +5,10 @@ import { PRESSABLE_KEYS } from '../../shared/browser.ts';
 import { ALL_ENGINES, type EngineKind } from '../../shared/types.ts';
 import { MEMORY_TEXT_LIMIT, MEMORY_WHY_LIMIT } from '../agentHome.ts';
 import { REF_BODY_LIMIT, REF_BY_LIMIT, REF_LINK_LIMIT, REF_LINKS_MAX, REF_TITLE_LIMIT, REF_WHY_LIMIT } from '../projectRefs.ts';
-import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PUBLIC_PORT } from '../config.ts';
+import { COMMS_MCP_ENTRY, COMMS_SERVER, NODE_RUNTIME, PUBLIC_PORT, ROOT_DIR, DATA_DIR } from '../config.ts';
+import { familyOwner, readRustSwitches } from '../rustSwitches.ts';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export type CommsTool =
   | 'list_agents' | 'engine_usage' | 'send_message' | 'reply' | 'read_messages' | 'set_task_summary' | 'remember' | 'forget' | 'delegate_task' | 'list_delegations'
@@ -696,10 +699,26 @@ function registerSuperTools(server: McpServer, invoke: Invoke): void {
  * Launch config for the stdio MCP server, scoped to one agent process by its token. `executive`
  * marks the SuperAgent's, which also registers its commands.
  */
-export function commsMcpConfig(token: string, executive = false, eyes = false) {
+export function podcodeMcpBinaryPath(options: { packaged?: boolean; resourcesPath?: string; rootDir?: string; platform?: string } = {}): string | null {
+  const platform = options.platform ?? process.platform;
+  const binary = platform === 'win32' ? 'podcode-mcp.exe' : 'podcode-mcp';
+  const resourcesPath = options.resourcesPath ?? (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;
+  const packaged = options.packaged || (!options.rootDir && Boolean(resourcesPath));
+  const candidates = packaged
+    ? [resourcesPath ? path.join(resourcesPath, binary) : '']
+    : [path.join(options.rootDir ?? ROOT_DIR, 'rust', 'target', 'release', binary), resourcesPath ? path.join(resourcesPath, binary) : ''];
+  return candidates.find(candidate => candidate && fs.existsSync(candidate)) ?? null;
+}
+
+export function rustMcpEnabled(dataDir = DATA_DIR): boolean {
+  return familyOwner(readRustSwitches(dataDir), 'mcp') === 'rust';
+}
+
+export function commsMcpConfig(token: string, executive = false, eyes = false, paths: { rootDir?: string; packaged?: boolean; resourcesPath?: string; platform?: string; dataDir?: string } = {}) {
+  const binary = rustMcpEnabled(paths.dataDir) ? podcodeMcpBinaryPath(paths) : null;
   return {
-    command: NODE_RUNTIME.command,
-    args: [COMMS_MCP_ENTRY],
+    command: binary ?? NODE_RUNTIME.command,
+    args: binary ? [] : [COMMS_MCP_ENTRY],
     env: {
       ...NODE_RUNTIME.env, PODCODE_TOKEN: token, PODCODE_TOOLS_URL: `http://127.0.0.1:${PUBLIC_PORT}/api/comms`,
       ...(executive ? { PODCODE_EXECUTIVE: '1' } : {}), ...(eyes ? { PODCODE_EYES: '1' } : {}),

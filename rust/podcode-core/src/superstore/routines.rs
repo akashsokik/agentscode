@@ -1,13 +1,15 @@
 //! Routines, the asks to the user, the decision log and the counters (server/superAgent.ts): what
 //! the SuperAgent schedules, asks and did, and what its tick reads (ACH-273 takes the tick itself).
-//! Local days and routine slots are in the zone of the `now` given: chrono's Local in the app, as
-//! `new Date()` reads the machine's zone; a named zone in the tests, so no process-wide TZ is needed.
+//! Local days and routine slots are in the zone of the `now` given, read as JavaScript's Date reads
+//! them (crate::localtime, ACH-341): localtime::process_zone() in the app, a named zone in the tests, so
+//! no process-wide TZ is needed.
 
 use super::issues_model::{collapse_space, truthy};
 use super::js::{self, js_num, num, set, string};
 use super::persist::{quiet_minutes, Stored};
 use super::{StoreError, SuperStore};
-use chrono::{DateTime, Datelike, NaiveDate, Offset, TimeZone};
+use crate::localtime;
+use chrono::{DateTime, Datelike, TimeZone};
 use serde_json::{Map, Value};
 
 pub const MAX_ROUTINES: usize = 30;
@@ -18,24 +20,9 @@ fn is_open(ask: &Value) -> bool {
     ask.get("answeredAt").is_none()
 }
 
-/// `${getFullYear()}-${getMonth() + 1}-${getDate()}`: the local day, unpadded.
+/// `${getFullYear()}-${getMonth() + 1}-${getDate()}`: the local day, unpadded (localtime's day_key).
 pub fn local_day<Tz: TimeZone>(now: &DateTime<Tz>) -> String {
-    format!("{}-{}-{}", now.year(), now.month(), now.day())
-}
-
-/// `new Date(y, m, d, h, min).getTime()`: a local wall time as an instant. In a gap (clocks going
-/// forward) it is read with the offset from before the change, as JavaScript does; twice over
-/// (clocks going back), the earlier.
-fn local_instant<Tz: TimeZone>(zone: &Tz, day: NaiveDate, h: u32, min: u32) -> Option<f64> {
-    let naive = day.and_hms_opt(0, 0, 0)? + chrono::Duration::minutes(i64::from(h) * 60 + i64::from(min));
-    match zone.from_local_datetime(&naive) {
-        chrono::LocalResult::Single(t) => Some(t.timestamp_millis() as f64),
-        chrono::LocalResult::Ambiguous(a, b) => Some(a.timestamp_millis().min(b.timestamp_millis()) as f64),
-        chrono::LocalResult::None => {
-            let before = zone.offset_from_utc_datetime(&(naive - chrono::Duration::days(1)));
-            Some((naive - chrono::Duration::seconds(i64::from(before.fix().local_minus_utc()))).and_utc().timestamp_millis() as f64)
-        }
-    }
+    localtime::local_of(now).day_key()
 }
 
 /// When a routine is due at `now`, or None: daily once its time has passed today and it has not run
@@ -52,7 +39,7 @@ pub fn routine_due<Tz: TimeZone>(routine: &Value, now: &DateTime<Tz>) -> Option<
         return (now_ms >= at).then_some(at);
     }
     let minutes = string(schedule.get("at")).and_then(quiet_minutes)?;
-    let slot = local_instant(&now.timezone(), now.date_naive(), minutes / 60, minutes % 60)?;
+    let slot = localtime::instant(&now.timezone(), now.year(), now.month(), now.day(), i64::from(minutes / 60), i64::from(minutes % 60))?;
     (now_ms >= slot && last < slot).then_some(slot)
 }
 
