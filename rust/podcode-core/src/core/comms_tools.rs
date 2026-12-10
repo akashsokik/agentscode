@@ -265,7 +265,11 @@ impl Comms {
         let claude = core.store.lock().await.agent(&id).is_some_and(|a| js::is(a, "engine", "claude"));
         let turns = self.turns();
         if claude || !turns.busy(&id) { return result; }
-        match turns.mid_turn_mail(&id) {
+        let mail = match turns.mid_turn_mail_later(&id) {
+            Some(later) => later.await,
+            None => turns.mid_turn_mail(&id),
+        };
+        match mail {
             Some(mail) => json!({ MID_TURN_MAIL_KEY: mail, "result": result }),
             None => result,
         }

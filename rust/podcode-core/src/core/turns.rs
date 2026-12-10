@@ -77,6 +77,8 @@ pub enum Cmd {
     Boot,
     /// Once a second: idle deadlines.
     Tick,
+    /// manager.ts midTurnMail (ACH-149): urgent mail for the agent's running turn, taken once.
+    MidTurnMail { agent: String, reply: oneshot::Sender<Option<String>> },
 }
 
 /// What mail reads of the turn loop, as of the last message the actor finished.
@@ -86,6 +88,8 @@ struct View {
     /// Comms tokens to their agent; side answers' to (agent, true).
     tokens: HashMap<String, (String, bool)>,
     switching: HashSet<String>,
+    /// The approvals waiting for the user, for the snapshot.
+    approvals: Vec<Value>,
 }
 
 #[derive(Default, Clone)]
@@ -182,6 +186,10 @@ impl Service for TurnsService {
             comms.set_turn_host(seams.clone());
             comms.set_tokens(seams);
         }
+        let approvals = view.clone();
+        if let Err(err) = core.presentation.set_part("approvals", Arc::new(move || json!(approvals.read().unwrap_or_else(|e| e.into_inner()).approvals))) {
+            eprintln!("podcode-core: {err}");
+        }
         let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
         let actor = Loop::new(core.clone(), comms, tx.clone(), view);
         // manager.ts shutdown: what waits and what runs now is what the next start replays and marks cut.
@@ -238,6 +246,11 @@ impl TurnHost for Seams {
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
     fn in_user_turn(&self, agent: &str) -> bool { self.user_turn(agent) }
+    fn mid_turn_mail_later(&self, agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> {
+        let (tx, rx) = oneshot::channel();
+        self.0.tx.send(Cmd::MidTurnMail { agent: agent.into(), reply: tx }).ok()?;
+        Some(Box::pin(async move { rx.await.ok().flatten() }))
+    }
 }
 
 impl CommsTokens for Seams {
@@ -313,6 +326,8 @@ struct Shared {
     runner_ids: HashMap<String, u64>,
     /// Which glue approval id an engine request became, by the request's handle.
     approval_of: HashMap<u64, String>,
+    /// The urgent mail the Mailbox took for the glue's midTurnMail (see Cmd::MidTurnMail).
+    urgent: Option<Vec<Value>>,
 }
 
 impl Shared {
@@ -360,6 +375,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Line { agent, generation, msg, .. }) => format!("line {agent} g{generation} {}", msg.to_string().chars().take(160).collect::<String>()),
         Work::Cmd(Cmd::Exited { agent, generation, code, .. }) => format!("exited {agent} g{generation} {code:?}"),
         Work::Cmd(Cmd::Tick) => "tick".into(),
+        Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
@@ -393,7 +409,7 @@ impl Loop {
             view,
             glue: Glue::new(IDLE_PROCESS_MS),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), urgent: None },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -406,6 +422,7 @@ impl Loop {
             if self.core.shutting_down() {
                 match cmd {
                     Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
+                    Cmd::MidTurnMail { reply, .. } => { let _ = reply.send(None); }
                     _ => {}
                 }
                 continue;
@@ -448,6 +465,7 @@ impl Loop {
         view.tokens = self.st.tokens.iter().map(|(agent, token)| (token.clone(), (agent.clone(), false)))
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
+        view.approvals = self.glue.approvals();
     }
 
     /// Runs `f` on the glue with the Store's agents and the host beside them.
@@ -568,6 +586,20 @@ impl Loop {
                 if let Some(p) = self.rt.providers.get_mut(&(agent, generation)) { p.dispose_timeout(); }
             }
             Cmd::Boot => self.boot(store),
+            Cmd::MidTurnMail { agent, reply } => {
+                // The glue takes the urgent mail only for a busy agent with a runner; the Mailbox takes
+                // it here, on the Store the actor holds, and the glue is handed what it took.
+                let busy = store.has_agent(&agent) && self.rt.scoped.get(&agent).is_some_and(ScopedRunner::busy);
+                if busy {
+                    if let Some(comms) = self.comms.clone() {
+                        let core = self.core.clone();
+                        self.st.urgent = Some(comms.with_mail_in(&core, store, |mb, cx| mb.take_urgent(cx, &agent)));
+                    }
+                }
+                let mail = self.glue_call(store, |g, h, a| g.mid_turn_mail(h, a, &agent));
+                self.st.urgent = None;
+                let _ = reply.send(mail);
+            }
             Cmd::Tick => {
                 let now = now_ms();
                 let due: Vec<String> = self.rt.scoped.keys().filter(|id| self.glue.idle_deadline(id).is_some_and(|at| at <= now)).cloned().collect();
@@ -922,8 +954,7 @@ impl GlueHost for GHost<'_> {
     fn mail_stop(&mut self, id: &str) { self.push(Work::Mail(Mail::Stop(id.into()))); }
     fn mail_stopped(&mut self, id: &str) -> bool { self.comms.is_some_and(|c| c.mail_stopped(id)) }
     fn mail_user_task(&mut self, id: &str) { self.push(Work::Mail(Mail::UserTask(id.into()))); }
-    // Mid-turn mail is not live here yet: nothing urgent is taken.
-    fn mail_take_urgent(&mut self, _id: &str) -> Vec<Value> { Vec::new() }
+    fn mail_take_urgent(&mut self, _id: &str) -> Vec<Value> { self.st.urgent.take().unwrap_or_default() }
     fn mail_news_for(&mut self, _message: &Value) -> Option<String> { None }
 
     // The channels' turn hooks are not live here yet.

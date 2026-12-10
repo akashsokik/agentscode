@@ -73,6 +73,9 @@ pub trait TurnHost: Send + Sync {
     /// manager.ts `midTurnMail(id)`: urgent mail for the caller's running turn, given with a tool's
     /// answer. Only ever asked for a busy agent; none without a turn loop.
     fn mid_turn_mail(&self, _agent: &str) -> Option<String> { None }
+    /// [`TurnHost::mid_turn_mail`] where the answer comes from the turn loop's own task (ACH-346): a
+    /// future for it, or None to ask synchronously.
+    fn mid_turn_mail_later(&self, _agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> { None }
 }
 
 /// What the comms tools need from outside mail itself. Each default is what the TypeScript does
@@ -490,6 +493,30 @@ impl Delivery for CoreHost<'_> {
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }
     fn side_settled(&mut self, agent: &str, message: &Value, reply: Option<&Value>, reason: Option<&str>) { self.turns.side_settled(agent, message, reply, reason) }
     fn urgent(&mut self, agent: &str, message: &Value) -> bool { self.turns.urgent(agent, &js::string(jsjson::get(message, "fromAgentId"))) }
+    /// manager.ts urgentFrom (ACH-149): mail from the SuperAgent, from a lead of one of the agent's
+    /// projects, or from the lead of an issue it holds or reviews, reaches it inside its turn.
+    fn urgent_in(&mut self, store: &Store, agent: &str, message: &Value) -> bool {
+        let from = js::string(jsjson::get(message, "fromAgentId"));
+        let Some(record) = store.agent(agent) else { return false };
+        if js::is(record, "role", "super") || from == agent { return false; }
+        let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(jsjson::get(a, "id")));
+        if super_id.as_deref() == Some(from.as_str()) { return true; }
+        let Some(sender) = store.agent(&from) else { return false };
+        if js::has(sender, "stoppedByUser") { return false; }
+        let ids: Vec<String> = record.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        if ids.iter().filter_map(|p| store.project(p)).any(|p| js::is(p, "leadId", &from)) { return true; }
+        let lead_for = |issue: &Value| -> Option<String> {
+            let project = issue.get("projectId").and_then(Value::as_str).and_then(|p| store.project(p))?;
+            let lead = project.get("leadId").and_then(Value::as_str).and_then(|l| store.agent(l))?;
+            (!js::has(lead, "stoppedByUser")).then(|| js::string(jsjson::get(lead, "id")))
+        };
+        let Some(issues) = self.issues.as_ref() else { return false };
+        let list: Vec<Value> = issues.store.issues().map(|l| l.iter().filter_map(|i| serde_json::to_value(i).ok()).collect()).unwrap_or_default();
+        list.iter().any(|i| {
+            let holds = i.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(agent) || i.get("review").and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(agent);
+            holds && (lead_for(i).as_deref() == Some(from.as_str()) || i.get("batch").and_then(|b| b.get("leadId")).and_then(Value::as_str) == Some(from.as_str()))
+        })
+    }
 }
 
 impl ChannelHost for CoreHost<'_> {
