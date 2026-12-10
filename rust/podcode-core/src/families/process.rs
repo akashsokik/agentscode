@@ -40,6 +40,9 @@ enum Route {
     /// merge_issue's executor (ACH-406): start a merge, and how one stands.
     MergeStart,
     MergeStatus,
+    /// review_sandbox's executor (ACH-407): start a sandbox run, and how one stands.
+    SandboxStart,
+    SandboxStatus,
 }
 
 /// As Express routes them here: case-sensitive (server/app.ts sets it), one trailing slash allowed.
@@ -54,6 +57,8 @@ fn route(method: &Method, path: &str) -> Option<Route> {
         "/__core/process/run-check" => Some(Route::RunCheck),
         "/__core/process/merge/start" => Some(Route::MergeStart),
         "/__core/process/merge/status" => Some(Route::MergeStatus),
+        "/__core/process/sandbox/start" => Some(Route::SandboxStart),
+        "/__core/process/sandbox/status" => Some(Route::SandboxStatus),
         _ => None,
     }
 }
@@ -121,6 +126,34 @@ fn merge_status(body: &Value) -> Response<Body> {
         return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository and the reviewed SHA." }));
     };
     json_response(StatusCode::OK, &crate::merge_issue::jobs::status(&crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha)))
+}
+
+/// The run id TypeScript made for a sandbox run: 1 to 100 letters, digits and dashes.
+fn run_id(body: &Value) -> Option<String> {
+    body.get("runId").and_then(Value::as_str).filter(|id| (1..=100).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).map(String::from)
+}
+
+/// POST /__core/process/sandbox/start (ACH-407), keyed: starts reviewSandbox for `{runId, repo, sha}`
+/// in the background, once per run id, with the default checks onto local main (as the manager asks
+/// it), and says how it stands. The body names nothing to run: no commands, base or mutations. Its
+/// refusals are reviewSandbox's, in the status; 400 only for a body that names no run.
+fn sandbox_start(body: &Value) -> Response<Body> {
+    let text = |k: &str| body.get(k).and_then(Value::as_str);
+    let (Some(id), Some(repo), Some(sha)) = (run_id(body), text("repo").filter(|r| std::path::Path::new(r).is_absolute()), text("sha")) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the run id, the repository and the submitted SHA." }));
+    };
+    let options = crate::review_sandbox::Options { repo: repo.into(), sha: sha.to_string(), ..Default::default() };
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    json_response(StatusCode::OK, &crate::review_sandbox::RUNS.start(id, move || async move { crate::review_sandbox::review_sandbox(&options, &env).await }))
+}
+
+/// POST /__core/process/sandbox/status (ACH-407), keyed: `{runId}`: running, done with reviewSandbox's
+/// result, failed with its refusal, or unknown.
+fn sandbox_status(body: &Value) -> Response<Body> {
+    let Some(id) = run_id(body) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the run id." }));
+    };
+    json_response(StatusCode::OK, &crate::review_sandbox::RUNS.status(&id))
 }
 
 fn json_response(status: StatusCode, body: &Value) -> Response<Body> {
@@ -234,7 +267,7 @@ impl ProcessFamily {
             Route::Redeem => self.redeem(body),
             Route::Override => self.issue(body),
             // Asynchronous: handled before this (`handle`).
-            Route::RunCheck | Route::MergeStart | Route::MergeStatus => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
+            Route::RunCheck | Route::MergeStart | Route::MergeStatus | Route::SandboxStart | Route::SandboxStatus => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
         }
     }
 
@@ -315,6 +348,12 @@ impl Family for ProcessFamily {
             }
             if which == Route::MergeStatus {
                 return Ok(merge_status(&body));
+            }
+            if which == Route::SandboxStart {
+                return Ok(sandbox_start(&body));
+            }
+            if which == Route::SandboxStatus {
+                return Ok(sandbox_status(&body));
             }
             Ok(self.answer(which, keyed, &body, ctx))
         })
@@ -599,6 +638,61 @@ mod tests {
         }
         assert_eq!(now, json!({ "id": started["id"], "state": "failed", "error": "The shared checkout must be on main." }));
         assert!(!repo.join(".git").join(crate::merge_issue::LOCK_FILE).exists(), "the lock is released");
+    }
+
+    /// ACH-407: the sandbox routes are keyed; a body that names no run is a 400; a run started here runs
+    /// reviewSandbox in the background under its run id, once, and its refusal or result comes back in
+    /// the status. The body names nothing to run but the repository and the SHA.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn sandbox_start_and_status_are_keyed_and_run_review_sandbox_once_per_run_id() {
+        let family = ProcessFamily::default();
+        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        for path in ["/__core/process/sandbox/start", "/__core/process/sandbox/status"] {
+            let keyless = request(path, &[("Host", "127.0.0.1:4320")]).await;
+            let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
+            assert_eq!(refused.status(), StatusCode::FORBIDDEN, "{path}: only with the user's key");
+        }
+        let body = |r: Response<Body>| async move { serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap() };
+        assert_eq!(sandbox_start(&json!({ "runId": "r1", "repo": "relative", "sha": "a" })).status(), StatusCode::BAD_REQUEST);
+        assert_eq!(sandbox_start(&json!({ "repo": "/r", "sha": "a" })).status(), StatusCode::BAD_REQUEST, "no run id");
+        assert_eq!(sandbox_start(&json!({ "runId": "r 1", "repo": "/r", "sha": "a" })).status(), StatusCode::BAD_REQUEST, "not an id");
+        assert_eq!(sandbox_start(&json!({ "runId": "x".repeat(101), "repo": "/r", "sha": "a" })).status(), StatusCode::BAD_REQUEST);
+        assert_eq!(sandbox_start(&json!({ "runId": "r1", "repo": "/r" })).status(), StatusCode::BAD_REQUEST, "no SHA");
+        assert_eq!(sandbox_status(&json!({})).status(), StatusCode::BAD_REQUEST);
+        let settled = |id: &'static str| async move {
+            for _ in 0..1000 {
+                let now = body(sandbox_status(&json!({ "runId": id }))).await;
+                if now["state"] != "running" {
+                    return now;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            panic!("{id} never finished")
+        };
+        // Refused before any git: the refusal word for word.
+        let id = "ach407-route-refused";
+        assert_eq!(body(sandbox_status(&json!({ "runId": id }))).await, json!({ "state": "unknown" }));
+        let started = body(sandbox_start(&json!({ "runId": id, "repo": "/nowhere", "sha": "--output=x" }))).await;
+        assert_eq!(started["state"], "running");
+        assert_eq!(settled(id).await, json!({ "id": started["id"], "state": "failed", "error": "The submitted SHA must be 7 to 40 hex characters." }));
+        // A run: its result under its id; asked to start again, the same run, nothing run twice.
+        let dir = tempfile::tempdir().unwrap();
+        let repo = std::fs::canonicalize(dir.path()).unwrap();
+        let git = |args: &[&str]| assert!(std::process::Command::new("git").args(["-c", "init.defaultBranch=main", "-c", "user.name=F", "-c", "user.email=f@example.invalid", "-c", "commit.gpgsign=false"]).args(args).current_dir(&repo).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap().status.success(), "{args:?}");
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "first"]);
+        let id = "ach407-route-run";
+        let named = json!({ "runId": id, "repo": repo, "sha": "a".repeat(40) });
+        let started = body(sandbox_start(&named)).await;
+        let done = settled(id).await;
+        assert_eq!(done["id"], started["id"]);
+        assert_eq!(done["state"], "done");
+        assert_eq!(done["result"]["error"], format!("{} is not a commit in {}.", "a".repeat(40), repo.display()));
+        assert_eq!(body(sandbox_start(&named)).await, done, "done: its result, nothing run again");
+        let logs = done["result"]["logs"].as_str().unwrap();
+        assert!(logs.contains("review-sandbox-"), "{logs}");
+        let _ = std::fs::remove_dir_all(std::path::Path::new(logs).parent().unwrap());
     }
 
     #[test]

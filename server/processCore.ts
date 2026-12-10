@@ -1,10 +1,12 @@
 import { CheckError, HEAVY_QUEUE_MAX_MS } from './checks.ts';
+import { randomUUID } from 'node:crypto';
 import type { MergeIssueOptions, MergeIssueResult } from './mergeIssue.ts';
+import type { SandboxOptions, SandboxResult } from './reviewSandbox.ts';
 import { USER_HEADER } from './userAuth.ts';
 
 /**
- * podcode-core runs run_check's commands (ACH-310, R9b-1), and merge_issue's merges (ACH-406, R9b-2),
- * when it owns the "process" family (its front
+ * podcode-core runs run_check's commands (ACH-310, R9b-1), merge_issue's merges (ACH-406, R9b-2) and
+ * review_sandbox's runs (ACH-407, R9b-3), when it owns the "process" family (its front
  * door, and the family switched on or core=rust: rustSwitches.ts familyInRust). This server keeps the
  * tool's entry point (its input, the caller's project scope, one check per folder, who may run npm
  * scripts) and asks the core over its keyed POST /__core/process/run-check, at the front door's URL
@@ -95,5 +97,45 @@ export async function mergeIssueInRust(options: MergeIssueOptions, timing = MERG
     }
     await new Promise(resolve => setTimeout(resolve, timing.pollMs));
     answer = await corePost('/__core/process/merge/status', named).catch(() => null);
+  }
+}
+
+/** How often to ask how a sandbox run stands, and how long the core may go unheard before this stops asking. */
+export const SANDBOX_TIMING = { pollMs: 2_000, lostMs: 10 * 60_000 };
+
+/**
+ * reviewSandbox, by podcode-core (ACH-407) when it owns the "process" family: start the run under an id
+ * made here, then ask how it stands until it is done. A start asked again with that id is that run, so
+ * an answer lost on the way is followed by a status query and never a second run; a core that started
+ * afresh knows no such run, and it is started again (a sandbox never changes the repository). The core
+ * runs the default checks onto local main, as review_sandbox asks; anything else is not sent to it.
+ * Its result, or reviewSandbox's refusal word for word. Never a sandbox here as well.
+ */
+export async function reviewSandboxInRust(options: SandboxOptions, timing = SANDBOX_TIMING): Promise<SandboxResult> {
+  if (!core) throw new Error('PodCode\'s core does not run review sandboxes here.');
+  if (options.base !== undefined || options.nodeModules !== undefined || options.checks !== undefined || options.mutations !== undefined || options.tmpRoot !== undefined || options.env !== undefined) {
+    throw new Error('PodCode\'s core runs a review sandbox with its default checks onto main only.');
+  }
+  const runId = randomUUID();
+  const start = () => corePost('/__core/process/sandbox/start', { runId, repo: options.repo, sha: options.sha }).catch(() => null);
+  let heard = Date.now();
+  let answer = await start();
+  for (;;) {
+    if (answer) {
+      const { status, json } = answer;
+      if (status !== 200) throw new Error(typeof json?.error === 'string' ? json.error : `PodCode's core answered ${status}.`);
+      heard = Date.now();
+      if (json?.state === 'done') return json.result as SandboxResult;
+      if (json?.state === 'failed') throw new Error(String(json.error));
+      // Not known there: the start never arrived, or the core started afresh. Starting is safe.
+      if (json?.state === 'unknown') {
+        answer = await start();
+        continue;
+      }
+    } else if (Date.now() - heard > timing.lostMs) {
+      throw new Error(`PodCode's core has not answered for ${Math.round(timing.lostMs / 60_000)} minutes, so the review sandbox's result is unknown. Run review_sandbox again.`);
+    }
+    await new Promise(resolve => setTimeout(resolve, timing.pollMs));
+    answer = await corePost('/__core/process/sandbox/status', { runId }).catch(() => null);
   }
 }

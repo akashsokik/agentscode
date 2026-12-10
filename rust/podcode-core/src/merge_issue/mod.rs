@@ -346,7 +346,7 @@ async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, 
 }
 
 /// `fs.symlinkSync(target, link, 'dir')`.
-fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+pub(crate) fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(target, link)
