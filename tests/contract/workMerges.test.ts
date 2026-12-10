@@ -234,9 +234,6 @@ test('a rewritten main: content and backup evidence, with TypeScript\'s own byte
 
 test('an issue closes on a merge the core verified: TypeScript\'s onMerges runs through the bridge', async (ctx) => {
   if (targetKind() !== 'rust') return ctx.skip('the Rust Work path only');
-  // Under core=rust the core owns the issues, so TypeScript's onMerges steps aside: closing an issue
-  // on a merge is the core's, which ACH-386 ports.
-  if (coreKind() === 'rust') return ctx.skip('core=rust: closing an issue on a merge is ACH-386\'s');
   const t = await start({
     seed: (home, run) => {
       const repo = path.join(run, 'issued');
