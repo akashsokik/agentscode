@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+  "requestedAt": 1796500000000,
+  "updatedAt": 1796500001234,
+  "phase": "building",
+  "target": "3e82be8a8da66f777a5139a3baeb7f23ffbbdaf7",
+  "built": {
+    "3e82be8a8da66f777a5139a3baeb7f23ffbbdaf7": {
+      "error": "npm run dist:mac failed: \"quoted\" \\ back\tslash\nline é 😀 \u001b[31m "
+    }
+  },
+  "checks": {
+    "target": {
+      "status": "passed",
+      "detail": "Main is 3e82be8.",
+      "at": 1796500000001
+    },
+    "build": {
+      "status": "pending",
+      "detail": "Not checked yet.",
+      "at": 1796500000000
+    }
+  },
+  "history": [
+    {
+      "at": 1796500000000,
+      "phase": "queued",
+      "detail": "Asked by SuperAgent."
+    },
+    {
+      "at": 1796500001234,
+      "phase": "building",
+      "detail": ""
+    }
+  ],
+  "plan": {
+    "empty": [],
+    "none": {},
+    "nested": [
+      [],
+      [
+        {}
+      ],
+      [
+        1,
+        -2,
+        0
+      ]
+    ]
+  },
+  "stableSince": 0
+}

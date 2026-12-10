@@ -22,8 +22,13 @@
 mod events;
 mod families;
 mod family;
+#[allow(dead_code)] // R9b's tools (run_check, review_sandbox, merge_issue) and the restart worker run in it
+mod procgroup;
 mod proxy;
 mod refs;
+mod pushguard;
+#[allow(dead_code)] // written once the restart worker moves to Rust (R9b); its format is pinned now
+mod restart_state;
 mod switches;
 mod storage;
 mod terminals;
