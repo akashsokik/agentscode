@@ -82,13 +82,19 @@ impl Shared {
 
 pub struct MachinesFamily {
     shared: Arc<Shared>,
+    /// R12d's family, whose Settings Local Network check classify shares (one cache, one probe at a time).
+    remote: Option<Arc<crate::families::remote::RemoteFamily>>,
 }
 
 impl MachinesFamily {
     pub fn new() -> Self {
         let shared = Arc::new(Shared::default());
         let _ = shared.events.set(broadcast::channel(256).0);
-        MachinesFamily { shared }
+        MachinesFamily { shared, remote: None }
+    }
+
+    pub fn with_remote(remote: Arc<crate::families::remote::RemoteFamily>) -> Self {
+        MachinesFamily { remote: Some(remote), ..Self::new() }
     }
 }
 
@@ -303,9 +309,11 @@ impl Family for MachinesFamily {
         let events = self.shared.events.get().expect("made in new").clone();
         let changed = mirror.clone();
         let probe = bridge.clone();
+        let settings = self.remote.clone();
         let local_network: LocalNetwork = Arc::new(move || {
             let bridge = probe.clone();
-            Box::pin(async move { local_network_state(&bridge).await })
+            let shared = settings.as_ref().and_then(|remote| remote.local_network());
+            Box::pin(async move { local_network_state(&bridge, shared).await })
         });
         let clock = system_clock();
         let machines = Machines::new(Deps {
@@ -598,12 +606,15 @@ fn contract_dial(host: &str, port: u16) -> MachineTarget {
     }
 }
 
-/// The Local Network state for `classify`: the desktop app's check through TypeScript, or this
-/// process's own when there is no app (remote_local_network.rs, as R12d's check).
-async fn local_network_state(bridge: &Bridge) -> Result<String, ()> {
+/// The Local Network state for `classify`: the desktop app's check through TypeScript, or without the
+/// app this process's own: R12d's Settings check when its family runs (`shared`), else one of its kind.
+async fn local_network_state(bridge: &Bridge, shared: Option<Arc<LocalNetworkCheck>>) -> Result<String, ()> {
     static OWN: OnceLock<LocalNetworkCheck> = OnceLock::new();
     match bridge.call("probe", json!({ "fresh": false })).await {
-        Some((StatusCode::OK, answer)) if answer.get("direct") == Some(&Value::Bool(true)) => Ok(OWN.get_or_init(remote_local_network::system).check(false).await.state.to_string()),
+        Some((StatusCode::OK, answer)) if answer.get("direct") == Some(&Value::Bool(true)) => Ok(match shared {
+            Some(check) => check.check(false).await.state.to_string(),
+            None => OWN.get_or_init(remote_local_network::system).check(false).await.state.to_string(),
+        }),
         Some((StatusCode::OK, answer)) => answer["status"]["state"].as_str().map(str::to_owned).ok_or(()),
         _ => Err(()),
     }

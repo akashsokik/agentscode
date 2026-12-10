@@ -135,10 +135,12 @@ pub fn front_port() -> Option<u16> {
 
 /// Every family this build has. A slice adds its own here.
 pub fn all() -> Vec<Arc<dyn Family>> {
+    // R12d's listener and R12e2's machines share remote access's one Local Network check (ACH-376).
+    let remote = Arc::new(crate::families::remote::RemoteFamily::new());
     vec![
         // R12e2 (ACH-376): the paired machines. First: a request naming a machine's object is that
         // machine's before any family that would read it as this machine's (terminals, files, work).
-        Arc::new(crate::families::machines::MachinesFamily::new()),
+        Arc::new(crate::families::machines::MachinesFamily::with_remote(remote.clone())),
         // R4 (ACH-263): GET /api/agents/:id/entries.
         Arc::new(crate::families::transcripts::Transcripts::default()),
         // R7 (ACH-266): the terminal routes, /ws/terminal/:id, and the terminals frames on /ws.
@@ -157,7 +159,7 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         // R9a (ACH-268): the force-push guard's files and tokens.
         Arc::new(crate::families::process::ProcessFamily::default()),
         // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
-        Arc::new(crate::families::remote::RemoteFamily::new()),
+        remote,
     ]
 }
 
