@@ -33,6 +33,7 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { GOLDEN_DIR, RECORD } from './golden.ts';
 import { ERAS, HOMES_DIR, seedHome, type Era } from './homes/homes.ts';
+import { atLocalNoon } from './clock.ts';
 import { differences, Normaliser } from './normalise.ts';
 import { coreKind, start, targetKind, type HttpResult, type StartOptions, type Target } from './target.ts';
 
@@ -412,18 +413,8 @@ function checkRule3(expected: Files, actual: Files, where: string): void {
 
 const skip = targetKind() === 'url' ? 'a url target cannot be seeded' : false;
 
-/**
- * The homes keep quiet hours (22:00 to 07:00), which hold PodCode's own turns, the rollback's "still
- * holds" notice included, so the goldens held only at the time of day they were recorded. Every
- * server of this file starts its clock at the next local noon (PODCODE_CONTRACT_CLOCK_MS, ACH-441).
- */
-const AT_NOON = (() => {
-  const now = new Date();
-  const noon = new Date(now);
-  noon.setHours(12, 0, 0, 0);
-  if (noon.getTime() < now.getTime()) noon.setDate(noon.getDate() + 1);
-  return { PODCODE_CONTRACT_CLOCK_MS: String(noon.getTime() - now.getTime()) };
-})();
+/** The homes keep quiet hours (22:00 to 07:00): every server of this file starts at local noon (ACH-441). */
+const AT_NOON = atLocalNoon();
 
 for (const era of ERAS) {
   test(`home ${era}: boot, a round and a rollback to core=ts under core=${CORE} write what core=ts writes`, { skip }, async (tc: TestContext) => {
