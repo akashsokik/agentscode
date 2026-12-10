@@ -85,6 +85,10 @@ pub enum Cmd {
     Tick,
     /// manager.ts midTurnMail (ACH-149): urgent mail for the agent's running turn, taken once.
     MidTurnMail { agent: String, reply: oneshot::Sender<Option<String>> },
+    /// manager.ts deliverWakes (ACH-344): a wake turn, its system line first.
+    Wake { agent: String, prompt: String, entry: String, for_user: bool },
+    /// manager.ts wakeSuper (ACH-344): the SuperAgent's update turn, if it can take one now.
+    Update { agent: String, prompt: String, entry: String },
 }
 
 /// What mail reads of the turn loop, as of the last message the actor finished.
@@ -96,6 +100,8 @@ struct View {
     switching: HashSet<String>,
     /// The approvals waiting for the user, for the snapshot.
     approvals: Vec<Value>,
+    /// PodCode's own turns in flight (manager.ts claimTurns, ACH-344).
+    claim_turns: usize,
 }
 
 #[derive(Default, Clone)]
@@ -119,10 +125,16 @@ struct Handle {
 pub struct TurnsService {
     comms: Arc<CommsService>,
     handle: Arc<OnceLock<Handle>>,
+    /// The wake-ups start their turns through this loop (ACH-344).
+    wakeups: Option<Arc<super::wakeups::WakeupsService>>,
 }
 
 impl TurnsService {
-    pub fn new(comms: Arc<CommsService>) -> TurnsService { TurnsService { comms, handle: Arc::new(OnceLock::new()) } }
+    pub fn new(comms: Arc<CommsService>) -> TurnsService { TurnsService { comms, handle: Arc::new(OnceLock::new()), wakeups: None } }
+    /// With the wake-ups, which start their turns through this loop once it runs (ACH-344).
+    pub fn with_wakeups(comms: Arc<CommsService>, wakeups: Arc<super::wakeups::WakeupsService>) -> TurnsService {
+        TurnsService { comms, handle: Arc::new(OnceLock::new()), wakeups: Some(wakeups) }
+    }
 }
 
 fn json_answer(status: StatusCode, body: &Value) -> Response<Body> {
@@ -192,6 +204,7 @@ impl Service for TurnsService {
         let comms = self.comms.comms();
         if let Some(comms) = &comms {
             let seams = Arc::new(Seams(handle.clone()));
+            if let Some(wakeups) = &self.wakeups { wakeups.set_turns(seams.clone()); }
             comms.set_turn_host(seams.clone());
             comms.set_tokens(seams);
         }
@@ -230,6 +243,25 @@ impl Seams {
         let a = view.agents.entry(agent.to_string()).or_default();
         a.busy = true;
         a.runner = true;
+    }
+}
+
+/// The wake-ups' part of the turn loop (ACH-344, core/wakeups.rs).
+impl super::wakeups::WakeTurns for Seams {
+    fn can_start(&self, agent: &str) -> bool {
+        let view = self.view();
+        !view.switching.contains(agent) && view.agents.get(agent).is_none_or(|a| a.live && (!a.runner || a.accepting))
+    }
+    fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    /// Paired-machine mail turns are ACH-389's: none here yet.
+    fn on_paired_mail(&self, _agent: &str) -> bool { false }
+    fn podcode_in_flight(&self) -> usize { self.view().claim_turns }
+    fn start_wake(&self, turn: crate::wakeups::WakeTurn) {
+        self.mark_busy(&turn.agent_id);
+        let _ = self.0.tx.send(Cmd::Wake { agent: turn.agent_id, prompt: turn.prompt, entry: turn.entry, for_user: turn.for_user });
+    }
+    fn start_update(&self, agent: &str, prompt: String, entry: String) {
+        let _ = self.0.tx.send(Cmd::Update { agent: agent.into(), prompt, entry });
     }
 }
 
@@ -338,6 +370,10 @@ struct Shared {
     approval_of: HashMap<u64, String>,
     /// The urgent mail the Mailbox took for the glue's midTurnMail (see Cmd::MidTurnMail).
     urgent: Option<Vec<Value>>,
+    /// manager.ts claimTurns: PodCode's own turns in flight (ACH-344's wake-ups count them).
+    claim_turns: HashSet<String>,
+    /// manager.ts userWakesSent: whose running wake turn is a wake-up the user asked for.
+    user_wakes_sent: HashSet<String>,
 }
 
 impl Shared {
@@ -419,7 +455,7 @@ impl Loop {
             view,
             glue: Glue::new(IDLE_PROCESS_MS),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), urgent: None },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new() },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -484,6 +520,7 @@ impl Loop {
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
         view.approvals = self.glue.approvals();
+        view.claim_turns = self.st.claim_turns.len();
     }
 
     /// Runs `f` on the glue with the Store's agents and the host beside them.
@@ -625,6 +662,11 @@ impl Loop {
                 self.st.urgent = None;
                 let _ = reply.send(mail);
             }
+            Cmd::Wake { agent, prompt, entry, for_user } => self.wake(store, &agent, prompt, &entry, for_user, "Wake-up from PodCode"),
+            Cmd::Update { agent, prompt, entry } => {
+                let ready = !self.st.switching.contains(&agent) && self.rt.scoped.get(&agent).is_none_or(ScopedRunner::accepting);
+                if ready { self.wake(store, &agent, prompt, &crate::wakeups::clip(&entry, 300), false, "Update from PodCode"); }
+            }
             Cmd::Tick => {
                 let now = now_ms();
                 let due: Vec<String> = self.rt.scoped.keys().filter(|id| self.glue.idle_deadline(id).is_some_and(|at| at <= now)).cloned().collect();
@@ -702,6 +744,26 @@ impl Loop {
         store.save();
         if let Some(agent) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": agent })); }
         Ok(())
+    }
+
+    /// manager.ts deliverWakes and wakeSuper (ACH-344): the system line, then the prompt as a PodCode
+    /// task. A wake turn counts in flight and is the user's when `for_user`; an update turn is neither.
+    fn wake(&mut self, store: &mut Store, id: &str, prompt: String, entry: &str, for_user: bool, summary: &str) {
+        if !store.has_agent(id) { return; }
+        let now = now_ms();
+        let line = json!({ "id": uuid(), "kind": "system", "text": entry, "agentId": id, "ts": now });
+        if let Err(err) = store.append_entry(&line) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
+        emit(&self.core, json!({ "type": "entry", "entry": line }));
+        if let Some(agent) = store.agent_mut(id) { js::set(agent, "lastActiveAt", json!(now)); }
+        if summary == "Wake-up from PodCode" {
+            self.st.claim_turns.insert(id.to_string());
+            if for_user { self.st.user_wakes_sent.insert(id.to_string()); } else { self.st.user_wakes_sent.remove(id); }
+        }
+        self.runner_for(id);
+        let input = Input { text: prompt, task: Some(json!({ "summary": summary, "source": "system" })), images: None };
+        self.scoped_call(store, id, |r, h| { let _ = r.send(h, input); });
+        store.save();
+        if let Some(agent) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": agent })); }
     }
 
     /// manager.ts replayQueued (ACH-106): the prompts that waited behind a turn run again, once; the
@@ -963,7 +1025,7 @@ impl GlueHost for GHost<'_> {
     fn runner_accepting(&self, id: &str) -> bool { self.rt.scoped.get(id).is_none_or(ScopedRunner::accepting) }
     fn queued_user_tasks(&self, id: &str) -> f64 { self.rt.scoped.get(id).map(|r| r.queued_user_tasks() as f64).unwrap_or(0.0) }
     fn super_id(&self) -> Option<String> { self.super_id.clone() }
-    fn user_wake_sent(&self, _id: &str) -> bool { false }
+    fn user_wake_sent(&self, id: &str) -> bool { self.st.user_wakes_sent.contains(id) }
     fn messages(&self) -> Vec<Value> { self.messages.to_vec() }
     fn claim_suggested(&self) -> Vec<(String, Value)> { Vec::new() }
     fn side_tokens(&self) -> Vec<(String, String)> { self.st.side_tokens.clone() }
@@ -995,13 +1057,13 @@ impl GlueHost for GHost<'_> {
     fn claims_renew(&mut self, _id: &str, _force: Option<bool>) {}
     fn claims_free(&mut self, _id: &str, _why: &str) {}
     fn claims_prompt_to_claim(&mut self, _id: &str) {}
-    fn claim_turns_delete(&mut self, _id: &str) {}
+    fn claim_turns_delete(&mut self, id: &str) { self.st.claim_turns.remove(id); }
     fn claim_suggested_delete(&mut self, _issue: &str) {}
     fn claim_touches_delete(&mut self, _id: &str) {}
     fn lapse_warn_turns_delete(&mut self, _id: &str) {}
     fn claim_prompted_for_delete(&mut self, _id: &str) {}
     fn turn_activity_set(&mut self, _id: &str, _at: i64) {}
-    fn user_wakes_sent_delete(&mut self, _id: &str) {}
+    fn user_wakes_sent_delete(&mut self, id: &str) { self.st.user_wakes_sent.remove(id); }
     fn leads_stopped(&mut self, _id: &str) {}
     fn leads_hand_over(&mut self, _id: &str) {}
 

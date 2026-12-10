@@ -23,6 +23,9 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+/// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
+pub type OnPrsRead = Arc<dyn Fn(&Value) + Send + Sync>;
+
 /// What /api/health reports beyond the agents' statuses: (askingUser, queued, held, window,
 /// rendererError). The turn-loop and desktop slices set it; until then 0, 0, 0, false, null.
 pub type HealthCounts = Box<dyn Fn() -> (usize, usize, usize, bool, Value) + Send + Sync>;
@@ -41,6 +44,8 @@ pub trait Service: Send + Sync {
 pub fn services() -> Vec<Arc<dyn Service>> {
     let issues = Arc::new(super::issues::IssuesService::default());
     let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
+    let wakeups = Arc::new(super::wakeups::WakeupsService::new(issues.clone(), comms.clone()));
+    let wakeups_turns = wakeups.clone();
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -50,6 +55,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         comms.clone(),
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
+        // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
+        wakeups,
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
@@ -60,7 +67,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::issue_links::IssueLinksService::new(issues)),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
-        Arc::new(super::turns::TurnsService::new(comms)),
+        Arc::new(super::turns::TurnsService::with_wakeups(comms, wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
     ]
@@ -83,6 +90,9 @@ pub struct Runtime {
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
     /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
     window: std::sync::atomic::AtomicBool,
+    /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
+    /// sets it). None until then: a merged PR closes nothing under core=rust.
+    github_merges: RwLock<Option<OnPrsRead>>,
     /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
     public_port: std::sync::OnceLock<u16>,
     /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
@@ -119,7 +129,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -161,6 +171,14 @@ impl Runtime {
                 }
             }
         });
+    }
+
+    /// The PR list's onRead (ACH-386 registers githubMerges).
+    pub fn set_github_merges(&self, on_read: OnPrsRead) { *self.github_merges.write().unwrap() = Some(on_read); }
+    /// A fresh PR list was read (no error): its pull requests go to githubMerges, if it is set.
+    pub fn github_merges(&self, pull_requests: &Value) {
+        let on_read = self.github_merges.read().unwrap().clone();
+        if let Some(on_read) = on_read { on_read(pull_requests); }
     }
 
     /// PodCode is closing: from now on nothing new starts, and each service's shutdown step runs once.
