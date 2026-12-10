@@ -239,14 +239,15 @@ fn a_reviewer_never_reviews_an_issue_it_built() {
         { "id": "r3", "name": "Sam", "role": "reviewer", "createdBy": "super" },
     ] }).to_string()).unwrap();
     let store = Store::open(dir.path()).unwrap();
-    let holder = json!({ "key": "ACH-1", "agentId": "r1", "activity": [] });
+    let issue = |v: Value| -> Issue { v.as_object().unwrap().clone() };
+    let holder = issue(json!({ "key": "ACH-1", "agentId": "r1", "activity": [] }));
     assert_eq!(IssueTools::review_barred(&store, &holder, "r1").as_deref(), Some("Rex built ACH-1"), "the holder");
     assert_eq!(IssueTools::review_barred(&store, &holder, "r2"), None, "another reviewer the user made");
-    let claimed_once = json!({ "key": "ACH-2", "activity": [{ "kind": "claim", "to": "r1", "at": 1 }] });
+    let claimed_once = issue(json!({ "key": "ACH-2", "activity": [{ "kind": "claim", "to": "r1", "at": 1 }] }));
     assert_eq!(IssueTools::review_barred(&store, &claimed_once, "r1").as_deref(), Some("Rex built ACH-2"), "a past claim");
-    let review_claim = json!({ "key": "ACH-3", "activity": [{ "kind": "claim", "to": "r1", "text": "review", "at": 1 }] });
+    let review_claim = issue(json!({ "key": "ACH-3", "activity": [{ "kind": "claim", "to": "r1", "text": "review", "at": 1 }] }));
     assert_eq!(IssueTools::review_barred(&store, &review_claim, "r1"), None, "a review claim is not building it");
-    let assigned = json!({ "key": "ACH-4", "activity": [{ "kind": "assignee", "from": "r1", "to": "x", "at": 1 }] });
+    let assigned = issue(json!({ "key": "ACH-4", "activity": [{ "kind": "assignee", "from": "r1", "to": "x", "at": 1 }] }));
     assert_eq!(IssueTools::review_barred(&store, &assigned, "r1").as_deref(), Some("Rex built ACH-4"), "a past assignee");
     assert_eq!(IssueTools::review_barred(&store, &holder, "r3").as_deref(), Some("Sam is not a reviewer the user made (ALL-D1)"));
 }
