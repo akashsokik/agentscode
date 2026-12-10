@@ -202,7 +202,10 @@ async fn main() {
         let context = family::Context::new(dir.clone(), upstream, key);
         if core_on {
             match core_runtime::Runtime::boot(&dir, core_runtime::services()) {
-                Ok(core) => context.set_core(core),
+                Ok(core) => {
+                    for family in &families { family.attach_core(&core); }
+                    context.set_core(core)
+                }
                 Err(why) => {
                     eprintln!("podcode-core: the core did not start: {why}");
                     std::process::exit(1);
