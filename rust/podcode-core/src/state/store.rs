@@ -251,8 +251,8 @@ impl Store {
 
     /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
     /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
-    /// event, as manager.ts addEntry does (core::comms::add_entry and core::lifecycle::add_entry do
-    /// both). An id that could name another folder is refused (ACH-342). It changes nothing the Store
+    /// event, as manager.ts addEntry does (core::entries::add_entry does both,
+    /// ACH-384). An id that could name another folder is refused (ACH-342). It changes nothing the Store
     /// holds, so a shared borrow will do (ACH-345 calls it so).
     pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
         append_entry_in(&self.data_dir, entry)
