@@ -101,13 +101,40 @@
       "checkout",
       "-q",
       "main"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-5-short"
+    ],
+    [
+      "write",
+      "short.txt",
+      "short\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "short (PRJ-5)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
     ]
   ],
   "shas": {
     "main": "1b95175c26dfe9bfbb41a6e38fd1f6a690d5b8e6",
     "login": "44bfacf966c1924a3da3f2017d80e04e68619897",
     "footer": "6096625cf92d43b1cacb3d48a20c8b977e8c71fe",
-    "rae": "f0c92edddb4d4a790184cf0af59025fe3194757b"
+    "rae": "f0c92edddb4d4a790184cf0af59025fe3194757b",
+    "short": "55112506e80d87a6a93235deaf4c2a64d89a750c"
   },
   "steps": [
     {
@@ -163,6 +190,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -178,6 +211,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -235,6 +286,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -250,6 +307,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -308,6 +383,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -323,6 +404,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -381,6 +480,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -396,6 +501,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -454,6 +577,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -469,6 +598,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -527,6 +674,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -542,6 +695,123 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "a claimed review that names only the short SHA",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-5-short",
+        "commit": "55112506e80d87a6a93235deaf4c2a64d89a750c",
+        "issue": "PRJ-4"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "No reviewer you made has passed feat/PRJ-5-short at 5511250 yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report), or the branch and the full commit SHA (review_issue's findings)."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "agent",
+          "id": "r5"
+        },
+        "kind": "comment",
+        "text": "Review passed: feat/PRJ-5-short at 5511250: good."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -600,6 +870,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -615,6 +891,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -667,6 +961,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -682,6 +982,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
       ]
@@ -780,6 +1098,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -795,6 +1119,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         },
         {
@@ -916,6 +1258,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -931,6 +1279,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         },
         {
@@ -1017,6 +1383,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -1032,6 +1404,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         },
         {
@@ -1117,6 +1507,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -1132,6 +1528,24 @@
           "agentId": "r5",
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         },
         {
@@ -1175,7 +1589,7 @@
           "currentTask": {
             "summary": "Task for b2",
             "source": "user",
-            "entryId": "u10"
+            "entryId": "u12"
           },
           "queued": 0,
           "turnStartedAt": 1800000000000,
@@ -1189,7 +1603,8 @@
             "at": 1800000000000
           },
           "heldNotes": [
-            "Rex commented on PRJ-2 \"A footer.\": Review passed: feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe: good."
+            "Rex commented on PRJ-2 \"A footer.\": Review passed: feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe: good.",
+            "Rex commented on PRJ-4 \"Short.\": Review passed: feat/PRJ-5-short at 5511250: good."
           ],
           "projectId": "p1"
         },
@@ -1213,7 +1628,7 @@
           "currentTask": {
             "summary": "Task for r5",
             "source": "user",
-            "entryId": "u14"
+            "entryId": "u16"
           },
           "queued": 1,
           "turnStartedAt": 1800000000000,
@@ -1243,7 +1658,7 @@
           "currentTask": {
             "summary": "Task for r6",
             "source": "user",
-            "entryId": "u18"
+            "entryId": "u20"
           },
           "queued": 1,
           "turnStartedAt": 1800000000000,
@@ -1273,7 +1688,7 @@
           "currentTask": {
             "summary": "Task for r7",
             "source": "user",
-            "entryId": "u22"
+            "entryId": "u24"
           },
           "queued": 0,
           "turnStartedAt": 1800000000000,
@@ -1302,7 +1717,7 @@
           "currentTask": {
             "summary": "Task for s9",
             "source": "user",
-            "entryId": "u26"
+            "entryId": "u28"
           },
           "queued": 2,
           "turnStartedAt": 1800000000000,
@@ -1355,8 +1770,8 @@
       },
       "messages": [
         {
-          "id": "u31",
-          "conversationId": "u30",
+          "id": "u33",
+          "conversationId": "u32",
           "fromAgentId": "s9",
           "fromName": "SuperAgent",
           "toAgentId": "r5",
@@ -1372,9 +1787,9 @@
           "status": "queued"
         },
         {
-          "id": "u34",
-          "conversationId": "u30",
-          "replyTo": "u31",
+          "id": "u36",
+          "conversationId": "u32",
+          "replyTo": "u33",
           "fromAgentId": "r5",
           "fromName": "Rex",
           "toAgentId": "s9",
@@ -1390,8 +1805,8 @@
           "status": "queued"
         },
         {
-          "id": "u35",
-          "conversationId": "u30",
+          "id": "u37",
+          "conversationId": "u32",
           "fromAgentId": "s9",
           "fromName": "SuperAgent",
           "toAgentId": "r6",
@@ -1407,9 +1822,9 @@
           "status": "queued"
         },
         {
-          "id": "u38",
-          "conversationId": "u30",
-          "replyTo": "u35",
+          "id": "u40",
+          "conversationId": "u32",
+          "replyTo": "u37",
           "fromAgentId": "r6",
           "fromName": "Rae",
           "toAgentId": "s9",
@@ -1427,7 +1842,7 @@
       ],
       "conversations": [
         {
-          "id": "u30",
+          "id": "u32",
           "startedBy": "s9",
           "messageLimit": 12,
           "stopped": false,
@@ -1461,6 +1876,12 @@
           "at": 1800000000000
         },
         {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
           "agentId": "b2",
           "key": "issue-feed:u4:submit",
           "text": "Bo submitted PRJ-2 \"A footer.\" for review",
@@ -1477,6 +1898,24 @@
           "key": "review-passed:u4:1800000000000",
           "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
         }
       ],
       "channels": []
@@ -1485,14 +1924,14 @@
       "asks": [],
       "log": [
         {
-          "id": "u36",
+          "id": "u38",
           "at": 1800000000000,
           "tool": "delegate_task",
           "summary": "Delegated review to Rae: Review feat/PRJ-3-rae at f0c92ed.",
           "why": "Tests pass."
         },
         {
-          "id": "u32",
+          "id": "u34",
           "at": 1800000000000,
           "tool": "delegate_task",
           "summary": "Delegated review to Rex: Review feat/PRJ-1-login at 44bfacf.",
@@ -1545,6 +1984,18 @@
           "createdAt": 1800000000000,
           "updatedAt": 1800000000000,
           "by": "user"
+        },
+        {
+          "id": "u10",
+          "key": "PRJ-4",
+          "text": "Short.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
         }
       ],
       "goals": [
@@ -1592,13 +2043,25 @@
           "createdAt": 1800000000000,
           "updatedAt": 1800000000000,
           "by": "user"
+        },
+        {
+          "id": "u10",
+          "key": "PRJ-4",
+          "text": "Short.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
         }
       ],
       "issueKeys": {
-        "PRJ": 3,
+        "PRJ": 4,
         "OTH": 1
       },
-      "issuesWrite": "u42",
+      "issuesWrite": "u48",
       "routines": []
     },
     "issues.json": {
@@ -1759,14 +2222,99 @@
               "kind": "created"
             }
           ]
+        },
+        {
+          "id": "u10",
+          "key": "PRJ-4",
+          "title": "Short.",
+          "text": "Short.",
+          "projectId": "p1",
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "todo",
+              "to": "in_progress"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "claim",
+              "to": "b2"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "in_progress",
+              "to": "in_review",
+              "text": "Submitted feat/PRJ-5-short at 55112506e80d87a6a93235deaf4c2a64d89a750c."
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "comment",
+              "text": "Review passed: feat/PRJ-5-short at 5511250: good."
+            }
+          ],
+          "agentId": "b2",
+          "claim": {
+            "agentId": "b2",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          },
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000,
+            "verdict": "passed"
+          }
         }
       ],
       "issueKeys": {
-        "PRJ": 3,
+        "PRJ": 4,
         "OTH": 1
       },
-      "legacy": "8afe4d0799fa6201",
-      "write": "u42"
+      "legacy": "7c7dbfa9b8b66de2",
+      "write": "u48"
     }
   }
 }

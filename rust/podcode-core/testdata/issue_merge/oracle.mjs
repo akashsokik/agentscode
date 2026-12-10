@@ -42,6 +42,9 @@ const REPO = [
   ['checkout', '-q', '-b', 'feat/PRJ-3-rae'],
   ['write', 'rae.txt', 'rae\n'], ['add', '-A'], ['commit', '-q', '-m', 'rae (PRJ-3)'],
   ['checkout', '-q', 'main'],
+  ['checkout', '-q', '-b', 'feat/PRJ-5-short'],
+  ['write', 'short.txt', 'short\n'], ['add', '-A'], ['commit', '-q', '-m', 'short (PRJ-5)'],
+  ['checkout', '-q', 'main'],
 ];
 const agent = (id, name, role, projectIds, extra = {}) => ({ id, name, role, engine: 'claude', projectIds, status: 'idle', autonomy: 'full', instructions: '', avatar: { shape: 'dome', color: 'rose', eyes: 'tall' }, ...extra });
 
@@ -94,14 +97,14 @@ try {
   manager.init();
   manager.updateSettings({ superPaused: true, superAutonomy: 'full', superQuietFrom: '00:00', superQuietTo: '00:00' });
   const add = (text, projectId) => manager.addIssue({ text, projectId }).issues.find(i => i.text === text);
-  const prj1 = add('Log in.', 'p1'), prj2 = add('A footer.', 'p1'), prj3 = add('Rae\'s.', 'p1'), oth = add('Elsewhere.', 'p2');
+  const prj1 = add('Log in.', 'p1'), prj2 = add('A footer.', 'p1'), prj3 = add('Rae\'s.', 'p1'), oth = add('Elsewhere.', 'p2'), prj5 = add('Short.', 'p1');
   for (const who of ['b2', 'r5', 'r6', 'r7', 's9']) await manager.send(who, `Task for ${who}`);
   await settle();
   await new Promise(resolve => setTimeout(resolve, 1500));
   await settle();
   const tokens = Object.fromEntries(manager.tokens);
   const call = (who, tool, args) => manager.commsCall(tokens[who], tool, args);
-  out.shas = { main: sha('main'), login: sha('feat/PRJ-1-login'), footer: sha('feat/PRJ-2-footer'), rae: sha('feat/PRJ-3-rae') };
+  out.shas = { main: sha('main'), login: sha('feat/PRJ-1-login'), footer: sha('feat/PRJ-2-footer'), rae: sha('feat/PRJ-3-rae'), short: sha('feat/PRJ-5-short') };
   // The passes. By report: the SuperAgent asks Rex (made by the user) and Rae (made by the SuperAgent) to review.
   const review = async (reviewer, branch, short) => {
     const asked = await call('s9', 'delegate_task', { to_agent_id: reviewer, kind: 'review', task: `Review ${branch} at ${short}.`, acceptance_criteria: 'Tests pass.' });
@@ -116,6 +119,12 @@ try {
   await call('b2', 'submit_issue', { issue_id: prj2.key, branch: 'feat/PRJ-2-footer', sha: out.shas.footer });
   await call('r5', 'claim_issue', { issue_id: prj2.key });
   await call('r5', 'review_issue', { issue_id: prj2.key, verdict: 'passed', findings: `feat/PRJ-2-footer at ${out.shas.footer}: good.` });
+  await settle();
+  // A claimed review whose findings name only the short SHA: never a pass for a merge.
+  await call('b2', 'claim_issue', { issue_id: prj5.key });
+  await call('b2', 'submit_issue', { issue_id: prj5.key, branch: 'feat/PRJ-5-short', sha: out.shas.short });
+  await call('r5', 'claim_issue', { issue_id: prj5.key });
+  await call('r5', 'review_issue', { issue_id: prj5.key, verdict: 'passed', findings: `feat/PRJ-5-short at ${out.shas.short.slice(0, 7)}: good.` });
   await settle();
   store.flush();
   out.start = Object.fromEntries(['state.json', 'super.json', 'issues.json'].map(f => [f, mask(JSON.parse(fs.readFileSync(path.join(data, f), 'utf8')))]));
@@ -139,6 +148,7 @@ try {
     { name: 'a commit that is not there', input: merge({ branch: 'feat/PRJ-1-login', commit: 'abcdef1234', issue: prj1.key }) },
     { name: 'the branch moved since the review', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.main, issue: prj1.key }) },
     { name: 'passed only by a reviewer the SuperAgent made', input: merge({ branch: 'feat/PRJ-3-rae', commit: out.shas.rae, issue: prj3.key }) },
+    { name: 'a claimed review that names only the short SHA', input: merge({ branch: 'feat/PRJ-5-short', commit: out.shas.short, issue: prj5.key }) },
     { name: 'an issue of another project', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login, issue: oth.key }) },
     { name: 'an issue that is not one', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login, issue: 'PRJ-99' }) },
     { name: 'passed by report, at the short SHA: merged', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login.slice(0, 7), issue: prj1.key }), answer: { ok: RESULT } },

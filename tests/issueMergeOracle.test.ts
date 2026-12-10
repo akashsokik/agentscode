@@ -15,5 +15,5 @@ test('the issue_merge cases still match TypeScript', { timeout: 120_000 }, async
     maxBuffer: 8 * 1024 * 1024,
     env: { ...env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /12 merges match cases\.json/);
+  assert.match(stdout, /13 merges match cases\.json/);
 });
