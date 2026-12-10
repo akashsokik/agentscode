@@ -133,6 +133,8 @@ test('the server\'s LAN and sealing messages reach main through the core with th
       if (payload.type === 'podcode:user-token') { key = String(payload.token); reply({ type: 'podcode:user-token', ok: true }); return; }
       // Main's sealing, as answerSecret answers: the id put back here, moved out again by the channel.
       if (payload.type === 'podcode:secret') reply({ type: 'podcode:secret', id: payload.id, ok: true, data: `sealed:${String(payload.data)}` });
+      // Main's LAN check, as lanRelays.handle answers a probe.
+      if (payload.type === 'podcode:lan' && payload.op === 'probe') reply({ type: 'podcode:lan', id: payload.id, ok: true, status: { state: 'granted', checkedAt: 1 } });
     },
     event(payload) { events.push(payload); },
   });
@@ -147,6 +149,9 @@ test('the server\'s LAN and sealing messages reach main through the core with th
     const sealed = await relay({ type: 'podcode:secret', id: 'srv-1', op: 'seal', data: 'token-1' });
     assert.equal(sealed.status, 200);
     assert.deepEqual(await sealed.json(), { type: 'podcode:secret', id: 'srv-1', ok: true, data: 'sealed:token-1' });
+    // A LAN request (the Local Network check): answered by main, the id back on the reply.
+    const probed = await relay({ type: 'podcode:lan', id: 'srv-2', op: 'probe', fresh: true });
+    assert.deepEqual([probed.status, await probed.json()], [200, { type: 'podcode:lan', id: 'srv-2', ok: true, status: { state: 'granted', checkedAt: 1 } }]);
     // A LAN event (the paired machines): no id, no answer; main gets it.
     const machines = await relay({ type: 'podcode:lan', op: 'machines', machines: [] });
     assert.equal(machines.status, 204);
