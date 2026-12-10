@@ -102,22 +102,31 @@ fn urgent_mail_is_the_superagents_a_leads_or_an_issue_leads() {
 #[test]
 fn the_engines_environment_puts_the_guard_first() {
     let dir = std::path::Path::new("/data/guard");
+    // The guard's paths and PATH as this OS writes them (Windows: `\` in a join, `;` between entries).
+    let at = |p: &str| dir.join(p).to_string_lossy().into_owned();
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let path = |parts: &[&str]| parts.join(sep);
     let env = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
     let get = |out: &[(String, String)], key: &str| out.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
-    let plain = env(&[("PATH", "/usr/bin:/data/guard/bin:/bin"), ("HOME", "/u")]);
+    let (bin, env_sh) = (at("bin"), at("env.sh"));
+    let given = path(&["/usr/bin", &bin, "/bin"]);
+    let plain = env(&[("PATH", &given), ("HOME", "/u")]);
     assert_eq!(crate::pushguard::guard_env(&plain, None), plain, "no guard: as given");
     let out = crate::pushguard::guard_env(&plain, Some(dir));
-    assert_eq!(get(&out, "PATH").unwrap(), "/data/guard/bin:/usr/bin:/bin", "the guard's bin first, once");
-    assert_eq!(get(&out, "BASH_ENV").unwrap(), "/data/guard/env.sh");
-    assert_eq!(get(&out, "ZDOTDIR").unwrap(), "/data/guard/zsh");
-    assert_eq!(get(&out, "PODCODE_MERGE_HOOK").unwrap(), "/data/guard/bin/podcode-merge-lock");
+    assert_eq!(get(&out, "PATH").unwrap(), path(&[&bin, "/usr/bin", "/bin"]), "the guard's bin first, once");
+    assert_eq!(get(&out, "BASH_ENV").unwrap(), env_sh);
+    assert_eq!(get(&out, "ZDOTDIR").unwrap(), at("zsh"));
+    assert_eq!(get(&out, "PODCODE_MERGE_HOOK").unwrap(), dir.join("bin").join("podcode-merge-lock").to_string_lossy());
     assert_eq!(get(&out, "PODCODE_USER_BASH_ENV"), None);
+    // Already first: still there once.
+    let again = crate::pushguard::guard_env(&out, Some(dir));
+    assert_eq!(get(&again, "PATH").unwrap(), path(&[&bin, "/usr/bin", "/bin"]), "never twice");
     let users = env(&[("PATH", "/bin"), ("BASH_ENV", "/u/.bashenv"), ("ZDOTDIR", "/u/zsh")]);
     let out = crate::pushguard::guard_env(&users, Some(dir));
     assert_eq!(get(&out, "PODCODE_USER_BASH_ENV").unwrap(), "/u/.bashenv", "the user's own, kept to run first");
     assert_eq!(get(&out, "PODCODE_USER_ZDOTDIR").unwrap(), "/u/zsh");
     // Inside another PodCode's agent shell: its guard's file is not taken for the user's.
-    let nested = env(&[("PATH", "/bin"), ("BASH_ENV", "/data/guard/env.sh"), ("PODCODE_USER_BASH_ENV", "/u/.bashenv")]);
+    let nested = env(&[("PATH", "/bin"), ("BASH_ENV", &env_sh), ("PODCODE_USER_BASH_ENV", "/u/.bashenv")]);
     assert_eq!(get(&crate::pushguard::guard_env(&nested, Some(dir)), "PODCODE_USER_BASH_ENV").unwrap(), "/u/.bashenv");
 }
 
