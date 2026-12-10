@@ -209,6 +209,8 @@ impl Family for ProcessFamily {
         let cwd = std::env::current_dir().ok();
         match own_description(&ctx.data_dir, ctx.public_port(), cwd.as_deref(), std::env::var_os("PATH").as_deref()) {
             Some(guard) => {
+                // The turn loop checks this same guard before each turn (ACH-346).
+                if let Some(core) = ctx.core() { core.set_push_guard(guard.clone()); }
                 if let Err(err) = self.describe(guard) {
                     eprintln!("[push-guard] could not install: {err}");
                 }

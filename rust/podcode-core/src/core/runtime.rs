@@ -52,7 +52,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
         comms.clone(),
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
-        Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms)),
+        Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
@@ -61,6 +61,9 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::routes::RoutesService::default()),
         // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
         Arc::new(super::issue_links::IssueLinksService::new(issues)),
+        // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
+        // podcode-engines; it sets mail's TurnHost and CommsTokens.
+        Arc::new(super::turns::TurnsService::new(comms)),
     ]
 }
 
@@ -84,6 +87,16 @@ pub struct Runtime {
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
     github_merges: RwLock<Option<OnPrsRead>>,
+    /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
+    public_port: std::sync::OnceLock<u16>,
+    /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
+    /// back before each turn (ACH-346), as TypeScript's ensurePushGuard. None until described.
+    push_guard: std::sync::Mutex<Option<crate::pushguard::Guard>>,
+    /// Set once PodCode is closing (SIGTERM, the parent gone): what runs now is what the next start
+    /// replays and marks cut (ACH-106), so nothing new starts (ACH-346).
+    shutting_down: std::sync::atomic::AtomicBool,
+    /// What the services do when PodCode closes, in the order they asked (the prompt queues freeze).
+    on_shutdown: std::sync::Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
 }
 
 impl Runtime {
@@ -110,7 +123,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), github_merges: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -160,6 +173,32 @@ impl Runtime {
     pub fn github_merges(&self, pull_requests: &Value) {
         let on_read = self.github_merges.read().unwrap().clone();
         if let Some(on_read) = on_read { on_read(pull_requests); }
+    }
+
+    /// PodCode is closing: from now on nothing new starts, and each service's shutdown step runs once.
+    pub fn shutdown(&self) {
+        if self.shutting_down.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+        for step in self.on_shutdown.lock().unwrap().iter() { step(); }
+    }
+    pub fn shutting_down(&self) -> bool { self.shutting_down.load(std::sync::atomic::Ordering::SeqCst) }
+    /// A step for [`Runtime::shutdown`].
+    pub fn on_shutdown(&self, step: Box<dyn Fn() + Send + Sync>) { self.on_shutdown.lock().unwrap().push(step); }
+
+    /// Records the front door's port, once.
+    pub fn set_public_port(&self, port: u16) { let _ = self.public_port.set(port); }
+    /// The front door's port, once it listens.
+    pub fn public_port(&self) -> Option<u16> { self.public_port.get().copied().filter(|p| *p != 0) }
+    /// The push guard as described (families/process.rs under core=rust).
+    pub fn set_push_guard(&self, guard: crate::pushguard::Guard) { *self.push_guard.lock().unwrap() = Some(guard); }
+    /// The guard's folder, when it is described: the turn spec's environment points git there.
+    pub fn push_guard_dir(&self) -> Option<PathBuf> { self.push_guard.lock().unwrap().as_ref().map(|g| g.dir.clone()) }
+    /// ensurePushGuard: puts back a guard file an agent changed (and logs it); Err when the guard
+    /// was never described or cannot be checked. Called before every turn starts.
+    pub fn ensure_push_guard(&self) -> std::io::Result<Vec<String>> {
+        match self.push_guard.lock().unwrap().as_ref() {
+            Some(guard) => guard.ensure(),
+            None => Err(std::io::Error::other("PodCode's push guard is not set up yet.")),
+        }
     }
 
     /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).
