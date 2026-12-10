@@ -25,7 +25,7 @@ export function mountCoreWork(app: Express, manager: AgentManager, auth: UserAut
  * Under core=rust the projects, and the agents and mail WorkService reads, are the core's, read now
  * (coreReads, ACH-365): a 503 when the core cannot answer, never this server's boot copy.
  */
-async function coreProjects(manager: AgentManager, id: string | null | undefined) {
+export async function coreProjects(manager: AgentManager, id: string | null | undefined) {
   const projects = (await manager.coreReads.load()).projects();
   if (!id) return projects;
   const found = projects.find(p => p.id === id);
