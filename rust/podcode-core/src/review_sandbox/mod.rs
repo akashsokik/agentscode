@@ -31,6 +31,9 @@ mod tests;
 pub static RUNS: Jobs = Jobs::new("done");
 
 const GIT_TIMEOUT_MS: u64 = 120_000;
+/// Once a command exits and its group is killed, how long its output is still read: what holds it after
+/// that is outside the group (it left it, or inherited the pipe from a spawn on another thread).
+pub const DRAIN: Duration = Duration::from_secs(2);
 pub const CHECK_TIMEOUT_MS: u64 = 45 * 60_000;
 /// Who the trial merge commit is by: never the user's own identity.
 const MERGER: [&str; 4] = ["-c", "user.name=PodCode review sandbox", "-c", "user.email=review-sandbox@podcode.invalid"];
@@ -162,9 +165,12 @@ pub async fn run(cwd: &Path, command: &[String], timeout_ms: u64, env: &[(String
     let mut output: Vec<u8> = Vec::new();
     let (mut out_buf, mut err_buf) = ([0u8; 16 * 1024], [0u8; 16 * 1024]);
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    let (mut timed_out, mut armed) = (false, true);
+    let mut timed_out = false;
     let mut exit: Option<Option<i32>> = None;
+    // Once the command is gone or killed: the end of reading what is left of its output.
+    let mut drained_by: Option<Instant> = None;
     while out_open || err_open || exit.is_none() {
+        let stop = drained_by.unwrap_or(deadline);
         let event = tokio::select! {
             read = async { stdout.as_mut().unwrap().read(&mut out_buf).await }, if out_open => match read {
                 Ok(n) if n > 0 => Event::Out(n),
@@ -175,7 +181,7 @@ pub async fn run(cwd: &Path, command: &[String], timeout_ms: u64, env: &[(String
                 _ => Event::ErrEnd,
             },
             status = child.wait(), if exit.is_none() => Event::Exited(status.ok().and_then(|s| s.code())),
-            _ = tokio::time::sleep_until(deadline.into()), if armed => Event::Timeout,
+            _ = tokio::time::sleep_until(stop.into()) => Event::Timeout,
         };
         match event {
             Event::Out(n) => output.extend_from_slice(&out_buf[..n]),
@@ -186,23 +192,24 @@ pub async fn run(cwd: &Path, command: &[String], timeout_ms: u64, env: &[(String
                 exit = Some(code);
                 // Whatever it left running in its group goes now, which closes the output it held.
                 crate::procgroup::kill_group(child.as_mut());
-                if timed_out {
-                    (out_open, err_open) = (false, false);
-                }
+                drained_by.get_or_insert(Instant::now() + DRAIN);
+            }
+            Event::Timeout if drained_by.is_some() => {
+                // The drain is over: what still holds the output is outside the group. Stop reading;
+                // the command's exit stands (none, if even a KILL did not end it).
+                (out_open, err_open) = (false, false);
+                exit.get_or_insert(None);
             }
             Event::Timeout => {
-                armed = false;
-                if exit.is_some() {
-                    // The command ended in time, but something that left its group still holds the
-                    // output: stop reading it. The command's own exit stands.
-                    (out_open, err_open) = (false, false);
-                } else {
-                    timed_out = true;
-                    crate::procgroup::kill_group(child.as_mut());
-                }
+                // Past its time: the whole group is killed, and what it wrote is read for the drain.
+                timed_out = true;
+                crate::procgroup::kill_group(child.as_mut());
+                drained_by = Some(Instant::now() + DRAIN);
             }
         }
     }
+    // Nothing of the group outlives the run.
+    crate::procgroup::kill_group(child.as_mut());
     let out = String::from_utf8_lossy(&output).into_owned();
     if timed_out {
         let error = format!("Timed out after {} s.", js::number_string((timeout_ms as f64 / 1000.0 + 0.5).floor()));

@@ -203,17 +203,48 @@ fn names_shas_and_bases_are_checked_as_typescript_checks_them() {
 }
 
 /// The deliberate difference: once the command exits, what it left running in its group is killed and
-/// its exit stands (TypeScript waited for the output to close, so this was a timeout there).
+/// its exit stands (TypeScript waited for the output to close, so this was a timeout there). Nothing of
+/// the group survives: the leftover's own pid is gone when run() returns.
 #[cfg(unix)]
 #[tokio::test]
-async fn what_a_command_left_running_does_not_hold_its_result() {
+async fn what_a_command_left_running_does_not_hold_its_result_or_outlive_it() {
     let dir = tempfile::tempdir().unwrap();
     let started = Instant::now();
-    let command = strings(&["sh", "-c", "(sleep 30; echo late) & echo done; exit 4"]);
+    let command = strings(&["sh", "-c", "(sleep 37; echo late) & echo $! > leftover.pid; echo done; exit 4"]);
     let env: Vec<(String, String)> = std::env::vars().collect();
     let log = dir.path().join("x.log");
-    let r = run(dir.path(), &command, 20_000, &env, Some(&log)).await;
-    assert!(started.elapsed() < Duration::from_secs(10), "not held by the leftover");
+    let r = run(dir.path(), &command, 60_000, &env, Some(&log)).await;
+    assert!(started.elapsed() < Duration::from_secs(10), "not held by the leftover: {:?}", started.elapsed());
     assert_eq!((r.code, r.timed_out, r.error), (Some(4), false, None));
     assert_eq!(std::fs::read_to_string(log).unwrap(), "done\n");
+    let pid: i32 = std::fs::read_to_string(dir.path().join("leftover.pid")).unwrap().trim().parse().unwrap();
+    let mut gone = false;
+    for _ in 0..100 {
+        // SAFETY: signal 0 only asks whether the process exists.
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            gone = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(gone, "the leftover {pid} outlived run()");
+}
+
+/// Output held open by a process outside the group (it left with setsid, or inherited the pipe from a
+/// spawn on another thread): run() reads it for the drain only, then returns with the command's exit.
+#[cfg(unix)]
+#[tokio::test]
+async fn output_held_outside_the_group_is_read_for_the_drain_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let started = Instant::now();
+    let command = strings(&["sh", "-c", "perl -e 'use POSIX; POSIX::setsid(); open(my $f, \">\", \"escaped.pid\"); print $f $$; close $f; sleep 30' & sleep 0.2; echo done; exit 3"]);
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    let r = run(dir.path(), &command, 60_000, &env, None).await;
+    let elapsed = started.elapsed();
+    if let Ok(pid) = std::fs::read_to_string(dir.path().join("escaped.pid")) {
+        // SAFETY: kill(2) on the process this test started.
+        unsafe { libc::kill(pid.trim().parse().unwrap_or(0), libc::SIGKILL) };
+    }
+    assert!(elapsed < DRAIN + Duration::from_secs(3), "held {elapsed:?}");
+    assert_eq!((r.code, r.timed_out, r.out.as_str()), (Some(3), false, "done\n"));
 }
