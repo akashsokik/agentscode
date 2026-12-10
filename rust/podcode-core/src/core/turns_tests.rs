@@ -206,3 +206,99 @@ async fn a_batch_ending_mid_switch_wakes_its_lead_once_after_the_switch() {
     drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A turn loop on a scratch home with Rex, a reviewer, and the issue tools (the upkeep's desk), as
+/// runtime.rs boots them; the actor is driven by hand. No engine is installed: a turn fails at once.
+async fn sandbox_rig() -> (tempfile::TempDir, Arc<Runtime>, Loop) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({
+        "agents": [{ "id": "r", "name": "Rex", "engine": "antigravity", "role": "reviewer", "autonomy": "full", "projectIds": null, "status": "idle" }],
+        "settings": { "superQuietFrom": "00:00", "superQuietTo": "00:00" },
+    }).to_string()).unwrap();
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let tools = Arc::new(super::super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone()));
+    let core = Runtime::boot(dir.path(), vec![issues.clone(), comms.clone(), tools]).unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let actor = Loop::new(core.clone(), comms.comms(), issues, tx, Arc::new(RwLock::new(View::default())));
+    (dir, core, actor)
+}
+
+/// The transcript's entries of `kind`, their text.
+fn transcript(dir: &std::path::Path, agent: &str, kind: &str) -> Vec<String> {
+    std::fs::read_to_string(dir.join("transcripts").join(format!("{agent}.jsonl"))).unwrap_or_default().lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|e| str_of(e, "kind") == kind).map(|e| str_of(&e, "text").to_string()).collect()
+}
+
+/// manager.ts deliverSandbox (ACH-426): held while PodCode may not start the reviewer's turn (here its
+/// own turns at the in-flight cap), the results wait and keep their order; the next settleClaims sends
+/// them as one turn, each line first as a system entry (clipped to 300), and nothing is sent twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn held_sandbox_results_go_as_one_turn_on_a_later_settle() {
+    let (dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    actor.st.claim_turns.extend(["x".to_string(), "y".to_string()]);
+    let long = format!("review_sandbox for ACH-1, feat/ACH-1-x at 0123456789: {}", "checks ".repeat(60));
+    actor.sandbox_result(&mut store, "r", Some((long.clone(), "PROMPT ONE".into())));
+    actor.sandbox_result(&mut store, "r", Some(("review_sandbox for ACH-2: All checks passed.".into(), "PROMPT TWO".into())));
+    assert!(!actor.rt.scoped.contains_key("r"), "held: no turn");
+    assert!(transcript(dir.path(), "r", "system").is_empty(), "held: no line yet");
+    assert_eq!(actor.st.upkeep.sandbox_pending.len(), 1, "both wait with the reviewer");
+    actor.settle_claims(&mut store);
+    assert!(!actor.rt.scoped.contains_key("r"), "still held on a pass while the cap holds");
+
+    actor.st.claim_turns.clear();
+    actor.settle_claims(&mut store);
+    assert!(actor.rt.scoped.contains_key("r"), "the turn started");
+    assert!(!actor.st.claim_turns.contains("r"), "not a claim turn: it does not count in flight");
+    assert_eq!(transcript(dir.path(), "r", "system"), vec![podcode_core::turns::glue::clip(&long, 300), "review_sandbox for ACH-2: All checks passed.".to_string()]);
+    assert!(actor.st.upkeep.sandbox_pending.is_empty(), "nothing waits");
+    actor.settle_claims(&mut store);
+    assert_eq!(transcript(dir.path(), "r", "system").len(), 2, "not sent twice");
+}
+
+/// The prompts of the results that waited are one turn, joined as manager.ts joins them.
+#[test]
+fn sandbox_prompts_are_joined_as_typescript_joins_them() {
+    let manager = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/manager.ts")).unwrap();
+    assert!(manager.contains("this.runnerFor(reviewer).send(waiting.map(w => w.prompt).join('\\n\\n---\\n\\n'), { summary: 'review_sandbox result', source: 'system' });"));
+    let waiting = vec![("a".to_string(), "PROMPT ONE".to_string()), ("b".to_string(), "PROMPT TWO".to_string())];
+    assert_eq!(claim_upkeep::sandbox_turn_text(&waiting), "PROMPT ONE\n\n---\n\nPROMPT TWO");
+}
+
+/// deliverSandbox's afterSwitch (ACH-426): a result that ends mid-switch waits for the switch, is asked
+/// again once, after the switch's mail drains, and goes then; a second switch end asks nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sandbox_result_mid_switch_goes_once_after_the_switch() {
+    let (dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    actor.st.switching.insert("r".into());
+    actor.sandbox_result(&mut store, "r", Some(("review_sandbox for ACH-1: All checks passed.".into(), "PROMPT".into())));
+    actor.settle_claims(&mut store);
+    assert!(!actor.rt.scoped.contains_key("r"), "no turn while it switches");
+    let asks = |work: &[Work]| work.iter().filter(|w| matches!(w, Work::Cmd(Cmd::SandboxResult { agent, result: None }) if agent == "r")).count();
+    let next = actor.st.switch_over("r");
+    assert!(matches!(next.first(), Some(Work::Mail(Mail::Drain(a))) if a == "r"), "the mail drains first");
+    assert_eq!(asks(&next), 1, "asked again once, however many passes found it switching");
+    assert_eq!(asks(&actor.st.switch_over("r")), 0, "a later switch end asks nothing");
+    for work in next { actor.work(&mut store, work); }
+    assert!(actor.rt.scoped.contains_key("r"), "the reviewer's turn started after the switch");
+    assert_eq!(transcript(dir.path(), "r", "system"), vec!["review_sandbox for ACH-1: All checks passed.".to_string()]);
+}
+
+/// A reviewer gone (or nothing waiting) drops what waited for it; a result while PodCode shuts down is not kept.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_gone_reviewers_sandbox_results_are_dropped() {
+    let (_dir, core, mut actor) = sandbox_rig().await;
+    let mut store = core.store.lock().await;
+    actor.st.claim_turns.extend(["x".to_string(), "y".to_string()]);
+    actor.sandbox_result(&mut store, "gone", Some(("line".into(), "PROMPT".into())));
+    assert!(actor.st.upkeep.sandbox_pending.is_empty(), "no reviewer: dropped at once");
+    actor.sandbox_result(&mut store, "r", Some(("line".into(), "PROMPT".into())));
+    assert_eq!(actor.st.upkeep.sandbox_pending.len(), 1);
+    store.remove_agent("r");
+    actor.settle_claims(&mut store);
+    assert!(actor.st.upkeep.sandbox_pending.is_empty(), "the reviewer went: dropped");
+    assert!(!actor.rt.scoped.contains_key("r"));
+}
