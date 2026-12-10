@@ -106,7 +106,7 @@ pub fn is_local_host(host: &str) -> bool {
 }
 
 /// Equal in constant time for equal lengths (the length itself is not secret: keys are 64 hex digits).
-fn same(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
