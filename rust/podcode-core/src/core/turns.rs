@@ -116,11 +116,35 @@ struct Handle {
 /// The service: its routes, and the actor it starts.
 pub struct TurnsService {
     comms: Arc<CommsService>,
+    issues: Arc<super::issues::IssuesService>,
     handle: Arc<OnceLock<Handle>>,
+    /// The core, for the routes that run outside the actor (createSuper).
+    core: Arc<OnceLock<std::sync::Weak<Runtime>>>,
 }
 
 impl TurnsService {
-    pub fn new(comms: Arc<CommsService>) -> TurnsService { TurnsService { comms, handle: Arc::new(OnceLock::new()) } }
+    pub fn new(comms: Arc<CommsService>, issues: Arc<super::issues::IssuesService>) -> TurnsService {
+        TurnsService { comms, issues, handle: Arc::new(OnceLock::new()), core: Arc::new(OnceLock::new()) }
+    }
+}
+
+/// SUPER_NAME (server/superAgent.ts) and ANTIGRAVITY_NO_SUPER (antigravity.ts).
+const SUPER_NAME: &str = "SuperAgent";
+const ANTIGRAVITY_NO_SUPER: &str = "The SuperAgent cannot run on Antigravity: a permission rule saved in agy can let a tool run without PodCode seeing it, and the SuperAgent must never edit. Pick Claude Code, Codex or OrcaCode for it.";
+
+/// manager.ts createSuper: the one SuperAgent, on Claude unless an engine is named (never agy), with
+/// its preset; then the issues view goes out (publishSuper).
+async fn create_super(core: &Arc<Runtime>, issues: &super::issues::IssuesService, body: &Value) -> Result<Value, TurnError> {
+    if core.store.lock().await.agents().any(|a| str_of(a, "role") == "super") { return Err(TurnError::new(409, "There is already a SuperAgent.")); }
+    let engine = body.get("engine").and_then(Value::as_str).filter(|e| podcode_core::agent_rules::ENGINES.contains(e)).unwrap_or("claude");
+    if engine == "antigravity" { return Err(TurnError::new(400, ANTIGRAVITY_NO_SUPER)); }
+    let mut req = json!({ "name": SUPER_NAME, "engine": engine, "projectId": null, "role": "super", "instructions": podcode_core::agent_rules::SUPER_INSTRUCTIONS });
+    if let Some(model) = body.get("model").filter(|m| m.is_string()) { req["model"] = model.clone(); }
+    let agent = super::lifecycle::create_agent_as(core, &req, true).await.map_err(|e| TurnError::new(e.status, e.error))?;
+    if let Some(issues) = issues.issues() {
+        if let Err(err) = issues.flush(core).await { eprintln!("podcode-core: the issues view was not sent: {err:?}"); }
+    }
+    Ok(agent)
 }
 
 fn json_answer(status: StatusCode, body: &Value) -> Response<Body> {
@@ -179,10 +203,24 @@ impl Service for TurnsService {
         self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
         self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
         self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))
+        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))?;
+        let (cell, issues) = (self.core.clone(), self.issues.clone());
+        let create: Handler = Arc::new(move |r: CoreRequest| {
+            let (cell, issues) = (cell.clone(), issues.clone());
+            Box::pin(async move {
+                let Some(core) = cell.get().and_then(std::sync::Weak::upgrade) else { return super::router::not_ported() };
+                let body = match body(r.req).await { Ok(b) => b, Err(response) => return response };
+                match create_super(&core, &issues, &body).await {
+                    Ok(agent) => json_answer(StatusCode::OK, &agent),
+                    Err(e) => refused(e),
+                }
+            })
+        });
+        router.register(Method::POST, "/api/super", create)
     }
 
     fn start(&self, core: Arc<Runtime>) {
+        let _ = self.core.set(Arc::downgrade(&core));
         let (tx, rx) = mpsc::unbounded_channel();
         let view = Arc::new(RwLock::new(View::default()));
         let handle = Handle { tx: tx.clone(), view: view.clone() };

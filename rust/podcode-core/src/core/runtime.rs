@@ -56,7 +56,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::routes::RoutesService::default()),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
-        Arc::new(super::turns::TurnsService::new(comms)),
+        Arc::new(super::turns::TurnsService::new(comms, issues.clone())),
     ]
 }
 

@@ -20,7 +20,7 @@ async fn a_tampered_push_guard_is_put_back_before_a_turn() {
     })).unwrap()).unwrap();
     let issues = Arc::new(super::super::issues::IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
-    let turns = Arc::new(TurnsService::new(comms.clone()));
+    let turns = Arc::new(TurnsService::new(comms.clone(), issues.clone()));
     let core = Runtime::boot(&dir, vec![issues, comms, turns.clone()]).unwrap();
     let guard = crate::pushguard::Guard { dir: dir.join("git-hooks"), url: "http://127.0.0.1:9".into(), real_git: "/usr/bin/git".into(), merge_lock: false };
     guard.install().unwrap();
@@ -48,7 +48,7 @@ async fn sends_are_refused_as_typescript_refuses_them() {
     })).unwrap()).unwrap();
     let issues = Arc::new(super::super::issues::IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
-    let turns = Arc::new(TurnsService::new(comms.clone()));
+    let turns = Arc::new(TurnsService::new(comms.clone(), issues.clone()));
     let _core = Runtime::boot(&dir, vec![issues, comms, turns.clone()]).unwrap();
     let handle = turns.handle.get().cloned().unwrap();
     let ask = |agent: &str, body: Value| {
