@@ -3,7 +3,7 @@
 // server/storageAppProtection.ts's storageAppProtection, given each runtime PodCode can run from, and
 // asked about each candidate folder. The layouts are a dev checkout, where Electron runs from
 // <checkout>/node_modules/electron and podcode-core from <checkout>/rust/target/release, with a .git
-// and as a source export without one (the ACH-71 restart layout), beside an unrelated project and a
+// and as a source export without one (the ACH-71 restart layout, with and without a restart build), beside an unrelated project and a
 // workspace that holds a packaged app. src/storage/protection.rs's replay builds the same layouts and
 // must give the same answers.
 //
@@ -20,14 +20,14 @@ const root = path.resolve(here, '../../../..');
 const { storageAppProtection } = await import(`${root}/server/storageAppProtection.ts`);
 
 const ELECTRON = 'C/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron';
-const layout = git => [
+const layout = ({ git, release }) => [
   { file: 'C/package.json' },
   { file: ELECTRON },
   { file: 'C/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper' },
   { file: 'C/node_modules/x/index.js' },
   { file: 'C/rust/target/release/podcode-core' },
   { file: 'C/dist/main.js' },
-  { file: 'C/release/mac-arm64/PodCode.app/Contents/MacOS/PodCode' },
+  ...(release ? [{ file: 'C/release/mac-arm64/PodCode.app/Contents/MacOS/PodCode' }] : []),
   { link: 'bin/electron', to: `../${ELECTRON}` },
   { file: 'S/package.json' }, { file: 'S/dist/out.js' }, { file: 'S/node_modules/x/index.js' },
   { file: 'P/Built.app/Contents/Info.plist' }, { file: 'P/dist/out.js' },
@@ -54,8 +54,11 @@ const CANDIDATES = [
 ];
 
 const scenarios = [
-  { name: 'a dev checkout with a .git', layout: layout(true) },
-  { name: 'a source export without a .git (the ACH-71 restart layout)', layout: layout(false) },
+  { name: 'a dev checkout with a .git', layout: layout({ git: true, release: true }) },
+  { name: 'a source export without a .git (the ACH-71 restart layout)', layout: layout({ git: false, release: true }) },
+  // No restart build in it, so no packaged app for the scan to find: the core's own binary leaves the
+  // checkout's folders unprotected (null), Electron's runtime protects them (the M1 probe).
+  { name: 'a source export without a .git or a restart build', layout: layout({ git: false, release: false }) },
 ];
 
 function build(base, entries) {

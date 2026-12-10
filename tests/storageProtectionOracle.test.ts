@@ -13,5 +13,5 @@ test('the storage protection answers still match TypeScript', { skip: process.pl
     timeout: 50_000,
     env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /2 scenarios, 144 answers match cases\.json/);
+  assert.match(stdout, /3 scenarios, 216 answers match cases\.json/);
 });

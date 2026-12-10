@@ -185,8 +185,9 @@ mod tests {
         assert!(overlaps(Path::new("/a/b"), Path::new("/a")) && overlaps(Path::new("/a"), Path::new("/a/b")) && !overlaps(Path::new("/a/bc"), Path::new("/a/b")));
     }
     /// Replays testdata/storage_protection/cases.json (ACH-385 M1): storageAppProtection's answers for each
-    /// runtime and candidate over a dev checkout with a .git and a source export without one. Electron's
-    /// runtime protects the whole checkout either way; the core's own binary does only with the .git.
+    /// runtime and candidate over a dev checkout with a .git and source exports without one. Electron's
+    /// runtime protects the whole checkout either way; the core's own binary does only with the .git,
+    /// and without a restart build to find leaves C/node_modules a candidate (null), as Ivy's probe.
     #[cfg(unix)]
     #[test]
     fn replays_typescripts_app_protection() {
@@ -221,6 +222,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(answered, 144);
+        assert_eq!(answered, 216);
     }
 }
