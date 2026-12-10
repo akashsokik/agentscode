@@ -5,7 +5,7 @@ import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { start, targetKind, type Target } from './target.ts';
+import { start, type Target } from './target.ts';
 
 const SPAWN_TIMEOUT_MS = 60_000;
 
@@ -95,7 +95,7 @@ test('a refused force-push remains refused after checking and restoring the guar
     const hook = path.join(t.home, 'git-hooks', 'pre-push');
     const refuse = () => {
       // Feed Git's documented pre-push input directly. With no override, the hook cannot
-      // contact any server (inproc's generated hook currently names the configured PORT).
+      // contact any server.
       const result = spawnSync(hook, ['origin', f.remote], {
         cwd: f.repo, env: { ...f.env, PODCODE_PUSH_OVERRIDE: '' }, encoding: 'utf8', timeout: SPAWN_TIMEOUT_MS,
         input: `refs/heads/feature ${f.after} refs/heads/feature ${f.before}\n`,
@@ -117,9 +117,8 @@ test('a refused force-push remains refused after checking and restoring the guar
 
 // ACH-294: issue the token through a stub SuperAgent's public approval flow, then run the
 // installed Git shim against only a disposable bare remote. No private token seeding.
-test('an approved override redeems for exactly one push on its branch and remote', {
-  skip: targetKind() === 'inproc' && 'Deferred: inproc hooks embed configured PUBLIC_PORT instead of Target.base; harness port fix belongs to Pia (ACH-N197).',
-}, async () => {
+// Every target, inproc included: the harness points inproc's guard at t.base (ACH-297).
+test('an approved override redeems for exactly one push on its branch and remote', async () => {
   const t = await start();
   try {
     const hooks = path.join(t.home, 'git-hooks');
