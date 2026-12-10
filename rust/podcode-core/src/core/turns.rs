@@ -55,6 +55,8 @@ fn tracing() -> bool {
 }
 /// How long a provider's disposal waits for its running turn to end (external.ts dispose).
 const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// manager.ts SIDE_ANSWER_MS: how long a side answer may take.
+const SIDE_ANSWER_MS: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 /// manager.idleProcessMs (config.ts IDLE_PROCESS_MS).
 const IDLE_PROCESS_MS: i64 = 2 * 60 * 1000;
 
@@ -74,6 +76,12 @@ pub enum Cmd {
     Approval { id: String, decision: Value, reply: Answer },
     /// A folder's branch, as git answered it (manager.ts branchOf), for the agent working there.
     Branch { agent: String, root: String, branch: Option<String> },
+    /// manager.ts sideAnswer: mail the Mailbox answers from a copy of the running session.
+    Side { agent: String, message: Value, prompt: String },
+    /// manager.ts sideSettled: the answer went out; the transcript shows it.
+    SideSettled { agent: String, message: Value, reply: Option<Value> },
+    /// A side answer ran SIDE_ANSWER_MS: it is cancelled.
+    SideTimeout { agent: String, generation: u64, id: String },
     /// runner.commands() for GET /api/agents/:id/commands.
     Commands { agent: String, reply: oneshot::Sender<Option<Value>> },
     /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
@@ -115,6 +123,8 @@ struct View {
 
 #[derive(Default, Clone)]
 struct AgentView {
+    /// The SuperAgent's Claude session is mid-turn: mail may be answered beside it (sideAnswer).
+    side: bool,
     runner: bool,
     busy: bool,
     accepting: bool,
@@ -334,6 +344,14 @@ impl TurnHost for Seams {
     }
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
     fn in_user_turn(&self, agent: &str) -> bool { self.user_turn(agent) }
+    fn answers_beside(&self) -> bool { true }
+    fn side(&self, agent: &str, message: &Value, prompt: &str) -> bool {
+        if !self.view().agents.get(agent).is_some_and(|a| a.side) { return false; }
+        self.0.tx.send(Cmd::Side { agent: agent.into(), message: message.clone(), prompt: prompt.into() }).is_ok()
+    }
+    fn side_settled(&self, agent: &str, message: &Value, reply: Option<&Value>, _reason: Option<&str>) {
+        let _ = self.0.tx.send(Cmd::SideSettled { agent: agent.into(), message: message.clone(), reply: reply.cloned() });
+    }
     fn mid_turn_mail_later(&self, agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> {
         let (tx, rx) = oneshot::channel();
         self.0.tx.send(Cmd::MidTurnMail { agent: agent.into(), reply: tx }).ok()?;
@@ -472,6 +490,8 @@ struct Shared {
     runner_ids: HashMap<String, u64>,
     /// Which glue approval id an engine request became, by the request's handle.
     approval_of: HashMap<u64, String>,
+    /// Side answers running, by query id: the agent, the message they answer, and their comms token.
+    sides: HashMap<String, (String, String, String)>,
     /// The urgent mail the Mailbox took for the glue's midTurnMail (see Cmd::MidTurnMail).
     urgent: Option<Vec<Value>>,
     /// manager.ts claimTurns: PodCode's own turns in flight (ACH-344's wake-ups count them).
@@ -534,6 +554,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
         Work::Cmd(Cmd::Branch { agent, .. }) => format!("branch {agent}"),
         Work::Cmd(Cmd::Commands { agent, .. }) => format!("commands {agent}"),
+        Work::Cmd(Cmd::Side { agent, .. }) => format!("side {agent}"),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
@@ -603,7 +624,7 @@ impl Loop {
             view,
             glue: Glue::new(IDLE_PROCESS_MS),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new() },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -657,7 +678,9 @@ impl Loop {
             let busy = runner.is_some_and(ScopedRunner::busy);
             // manager.ts inUserTurn: the running turn is the user's task, or a wake-up the user asked for.
             let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
+            let side_on = std::env::var("PODCODE_SIDE_ANSWERS").map(|v| v != "0").unwrap_or(true);
             (id.to_string(), AgentView {
+                side: side_on && str_of(agent, "role") == "super" && str_of(agent, "engine") == "claude" && runner.and_then(ScopedRunner::side).is_some(),
                 runner: runner.is_some(),
                 busy,
                 accepting: runner.is_none_or(ScopedRunner::accepting),
@@ -746,6 +769,39 @@ impl Loop {
             Mail::Stop(id) => mb.stop(cx, &id),
             Mail::UserTask(id) => mb.user_task(&id),
         });
+    }
+
+    /// manager.ts sideAnswer: the SuperAgent's Claude session answers mail from a fork of itself,
+    /// beside its running turn, with read-only tools and a token of its own; SIDE_ANSWER_MS at most.
+    /// When no copy can start, the Mailbox hears so at once and the mail waits for a turn.
+    fn side(&mut self, store: &mut Store, agent: &str, message: &Value, prompt: &str) {
+        let message_id = str_of(message, "id").to_string();
+        let record = store.agent(agent).cloned();
+        let generation = self.rt.scoped.get(agent).and_then(ScopedRunner::side);
+        let token = format!("{}{}", uuid(), uuid());
+        let id = uuid();
+        let started = match (record.as_ref(), generation) {
+            (Some(record), Some(g)) => {
+                let mcp = self.mcp.as_ref().map(|m| m.servers(Some(&token), str_of(record, "role"), None));
+                let allowed = podcode_core::turns::claude_policy::super_side_tools();
+                self.rt.providers.get_mut(&(agent.to_string(), g)).is_some_and(|p| p.side(&id, prompt, record, &allowed, mcp))
+            }
+            _ => false,
+        };
+        if !started {
+            let answer = crate::state::mailbox::SideAnswer { ok: false, text: String::new(), error: Some("No running session to answer beside.".into()) };
+            if let Some(comms) = self.comms.clone() { comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.settle_side(cx, agent, &message_id, answer)); }
+            return;
+        }
+        self.st.side_tokens.push((token.clone(), agent.to_string()));
+        self.st.sides.insert(id.clone(), (agent.to_string(), message_id, token));
+        let (back, agent, generation) = (self.back.clone(), agent.to_string(), generation.unwrap_or_default());
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                tokio::time::sleep(SIDE_ANSWER_MS).await;
+                let _ = back.send(Cmd::SideTimeout { agent, generation, id });
+            });
+        }
     }
 
     fn whereabouts(&mut self, store: &mut Store, op: Where) {
@@ -853,6 +909,19 @@ impl Loop {
             Cmd::Approval { id, decision, reply } => {
                 let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
                 let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::Side { agent, message, prompt } => self.side(store, &agent, &message, &prompt),
+            Cmd::SideSettled { agent, message, reply } => {
+                // sideSettled: the transcript shows what went out; the session hears of it next turn.
+                if let Some(reply) = reply.filter(|_| store.has_agent(&agent)) {
+                    let text = podcode_core::turns::glue::clip(podcode_core::js::trim(&str_of(&reply, "text").split_whitespace().collect::<Vec<_>>().join(" ")), 300);
+                    self.add_entry(store, &agent, json!({ "id": uuid(), "kind": "system", "text": format!("Answered {} beside this turn: {text}", str_of(&message, "fromName")) }));
+                }
+            }
+            Cmd::SideTimeout { agent, generation, id } => {
+                if self.st.sides.contains_key(&id) {
+                    if let Some(p) = self.rt.providers.get(&(agent, generation)) { p.cancel_query(&id); }
+                }
             }
             Cmd::Commands { agent, reply } => {
                 let child = self.rt.scoped.get(&agent).and_then(ScopedRunner::child);
@@ -1197,6 +1266,22 @@ impl Loop {
             }
             Event::Control(id, request) => self.control(store, agent, generation, id, request),
             Event::Closed(error) => self.scoped_call(store, agent, |r, h| r.child_closed(h, generation, error.as_deref())),
+            Event::QueryResult(id, m) => {
+                let Some((owner, message_id, token)) = self.st.sides.remove(&id) else { return };
+                self.st.side_tokens.retain(|(t, _)| t != &token);
+                let cost = m.get("costUsd").and_then(Value::as_f64).filter(|c| *c > 0.0);
+                if let (Some(cost), Some(a)) = (cost, store.agent_mut(&owner)) {
+                    let total = a.get("costUsd").and_then(Value::as_f64).unwrap_or(0.0) + cost;
+                    js::set(a, "costUsd", json!(total));
+                    store.save();
+                    if let Some(a) = store.agent(&owner) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+                }
+                let ok = m.get("ok") == Some(&json!(true));
+                let error = (!ok).then(|| m.get("error").and_then(Value::as_str).unwrap_or("The copy of the session ended without an answer.").to_string());
+                if let Some(e) = &error { eprintln!("[side] {owner} could not answer beside its turn: {e}"); }
+                let answer = crate::state::mailbox::SideAnswer { ok, text: if ok { str_of(&m, "text").to_string() } else { String::new() }, error };
+                if let Some(comms) = self.comms.clone() { comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.settle_side(cx, &owner, &message_id, answer)); }
+            }
             Event::Disposed => {
                 self.rt.providers.remove(&(agent.to_string(), generation));
                 self.scoped_call(store, agent, |r, h| r.disposed(h, generation, Ok(())));
