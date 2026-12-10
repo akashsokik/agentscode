@@ -399,7 +399,8 @@ impl Machines {
         if groups.is_empty() {
             return Outcome::Next;
         }
-        let mut result = self.local().busy(local).await;
+        // This machine's own part unknown now: none of its terminals listed as busy.
+        let mut result = self.local().busy(local).await.unwrap_or_default();
         for (machine, list) in groups {
             let Some(conn) = self.get(&machine).filter(|c| c.state() == "connected") else { continue };
             let Some(token) = self.token(&conn).await else { continue };

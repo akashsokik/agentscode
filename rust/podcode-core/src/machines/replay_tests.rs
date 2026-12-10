@@ -94,14 +94,14 @@ struct FakeLocal {
 }
 
 impl LocalView for FakeLocal {
-    fn snapshot(&self) -> BoxFuture<'_, Value> {
-        Box::pin(async { self.snapshot.clone() })
+    fn snapshot(&self) -> BoxFuture<'_, Option<Value>> {
+        Box::pin(async { Some(self.snapshot.clone()) })
     }
-    fn terminals(&self) -> BoxFuture<'_, Vec<Value>> {
-        Box::pin(async { self.terminals.clone() })
+    fn terminals(&self) -> BoxFuture<'_, Option<Vec<Value>>> {
+        Box::pin(async { Some(self.terminals.clone()) })
     }
-    fn busy(&self, ids: Vec<String>) -> BoxFuture<'_, Map<String, Value>> {
-        Box::pin(async move { ids.into_iter().map(|id| (id, json!("zsh"))).collect() })
+    fn busy(&self, ids: Vec<String>) -> BoxFuture<'_, Option<Map<String, Value>>> {
+        Box::pin(async move { Some(ids.into_iter().map(|id| (id, json!("zsh"))).collect()) })
     }
 }
 

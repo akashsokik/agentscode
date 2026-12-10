@@ -1,5 +1,6 @@
 import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
 import { mountCoreWork } from './coreWork.ts';
+import { mountRustMachines, type RustMachinesBridge } from './rustMachines.ts';
 import type { RendererError } from '../shared/rendererErrors.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
 import { checkPushGuard, redeemPushOverride } from './pushGuard.ts';
@@ -33,6 +34,7 @@ import { trackRequests } from './stallLog.ts';
 import { sendId } from '../shared/sendId.ts';
 import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
 import { mountCoreRefs } from './coreRefs.ts';
+import { mountCoreBrowser } from './coreBrowser.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -166,6 +168,8 @@ export function createApp(
   assets?: AssetRoots,
   // ACH-373: the remote app behind podcode-core's LAN listener, when the "remote" family is Rust's.
   internalRemote?: InternalRemote,
+  // ACH-376: the paired machines' bridge, when podcode-core holds them (the "remote" family on Rust, core in TypeScript).
+  rustMachines?: RustMachinesBridge,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -180,7 +184,9 @@ export function createApp(
   // Under "core": "rust" the Rust core answers every /api route outside this server's lane (ACH-355).
   if (manager.coreIsRust) app.use(coreRoutesElsewhere);
   mountCoreRefs(app, manager, auth);
+  mountCoreBrowser(app, manager, auth);
   mountCoreWork(app, manager, auth);
+  mountRustMachines(app, auth, rustMachines);
   // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.
   app.use(trackRequests(undefined, req => {
     if (req.method !== 'POST' || req.path !== '/api/comms') return null;
@@ -741,13 +747,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks; internalRemote?: InternalRemote } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks; internalRemote?: InternalRemote; rustMachines?: RustMachinesBridge } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote, options.rustMachines);
   // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
   if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame
@@ -811,20 +817,27 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
     const terminalId = /^\/ws\/terminal\/([\w-]{1,64})$/.exec(pathname)?.[1];
     // Only a paired machine's tab: this Mac's own tabs are native views (electron/browser.ts).
     const browserTabId = /^\/ws\/browser\/([\w-]{1,80})$/.exec(pathname)?.[1];
-    const remoteTab = browserTabId && isRemoteId(browserTabId) && options.machines ? browserTabId : null;
+    // With podcode-core holding the machines (ACH-376) this server only checks the handshake; podcode-core relays the socket.
+    const remoteTab = browserTabId && isRemoteId(browserTabId) && (options.machines || options.rustMachines) ? browserTabId : null;
     // The app's sockets carry its whole state and terminals' keystrokes: the user's key too.
     if ((pathname !== '/ws' && !terminalId && !remoteTab) || !isLocalHost(req.headers.host) || !(req.headers.origin === `http://${req.headers.host}` || isLocalOrigin(req.headers.origin)) || !(auth.allows(req.headers) || (auth instanceof UserKey && auth.redeemSocketTicket(String(req.headers['sec-websocket-protocol'] ?? '').replace(/^podcode-ticket\./, ''), pathname, req.headers.origin)))) {
       socket.destroy();
       return;
     }
     if (remoteTab) {
-      browserWss.handleUpgrade(req, socket, head, ws => { void options.machines!.attachBrowser(remoteTab, ws); });
+      browserWss.handleUpgrade(req, socket, head, ws => {
+        if (options.machines) void options.machines.attachBrowser(remoteTab, ws);
+        // podcode-core relays the page's socket after this handshake and drops this side (ACH-376).
+        else ws.close(4404, 'That machine is not reachable.');
+      });
       return;
     }
     if (terminalId) {
       // A machine's terminal (ACH-88) is relayed to that machine; this Mac's are attached here.
       terminalWss.handleUpgrade(req, socket, head, ws => {
         if (options.machines && isRemoteId(terminalId)) void options.machines.attachTerminal(terminalId, ws);
+        // podcode-core relays the page's socket after this handshake and drops this side (ACH-376).
+        else if (options.rustMachines && isRemoteId(terminalId)) ws.close(4404, 'That terminal is not reachable.');
         else terminals.attach(terminalId, ws);
       });
       return;
