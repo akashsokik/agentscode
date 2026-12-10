@@ -127,6 +127,8 @@ pub struct Comms {
     tokens: RwLock<Arc<dyn CommsTokens>>,
     hooks: RwLock<Arc<dyn CommsHooks>>,
     tools: RwLock<std::collections::HashMap<String, Arc<dyn CommsTool>>>,
+    /// The issue tools' desk (ACH-363): a handoff with an issue and a delegated review's verdict go through it.
+    issue_desk: OnceLock<Arc<super::issue_tools::IssueTools>>,
 }
 
 impl Default for Comms {
@@ -156,6 +158,7 @@ impl Comms {
             tokens: RwLock::new(Arc::new(NoTokens)),
             hooks: RwLock::new(Arc::new(NoHooks)),
             tools: RwLock::new(Default::default()),
+            issue_desk: OnceLock::new(),
         }
     }
 
@@ -172,6 +175,13 @@ impl Comms {
     /// Another slice's tool over /api/comms; until one is set, the tool answers 503.
     pub fn register_tool(&self, name: &str, tool: Arc<dyn CommsTool>) { self.tools.write().unwrap().insert(name.to_string(), tool); }
     pub(super) fn tool(&self, name: &str) -> Option<Arc<dyn CommsTool>> { self.tools.read().unwrap().get(name).cloned() }
+    /// The issue tools' desk, once they are registered (ACH-363).
+    pub fn set_issue_desk(&self, desk: Arc<super::issue_tools::IssueTools>) { let _ = self.issue_desk.set(desk); }
+    pub(super) fn issue_desk(&self) -> Option<Arc<super::issue_tools::IssueTools>> { self.issue_desk.get().cloned() }
+    /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).
+    pub(super) fn pending(&self, store: &Store, id: &str) -> usize {
+        store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count()
+    }
 
     /// Runs `f` on the Mailbox with the core as its host, under the Store lock, then the drains it
     /// scheduled (the TypeScript's setImmediate drains), still under it.
