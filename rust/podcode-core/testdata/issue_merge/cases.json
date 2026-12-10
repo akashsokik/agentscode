@@ -1634,7 +1634,21 @@
           "text": "PRJ-1: Already merged: feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 is in local main (at ffffffffffffffffffffffffffffffffffffffff), so merge_issue merged nothing again and ran no checks.",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": {
+        "id": "u55",
+        "at": 1800000000000,
+        "tool": "take_action",
+        "why": "Passed.",
+        "summary": "Merge",
+        "forUser": true,
+        "autonomy": "full",
+        "undo": {
+          "kind": "reverse",
+          "how": "git reset --hard backup/main",
+          "agentId": "b2"
+        }
+      }
     },
     {
       "name": "passed by the issue's review: a refusal comes back on the issue",
@@ -1766,7 +1780,7 @@
         }
       ],
       "decision": {
-        "id": "u55",
+        "id": "u58",
         "at": 1800000000000,
         "tool": "take_action",
         "why": "Passed.",
