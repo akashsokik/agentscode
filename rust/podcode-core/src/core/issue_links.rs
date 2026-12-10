@@ -405,7 +405,27 @@ impl Service for IssueLinksService {
     }
 
     fn start(&self, core: Arc<Runtime>) {
-        let _ = self.core.set(core);
+        let _ = self.core.set(core.clone());
+        // manager.ts prs onRead: a PR list read without an error closes the issues its merged pull
+        // requests name (githubMerges, ACH-386), before the list is answered, as TypeScript does it.
+        let issues = self.issues.clone();
+        let weak = Arc::downgrade(&core);
+        core.set_github_merges(Arc::new(move |prs: &Value| {
+            let (Some(core), Some(store)) = (weak.upgrade(), issues.issues()) else { return };
+            let prs = prs.as_array().cloned().unwrap_or_default();
+            // The projects' codes when the Store is free; without them the issues' own keys still carry
+            // every code a merge can name an issue by, so the closes are the same.
+            let codes: Vec<String> = core.store.try_lock().map(|s| s.projects().filter_map(|p| p.get("code").and_then(Value::as_str).map(str::to_string)).collect()).unwrap_or_default();
+            match super::merge_closes::github_merges(&store.store, &prs, &codes, now_ms()) {
+                Ok(merged) if merged.observed > 0 => {
+                    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+                        runtime.spawn(async move { let _ = store.publish(&core).await; });
+                    }
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("[issue-links] the merged pull requests' issues were not closed: {}", e.message),
+            }
+        }));
     }
 }
 
