@@ -348,7 +348,10 @@ async fn model_discovery_uses_only_injected_io_and_preserves_failed_refreshes() 
     }
     impl DiscoveryIo for Io {
         fn read(&self, p: &Path) -> Option<String> {
-            self.files.get(p.to_str().unwrap()).cloned()
+            // Path::join puts a backslash after "/fixture/codex" on Windows; the fixture keys use `/` (ACH-372).
+            let key = p.to_str().unwrap();
+            let key = if cfg!(windows) { key.replace('\\', "/") } else { key.to_string() };
+            self.files.get(&key).cloned()
         }
         fn run(&self, p: Probe) -> ProbeFuture<'_, ProbeReply> {
             let reply = self

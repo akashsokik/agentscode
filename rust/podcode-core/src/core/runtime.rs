@@ -44,6 +44,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::issues::IssuesService::default()),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
+        // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
+        Arc::new(super::refs::RefsService::default()),
     ]
 }
 

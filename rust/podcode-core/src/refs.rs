@@ -1,5 +1,10 @@
-//! Read-only parity with projectRefs.ts/notesApi.ts (ACH-265). TypeScript remains the sole writer.
-//! Unrepresentable JS string slices and uncertain inputs return None, for the TS hand-back.
+//! The project notes and decisions as server/projectRefs.ts and notesApi.ts read them (ACH-265).
+//! The family's reads return None for unrepresentable JS string slices and uncertain inputs, for
+//! the TS hand-back. Under core=rust the writer ([`writer`], ACH-309) is the only one that writes
+//! them; it reads with [`parse_lossy`], which never hands back.
+pub mod prompt;
+pub mod writer;
+
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -12,16 +17,18 @@ use std::{
 
 // ECMAScript whitespace, deliberately not Rust/Unicode's (which includes U+0085).
 const SPACE: &str = r"[\t\n\x0b\x0c\r \u{00a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}]";
+/// JavaScript's `.`: anything but a line terminator (Rust's excludes only `\n`).
+const DOT: &str = r"[^\n\r\u{2028}\u{2029}]";
 static WS: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{SPACE}+")).unwrap());
 static HEADING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^##{SPACE}+([A-Z][A-Z0-9]{{1,5}})-([DN])([0-9]{{1,6}}){SPACE}+([^{}].*?){SPACE}*$",
+        r"^##{SPACE}+([A-Z][A-Z0-9]{{1,5}})-([DN])([0-9]{{1,6}}){SPACE}+([^{}]{DOT}*?){SPACE}*$",
         &SPACE[1..SPACE.len() - 1]
     ))
     .unwrap()
 });
 static FIELD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"^-{SPACE}*((?i-u:decided by|author|added by|date|why|status|links)){SPACE}*:{SPACE}*(.*?){SPACE}*$")).unwrap()
+    Regex::new(&format!(r"^-{SPACE}*((?i-u:decided by|author|added by|date|why|status|links)){SPACE}*:{SPACE}*({DOT}*?){SPACE}*$")).unwrap()
 });
 static REPLACED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"^(?i-u:(?:replaced|outdated) by){SPACE}+((?i-u:[a-z][a-z0-9]{{1,5}}-[dn][0-9]{{1,6}}))(?-u:\b)")).unwrap()
@@ -56,6 +63,24 @@ fn slice(s: &str, start: usize, end: usize) -> Option<String> {
             .collect::<Vec<_>>(),
     )
     .ok()
+}
+/// `s.slice(0, end)` in UTF-16 units, a cut surrogate pair's first half written as U+FFFD (as
+/// JavaScript encodes a lone surrogate to UTF-8).
+pub fn slice_lossy(s: &str, end: usize) -> String {
+    let mut out = String::new();
+    let mut units = 0;
+    for c in s.chars() {
+        let n = c.len_utf16();
+        if units + n > end {
+            if units < end {
+                out.push('\u{FFFD}');
+            }
+            break;
+        }
+        out.push(c);
+        units += n;
+    }
+    out
 }
 fn len(s: &str) -> usize {
     s.encode_utf16().count()
@@ -93,7 +118,8 @@ pub struct Entry {
     pub body: String,
 }
 impl Entry {
-    fn current(&self) -> bool {
+    /// isCurrent: a decision in force, or a note nothing has outdated.
+    pub fn current(&self) -> bool {
         self.replaced_by.is_none()
             && if self.kind == 'D' {
                 self.status.eq_ignore_ascii_case("active")
@@ -176,10 +202,20 @@ impl Entry {
 }
 
 pub fn parse(text: &str, code: &str, kind: char) -> Option<Vec<Entry>> {
-    // JS dot excludes these line separators; defer unusual hand edits instead of changing blocks.
+    // Defer unusual hand edits to TS instead of risking a different reading.
     if text.contains(['\u{2028}', '\u{2029}']) {
         return None;
     }
+    parse_in(text, code, kind, false)
+}
+
+/// parseRefs as the writer reads it (ACH-309): never None. A title cut inside a surrogate pair
+/// ends in U+FFFD, as JavaScript writes and hashes the lone half.
+pub fn parse_lossy(text: &str, code: &str, kind: char) -> Vec<Entry> {
+    parse_in(text, code, kind, true).unwrap_or_default()
+}
+
+fn parse_in(text: &str, code: &str, kind: char, lossy: bool) -> Option<Vec<Entry>> {
     let mut entries = Vec::new();
     let mut ids = HashSet::new();
     let mut entry: Option<Entry> = None;
@@ -215,7 +251,7 @@ pub fn parse(text: &str, code: &str, kind: char) -> Option<Vec<Entry>> {
                 code: code.into(),
                 kind,
                 num,
-                title: slice(&flat(&m[4]), 0, 120)?,
+                title: if lossy { slice_lossy(&flat(&m[4]), 120) } else { slice(&flat(&m[4]), 0, 120)? },
                 by: String::new(),
                 date: String::new(),
                 why: String::new(),
