@@ -66,6 +66,7 @@ fn tool_lists_push_checks_and_start_objects_match_typescript() {
     for case in c["mayUse"].as_array().unwrap() {
         assert_eq!(super_may_use(case["tool"].as_str().unwrap()), case["may"] == true, "{case}");
     }
+    assert_eq!(json!(super_side_tools()), c["sideTools"], "superSideTools");
     for case in c["commands"].as_array().unwrap() {
         assert_eq!(json!(disables_push_guard(case["command"].as_str().unwrap())), case["problem"], "{:?}", case["command"]);
     }

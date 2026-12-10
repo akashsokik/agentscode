@@ -57,7 +57,7 @@ const ADA_HOME = path.join(DATA, 'agents', 'ada');
 process.env.PODCODE_HOME = DATA;
 process.env.HOME = HOME;
 
-const { claudeToolPolicy, superMayUse } = await import('../../../../server/agents/claude.ts');
+const { claudeToolPolicy, superMayUse, superSideTools } = await import('../../../../server/agents/claude.ts');
 const { disablesPushGuard } = await import('../../../../server/pushGuard.ts');
 const { ExternalRunner } = await import('../../../../server/agents/external.ts');
 const { DATA_DIR } = await import('../../../../server/config.ts');
@@ -264,7 +264,7 @@ for (const [agent, request, decision = null, options = {}] of controls) {
   steps.push(rooted({ agent, request, decision, mail: options.mail ?? null, asked, answer: answer && ('error' in answer ? { error: answer.error } : { response: answer.response }), warnings: [...warnings] }));
 }
 
-const cases = { root: '<ROOT>', layout, agents: rooted(AGENTS), toolPolicy, mayUse, commands, starts, steps };
+const cases = { root: '<ROOT>', layout, agents: rooted(AGENTS), toolPolicy, mayUse, sideTools: superSideTools(), commands, starts, steps };
 fs.rmSync(ROOT, { recursive: true, force: true });
 const text = `${JSON.stringify(cases, null, 2)}\n`;
 const summary = `${toolPolicy.length} policies, ${mayUse.length} tools, ${commands.length} commands, ${starts.length} starts, ${steps.length} control steps`;

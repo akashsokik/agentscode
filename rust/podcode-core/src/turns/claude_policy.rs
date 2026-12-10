@@ -361,8 +361,8 @@ pub trait PolicyHost: Send + Sync {
     fn home_dir(&self) -> PathBuf;
     /// Urgent mail for the agent's running turn (ACH-149), or None.
     fn mid_turn_mail(&self) -> Option<String>;
-    /// A refused push-check command, for the log (console.warn).
-    fn warn(&self, _text: &str) {}
+    /// A refused push-check command, for the log (console.warn; ALL-D9 has them logged).
+    fn warn(&self, text: &str) { eprintln!("{text}"); }
 }
 
 /// The user's answer to an approval (shared/types.ts ApprovalDecision).

@@ -1030,6 +1030,26 @@
       "may": false
     }
   ],
+  "sideTools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "mcp__podcode__list_agents",
+    "mcp__podcode__read_messages",
+    "mcp__podcode__list_delegations",
+    "mcp__podcode__list_channels",
+    "mcp__podcode__read_channel",
+    "mcp__podcode__ref_get",
+    "mcp__podcode__ref_search",
+    "mcp__podcode__read_transcript",
+    "mcp__podcode__list_issues",
+    "mcp__podcode__list_routines",
+    "mcp__podcode__gh_prs",
+    "mcp__podcode__gh_pr",
+    "mcp__podcode__gh_runs",
+    "mcp__podcode__gh_run",
+    "mcp__podcode__gh_issues"
+  ],
   "commands": [
     {
       "command": "git push",
