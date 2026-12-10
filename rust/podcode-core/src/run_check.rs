@@ -114,7 +114,10 @@ pub fn check_args(command: &str, options: &Options) -> Result<CheckSpec, CheckEr
 /// The environment a check runs in: this process's (or the given base), without the settings that
 /// point git at another repository, plus the check's own (runCheck's gitEnv call).
 pub fn check_env(base: &[(String, String)]) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = base.iter().filter(|(k, _)| !GIT_REPO_ENV.contains(&k.as_str())).cloned().collect();
+    // Nor the restart and install scripts' path overrides: main.rs drops them from the core's own
+    // environment, and a check's is built without them whatever it is given (ACH-N8).
+    let overrides: Vec<String> = podcode_core::core_routes::boot::script_override_names().collect();
+    let mut env: Vec<(String, String)> = base.iter().filter(|(k, _)| !GIT_REPO_ENV.contains(&k.as_str()) && !overrides.contains(k)).cloned().collect();
     for (k, v) in [("GIT_TERMINAL_PROMPT", "0"), ("GIT_OPTIONAL_LOCKS", "0"), ("NO_COLOR", "1"), ("FORCE_COLOR", "0"), ("CI", "1")] {
         env.retain(|(name, _)| name != k);
         env.push((k.into(), v.into()));

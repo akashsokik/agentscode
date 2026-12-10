@@ -89,3 +89,35 @@ fn checks_are_typescripts_list_and_arguments() {
     let (cut, note) = tail(&"é".repeat(CHECK_OUTPUT_CAP + 5));
     assert_eq!((cut.encode_utf16().count(), note.as_deref()), (CHECK_OUTPUT_CAP, Some("Only the last 12000 characters.")));
 }
+
+/// ACH-310 B1 (ACH-N8): a check never sees the restart and install scripts' path overrides, whatever
+/// environment it is given; a stand-in npm prints the one it got.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_check_never_sees_the_scripts_path_overrides() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    std::fs::create_dir_all(base.join("bin")).unwrap();
+    let npm = base.join("bin/npm");
+    std::fs::write(&npm, "#!/bin/sh\nenv\n").unwrap();
+    std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(base.join("package.json"), r#"{"scripts":{"test":"node t.js"}}"#).unwrap();
+    let names: Vec<String> = podcode_core::core_routes::boot::script_override_names().collect();
+    let mut env: Vec<(String, String)> = vec![("PATH".into(), format!("{}:/usr/bin:/bin", base.join("bin").display())), ("KEEP_ME".into(), "kept".into())];
+    env.extend(names.iter().map(|name| (name.clone(), "/the/real/app".to_string())));
+    let answer = run_check(&base, "npm test", &Options { scripts: true, ..Default::default() }, &env, HEAVY_QUEUE_MAX).await.unwrap();
+    let output = answer["output"].as_str().unwrap();
+    assert!(output.contains("KEEP_ME=kept"), "the rest of the environment goes through: {output}");
+    for name in &names {
+        assert!(!output.contains(&format!("{name}=")), "{name} reached the check: {output}");
+    }
+}
+
+#[test]
+fn the_override_names_are_envhygienes() {
+    let names: Vec<String> = podcode_core::core_routes::boot::script_override_names().collect();
+    assert_eq!(names.len(), 22);
+    assert_eq!(&names[..4], ["PODCODE_APP", "AGENTSCODE_APP", "PODCODE_PREV", "AGENTSCODE_PREV"]);
+    assert!(names.contains(&"PODCODE_NEW_BUILD".to_string()) && names.contains(&"AGENTSCODE_NO_OPEN".to_string()));
+}

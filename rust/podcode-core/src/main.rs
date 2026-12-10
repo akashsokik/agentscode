@@ -139,6 +139,12 @@ async fn terminated() {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let started = Instant::now();
+    // Before anything starts a process, as server/boot.ts: nothing this core starts (a check, git,
+    // the TypeScript server) inherits the restart and install scripts' path overrides (ACH-N8).
+    let dropped = podcode_core::core_routes::boot::scrub_process_env();
+    if !dropped.is_empty() {
+        eprintln!("[env] not passing {} on to agents and terminals.", dropped.join(", "));
+    }
     let args = match args() {
         Ok(args) => args,
         Err(why) => {
