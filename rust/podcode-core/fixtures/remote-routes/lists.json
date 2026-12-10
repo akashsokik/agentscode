@@ -71,8 +71,16 @@
  ],
  "localOnly": [
   [
+   "GET /api/internal/browser/tabs",
+   "podcode-core reads main's browser tabs under core=rust; the local run key only (ACH-378)"
+  ],
+  [
    "POST /api/internal/work/:operation",
    "Rust Work live inputs and cache require the local run key (ACH-353)"
+  ],
+  [
+   "POST /api/internal/machines/:operation",
+   "podcode-core's bridge to the desktop app's safeStorage and LAN relays, and paired mail, require the local run key (ACH-376)"
   ],
   [
    "POST /api/internal/refs/:operation",

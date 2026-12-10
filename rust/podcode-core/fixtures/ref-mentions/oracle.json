@@ -1,0 +1,444 @@
+{
+  "inputs": {
+    "agents": [
+      {
+        "id": "a1",
+        "name": "Ada"
+      },
+      {
+        "id": "a2",
+        "name": "Bo"
+      },
+      {
+        "id": "a3",
+        "name": "Cy"
+      }
+    ],
+    "messages": [
+      {
+        "id": "m1",
+        "ts": 100,
+        "text": "See ACH-D1 and ACH-D2, and ACH-D1 again.",
+        "fromAgentId": "a1",
+        "fromName": "Ada",
+        "toAgentId": "a2",
+        "toName": "Bo",
+        "conversationId": "c-m1",
+        "status": "delivered"
+      },
+      {
+        "id": "m2",
+        "ts": 200,
+        "text": "Handoff",
+        "fromAgentId": "a1",
+        "fromName": "Ada",
+        "toAgentId": "a2",
+        "toName": "Bo",
+        "conversationId": "c-m2",
+        "status": "delivered",
+        "delegation": {
+          "task": "Follow ALL-D3",
+          "acceptanceCriteria": "ACH-N4 holds",
+          "context": "x"
+        }
+      },
+      {
+        "id": "m3",
+        "ts": 300,
+        "text": "Done",
+        "fromAgentId": "a1",
+        "fromName": "Ada",
+        "toAgentId": "a2",
+        "toName": "Bo",
+        "conversationId": "c-m3",
+        "status": "delivered",
+        "report": {
+          "summary": "Per ACH-D2",
+          "evidence": "commit abc"
+        }
+      },
+      {
+        "id": "m4",
+        "ts": 400,
+        "text": "In a channel ACH-D9",
+        "fromAgentId": "a1",
+        "fromName": "Ada",
+        "toAgentId": "a2",
+        "toName": "Bo",
+        "conversationId": "c-m4",
+        "status": "delivered",
+        "channelId": "ch1"
+      },
+      {
+        "id": "m5",
+        "ts": 150,
+        "text": "Nothing cited",
+        "fromAgentId": "a1",
+        "fromName": "Ada",
+        "toAgentId": "a2",
+        "toName": "Bo",
+        "conversationId": "c-m5",
+        "status": "delivered"
+      },
+      {
+        "id": "m6",
+        "ts": 100,
+        "text": "Same ts as m1, cites ACH-D1",
+        "fromAgentId": "a1",
+        "fromName": "Ada",
+        "toAgentId": "a2",
+        "toName": "Bo",
+        "conversationId": "c-m6",
+        "status": "delivered"
+      }
+    ],
+    "posts": [
+      {
+        "id": "ch1",
+        "name": "release",
+        "posts": [
+          {
+            "id": "p1",
+            "ts": 250,
+            "text": "Post on ACH-D1",
+            "channelId": "ch1",
+            "from": "agent",
+            "agentId": "a2",
+            "fromName": "Bo",
+            "kind": "post"
+          },
+          {
+            "id": "p2",
+            "ts": 260,
+            "text": "User reply ACH-D2",
+            "channelId": "ch1",
+            "from": "user",
+            "fromName": "You",
+            "kind": "reply"
+          },
+          {
+            "id": "p3",
+            "ts": 270,
+            "text": "System ACH-D1",
+            "channelId": "ch1",
+            "from": "system",
+            "agentId": "a2",
+            "fromName": "Bo",
+            "kind": "post"
+          },
+          {
+            "id": "p4",
+            "ts": 280,
+            "text": "Joined ACH-D1",
+            "channelId": "ch1",
+            "from": "agent",
+            "agentId": "a2",
+            "fromName": "Bo",
+            "kind": "join"
+          }
+        ]
+      },
+      {
+        "id": "gone",
+        "name": null,
+        "posts": [
+          {
+            "id": "p5",
+            "ts": 290,
+            "text": "Old channel ACH-D2",
+            "channelId": "gone",
+            "from": "agent",
+            "agentId": "a2",
+            "fromName": "Bo",
+            "kind": "post"
+          }
+        ]
+      }
+    ],
+    "transcripts": {
+      "a1.jsonl": "{\"id\":\"e1\",\"kind\":\"user\",\"text\":\"Please read ACH-D1\",\"ts\":500}\n{\"id\":\"e2\",\"kind\":\"agent\",\"text\":\"Working on ACH-D2\",\"ts\":510}\n{\"id\":\"e2\",\"text\":\"Working on ACH-D2 and ACH-N4\",\"ts\":511}\n{\"id\":\"e3\",\"kind\":\"user\",\"text\":\"From a channel ACH-D1\",\"channel\":{\"id\":\"ch1\",\"postId\":\"p9\"},\"ts\":520}\n{\"id\":\"e4\",\"kind\":\"agent\",\"text\":\"Cites ACH-D7\",\"ts\":530}\n{\"id\":\"e4\",\"text\":\"No longer cites anything\",\"ts\":531}\n{\"id\":\"e5\",\"kind\":\"agent\",\"text\":\"First nothing\",\"ts\":540}\n{\"id\":\"e5\",\"text\":\"Now ACH-D7\",\"ts\":541}\n{\"id\":\"e4\",\"text\":\"Cites ACH-D7 again\",\"ts\":532}\n{\"id\":\"e6\",\"kind\":\"tool\",\"text\":\"ACH-D1 from a tool\",\"ts\":550}\n{\"id\":\"e7\",\"kind\":\"agent\",\"text\":\"Code `ACH-D1` and https://x/ACH-D2 and path/ACH-D3 and ACH-D1.md and ACH-D10x end ACH-D1.\",\"ts\":560}\n{\"id\":\"e8\",\"kind\":\"agent\",\"status\":\"done\",\"ts\":570}\n{\"id\":\"e9\",\"kind\":\"peer\",\"peer\":{\"id\":\"old1\",\"ts\":580,\"text\":\"Older message ACH-D5\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"a2\",\"toName\":\"Bo\",\"conversationId\":\"c-old1\",\"status\":\"delivered\"},\"ts\":580}\n{\"id\":\"e10\",\"kind\":\"peer\",\"peer\":{\"id\":\"m1\",\"ts\":100,\"text\":\"See ACH-D1 and ACH-D2, and ACH-D1 again.\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"a2\",\"toName\":\"Bo\",\"conversationId\":\"c-m1\",\"status\":\"delivered\"},\"ts\":100}\n{\"id\":\"e11\",\"kind\":\"agent\",\"text\":\"See   ACH-D1 and ACH-D2,\\nand ACH-D1 again.\",\"ts\":590}\nnot json ACH-D1\n{\"id\":\"e12\",\"kind\":\"agent\",\"text\":\"unfinished ACH-D1\"",
+      "a2.jsonl": "{\"id\":\"f1\",\"kind\":\"agent\",\"text\":\"Same text: ACH-D1\",\"ts\":600}\n{\"id\":\"f2\",\"kind\":\"agent\",\"text\":\"Same text: ACH-D1\",\"ts\":610}\n{\"id\":\"f3\",\"kind\":\"peer\",\"peer\":{\"id\":\"old1\",\"ts\":580,\"text\":\"Older message ACH-D5\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"a2\",\"toName\":\"Bo\",\"conversationId\":\"c-old1\",\"status\":\"delivered\"},\"ts\":580}\n{\"id\":\"f4\",\"kind\":\"peer\",\"peer\":{\"id\":\"ch\",\"ts\":620,\"text\":\"Channel peer ACH-D1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"a2\",\"toName\":\"Bo\",\"conversationId\":\"c-ch\",\"status\":\"delivered\",\"channelId\":\"ch1\"},\"ts\":620}\n",
+      "gone-agent.jsonl": "{\"id\":\"g1\",\"kind\":\"agent\",\"text\":\"From a removed agent ACH-D2\",\"ts\":630}\n",
+      "notes.txt": "ACH-D1 not a transcript\n"
+    }
+  },
+  "counts": {
+    "ACH-D2": 6,
+    "ACH-D1": 6,
+    "ACH-D5": 1,
+    "ACH-D7": 1,
+    "ACH-N4": 2,
+    "ALL-D3": 1
+  },
+  "citations": {
+    "ACH-D1": {
+      "count": 6,
+      "citations": [
+        {
+          "key": "chat:a2.jsonl:f1",
+          "ts": 600,
+          "source": "chat",
+          "agentId": "a2",
+          "who": "Bo",
+          "where": "in your chat",
+          "open": {
+            "kind": "agent",
+            "agentId": "a2"
+          }
+        },
+        {
+          "key": "chat:a1.jsonl:e7",
+          "ts": 560,
+          "source": "chat",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "in your chat",
+          "open": {
+            "kind": "agent",
+            "agentId": "a1"
+          }
+        },
+        {
+          "key": "chat:a1.jsonl:e1",
+          "ts": 500,
+          "source": "chat",
+          "who": "You",
+          "where": "to Ada",
+          "open": {
+            "kind": "agent",
+            "agentId": "a1"
+          }
+        },
+        {
+          "key": "post:ch1:p1",
+          "ts": 250,
+          "source": "channel",
+          "agentId": "a2",
+          "who": "Bo",
+          "where": "in #release",
+          "open": {
+            "kind": "channel",
+            "channelId": "ch1"
+          }
+        },
+        {
+          "key": "message:m1",
+          "ts": 100,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-m1"
+          }
+        },
+        {
+          "key": "message:m6",
+          "ts": 100,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-m6"
+          }
+        }
+      ]
+    },
+    "ACH-D2": {
+      "count": 6,
+      "citations": [
+        {
+          "key": "chat:gone-agent.jsonl:g1",
+          "ts": 630,
+          "source": "chat",
+          "agentId": "gone-agent",
+          "who": "A removed agent",
+          "where": "in your chat",
+          "open": {
+            "kind": "agent",
+            "agentId": "gone-agent"
+          }
+        },
+        {
+          "key": "chat:a1.jsonl:e2",
+          "ts": 511,
+          "source": "chat",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "in your chat",
+          "open": {
+            "kind": "agent",
+            "agentId": "a1"
+          }
+        },
+        {
+          "key": "message:m3",
+          "ts": 300,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo, report",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-m3"
+          }
+        },
+        {
+          "key": "post:gone:p5",
+          "ts": 290,
+          "source": "channel",
+          "agentId": "a2",
+          "who": "Bo",
+          "where": "in #deleted-channel",
+          "open": {
+            "kind": "channel",
+            "channelId": "gone"
+          }
+        },
+        {
+          "key": "post:ch1:p2",
+          "ts": 260,
+          "source": "channel",
+          "who": "You",
+          "where": "in #release",
+          "open": {
+            "kind": "channel",
+            "channelId": "ch1"
+          }
+        },
+        {
+          "key": "message:m1",
+          "ts": 100,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-m1"
+          }
+        }
+      ]
+    },
+    "ALL-D3": {
+      "count": 1,
+      "citations": [
+        {
+          "key": "message:m2",
+          "ts": 200,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo, handoff",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-m2"
+          }
+        }
+      ]
+    },
+    "ACH-N4": {
+      "count": 2,
+      "citations": [
+        {
+          "key": "chat:a1.jsonl:e2",
+          "ts": 511,
+          "source": "chat",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "in your chat",
+          "open": {
+            "kind": "agent",
+            "agentId": "a1"
+          }
+        },
+        {
+          "key": "message:m2",
+          "ts": 200,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo, handoff",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-m2"
+          }
+        }
+      ]
+    },
+    "ACH-D5": {
+      "count": 1,
+      "citations": [
+        {
+          "key": "message:old1",
+          "ts": 580,
+          "source": "message",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "to Bo",
+          "open": {
+            "kind": "comms",
+            "conversationId": "c-old1"
+          }
+        }
+      ]
+    },
+    "ACH-D7": {
+      "count": 1,
+      "citations": [
+        {
+          "key": "chat:a1.jsonl:e4",
+          "ts": 532,
+          "source": "chat",
+          "agentId": "a1",
+          "who": "Ada",
+          "where": "in your chat",
+          "open": {
+            "kind": "agent",
+            "agentId": "a1"
+          }
+        }
+      ]
+    },
+    "ACH-D9": {
+      "count": 0,
+      "citations": []
+    },
+    "ACH-D99": {
+      "count": 0,
+      "citations": []
+    }
+  },
+  "limited": {
+    "count": 6,
+    "citations": [
+      {
+        "key": "chat:a2.jsonl:f1",
+        "ts": 600,
+        "source": "chat",
+        "agentId": "a2",
+        "who": "Bo",
+        "where": "in your chat",
+        "open": {
+          "kind": "agent",
+          "agentId": "a2"
+        }
+      },
+      {
+        "key": "chat:a1.jsonl:e7",
+        "ts": 560,
+        "source": "chat",
+        "agentId": "a1",
+        "who": "Ada",
+        "where": "in your chat",
+        "open": {
+          "kind": "agent",
+          "agentId": "a1"
+        }
+      }
+    ]
+  }
+}

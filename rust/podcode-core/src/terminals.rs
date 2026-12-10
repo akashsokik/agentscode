@@ -570,12 +570,28 @@ impl Terminals {
         std::thread::spawn(move || {
             let mut reader = reader;
             let mut buf = vec![0u8; READ_CHUNK];
+            // Windows (ACH-382): portable-pty opens ConPTY with PSEUDOCONSOLE_INHERIT_CURSOR, so the console
+            // asks for the cursor (ESC[6n) and holds the shell until it is answered. node-pty (TS) opens it
+            // without that flag, so its shell starts at once, with or without a page. The core answers that
+            // one start-up query itself and never shows it to a page, whose xterm would answer it twice.
+            let mut startup: Option<Vec<u8>> = cfg!(windows).then(Vec::new);
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => reading_session.push(&buf[..n]),
+                    Ok(n) => match startup.as_mut() {
+                        None => reading_session.push(&buf[..n]),
+                        Some(early) => match startup_query(early, &buf[..n]) {
+                            Startup::Wait => {}
+                            Startup::Done { output, answered } => {
+                                startup = None;
+                                if answered { reading_session.write(CURSOR_AT_START.to_vec()); }
+                                if !output.is_empty() { reading_session.push(&output); }
+                            }
+                        },
+                    },
                 }
             }
+            if let Some(early) = startup.filter(|e| !e.is_empty()) { reading_session.push(&early); }
             let _ = read_done.send(());
         });
         let terminals = self.clone();
@@ -719,6 +735,34 @@ fn wait_for(child: &mut Box<dyn portable_pty::Child + Send + Sync>, session: &Se
 #[cfg(not(unix))]
 fn wait_for(child: &mut Box<dyn portable_pty::Child + Send + Sync>, _session: &Session) -> (i64, Option<i32>) {
     child.wait().map(|s| (s.exit_code() as i64, None)).unwrap_or((0, None))
+}
+
+/// ConPTY's start-up cursor query (Device Status Report 6).
+const CURSOR_QUERY: &[u8] = b"\x1b[6n";
+/// Its answer for a fresh console: the cursor at row 1, column 1.
+const CURSOR_AT_START: &[u8] = b"\x1b[1;1R";
+
+/// What the start of a terminal's output became.
+#[derive(Debug, PartialEq)]
+enum Startup {
+    /// The output so far ends in part of the query: wait for the next read.
+    Wait,
+    /// Decided: the output to show (the query taken out), and whether the query must be answered.
+    Done { output: Vec<u8>, answered: bool },
+}
+
+/// The first output, as far as ConPTY's start-up cursor query goes (ACH-382): taken out and answered when
+/// it is there; held back only while the output so far ends in a piece of it; else shown as it is.
+fn startup_query(early: &mut Vec<u8>, chunk: &[u8]) -> Startup {
+    early.extend_from_slice(chunk);
+    if let Some(at) = early.windows(CURSOR_QUERY.len()).position(|w| w == CURSOR_QUERY) {
+        let mut output = std::mem::take(early);
+        output.drain(at..at + CURSOR_QUERY.len());
+        return Startup::Done { output, answered: true };
+    }
+    let partial = (1..CURSOR_QUERY.len()).any(|n| early.ends_with(&CURSOR_QUERY[..n]));
+    if partial && early.len() < 64 { return Startup::Wait; }
+    Startup::Done { output: std::mem::take(early), answered: false }
 }
 
 #[cfg(test)]
@@ -886,6 +930,8 @@ mod tests {
         session.write(b"echo ready-%CD%\r\n".to_vec());
         let mut seen = String::new();
         wait_for_output(&mut rx, &mut seen, "ready-");
+        // The start-up cursor query was answered by the core and never reached the page (ACH-382).
+        assert!(!seen.contains("\u{1b}[6n"), "the page saw ConPTY's cursor query: {seen:?}");
         session.write(b"exit 3\r\n".to_vec());
         let until = std::time::Instant::now() + Duration::from_secs(20);
         let mut controls = Vec::new();
@@ -913,6 +959,24 @@ mod tests {
                 Err(_) => std::thread::sleep(Duration::from_millis(10)),
             }
         }
+    }
+
+    /// ACH-382: ConPTY's start-up cursor query is taken out and answered; other output passes as it is.
+    #[test]
+    fn the_start_up_cursor_query_is_answered_and_hidden() {
+        let done = |output: &[u8], answered: bool| Startup::Done { output: output.to_vec(), answered };
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"\x1b[?9001h\x1b[6n\x1b[?25l"), done(b"\x1b[?9001h\x1b[?25l", true));
+        // Split across reads: held while the output ends in a piece of the query.
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"\x1b[?1004h\x1b["), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"6nMicrosoft"), done(b"\x1b[?1004hMicrosoft", true));
+        // No query (Unix, or a console without it): shown at once, nothing answered.
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"$ "), done(b"$ ", false));
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"plain\x1b"), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"[31mred"), done(b"plain\x1b[31mred", false));
     }
 
     #[cfg(unix)]

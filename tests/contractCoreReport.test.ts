@@ -70,7 +70,8 @@ test('report pieces: tap counts, file status, routes by template, the markdown',
   // A route an unfinished slice owns names its owner (ACH-345, tests/contract/core-owners.json).
   const owned = renderMarkdown({ core: 'rust', at: '', files: [{ file: 'tests/contract/b.test.ts', status: 'fail', counts: { tests: 1, pass: 0, fail: 1, skipped: 0, cancelled: 0 }, unported: [{ route: 'POST /api/comms', times: 1 }], unportedInOutput: false }] }, { 'POST /api/comms': 'ACH-342 (the agents\' tools)' });
   assert.match(owned, /- POST \/api\/comms: tests\/contract\/b\.test\.ts \(owner: ACH-342 \(the agents' tools\)\)/);
-  assert.equal(loadOwners()['POST /api/comms'], 'ACH-342 (the agents\' tools)', 'the owners table is read');
+  // A family's row, which stays: a slice's row leaves the table when that slice lands (ACH-342's did).
+  assert.equal(loadOwners()['GET /api/storage'], 'family storage', 'the owners table is read');
 });
 
 test('the report goes on after a failure and keeps each file apart', async () => {

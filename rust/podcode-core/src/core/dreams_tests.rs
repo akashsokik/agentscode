@@ -68,3 +68,21 @@ fn an_agent_unlearns_only_what_it_taught_the_profile() {
     assert!(!std::fs::read_to_string(dir.join("user.md")).unwrap_or_default().contains("Prefers short replies."));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A note (undo, the soul proposal) is the core's addEntry: written by the core Store once the
+/// route applies it, as one JSON.stringify line in addEntry's key order (ACH-342).
+#[tokio::test]
+async fn a_note_goes_through_the_core_store_as_add_entry_writes_it() {
+    let (dir, _core, inner) = booted("note");
+    inner.host.note("a1", "Undid the dream from this morning.");
+    let file = dir.join("transcripts").join("a1.jsonl");
+    assert!(!file.exists(), "nothing written until the route applies it");
+    inner.apply_effects().await;
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(text.lines().count(), 1);
+    let entry: Value = serde_json::from_str(text.trim_end()).unwrap();
+    assert_eq!(entry.as_object().unwrap().keys().collect::<Vec<_>>(), ["id", "kind", "text", "agentId", "ts"]);
+    assert_eq!((entry["kind"].as_str(), entry["text"].as_str(), entry["agentId"].as_str()), (Some("system"), Some("Undid the dream from this morning."), Some("a1")));
+    assert!(entry["ts"].is_u64() && text.ends_with("}\n"), "a whole-number time, as JSON.stringify writes it: {text}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

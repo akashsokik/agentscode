@@ -1657,5 +1657,338 @@
       "model": "nope",
       "tiers": []
     }
+  ],
+  "teams": [
+    [
+      {
+        "id": "a1",
+        "role": "super",
+        "avatar": {
+          "shape": "disc",
+          "color": "teal",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "a2",
+        "avatar": {
+          "shape": "bucket",
+          "color": "violet",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "a3",
+        "avatar": {
+          "shape": "block",
+          "color": "rose",
+          "eyes": "wide"
+        }
+      },
+      {
+        "id": "a4"
+      },
+      {
+        "id": "a5",
+        "avatar": {
+          "shape": "pebble",
+          "color": "sky",
+          "eyes": "tall"
+        }
+      }
+    ],
+    [
+      {
+        "id": "b1",
+        "avatar": {
+          "shape": "circle",
+          "color": "teal",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "b2",
+        "avatar": {
+          "shape": "squircle",
+          "color": "orange",
+          "eyes": "tall",
+          "extra": true
+        }
+      },
+      {
+        "id": "b3",
+        "avatar": {
+          "shape": "triangle",
+          "color": "nope",
+          "eyes": "wide"
+        }
+      },
+      {
+        "id": "b4",
+        "avatar": null
+      },
+      {
+        "id": "b5",
+        "role": "super"
+      },
+      {
+        "id": "b6"
+      },
+      {
+        "id": "b7",
+        "avatar": "disc"
+      },
+      {
+        "id": "b8",
+        "avatar": {
+          "shape": "tile",
+          "color": "rose",
+          "eyes": "round",
+          "extra": 1
+        }
+      },
+      {
+        "id": "b9",
+        "avatar": {
+          "shape": "pebble",
+          "color": "green",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "b10",
+        "role": "super",
+        "avatar": {
+          "shape": "blob",
+          "color": "violet",
+          "eyes": "round"
+        }
+      }
+    ]
+  ],
+  "looks": [
+    {
+      "team": 0,
+      "isLook": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "migrated": [
+        [
+          "a5",
+          {
+            "shape": "bean",
+            "color": "sky",
+            "eyes": "tall"
+          }
+        ]
+      ],
+      "assigned": [
+        {
+          "random": 0,
+          "looks": [
+            [
+              "a4",
+              {
+                "shape": "disc",
+                "color": "teal",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 1,
+          "looks": [
+            [
+              "a4",
+              {
+                "shape": "arch",
+                "color": "teal",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 2,
+          "looks": [
+            [
+              "a4",
+              {
+                "shape": "cloud",
+                "color": "pink",
+                "eyes": "round"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "team": 1,
+      "isLook": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "migrated": [
+        [
+          "b1",
+          {
+            "shape": "disc",
+            "color": "teal",
+            "eyes": "round"
+          }
+        ],
+        [
+          "b2",
+          {
+            "shape": "tile",
+            "color": "orange",
+            "eyes": "tall"
+          }
+        ],
+        [
+          "b9",
+          {
+            "shape": "bean",
+            "color": "green",
+            "eyes": "round"
+          }
+        ],
+        [
+          "b10",
+          {
+            "shape": "cloud",
+            "color": "violet",
+            "eyes": "round"
+          }
+        ]
+      ],
+      "assigned": [
+        {
+          "random": 0,
+          "looks": [
+            [
+              "b3",
+              {
+                "shape": "pentagon",
+                "color": "indigo",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b4",
+              {
+                "shape": "pick",
+                "color": "violet",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b6",
+              {
+                "shape": "dome",
+                "color": "amber",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b7",
+              {
+                "shape": "arch",
+                "color": "sky",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 1,
+          "looks": [
+            [
+              "b3",
+              {
+                "shape": "almond",
+                "color": "olive",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b4",
+              {
+                "shape": "cloud",
+                "color": "magenta",
+                "eyes": "tall"
+              }
+            ],
+            [
+              "b6",
+              {
+                "shape": "pick",
+                "color": "yellow",
+                "eyes": "wide"
+              }
+            ],
+            [
+              "b7",
+              {
+                "shape": "arch",
+                "color": "pink",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 2,
+          "looks": [
+            [
+              "b3",
+              {
+                "shape": "cloud",
+                "color": "pink",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b4",
+              {
+                "shape": "slice",
+                "color": "plum",
+                "eyes": "wide"
+              }
+            ],
+            [
+              "b6",
+              {
+                "shape": "pentagon",
+                "color": "yellow",
+                "eyes": "wide"
+              }
+            ],
+            [
+              "b7",
+              {
+                "shape": "kite",
+                "color": "magenta",
+                "eyes": "round"
+              }
+            ]
+          ]
+        }
+      ]
+    }
   ]
 }

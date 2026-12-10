@@ -31,6 +31,11 @@ pub trait EventHooks: Send + Sync {
     fn patch_event(&self, _event: &mut Value) -> bool {
         false
     }
+    /// Frames of this process's own for one window, sent right after its first snapshot (R12e2,
+    /// ACH-376: each paired machine's browser tabs, as app.ts sends them to a window that connects).
+    fn after_snapshot(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Several families' hooks as one (main.rs): active when any is, each patch applied in turn, and
@@ -75,6 +80,9 @@ impl EventHooks for Combined {
     fn patch_event(&self, event: &mut Value) -> bool {
         self.0.iter().fold(false, |changed, h| h.patch_event(event) | changed)
     }
+    fn after_snapshot(&self) -> Vec<String> {
+        self.0.iter().flat_map(|h| h.after_snapshot()).collect()
+    }
 }
 
 /// R1: nothing owned yet.
@@ -90,6 +98,11 @@ impl EventHooks for NoHooks {
     fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
         None
     }
+}
+
+/// Whether a TypeScript text frame is a snapshot.
+fn is_snapshot(text: &str) -> bool {
+    serde_json::from_str::<Value>(text).ok().is_some_and(|v| v.get("type").and_then(Value::as_str) == Some("snapshot"))
 }
 
 /// A TypeScript text frame, patched: the first when it is the snapshot, a later one by `patch_event`;
@@ -138,9 +151,13 @@ where
                     None => continue,
                 },
             };
+            let mut after = Vec::new();
             let message = match message {
                 Message::Text(text) if !own_event => {
                     let first = std::mem::replace(&mut first_text, false);
+                    if first && is_snapshot(text.as_str()) {
+                        after = hooks.after_snapshot();
+                    }
                     match patched(text.as_str(), first, hooks.as_ref()) {
                         Some(changed) => Message::text(changed),
                         None => Message::Text(text),
@@ -151,6 +168,11 @@ where
             let closing = message.is_close();
             if to_client.send(message).await.is_err() || closing {
                 break;
+            }
+            for frame in after {
+                if to_client.send(Message::text(frame)).await.is_err() {
+                    break;
+                }
             }
         }
         let _ = to_client.close().await;
@@ -219,5 +241,39 @@ mod tests {
         assert!(patched(r#"{"type":"snapshot","terminals":[]}"#, true, &both).is_some());
         assert_eq!(patched(r#"{"type":"terminals","terminals":[]}"#, false, &both).unwrap(), r#"{"type":"terminals","terminals":["rust"]}"#);
         assert!(!Combined(vec![Arc::new(NoHooks)]).active());
+    }
+
+    /// R12e2: frames of its own after a window's first snapshot (the machines' browser tabs).
+    struct Tabs;
+    impl EventHooks for Tabs {
+        fn active(&self) -> bool {
+            true
+        }
+        fn patch_snapshot(&self, _snapshot: &mut Value) -> bool {
+            false
+        }
+        fn subscribe(&self) -> Option<broadcast::Receiver<String>> {
+            None
+        }
+        fn after_snapshot(&self) -> Vec<String> {
+            vec![r#"{"type":"browserTabs","machineId":"m","tabs":[]}"#.to_string()]
+        }
+    }
+
+    #[tokio::test]
+    async fn after_the_first_snapshot_a_window_gets_the_hooks_own_frames_once() {
+        let (client_ours, client_theirs) = tokio::io::duplex(1 << 16);
+        let (upstream_ours, upstream_theirs) = tokio::io::duplex(1 << 16);
+        tokio::spawn(relay(client_ours, upstream_ours, Arc::new(Combined(vec![Arc::new(Tabs), Arc::new(NoHooks)]))));
+        let mut server = WebSocketStream::from_raw_socket(upstream_theirs, Role::Server, None).await;
+        let mut window = WebSocketStream::from_raw_socket(client_theirs, Role::Client, None).await;
+        for frame in [r#"{"type":"snapshot","data":{}}"#, r#"{"type":"terminals","terminals":[]}"#, r#"{"type":"snapshot","data":{}}"#] {
+            server.send(Message::text(frame)).await.unwrap();
+        }
+        let mut got = vec![];
+        for _ in 0..4 {
+            got.push(window.next().await.unwrap().unwrap().into_text().unwrap().to_string());
+        }
+        assert_eq!(got, [r#"{"type":"snapshot","data":{}}"#, r#"{"type":"browserTabs","machineId":"m","tabs":[]}"#, r#"{"type":"terminals","terminals":[]}"#, r#"{"type":"snapshot","data":{}}"#]);
     }
 }
