@@ -340,17 +340,10 @@ fn check_project_ids(store: &crate::state::store::Store, raw: Option<&Value>, le
     Ok(Some(ids))
 }
 
-/// manager.ts addEntry: on the transcript, and the `entry` event.
-pub fn add_entry(core: &Runtime, store: &crate::state::store::Store, agent_id: &str, draft: Map<String, Value>) {
-    let mut entry = draft;
-    entry.insert("agentId".into(), json!(agent_id));
-    if !entry.contains_key("ts") { entry.insert("ts".into(), json!(now_ms())); }
-    let entry = Value::Object(entry);
-    if let Err(e) = store.append_entry(&entry) {
+/// An entry for the agent's transcript (core::entries::add_entry); a failed write is logged.
+fn add_entry(core: &Runtime, store: &crate::state::store::Store, agent_id: &str, draft: Map<String, Value>) {
+    if let Err(e) = super::entries::add_entry(core, store, agent_id, Value::Object(draft), super::entries::now()) {
         eprintln!("[transcript] could not write {agent_id}'s entry: {e}");
-    }
-    if let Some(e) = event(json!({ "type": "entry", "entry": entry })) {
-        core.hub.broadcast(&e, None, Audience::All);
     }
 }
 

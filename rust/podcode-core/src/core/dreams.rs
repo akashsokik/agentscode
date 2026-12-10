@@ -283,8 +283,8 @@ impl Inner {
                     self.host.broadcast_value(json!({ "type": "agent", "agent": agent }));
                 }
                 Effect::Note { agent_id, draft, at } => {
-                    let mut store = core.store.lock().await;
-                    if let Err(err) = super::comms::add_entry(&mut store, &core, &agent_id, draft, at as f64) {
+                    let store = core.store.lock().await;
+                    if let Err(err) = super::entries::add_entry(&core, &store, &agent_id, draft, at as f64) {
                         eprintln!("[dreams] cannot write {agent_id}'s transcript: {err}");
                     }
                 }

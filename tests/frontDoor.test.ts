@@ -46,6 +46,18 @@ test('a family is podcode-core\'s as family.rs enabled() says: its front door, a
   assert.equal(familyInRust(switches('rust', 'rust', { process: 'rust' }), 'process', false), false, 'not behind it: nothing in Rust serves it');
 });
 
+test('the usage reads are Rust\'s by familyInRust: core=rust with the usage switch off counts (ACH-387)', () => {
+  const switches = (core: 'ts' | 'rust', families: Record<string, 'ts' | 'rust'> = {}) => ({ front: 'rust' as const, core, families, engines: {} });
+  assert.equal(familyInRust(switches('rust'), 'usage', true), true, 'core=rust, usage not listed');
+  assert.equal(familyInRust(switches('rust', { usage: 'ts' }), 'usage', true), true, 'core=rust, usage switched off');
+  assert.equal(familyInRust(switches('ts', { usage: 'rust' }), 'usage', true), true, 'core=ts: the switch decides, as before');
+  assert.equal(familyInRust(switches('ts'), 'usage', true), false, 'core=ts, usage not switched');
+  assert.match(read('server/index.ts'), /const rustReads = familyInRust\(switches, 'usage', PUBLIC_PORT !== PORT\) \?/);
+  // Every TypeScript read of a family switch goes through familyInRust; podcode-mcp's own switch
+  // (comms/tools.ts rustMcpEnabled) picks an agent's tool binary, not a family behind the front door.
+  for (const file of ['server/index.ts', 'server/app.ts', 'server/manager.ts', 'server/usage.ts']) assert.doesNotMatch(read(file), /switches\.families\b|familyOwner\(/, file);
+});
+
 test('every URL a client is handed uses PUBLIC_PORT, and the allowed origins include it', () => {
   assert.match(read('server/config.ts'), /export const PUBLIC_PORT = Number\(frontDoorPort \|\| PORT\);/);
   assert.match(read('server/comms/tools.ts'), /PODCODE_TOOLS_URL: `http:\/\/127\.0\.0\.1:\$\{PUBLIC_PORT\}\/api\/comms`/);
