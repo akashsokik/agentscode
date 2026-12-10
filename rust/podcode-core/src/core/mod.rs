@@ -20,6 +20,7 @@ pub mod router;
 pub mod runtime;
 pub mod comms;
 pub mod comms_tools;
+pub mod paired_mail;
 pub mod issue_tools;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
@@ -30,6 +31,9 @@ pub mod routes;
 pub mod lifecycle;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
+// R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
+pub mod ref_mentions;
+pub mod issue_links;
 
 pub use runtime::{services, Runtime};
 

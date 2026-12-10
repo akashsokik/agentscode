@@ -14,8 +14,8 @@
 //!   (wakeups::gate::podcode_held). The SuperAgent's own become its updates.
 //!
 //! The turn loop (ACH-346) starts the turns: until it implements [`WakeTurns`], no wake turn starts and
-//! due wake-ups wait. Not here, by owner: lease warnings and claim prompts (ACH-388), the issue links'
-//! refresh (ACH-377), approvals (ACH-405).
+//! due wake-ups wait. Not here, by owner: lease warnings and claim prompts (ACH-388), approvals
+//! (ACH-405); the issue links' refresh from Work's merges has no Rust port yet.
 
 use super::comms::{emit, Comms, CommsService};
 use super::issues::IssuesService;
@@ -382,7 +382,8 @@ impl WakeHost for Planner<'_, '_> {
 }
 
 impl TickHost for Host<'_> {
-    /// ACH-377's (the issue links' refresh from Work's cache).
+    /// issueLinks.refresh (Work's merges onto their issues): not in the core yet; ACH-377 ported the
+    /// decisions' routes only.
     fn refresh_issue_links(&mut self) {}
     /// Ran before the tick took the Store (Ticker::tick).
     fn expire_claims(&mut self) {}

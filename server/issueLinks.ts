@@ -54,7 +54,12 @@ export class IssueLinks {
   private readonly changed: () => void;
   private readonly source?: IssueLinkSource;
   private refreshing: Promise<void> | null = null;
-  private readonly commitCache = new Map<string, Pick<RefCommit, 'hash' | 'text' | 'author' | 'at'>[]>();
+  /**
+   * Each project's commit reads from its last index, by their immutable range. A pass keeps exactly the
+   * ranges it used, so the cache holds one entry per keyed branch and merge record, however many: a
+   * 128-entry FIFO missed on every read with about 325 keyed branches (ACH-412).
+   */
+  private readonly commitCache = new Map<string, Map<string, Pick<RefCommit, 'hash' | 'text' | 'author' | 'at'>[]>>();
   private readonly records = new Map<string, MergeRecord[]>();
 
   constructor(store: IssueLinkStore, now = Date.now, changed = () => {}, source?: IssueLinkSource) {
@@ -192,10 +197,12 @@ export class IssueLinks {
     const issues = all.filter(i => i.projectId === project.id);
     const codes = this.codes(all);
     const commits = new Map<string, RefCommit>();
+    const cached = this.commitCache.get(project.id);
+    const used: NonNullable<typeof cached> = new Map();
     const read = async (branch: string, args: string[], keys: string[]) => {
       // Both ends are immutable hashes captured together, so a branch/main move invalidates this range.
-      const cacheKey = JSON.stringify([project.id, project.path, ...args]);
-      let rows = this.commitCache.get(cacheKey);
+      const cacheKey = JSON.stringify([project.path, ...args]);
+      let rows = used.get(cacheKey) ?? cached?.get(cacheKey);
       if (!rows) {
         const result = await git(['log', '-500', '--format=%H%x1f%ct%x1f%an%x1f%B%x1e', ...args], project.path);
         if (!result.ok) return; // Failed reads are never cached.
@@ -205,10 +212,8 @@ export class IssueLinks {
           if (!/^[a-f0-9]{40}$/.test(hash ?? '') || !Number.isFinite(Number(at))) continue;
           rows.push({ hash, at: Number(at) * 1000, author, text: body.join('\x1f') });
         }
-        this.commitCache.set(cacheKey, rows);
-        // Old branch heads do not grow the cache indefinitely.
-        if (this.commitCache.size > 128) this.commitCache.delete(this.commitCache.keys().next().value!);
       }
+      used.set(cacheKey, rows);
       for (const row of rows) {
         const old = commits.get(row.hash);
         commits.set(row.hash, { ...row, projectId: project.id, branch, issueKeys: [...new Set([...(old?.issueKeys ?? []), ...keys, ...this.keys(row.text, codes)])] });
@@ -235,6 +240,8 @@ export class IssueLinks {
         await read(record.branch, [record.tip, '--not', record.parent!], keys);
       }
     }
+    // Moved and deleted branches' old ranges go: the cache never grows past this pass's reads.
+    this.commitCache.set(project.id, used);
     mentions.setCommits(project.id, [...commits.values()]);
   }
 }
