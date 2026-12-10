@@ -33,6 +33,8 @@ export interface ShotOptions {
   chromePath?: string;
   /** Parent for this shot's unique Chrome profile (tests use it to scope cleanup checks). */
   profileParent?: string;
+  /** How long Chrome may take to open DevTools; launchChrome's default (15 s) when left out. */
+  chromeTimeoutMs?: number;
   /** How long the page settles after it loads, before the shots, in ms. */
   settleMs?: number;
 }
@@ -73,7 +75,7 @@ export async function shot(options: ShotOptions): Promise<ShotResult> {
   try {
     const distDir = options.distDir ?? (built = buildWeb());
     instance = await startInstance(options.state, { distDir });
-    chrome = await launchChrome({ chromePath: options.chromePath, profileParent: options.profileParent });
+    chrome = await launchChrome({ chromePath: options.chromePath, profileParent: options.profileParent, timeoutMs: options.chromeTimeoutMs });
     browser = await connect(chrome.wsUrl);
     page = await browser.newPage();
     await page.viewport(options.width ?? 1440, options.height ?? 900, scale);

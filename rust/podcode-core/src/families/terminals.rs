@@ -402,14 +402,36 @@ impl TerminalsFamily {
     }
 }
 
+/// What a paired device's terminal socket is held to (remoteServer.ts terminalWss): 4 MiB a message,
+/// and a ping every 30 s, as TypeScript pings every device socket (a paired machine takes 90 s of
+/// silence as a dead connection).
+#[derive(Clone, Copy)]
+pub struct DeviceLimits {
+    pub max_message: usize,
+    pub ping: std::time::Duration,
+}
+
+pub const DEVICE_LIMITS: DeviceLimits = DeviceLimits { max_message: 4 * 1024 * 1024, ping: std::time::Duration::from_secs(30) };
+
 /// Moves one page's bytes: the shell's output down as binary frames, keystrokes (binary) and resizes
 /// (`{type:'resize'}` text) up, the exit and the end as a close. An unknown id closes with 4404.
 async fn serve<S>(terminals: Arc<Terminals>, id: &str, io: S)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let ws = WebSocketStream::from_raw_socket(io, Role::Server, None).await;
+    serve_with(terminals, id, io, None).await
+}
+
+/// [`serve`], with a device's limits (ACH-427) or a page's (None: tungstenite's own, no ping).
+async fn serve_with<S>(terminals: Arc<Terminals>, id: &str, io: S, limits: Option<DeviceLimits>)
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    let config = limits.map(|l| tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default().max_message_size(Some(l.max_message)).max_frame_size(Some(l.max_message)));
+    let ws = WebSocketStream::from_raw_socket(io, Role::Server, config).await;
     let (mut sink, mut stream) = ws.split();
+    let mut ping = tokio::time::interval(limits.map_or(std::time::Duration::from_secs(3600 * 24 * 365), |l| l.ping));
+    ping.tick().await;
     let close = |code: u16, reason: &'static str| Message::Close(Some(CloseFrame { code: CloseCode::from(code), reason: reason.into() }));
     let Some((session, mut rx)) = terminals.attach(id) else {
         let _ = sink.send(close(4404, "No such terminal.")).await;
@@ -438,11 +460,16 @@ where
                 Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
                 Some(Ok(_)) => {}
             },
+            _ = ping.tick(), if limits.is_some() => if sink.send(Message::Ping(Bytes::new())).await.is_err() { break },
         }
     }
 }
 
 impl Family for TerminalsFamily {
+    fn serve_device_terminal(&self, id: String, io: hyper::upgrade::Upgraded) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        let terminals = self.terminals.clone();
+        Some(Box::pin(async move { serve_with(terminals, &id, TokioIo::new(io), Some(DEVICE_LIMITS)).await }))
+    }
     fn name(&self) -> &'static str {
         "terminals"
     }

@@ -38,7 +38,7 @@ use podcode_core::remote_control::{self, AdminAnswer, AdminRoute, Env, ListenFai
 use podcode_core::remote_edge::{self, Binding, EdgeRequest, Identity, UpgradeRequest, UpgradeVerdict, Verdict, PAIR_BODY_LIMIT, PAIR_PATH, PROVE_PATH};
 use podcode_core::remote_forward::{internal_target, rewrite_headers, INTERNAL_PREFIX, USER_HEADER};
 use podcode_core::remote_local_network::{self, LocalNetworkCheck};
-use podcode_core::remote_routes::{check_bind_address, AddressKind};
+use podcode_core::remote_routes::{check_bind_address, AddressKind, Socket};
 use podcode_core::remote_store::{os_entropy, system_clock, RemoteAccess};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -390,11 +390,18 @@ impl Remote {
             let mut inner = self.inner.lock().unwrap();
             remote_edge::upgrade_verdict(&mut inner.access, &lan.binding, &edge)
         };
-        let device = match verdict {
+        let (device, socket) = match verdict {
             Err(_) => return refusal(StatusCode::INTERNAL_SERVER_ERROR),
             Ok(UpgradeVerdict::Refuse(raw)) => return refusal(raw_status(&raw)),
-            Ok(UpgradeVerdict::Forward { device, .. }) => device,
+            Ok(UpgradeVerdict::Forward { device, socket }) => (device, socket),
         };
+        // Under core=rust the feed and a terminal are the core's (ACH-427); an agent's browser tab
+        // stays TypeScript's until R13 (Electron's bridge feeds the frames there).
+        if let (Some(front), Socket::Feed | Socket::Terminal(_)) = (self.front.upgrade(), &socket) {
+            if let Some(core) = front.context.core().cloned() {
+                return self.device_socket(&lan, req, front, core, device, socket);
+            }
+        }
         if rewrite_headers(req.headers_mut(), &key, &device.id, self.upstream).is_err() {
             return refusal(StatusCode::SERVICE_UNAVAILABLE);
         }
@@ -430,6 +437,48 @@ impl Remote {
             }
         });
         response.map(|body| body.map_err(BoxError::from).boxed_unsync())
+    }
+
+    /// A device's feed or terminal under core=rust (ACH-427): the handshake answered here, then the
+    /// core hub's feed or the terminals family's socket, until it closes or the device is revoked.
+    fn device_socket(&self, lan: &LanConn, mut req: Request<Incoming>, front: Arc<Front>, core: Arc<crate::core_runtime::Runtime>, device: podcode_core::remote_store::RemoteDevice, socket: Socket) -> Response<Body> {
+        let terminals = front.families.iter().find(|f| f.name() == "terminals").cloned();
+        if matches!(socket, Socket::Terminal(_)) && terminals.is_none() {
+            return refusal(StatusCode::NOT_FOUND);
+        }
+        let answer = match super::remote_device::handshake(req.headers()) {
+            Ok(answer) => answer,
+            Err(status) => return refusal(status),
+        };
+        let (joined, cancel) = self.conns.lock().unwrap().join(lan.generation, &device.id);
+        let upgrading = hyper::upgrade::on(&mut req);
+        let me = self.me.clone();
+        tokio::spawn(async move {
+            if let Ok(upgraded) = upgrading.await {
+                match socket {
+                    Socket::Feed => {
+                        // The tabs first, briefly: a slow TypeScript never holds the greeting (the next change sends them).
+                        let tabs = tokio::time::timeout(Duration::from_secs(2), super::browser::device_tabs(&front.context, &core)).await.ok().flatten().unwrap_or_else(|| json!([]));
+                        let id = device.id.clone();
+                        let (client, frames) = core.join_device(&device.id, tabs, move |not_super| super::remote_device::device_view(id, not_super)).await;
+                        super::remote_device::serve_feed(core.hub.clone(), TokioIo::new(upgraded), client, frames, cancel).await;
+                    }
+                    Socket::Terminal(id) => {
+                        if let Some(serving) = terminals.and_then(|family| family.serve_device_terminal(id, upgraded)) {
+                            tokio::select! {
+                                _ = serving => {}
+                                _ = cancel.notified() => {}
+                            }
+                        }
+                    }
+                    Socket::Browser(_) => {}
+                }
+            }
+            if let Some(remote) = me.upgrade() {
+                remote.conns.lock().unwrap().forget(joined);
+            }
+        });
+        answer
     }
 
     async fn serve_lan(self: Arc<Self>, listener: tokio::net::TcpListener, binding: Binding, generation: u64) {

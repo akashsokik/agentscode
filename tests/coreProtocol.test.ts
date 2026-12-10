@@ -38,6 +38,25 @@ function start(publicPort: number, upstreamPort: number, home: string) {
   return { child, exited, stderr: () => stderr };
 }
 
+/**
+ * A test's cleanup: main's pipe ends (the channel's end stops the core), and a core that is still
+ * there is killed outright, so a failed assertion never leaves it holding the test file open (ACH-421).
+ */
+function stop(core: ReturnType<typeof start>): void {
+  core.child.stdin?.end();
+  if (core.child.exitCode === null && core.child.signalCode === null) core.child.kill('SIGKILL');
+}
+
+/** Main's answer to the core's keys: both 64 hex digits, and not the same. */
+function takeKeys(payload: Payload): { token: string; relayKey: string } {
+  const token = String(payload.token);
+  const relayKey = String(payload.relayKey);
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.match(relayKey, /^[0-9a-f]{64}$/, 'the relay key comes with the user\'s key (ACH-421)');
+  assert.notEqual(relayKey, token);
+  return { token, relayKey };
+}
+
 test('the core publishes its key over the channel before it binds, answers it again, and stops at the channel\'s end', { skip, timeout: 30_000 }, async () => {
   const ts = await upstream();
   const publicPort = await freePort();
@@ -48,7 +67,7 @@ test('the core publishes its key over the channel before it binds, answers it ag
   const channel = new CoreChannel(core.child.stdout!, core.child.stdin!, {
     request(payload, reply) {
       if (payload.type !== 'podcode:user-token') return;
-      keyFrom!(String(payload.token));
+      keyFrom!(takeKeys(payload).token);
       // Main installs its header hook, then acknowledges: hold the answer to see nothing binds meanwhile.
       ack = () => reply({ type: 'podcode:user-token', ok: true, id: payload.id });
     },
@@ -78,7 +97,32 @@ test('the core publishes its key over the channel before it binds, answers it ag
     assert.equal(await core.exited, 0);
     await channel.closed();
   } finally {
-    core.child.kill();
+    stop(core);
+    await ts.close();
+  }
+});
+
+test('a SIGTERM stops the core while main\'s pipe is still open, and its lock file goes with it (ACH-421)', { skip, timeout: 30_000 }, async () => {
+  const ts = await upstream();
+  const publicPort = await freePort();
+  const home = tempDir('core-protocol-term');
+  const core = start(publicPort, ts.port, home);
+  new CoreChannel(core.child.stdout!, core.child.stdin!, {
+    request(payload, reply) { if (payload.type === 'podcode:user-token') reply({ type: 'podcode:user-token', ok: true, id: payload.id }); },
+  });
+  try {
+    const until = Date.now() + 10_000;
+    while (!(await bound(publicPort))) {
+      assert.ok(Date.now() < until, `the core listens: ${core.stderr()}`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(fs.existsSync(path.join(home, 'rust-core.lock')), 'it holds the data folder\'s lock');
+    core.child.kill('SIGTERM');
+    const code = await Promise.race([core.exited, new Promise(resolve => setTimeout(() => resolve('still running'), 5000))]);
+    assert.equal(code, 0, 'stopped, its pipe from main still open');
+    assert.equal(fs.existsSync(path.join(home, 'rust-core.lock')), false, 'the lock file went with it');
+  } finally {
+    stop(core);
     await ts.close();
   }
 });
@@ -95,7 +139,7 @@ test('a key main does not take stops the core before it ever binds', { skip, tim
     assert.match(core.stderr(), /did not take the user's key/);
     assert.equal(await bound(publicPort), false);
   } finally {
-    core.child.kill();
+    stop(core);
     await ts.close();
   }
 });
@@ -128,9 +172,10 @@ test('the server\'s LAN and sealing messages reach main through the core with th
   const core = start(publicPort, (server.address() as net.AddressInfo).port, tempDir('core-protocol-relay'));
   const events: Payload[] = [];
   let key = '';
+  let relayKey = '';
   const channel = new CoreChannel(core.child.stdout!, core.child.stdin!, {
     request(payload, reply) {
-      if (payload.type === 'podcode:user-token') { key = String(payload.token); reply({ type: 'podcode:user-token', ok: true }); return; }
+      if (payload.type === 'podcode:user-token') { ({ token: key, relayKey } = takeKeys(payload)); reply({ type: 'podcode:user-token', ok: true }); return; }
       // Main's sealing, as answerSecret answers: the id put back here, moved out again by the channel.
       if (payload.type === 'podcode:secret') reply({ type: 'podcode:secret', id: payload.id, ok: true, data: `sealed:${String(payload.data)}` });
       // Main's LAN check, as lanRelays.handle answers a probe.
@@ -144,7 +189,7 @@ test('the server\'s LAN and sealing messages reach main through the core with th
       assert.ok(Date.now() < until, `the core listens: ${core.stderr()}`);
       await new Promise(resolve => setTimeout(resolve, 50));
     }
-    const relay = (body: unknown, withKey = true) => fetch(`http://127.0.0.1:${publicPort}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(withKey ? { 'x-podcode-user': key } : {}) }, body: JSON.stringify(body) });
+    const relay = (body: unknown, withKey = true, withRelay = true) => fetch(`http://127.0.0.1:${publicPort}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(withKey ? { 'x-podcode-user': key } : {}), ...(withRelay ? { 'x-podcode-relay': relayKey } : {}) }, body: JSON.stringify(body) });
     // Sealing: a request with its id, answered by main, the id back on the reply.
     const sealed = await relay({ type: 'podcode:secret', id: 'srv-1', op: 'seal', data: 'token-1' });
     assert.equal(sealed.status, 200);
@@ -160,6 +205,14 @@ test('the server\'s LAN and sealing messages reach main through the core with th
     assert.deepEqual(events[0], { type: 'podcode:lan', op: 'machines', machines: [] });
     // Only the server main started can ask: the user's key, and only LAN and sealing messages.
     assert.equal((await relay({ type: 'podcode:secret', id: 'x', op: 'seal', data: 'y' }, false)).status, 403);
+    // A window's request carries the user's key (main adds it), never the relay key: no sealing, opening or LAN for it (ACH-421).
+    for (const message of [{ type: 'podcode:secret', id: 'w1', op: 'open', data: 'sealed:token-1' }, { type: 'podcode:secret', id: 'w2', op: 'seal', data: 'y' }, { type: 'podcode:lan', id: 'w3', op: 'probe', fresh: true }]) {
+      const refused = await relay(message, true, false);
+      assert.equal(refused.status, 403, `${message.type} ${message.op} without the relay key`);
+      assert.match(((await refused.json()) as { error: string }).error, /relay key/);
+    }
+    const wrong = await fetch(`http://127.0.0.1:${publicPort}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-podcode-user': key, 'x-podcode-relay': key }, body: JSON.stringify({ type: 'podcode:secret', id: 'w4', op: 'open', data: 'z' }) });
+    assert.equal(wrong.status, 403, 'the user\'s key in the relay key\'s place');
     assert.equal((await relay({ type: 'podcode:user-token', id: 'x' })).status, 400);
     // The renderer error: main to the core, the core to the server with the key.
     channel.notify({ type: 'podcode:renderer-error', error: { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' } } as Payload);
@@ -171,7 +224,8 @@ test('the server\'s LAN and sealing messages reach main through the core with th
     core.child.stdin!.end();
     assert.equal(await core.exited, 0);
   } finally {
-    core.child.kill();
+    stop(core);
+    server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 });

@@ -393,3 +393,54 @@ test('on Rust: a device never changes, removes, reads or messages the SuperAgent
     await t.stop();
   }
 });
+
+// ACH-427: under core=rust a device's feed is the core hub's and its terminal the terminals family's
+// (families/remote_device.rs); under core=ts TypeScript's listener app serves both. The same here.
+test('on Rust: a device\'s feed follows this PodCode, its terminal echoes, and revoking it ends both', rustOnly, async () => {
+  const t = await startRemote();
+  try {
+    const project = await t.api.addProject({ path: t.dir('socket-project') });
+    const agent = await t.api.createAgent({ name: 'Mo', projectId: project.id, engine: 'codex', worktree: false });
+    const lan = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const paired = await device(lan, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } });
+    assert.equal(paired.status, 201, paired.text);
+    const { token } = paired.json;
+    const open = (route: string) => new WebSocket(`ws://127.0.0.1:${lan}${route}`, ['podcode.v1', `podcode.token.${token}`], { headers: { Host: `${STANDS_FOR}:${lan}` } });
+
+    // The greeting is the device's own state, then the terminals and the agents' tabs.
+    const feed = open('/ws');
+    const frames: any[] = [];
+    feed.on('message', data => frames.push(JSON.parse(String(data))));
+    const feedClosed = new Promise(resolve => feed.once('close', resolve));
+    await waitFor('the greeting', () => frames.length >= 3);
+    assert.equal(feed.protocol, 'podcode.v1');
+    assert.deepEqual(frames.slice(0, 3).map(f => f.type), ['snapshot', 'terminals', 'browserTabs']);
+    const state = await device(lan, 'GET', '/api/state', { token });
+    assert.deepEqual(frames[0].data.agents.map((a: { id: string }) => a.id), state.json.agents.map((a: { id: string }) => a.id), 'the snapshot GET /api/state gives the device');
+    assert.equal(frames[0].data.profile, undefined, 'the remote snapshot');
+
+    // A change made on this PodCode reaches the device.
+    assert.equal((await t.http('PATCH', `/api/agents/${agent.id}`, { name: 'Mo two' })).status, 200);
+    await waitFor('the rename on the device', () => frames.some(f => f.type === 'agent' && f.agent?.id === agent.id && f.agent?.name === 'Mo two'));
+
+    // A terminal the device opened answers on its socket.
+    const opened = await device(lan, 'POST', '/api/terminals', { token, body: { projectId: project.id, cols: 80, rows: 24 } });
+    assert.equal(opened.status, 201, opened.text);
+    const terminal = open(`/ws/terminal/${opened.json.id}`);
+    const output: Buffer[] = [];
+    terminal.on('message', data => output.push(Buffer.from(data as Buffer)));
+    const terminalClosed = new Promise(resolve => terminal.once('close', resolve));
+    await new Promise((resolve, reject) => { terminal.once('open', resolve); terminal.once('error', reject); });
+    assert.equal(terminal.protocol, 'podcode.v1');
+    terminal.send(Buffer.from('echo device-$((40+2))\r'));
+    await waitFor('the shell\'s answer', () => Buffer.concat(output).toString().includes('device-42'));
+
+    // Revoked: both sockets end, and its terminal with them.
+    assert.equal((await t.http('DELETE', `/api/remote/devices/${paired.json.device.id}`)).status, 204);
+    await Promise.all([feedClosed, terminalClosed]);
+    await waitFor('the device\'s terminal to end', async () => !(await t.http('GET', '/api/terminals')).json.some((x: { id: string }) => x.id === opened.json.id));
+  } finally {
+    await t.stop();
+  }
+});

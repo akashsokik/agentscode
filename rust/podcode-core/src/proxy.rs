@@ -60,11 +60,15 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     if req.uri().path() == "/__core/health" {
         return Ok(health(&front));
     }
-    // The TypeScript server's LAN and sealing messages to the desktop app (ACH-397): a local Host and
-    // the user's key, as only the server main started could ask over parentPort.
+    // The TypeScript server's LAN and sealing messages to the desktop app (ACH-397): a local Host,
+    // the user's key, and the relay key only the server main started holds (ACH-421), as only it could
+    // ask over parentPort. A window has the user's key (main adds it to its requests), never this one.
     if req.uri().path() == "/__core/desktop" {
         if req.method() != hyper::Method::POST || !front.context.authorized(&req) {
             return Ok(full(StatusCode::FORBIDDEN, "application/json", r#"{"error":"The desktop relay needs the user's key."}"#));
+        }
+        if !crate::desktop::relay_allowed(req.headers().get(crate::desktop::RELAY_HEADER).map(|v| v.as_bytes())) {
+            return Ok(full(StatusCode::FORBIDDEN, "application/json", r#"{"error":"The desktop relay is the server's: it needs the relay key main gave it."}"#));
         }
         let body = match http_body_util::Limited::new(req.into_body(), 64 * 1024).collect().await {
             Ok(body) => body.to_bytes(),
