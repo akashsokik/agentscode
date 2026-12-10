@@ -342,7 +342,14 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
         acks.delete(id);
         return reject(new Error(`The stub engine for turn ${turnId} has exited.`));
       }
-      socket.write(`${JSON.stringify({ t: 'cmd', id, turn: turnId, op, args })}\n`);
+      try {
+        socket.write(`${JSON.stringify({ t: 'cmd', id, turn: turnId, op, args })}\n`);
+      } catch {
+        // The stub just went away and its socket's close has not run yet (a write to it fails at
+        // once with EPIPE): it has exited, as the check above says once the close has run.
+        acks.delete(id);
+        reject(new Error(`The stub engine for turn ${turnId} has exited.`));
+      }
     });
     readline.createInterface({ input: socket }).on('line', line => {
       let message: Record<string, unknown>;
