@@ -343,6 +343,11 @@ impl Glue {
 
     // ---- what the replay and the wiring read back ----
 
+    /// Pending approvals, oldest first, as the snapshot lists them (manager.ts approvals()).
+    pub fn approvals(&self) -> Vec<Value> {
+        self.approvals.values().map(|p| p.approval.clone()).collect()
+    }
+
     /// Pending approvals' ids, oldest first.
     pub fn approval_ids(&self) -> Vec<String> {
         self.approvals.keys().cloned().collect()

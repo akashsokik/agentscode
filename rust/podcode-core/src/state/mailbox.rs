@@ -66,6 +66,9 @@ pub trait Delivery {
     fn side_settled(&mut self, _agent: &str, _message: &Value, _reply: Option<&Value>, _reason: Option<&str>) {}
     /// Mail the recipient must see inside its running turn.
     fn urgent(&mut self, _agent: &str, _message: &Value) -> bool { false }
+    /// [`Delivery::urgent`] with the Store in hand (manager.ts urgentFrom reads the agents, the
+    /// projects' leads and the issues they hold); by default the plain answer.
+    fn urgent_in(&mut self, _store: &Store, agent: &str, message: &Value) -> bool { self.urgent(agent, message) }
     /// One line for mail about issues that moved after it was written, or None.
     fn issue_news(&mut self, _message: &Value, _keys: &[String]) -> Option<String> { None }
     /// A new message was queued.
@@ -747,7 +750,7 @@ impl Mailbox {
         if !is(m, "toAgentId", id) || !status_is(m, "queued") { return false; }
         if ["delegation", "report", "channelId", "stop"].iter().any(|k| has(m, k)) || is_remote_id(&field(m, "fromAgentId")) { return false; }
         match Self::conversation(cx, str_of(m, "conversationId")) {
-            Some(c) if !has(&c, "stopped") && Self::known_sender(cx, &field(m, "fromAgentId")) => cx.host.urgent(id, m),
+            Some(c) if !has(&c, "stopped") && Self::known_sender(cx, &field(m, "fromAgentId")) => cx.host.urgent_in(&*cx.store, id, m),
             _ => false,
         }
     }

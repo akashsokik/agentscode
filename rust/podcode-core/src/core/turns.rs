@@ -1,0 +1,1258 @@
+//! R11-7 (ACH-346): the turn loop under core=rust. server/manager.ts's sends, stops, new sessions and
+//! approvals, run on the R11c state machines (turns/: ScopedRunner, Glue, the send ids, the prompt
+//! queues) with every engine going through podcode-engines (R10, core/turns_engine.rs).
+//!
+//! **One actor.** The ScopedRunners and the Glue were proven against traces of TypeScript's single
+//! event loop, so they run the same way here: one task owns them, every agent's provider, the comms
+//! tokens and the prompt queues, and takes one message at a time from one channel ([`Cmd`]): the
+//! routes' commands (each with its answer), what mail asks of turns ([`TurnHost`]), and every line
+//! the engine hosts write. Each message runs to completion under the Store lock, taken once.
+//!
+//! **No re-entry.** Where TypeScript's calls nest (a ScopedRunner's hook calls the manager, whose
+//! glue calls the runner again), the nested call is queued as [`Work`] and runs right after the
+//! call that asked for it, before anything older: depth first, as the nesting would run. Mail's
+//! commands go through [`Comms::with_mail_in`] on the Store the actor already holds.
+//!
+//! **What mail sees.** TurnHost and CommsTokens are asked synchronously, from mail's own commands
+//! that hold the Store lock, so they read a snapshot the actor publishes after each message
+//! ([`View`]) and never wait on the actor; a peer turn they start is queued to it, and the agent
+//! counts as busy at once, so a second delivery cannot slip in before it runs.
+//!
+//! Not live yet, by slice: Claude's permission policy (ACH-392; a Claude turn refuses), the
+//! instructions and context sections (ACH-391; a stand-in names the agent), claims (ACH-363), the
+//! channels' turn hooks, side answers and mid-turn mail, the idle close, engine switches and the
+//! process tracker's turn bookkeeping. Each is a named no-op below.
+
+use super::comms::{emit, Comms, CommsService, CommsTokens, TurnHost};
+use super::router::{CoreRequest, CoreRouter, Handler};
+use super::runtime::{Runtime, Service};
+use super::turns_engine::{self as engine, Event, McpLaunch, Provider, TurnContext, ANTIGRAVITY_BLOCKED_TOOLS, ANTIGRAVITY_READONLY_ASKABLE, COMMS_SERVER};
+use crate::proxy::{full, Body};
+use crate::state::store::{append_entry_in, Store};
+use crate::state::{js, jsjson};
+use http_body_util::BodyExt;
+use hyper::{Method, Response, StatusCode};
+use indexmap::IndexMap;
+use podcode_core::dreams::attachments::Attachments;
+use podcode_core::prompts::mentions::{MentionAgent, MentionProject};
+use podcode_core::prompts::send::{prepare_send, RawSend, SendInputs};
+use podcode_core::turns::glue::{Agents, Glue, GlueHost};
+use podcode_core::turns::queues::PromptQueues;
+use podcode_core::turns::scoped::{Disposal, Failure, Input, Resolve, ScopedHost, ScopedRunner, Token, EXECUTION_EXPIRED};
+use podcode_core::turns::sends::{entry_near_end, send_id, Taken, TAIL_BYTES};
+use podcode_core::turns::TurnError;
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock, RwLock};
+use tokio::sync::{mpsc, oneshot};
+
+/// PODCODE_TURNS_TRACE=1: each piece of the loop's work on stderr, for following a turn.
+fn tracing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("PODCODE_TURNS_TRACE").is_some_and(|v| v == "1"))
+}
+/// How long a provider's disposal waits for its running turn to end (external.ts dispose).
+const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+/// manager.idleProcessMs (config.ts IDLE_PROCESS_MS).
+const IDLE_PROCESS_MS: i64 = 2 * 60 * 1000;
+
+type Answer = oneshot::Sender<Result<Value, TurnError>>;
+
+/// What the actor takes, one at a time.
+pub enum Cmd {
+    /// POST /api/agents/:id/messages: the body as sent.
+    Send { agent: String, body: Value, reply: Answer },
+    /// TurnHost::send: a peer's turn (mail), its prompt and task ready.
+    Peer { agent: String, text: String, task: Value },
+    /// TurnHost::start_user_task: a channel post that names the agent.
+    UserTask { agent: String, text: String, prompt: String, task: Value, channel: Value, images: Vec<Value>, mentions: Option<Value> },
+    Stop { agent: String, reply: Answer },
+    NewSession { agent: String, reply: Answer },
+    /// POST /api/approvals/:id.
+    Approval { id: String, decision: Value, reply: Answer },
+    /// POST /api/conversations/:id/stop (manager.ts stopConversation).
+    StopConversation { id: String, reply: Answer },
+    /// A line an engine host wrote.
+    Line { agent: String, generation: u64, process: u64, msg: Value },
+    /// An engine host's process ended.
+    Exited { agent: String, generation: u64, process: u64, code: Option<i32>, stderr: String },
+    /// A provider's disposal waited long enough for its turn.
+    DisposeTimeout { agent: String, generation: u64 },
+    /// Start: the prompts that waited behind a turn when PodCode stopped (ACH-106).
+    Boot,
+    /// Once a second: idle deadlines.
+    Tick,
+    /// manager.ts midTurnMail (ACH-149): urgent mail for the agent's running turn, taken once.
+    MidTurnMail { agent: String, reply: oneshot::Sender<Option<String>> },
+}
+
+/// What mail reads of the turn loop, as of the last message the actor finished.
+#[derive(Default)]
+struct View {
+    agents: HashMap<String, AgentView>,
+    /// Comms tokens to their agent; side answers' to (agent, true).
+    tokens: HashMap<String, (String, bool)>,
+    switching: HashSet<String>,
+    /// The approvals waiting for the user, for the snapshot.
+    approvals: Vec<Value>,
+}
+
+#[derive(Default, Clone)]
+struct AgentView {
+    /// Its engine's turns run in the core (Claude's wait on ACH-392): mail to it waits, queued.
+    live: bool,
+    runner: bool,
+    busy: bool,
+    accepting: bool,
+    queued_user: usize,
+    user_turn: bool,
+}
+
+#[derive(Clone)]
+struct Handle {
+    tx: mpsc::UnboundedSender<Cmd>,
+    view: Arc<RwLock<View>>,
+}
+
+/// The service: its routes, and the actor it starts.
+pub struct TurnsService {
+    comms: Arc<CommsService>,
+    handle: Arc<OnceLock<Handle>>,
+}
+
+impl TurnsService {
+    pub fn new(comms: Arc<CommsService>) -> TurnsService { TurnsService { comms, handle: Arc::new(OnceLock::new()) } }
+}
+
+fn json_answer(status: StatusCode, body: &Value) -> Response<Body> {
+    full(status, "application/json; charset=utf-8", jsjson::to_string(body))
+}
+
+fn refused(e: TurnError) -> Response<Body> {
+    json_answer(StatusCode::from_u16(e.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), &json!({ "error": e.message }))
+}
+
+async fn body(req: hyper::Request<hyper::body::Incoming>) -> Result<Value, Response<Body>> {
+    let bytes = match http_body_util::Limited::new(req.into_body(), 2 * 1024 * 1024).collect().await {
+        Ok(c) => c.to_bytes(),
+        Err(_) => return Err(json_answer(StatusCode::PAYLOAD_TOO_LARGE, &json!({ "error": "That upload is too large." }))),
+    };
+    if bytes.is_empty() { return Ok(json!({})); }
+    serde_json::from_slice(&bytes).map_err(|e| json_answer(StatusCode::BAD_REQUEST, &json!({ "error": e.to_string() })))
+}
+
+type Make = fn(String, Value, Answer) -> Cmd;
+
+impl TurnsService {
+    fn route(&self, router: &mut CoreRouter, method: Method, pattern: &str, param: &'static str, make: Make, ok: fn(&Value, Value) -> (StatusCode, Value)) -> Result<(), String> {
+        let cell = self.handle.clone();
+        let handler: Handler = Arc::new(move |r: CoreRequest| {
+            let cell = cell.clone();
+            Box::pin(async move {
+                let Some(handle) = cell.get().cloned() else { return super::router::not_ported() };
+                let id = r.params.get(param).cloned().unwrap_or_default();
+                let body = match body(r.req).await { Ok(b) => b, Err(response) => return response };
+                let (tx, rx) = oneshot::channel();
+                if handle.tx.send(make(id, body.clone(), tx)).is_err() { return super::router::not_ported(); }
+                match rx.await {
+                    Ok(Ok(value)) => { let (status, answer) = ok(&body, value); json_answer(status, &answer) }
+                    Ok(Err(e)) => refused(e),
+                    Err(_) => json_answer(StatusCode::SERVICE_UNAVAILABLE, &json!({ "error": "The turn loop stopped." })),
+                }
+            })
+        });
+        router.register(method, pattern, handler)
+    }
+}
+
+fn ok_true(_: &Value, _: Value) -> (StatusCode, Value) { (StatusCode::OK, json!({ "ok": true })) }
+
+impl Service for TurnsService {
+    fn name(&self) -> &'static str { "turns" }
+
+    fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+        // app.ts: 202 `{ok, id?}`: the id said back tells the composer this server took its id (ACH-228).
+        self.route(router, Method::POST, "/api/agents/:id/messages", "id", |agent, body, reply| Cmd::Send { agent, body, reply }, |body, _| {
+            let mut answer = json!({ "ok": true });
+            if let Some(id) = body.get("sendId").and_then(send_id) { answer["id"] = json!(id); }
+            (StatusCode::ACCEPTED, answer)
+        })?;
+        self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))
+    }
+
+    fn start(&self, core: Arc<Runtime>) {
+        let (tx, rx) = mpsc::unbounded_channel();
+        let view = Arc::new(RwLock::new(View::default()));
+        let handle = Handle { tx: tx.clone(), view: view.clone() };
+        let _ = self.handle.set(handle.clone());
+        let comms = self.comms.comms();
+        if let Some(comms) = &comms {
+            let seams = Arc::new(Seams(handle.clone()));
+            comms.set_turn_host(seams.clone());
+            comms.set_tokens(seams);
+        }
+        let approvals = view.clone();
+        if let Err(err) = core.presentation.set_part("approvals", Arc::new(move || json!(approvals.read().unwrap_or_else(|e| e.into_inner()).approvals))) {
+            eprintln!("podcode-core: {err}");
+        }
+        let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        let actor = Loop::new(core.clone(), comms, tx.clone(), view);
+        // manager.ts shutdown: what waits and what runs now is what the next start replays and marks cut.
+        let queues = actor.st.queues.clone();
+        core.on_shutdown(Box::new(move || queues.freeze()));
+        rt.spawn(actor.run(rx));
+        let _ = tx.send(Cmd::Boot);
+        let ticker = tx;
+        rt.spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(1));
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                every.tick().await;
+                if ticker.send(Cmd::Tick).is_err() { return; }
+            }
+        });
+    }
+}
+
+// ---- what mail asks (TurnHost, CommsTokens) ------------------------------------------------------
+
+struct Seams(Handle);
+
+impl Seams {
+    fn view(&self) -> std::sync::RwLockReadGuard<'_, View> { self.0.view.read().unwrap_or_else(|e| e.into_inner()) }
+    /// The agent counts as busy from now on, before its turn is under way (no second delivery).
+    fn mark_busy(&self, agent: &str) {
+        let mut view = self.0.view.write().unwrap_or_else(|e| e.into_inner());
+        let a = view.agents.entry(agent.to_string()).or_default();
+        a.busy = true;
+        a.runner = true;
+    }
+}
+
+impl TurnHost for Seams {
+    fn ready(&self, agent: &str) -> bool {
+        let view = self.view();
+        if view.switching.contains(agent) { return false; }
+        // An agent made since the last snapshot (within a second: the tick publishes) has no runner yet.
+        view.agents.get(agent).is_none_or(|a| a.live && (!a.runner || (a.accepting && !a.busy)))
+    }
+    fn send(&self, agent: &str, text: &str, task: Value) -> Result<(), String> {
+        self.mark_busy(agent);
+        self.0.tx.send(Cmd::Peer { agent: agent.into(), text: text.into(), task }).map_err(|_| "The turn loop stopped.".to_string())
+    }
+    fn user_turn(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.user_turn) }
+    fn queued_user_tasks(&self, agent: &str) -> usize { self.view().agents.get(agent).map(|a| a.queued_user).unwrap_or(0) }
+    fn start_user_task(&self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, images: &[Value], mentions: Option<&Value>) -> Result<(), String> {
+        {
+            let view = self.view();
+            if view.switching.contains(agent) { return Err("The agent engine is switching. Try again in a moment.".into()); }
+            if view.agents.get(agent).is_some_and(|a| a.runner && !a.accepting) { return Err("The agent session is closing. Try again in a moment.".into()); }
+        }
+        self.0.tx.send(Cmd::UserTask { agent: agent.into(), text: text.into(), prompt: prompt.into(), task, channel, images: images.to_vec(), mentions: mentions.cloned() }).map_err(|_| "The turn loop stopped.".to_string())
+    }
+    fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    fn in_user_turn(&self, agent: &str) -> bool { self.user_turn(agent) }
+    fn mid_turn_mail_later(&self, agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> {
+        let (tx, rx) = oneshot::channel();
+        self.0.tx.send(Cmd::MidTurnMail { agent: agent.into(), reply: tx }).ok()?;
+        Some(Box::pin(async move { rx.await.ok().flatten() }))
+    }
+}
+
+impl CommsTokens for Seams {
+    fn agent_for(&self, token: &str) -> Option<(String, bool)> { self.view().tokens.get(token).cloned() }
+}
+
+// ---- the actor ---------------------------------------------------------------------------------
+
+/// A nested call, queued to run next (see the module notes).
+enum Work {
+    Cmd(Cmd),
+    /// A provider's event, for the agent's runner and the glue.
+    Event { agent: String, generation: u64, event: Event },
+    /// A ScopedRunner hook, for the glue.
+    Hook { agent: String, hook: Hook },
+    /// A handle the glue or a ScopedRunner settled.
+    Settled { handle: u64, outcome: Result<Value, TurnError> },
+    Mail(Mail),
+    RunnerSend { agent: String, text: String, task: Value },
+    Interrupt(String),
+    Dispose(String),
+    RetireIfIdle(String),
+    RunnersDelete(String),
+    RunnerFor(String),
+    AfterSwitch(String),
+}
+
+enum Mail {
+    Drain(String),
+    Finish(String, bool, Option<String>),
+    Stop(String),
+    UserTask(String),
+}
+
+/// A ScopedRunner's call to its hooks (ScopedHost), replayed into the glue.
+enum Hook {
+    TurnStart(Option<Value>),
+    TurnEnd(Map<String, Value>),
+    Ready,
+    ErrorEntry(String),
+    Closed(Option<String>),
+    Cancelled(Option<Value>, String),
+    Retired,
+}
+
+/// Who waits on a settled handle.
+enum Waiter {
+    Reply(Answer),
+    /// runner.interrupt() in the glue's stop: then stop_settled.
+    Stopped(String),
+    /// runner.dispose() in the glue's new session: then new_session_settled.
+    Disposed(String),
+    /// runner.retireIfIdle(): then idle_retired.
+    Retired(String),
+    /// An engine's approval.request (Codex): answered with approval.result.
+    HostApproval { agent: String, generation: u64, id: String },
+    /// agy's session/request_permission, as `control`: answered with control.result `{kind}`.
+    AgyControl { agent: String, generation: u64, id: String, readonly: bool },
+    Nothing,
+}
+
+struct Shared {
+    work: VecDeque<Work>,
+    waiters: HashMap<u64, Waiter>,
+    next: u64,
+    tokens: HashMap<String, String>,
+    side_tokens: Vec<(String, String)>,
+    switching: HashSet<String>,
+    after_switch: HashSet<String>,
+    queues: PromptQueues,
+    taken: Taken,
+    /// Each agent's runner's identity (manager.ts compares runners by object).
+    runner_ids: HashMap<String, u64>,
+    /// Which glue approval id an engine request became, by the request's handle.
+    approval_of: HashMap<u64, String>,
+    /// The urgent mail the Mailbox took for the glue's midTurnMail (see Cmd::MidTurnMail).
+    urgent: Option<Vec<Value>>,
+}
+
+impl Shared {
+    fn handle(&mut self, waiter: Waiter) -> u64 {
+        self.next += 1;
+        self.waiters.insert(self.next, waiter);
+        self.next
+    }
+}
+
+struct Runners {
+    scoped: HashMap<String, ScopedRunner>,
+    /// Live and retiring providers, by agent and generation.
+    providers: HashMap<(String, u64), Provider>,
+}
+
+pub struct Loop {
+    core: Arc<Runtime>,
+    comms: Option<Arc<Comms>>,
+    back: engine::Back,
+    view: Arc<RwLock<View>>,
+    glue: Glue,
+    rt: Runners,
+    st: Shared,
+    engines: Option<Value>,
+    mcp: Option<McpLaunch>,
+    host_binary: Option<PathBuf>,
+}
+
+fn now_ms() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) }
+
+pub(super) fn uuid() -> String {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).expect("OS random bytes");
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+}
+
+fn str_of<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str).unwrap_or("") }
+
+fn trace(work: &Work) -> String {
+    match work {
+        Work::Cmd(Cmd::Line { agent, generation, msg, .. }) => format!("line {agent} g{generation} {}", msg.to_string().chars().take(160).collect::<String>()),
+        Work::Cmd(Cmd::Exited { agent, generation, code, .. }) => format!("exited {agent} g{generation} {code:?}"),
+        Work::Cmd(Cmd::Tick) => "tick".into(),
+        Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
+        Work::Cmd(_) => "cmd".into(),
+        Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
+        Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
+        Work::Settled { handle, .. } => format!("settled {handle}"),
+        Work::Mail(_) => "mail".into(),
+        Work::RunnerSend { agent, .. } => format!("runnerSend {agent}"),
+        Work::Interrupt(a) => format!("interrupt {a}"),
+        Work::Dispose(a) => format!("dispose {a}"),
+        Work::RetireIfIdle(a) => format!("retireIfIdle {a}"),
+        Work::RunnersDelete(a) => format!("runnersDelete {a}"),
+        Work::RunnerFor(a) => format!("runnerFor {a}"),
+        Work::AfterSwitch(a) => format!("afterSwitch {a}"),
+    }
+}
+
+/// The Store's agents, for the glue.
+struct StoreAgents<'a>(&'a mut IndexMap<String, Value>);
+impl Agents for StoreAgents<'_> {
+    fn get_mut(&mut self, id: &str) -> Option<&mut Map<String, Value>> { self.0.get_mut(id).and_then(Value::as_object_mut) }
+}
+
+impl Loop {
+    fn new(core: Arc<Runtime>, comms: Option<Arc<Comms>>, back: engine::Back, view: Arc<RwLock<View>>) -> Loop {
+        let log: podcode_core::turns::queues::Log = Arc::new(|line: &str| eprintln!("{line}"));
+        let now: Arc<dyn Fn() -> f64 + Send + Sync> = Arc::new(|| now_ms() as f64);
+        let queues = PromptQueues::new(core.data_dir.join("queued-prompts.json"), log, std::time::Duration::from_millis(250), now);
+        Loop {
+            core,
+            comms,
+            back,
+            view,
+            glue: Glue::new(IDLE_PROCESS_MS),
+            rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), urgent: None },
+            engines: None,
+            mcp: None,
+            host_binary: engine::engines_binary(),
+        }
+    }
+
+    async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
+        while let Some(cmd) = rx.recv().await {
+            // Closing: nothing new starts, and an engine host ended with the app is not a turn's end.
+            if self.core.shutting_down() {
+                match cmd {
+                    Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } | Cmd::StopConversation { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
+                    Cmd::MidTurnMail { reply, .. } => { let _ = reply.send(None); }
+                    _ => {}
+                }
+                continue;
+            }
+            if self.engines.is_none() {
+                self.engines = Some(self.core.presentation.engines().await.clone());
+            }
+            if self.mcp.is_none() {
+                if let Some(port) = self.core.public_port() { self.mcp = Some(engine::mcp_launch(&self.core.data_dir, Some(port))); }
+            }
+            let core = self.core.clone();
+            let mut store = core.store.lock().await;
+            self.st.work.push_back(Work::Cmd(cmd));
+            loop {
+                while let Some(work) = self.st.work.pop_front() {
+                    let older = std::mem::take(&mut self.st.work);
+                    self.work(&mut store, work);
+                    let newer = std::mem::replace(&mut self.st.work, older);
+                    for w in newer.into_iter().rev() { self.st.work.push_front(w); }
+                }
+                // What TypeScript leaves to setImmediate (the mailbox's drain after a turn).
+                self.glue_call(&mut store, |glue, host, agents| glue.tick(host, agents));
+                if self.st.work.is_empty() { break; }
+            }
+            self.publish(&store);
+            drop(store);
+        }
+    }
+
+    /// The snapshot mail reads (see the module notes), as the Store and the runners are now.
+    fn publish(&self, store: &Store) {
+        let mut view = self.view.write().unwrap_or_else(|e| e.into_inner());
+        view.agents = store.agents().map(|agent| {
+            let id = str_of(agent, "id");
+            let runner = self.rt.scoped.get(id);
+            let busy = runner.is_some_and(ScopedRunner::busy);
+            // manager.ts inUserTurn: the running turn is the user's task, or a wake-up the user asked for.
+            let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
+            (id.to_string(), AgentView {
+                live: str_of(agent, "engine") != "claude",
+                runner: runner.is_some(),
+                busy,
+                accepting: runner.is_none_or(ScopedRunner::accepting),
+                queued_user: runner.map(ScopedRunner::queued_user_tasks).unwrap_or(0),
+                user_turn,
+            })
+        }).collect();
+        view.tokens = self.st.tokens.iter().map(|(agent, token)| (token.clone(), (agent.clone(), false)))
+            .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
+        view.switching = self.st.switching.clone();
+        view.approvals = self.glue.approvals();
+    }
+
+    /// Runs `f` on the glue with the Store's agents and the host beside them.
+    fn glue_call<T>(&mut self, store: &mut Store, f: impl FnOnce(&mut Glue, &mut dyn GlueHost, &mut dyn Agents) -> T) -> T {
+        let super_id = store.agents().find(|a| str_of(a, "role") == "super").map(|a| str_of(a, "id").to_string());
+        let parts = store.turn_parts();
+        let mut host = GHost { core: &self.core, messages: parts.messages, data_dir: parts.data_dir, dirty: parts.dirty, rt: &self.rt, st: &mut self.st, comms: self.comms.as_deref(), super_id };
+        let mut agents = StoreAgents(parts.agents);
+        f(&mut self.glue, &mut host, &mut agents)
+    }
+
+    /// Runs `f` on the agent's ScopedRunner with its host; the hooks and events it produced are
+    /// queued as work, in order.
+    fn scoped_call(&mut self, store: &mut Store, agent: &str, f: impl FnOnce(&mut ScopedRunner, &mut dyn ScopedHost)) {
+        let Some(mut runner) = self.rt.scoped.remove(agent) else { return };
+        let mut host = SHost { agent, core: &self.core, store, providers: &mut self.rt.providers, st: &mut self.st, comms: self.comms.as_deref(), engines: self.engines.as_ref(), mcp: self.mcp.as_ref(), host_binary: self.host_binary.clone(), back: &self.back, work: Vec::new() };
+        f(&mut runner, &mut host);
+        let work = std::mem::take(&mut host.work);
+        self.rt.scoped.insert(agent.to_string(), runner);
+        self.st.work.extend(work);
+    }
+
+    fn runner_for(&mut self, agent: &str) {
+        if self.rt.scoped.contains_key(agent) { return; }
+        self.rt.scoped.insert(agent.to_string(), ScopedRunner::new());
+        self.st.next += 1;
+        self.st.runner_ids.insert(agent.to_string(), self.st.next);
+    }
+
+    fn work(&mut self, store: &mut Store, work: Work) {
+        if tracing() { eprintln!("[turns] {}", trace(&work)); }
+        match work {
+            Work::Cmd(cmd) => self.command(store, cmd),
+            Work::Event { agent, generation, event } => self.event(store, &agent, generation, event),
+            Work::Hook { agent, hook } => self.hook(store, &agent, hook),
+            Work::Settled { handle, outcome } => self.settled(store, handle, outcome),
+            Work::Mail(op) => self.mail(store, op),
+            Work::RunnerSend { agent, text, task } => {
+                self.runner_for(&agent);
+                let input = Input { text, task: Some(task), images: None };
+                self.scoped_call(store, &agent, |r, h| { let _ = r.send(h, input); });
+            }
+            Work::Interrupt(agent) => {
+                let handle = self.st.handle(Waiter::Stopped(agent.clone()));
+                self.scoped_call(store, &agent, |r, h| r.interrupt(h, false, handle));
+            }
+            Work::Dispose(agent) => {
+                let handle = self.st.handle(Waiter::Disposed(agent.clone()));
+                self.scoped_call(store, &agent, |r, h| r.dispose(h, handle));
+            }
+            Work::RetireIfIdle(agent) => {
+                let handle = self.st.handle(Waiter::Retired(agent.clone()));
+                self.scoped_call(store, &agent, |r, h| r.retire_if_idle(h, handle));
+            }
+            Work::RunnersDelete(agent) => {
+                self.rt.scoped.remove(&agent);
+                self.st.runner_ids.remove(&agent);
+            }
+            Work::RunnerFor(agent) => self.runner_for(&agent),
+            Work::AfterSwitch(agent) => self.glue_call(store, |g, h, a| g.run_after_switch(h, a, &agent)),
+        }
+    }
+
+    fn mail(&mut self, store: &mut Store, op: Mail) {
+        let Some(comms) = self.comms.clone() else { return };
+        // Mail asks whether agents are ready: it sees the runners as they are now.
+        self.publish(store);
+        let core = self.core.clone();
+        comms.with_mail_in(&core, store, |mb, cx| match op {
+            Mail::Drain(id) => mb.drain(cx, &id),
+            Mail::Finish(id, ok, error) => mb.finish(cx, &id, ok, error.as_deref()),
+            Mail::Stop(id) => mb.stop(cx, &id),
+            Mail::UserTask(id) => mb.user_task(&id),
+        });
+    }
+
+    fn command(&mut self, store: &mut Store, cmd: Cmd) {
+        match cmd {
+            Cmd::Send { agent, body, reply } => {
+                let result = self.send(store, &agent, &body);
+                let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::Peer { agent, text, task } => {
+                if !store.has_agent(&agent) { return; }
+                self.runner_for(&agent);
+                let input = Input { text, task: Some(task), images: None };
+                self.scoped_call(store, &agent, |r, h| { let _ = r.send(h, input); });
+            }
+            Cmd::UserTask { agent, text, prompt, task, channel, images, mentions } => {
+                let mentions = mentions.and_then(|m| m.as_array().cloned()).unwrap_or_default();
+                if let Err(e) = self.start_user_task(store, &agent, &text, &prompt, task, Some(channel), images, mentions, None) {
+                    eprintln!("podcode-core: the channel post's turn for {agent} did not start: {}", e.message);
+                }
+            }
+            Cmd::Stop { agent, reply } => {
+                let handle = self.st.handle(Waiter::Reply(reply));
+                self.runner_view_call(store, |glue, host, agents| glue.stop(host, agents, &agent, handle));
+            }
+            Cmd::NewSession { agent, reply } => {
+                let handle = self.st.handle(Waiter::Reply(reply));
+                self.runner_view_call(store, |glue, host, agents| glue.new_session(host, agents, &agent, handle));
+            }
+            Cmd::Approval { id, decision, reply } => {
+                let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
+                let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::StopConversation { id, reply } => {
+                let result = match self.comms.clone() {
+                    Some(comms) => comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.stop_conversation(cx, &id)).map_err(|e| TurnError::new(e.status, e.message)),
+                    None => Err(TurnError::new(503, "core route not ported")),
+                };
+                let _ = reply.send(result);
+            }
+            Cmd::Line { agent, generation, process, msg } => {
+                let mut out = Vec::new();
+                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) { p.dispatch(process, &msg, &mut out); }
+                self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
+            }
+            Cmd::Exited { agent, generation, process, code, stderr } => {
+                let mut out = Vec::new();
+                if let Some(p) = self.rt.providers.get_mut(&(agent.clone(), generation)) { p.exited(process, code, &stderr, &mut out); }
+                self.st.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
+            }
+            Cmd::DisposeTimeout { agent, generation } => {
+                if let Some(p) = self.rt.providers.get_mut(&(agent, generation)) { p.dispose_timeout(); }
+            }
+            Cmd::Boot => self.boot(store),
+            Cmd::MidTurnMail { agent, reply } => {
+                // The glue takes the urgent mail only for a busy agent with a runner; the Mailbox takes
+                // it here, on the Store the actor holds, and the glue is handed what it took.
+                let busy = store.has_agent(&agent) && self.rt.scoped.get(&agent).is_some_and(ScopedRunner::busy);
+                if busy {
+                    if let Some(comms) = self.comms.clone() {
+                        let core = self.core.clone();
+                        self.st.urgent = Some(comms.with_mail_in(&core, store, |mb, cx| mb.take_urgent(cx, &agent)));
+                    }
+                }
+                let mail = self.glue_call(store, |g, h, a| g.mid_turn_mail(h, a, &agent));
+                self.st.urgent = None;
+                let _ = reply.send(mail);
+            }
+            Cmd::Tick => {
+                let now = now_ms();
+                let due: Vec<String> = self.rt.scoped.keys().filter(|id| self.glue.idle_deadline(id).is_some_and(|at| at <= now)).cloned().collect();
+                for id in due { self.glue_call(store, |g, h, a| g.fire_idle(h, a, &id)); }
+            }
+        }
+    }
+
+    /// The glue, called where it reads the runners (stop, new session).
+    fn runner_view_call(&mut self, store: &mut Store, f: impl FnOnce(&mut Glue, &mut dyn GlueHost, &mut dyn Agents)) {
+        self.glue_call(store, f)
+    }
+
+    /// manager.ts send, deliverSend and startUserTask (ACH-228's send ids, ACH-D190's queue).
+    fn send(&mut self, store: &mut Store, id: &str, body: &Value) -> Result<(), TurnError> {
+        if self.st.switching.contains(id) { return Err(TurnError::new(409, "The agent engine is switching. Try again in a moment.")); }
+        let Some(agent) = store.agent(id).cloned() else { return Err(TurnError::new(404, "No agent with that id.")) };
+        let entry_id = body.get("sendId").and_then(send_id).map(str::to_string);
+        if let Some(entry) = &entry_id {
+            let file = store.data_dir().join("transcripts").join(format!("{id}.jsonl"));
+            if self.st.taken.has(entry) || entry_near_end(&file, entry, TAIL_BYTES).unwrap_or(false) { return Ok(()); }
+        }
+        let agents: Vec<MentionAgent> = store.agents().map(MentionAgent::from_record).collect();
+        let projects: Vec<MentionProject> = store.projects().map(MentionProject::from_record).collect();
+        let issues = self.comms.as_ref().map(|c| c.mention_issues()).unwrap_or_default();
+        let attachments = Attachments { root: self.core.data_dir.join("attachments"), runtime: Arc::new(super::dreams::SystemClock) };
+        let none = || None;
+        let inputs = SendInputs { agent_id: id, engine: str_of(&agent, "engine"), agents: &agents, projects: &projects, issues: &issues, paired: None, attachments: &attachments, skills: &none };
+        let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: "local".into() };
+        let prepared = prepare_send(&inputs, &raw)?;
+        let images: Vec<Value> = prepared.images.iter().map(|i| json!({ "attachment": serde_json::to_value(&i.attachment).unwrap_or(Value::Null), "path": i.path.to_string_lossy() })).collect();
+        self.start_user_task(store, id, &prepared.text, &prepared.prompt, prepared.task.clone(), None, images, prepared.mentions_json(), entry_id.clone())?;
+        if let Some(entry) = entry_id { self.st.taken.note(&entry); }
+        Ok(())
+    }
+
+    /// manager.ts startUserTask: the transcript shows `text`, the engine gets `prompt`.
+    #[allow(clippy::too_many_arguments)]
+    fn start_user_task(&mut self, store: &mut Store, id: &str, text: &str, prompt: &str, task: Value, channel: Option<Value>, images: Vec<Value>, mentions: Vec<Value>, given: Option<String>) -> Result<(), TurnError> {
+        let Some(engine) = store.agent(id).map(|a| str_of(a, "engine").to_string()) else { return Err(TurnError::new(404, "No agent with that id.")) };
+        if engine == "claude" { return Err(TurnError::new(503, engine::CLAUDE_NOT_LIVE)); }
+        if self.st.switching.contains(id) { return Err(TurnError::new(409, "The agent engine is switching. Try again in a moment.")); }
+        if self.rt.scoped.get(id).is_some_and(|r| !r.accepting()) { return Err(TurnError::new(409, "The agent session is closing. Try again in a moment.")); }
+        let entry_id = given.unwrap_or_else(uuid);
+        let mut entry = Map::new();
+        entry.insert("id".into(), json!(entry_id));
+        entry.insert("kind".into(), json!("user"));
+        entry.insert("text".into(), json!(text));
+        if let Some(channel) = channel.filter(|c| !c.is_null()) { entry.insert("channel".into(), channel); }
+        let attachments: Vec<Value> = images.iter().filter_map(|i| i.get("attachment").cloned()).collect();
+        if !attachments.is_empty() { entry.insert("images".into(), json!(attachments)); }
+        if !mentions.is_empty() { entry.insert("mentions".into(), json!(mentions)); }
+        let now = now_ms();
+        entry.insert("agentId".into(), json!(id));
+        entry.insert("ts".into(), json!(now));
+        let entry = Value::Object(entry);
+        if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
+        emit(&self.core, json!({ "type": "entry", "entry": entry }));
+        if let Some(comms) = self.comms.clone() { comms.with_mail_in(&self.core.clone(), store, |mb, _| mb.user_task(id)); }
+        if let Some(agent) = store.agent_mut(id) { if let Some(m) = agent.as_object_mut() { m.remove("stoppedByUser"); } }
+        self.runner_for(id);
+        if let Some(agent) = store.agent_mut(id) {
+            js::set(agent, "unread", json!(false));
+            js::set(agent, "lastActiveAt", json!(now));
+        }
+        let mut task = task;
+        js::set(&mut task, "entryId", json!(entry_id));
+        let files: Vec<Value> = images.iter().map(|i| json!({ "path": i.get("path").cloned().unwrap_or(Value::Null), "mediaType": i.get("attachment").and_then(|a| a.get("mediaType")).cloned().unwrap_or(Value::Null) })).collect();
+        // Kept on disk until its turn ends, so a restart keeps it (ACH-106).
+        self.st.queues.add(id, json!({ "entryId": entry_id, "prompt": prompt, "task": task, "images": images, "state": "queued", "at": now }));
+        let input = Input { text: prompt.to_string(), task: Some(task), images: (!files.is_empty()).then_some(files) };
+        self.scoped_call(store, id, |r, h| { let _ = r.send(h, input); });
+        let queued = self.rt.scoped.get(id).map(|r| r.queued_user_tasks()).unwrap_or(0) + store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count();
+        if let Some(agent) = store.agent_mut(id) { js::set(agent, "queued", json!(queued)); }
+        store.save();
+        if let Some(agent) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": agent })); }
+        Ok(())
+    }
+
+    /// manager.ts replayQueued (ACH-106): the prompts that waited behind a turn run again, once; the
+    /// turn that was cut is not.
+    fn boot(&mut self, store: &mut Store) {
+        let saved = self.st.queues.load();
+        // manager.ts init: a turn that was running when PodCode stopped is cut, never run again: the
+        // state says so after a crash, the saved queue after a clean quit (ACH-106; Ivy's ACH-380 N1).
+        let ids: Vec<String> = store.agents().map(|a| str_of(a, "id").to_string()).collect();
+        for id in ids {
+            let waiting = saved.get(&id).and_then(Value::as_array).cloned().unwrap_or_default();
+            let Some(agent) = store.agent(&id) else { continue };
+            if matches!(str_of(agent, "status"), "working" | "waiting") || waiting.iter().any(|p| str_of(p, "state") == "running") {
+                let next = if waiting.iter().any(|p| str_of(p, "state") == "queued") { " The messages queued behind it run next." } else { " Send a message to pick it back up." };
+                let entry = json!({ "id": uuid(), "kind": "system", "text": format!("PodCode restarted; this turn was cut.{next}"), "agentId": id, "ts": now_ms() });
+                if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
+                emit(&self.core, json!({ "type": "entry", "entry": entry }));
+                if let Some(agent) = store.agent_mut(&id) { js::set(agent, "status", json!("idle")); }
+            }
+            if let Some(agent) = store.agent_mut(&id) {
+                js::set(agent, "activity", json!(""));
+                js::set(agent, "currentTask", Value::Null);
+                js::set(agent, "queued", json!(0));
+                js::set(agent, "turnStartedAt", Value::Null);
+            }
+        }
+        store.save();
+        for (agent_id, list) in saved {
+            let waiting: Vec<Value> = if store.has_agent(&agent_id) { list.as_array().cloned().unwrap_or_default().into_iter().filter(|p| str_of(p, "state") == "queued").collect() } else { Vec::new() };
+            self.st.queues.set(&agent_id, waiting.clone());
+            if waiting.is_empty() { continue; }
+            self.runner_for(&agent_id);
+            for pending in waiting {
+                let images: Vec<Value> = pending.get("images").and_then(Value::as_array).cloned().unwrap_or_default().into_iter()
+                    .filter(|i| std::path::Path::new(str_of(i, "path")).exists())
+                    .map(|i| json!({ "path": i.get("path").cloned().unwrap_or(Value::Null), "mediaType": i.get("attachment").and_then(|a| a.get("mediaType")).cloned().unwrap_or(Value::Null) })).collect();
+                let input = Input { text: str_of(&pending, "prompt").to_string(), task: pending.get("task").cloned(), images: (!images.is_empty()).then_some(images) };
+                self.scoped_call(store, &agent_id, |r, h| { let _ = r.send(h, input); });
+            }
+            let queued = self.rt.scoped.get(&agent_id).map(|r| r.queued_user_tasks()).unwrap_or(0) + store.messages().iter().filter(|m| js::is(m, "toAgentId", &agent_id) && js::is(m, "status", "queued")).count();
+            if let Some(agent) = store.agent_mut(&agent_id) { js::set(agent, "queued", json!(queued)); }
+            store.save();
+            if let Some(agent) = store.agent(&agent_id) { emit(&self.core, json!({ "type": "agent", "agent": agent })); }
+        }
+    }
+
+    /// A provider's event: through the agent's runner, to the glue (scoped.ts's hook wrappers).
+    fn event(&mut self, store: &mut Store, agent: &str, generation: u64, event: Event) {
+        use podcode_core::turns::scoped::Hook as Pass;
+        let passes = |rt: &Runners, hook: Pass| rt.scoped.get(agent).is_some_and(|r| r.passes(generation, hook));
+        match event {
+            Event::TurnStart(task) => {
+                if passes(&self.rt, Pass::TurnStart) { self.glue_call(store, |g, h, a| g.turn_start(h, a, agent, task.as_ref())); }
+            }
+            Event::TurnEnd(result) => self.scoped_call(store, agent, |r, h| r.turn_end(h, generation, result)),
+            Event::Ready => {
+                // external.ts finish: the provider's own queue next, else ready.
+                let queued = self.rt.providers.get_mut(&(agent.to_string(), generation)).and_then(Provider::take_queued);
+                match queued {
+                    Some(input) => self.provider_send(store, agent, generation, input),
+                    None => self.scoped_call(store, agent, |r, h| r.ready(h, generation)),
+                }
+            }
+            Event::Session(id) => {
+                if passes(&self.rt, Pass::Session) { self.glue_call(store, |g, h, a| g.session(h, a, agent, &id)); }
+            }
+            Event::Entry(draft) => {
+                if passes(&self.rt, Pass::Entry) { self.glue_call(store, |g, h, a| g.entry(h, a, agent, &draft)); }
+            }
+            Event::Activity(text) => {
+                if passes(&self.rt, Pass::Activity) { self.glue_call(store, |g, h, a| g.activity(h, a, agent, &text)); }
+            }
+            Event::Touched(paths) => {
+                if passes(&self.rt, Pass::Touched) { self.glue_call(store, |g, h, _| g.touched(h, agent, &paths)); }
+            }
+            Event::Context(reading) => {
+                if passes(&self.rt, Pass::Context) { self.glue_call(store, |g, h, a| g.context(h, a, agent, &reading)); }
+            }
+            Event::ProcessStarted(pid, long_lived) => {
+                if passes(&self.rt, Pass::ProcessStarted) { self.glue_call(store, |g, h, _| g.process_started(h, agent, &pid, &long_lived)); }
+            }
+            Event::Approval(id, request) => {
+                if !passes(&self.rt, Pass::Approval) {
+                    self.answer(agent, generation, json!({ "t": "approval.result", "runner": agent, "id": id, "decision": { "allow": false, "message": EXECUTION_EXPIRED } }));
+                    return;
+                }
+                let handle = self.st.handle(Waiter::HostApproval { agent: agent.into(), generation, id });
+                self.ask(store, agent, &request, handle);
+            }
+            Event::ApprovalCancel(id) | Event::ControlCancel(id) => {
+                let handle = self.st.waiters.iter().find(|(_, w)| matches!(w, Waiter::HostApproval { agent: a, generation: g, id: i } | Waiter::AgyControl { agent: a, generation: g, id: i, .. } if a == agent && *g == generation && *i == id)).map(|(h, _)| *h);
+                if let Some(handle) = handle {
+                    self.st.waiters.insert(handle, Waiter::Nothing);
+                    if let Some(approval) = self.st.approval_of.remove(&handle) {
+                        self.glue_call(store, |g, h, a| g.abort_approval(h, a, &approval));
+                    }
+                }
+            }
+            Event::Control(id, request) => self.control(store, agent, generation, id, request),
+            Event::Closed(error) => self.scoped_call(store, agent, |r, h| r.child_closed(h, generation, error.as_deref())),
+            Event::Disposed => {
+                self.rt.providers.remove(&(agent.to_string(), generation));
+                self.scoped_call(store, agent, |r, h| r.disposed(h, generation, Ok(())));
+            }
+        }
+    }
+
+    /// Asks the glue for approval; the handle settles with the decision.
+    fn ask(&mut self, store: &mut Store, agent: &str, request: &Value, handle: u64) {
+        let before: HashSet<String> = self.glue.approval_ids().into_iter().collect();
+        self.glue_call(store, |g, h, a| g.approval(h, a, agent, request, false, handle));
+        if let Some(new) = self.glue.approval_ids().into_iter().find(|id| !before.contains(id)) {
+            self.st.approval_of.insert(handle, new);
+        }
+    }
+
+    /// One of the engine's own control requests, answered from PodCode's policy (external.ts control).
+    fn control(&mut self, store: &mut Store, agent: &str, generation: u64, id: String, request: Value) {
+        let Some(record) = store.agent(agent).cloned() else { return };
+        let engine = str_of(&record, "engine");
+        if engine != "antigravity" {
+            // OrcaCode's approvals and Claude's policy are not live here yet (ACH-392): refused.
+            let error = format!("PodCode's {engine} policy is not live in the Rust core yet.");
+            self.answer(agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "error": error }));
+            return;
+        }
+        // antigravity.ts antigravityDecision.
+        let call = request.get("toolCall").cloned().unwrap_or(json!({}));
+        let options = request.get("options").and_then(Value::as_array).cloned().unwrap_or_default();
+        let raw = str_of(&call, "name").to_string();
+        let input = call.get("rawInput").or_else(|| call.get("args")).and_then(Value::as_object).cloned().unwrap_or_default();
+        let (tool, input) = describe::normalize_agy_tool(&raw, &input);
+        let reply = |kind: &str| json!({ "t": "control.result", "runner": agent, "id": id, "response": { "kind": kind } });
+        if tool.starts_with(&format!("mcp__{COMMS_SERVER}__")) { return self.answer(agent, generation, reply("allow_once")); }
+        if ANTIGRAVITY_BLOCKED_TOOLS.contains(&raw.as_str()) { return self.answer(agent, generation, reply("reject_once")); }
+        if str_of(&record, "role") == "super" { return self.answer(agent, generation, reply("reject_once")); }
+        let readonly = str_of(&record, "autonomy") == "readonly";
+        if readonly && !ANTIGRAVITY_READONLY_ASKABLE.contains(&tool.as_str()) { return self.answer(agent, generation, reply("reject_once")); }
+        if str_of(&record, "autonomy") == "full" { return self.answer(agent, generation, reply("allow_once")); }
+        let cwd = self.rt.providers.get(&(agent.to_string(), generation)).map(|p| p.cwd.clone());
+        use podcode_core::turns::scoped::Hook as Pass;
+        if self.rt.scoped.get(agent).is_some_and(|r| r.passes(generation, Pass::Activity)) {
+            self.glue_call(store, |g, h, a| g.activity(h, a, agent, "Waiting for approval"));
+        }
+        let read_only_shell = readonly && tool == "Bash";
+        let approval = json!({
+            "type": "tool",
+            "toolName": tool,
+            "title": describe::approval_title(&tool, &input, cwd.as_deref()),
+            "detail": describe::tool_detail(&tool, &input, cwd.as_deref()),
+            "description": if read_only_shell { "Read-only: Antigravity asks before every shell command." } else { "" },
+            "canAlwaysAllow": !readonly && options.iter().any(|o| str_of(o, "kind") == "allow_always" && !str_of(o, "optionId").is_empty()),
+        });
+        let handle = self.st.handle(Waiter::AgyControl { agent: agent.into(), generation, id: id.clone(), readonly });
+        if !self.rt.scoped.get(agent).is_some_and(|r| r.passes(generation, Pass::Approval)) {
+            self.st.waiters.remove(&handle);
+            return self.answer(agent, generation, reply("reject_once"));
+        }
+        self.ask(store, agent, &approval, handle);
+    }
+
+    fn answer(&mut self, agent: &str, generation: u64, message: Value) {
+        if let Some(p) = self.rt.providers.get(&(agent.to_string(), generation)) { p.answer(message); }
+    }
+
+    /// The provider's next queued turn (external.ts finish's `this.run(next)`).
+    fn provider_send(&mut self, store: &mut Store, agent: &str, generation: u64, input: Input) {
+        let mut host = SHost { agent, core: &self.core, store, providers: &mut self.rt.providers, st: &mut self.st, comms: self.comms.as_deref(), engines: self.engines.as_ref(), mcp: self.mcp.as_ref(), host_binary: self.host_binary.clone(), back: &self.back, work: Vec::new() };
+        let _ = host.send(generation, &input);
+        let work = std::mem::take(&mut host.work);
+        self.st.work.extend(work);
+    }
+
+    /// A ScopedRunner's hook, replayed into the glue (manager.ts hooksFor and runnerFor's options).
+    fn hook(&mut self, store: &mut Store, agent: &str, hook: Hook) {
+        match hook {
+            Hook::TurnStart(task) => self.glue_call(store, |g, h, a| g.turn_start(h, a, agent, task.as_ref())),
+            Hook::TurnEnd(result) => {
+                let result = Value::Object(result);
+                self.glue_call(store, |g, h, a| g.turn_end(h, a, agent, &result));
+            }
+            Hook::Ready => self.glue.ready(agent),
+            Hook::ErrorEntry(text) => {
+                let draft = json!({ "id": uuid(), "kind": "error", "text": text });
+                self.glue_call(store, |g, h, a| g.entry(h, a, agent, &draft));
+            }
+            Hook::Closed(error) => self.glue_call(store, |g, h, a| g.closed(h, a, agent, error.as_deref())),
+            Hook::Cancelled(task, reason) => {
+                // runnerFor's cancelled: closing for a restart keeps the prompt; else it is cancelled.
+                if let Some(entry) = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str) { self.st.queues.cancelled(agent, entry); }
+                let entry = json!({ "id": uuid(), "kind": "system", "text": format!("Queued message cancelled: {reason}"), "agentId": agent, "ts": now_ms() });
+                if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {agent}'s transcript: {err}"); }
+                emit(&self.core, json!({ "type": "entry", "entry": entry }));
+            }
+            Hook::Retired => {
+                self.st.tokens.remove(agent);
+            }
+        }
+    }
+
+    /// A handle settled: the route's answer, the next step of the glue's stop or new session, or an
+    /// engine's approval answered.
+    fn settled(&mut self, store: &mut Store, handle: u64, outcome: Result<Value, TurnError>) {
+        let Some(waiter) = self.st.waiters.remove(&handle) else { return };
+        self.st.approval_of.remove(&handle);
+        match waiter {
+            Waiter::Reply(reply) => { let _ = reply.send(outcome); }
+            Waiter::Stopped(agent) => self.glue_call(store, |g, h, a| g.stop_settled(h, a, &agent)),
+            Waiter::Disposed(agent) => self.glue_call(store, |g, h, a| g.new_session_settled(h, a, &agent)),
+            Waiter::Retired(agent) => {
+                let retired = matches!(outcome, Ok(Value::Bool(true)));
+                self.glue_call(store, |g, h, _| g.idle_retired(h, &agent, retired));
+            }
+            Waiter::HostApproval { agent, generation, id } => {
+                let decision = outcome.unwrap_or_else(|_| json!({ "allow": false, "message": "The approval was cancelled." }));
+                self.answer(&agent, generation, json!({ "t": "approval.result", "runner": agent, "id": id, "decision": decision }));
+            }
+            Waiter::AgyControl { agent, generation, id, readonly } => {
+                let decision = outcome.unwrap_or_else(|_| json!({ "allow": false }));
+                let allow = decision.get("allow") == Some(&json!(true));
+                let always = decision.get("always") == Some(&json!(true));
+                let kind = if !allow { "reject_once" } else if always && !readonly { "allow_always" } else { "allow_once" };
+                self.answer(&agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "response": { "kind": kind } }));
+            }
+            Waiter::Nothing => {}
+        }
+    }
+}
+
+/// The engine host's tool descriptions (rust/engine-host/src/describe.rs), shared: an approval reads
+/// the same here as the tool row the host formats.
+#[path = "../../../engine-host/src/describe.rs"]
+mod describe;
+
+// ---- the glue's host ---------------------------------------------------------------------------
+
+struct GHost<'a> {
+    core: &'a Runtime,
+    messages: &'a [Value],
+    data_dir: &'a std::path::Path,
+    dirty: &'a mut bool,
+    rt: &'a Runners,
+    st: &'a mut Shared,
+    comms: Option<&'a Comms>,
+    super_id: Option<String>,
+}
+
+impl GHost<'_> {
+    fn push(&mut self, work: Work) { self.st.work.push_back(work); }
+}
+
+impl GlueHost for GHost<'_> {
+    fn now(&self) -> i64 { now_ms() }
+    fn uuid(&mut self) -> String { uuid() }
+    fn shutting_down(&self) -> bool { self.core.shutting_down() }
+    fn switching(&self, id: &str) -> bool { self.st.switching.contains(id) }
+    fn runner(&self, id: &str) -> Option<u64> { self.rt.scoped.contains_key(id).then(|| self.st.runner_ids.get(id).copied()).flatten() }
+    fn runner_busy(&self, id: &str) -> bool { self.rt.scoped.get(id).is_some_and(ScopedRunner::busy) }
+    fn runner_accepting(&self, id: &str) -> bool { self.rt.scoped.get(id).is_none_or(ScopedRunner::accepting) }
+    fn queued_user_tasks(&self, id: &str) -> f64 { self.rt.scoped.get(id).map(|r| r.queued_user_tasks() as f64).unwrap_or(0.0) }
+    fn super_id(&self) -> Option<String> { self.super_id.clone() }
+    fn user_wake_sent(&self, _id: &str) -> bool { false }
+    fn messages(&self) -> Vec<Value> { self.messages.to_vec() }
+    fn claim_suggested(&self) -> Vec<(String, Value)> { Vec::new() }
+    fn side_tokens(&self) -> Vec<(String, String)> { self.st.side_tokens.clone() }
+
+    fn save(&mut self) { *self.dirty = true; }
+    fn append_entry(&mut self, entry: &Value) {
+        if let Err(err) = append_entry_in(self.data_dir, entry) { eprintln!("podcode-core: could not write a transcript: {err}"); }
+    }
+    fn broadcast(&mut self, event: Value) { emit(self.core, event); }
+
+    fn mail_pending(&mut self, id: &str) -> f64 { self.messages.iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count() as f64 }
+    fn mail_drain(&mut self, id: &str) { self.push(Work::Mail(Mail::Drain(id.into()))); }
+    fn mail_finish(&mut self, id: &str, ok: bool, error: Option<&str>) { self.push(Work::Mail(Mail::Finish(id.into(), ok, error.map(str::to_string)))); }
+    fn mail_stop(&mut self, id: &str) { self.push(Work::Mail(Mail::Stop(id.into()))); }
+    fn mail_stopped(&mut self, id: &str) -> bool { self.comms.is_some_and(|c| c.mail_stopped(id)) }
+    fn mail_user_task(&mut self, id: &str) { self.push(Work::Mail(Mail::UserTask(id.into()))); }
+    fn mail_take_urgent(&mut self, _id: &str) -> Vec<Value> { self.st.urgent.take().unwrap_or_default() }
+    fn mail_news_for(&mut self, _message: &Value) -> Option<String> { None }
+
+    // The channels' turn hooks are not live here yet.
+    fn channels_turn_started(&mut self, _id: &str, _task: Option<&Value>) {}
+    fn channels_turn_ended(&mut self, _id: &str, _task: Option<&Value>, _result: &Value, _meta: &Value) {}
+    fn channels_needs_user(&mut self, _id: &str, _title: &Value) {}
+    fn channels_session_closed(&mut self, _id: &str, _error: Option<&str>) {}
+
+    // Claims, leads and wake-ups are ACH-363's and ACH-344's.
+    fn claims_touch_in(&mut self, _id: &str, _text: &str, _progress: Option<bool>) {}
+    fn claims_touch_by_branch(&mut self, _id: &str, _paths: &Value) {}
+    fn claims_renew(&mut self, _id: &str, _force: Option<bool>) {}
+    fn claims_free(&mut self, _id: &str, _why: &str) {}
+    fn claims_prompt_to_claim(&mut self, _id: &str) {}
+    fn claim_turns_delete(&mut self, _id: &str) {}
+    fn claim_suggested_delete(&mut self, _issue: &str) {}
+    fn claim_touches_delete(&mut self, _id: &str) {}
+    fn lapse_warn_turns_delete(&mut self, _id: &str) {}
+    fn claim_prompted_for_delete(&mut self, _id: &str) {}
+    fn turn_activity_set(&mut self, _id: &str, _at: i64) {}
+    fn user_wakes_sent_delete(&mut self, _id: &str) {}
+    fn leads_stopped(&mut self, _id: &str) {}
+    fn leads_hand_over(&mut self, _id: &str) {}
+
+    fn whereabouts_note(&mut self, _id: &str, _paths: &Value) {}
+    fn whereabouts_seed(&mut self, _id: &str) {}
+    fn whereabouts_cwd_of(&mut self, id: &str) -> Result<String, String> {
+        self.rt.providers.iter().filter(|((agent, _), _)| agent == id).max_by_key(|((_, g), _)| *g).map(|(_, p)| p.cwd.clone()).ok_or_else(|| "no folder".to_string())
+    }
+    fn whereabouts_move_to(&mut self, _id: &str, _place: &Value, _refresh: bool) {}
+
+    fn runner_send(&mut self, id: &str, text: &str, task: &Value) { self.push(Work::RunnerSend { agent: id.into(), text: text.into(), task: task.clone() }); }
+    fn runner_interrupt(&mut self, id: &str) { self.push(Work::Interrupt(id.into())); }
+    fn runner_dispose(&mut self, id: &str) { self.push(Work::Dispose(id.into())); }
+    fn runner_retire_if_idle(&mut self, id: &str) { self.push(Work::RetireIfIdle(id.into())); }
+    fn runners_delete(&mut self, id: &str) { self.push(Work::RunnersDelete(id.into())); }
+    fn tokens_delete(&mut self, id: &str) { self.st.tokens.remove(id); }
+    fn side_tokens_delete(&mut self, token: &str) { self.st.side_tokens.retain(|(t, _)| t != token); }
+    fn paired_turn(&mut self, _id: &str, _paired: bool) {}
+    fn switching_add(&mut self, id: &str) { self.st.switching.insert(id.into()); }
+    fn finish_switch(&mut self, id: &str) {
+        self.st.switching.remove(id);
+        self.push(Work::Mail(Mail::Drain(id.into())));
+        if self.st.after_switch.remove(id) { self.push(Work::AfterSwitch(id.into())); }
+    }
+    fn after_switch(&mut self, id: &str) { self.st.after_switch.insert(id.into()); }
+
+    // The process tracker's bookkeeping runs in the engine host (ACH-284).
+    fn tracker_begin_turn(&mut self, _id: &str) {}
+    fn tracker_end_turn(&mut self, _id: &str) {}
+    fn tracker_process_started(&mut self, _id: &str, _pid: &Value, _long_lived: &Value) {}
+
+    fn produced_invalidate(&mut self, _id: &str) {}
+    fn queues_started(&mut self, id: &str, entry: &str) { self.st.queues.started(id, entry); }
+    fn queues_ended(&mut self, id: &str) { self.st.queues.ended(id); }
+    fn dreamer_turn_ended(&mut self, _id: &str) {}
+    fn dream(&mut self, _id: &str, _reason: &str) {}
+    fn add_autonomous_cost(&mut self, _usd: f64) {}
+    fn user_work(&mut self, _message_id: Option<&str>) -> bool { false }
+    fn note_for_super(&mut self, _id: &str, _task: Option<&Value>, _result: &Value) {}
+    fn runner_for(&mut self, id: &str) { self.push(Work::RunnerFor(id.into())); }
+    fn antigravity_text(&mut self, _text: &str, _now: i64) {}
+
+    fn settled(&mut self, handle: u64, outcome: Result<Value, TurnError>) { self.push(Work::Settled { handle, outcome }); }
+}
+
+// ---- the runners' host ---------------------------------------------------------------------------
+
+struct SHost<'a> {
+    agent: &'a str,
+    core: &'a Runtime,
+    store: &'a mut Store,
+    providers: &'a mut HashMap<(String, u64), Provider>,
+    st: &'a mut Shared,
+    comms: Option<&'a Comms>,
+    engines: Option<&'a Value>,
+    mcp: Option<&'a McpLaunch>,
+    host_binary: Option<PathBuf>,
+    back: &'a engine::Back,
+    work: Vec<Work>,
+}
+
+impl SHost<'_> {
+    fn hook(&mut self, hook: Hook) { self.work.push(Work::Hook { agent: self.agent.to_string(), hook }); }
+
+    /// manager.ts cwdOf: the agent's worktree, its start project, or its home's workspace, by real path.
+    fn cwd(&self) -> Result<String, Failure> {
+        let agent = self.store.agent(self.agent).ok_or_else(|| Failure::new("No agent with that id."))?;
+        let worktree = agent.get("worktree").and_then(|w| w.get("cwd")).and_then(Value::as_str).map(str::to_string);
+        let project = agent.get("projectIds").and_then(Value::as_array).and_then(|ids| ids.first()).and_then(Value::as_str)
+            .or_else(|| agent.get("projectId").and_then(Value::as_str))
+            .and_then(|id| self.store.project(id)).and_then(|p| p.get("path")).and_then(Value::as_str).map(str::to_string);
+        let dir = worktree.or(project).map(PathBuf::from).unwrap_or_else(|| self.core.data_dir.join("agents").join(self.agent).join("workspace"));
+        let _ = std::fs::create_dir_all(&dir);
+        Ok(std::fs::canonicalize(&dir).unwrap_or(dir).to_string_lossy().into_owned())
+    }
+
+    /// The folders beyond the start folder (manager.ts extraDirectories), as far as this slice has them.
+    fn directories(&self, agent: &Value) -> Vec<String> {
+        if str_of(agent, "engine") == "codex" { return Vec::new(); }
+        let all = agent.get("projectIds").is_some_and(Value::is_null);
+        let ids: Vec<String> = if all {
+            self.store.projects().filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_string)).collect()
+        } else {
+            agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().skip(1).filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+        };
+        ids.iter().filter_map(|id| self.store.project(id)).filter_map(|p| p.get("path").and_then(Value::as_str)).filter_map(|p| std::fs::canonicalize(p).ok()).map(|p| p.to_string_lossy().into_owned()).collect()
+    }
+}
+
+/// What an agent's instructions are built from, read fresh (manager.ts execution() and
+/// promptContext, over ACH-391's library): soul.md, memory.md cut to its limit, the profile, the
+/// projects, and the notes and decisions index. The leads line and the SuperAgent's autonomy text are
+/// not ported yet and read as none.
+struct Instructions {
+    homes: podcode_core::dreams::homes::AgentHomes,
+    who: podcode_core::dreams::Agent,
+    view: podcode_core::prompts::instructions::AgentView,
+    project: Option<podcode_core::prompts::instructions::ProjectRef>,
+    context: podcode_core::prompts::instructions::PromptContext,
+}
+
+fn real_path(path: &str) -> Option<String> { std::fs::canonicalize(path).ok().map(|p| p.to_string_lossy().into_owned()) }
+
+impl Instructions {
+    fn read(core: &Runtime, store: &Store, agent: &Value) -> Instructions {
+        use podcode_core::prompts::instructions::{capped_memory, capped_profile, AgentView as View, ProjectRef, PromptContext, Worktree};
+        use podcode_core::refs::prompt::{refs_text, ProjectLabel, Reader};
+        let clock: Arc<dyn podcode_core::dreams::Runtime> = Arc::new(super::dreams::SystemClock);
+        let homes = podcode_core::dreams::homes::AgentHomes::new(core.data_dir.join("agents"), clock.clone());
+        let id = str_of(agent, "id").to_string();
+        let mut who = podcode_core::dreams::Agent { id: id.clone(), name: str_of(agent, "name").into(), instructions: str_of(agent, "instructions").into() };
+        if let Ok(soul) = homes.read_soul(&who) { who.instructions = soul; }
+        let project_ids: Option<Vec<String>> = match agent.get("projectIds") {
+            Some(Value::Null) => None,
+            Some(Value::Array(ids)) => Some(ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()),
+            _ => Some(agent.get("projectId").and_then(Value::as_str).map(|p| vec![p.to_string()]).unwrap_or_default()),
+        };
+        let worktree = agent.get("worktree").filter(|w| w.is_object()).map(|w| Worktree { cwd: str_of(w, "cwd").into(), branch: str_of(w, "branch").into(), base: str_of(w, "base").into() });
+        let home = homes.path(&id).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let view = View { name: who.name.clone(), role: str_of(agent, "role").into(), instructions: who.instructions.clone(), home, project_ids: project_ids.clone(), worktree };
+        let folder = |id: &str| store.project(id).and_then(|p| Some(ProjectRef { name: str_of(p, "name").into(), path: real_path(str_of(p, "path"))? }));
+        let project = project_ids.as_ref().and_then(|ids| ids.first()).and_then(|id| folder(id));
+        let all = project_ids.is_none();
+        let codex = str_of(agent, "engine") == "codex";
+        let (memory, memory_omitted) = capped_memory(&who.name, &homes.memory(&who).unwrap_or_default());
+        let (profile, profile_omitted) = capped_profile(&podcode_core::dreams::profile::ProfileStore::new(core.data_dir.clone(), clock).entries());
+        let codes: Vec<String> = project_ids.iter().flatten().filter_map(|id| store.project(id)).filter_map(|p| p.get("code").and_then(Value::as_str).map(str::to_string)).collect();
+        let reader = if str_of(agent, "role") == "super" { Reader::Super } else if all { Reader::Everywhere } else { Reader::Projects(codes) };
+        let labels: Vec<ProjectLabel> = store.projects().filter_map(|p| Some(ProjectLabel { code: p.get("code")?.as_str()?.to_string(), name: p.get("name").cloned() })).collect();
+        let refs = refs_text(&podcode_core::refs::writer::RefFiles::new(core.data_dir.join("projects")), &labels, &reader);
+        let context = PromptContext {
+            projects: if all { store.projects().filter_map(|p| Some(ProjectRef { name: str_of(p, "name").into(), path: real_path(str_of(p, "path"))? })).collect() } else { Vec::new() },
+            also_projects: project_ids.iter().flatten().skip(1).filter_map(|id| folder(id)).filter(|p| std::path::Path::new(&p.path).is_dir()).collect(),
+            read_only_others: codex && project_ids.as_ref().is_some_and(|ids| ids.len() > 1),
+            memory,
+            memory_omitted,
+            profile,
+            profile_omitted,
+            refs,
+            autonomy: String::new(),
+            leads: String::new(),
+        };
+        Instructions { homes, who, view, project, context }
+    }
+
+    /// manager.ts instructions(): the whole instructions, with the sections now seen recorded.
+    fn whole(&self) -> String {
+        let (text, keys) = podcode_core::prompts::instructions::new_session(&self.view, self.project.as_ref(), &self.context);
+        if let Err(err) = self.homes.set_seen(&self.who, &Value::Object(keys)) { eprintln!("podcode-core: could not record what {} has seen: {err}", self.who.name); }
+        text
+    }
+
+    /// preparePrompt's last step: any section the session saw an older version of goes ahead.
+    fn refreshed(&self, prepared: &str) -> String {
+        let seen = self.homes.seen(&self.who).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let (text, keys) = podcode_core::prompts::instructions::prepare_sections(&self.view, self.project.as_ref(), &self.context, &seen, prepared);
+        if let Some(keys) = keys {
+            if let Err(err) = self.homes.set_seen(&self.who, &Value::Object(keys)) { eprintln!("podcode-core: could not record what {} has seen: {err}", self.who.name); }
+        }
+        text
+    }
+}
+
+impl ScopedHost for SHost<'_> {
+    fn resolve(&mut self, _token: Token) -> Resolve {
+        match self.cwd() {
+            Ok(cwd) => Resolve::Ready(cwd),
+            Err(failure) => Resolve::Failed(failure),
+        }
+    }
+
+    /// options.create: a provider, with the comms token minted for it (manager.ts execution().context).
+    fn create(&mut self, generation: u64, cwd: &str) -> Result<(), Failure> {
+        let engine = self.store.agent(self.agent).map(|a| str_of(a, "engine").to_string()).unwrap_or_default();
+        let token = format!("{}{}", uuid(), uuid());
+        self.st.tokens.insert(self.agent.to_string(), token);
+        self.providers.insert((self.agent.to_string(), generation), Provider::new(self.agent, generation, cwd, self.host_binary.clone(), &engine));
+        Ok(())
+    }
+
+    /// child.send: the turn, with the prompt pieces the manager owns (runner-protocol.md).
+    fn send(&mut self, generation: u64, input: &Input) -> Result<(), Failure> {
+        let Some(agent) = self.store.agent(self.agent).cloned() else { return Err(Failure::new("No agent with that id.")) };
+        // ensurePushGuard: a guard file an agent changed is put back before any turn (and logged).
+        if self.core.push_guard_dir().is_some() {
+            if let Err(err) = self.core.ensure_push_guard() { eprintln!("[push-guard] could not put the guard back: {err}"); }
+        }
+        let engine = str_of(&agent, "engine").to_string();
+        let bin = self.engines.and_then(|e| e.get(&engine)).and_then(|e| e.get("path")).and_then(Value::as_str).map(str::to_string);
+        let core = self.core;
+        let prepared = match self.comms {
+            Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &input.text)).unwrap_or_else(|_| input.text.clone()),
+            None => input.text.clone(),
+        };
+        // preparePrompt, then (where the engine needs it) instructions(), in TypeScript's order.
+        let built = Instructions::read(self.core, self.store, &agent);
+        let prepared = built.refreshed(&prepared);
+        let fresh = engine == "antigravity" || agent.get("sessionId").and_then(Value::as_str).is_none_or(str::is_empty);
+        let instructions = if fresh { built.whole() } else { String::new() };
+        let env: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+        let env = crate::pushguard::guard_env(&env, self.core.push_guard_dir().as_deref());
+        let cx = TurnContext {
+            instructions,
+            directories: self.directories(&agent),
+            agent,
+            bin,
+            cwd: self.providers.get(&(self.agent.to_string(), generation)).map(|p| p.cwd.clone()).unwrap_or_default(),
+            env,
+            token: self.st.tokens.get(self.agent).cloned(),
+            mcp: self.mcp.cloned().unwrap_or_else(|| engine::mcp_launch(&self.core.data_dir, self.core.public_port())),
+            prepared,
+        };
+        let mut out = Vec::new();
+        if let Some(provider) = self.providers.get_mut(&(self.agent.to_string(), generation)) {
+            provider.send(input.clone(), &cx, self.back, &mut out);
+        }
+        let agent = self.agent.to_string();
+        self.work.extend(out.into_iter().map(|event| Work::Event { agent: agent.clone(), generation, event }));
+        Ok(())
+    }
+
+    fn dispose(&mut self, generation: u64) -> Disposal {
+        let Some(provider) = self.providers.get_mut(&(self.agent.to_string(), generation)) else { return Disposal::Done };
+        if provider.dispose() {
+            self.providers.remove(&(self.agent.to_string(), generation));
+            return Disposal::Done;
+        }
+        let back = self.back.clone();
+        let agent = self.agent.to_string();
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                tokio::time::sleep(DISPOSE_WAIT).await;
+                let _ = back.send(Cmd::DisposeTimeout { agent, generation });
+            });
+        }
+        Disposal::Later
+    }
+
+    fn retired(&mut self) { self.hook(Hook::Retired); }
+    fn cancelled(&mut self, task: Option<&Value>, error: &str) { self.hook(Hook::Cancelled(task.cloned(), error.to_string())); }
+    fn turn_start(&mut self, task: Option<&Value>) { self.hook(Hook::TurnStart(task.cloned())); }
+    fn turn_end(&mut self, result: Map<String, Value>) { self.hook(Hook::TurnEnd(result)); }
+    fn ready(&mut self) { self.hook(Hook::Ready); }
+    fn error_entry(&mut self, text: &str) { self.hook(Hook::ErrorEntry(text.to_string())); }
+    fn closed(&mut self, error: Option<&str>) { self.hook(Hook::Closed(error.map(str::to_string))); }
+    fn settled(&mut self, handle: u64, outcome: Result<Option<bool>, Failure>) {
+        let outcome = outcome.map(|v| v.map(Value::Bool).unwrap_or(Value::Null)).map_err(|f| TurnError::new(500, f.message));
+        self.work.push(Work::Settled { handle, outcome });
+    }
+}
+
+#[cfg(test)]
+#[path = "turns_tests.rs"]
+mod tests;

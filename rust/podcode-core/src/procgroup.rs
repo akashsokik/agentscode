@@ -96,6 +96,120 @@ pub async fn run(spec: Spec<'_>) -> std::io::Result<Run> {
     Ok(Run { code: status.code(), stdout, stderr, timed_out })
 }
 
+/// The lines scripts/heavy.mjs prints on stderr when a run waits for a slot, then gets one (checks.ts).
+pub const HEAVY_WAITING: &[u8] = b"[heavy] waiting for a";
+pub const HEAVY_STARTED: &[u8] = b"[heavy] got a";
+
+/// A run that may wait in the heavy-job queue: did it time out still waiting (so nothing ran).
+#[derive(Debug)]
+pub struct HeavyRun {
+    pub run: Run,
+    pub queued: bool,
+}
+
+/// Where the last of either line starts in `seen`, and whether it is the waiting one.
+fn heavy_state(seen: &[u8]) -> Option<bool> {
+    let last = |needle: &[u8]| seen.windows(needle.len()).rposition(|w| w == needle);
+    match (last(HEAVY_WAITING), last(HEAVY_STARTED)) {
+        (None, None) => None,
+        (Some(_), None) => Some(true),
+        (None, Some(_)) => Some(false),
+        (Some(w), Some(s)) => Some(w > s),
+    }
+}
+
+/// `run`, aware of the heavy-job queue (checks.ts heavyAwareExec, ACH-165 and ACH-166): while the run
+/// says on stderr that it waits for a slot, its clock is `queue_max`; when it says it got one, its own
+/// timeout starts afresh. Past whichever applies, the group gets TERM, then KILL, as `run` does.
+pub async fn run_heavy_aware(spec: Spec<'_>, queue_max: Duration) -> std::io::Result<HeavyRun> {
+    let mut command = CommandWrap::with_new(spec.program, |command| {
+        command.args(spec.args).current_dir(spec.cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        if let Some(env) = spec.env {
+            command.env_clear();
+            command.envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        }
+    });
+    #[cfg(unix)]
+    command.wrap(ProcessSession);
+    #[cfg(windows)]
+    command.wrap(JobObject);
+    command.wrap(KillOnDrop);
+    let mut child = command.spawn()?;
+    let stdout = tokio::spawn(tail(child.stdout().take(), spec.keep));
+    let (tx, mut rx) = tokio::sync::watch::channel(false);
+    let keep = spec.keep;
+    let stderr = tokio::spawn({
+        let mut stream = child.stderr().take();
+        async move {
+            let mut out: Vec<u8> = Vec::new();
+            let mut waiting = false;
+            let Some(stream) = stream.as_mut() else { return out };
+            let mut buf = [0u8; 16 * 1024];
+            loop {
+                match stream.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        // Looked for in what came, with a little before it, so a split line is seen.
+                        let mut seen = out[out.len().saturating_sub(200)..].to_vec();
+                        seen.extend_from_slice(&buf[..n]);
+                        out.extend_from_slice(&buf[..n]);
+                        if out.len() > keep * 2 {
+                            out.drain(..out.len() - keep);
+                        }
+                        if let Some(now) = heavy_state(&seen) {
+                            if now != waiting {
+                                waiting = now;
+                                let _ = tx.send(now);
+                            }
+                        }
+                    }
+                }
+            }
+            if out.len() > keep {
+                out.drain(..out.len() - keep);
+            }
+            out
+        }
+    });
+
+    let mut waiting = false;
+    let mut deadline = tokio::time::Instant::now() + spec.timeout;
+    let mut timed_out = false;
+    let status = loop {
+        tokio::select! {
+            status = child.wait() => break status?,
+            changed = rx.changed() => {
+                if changed.is_ok() {
+                    waiting = *rx.borrow_and_update();
+                    deadline = tokio::time::Instant::now() + if waiting { queue_max } else { spec.timeout };
+                } else {
+                    // The stderr reader ended: only the exit or the clock is left.
+                    tokio::select! {
+                        status = child.wait() => break status?,
+                        _ = tokio::time::sleep_until(deadline) => {}
+                    }
+                    timed_out = true;
+                }
+            }
+            _ = tokio::time::sleep_until(deadline) => timed_out = true,
+        }
+        if timed_out {
+            terminate(child.as_mut());
+            break match tokio::time::timeout(spec.grace, child.wait()).await {
+                Ok(status) => status?,
+                Err(_) => {
+                    let _ = child.start_kill();
+                    child.wait().await?
+                }
+            };
+        }
+    };
+    kill_group(child.as_mut());
+    let stdout = stdout.await.unwrap_or_default();
+    let stderr = stderr.await.unwrap_or_default();
+    Ok(HeavyRun { run: Run { code: status.code(), stdout, stderr, timed_out }, queued: timed_out && waiting })
+}
+
 /// TERM to the whole group (Windows: the job ends at once; a console has no TERM).
 fn terminate(child: &mut dyn ChildWrapper) {
     #[cfg(unix)]
@@ -123,6 +237,36 @@ mod tests {
 
     fn alive(pid: i32) -> bool {
         unsafe { libc::kill(pid, 0) == 0 }
+    }
+
+    fn heavy(args: &[&str], timeout_ms: u64, queue_ms: u64) -> HeavyRun {
+        let spec = Spec { program: "/bin/sh", args, cwd: Path::new("/"), env: None, timeout: Duration::from_millis(timeout_ms), grace: Duration::from_millis(300), keep: 1024 * 1024 };
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(run_heavy_aware(spec, Duration::from_millis(queue_ms))).unwrap()
+    }
+
+    #[test]
+    fn a_run_waiting_for_a_heavy_slot_runs_on_the_queues_clock_then_its_own() {
+        // Waits 600 ms for a slot (past its own 300 ms), then finishes 100 ms after getting it.
+        let done = heavy(&["-c", "echo '[heavy] waiting for a slot' >&2; sleep 0.6; echo '[heavy] got a slot' >&2; sleep 0.1; echo done"], 300, 2000);
+        assert_eq!((done.run.code, done.run.timed_out, done.queued), (Some(0), false, false), "{:?}", String::from_utf8_lossy(&done.run.stderr));
+        assert_eq!(done.run.stdout, b"done\n");
+        // Still waiting past the queue's clock: timed out queued, so nothing ran.
+        let queued = heavy(&["-c", "echo '[heavy] waiting for a slot' >&2; sleep 5"], 300, 400);
+        assert_eq!((queued.run.timed_out, queued.queued), (true, true));
+        // Its own timeout runs afresh from the slot: past it, a plain timeout.
+        let slow = heavy(&["-c", "echo '[heavy] waiting for a slot' >&2; sleep 0.1; echo '[heavy] got a slot' >&2; sleep 5"], 300, 2000);
+        assert_eq!((slow.run.timed_out, slow.queued), (true, false));
+        // No queue at all: its own timeout.
+        let plain = heavy(&["-c", "sleep 5"], 200, 5000);
+        assert_eq!((plain.run.timed_out, plain.queued), (true, false));
+    }
+
+    #[test]
+    fn the_last_heavy_line_decides() {
+        assert_eq!(heavy_state(b"x"), None);
+        assert_eq!(heavy_state(b"[heavy] waiting for a slot\n"), Some(true));
+        assert_eq!(heavy_state(b"[heavy] waiting for a slot\n[heavy] got a slot\n"), Some(false));
+        assert_eq!(heavy_state(b"[heavy] got a slot\n[heavy] waiting for a slot\n"), Some(true));
     }
 
     #[tokio::test]
