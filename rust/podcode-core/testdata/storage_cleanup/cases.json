@@ -1,0 +1,3247 @@
+{
+  "gitIsolation": {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1"
+  },
+  "fixtureEnv": {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Fixture",
+    "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+    "GIT_AUTHOR_DATE": "2026-12-01T00:00:00Z",
+    "GIT_COMMITTER_NAME": "Fixture",
+    "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+    "GIT_COMMITTER_DATE": "2026-12-01T00:00:00Z"
+  },
+  "fixtureFlags": [
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "init.defaultBranch=main",
+    "-c",
+    "core.autocrlf=false"
+  ],
+  "executable": "/nonexistent/podcode-runtime/node",
+  "scenarios": [
+    {
+      "name": "build outputs: beside package.json or in a clean repository, never in a dirty one or with tracked files",
+      "steps": [
+        {
+          "mkdir": ".podcode/agents/a1/workspace"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/app/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/app/node_modules/x/index.js",
+          "text": "module.exports = 1;\n"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/app/dist/main.js",
+          "text": "console.log(1);\n"
+        },
+        {
+          "mkdir": ".podcode/agents/a1/workspace/repo"
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/repo",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/repo/.gitignore",
+          "text": "dist/\nbuild-*/\n"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/repo/index.js",
+          "text": "x\n"
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/repo",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/repo",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/repo/dist/out.js",
+          "text": "built\n"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/repo/build-web/a.txt",
+          "text": "abc"
+        },
+        {
+          "mkdir": ".podcode/agents/a1/workspace/dirty"
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/dirty",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/dirty/.gitignore",
+          "text": "dist/\n"
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/dirty",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/dirty",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/dirty/dist/out.js",
+          "text": "built\n"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/dirty/untracked.txt",
+          "text": "u"
+        },
+        {
+          "mkdir": ".podcode/agents/a1/workspace/tracked"
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/tracked",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/tracked/out/kept.txt",
+          "text": "tracked\n"
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/tracked",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": ".podcode/agents/a1/workspace/tracked",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/loose/out/x.txt",
+          "text": "no package.json"
+        },
+        {
+          "write": ".podcode/agents/a1/workspace/app/src/.vite/cache.bin",
+          "text": "cache"
+        },
+        {
+          "mkdir": ".podcode/agents/a9/workspace"
+        },
+        {
+          "write": ".podcode/agents/a9/workspace/app/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/a9/workspace/app/dist/x.js",
+          "text": "busy"
+        }
+      ],
+      "agents": [
+        {
+          "id": "a1",
+          "name": "a1",
+          "status": "done"
+        },
+        {
+          "id": "a9",
+          "name": "a9",
+          "status": "working"
+        }
+      ],
+      "projects": [],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "cleanup": [
+            "build-output:agents/a1/workspace/app/dist",
+            "build-output:agents/a1/workspace/repo/dist",
+            "missing"
+          ]
+        },
+        {
+          "candidates": true
+        },
+        {
+          "effects": true
+        },
+        {
+          "empty": true
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "build-output:agents/a1/workspace/app/dist",
+              "agentId": "a1",
+              "kind": "build-output",
+              "label": "a1: dist",
+              "relPath": "agents/a1/workspace/app/dist",
+              "bytes": 16,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            },
+            {
+              "id": "build-output:agents/a1/workspace/app/node_modules",
+              "agentId": "a1",
+              "kind": "build-output",
+              "label": "a1: node_modules",
+              "relPath": "agents/a1/workspace/app/node_modules",
+              "bytes": 20,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            },
+            {
+              "id": "build-output:agents/a1/workspace/repo/build-web",
+              "agentId": "a1",
+              "kind": "build-output",
+              "label": "a1: build-web",
+              "relPath": "agents/a1/workspace/repo/build-web",
+              "bytes": 3,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            },
+            {
+              "id": "build-output:agents/a1/workspace/repo/dist",
+              "agentId": "a1",
+              "kind": "build-output",
+              "label": "a1: dist",
+              "relPath": "agents/a1/workspace/repo/dist",
+              "bytes": 6,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "cleanup": [
+              "build-output:agents/a1/workspace/app/dist",
+              "build-output:agents/a1/workspace/repo/dist",
+              "missing"
+            ]
+          },
+          "answer": {
+            "backupDir": "backups/storage-cleanup-T-H",
+            "removed": [
+              {
+                "id": "build-output:agents/a1/workspace/app/dist",
+                "bytes": 16
+              },
+              {
+                "id": "build-output:agents/a1/workspace/repo/dist",
+                "bytes": 6
+              }
+            ],
+            "skipped": [
+              {
+                "id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "reason": "No longer eligible or no longer exists; refresh the cleanup list."
+              }
+            ],
+            "freedBytes": 0
+          }
+        },
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "build-output:agents/a1/workspace/app/node_modules",
+              "agentId": "a1",
+              "kind": "build-output",
+              "label": "a1: node_modules",
+              "relPath": "agents/a1/workspace/app/node_modules",
+              "bytes": 20,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            },
+            {
+              "id": "build-output:agents/a1/workspace/repo/build-web",
+              "agentId": "a1",
+              "kind": "build-output",
+              "label": "a1: build-web",
+              "relPath": "agents/a1/workspace/repo/build-web",
+              "bytes": 3,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/a1",
+              "d .podcode/agents/a1/workspace",
+              "d .podcode/agents/a1/workspace/app",
+              "d .podcode/agents/a1/workspace/app/node_modules",
+              "d .podcode/agents/a1/workspace/app/node_modules/x",
+              "f .podcode/agents/a1/workspace/app/node_modules/x/index.js 20",
+              "f .podcode/agents/a1/workspace/app/package.json 2",
+              "d .podcode/agents/a1/workspace/app/src",
+              "d .podcode/agents/a1/workspace/app/src/.vite",
+              "f .podcode/agents/a1/workspace/app/src/.vite/cache.bin 5",
+              "d .podcode/agents/a1/workspace/dirty",
+              "d .podcode/agents/a1/workspace/dirty/.git",
+              "f .podcode/agents/a1/workspace/dirty/.gitignore 6",
+              "d .podcode/agents/a1/workspace/dirty/dist",
+              "f .podcode/agents/a1/workspace/dirty/dist/out.js 6",
+              "f .podcode/agents/a1/workspace/dirty/untracked.txt 1",
+              "d .podcode/agents/a1/workspace/loose",
+              "d .podcode/agents/a1/workspace/loose/out",
+              "f .podcode/agents/a1/workspace/loose/out/x.txt 15",
+              "d .podcode/agents/a1/workspace/repo",
+              "d .podcode/agents/a1/workspace/repo/.git",
+              "f .podcode/agents/a1/workspace/repo/.gitignore 15",
+              "d .podcode/agents/a1/workspace/repo/build-web",
+              "f .podcode/agents/a1/workspace/repo/build-web/a.txt 3",
+              "f .podcode/agents/a1/workspace/repo/index.js 2",
+              "d .podcode/agents/a1/workspace/tracked",
+              "d .podcode/agents/a1/workspace/tracked/.git",
+              "d .podcode/agents/a1/workspace/tracked/out",
+              "f .podcode/agents/a1/workspace/tracked/out/kept.txt 8",
+              "d .podcode/agents/a9",
+              "d .podcode/agents/a9/workspace",
+              "d .podcode/agents/a9/workspace/app",
+              "d .podcode/agents/a9/workspace/app/dist",
+              "f .podcode/agents/a9/workspace/app/dist/x.js 4",
+              "f .podcode/agents/a9/workspace/app/package.json 2",
+              "d .podcode/backups",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "d .podcode/backups/storage-cleanup-T-H/agents",
+              "d .podcode/backups/storage-cleanup-T-H/agents/a1",
+              "d .podcode/backups/storage-cleanup-T-H/agents/a1/workspace",
+              "d .podcode/backups/storage-cleanup-T-H/agents/a1/workspace/app",
+              "d .podcode/backups/storage-cleanup-T-H/agents/a1/workspace/app/dist",
+              "f .podcode/backups/storage-cleanup-T-H/agents/a1/workspace/app/dist/main.js 16",
+              "d .podcode/backups/storage-cleanup-T-H/agents/a1/workspace/repo",
+              "d .podcode/backups/storage-cleanup-T-H/agents/a1/workspace/repo/dist",
+              "f .podcode/backups/storage-cleanup-T-H/agents/a1/workspace/repo/dist/out.js 6",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json"
+            ],
+            "refs": {},
+            "worktrees": {},
+            "manifests": {
+              "storage-cleanup-T-H": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": [
+                  {
+                    "id": "build-output:agents/a1/workspace/app/dist",
+                    "kind": "build-output",
+                    "relPath": "agents/a1/workspace/app/dist",
+                    "bytes": 16,
+                    "outcome": "moved"
+                  },
+                  {
+                    "id": "build-output:agents/a1/workspace/repo/dist",
+                    "kind": "build-output",
+                    "relPath": "agents/a1/workspace/repo/dist",
+                    "bytes": 6,
+                    "outcome": "moved"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "op": {
+            "empty": true
+          },
+          "answer": {
+            "freedBytes": 526
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/a1",
+              "d .podcode/agents/a1/workspace",
+              "d .podcode/agents/a1/workspace/app",
+              "d .podcode/agents/a1/workspace/app/node_modules",
+              "d .podcode/agents/a1/workspace/app/node_modules/x",
+              "f .podcode/agents/a1/workspace/app/node_modules/x/index.js 20",
+              "f .podcode/agents/a1/workspace/app/package.json 2",
+              "d .podcode/agents/a1/workspace/app/src",
+              "d .podcode/agents/a1/workspace/app/src/.vite",
+              "f .podcode/agents/a1/workspace/app/src/.vite/cache.bin 5",
+              "d .podcode/agents/a1/workspace/dirty",
+              "d .podcode/agents/a1/workspace/dirty/.git",
+              "f .podcode/agents/a1/workspace/dirty/.gitignore 6",
+              "d .podcode/agents/a1/workspace/dirty/dist",
+              "f .podcode/agents/a1/workspace/dirty/dist/out.js 6",
+              "f .podcode/agents/a1/workspace/dirty/untracked.txt 1",
+              "d .podcode/agents/a1/workspace/loose",
+              "d .podcode/agents/a1/workspace/loose/out",
+              "f .podcode/agents/a1/workspace/loose/out/x.txt 15",
+              "d .podcode/agents/a1/workspace/repo",
+              "d .podcode/agents/a1/workspace/repo/.git",
+              "f .podcode/agents/a1/workspace/repo/.gitignore 15",
+              "d .podcode/agents/a1/workspace/repo/build-web",
+              "f .podcode/agents/a1/workspace/repo/build-web/a.txt 3",
+              "f .podcode/agents/a1/workspace/repo/index.js 2",
+              "d .podcode/agents/a1/workspace/tracked",
+              "d .podcode/agents/a1/workspace/tracked/.git",
+              "d .podcode/agents/a1/workspace/tracked/out",
+              "f .podcode/agents/a1/workspace/tracked/out/kept.txt 8",
+              "d .podcode/agents/a9",
+              "d .podcode/agents/a9/workspace",
+              "d .podcode/agents/a9/workspace/app",
+              "d .podcode/agents/a9/workspace/app/dist",
+              "f .podcode/agents/a9/workspace/app/dist/x.js 4",
+              "f .podcode/agents/a9/workspace/app/package.json 2",
+              "d .podcode/backups"
+            ],
+            "refs": {},
+            "worktrees": {},
+            "manifests": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "linked worktrees: merged and clean qualify; unmerged, dirty, ignored files and busy owners do not; removal keeps a backup ref",
+      "steps": [
+        {
+          "mkdir": "web"
+        },
+        {
+          "git": "web",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "web/README.md",
+          "text": "readme\n"
+        },
+        {
+          "git": "web",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "mkdir": ".podcode/worktrees/b1"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-merged",
+            "$BASE/.podcode/worktrees/b1/feat-merged",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/worktrees/b1/feat-merged/notes.md",
+          "text": "merged work\n"
+        },
+        {
+          "git": ".podcode/worktrees/b1/feat-merged",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": ".podcode/worktrees/b1/feat-merged",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "merged work"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "merge",
+            "-q",
+            "--ff-only",
+            "feat-merged"
+          ]
+        },
+        {
+          "mkdir": ".podcode/worktrees/b2"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-open",
+            "$BASE/.podcode/worktrees/b2/feat-open",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/worktrees/b2/feat-open/new.md",
+          "text": "open\n"
+        },
+        {
+          "git": ".podcode/worktrees/b2/feat-open",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": ".podcode/worktrees/b2/feat-open",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "open"
+          ]
+        },
+        {
+          "mkdir": ".podcode/worktrees/b3"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-dirty",
+            "$BASE/.podcode/worktrees/b3/feat-dirty",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/worktrees/b3/feat-dirty/scratch.txt",
+          "text": "untracked"
+        },
+        {
+          "mkdir": ".podcode/worktrees/b4"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-busy",
+            "$BASE/.podcode/worktrees/b4/feat-busy",
+            "main"
+          ]
+        },
+        {
+          "mkdir": ".podcode/worktrees/b5"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-ignored",
+            "$BASE/.podcode/worktrees/b5/feat-ignored",
+            "main"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "merge",
+            "-q",
+            "--ff-only",
+            "feat-ignored"
+          ]
+        },
+        {
+          "write": ".podcode/worktrees/b5/feat-ignored/.env",
+          "text": "SECRET=x"
+        },
+        {
+          "git": "web",
+          "args": [
+            "config",
+            "core.excludesFile",
+            "$BASE/web-ignore"
+          ]
+        },
+        {
+          "write": "web-ignore",
+          "text": ".env\n"
+        },
+        {
+          "mkdir": ".podcode/agents/b1/workspace"
+        },
+        {
+          "mkdir": ".podcode/agents/b2/workspace"
+        },
+        {
+          "mkdir": ".podcode/agents/b3/workspace"
+        },
+        {
+          "mkdir": ".podcode/agents/b4/workspace"
+        },
+        {
+          "mkdir": ".podcode/agents/b5/workspace"
+        }
+      ],
+      "agents": [
+        {
+          "id": "b1",
+          "name": "b1",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/b1/feat-merged",
+            "branch": "feat-merged",
+            "repoRoot": "web"
+          }
+        },
+        {
+          "id": "b2",
+          "name": "b2",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/b2/feat-open",
+            "branch": "feat-open",
+            "repoRoot": "web"
+          }
+        },
+        {
+          "id": "b3",
+          "name": "b3",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/b3/feat-dirty",
+            "branch": "feat-dirty",
+            "repoRoot": "web"
+          }
+        },
+        {
+          "id": "b4",
+          "name": "b4",
+          "status": "waiting",
+          "worktree": {
+            "path": ".podcode/worktrees/b4/feat-busy",
+            "branch": "feat-busy",
+            "repoRoot": "web"
+          }
+        },
+        {
+          "id": "b5",
+          "name": "b5",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/b5/feat-ignored",
+            "branch": "feat-ignored",
+            "repoRoot": "web"
+          }
+        }
+      ],
+      "projects": [
+        "web"
+      ],
+      "repos": [
+        "web"
+      ],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "cleanup": [
+            "worktree:worktrees/b1/feat-merged"
+          ]
+        },
+        {
+          "effects": true
+        },
+        {
+          "candidates": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "worktree:worktrees/b1/feat-merged",
+              "agentId": "b1",
+              "kind": "worktree",
+              "label": "b1: feat-merged",
+              "relPath": "worktrees/b1/feat-merged",
+              "bytes": "W",
+              "reason": "Clean branch merged into main; a backup ref is kept."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "cleanup": [
+              "worktree:worktrees/b1/feat-merged"
+            ]
+          },
+          "answer": {
+            "backupDir": "backups/storage-cleanup-T-H",
+            "removed": [
+              {
+                "id": "worktree:worktrees/b1/feat-merged",
+                "bytes": "W"
+              }
+            ],
+            "skipped": [],
+            "freedBytes": "W"
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/b1",
+              "d .podcode/agents/b1/workspace",
+              "d .podcode/agents/b2",
+              "d .podcode/agents/b2/workspace",
+              "d .podcode/agents/b3",
+              "d .podcode/agents/b3/workspace",
+              "d .podcode/agents/b4",
+              "d .podcode/agents/b4/workspace",
+              "d .podcode/agents/b5",
+              "d .podcode/agents/b5/workspace",
+              "d .podcode/backups",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/worktrees",
+              "d .podcode/worktrees/b1",
+              "d .podcode/worktrees/b2",
+              "d .podcode/worktrees/b2/feat-open",
+              "f .podcode/worktrees/b2/feat-open/.git",
+              "f .podcode/worktrees/b2/feat-open/README.md 7",
+              "f .podcode/worktrees/b2/feat-open/new.md 5",
+              "f .podcode/worktrees/b2/feat-open/notes.md 12",
+              "d .podcode/worktrees/b3",
+              "d .podcode/worktrees/b3/feat-dirty",
+              "f .podcode/worktrees/b3/feat-dirty/.git",
+              "f .podcode/worktrees/b3/feat-dirty/README.md 7",
+              "f .podcode/worktrees/b3/feat-dirty/notes.md 12",
+              "f .podcode/worktrees/b3/feat-dirty/scratch.txt 9",
+              "d .podcode/worktrees/b4",
+              "d .podcode/worktrees/b4/feat-busy",
+              "f .podcode/worktrees/b4/feat-busy/.git",
+              "f .podcode/worktrees/b4/feat-busy/README.md 7",
+              "f .podcode/worktrees/b4/feat-busy/notes.md 12",
+              "d .podcode/worktrees/b5",
+              "d .podcode/worktrees/b5/feat-ignored",
+              "f .podcode/worktrees/b5/feat-ignored/.env 8",
+              "f .podcode/worktrees/b5/feat-ignored/.git",
+              "f .podcode/worktrees/b5/feat-ignored/README.md 7",
+              "f .podcode/worktrees/b5/feat-ignored/notes.md 12",
+              "d web",
+              "d web/.git",
+              "f web/README.md 7",
+              "f web/notes.md 12",
+              "f web-ignore 5"
+            ],
+            "refs": {
+              "web": [
+                "refs/heads/backup/feat-merged a48da1ee8d7cf20226a1bb4d4925cc8913955adb",
+                "refs/heads/feat-busy a48da1ee8d7cf20226a1bb4d4925cc8913955adb",
+                "refs/heads/feat-dirty a48da1ee8d7cf20226a1bb4d4925cc8913955adb",
+                "refs/heads/feat-ignored a48da1ee8d7cf20226a1bb4d4925cc8913955adb",
+                "refs/heads/feat-merged a48da1ee8d7cf20226a1bb4d4925cc8913955adb",
+                "refs/heads/feat-open 04546163733dfd16bc6462a13f8477af091c0e68",
+                "refs/heads/main a48da1ee8d7cf20226a1bb4d4925cc8913955adb"
+              ]
+            },
+            "worktrees": {
+              "web": [
+                "worktree $BASE/web",
+                "branch refs/heads/main",
+                "worktree $BASE/.podcode/worktrees/b2/feat-open",
+                "branch refs/heads/feat-open",
+                "worktree $BASE/.podcode/worktrees/b3/feat-dirty",
+                "branch refs/heads/feat-dirty",
+                "worktree $BASE/.podcode/worktrees/b4/feat-busy",
+                "branch refs/heads/feat-busy",
+                "worktree $BASE/.podcode/worktrees/b5/feat-ignored",
+                "branch refs/heads/feat-ignored"
+              ]
+            },
+            "manifests": {
+              "storage-cleanup-T-H": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": [
+                  {
+                    "id": "worktree:worktrees/b1/feat-merged",
+                    "kind": "worktree",
+                    "relPath": "worktrees/b1/feat-merged",
+                    "bytes": "W",
+                    "head": "a48da1ee8d7cf20226a1bb4d4925cc8913955adb",
+                    "branch": "feat-merged",
+                    "repoRoot": "$BASE/web",
+                    "backupRef": "refs/heads/backup/feat-merged",
+                    "outcome": "removed"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [],
+          "identities": "none"
+        }
+      ]
+    },
+    {
+      "name": "an earlier backup ref at another commit is kept, and a distinct one made",
+      "steps": [
+        {
+          "mkdir": "web"
+        },
+        {
+          "git": "web",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "web/README.md",
+          "text": "readme\n"
+        },
+        {
+          "git": "web",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "mkdir": ".podcode/worktrees/c1"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-c",
+            "$BASE/.podcode/worktrees/c1/feat-c",
+            "main"
+          ]
+        },
+        {
+          "write": ".podcode/worktrees/c1/feat-c/c.md",
+          "text": "c\n"
+        },
+        {
+          "git": ".podcode/worktrees/c1/feat-c",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": ".podcode/worktrees/c1/feat-c",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "c"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "merge",
+            "-q",
+            "--ff-only",
+            "feat-c"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "update-ref",
+            "refs/heads/backup/feat-c",
+            "main~1"
+          ]
+        },
+        {
+          "mkdir": ".podcode/agents/c1/workspace"
+        }
+      ],
+      "agents": [
+        {
+          "id": "c1",
+          "name": "c1",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/c1/feat-c",
+            "branch": "feat-c",
+            "repoRoot": "web"
+          }
+        }
+      ],
+      "projects": [
+        "web"
+      ],
+      "repos": [
+        "web"
+      ],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "cleanup": [
+            "worktree:worktrees/c1/feat-c"
+          ]
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "worktree:worktrees/c1/feat-c",
+              "agentId": "c1",
+              "kind": "worktree",
+              "label": "c1: feat-c",
+              "relPath": "worktrees/c1/feat-c",
+              "bytes": "W",
+              "reason": "Clean branch merged into main; a backup ref is kept."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "cleanup": [
+              "worktree:worktrees/c1/feat-c"
+            ]
+          },
+          "answer": {
+            "backupDir": "backups/storage-cleanup-T-H",
+            "removed": [
+              {
+                "id": "worktree:worktrees/c1/feat-c",
+                "bytes": "W"
+              }
+            ],
+            "skipped": [],
+            "freedBytes": "W"
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/c1",
+              "d .podcode/agents/c1/workspace",
+              "d .podcode/backups",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/worktrees",
+              "d .podcode/worktrees/c1",
+              "d web",
+              "d web/.git",
+              "f web/README.md 7",
+              "f web/c.md 2"
+            ],
+            "refs": {
+              "web": [
+                "refs/heads/backup/feat-c f1ec1f1e88e9fed5007b6940a05c1d6d979c2df8",
+                "refs/heads/backup/feat-c-storage-cleanup-R b69dd3016d6568b6683748ee11f469e3606b21ae",
+                "refs/heads/feat-c b69dd3016d6568b6683748ee11f469e3606b21ae",
+                "refs/heads/main b69dd3016d6568b6683748ee11f469e3606b21ae"
+              ]
+            },
+            "worktrees": {
+              "web": [
+                "worktree $BASE/web",
+                "branch refs/heads/main"
+              ]
+            },
+            "manifests": {
+              "storage-cleanup-T-H": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": [
+                  {
+                    "id": "worktree:worktrees/c1/feat-c",
+                    "kind": "worktree",
+                    "relPath": "worktrees/c1/feat-c",
+                    "bytes": "W",
+                    "head": "b69dd3016d6568b6683748ee11f469e3606b21ae",
+                    "branch": "feat-c",
+                    "repoRoot": "$BASE/web",
+                    "backupRef": "refs/heads/backup/feat-c-storage-cleanup-R",
+                    "outcome": "removed"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "a stale selection: listed, then changed before the cleanup, is skipped and kept",
+      "steps": [
+        {
+          "mkdir": "web"
+        },
+        {
+          "git": "web",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "web/README.md",
+          "text": "readme\n"
+        },
+        {
+          "git": "web",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "mkdir": ".podcode/worktrees/d1"
+        },
+        {
+          "git": "web",
+          "args": [
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-d",
+            "$BASE/.podcode/worktrees/d1/feat-d",
+            "main"
+          ]
+        },
+        {
+          "mkdir": ".podcode/agents/d1/workspace"
+        },
+        {
+          "write": ".podcode/agents/d1/workspace/app/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/d1/workspace/app/dist/a.js",
+          "text": "a"
+        }
+      ],
+      "agents": [
+        {
+          "id": "d1",
+          "name": "d1",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/d1/feat-d",
+            "branch": "feat-d",
+            "repoRoot": "web"
+          }
+        }
+      ],
+      "projects": [
+        "web"
+      ],
+      "repos": [
+        "web"
+      ],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "steps": [
+            {
+              "write": ".podcode/worktrees/d1/feat-d/new-work.txt",
+              "text": "not yet committed"
+            },
+            {
+              "remove": ".podcode/agents/d1/workspace/app/package.json"
+            }
+          ]
+        },
+        {
+          "cleanup": [
+            "worktree:worktrees/d1/feat-d",
+            "build-output:agents/d1/workspace/app/dist"
+          ]
+        },
+        {
+          "status": {
+            "d1": "working"
+          }
+        },
+        {
+          "candidates": true
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "build-output:agents/d1/workspace/app/dist",
+              "agentId": "d1",
+              "kind": "build-output",
+              "label": "d1: dist",
+              "relPath": "agents/d1/workspace/app/dist",
+              "bytes": 1,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            },
+            {
+              "id": "worktree:worktrees/d1/feat-d",
+              "agentId": "d1",
+              "kind": "worktree",
+              "label": "d1: feat-d",
+              "relPath": "worktrees/d1/feat-d",
+              "bytes": "W",
+              "reason": "Clean branch merged into main; a backup ref is kept."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "steps": [
+              {
+                "write": ".podcode/worktrees/d1/feat-d/new-work.txt",
+                "text": "not yet committed"
+              },
+              {
+                "remove": ".podcode/agents/d1/workspace/app/package.json"
+              }
+            ]
+          }
+        },
+        {
+          "op": {
+            "cleanup": [
+              "worktree:worktrees/d1/feat-d",
+              "build-output:agents/d1/workspace/app/dist"
+            ]
+          },
+          "answer": {
+            "backupDir": null,
+            "removed": [],
+            "skipped": [
+              {
+                "id": "worktree:worktrees/d1/feat-d",
+                "reason": "No longer eligible or no longer exists; refresh the cleanup list."
+              },
+              {
+                "id": "build-output:agents/d1/workspace/app/dist",
+                "reason": "No longer eligible or no longer exists; refresh the cleanup list."
+              }
+            ],
+            "freedBytes": 0
+          }
+        },
+        {
+          "op": {
+            "status": {
+              "d1": "working"
+            }
+          }
+        },
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [],
+          "identities": "none"
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/d1",
+              "d .podcode/agents/d1/workspace",
+              "d .podcode/agents/d1/workspace/app",
+              "d .podcode/agents/d1/workspace/app/dist",
+              "f .podcode/agents/d1/workspace/app/dist/a.js 1",
+              "d .podcode/worktrees",
+              "d .podcode/worktrees/d1",
+              "d .podcode/worktrees/d1/feat-d",
+              "f .podcode/worktrees/d1/feat-d/.git",
+              "f .podcode/worktrees/d1/feat-d/README.md 7",
+              "f .podcode/worktrees/d1/feat-d/new-work.txt 17",
+              "d web",
+              "d web/.git",
+              "f web/README.md 7"
+            ],
+            "refs": {
+              "web": [
+                "refs/heads/feat-d f1ec1f1e88e9fed5007b6940a05c1d6d979c2df8",
+                "refs/heads/main f1ec1f1e88e9fed5007b6940a05c1d6d979c2df8"
+              ]
+            },
+            "worktrees": {
+              "web": [
+                "worktree $BASE/web",
+                "branch refs/heads/main",
+                "worktree $BASE/.podcode/worktrees/d1/feat-d",
+                "branch refs/heads/feat-d"
+              ]
+            },
+            "manifests": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "repository programs never run: hooks, fsmonitor and filters",
+      "steps": [
+        {
+          "mkdir": "web"
+        },
+        {
+          "git": "web",
+          "args": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "web/README.md",
+          "text": "readme\n"
+        },
+        {
+          "write": "web/.gitattributes",
+          "text": "*.md filter=mark\n"
+        },
+        {
+          "git": "web",
+          "args": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "commit",
+            "-q",
+            "-m",
+            "first"
+          ]
+        },
+        {
+          "write": "marker-program",
+          "text": "#!/bin/sh\necho ran >> \"$(dirname \"$0\")/marker\"\ncat\n"
+        },
+        {
+          "chmod": "marker-program",
+          "mode": 493
+        },
+        {
+          "write": "web/.git/hooks/reference-transaction",
+          "text": "#!/bin/sh\necho hook >> MARKER_HOOK\n"
+        },
+        {
+          "chmod": "web/.git/hooks/reference-transaction",
+          "mode": 493
+        },
+        {
+          "write": "web/.git/hooks/post-checkout",
+          "text": "#!/bin/sh\necho hook >> MARKER_CHECKOUT\n"
+        },
+        {
+          "chmod": "web/.git/hooks/post-checkout",
+          "mode": 493
+        },
+        {
+          "git": "web",
+          "args": [
+            "config",
+            "filter.mark.clean",
+            "$BASE/marker-program"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "config",
+            "filter.mark.smudge",
+            "cat"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "config",
+            "core.fsmonitor",
+            "$BASE/marker-program"
+          ]
+        },
+        {
+          "removeAll": "web/MARKER_HOOK"
+        },
+        {
+          "removeAll": "web/MARKER_CHECKOUT"
+        },
+        {
+          "mkdir": ".podcode/worktrees/e1"
+        },
+        {
+          "git": "web",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feat-e",
+            "$BASE/.podcode/worktrees/e1/feat-e",
+            "main"
+          ]
+        },
+        {
+          "git": "web",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "core.fsmonitor=false",
+            "merge",
+            "-q",
+            "--ff-only",
+            "feat-e"
+          ]
+        },
+        {
+          "removeAll": "marker"
+        },
+        {
+          "mkdir": ".podcode/agents/e1/workspace"
+        }
+      ],
+      "agents": [
+        {
+          "id": "e1",
+          "name": "e1",
+          "status": "done",
+          "worktree": {
+            "path": ".podcode/worktrees/e1/feat-e",
+            "branch": "feat-e",
+            "repoRoot": "web"
+          }
+        }
+      ],
+      "projects": [
+        "web"
+      ],
+      "repos": [
+        "web"
+      ],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "cleanup": [
+            "worktree:worktrees/e1/feat-e"
+          ]
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "worktree:worktrees/e1/feat-e",
+              "agentId": "e1",
+              "kind": "worktree",
+              "label": "e1: feat-e",
+              "relPath": "worktrees/e1/feat-e",
+              "bytes": "W",
+              "reason": "Clean branch merged into main; a backup ref is kept."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "cleanup": [
+              "worktree:worktrees/e1/feat-e"
+            ]
+          },
+          "answer": {
+            "backupDir": "backups/storage-cleanup-T-H",
+            "removed": [
+              {
+                "id": "worktree:worktrees/e1/feat-e",
+                "bytes": "W"
+              }
+            ],
+            "skipped": [],
+            "freedBytes": "W"
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/e1",
+              "d .podcode/agents/e1/workspace",
+              "d .podcode/backups",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/worktrees",
+              "d .podcode/worktrees/e1",
+              "f marker-program 51",
+              "d web",
+              "d web/.git",
+              "f web/.gitattributes 17",
+              "f web/README.md 7"
+            ],
+            "refs": {
+              "web": [
+                "refs/heads/backup/feat-e 640fddae53a8908b807faa0987d9c24c2de2f5e7",
+                "refs/heads/feat-e 640fddae53a8908b807faa0987d9c24c2de2f5e7",
+                "refs/heads/main 640fddae53a8908b807faa0987d9c24c2de2f5e7"
+              ]
+            },
+            "worktrees": {
+              "web": [
+                "worktree $BASE/web",
+                "branch refs/heads/main"
+              ]
+            },
+            "manifests": {
+              "storage-cleanup-T-H": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": [
+                  {
+                    "id": "worktree:worktrees/e1/feat-e",
+                    "kind": "worktree",
+                    "relPath": "worktrees/e1/feat-e",
+                    "bytes": "W",
+                    "head": "640fddae53a8908b807faa0987d9c24c2de2f5e7",
+                    "branch": "feat-e",
+                    "repoRoot": "$BASE/web",
+                    "backupRef": "refs/heads/backup/feat-e",
+                    "outcome": "removed"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "emptying backups takes only finished storage-cleanup backups",
+      "steps": [
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000000-0123456789abcdef/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[{\"id\":\"x\",\"outcome\":\"moved\"}]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000000-0123456789abcdef/agents/a/workspace/dist/a.js",
+          "text": "twelve bytes"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000001-0123456789abcdef/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[{\"id\":\"x\",\"outcome\":\"pending\"}]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000002-0123456789abcdef/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[{\"id\":\"x\",\"outcome\":\"quarantined\"}]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000003-0123456789abcdef/manifest.json",
+          "text": "{\"version\":2,\"kind\":\"podcode-storage-cleanup\",\"items\":[]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000004-0123456789abcdef/manifest.json",
+          "text": "{not json"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000005-0123456789abcdef/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[null]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000006-0123456789abcdef/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000006-0123456789abcdef/x.bin",
+          "text": "abcd"
+        },
+        {
+          "write": ".podcode/backups/other-backup/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-17960000000-0123456789abcdef/manifest.json",
+          "text": "{\"version\":1,\"kind\":\"podcode-storage-cleanup\",\"items\":[]}"
+        },
+        {
+          "write": ".podcode/backups/storage-cleanup-1796000000007-0123456789abcdef",
+          "text": "a file, not a folder"
+        }
+      ],
+      "agents": [],
+      "projects": [],
+      "ops": [
+        {
+          "empty": true
+        },
+        {
+          "effects": true
+        },
+        {
+          "empty": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "empty": true
+          },
+          "answer": {
+            "freedBytes": 158
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/backups",
+              "d .podcode/backups/other-backup",
+              "f .podcode/backups/other-backup/manifest.json",
+              "d .podcode/backups/storage-cleanup-17960000000-0123456789abcdef",
+              "f .podcode/backups/storage-cleanup-17960000000-0123456789abcdef/manifest.json",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json",
+              "f .podcode/backups/storage-cleanup-T-H 20"
+            ],
+            "refs": {},
+            "worktrees": {},
+            "manifests": {
+              "other-backup": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": []
+              },
+              "storage-cleanup-17960000000-0123456789abcdef": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": []
+              },
+              "storage-cleanup-T-H": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": [
+                  null
+                ]
+              }
+            }
+          }
+        },
+        {
+          "op": {
+            "empty": true
+          },
+          "answer": {
+            "freedBytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "symlinks: never followed, never a candidate, and a linked backups root blocks moving",
+      "steps": [
+        {
+          "mkdir": ".podcode/agents/f1/workspace"
+        },
+        {
+          "write": ".podcode/agents/f1/workspace/app/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/f1/workspace/app/dist/a.js",
+          "text": "a"
+        },
+        {
+          "write": "outside/dist/b.js",
+          "text": "b"
+        },
+        {
+          "symlink": ".podcode/agents/f1/workspace/linked",
+          "to": "outside"
+        },
+        {
+          "mkdir": "elsewhere"
+        },
+        {
+          "symlink": ".podcode/backups",
+          "to": "elsewhere"
+        }
+      ],
+      "agents": [
+        {
+          "id": "f1",
+          "name": "f1",
+          "status": "done"
+        }
+      ],
+      "projects": [],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "cleanup": [
+            "build-output:agents/f1/workspace/app/dist"
+          ]
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "build-output:agents/f1/workspace/app/dist",
+              "agentId": "f1",
+              "kind": "build-output",
+              "label": "f1: dist",
+              "relPath": "agents/f1/workspace/app/dist",
+              "bytes": 1,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "cleanup": [
+              "build-output:agents/f1/workspace/app/dist"
+            ]
+          },
+          "answer": {
+            "backupDir": "backups/storage-cleanup-T-H",
+            "removed": [],
+            "skipped": [
+              {
+                "id": "build-output:agents/f1/workspace/app/dist",
+                "reason": "Symlink paths are excluded."
+              }
+            ],
+            "freedBytes": 0
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/f1",
+              "d .podcode/agents/f1/workspace",
+              "d .podcode/agents/f1/workspace/app",
+              "d .podcode/agents/f1/workspace/app/dist",
+              "f .podcode/agents/f1/workspace/app/dist/a.js 1",
+              "f .podcode/agents/f1/workspace/app/package.json 2",
+              "l .podcode/agents/f1/workspace/linked",
+              "l .podcode/backups",
+              "d elsewhere",
+              "d outside",
+              "d outside/dist",
+              "f outside/dist/b.js 1"
+            ],
+            "refs": {},
+            "worktrees": {},
+            "manifests": {}
+          }
+        }
+      ]
+    },
+    {
+      "name": "ids must be a list of at most 500 candidate ids",
+      "steps": [
+        {
+          "mkdir": ".podcode"
+        }
+      ],
+      "agents": [],
+      "projects": [],
+      "ops": [
+        {
+          "cleanupRaw": [
+            "not-an-id"
+          ]
+        },
+        {
+          "cleanupRaw": "abc"
+        },
+        {
+          "cleanupRaw": [
+            7
+          ]
+        },
+        {
+          "cleanupRaw": [
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000"
+          ]
+        },
+        {
+          "cleanupRaw": [
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "0000000000000000000000000000000000000000000000000000000000000000"
+          ]
+        },
+        {
+          "cleanupRaw": []
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "cleanupRaw": [
+              "not-an-id"
+            ]
+          },
+          "error": {
+            "status": 400,
+            "message": "Choose at most 500 candidate ids from the cleanup list."
+          }
+        },
+        {
+          "op": {
+            "cleanupRaw": "abc"
+          },
+          "error": {
+            "status": 400,
+            "message": "Choose at most 500 candidate ids from the cleanup list."
+          }
+        },
+        {
+          "op": {
+            "cleanupRaw": [
+              7
+            ]
+          },
+          "error": {
+            "status": 400,
+            "message": "Choose at most 500 candidate ids from the cleanup list."
+          }
+        },
+        {
+          "op": {
+            "cleanupRaw": [
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ]
+          },
+          "error": {
+            "status": 400,
+            "message": "Choose at most 500 candidate ids from the cleanup list."
+          }
+        },
+        {
+          "op": {
+            "cleanupRaw": [
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "0000000000000000000000000000000000000000000000000000000000000000"
+            ]
+          },
+          "answer": {
+            "backupDir": null,
+            "removed": [],
+            "skipped": [
+              {
+                "id": "0000000000000000000000000000000000000000000000000000000000000000",
+                "reason": "No longer eligible or no longer exists; refresh the cleanup list."
+              }
+            ],
+            "freedBytes": 0
+          }
+        },
+        {
+          "op": {
+            "cleanupRaw": []
+          },
+          "answer": {
+            "backupDir": null,
+            "removed": [],
+            "skipped": [],
+            "freedBytes": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "the running app: its folder, and a workspace that may hold a packaged app, are protected",
+      "steps": [
+        {
+          "mkdir": ".podcode/agents/g1/workspace"
+        },
+        {
+          "write": ".podcode/agents/g1/workspace/app/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/g1/workspace/app/dist/PodCode.app/Contents/MacOS/PodCode",
+          "text": "binary"
+        },
+        {
+          "write": ".podcode/agents/g1/workspace/app/node_modules/x.js",
+          "text": "x"
+        },
+        {
+          "mkdir": ".podcode/agents/g2/workspace"
+        },
+        {
+          "write": ".podcode/agents/g2/workspace/site/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/g2/workspace/site/out/index.html",
+          "text": "<p>"
+        },
+        {
+          "mkdir": ".podcode/agents/g3/workspace"
+        },
+        {
+          "write": ".podcode/agents/g3/workspace/tool/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/g3/workspace/tool/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+          "text": "e"
+        },
+        {
+          "write": ".podcode/agents/g3/workspace/tool/dist/x.js",
+          "text": "x"
+        }
+      ],
+      "agents": [
+        {
+          "id": "g1",
+          "name": "g1",
+          "status": "done"
+        },
+        {
+          "id": "g2",
+          "name": "g2",
+          "status": "done"
+        },
+        {
+          "id": "g3",
+          "name": "g3",
+          "status": "done"
+        }
+      ],
+      "projects": [],
+      "desktopExecutable": "$BASE/.podcode/agents/g3/workspace/tool/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "cleanup": [
+            "build-output:agents/g2/workspace/site/out",
+            "build-output:agents/g1/workspace/app/node_modules"
+          ]
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "build-output:agents/g2/workspace/site/out",
+              "agentId": "g2",
+              "kind": "build-output",
+              "label": "g2: out",
+              "relPath": "agents/g2/workspace/site/out",
+              "bytes": 3,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "cleanup": [
+              "build-output:agents/g2/workspace/site/out",
+              "build-output:agents/g1/workspace/app/node_modules"
+            ]
+          },
+          "answer": {
+            "backupDir": "backups/storage-cleanup-T-H",
+            "removed": [
+              {
+                "id": "build-output:agents/g2/workspace/site/out",
+                "bytes": 3
+              }
+            ],
+            "skipped": [
+              {
+                "id": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "reason": "No longer eligible or no longer exists; refresh the cleanup list."
+              }
+            ],
+            "freedBytes": 0
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/g1",
+              "d .podcode/agents/g1/workspace",
+              "d .podcode/agents/g1/workspace/app",
+              "d .podcode/agents/g1/workspace/app/dist",
+              "d .podcode/agents/g1/workspace/app/dist/PodCode.app",
+              "d .podcode/agents/g1/workspace/app/dist/PodCode.app/Contents",
+              "d .podcode/agents/g1/workspace/app/dist/PodCode.app/Contents/MacOS",
+              "f .podcode/agents/g1/workspace/app/dist/PodCode.app/Contents/MacOS/PodCode 6",
+              "d .podcode/agents/g1/workspace/app/node_modules",
+              "f .podcode/agents/g1/workspace/app/node_modules/x.js 1",
+              "f .podcode/agents/g1/workspace/app/package.json 2",
+              "d .podcode/agents/g2",
+              "d .podcode/agents/g2/workspace",
+              "d .podcode/agents/g2/workspace/site",
+              "f .podcode/agents/g2/workspace/site/package.json 2",
+              "d .podcode/agents/g3",
+              "d .podcode/agents/g3/workspace",
+              "d .podcode/agents/g3/workspace/tool",
+              "d .podcode/agents/g3/workspace/tool/dist",
+              "f .podcode/agents/g3/workspace/tool/dist/x.js 1",
+              "d .podcode/agents/g3/workspace/tool/node_modules",
+              "d .podcode/agents/g3/workspace/tool/node_modules/electron",
+              "d .podcode/agents/g3/workspace/tool/node_modules/electron/dist",
+              "d .podcode/agents/g3/workspace/tool/node_modules/electron/dist/Electron.app",
+              "d .podcode/agents/g3/workspace/tool/node_modules/electron/dist/Electron.app/Contents",
+              "d .podcode/agents/g3/workspace/tool/node_modules/electron/dist/Electron.app/Contents/MacOS",
+              "f .podcode/agents/g3/workspace/tool/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron 1",
+              "f .podcode/agents/g3/workspace/tool/package.json 2",
+              "d .podcode/backups",
+              "d .podcode/backups/storage-cleanup-T-H",
+              "d .podcode/backups/storage-cleanup-T-H/agents",
+              "d .podcode/backups/storage-cleanup-T-H/agents/g2",
+              "d .podcode/backups/storage-cleanup-T-H/agents/g2/workspace",
+              "d .podcode/backups/storage-cleanup-T-H/agents/g2/workspace/site",
+              "d .podcode/backups/storage-cleanup-T-H/agents/g2/workspace/site/out",
+              "f .podcode/backups/storage-cleanup-T-H/agents/g2/workspace/site/out/index.html 3",
+              "f .podcode/backups/storage-cleanup-T-H/manifest.json"
+            ],
+            "refs": {},
+            "worktrees": {},
+            "manifests": {
+              "storage-cleanup-T-H": {
+                "version": 1,
+                "kind": "podcode-storage-cleanup",
+                "items": [
+                  {
+                    "id": "build-output:agents/g2/workspace/site/out",
+                    "kind": "build-output",
+                    "relPath": "agents/g2/workspace/site/out",
+                    "bytes": 3,
+                    "outcome": "moved"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "original project folders are excluded, also nested in an agent workspace",
+      "steps": [
+        {
+          "mkdir": ".podcode/agents/h1/workspace"
+        },
+        {
+          "write": ".podcode/agents/h1/workspace/proj/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/h1/workspace/proj/dist/a.js",
+          "text": "a"
+        },
+        {
+          "write": ".podcode/agents/h1/workspace/other/package.json",
+          "text": "{}"
+        },
+        {
+          "write": ".podcode/agents/h1/workspace/other/dist/b.js",
+          "text": "b"
+        }
+      ],
+      "agents": [
+        {
+          "id": "h1",
+          "name": "h1",
+          "status": "done"
+        }
+      ],
+      "projects": [
+        ".podcode/agents/h1/workspace/proj"
+      ],
+      "ops": [
+        {
+          "candidates": true
+        },
+        {
+          "addProject": ".podcode/agents/h1/workspace/other"
+        },
+        {
+          "cleanup": [
+            "build-output:agents/h1/workspace/other/dist"
+          ]
+        },
+        {
+          "effects": true
+        }
+      ],
+      "results": [
+        {
+          "op": {
+            "candidates": true
+          },
+          "answer": [
+            {
+              "id": "build-output:agents/h1/workspace/other/dist",
+              "agentId": "h1",
+              "kind": "build-output",
+              "label": "h1: dist",
+              "relPath": "agents/h1/workspace/other/dist",
+              "bytes": 1,
+              "reason": "Build output; moved to backups, freeing no space until backups are emptied. Refresh afterward for merged worktrees blocked by ignored outputs."
+            }
+          ],
+          "identities": "recorded"
+        },
+        {
+          "op": {
+            "addProject": ".podcode/agents/h1/workspace/other"
+          }
+        },
+        {
+          "op": {
+            "cleanup": [
+              "build-output:agents/h1/workspace/other/dist"
+            ]
+          },
+          "answer": {
+            "backupDir": null,
+            "removed": [],
+            "skipped": [
+              {
+                "id": "build-output:agents/h1/workspace/other/dist",
+                "reason": "No longer eligible or no longer exists; refresh the cleanup list."
+              }
+            ],
+            "freedBytes": 0
+          }
+        },
+        {
+          "op": {
+            "effects": true
+          },
+          "effects": {
+            "tree": [
+              "d .podcode",
+              "d .podcode/agents",
+              "d .podcode/agents/h1",
+              "d .podcode/agents/h1/workspace",
+              "d .podcode/agents/h1/workspace/other",
+              "d .podcode/agents/h1/workspace/other/dist",
+              "f .podcode/agents/h1/workspace/other/dist/b.js 1",
+              "f .podcode/agents/h1/workspace/other/package.json 2",
+              "d .podcode/agents/h1/workspace/proj",
+              "d .podcode/agents/h1/workspace/proj/dist",
+              "f .podcode/agents/h1/workspace/proj/dist/a.js 1",
+              "f .podcode/agents/h1/workspace/proj/package.json 2"
+            ],
+            "refs": {},
+            "worktrees": {},
+            "manifests": {}
+          }
+        }
+      ]
+    }
+  ],
+  "identities": []
+}
