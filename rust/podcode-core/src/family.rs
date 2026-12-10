@@ -36,11 +36,15 @@ pub struct Context {
     core: std::sync::OnceLock<Arc<crate::core_runtime::Runtime>>,
     /// The front door's own port once it listens (main.rs): the one TypeScript calls PUBLIC_PORT.
     public_port: std::sync::OnceLock<u16>,
+    /// The desktop app's runtime, Electron's executable (`--desktop-runtime`, main.rs): what the
+    /// TypeScript server runs as PODCODE_NODE. The storage cleanup protects the running app from it, as
+    /// storageAppProtection does (ACH-385). Unset outside the desktop app: this binary stands in.
+    desktop_runtime: std::sync::OnceLock<PathBuf>,
 }
 
 impl Context {
     pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new() }
+        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new(), desktop_runtime: std::sync::OnceLock::new() }
     }
     /// Makes this front door the core's (ACH-339, `"core": "rust"` only); once.
     pub fn set_core(&self, core: Arc<crate::core_runtime::Runtime>) {
@@ -56,6 +60,14 @@ impl Context {
     /// The front door's port, once it listens: where the hooks and tools reach PodCode.
     pub fn public_port(&self) -> Option<u16> {
         self.public_port.get().copied().filter(|p| *p != 0)
+    }
+    /// Records the desktop app's runtime (main.rs, from `--desktop-runtime`); once.
+    pub fn set_desktop_runtime(&self, runtime: PathBuf) {
+        let _ = self.desktop_runtime.set(runtime);
+    }
+    /// The desktop app's runtime, when Electron started this core.
+    pub fn desktop_runtime(&self) -> Option<&std::path::Path> {
+        self.desktop_runtime.get().map(PathBuf::as_path)
     }
     pub fn set_user_key(&self, key: Option<String>) {
         *self.user_key.write().unwrap() = key.filter(|k| !k.is_empty());
