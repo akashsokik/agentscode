@@ -39,7 +39,7 @@ fn from_ref(e: RefError) -> MailError { MailError { status: e.status, message: e
 // ---- zod 4's issues for the two inputs (server/comms/tools.ts noteAddInput, decisionAddInput) ----
 
 /// zod's name for a JSON value's type.
-fn type_name(v: &Value) -> &'static str {
+pub(super) fn type_name(v: &Value) -> &'static str {
     match v {
         Value::Null => "null",
         Value::Bool(_) => "boolean",
@@ -53,7 +53,7 @@ fn type_name(v: &Value) -> &'static str {
 /// A length check's issue, as zod words it for the value's own kind (a string's characters, counted
 /// in code points, or an array's items). zod runs the checks on a value of the wrong type too, when
 /// it has a length.
-fn size_issues(path: &str, v: &Value, min: Option<usize>, max: Option<usize>, out: &mut Vec<String>) {
+pub(super) fn size_issues(path: &str, v: &Value, min: Option<usize>, max: Option<usize>, out: &mut Vec<String>) {
     let (n, origin, unit) = match v {
         Value::String(s) => (s.chars().count(), "string", "characters"),
         Value::Array(a) => (a.len(), "array", "items"),
@@ -64,7 +64,7 @@ fn size_issues(path: &str, v: &Value, min: Option<usize>, max: Option<usize>, ou
 }
 
 /// `z.string().trim().min(min).max(max)` (optional when `optional`): the trimmed text, or its issues.
-fn text(path: &str, v: Option<&Value>, optional: bool, min: usize, max: usize, out: &mut Vec<String>) -> Option<String> {
+pub(super) fn text(path: &str, v: Option<&Value>, optional: bool, min: usize, max: usize, out: &mut Vec<String>) -> Option<String> {
     match v {
         None if optional => None,
         None => { out.push(format!("{path}: Invalid input: expected string, received undefined")); None }

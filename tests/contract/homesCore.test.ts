@@ -42,19 +42,17 @@ type Stage = (typeof STAGES)[number];
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 /**
- * Under core=rust, the checks that still fail on main 9f03f92b, each with the issues that own the gap:
- * - ACH-416: workingIn is never set (rust/podcode-core/src/core/turns.rs, the whereabouts hooks are no-ops);
+ * Under core=rust, the checks that still fail, each with the issues that own the gap:
  * - ACH-361: .dream.json's turnsSince is not counted when a turn ends (dreamer_turn_ended);
  * - ACH-417: the core has no /__contract/idle, so its debounced writes (queued-prompts.json, the
  *   state.json save) can land after t.idle().
- * The rollback carries the first two over: TypeScript writes workingIn after the keys Rust wrote, and
- * counts on from Rust's turnsSince. These run as todo, so they still say what differs. A check that
- * starts to pass shows as a passing todo: then take its line out.
+ * (ACH-416 set workingIn under core=rust, so the reads match now.) The rollback carries the first
+ * over: TypeScript counts on from Rust's turnsSince. These run as todo, so they still say what
+ * differs. A check that starts to pass shows as a passing todo: then take its line out.
  */
 const RUST_GAPS: Record<string, string> = {
-  'round: reads': 'ACH-416: workingIn is never set under core=rust',
-  'round: data folder bytes': 'ACH-416 (workingIn), ACH-361 (.dream.json turnsSince), ACH-417 (/__contract/idle in the core)',
-  'rollback: data folder bytes': 'ACH-416 and ACH-361, carried through the rollback',
+  'round: data folder bytes': 'ACH-361 (.dream.json turnsSince), ACH-417 (/__contract/idle in the core)',
+  'rollback: data folder bytes': 'ACH-361, carried through the rollback',
 };
 const gap = (check: string) => (CORE === 'rust' ? RUST_GAPS[check] : undefined);
 

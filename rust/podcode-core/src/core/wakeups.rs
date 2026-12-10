@@ -187,6 +187,23 @@ impl WakeupsService {
     }
 
     /// The turn loop takes over starting wake turns (ACH-346).
+    /// manager.ts watcher.note from outside the tick (ACH-409: merge_issue's result for the SuperAgent):
+    /// kept until it may take a turn, as the tick's own notes are, and let go now if it may.
+    pub async fn note(&self, core: &Runtime, agent_id: &str, key: &str, text: &str) {
+        let _one = self.ticking.lock().await;
+        let turns = self.turns.read().unwrap().clone();
+        let comms = self.comms.comms();
+        let update = {
+            let mut store = core.store.lock().await;
+            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), env: self.env.clone(), started: Vec::new(), changed: Vec::new(), update: None };
+            host.note(SuperNote { agent_id: agent_id.into(), key: key.into(), text: text.into(), untrusted: None });
+            host.update.take()
+        };
+        if let Some((super_id, prompt, entry)) = update {
+            turns.start_update(&super_id, prompt, entry);
+        }
+    }
+
     pub fn set_turns(&self, turns: Arc<dyn WakeTurns>) {
         *self.turns.write().unwrap() = turns;
     }

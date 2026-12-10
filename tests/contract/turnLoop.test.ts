@@ -7,7 +7,9 @@
 // unrelated entities differently and still be right. The agents here run on agy (ACP), the stub's
 // general engine; nothing below depends on which engine it is.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { start, type EventStream, type Target } from './target.ts';
@@ -166,6 +168,121 @@ test('stop ends the running turn; a new session starts the next turn fresh', asy
     await agentWhen(s, ada.id, a => settled(a) && a.sessionId === next.sessionId, 'done on the new session', ending);
   } finally {
     await s.close();
+    await t.stop();
+  }
+});
+
+test('an engine switch ends the session; the next turn starts fresh on the new engine with the handoff', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    await t.api.send(ada.id, 'Work on agy');
+    const first = await t.engines.nextTurn({ engine: 'agy', text: 'Work on agy' });
+    const ending = mark(s);
+    await first.complete('Done on agy.');
+    await agentWhen(s, ada.id, settled, 'the agy turn ended', ending);
+
+    // manager.ts switchEngine (ACH-154): the runner goes, the session is dropped, the line is written.
+    const switching = mark(s);
+    // The runner frees itself just after the turn's last event, so a switch at once may still find
+    // it in the turn (409): try again for a moment.
+    let patched = await t.http('PATCH', `/api/agents/${ada.id}`, { engine: 'codex' });
+    for (let i = 0; i < 40 && patched.status === 409 && /middle of a turn/.test(patched.text); i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      patched = await t.http('PATCH', `/api/agents/${ada.id}`, { engine: 'codex' });
+    }
+    assert.equal(patched.status, 200, patched.text);
+    assert.equal(patched.json.engine, 'codex');
+    assert.equal(patched.json.sessionId, null);
+    await agentWhen(s, ada.id, a => (a as Agent & { engine?: string }).engine === 'codex', 'Ada on codex', switching);
+    const line = await entryWhen(s, ada.id, e => e.kind === 'system' && e.text === 'Switched to Codex, new session.', 'the switch line');
+    assert.ok(line);
+
+    await t.api.send(ada.id, 'Work on codex');
+    const next = await t.engines.nextTurn({ engine: 'codex', text: 'Work on codex' });
+    assert.equal(next.fresh, true, 'a new session on the new engine');
+    assert.match(next.prompt, /your engine was switched/, 'the first turn opens with the handoff');
+    const done = mark(s);
+    await next.complete('Done on codex.');
+    await agentWhen(s, ada.id, settled, 'the codex turn ended', done);
+
+    // The handoff is given once: the turn after it has none.
+    await t.api.send(ada.id, 'Again on codex');
+    const again = await t.engines.nextTurn({ engine: 'codex', text: 'Again on codex' });
+    assert.doesNotMatch(again.prompt, /your engine was switched/);
+    await again.complete('Again.');
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
+test('a turn on a project sets where the agent works: the project, its folder and its branch', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    const folder = t.dir('site');
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/.test(key)));
+    Object.assign(env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' });
+    const init = spawnSync('git', ['init', '-q', '-b', 'trunk'], { cwd: folder, env, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(init.status, 0, init.stderr);
+    const project = await t.api.addProject({ path: folder, name: 'site' });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'antigravity', projectId: project.id, autonomy: 'full' });
+    await t.api.send(ada.id, 'Work on the site');
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: 'Work on the site' });
+    // seedWhereabouts at the turn's start, then the branch once git answers (manager.ts moveTo).
+    type Where = { projectId: string; root: string; branch: string | null };
+    const placed = await s.next(m => m?.type === 'agent' && m.agent.id === ada.id && (m.agent.workingIn as Where | undefined)?.branch === 'trunk', 'workingIn with its branch');
+    const where = placed.agent.workingIn as Where;
+    assert.equal(where.projectId, project.id);
+    assert.equal(where.root, fs.realpathSync(folder));
+    await turn.complete('Done.');
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
+test('a channel post that names an agent starts its turn, and the reply goes into the post\'s thread', async () => {
+  const t = await start();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    const channel = await t.api.createChannel({ name: 'build', memberIds: [ada.id] });
+    const root = await t.api.post(channel.id, { text: 'Ada, is the build green?', mentions: [ada.id] });
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: 'Ada, is the build green?' });
+    await turn.complete('The build is green.');
+    // channels.turnEnded: the reply is the agent's post in the thread it was asked in.
+    type Post = { id: string; text: string; threadId?: string | null };
+    let reply: Post | undefined;
+    for (let i = 0; i < 100 && !reply; i++) {
+      const posts = (await t.api.channelPosts(channel.id)) as Post[];
+      reply = posts.find(p => p.text === 'The build is green.');
+      if (!reply) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(reply, 'the reply was posted');
+    assert.equal(reply.threadId, root.id, 'in the post\'s thread');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('an idle Claude process is retired; the next turn resumes the same session in a new one', async () => {
+  // The idle close (manager.ts idleProcessMs), shortened for the run.
+  const t = await start({ env: { PODCODE_CONTRACT_IDLE_MS: '300' } });
+  try {
+    const cy = await t.api.createAgent({ name: 'Cy', engine: 'claude', projectId: null, autonomy: 'full' });
+    await t.api.send(cy.id, 'First');
+    const first = await t.engines.nextTurn({ engine: 'claude', text: 'First' });
+    await first.complete('One.');
+    // Idle a while: the CLI that served the turn is retired.
+    await new Promise(resolve => setTimeout(resolve, 2_500));
+    await t.api.send(cy.id, 'Second');
+    const second = await t.engines.nextTurn({ engine: 'claude', text: 'Second' });
+    assert.notEqual(second.process?.pid, first.process?.pid, 'a new CLI process');
+    assert.equal(second.sessionId, first.sessionId, 'the same session, resumed');
+    await second.complete('Two.');
+  } finally {
     await t.stop();
   }
 });
