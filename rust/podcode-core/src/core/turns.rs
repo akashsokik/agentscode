@@ -105,6 +105,9 @@ pub enum Cmd {
     SwitchEngine { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     /// POST /api/conversations/:id/stop (manager.ts stopConversation).
     StopConversation { id: String, reply: Answer },
+    /// GET /__contract/idle (ACH-417): after every command before it, the prompt queues and the
+    /// Store written now; what is still pending, named (empty: idle).
+    Idle { reply: oneshot::Sender<Vec<String>> },
     /// A line an engine host wrote.
     Line { agent: String, generation: u64, process: u64, msg: Value },
     /// An engine host's process ended.
@@ -236,6 +239,31 @@ impl TurnsService {
 
 fn ok_true(_: &Value, _: Value) -> (StatusCode, Value) { (StatusCode::OK, json!({ "ok": true })) }
 
+/// GET /__contract/idle[?timeoutMs=] (server/contract.ts, ACH-417): 200 `{idle:true}` once the turn
+/// loop has run every command sent before it and the core's debounced writes are on disk
+/// (queued-prompts.json, state.json); 503 `{idle:false, pending}` naming what is left when the time
+/// (50 ms to 60 s, 10 s by default) runs out. It never waits for a turn: that waits on an engine. A
+/// contract run's only: 404 otherwise.
+async fn contract_idle(handle: Option<Handle>, r: CoreRequest) -> Response<Body> {
+    if !super::wakeups::contract_run() { return json_answer(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })); }
+    let Some(handle) = handle else { return super::router::not_ported() };
+    let asked = r.req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("timeoutMs=")).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite());
+    let timeout = std::time::Duration::from_millis(asked.map(|v| v.clamp(50.0, 60_000.0)).unwrap_or(10_000.0) as u64);
+    let deadline = tokio::time::Instant::now() + timeout;
+    let mut pending = vec!["the turn loop".to_string()];
+    while tokio::time::Instant::now() < deadline {
+        let (tx, rx) = oneshot::channel();
+        if handle.tx.send(Cmd::Idle { reply: tx }).is_err() { break; }
+        match tokio::time::timeout_at(deadline, rx).await {
+            Ok(Ok(left)) => pending = left,
+            _ => break,
+        }
+        if pending.is_empty() { return json_answer(StatusCode::OK, &json!({ "idle": true })); }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    json_answer(StatusCode::SERVICE_UNAVAILABLE, &json!({ "idle": false, "pending": pending }))
+}
+
 impl Service for TurnsService {
     fn name(&self) -> &'static str { "turns" }
 
@@ -262,7 +290,14 @@ impl Service for TurnsService {
                 }
             })
         });
-        router.register(Method::POST, "/api/super", create)
+        router.register(Method::POST, "/api/super", create)?;
+        // A contract run's idle (ACH-417): the core's debounced writes are done before it answers.
+        let cell = self.handle.clone();
+        let idle: Handler = Arc::new(move |r: CoreRequest| {
+            let cell = cell.clone();
+            Box::pin(async move { contract_idle(cell.get().cloned(), r).await })
+        });
+        router.register(Method::GET, "/__contract/idle", idle)
     }
 
     fn start(&self, core: Arc<Runtime>) {
@@ -685,6 +720,16 @@ impl Loop {
         }
     }
 
+    /// The core's debounced writes now: the prompt queues, then the Store; what is still pending.
+    async fn idle(&mut self) -> Vec<String> {
+        self.st.queues.flush();
+        let mut pending = Vec::new();
+        if self.st.queues.pending() { pending.push("a prompt-queue write".to_string()); }
+        if let Err(err) = self.core.flush().await { pending.push(format!("a state.json save ({err})")); }
+        if self.core.store.lock().await.dirty() { pending.push("a state.json save".to_string()); }
+        pending
+    }
+
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         while let Some(cmd) = rx.recv().await {
             // Closing: nothing new starts, and an engine host ended with the app is not a turn's end.
@@ -698,6 +743,14 @@ impl Loop {
                 }
                 continue;
             }
+            // The contract run's idle: nothing to start, so before the engines are read.
+            let cmd = match cmd {
+                Cmd::Idle { reply } => {
+                    let _ = reply.send(self.idle().await);
+                    continue;
+                }
+                other => other,
+            };
             if self.engines.is_none() {
                 self.engines = Some(self.core.presentation.engines().await.clone());
             }
@@ -976,6 +1029,8 @@ impl Loop {
 
     fn command(&mut self, store: &mut Store, cmd: Cmd) {
         match cmd {
+            // Answered in run(), before the Store is taken.
+            Cmd::Idle { .. } => {}
             Cmd::Send { agent, body, reply } => {
                 let result = self.send(store, &agent, &body);
                 let _ = reply.send(result.map(|()| Value::Null));

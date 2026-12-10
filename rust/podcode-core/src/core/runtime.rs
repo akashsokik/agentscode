@@ -74,8 +74,12 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         comms.clone(),
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
+        // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
+        Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
-        wakeups,
+        wakeups.clone(),
+        // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
+        Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.

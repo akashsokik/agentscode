@@ -469,7 +469,8 @@ export class AgentManager {
       owners: new WorkOwners(path.join(store.dataDir, 'work')),
       // Through coreReads: under core=rust the Work bridge reads the core's (ACH-365).
       agents: () => this.coreReads.agents(),
-      messages: () => this.coreReads.messages(),
+      // The whole mail, which a tab's read without it never replaces (ACH-422).
+      messages: () => this.coreReads.mail(),
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
@@ -1512,7 +1513,7 @@ export class AgentManager {
    * The real worker is wired only where the server starts (server/index.ts): a manager made anywhere
    * else, a test above all, can never start one and restart the real app; tests stand both in.
    */
-  restartSlotStart: ((options: RestartSlotOptions) => { state: RestartState }) | null = null;
+  restartSlotStart: ((options: RestartSlotOptions) => { state: RestartState } | Promise<{ state: RestartState }>) | null = null;
   restartSlotRead: (options: RestartSlotOptions) => RestartState | null = readRestartState;
   /** The installed app the slot replaces, and a Node outside it that runs the worker. */
   restartSlotPaths: () => { appPath: string; runtime: string | null } = restartPaths;
@@ -2783,7 +2784,7 @@ export class AgentManager {
     return own.length === 1 ? own[0] : undefined;
   }
 
-  private armRestart(input: TakeActionInput, named: Project | undefined, target: Agent, how: { forUser: boolean; verdict: 'act' | 'ask'; approval: SuperAsk | undefined }): unknown {
+  private async armRestart(input: TakeActionInput, named: Project | undefined, target: Agent, how: { forUser: boolean; verdict: 'act' | 'ask'; approval: SuperAsk | undefined }): Promise<unknown> {
     // PodCode's own source: the project named, or the one project that holds PodCode's restart scripts.
     const project = named ?? this.ownProject();
     if (!project) throw new HttpError(400, 'A restart names its project: PodCode\'s own source, whose newest main it builds.');
@@ -2805,7 +2806,7 @@ export class AgentManager {
     }
     let started: RestartState;
     try {
-      started = start(options).state;
+      started = (await start(options)).state;
     } catch (err) {
       throw new HttpError(409, `The restart slot did not start: ${(err as Error).message}`);
     }
@@ -2864,7 +2865,7 @@ export class AgentManager {
       if (!this.restartSlotStart) return fail('The restart slot runs only in the PodCode app; it is not set up here.');
       let started: RestartState;
       try {
-        started = this.restartSlotStart(this.restartOptions(project.path)).state;
+        started = (await this.restartSlotStart(this.restartOptions(project.path))).state;
       } catch (err) {
         return fail(`The restart slot did not start: ${(err as Error).message}`);
       }
