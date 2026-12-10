@@ -108,6 +108,21 @@ async fn door(data: &Path) -> (u16, Arc<Runtime>, Arc<IssuesService>) {
     (port, core, issues)
 }
 
+/// The same, with the turn loop too (it answers /__contract/idle, ACH-417).
+async fn door_with_turns(data: &Path) -> (u16, Arc<Runtime>) {
+    let issues = Arc::new(IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
+    let turns = Arc::new(super::super::turns::TurnsService::with_wakeups(comms.clone(), wakeups.clone()));
+    let core = Runtime::boot(data, vec![issues, comms, wakeups, turns]).unwrap();
+    let context = crate::family::Context::new(data.to_path_buf(), 1, Some(KEY.into()));
+    context.set_core(core.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(crate::proxy::serve(listener, Some(Arc::new(crate::proxy::Front { upstream: 1, hooks: Arc::new(crate::events::NoHooks), families: Vec::new(), context }))));
+    (port, core)
+}
+
 fn watches_of(store: &Store, id: &str) -> Value {
     store.agent(id).and_then(|a| a.get("watches")).cloned().unwrap_or(Value::Null)
 }
@@ -250,8 +265,27 @@ async fn the_contract_clock_and_tick_are_the_core_s_in_a_contract_run_only() {
         let (status, refused) = http(port, "POST", "/__contract/clock", Some(bad)).await;
         assert_eq!((status, refused["error"].as_str().unwrap()), (400, "advanceMs must be a number of milliseconds from 0 to 31536000000."));
     }
+    // /__contract/idle (ACH-417): the core's debounced state.json save is on disk when it answers.
+    assert_eq!(super::super::router::lane_for("/__contract/idle", false), super::super::router::Lane::Core);
+    let idle_root = temp("contract-idle");
+    std::fs::write(idle_root.join("state.json"), json!({ "version": 1, "agents": [] }).to_string()).unwrap();
+    let (idle_port, idle_core) = door_with_turns(&idle_root).await;
+    {
+        let mut store = idle_core.store.lock().await;
+        let mut settings = store.settings().clone();
+        settings.insert("contractIdleMark".into(), json!(true));
+        store.replace_settings(settings);
+        store.save();
+    }
+    let (status, idle) = http(idle_port, "GET", "/__contract/idle", None).await;
+    assert_eq!((status, idle), (200, json!({ "idle": true })));
+    let written: Value = serde_json::from_str(&std::fs::read_to_string(idle_root.join("state.json")).unwrap()).unwrap();
+    assert_eq!(written["settings"]["contractIdleMark"], true, "the save is on disk when idle answers, not a debounce later");
+    assert!(!idle_core.store.lock().await.dirty());
+    let _ = std::fs::remove_dir_all(&idle_root);
     ADVANCED_MS.store(0, Ordering::SeqCst);
     set_contract_run(false);
+    assert_eq!(super::super::router::lane_for("/__contract/idle", false), super::super::router::Lane::Typescript, "not a contract run: TypeScript's (its 404)");
     let _ = std::fs::remove_dir_all(&root);
 }
 

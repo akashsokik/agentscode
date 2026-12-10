@@ -105,9 +105,9 @@ pub fn lane(req: &Request<Incoming>) -> Lane {
     lane_for(req.uri().path(), crate::proxy::is_upgrade(req))
 }
 
-/// A contract run's clock and tick (ACH-344): the core's, as the clock its wake-ups, leases and quiet
+/// A contract run's clock, tick (ACH-344) and idle (ACH-417): the core's, as the clock its wake-ups, leases and quiet
 /// hours read is. Outside a contract run they are not the core's, and TypeScript's 404 stands.
-pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick"];
+pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick", "/__contract/idle"];
 
 pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
