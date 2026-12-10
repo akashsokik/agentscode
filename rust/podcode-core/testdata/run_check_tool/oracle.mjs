@@ -58,6 +58,8 @@ const team = {
   dev: await make('Dee', null, web.id),
 };
 const sup = await h.manager.createSuper();
+// At Full, so its npm checks show scripts stay off for the SuperAgent by its role, not its autonomy.
+h.store.agents.get(sup.id).autonomy = 'full';
 team.sup = sup;
 for (const a of Object.values(team)) h.manager.send(a.id, 'Go.');
 await settle();
