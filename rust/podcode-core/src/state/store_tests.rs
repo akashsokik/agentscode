@@ -127,3 +127,61 @@ fn append_entry_writes_one_json_stringify_line_and_refuses_an_id_that_names_anot
     agent["queued"] = serde_json::json!(0);
     assert!(store.agent_mut("a9").is_none(), "no such agent");
 }
+
+/// ACH-437: state.json written from the Store's own data into the kept buffer is byte for byte the
+/// document the Store used to build first (json! of copies, then jsjson::to_string), and a second
+/// flush into the reused buffer writes the same file again.
+#[test]
+fn the_flush_writes_the_same_bytes_as_the_whole_document() {
+    let dir = temp_dir("flush-bytes");
+    let undefined = jsjson::undefined();
+    fs::write(dir.join("state.json"), jsjson::to_string(&json!({
+        "version": 1,
+        "agents": [
+            { "id": "a1", "name": "Ada \"quoted\"\n", "projectIds": ["p1"], "costUsd": 1.0, "big": 1e21, "small": 0.000001 },
+            { "id": "a2", "name": "Bo", "projectIds": null },
+            { "id": "a3", "name": "Cy", "projectIds": ["p1", "p2"], "projectId": "stale" },
+        ],
+        "projects": [{ "id": "p1", "name": "web", "path": "/w" }, { "id": "p2", "name": "api", "path": "C:\\api" }],
+        "settings": { "superPaused": false, "x": [1, 2.5, -0.0] },
+        "messages": (0..2100).map(|n| json!({ "id": format!("m{n}"), "conversationId": format!("c{}", n % 7), "ts": n, "text": "tab\there \u{1}" })).collect::<Vec<_>>(),
+        "conversations": (0..7).map(|n| json!({ "id": format!("c{n}"), "createdAt": n })).collect::<Vec<_>>(),
+        "superPending": [{ "agentId": "a1", "key": "k", "text": "t", "at": 1 }],
+        "channels": [{ "id": "ch1", "name": "general", "memberIds": ["a1"] }],
+    }))).unwrap();
+    let mut store = Store::open(&dir).unwrap();
+    // A key set to undefined keeps its place and is not written, as JavaScript's JSON.stringify.
+    if let Some(a) = store.agents.get_mut("a2").and_then(Value::as_object_mut) { a.insert("gone".into(), undefined.clone()); }
+    store.messages.push(json!({ "id": "late", "skip": undefined }));
+
+    // The Store's document as it used to be built: copies in a json! Value, then serialised whole.
+    let expected = |store: &mut Store| {
+        store.trim_messages();
+        let agents: Vec<Value> = store.agents.values().map(|a| {
+            let mut a = a.clone();
+            if let Some(map) = a.as_object_mut() { map.insert("projectId".into(), legacy_project_id(map.get("projectIds"))); }
+            a
+        }).collect();
+        jsjson::to_string(&json!({
+            "version": 1,
+            "agents": agents,
+            "projects": store.projects.values().cloned().collect::<Vec<_>>(),
+            "settings": Value::Object(store.settings.clone()),
+            "messages": store.messages,
+            "conversations": store.conversations,
+            "superPending": store.super_pending,
+            "channels": store.channels.values().cloned().collect::<Vec<_>>(),
+        }))
+    };
+    let whole = expected(&mut store);
+    assert_eq!(store.snapshot(), whole, "snapshot()");
+    store.flush().unwrap();
+    assert_eq!(fs::read_to_string(dir.join("state.json")).unwrap(), whole, "state.json");
+    let kept = store.flush_buf.capacity();
+    assert!(kept >= whole.len(), "the buffer is kept for the next flush");
+    store.flush().unwrap();
+    assert_eq!(fs::read_to_string(dir.join("state.json")).unwrap(), whole, "a second flush, same bytes");
+    assert_eq!(store.flush_buf.capacity(), kept, "and the same buffer");
+    assert_eq!(store.messages.len(), MAX_MESSAGES, "trimmed as before");
+    let _ = fs::remove_dir_all(&dir);
+}
