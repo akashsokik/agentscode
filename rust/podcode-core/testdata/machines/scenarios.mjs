@@ -151,6 +151,7 @@ export const SCENARIOS = [
       { op: 'request', method: 'GET', url: `/api/storage?agent=${M1.id}--a1` },
       { op: 'request', method: 'GET', url: `/api/work?agent=${M1.id}--a1&project=${M2.id}--p` },
       { op: 'request', method: 'GET', url: `/api/files/read?agent=${M1.id}--a1&path=/a%20b/c+d.txt&ids=${M1.id}--x,y,${M1.id}--z&q=~!'()*%2F%E2%9C%93`, answers: { [A1]: [json(200, { path: '/a b/c d.txt', text: 'hi' })] } },
+      { op: 'request', method: 'GET', url: `/api/work/changes?project=${M1.id}--p1&branch=${M1.id}--feat&project2=${M1.id}--p1`, answers: { [A1]: [json(200, { changes: [{ projectId: 'p1', agentId: 'a1' }] })] } },
       { op: 'request', method: 'GET', url: `/api/git/diff?agent=${M1.id}--a1&path=a/../b`, answers: { [A1]: [json(200, { diff: '' })] } },
       { op: 'request', method: 'GET', url: `/api/terminals/busy?ids=t-local,${M1.id}--t1,${M1.id}--t2,${M2.id}--t3,,mach_ffffffff--t4`, answers: { [A1]: [json(200, { t1: 'vim', t2: 5, t9: 'top' })], [A2]: [{ error: 'gone', code: 'ECONNRESET' }] } },
       { op: 'request', method: 'GET', url: '/api/terminals/busy?ids=t-local' },

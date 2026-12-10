@@ -6206,6 +6206,26 @@
      {
       "op": "request",
       "method": "GET",
+      "url": "/api/work/changes?project=mach_0123abcd--p1&branch=mach_0123abcd--feat&project2=mach_0123abcd--p1",
+      "answers": {
+       "100.64.0.7:4330": [
+        {
+         "status": 200,
+         "json": {
+          "changes": [
+           {
+            "projectId": "p1",
+            "agentId": "a1"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     {
+      "op": "request",
+      "method": "GET",
       "url": "/api/git/diff?agent=mach_0123abcd--a1&path=a/../b",
       "answers": {
        "100.64.0.7:4330": [
@@ -7505,6 +7525,33 @@
         },
         "method": "GET",
         "path": "/api/files/read?agent=a1&path=%2Fa+b%2Fc+d.txt&ids=x%2Cy%2Cz&q=%7E%21%27%28%29*%2F%E2%9C%93",
+        "token": "dev_0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "body": null,
+        "contentType": null,
+        "fileName": null,
+        "timeoutMs": 20000,
+        "keepAlive": true
+       }
+      ],
+      "events": [],
+      "feeds": [],
+      "mail": []
+     },
+     {
+      "out": {
+       "status": 200,
+       "type": "application/json; charset=utf-8",
+       "body": "{\"changes\":[{\"projectId\":\"mach_0123abcd--p1\",\"agentId\":\"mach_0123abcd--a1\"}]}"
+      },
+      "calls": [
+       {
+        "machine": {
+         "id": "mach_0123abcd",
+         "host": "100.64.0.7",
+         "port": 4330
+        },
+        "method": "GET",
+        "path": "/api/work/changes?project=p1&branch=mach_0123abcd--feat&project2=mach_0123abcd--p1",
         "token": "dev_0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         "body": null,
         "contentType": null,
