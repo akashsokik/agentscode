@@ -203,6 +203,52 @@ mod tests {
         while hub.clients() != 0 { tokio::task::yield_now().await; }
     }
 
+    /// A family's part of this Mac's windows (ACH-389): what the machines family gives the core hub.
+    struct Machines(tokio::sync::broadcast::Sender<String>);
+    impl crate::events::EventHooks for Machines {
+        fn active(&self) -> bool { true }
+        fn patch_snapshot(&self, frame: &mut serde_json::Value) -> bool {
+            frame["data"]["agents"].as_array_mut().unwrap().push(json!({ "id": "mach_0a1b2c3d--r1" }));
+            true
+        }
+        fn subscribe(&self) -> Option<tokio::sync::broadcast::Receiver<String>> { Some(self.0.subscribe()) }
+        fn patch_event(&self, frame: &mut serde_json::Value) -> bool {
+            if frame["type"] != "terminals" { return false; }
+            frame["terminals"].as_array_mut().unwrap().push(json!({ "id": "mach_0a1b2c3d--t1" }));
+            true
+        }
+        fn after_snapshot(&self) -> Vec<String> { vec![r#"{"type":"browserTabs","tabs":[],"machineId":"mach_0a1b2c3d"}"#.into()] }
+    }
+
+    #[tokio::test]
+    async fn a_familys_part_reaches_this_macs_windows_and_never_a_devices_feed() {
+        let hub = Arc::new(CoreHub::default());
+        let (own, _) = tokio::sync::broadcast::channel(8);
+        hub.set_hooks(Arc::new(Machines(own.clone())));
+        // The first frames: the snapshot merged, the family's frames right after it, then the rest.
+        let greeting = hub.greet_local(vec![event("snapshot", json!({ "data": { "agents": [] } })), event("terminals", json!({ "terminals": [] }))]);
+        let texts: Vec<String> = greeting.iter().map(ServerEvent::json).collect();
+        assert_eq!(texts, [
+            r#"{"data":{"agents":[{"id":"mach_0a1b2c3d--r1"}]},"type":"snapshot"}"#.to_string(),
+            r#"{"type":"browserTabs","tabs":[],"machineId":"mach_0a1b2c3d"}"#.to_string(),
+            r#"{"terminals":[],"type":"terminals"}"#.to_string(),
+        ]);
+        let (_local, mut local_rx) = hub.join(None);
+        let (_device, mut device_rx) = hub.join(Some(Box::new(|e: &ServerEvent| Some(e.value().clone()))));
+        hub.broadcast(&event("terminals", json!({ "terminals": [{ "id": "t1" }] })), None, Audience::All);
+        assert_eq!(local_rx.try_recv().unwrap(), r#"{"terminals":[{"id":"t1"},{"id":"mach_0a1b2c3d--t1"}],"type":"terminals"}"#, "merged for this Mac");
+        assert_eq!(device_rx.try_recv().unwrap(), r#"{"terminals":[{"id":"t1"}],"type":"terminals"}"#, "as it was for a device");
+        hub.broadcast(&event("refs", json!({})), None, Audience::All);
+        assert_eq!(local_rx.try_recv().unwrap(), r#"{"type":"refs"}"#, "an event the family leaves alone");
+        assert_eq!(device_rx.try_recv().unwrap(), r#"{"type":"refs"}"#);
+        // The family's own events: this Mac's windows only.
+        own.send(r#"{"type":"agent","agent":{"id":"mach_0a1b2c3d--r1","name":"Rae"}}"#.into()).unwrap();
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), local_rx.recv()).await.unwrap().unwrap();
+        assert!(frame.contains("mach_0a1b2c3d--r1"), "{frame}");
+        tokio::task::yield_now().await;
+        assert!(device_rx.try_recv().is_err(), "never to a device");
+    }
+
     #[test]
     fn remote_and_local_audiences() {
         let hub = CoreHub::default();
