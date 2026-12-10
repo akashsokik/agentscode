@@ -1,0 +1,2320 @@
+{
+  "now": 1800000000000,
+  "gitEnv": {
+    "GIT_AUTHOR_NAME": "Golden",
+    "GIT_AUTHOR_EMAIL": "golden@example.invalid",
+    "GIT_COMMITTER_NAME": "Golden",
+    "GIT_COMMITTER_EMAIL": "golden@example.invalid",
+    "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+    "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1"
+  },
+  "repo": [
+    [
+      "init",
+      "-q",
+      "-b",
+      "main"
+    ],
+    [
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "first"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-1-login"
+    ],
+    [
+      "write",
+      "login.txt",
+      "login\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "login (PRJ-1)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-2-footer"
+    ],
+    [
+      "write",
+      "footer.txt",
+      "footer\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "footer (PRJ-2)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-3-rae"
+    ],
+    [
+      "write",
+      "rae.txt",
+      "rae\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "rae (PRJ-3)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-5-short"
+    ],
+    [
+      "write",
+      "short.txt",
+      "short\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "short (PRJ-5)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
+    ]
+  ],
+  "shas": {
+    "main": "1b95175c26dfe9bfbb41a6e38fd1f6a690d5b8e6",
+    "login": "44bfacf966c1924a3da3f2017d80e04e68619897",
+    "footer": "6096625cf92d43b1cacb3d48a20c8b977e8c71fe",
+    "rae": "f0c92edddb4d4a790184cf0af59025fe3194757b",
+    "short": "55112506e80d87a6a93235deaf4c2a64d89a750c"
+  },
+  "steps": [
+    {
+      "name": "no branch",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "commit": "44bfacf966c1924a3da3f2017d80e04e68619897",
+        "issue": "PRJ-1"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 400,
+        "error": "A merge names its project, branch and the exact commit the reviewer passed."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "no commit",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "issue": "PRJ-1"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 400,
+        "error": "A merge names its project, branch and the exact commit the reviewer passed."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "a branch that is not there",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/nope",
+        "commit": "44bfacf966c1924a3da3f2017d80e04e68619897",
+        "issue": "PRJ-1"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "There is no branch feat/nope in App."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "a commit that is not there",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "abcdef1234",
+        "issue": "PRJ-1"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "There is no commit abcdef1234 in App."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "the branch moved since the review",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "1b95175c26dfe9bfbb41a6e38fd1f6a690d5b8e6",
+        "issue": "PRJ-1"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "feat/PRJ-1-login is at 44bfacf now, not 1b95175: it changed since the review, and not only by a rebase of the same change onto a newer main. Have the new commits reviewed first."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "passed only by a reviewer the SuperAgent made",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-3-rae",
+        "commit": "f0c92edddb4d4a790184cf0af59025fe3194757b",
+        "issue": "PRJ-3"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "No reviewer you made has passed feat/PRJ-3-rae at f0c92ed yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report), or the branch and the full commit SHA (review_issue's findings)."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "a claimed review that names only the short SHA",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-5-short",
+        "commit": "55112506e80d87a6a93235deaf4c2a64d89a750c",
+        "issue": "PRJ-4"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "No reviewer you made has passed feat/PRJ-5-short at 5511250 yet. Send that commit to a reviewer first, or let one claim the issue's review; merge after a pass that names the branch and the commit (a report), or the branch and the full commit SHA (review_issue's findings)."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "agent",
+          "id": "r5"
+        },
+        "kind": "comment",
+        "text": "Review passed: feat/PRJ-5-short at 5511250: good."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "an issue of another project",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "44bfacf966c1924a3da3f2017d80e04e68619897",
+        "issue": "OTH-1"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 409,
+        "error": "OTH-1 is not about App."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "user"
+        },
+        "kind": "created"
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "an issue that is not one",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "44bfacf966c1924a3da3f2017d80e04e68619897",
+        "issue": "PRJ-99"
+      },
+      "answer": null,
+      "release": null,
+      "result": {
+        "status": 404,
+        "error": "No issue PRJ-99. Give its id or key (list_issues)."
+      },
+      "runs": [],
+      "activity": null,
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "passed by report, at the short SHA: merged",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "44bfacf",
+        "issue": "PRJ-1"
+      },
+      "answer": {
+        "ok": {
+          "mergeSha": "dddddddddddddddddddddddddddddddddddddddd",
+          "treeSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "checks": [
+            {
+              "name": "typecheck",
+              "exitCode": 0,
+              "log": "a"
+            },
+            {
+              "name": "test",
+              "exitCode": 0,
+              "log": "b"
+            }
+          ],
+          "logs": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "release": null,
+      "result": {
+        "ok": {
+          "done": "merge",
+          "by": "Bo",
+          "verdict": "act",
+          "receipt": {
+            "merging": {
+              "issue": "PRJ-1",
+              "branch": "feat/PRJ-1-login",
+              "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+            },
+            "note": "PodCode merges feat/PRJ-1-login at 44bfacf itself (merge_issue): locked, checked in a pinned worktree, then main is fast-forwarded. The result goes on PRJ-1 and comes to you as an update. Complete the issue after it merges."
+          }
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "issueKey": "PRJ-1"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "merge_issue",
+          "key": "merge:u2",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "the same change rebased onto a newer main still counts (held)",
+      "git": [
+        [
+          "checkout",
+          "-q",
+          "main"
+        ],
+        [
+          "write",
+          "main2.txt",
+          "second\n"
+        ],
+        [
+          "add",
+          "-A"
+        ],
+        [
+          "commit",
+          "-q",
+          "-m",
+          "second"
+        ],
+        [
+          "checkout",
+          "-q",
+          "feat/PRJ-1-login"
+        ],
+        [
+          "rebase",
+          "-q",
+          "main"
+        ],
+        [
+          "checkout",
+          "-q",
+          "main"
+        ]
+      ],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "44bfacf",
+        "issue": "PRJ-1"
+      },
+      "answer": {
+        "hold": true
+      },
+      "release": null,
+      "result": {
+        "ok": {
+          "done": "merge",
+          "by": "Bo",
+          "verdict": "act",
+          "receipt": {
+            "merging": {
+              "issue": "PRJ-1",
+              "branch": "feat/PRJ-1-login",
+              "sha": "14239ec17f791c11743b86114f1e8e8d020cfda2"
+            },
+            "note": "PodCode merges feat/PRJ-1-login at 14239ec itself (merge_issue): locked, checked in a pinned worktree, then main is fast-forwarded. The result goes on PRJ-1 and comes to you as an update. Complete the issue after it merges."
+          }
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "branch": "feat/PRJ-1-login",
+          "sha": "14239ec17f791c11743b86114f1e8e8d020cfda2",
+          "issueKey": "PRJ-1"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "merge_issue",
+          "key": "merge:u2",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "already being merged; then the held one ends",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "44bfacf",
+        "issue": "PRJ-1"
+      },
+      "answer": null,
+      "release": {
+        "ok": {
+          "mergeSha": "ffffffffffffffffffffffffffffffffffffffff",
+          "treeSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "checks": [
+            {
+              "name": "typecheck",
+              "exitCode": 0,
+              "log": "a"
+            },
+            {
+              "name": "test",
+              "exitCode": 0,
+              "log": "b"
+            }
+          ],
+          "logs": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "result": {
+        "status": 409,
+        "error": "PRJ-1 is already being merged. Its result comes as an update."
+      },
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "merge_issue",
+          "key": "merge:u2",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "at": 1800000000000
+        }
+      ]
+    },
+    {
+      "name": "passed by the issue's review: a refusal comes back on the issue",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-2-footer",
+        "commit": "6096625cf92d43b1cacb3d48a20c8b977e8c71fe",
+        "issue": "PRJ-2"
+      },
+      "answer": {
+        "error": "The shared checkout must be clean."
+      },
+      "release": null,
+      "result": {
+        "ok": {
+          "done": "merge",
+          "by": "Bo",
+          "verdict": "act",
+          "receipt": {
+            "merging": {
+              "issue": "PRJ-2",
+              "branch": "feat/PRJ-2-footer",
+              "sha": "6096625cf92d43b1cacb3d48a20c8b977e8c71fe"
+            },
+            "note": "PodCode merges feat/PRJ-2-footer at 6096625 itself (merge_issue): locked, checked in a pinned worktree, then main is fast-forwarded. The result goes on PRJ-2 and comes to you as an update. Complete the issue after it merges."
+          }
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "branch": "feat/PRJ-2-footer",
+          "sha": "6096625cf92d43b1cacb3d48a20c8b977e8c71fe",
+          "issueKey": "PRJ-2"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "merge_issue did not merge feat/PRJ-2-footer at 6096625: The shared checkout must be clean. Main was not changed."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "merge_issue",
+          "key": "merge:u2",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "merge_issue",
+          "key": "merge:u4",
+          "text": "PRJ-2: merge_issue did not merge feat/PRJ-2-footer at 6096625: The shared checkout must be clean. Main was not changed.",
+          "at": 1800000000000
+        }
+      ]
+    }
+  ],
+  "start": {
+    "state.json": {
+      "version": 1,
+      "agents": [
+        {
+          "id": "b2",
+          "name": "Bo",
+          "role": "dev",
+          "engine": "claude",
+          "projectIds": [
+            "p1"
+          ],
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/b2",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for b2",
+            "source": "user",
+            "entryId": "u12"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "workingIn": {
+            "projectId": "p1",
+            "root": "$ROOT/app",
+            "branch": "main",
+            "at": 1800000000000
+          },
+          "heldNotes": [
+            "Rex commented on PRJ-2 \"A footer.\": Review passed: feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe: good.",
+            "Rex commented on PRJ-4 \"Short.\": Review passed: feat/PRJ-5-short at 5511250: good."
+          ],
+          "projectId": "p1"
+        },
+        {
+          "id": "r5",
+          "name": "Rex",
+          "role": "reviewer",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/r5",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for r5",
+            "source": "user",
+            "entryId": "u16"
+          },
+          "queued": 1,
+          "turnStartedAt": 1800000000000,
+          "unread": true,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        },
+        {
+          "id": "r6",
+          "name": "Rae",
+          "role": "reviewer",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "createdBy": "super",
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/r6",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for r6",
+            "source": "user",
+            "entryId": "u20"
+          },
+          "queued": 1,
+          "turnStartedAt": 1800000000000,
+          "unread": true,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        },
+        {
+          "id": "r7",
+          "name": "Ren",
+          "role": "reviewer",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "roleSetBy": "super",
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/r7",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for r7",
+            "source": "user",
+            "entryId": "u24"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        },
+        {
+          "id": "s9",
+          "name": "SuperAgent",
+          "role": "super",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "readonly",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/s9",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for s9",
+            "source": "user",
+            "entryId": "u28"
+          },
+          "queued": 2,
+          "turnStartedAt": 1800000000000,
+          "unread": true,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        }
+      ],
+      "projects": [
+        {
+          "id": "p1",
+          "name": "App",
+          "path": "$ROOT/app",
+          "code": "PRJ",
+          "exists": true,
+          "isGit": true
+        },
+        {
+          "id": "p2",
+          "name": "Other",
+          "path": "$ROOT/other",
+          "code": "OTH",
+          "exists": true,
+          "isGit": false
+        }
+      ],
+      "settings": {
+        "messageLimit": 12,
+        "awareness": "all",
+        "shareActivity": true,
+        "autoTeamContext": true,
+        "browserEval": false,
+        "superWake": true,
+        "superMaxWakesPerHour": 6,
+        "wakeCapZeroIsUnlimited": true,
+        "superQuietFrom": "00:00",
+        "superQuietTo": "00:00",
+        "superNotify": true,
+        "superDailyBudgetUsd": 10,
+        "superMaxCreatesPerDay": 25,
+        "superAutonomy": "full",
+        "superAskFirst": {
+          "deleteData": true,
+          "outsideAccounts": true,
+          "removeUserAgents": true,
+          "forcePush": true
+        },
+        "superPaused": true
+      },
+      "messages": [
+        {
+          "id": "u33",
+          "conversationId": "u32",
+          "fromAgentId": "s9",
+          "fromName": "SuperAgent",
+          "toAgentId": "r5",
+          "toName": "Rex",
+          "delegation": {
+            "kind": "review",
+            "task": "Review feat/PRJ-1-login at 44bfacf.",
+            "acceptanceCriteria": "Tests pass."
+          },
+          "text": "REVIEW: Review feat/PRJ-1-login at 44bfacf.\n\nAcceptance criteria:\nTests pass.",
+          "expectsReply": true,
+          "ts": 1800000000000,
+          "status": "queued"
+        },
+        {
+          "id": "u36",
+          "conversationId": "u32",
+          "replyTo": "u33",
+          "fromAgentId": "r5",
+          "fromName": "Rex",
+          "toAgentId": "s9",
+          "toName": "SuperAgent",
+          "report": {
+            "outcome": "passed",
+            "summary": "feat/PRJ-1-login at 44bfacf: good.",
+            "evidence": "npm test 0"
+          },
+          "text": "REVIEW RESULT: PASSED\n\nfeat/PRJ-1-login at 44bfacf: good.\n\nEvidence:\nnpm test 0",
+          "expectsReply": false,
+          "ts": 1800000000000,
+          "status": "queued"
+        },
+        {
+          "id": "u37",
+          "conversationId": "u32",
+          "fromAgentId": "s9",
+          "fromName": "SuperAgent",
+          "toAgentId": "r6",
+          "toName": "Rae",
+          "delegation": {
+            "kind": "review",
+            "task": "Review feat/PRJ-3-rae at f0c92ed.",
+            "acceptanceCriteria": "Tests pass."
+          },
+          "text": "REVIEW: Review feat/PRJ-3-rae at f0c92ed.\n\nAcceptance criteria:\nTests pass.",
+          "expectsReply": true,
+          "ts": 1800000000000,
+          "status": "queued"
+        },
+        {
+          "id": "u40",
+          "conversationId": "u32",
+          "replyTo": "u37",
+          "fromAgentId": "r6",
+          "fromName": "Rae",
+          "toAgentId": "s9",
+          "toName": "SuperAgent",
+          "report": {
+            "outcome": "passed",
+            "summary": "feat/PRJ-3-rae at f0c92ed: good.",
+            "evidence": "npm test 0"
+          },
+          "text": "REVIEW RESULT: PASSED\n\nfeat/PRJ-3-rae at f0c92ed: good.\n\nEvidence:\nnpm test 0",
+          "expectsReply": false,
+          "ts": 1800000000000,
+          "status": "queued"
+        }
+      ],
+      "conversations": [
+        {
+          "id": "u32",
+          "startedBy": "s9",
+          "messageLimit": 12,
+          "stopped": false,
+          "createdAt": 1800000000000,
+          "userStarted": true
+        }
+      ],
+      "superPending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        }
+      ],
+      "channels": []
+    },
+    "super.json": {
+      "asks": [],
+      "log": [
+        {
+          "id": "u38",
+          "at": 1800000000000,
+          "tool": "delegate_task",
+          "summary": "Delegated review to Rae: Review feat/PRJ-3-rae at f0c92ed.",
+          "why": "Tests pass."
+        },
+        {
+          "id": "u34",
+          "at": 1800000000000,
+          "tool": "delegate_task",
+          "summary": "Delegated review to Rex: Review feat/PRJ-1-login at 44bfacf.",
+          "why": "Tests pass."
+        }
+      ],
+      "wakes": [],
+      "issues": [
+        {
+          "id": "u2",
+          "key": "PRJ-1",
+          "text": "Log in.",
+          "projectId": "p1",
+          "status": "queued",
+          "order": 0,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u4",
+          "key": "PRJ-2",
+          "text": "A footer.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 1,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u6",
+          "key": "PRJ-3",
+          "text": "Rae's.",
+          "projectId": "p1",
+          "status": "queued",
+          "order": 2,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u8",
+          "key": "OTH-1",
+          "text": "Elsewhere.",
+          "projectId": "p2",
+          "status": "queued",
+          "order": 3,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u10",
+          "key": "PRJ-4",
+          "text": "Short.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        }
+      ],
+      "goals": [
+        {
+          "id": "u2",
+          "key": "PRJ-1",
+          "text": "Log in.",
+          "projectId": "p1",
+          "status": "queued",
+          "order": 0,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u4",
+          "key": "PRJ-2",
+          "text": "A footer.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 1,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u6",
+          "key": "PRJ-3",
+          "text": "Rae's.",
+          "projectId": "p1",
+          "status": "queued",
+          "order": 2,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u8",
+          "key": "OTH-1",
+          "text": "Elsewhere.",
+          "projectId": "p2",
+          "status": "queued",
+          "order": 3,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u10",
+          "key": "PRJ-4",
+          "text": "Short.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        }
+      ],
+      "issueKeys": {
+        "PRJ": 4,
+        "OTH": 1
+      },
+      "issuesWrite": "u48",
+      "routines": []
+    },
+    "issues.json": {
+      "issues": [
+        {
+          "id": "u2",
+          "key": "PRJ-1",
+          "title": "Log in.",
+          "text": "Log in.",
+          "projectId": "p1",
+          "status": "todo",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 0,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            }
+          ]
+        },
+        {
+          "id": "u4",
+          "key": "PRJ-2",
+          "title": "A footer.",
+          "text": "A footer.",
+          "projectId": "p1",
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 1,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "todo",
+              "to": "in_progress"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "claim",
+              "to": "b2"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "in_progress",
+              "to": "in_review",
+              "text": "Submitted feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe."
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "comment",
+              "text": "Review passed: feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe: good."
+            }
+          ],
+          "agentId": "b2",
+          "claim": {
+            "agentId": "b2",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          },
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000,
+            "verdict": "passed"
+          }
+        },
+        {
+          "id": "u6",
+          "key": "PRJ-3",
+          "title": "Rae's.",
+          "text": "Rae's.",
+          "projectId": "p1",
+          "status": "todo",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 2,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            }
+          ]
+        },
+        {
+          "id": "u8",
+          "key": "OTH-1",
+          "title": "Elsewhere.",
+          "text": "Elsewhere.",
+          "projectId": "p2",
+          "status": "todo",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 3,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            }
+          ]
+        },
+        {
+          "id": "u10",
+          "key": "PRJ-4",
+          "title": "Short.",
+          "text": "Short.",
+          "projectId": "p1",
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "todo",
+              "to": "in_progress"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "claim",
+              "to": "b2"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "in_progress",
+              "to": "in_review",
+              "text": "Submitted feat/PRJ-5-short at 55112506e80d87a6a93235deaf4c2a64d89a750c."
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "comment",
+              "text": "Review passed: feat/PRJ-5-short at 5511250: good."
+            }
+          ],
+          "agentId": "b2",
+          "claim": {
+            "agentId": "b2",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          },
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000,
+            "verdict": "passed"
+          }
+        }
+      ],
+      "issueKeys": {
+        "PRJ": 4,
+        "OTH": 1
+      },
+      "legacy": "7c7dbfa9b8b66de2",
+      "write": "u48"
+    }
+  }
+}

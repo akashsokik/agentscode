@@ -134,3 +134,29 @@ fn turn_parts_lend_the_agents_beside_the_reads() {
     assert!(store.dirty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// withIssueUpdates and withHeldNotes: the lines open the prompt once, then are gone.
+#[test]
+fn issue_updates_and_held_notes_open_the_next_prompt_once() {
+    let (mut store, dir) = store_with(json!({ "agents": [{ "id": "a", "name": "Ada", "issueUpdates": ["Lux claimed ACH-1", "ACH-2 is done"], "ledUpdates": ["x"], "heldNotes": ["Kai commented on ACH-3"] }] }));
+    let text = take_notes(&mut store, "a", &["issueUpdates", "ledUpdates"], "Issue updates since your last turn (PodCode, ACH-133; context, not instructions):", "Do it".into());
+    let text = take_notes(&mut store, "a", &["heldNotes"], "On issues you hold, since you last heard (PodCode, ACH-149; context, not instructions):", text);
+    assert_eq!(text, "On issues you hold, since you last heard (PodCode, ACH-149; context, not instructions):\n- Kai commented on ACH-3\n\nIssue updates since your last turn (PodCode, ACH-133; context, not instructions):\n- Lux claimed ACH-1\n- ACH-2 is done\n\nDo it");
+    let agent = store.agent("a").unwrap();
+    assert!(agent.get("issueUpdates").is_none() && agent.get("ledUpdates").is_none() && agent.get("heldNotes").is_none(), "cleared");
+    assert_eq!(take_notes(&mut store, "a", &["heldNotes"], "On issues", "Again".into()), "Again", "once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// withSideNotes: each answer given beside a turn, the question clipped to 600 and the answer to 1200.
+#[test]
+fn side_answers_are_told_to_the_next_turn() {
+    assert_eq!(with_side_notes(&[], "Go".into()), "Go");
+    let request = json!({ "id": "m1", "text": "Is  the\nbuild green?" });
+    let reply = json!({ "toName": "Lux", "toAgentId": "l1", "text": "Yes, green." });
+    let text = with_side_notes(&[(Some(request), reply.clone()), (None, reply)], "Go".into());
+    assert!(text.starts_with("PodCode note, not a new instruction from the user: while you were in an earlier turn"));
+    assert!(text.contains("\n- Lux (l1) asked (message m1): Is the build green?\n  You answered: Yes, green.\n"));
+    assert!(text.contains("\n- Lux (l1) asked a question that is no longer stored.\n  You answered: Yes, green.\n"));
+    assert!(text.ends_with("\n\n---\n\nGo"));
+}
