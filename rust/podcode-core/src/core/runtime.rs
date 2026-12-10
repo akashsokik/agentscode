@@ -125,7 +125,9 @@ impl Runtime {
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         let weak = Arc::downgrade(core);
         handle.spawn(async move {
-            let mut tick = tokio::time::interval(FLUSH_EVERY);
+            // The first tick one period on, not at once: the services read the Store as they start
+            // (try_lock) and must find it free (ACH-380).
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + FLUSH_EVERY, FLUSH_EVERY);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
