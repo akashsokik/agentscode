@@ -68,3 +68,14 @@ test('cargo\'s exit code is the check\'s; an unknown check is refused before car
   assert.deepEqual([wrong.code, wrong.args], [2, null]);
   assert.match(wrong.stderr, /Use: node scripts\/cargo-check\.mjs test\|clippy/);
 });
+
+test('a git folder kept elsewhere (--separate-git-dir) names no shared checkout: rust/target as usual', POSIX, t => {
+  const f = scratch(t);
+  // Beside that git folder is an unrelated rust/ folder: not a checkout to build into.
+  const store = path.join(f.root, 'store');
+  fs.mkdirSync(path.join(store, 'rust'), { recursive: true });
+  const apart = path.join(f.root, 'apart');
+  fs.mkdirSync(path.join(apart, 'rust'), { recursive: true });
+  execFileSync('git', ['init', '-q', '--separate-git-dir', path.join(store, 'apart.git'), apart], { stdio: 'ignore' });
+  assert.deepEqual(f.run(apart, ['test']).args, ['test', '--locked', '--workspace', '--manifest-path', 'rust/Cargo.toml']);
+});
