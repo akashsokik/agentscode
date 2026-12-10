@@ -34,6 +34,7 @@ pub mod lifecycle;
 // R11-7d (ACH-411): the SuperAgent's commands, and what its Autonomy and hand-offs allow.
 pub mod super_gate;
 pub mod super_commands;
+pub mod super_undo;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
 // The issues' updates feed (ACH-425): issueUpdates, ledUpdates, heldNotes and the SuperAgent's feed notes.
