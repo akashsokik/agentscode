@@ -111,8 +111,8 @@ pub trait Family: Send + Sync {
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
         None
     }
-    /// Called once when the front door is ready (main.rs), for a family with work of its own to
-    /// start: R12d's LAN listener (ACH-373). Default: nothing.
+    /// Called once the front door listens, before it serves anything (main.rs), for a family with
+    /// work of its own to start: R12d's LAN listener (ACH-373). Default: nothing.
     fn boot(&self, _front: &Arc<crate::proxy::Front>) {}
     /// Called once when podcode-core stops, on every way out. Default: nothing.
     fn stop(&self) {}

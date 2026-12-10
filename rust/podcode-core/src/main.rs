@@ -209,12 +209,7 @@ async fn main() {
                 }
             }
         }
-        let front = Arc::new(proxy::Front { upstream, hooks, families, context });
-        // A family with work of its own starts it now (R12d's LAN listener, when switched on).
-        for family in &front.families {
-            family.boot(&front);
-        }
-        Some(front)
+        Some(Arc::new(proxy::Front { upstream, hooks, families, context }))
     } else {
         None
     };
@@ -229,6 +224,13 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
+    // A family with work of its own starts it now, once the front door listens and before it serves
+    // anything (R12d's LAN listener, when switched on).
+    if let Some(front) = &front {
+        for family in &front.families {
+            family.boot(front);
+        }
+    }
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
