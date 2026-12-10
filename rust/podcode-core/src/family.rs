@@ -159,6 +159,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::process::ProcessFamily::default()),
         // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
         Arc::new(crate::families::remote::RemoteFamily::new()),
+        // R11-16 (ACH-378): screenshots and the browser tabs under core=rust (TypeScript's otherwise).
+        Arc::new(crate::families::browser::Browser),
     ]
 }
 
