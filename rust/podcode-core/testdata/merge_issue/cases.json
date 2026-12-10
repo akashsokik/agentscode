@@ -3494,7 +3494,11 @@
       },
       "checks": {},
       "answer": {
-        "error": "feat/ACH-212 at 9b362817d376a265850f3b5cbad2ef29eccda7d9 is already merged into main (at 4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21); nothing was merged again and no checks ran."
+        "mergeSha": "4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21",
+        "treeSha": "",
+        "checks": [],
+        "logs": [],
+        "alreadyMerged": true
       },
       "sha": "9b362817d376a265850f3b5cbad2ef29eccda7d9",
       "calls": [
@@ -3653,7 +3657,11 @@
       },
       "checks": {},
       "answer": {
-        "error": "feat/ACH-212 at 9b362817d376a265850f3b5cbad2ef29eccda7d9 is already merged into main (at 9b362817d376a265850f3b5cbad2ef29eccda7d9); nothing was merged again and no checks ran."
+        "mergeSha": "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+        "treeSha": "",
+        "checks": [],
+        "logs": [],
+        "alreadyMerged": true
       },
       "sha": "9b362817d376a265850f3b5cbad2ef29eccda7d9",
       "calls": [

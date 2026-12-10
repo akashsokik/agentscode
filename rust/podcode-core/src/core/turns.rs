@@ -516,6 +516,8 @@ enum Work {
     RunnersDelete(String),
     RunnerFor(String),
     AfterSwitch(String),
+    /// manager.ts dreamer.turnEnded (reason None) and dream(id, reason) (ACH-361), with the Store.
+    Dream { agent: String, reason: Option<String> },
 }
 
 enum Mail {
@@ -691,6 +693,7 @@ fn trace(work: &Work) -> String {
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
         Work::Settled { handle, .. } => format!("settled {handle}"),
         Work::Mail(_) => "mail".into(),
+        Work::Dream { agent, reason } => format!("dream {agent} {}", reason.as_deref().unwrap_or("turnEnded")),
         Work::Channels(_) => "channels".into(),
         Work::Where(_) => "whereabouts".into(),
         Work::Claims(_) => "claims".into(),
@@ -850,7 +853,9 @@ impl Loop {
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
         view.approvals = self.glue.approvals();
-        view.claim_turns = self.st.claim_turns.len();
+        // ACH-440: a slot counts only while its agent has a turn running or waiting; one whose prompt
+        // never ran (dropped with its session) would otherwise hold it for good and stop every wake.
+        view.claim_turns = self.st.claim_turns.iter().filter(|id| self.rt.scoped.get(*id).is_some_and(ScopedRunner::busy)).count();
     }
 
     /// Runs `f` on the glue with the Store's agents and the host beside them.
@@ -888,6 +893,13 @@ impl Loop {
             Work::Hook { agent, hook } => self.hook(store, &agent, hook),
             Work::Settled { handle, outcome } => self.settled(store, handle, outcome),
             Work::Mail(op) => self.mail(store, op),
+            Work::Dream { agent, reason } => {
+                let Some(dreams) = self.core.dreams() else { return };
+                match reason {
+                    None => { if let Some(record) = store.agent(&agent) { dreams.turn_ended(record); } }
+                    Some(reason) => { if let Some(record) = store.agent(&agent) { dreams.maybe(record, &reason); } }
+                }
+            }
             Work::Channels(op) => self.channels(store, op),
             Work::Where(op) => self.whereabouts(store, op),
             Work::Claims(op) => match op {
@@ -1844,8 +1856,8 @@ impl GlueHost for GHost<'_> {
     fn produced_invalidate(&mut self, _id: &str) {}
     fn queues_started(&mut self, id: &str, entry: &str) { self.st.queues.started(id, entry); }
     fn queues_ended(&mut self, id: &str) { self.st.queues.ended(id); }
-    fn dreamer_turn_ended(&mut self, _id: &str) {}
-    fn dream(&mut self, _id: &str, _reason: &str) {}
+    fn dreamer_turn_ended(&mut self, id: &str) { self.push(Work::Dream { agent: id.into(), reason: None }); }
+    fn dream(&mut self, id: &str, reason: &str) { self.push(Work::Dream { agent: id.into(), reason: Some(reason.into()) }); }
     fn add_autonomous_cost(&mut self, _usd: f64) {}
     fn user_work(&mut self, _message_id: Option<&str>) -> bool { false }
     fn note_for_super(&mut self, _id: &str, _task: Option<&Value>, _result: &Value) {}
