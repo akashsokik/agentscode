@@ -1,0 +1,1156 @@
+{
+ "ids": [
+  {
+   "raw": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b",
+   "id": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b"
+  },
+  {
+   "raw": "9B2F4C1E-7A3D-4E5F-8A6B-0C1D2E3F4A5B",
+   "id": "9B2F4C1E-7A3D-4E5F-8A6B-0C1D2E3F4A5B"
+  },
+  {
+   "raw": "ABCDEF01-2345-6789-abcd-ef0123456789",
+   "id": "ABCDEF01-2345-6789-abcd-ef0123456789"
+  },
+  {
+   "raw": "",
+   "id": null
+  },
+  {
+   "raw": "abc",
+   "id": null
+  },
+  {
+   "raw": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5bx",
+   "id": null
+  },
+  {
+   "raw": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b0",
+   "id": null
+  },
+  {
+   "raw": "09b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b",
+   "id": null
+  },
+  {
+   "raw": " 9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b",
+   "id": null
+  },
+  {
+   "raw": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b\n",
+   "id": null
+  },
+  {
+   "raw": "../9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b",
+   "id": null
+  },
+  {
+   "raw": "9b2f4c1e7a3d4e5f8a6b0c1d2e3f4a5b",
+   "id": null
+  },
+  {
+   "raw": "9b2f4c1e_7a3d-4e5f-8a6b-0c1d2e3f4a5b",
+   "id": null
+  },
+  {
+   "raw": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5g",
+   "id": null
+  },
+  {
+   "raw": "ＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡＡ",
+   "id": null
+  },
+  {
+   "raw": 42,
+   "id": null
+  },
+  {
+   "raw": null,
+   "id": null
+  },
+  {
+   "raw": true,
+   "id": null
+  },
+  {
+   "raw": {
+    "id": "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b"
+   },
+   "id": null
+  },
+  {
+   "raw": [
+    "9b2f4c1e-7a3d-4e5f-8a6b-0c1d2e3f4a5b"
+   ],
+   "id": null
+  }
+ ],
+ "lines": [
+  {
+   "name": "a send with no id and nothing in line goes at once; an empty one throws at once",
+   "steps": [
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "hello"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "hello",
+       null
+      ],
+      [
+       "sent",
+       0
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      ""
+     ],
+     "threw": {
+      "status": 400,
+      "message": "Message is empty."
+     },
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "",
+       null
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "not an id",
+      "abc"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "not an id",
+       null
+      ],
+      [
+       "sent",
+       2
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "a send with an id checks the transcript tail first; a retry while it is checked gets its outcome",
+   "steps": [
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "one",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "one again",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "one",
+       "00000000-0000-4000-8000-00000000000a"
+      ],
+      [
+       "sent",
+       0
+      ],
+      [
+       "sent",
+       1
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000a"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "one, later",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "sent",
+       2
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000a"
+     }
+    },
+    {
+     "op": "forget",
+     "args": [],
+     "threw": null,
+     "trace": [],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "after a restart",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      true
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "sent",
+       3
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "sends wait in line behind one being checked and keep their order, with or without ids",
+   "steps": [
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "first",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "second"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "bo",
+      "other agent"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "bo",
+       "other agent",
+       null
+      ],
+      [
+       "sent",
+       2
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "third",
+      "00000000-0000-4000-8000-00000000000b"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "fourth"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "first",
+       "00000000-0000-4000-8000-00000000000a"
+      ],
+      [
+       "sent",
+       0
+      ],
+      [
+       "deliver",
+       "ada",
+       "second",
+       null
+      ],
+      [
+       "sent",
+       1
+      ],
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000b"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 1,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000a"
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "third",
+       "00000000-0000-4000-8000-00000000000b"
+      ],
+      [
+       "sent",
+       3
+      ],
+      [
+       "deliver",
+       "ada",
+       "fourth",
+       null
+      ],
+      [
+       "sent",
+       4
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 2,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000b"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "free again"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "free again",
+       null
+      ],
+      [
+       "sent",
+       5
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 2,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000b"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a refused send rejects its callers, the line goes on, and its id can be sent again",
+   "steps": [
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "retry joins",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "next"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "",
+       "00000000-0000-4000-8000-00000000000a"
+      ],
+      [
+       "failed",
+       0,
+       400,
+       "Message is empty."
+      ],
+      [
+       "failed",
+       1,
+       400,
+       "Message is empty."
+      ],
+      [
+       "deliver",
+       "ada",
+       "next",
+       null
+      ],
+      [
+       "sent",
+       2
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "fixed",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "fixed",
+       "00000000-0000-4000-8000-00000000000a"
+      ],
+      [
+       "sent",
+       3
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000a"
+     }
+    }
+   ]
+  },
+  {
+   "name": "a transcript that cannot be read fails that send only",
+   "steps": [
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "one",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "two",
+      "00000000-0000-4000-8000-00000000000b"
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tailFails",
+     "args": [
+      "EIO: i/o error"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "failed",
+       0,
+       null,
+       "EIO: i/o error"
+      ],
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000b"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      true
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "sent",
+       1
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "one",
+      "00000000-0000-4000-8000-00000000000a"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000a"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 0,
+      "first": null,
+      "last": null
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "one",
+       "00000000-0000-4000-8000-00000000000a"
+      ],
+      [
+       "sent",
+       2
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1,
+      "first": "00000000-0000-4000-8000-00000000000a",
+      "last": "00000000-0000-4000-8000-00000000000a"
+     }
+    }
+   ]
+  },
+  {
+   "name": "the sends taken keep the last 1000, oldest out first, and taking one again does not refresh it; one that fell off is checked in the transcript",
+   "steps": [
+    {
+     "op": "fill",
+     "args": [
+      256,
+      999
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [],
+     "taken": {
+      "size": 999,
+      "first": "00000000-0000-4000-8000-000000000100",
+      "last": "00000000-0000-4000-8000-0000000004e6"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "c",
+      "00000000-0000-4000-8000-00000000000c"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-00000000000c"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 999,
+      "first": "00000000-0000-4000-8000-000000000100",
+      "last": "00000000-0000-4000-8000-0000000004e6"
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "c",
+       "00000000-0000-4000-8000-00000000000c"
+      ],
+      [
+       "sent",
+       0
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000100",
+      "last": "00000000-0000-4000-8000-00000000000c"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "c again",
+      "00000000-0000-4000-8000-00000000000c"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "sent",
+       1
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000100",
+      "last": "00000000-0000-4000-8000-00000000000c"
+     }
+    },
+    {
+     "op": "fill",
+     "args": [
+      4096,
+      2
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000102",
+      "last": "00000000-0000-4000-8000-000000001001"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "first filled",
+      "00000000-0000-4000-8000-000000000100"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-000000000100"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000102",
+      "last": "00000000-0000-4000-8000-000000001001"
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      false
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "deliver",
+       "ada",
+       "first filled",
+       "00000000-0000-4000-8000-000000000100"
+      ],
+      [
+       "sent",
+       2
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000103",
+      "last": "00000000-0000-4000-8000-000000000100"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "pushed out by that send",
+      "00000000-0000-4000-8000-000000000102"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "check",
+       "ada",
+       "00000000-0000-4000-8000-000000000102"
+      ]
+     ],
+     "pending": [
+      "sends being checked for 1 agent(s)"
+     ],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000103",
+      "last": "00000000-0000-4000-8000-000000000100"
+     }
+    },
+    {
+     "op": "tail",
+     "args": [
+      true
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "sent",
+       3
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000103",
+      "last": "00000000-0000-4000-8000-000000000100"
+     }
+    },
+    {
+     "op": "fill",
+     "args": [
+      259,
+      1
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000103",
+      "last": "00000000-0000-4000-8000-000000000100"
+     }
+    },
+    {
+     "op": "fill",
+     "args": [
+      8192,
+      1
+     ],
+     "threw": null,
+     "trace": [],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000104",
+      "last": "00000000-0000-4000-8000-000000002000"
+     }
+    },
+    {
+     "op": "send",
+     "args": [
+      "ada",
+      "still taken",
+      "00000000-0000-4000-8000-000000000104"
+     ],
+     "threw": null,
+     "trace": [
+      [
+       "sent",
+       4
+      ]
+     ],
+     "pending": [],
+     "taken": {
+      "size": 1000,
+      "first": "00000000-0000-4000-8000-000000000104",
+      "last": "00000000-0000-4000-8000-000000002000"
+     }
+    }
+   ]
+  }
+ ],
+ "tails": {
+  "transcripts": {
+   "ada": "{\"id\":\"00000000-0000-4000-8000-00000000000a\",\"kind\":\"user\",\"text\":\"one\",\"ts\":1}\n{\"id\":\"00000000-0000-4000-8000-00000000000b\",\"kind\":\"user\",\"text\":\"two ✓ é\",\"ts\":1}\n",
+   "big": "{\"id\":\"00000000-0000-4000-8000-00000000000a\",\"kind\":\"user\",\"text\":\"early\",\"ts\":1}\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx{\"id\":\"00000000-0000-4000-8000-00000000000b\",\"kind\":\"user\",\"text\":\"late\",\"ts\":1}\n",
+   "spaced": "{\"id\": \"00000000-0000-4000-8000-00000000000a\"}\n{\"text\":\"00000000-0000-4000-8000-00000000000c\"}\n"
+  },
+  "asks": [
+   {
+    "agent": "ada",
+    "id": "00000000-0000-4000-8000-00000000000a",
+    "bytes": null,
+    "found": true
+   },
+   {
+    "agent": "ada",
+    "id": "00000000-0000-4000-8000-00000000000b",
+    "bytes": null,
+    "found": true
+   },
+   {
+    "agent": "ada",
+    "id": "00000000-0000-4000-8000-00000000000c",
+    "bytes": null,
+    "found": false
+   },
+   {
+    "agent": "missing",
+    "id": "00000000-0000-4000-8000-00000000000a",
+    "bytes": null,
+    "found": false
+   },
+   {
+    "agent": "big",
+    "id": "00000000-0000-4000-8000-00000000000a",
+    "bytes": 400,
+    "found": false
+   },
+   {
+    "agent": "big",
+    "id": "00000000-0000-4000-8000-00000000000b",
+    "bytes": 400,
+    "found": true
+   },
+   {
+    "agent": "big",
+    "id": "00000000-0000-4000-8000-00000000000a",
+    "bytes": 10000,
+    "found": true
+   },
+   {
+    "agent": "spaced",
+    "id": "00000000-0000-4000-8000-00000000000a",
+    "bytes": null,
+    "found": false
+   },
+   {
+    "agent": "spaced",
+    "id": "00000000-0000-4000-8000-00000000000c",
+    "bytes": null,
+    "found": false
+   },
+   {
+    "agent": "ada",
+    "id": "two ✓ é",
+    "bytes": null,
+    "found": false
+   }
+  ],
+  "directory": {
+   "found": false
+  }
+ }
+}

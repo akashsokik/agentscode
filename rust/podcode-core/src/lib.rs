@@ -13,3 +13,10 @@ pub mod remote_store;
 pub mod remote_routes;
 // R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
 pub mod superstore;
+// ACH-356: one rule for text others wrote, for the superwatch (main) and dreams (ACH-274).
+pub mod untrusted;
+// JSON as JavaScript reads and writes it, for files TypeScript and Rust both write (ACH-272).
+pub mod js;
+// R11c (ACH-272): the manager's turn loop, library-first behind core=ts until R11 (ACH-276).
+pub mod turns;
+pub mod localtime;

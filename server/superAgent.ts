@@ -12,6 +12,7 @@ import { deepFreeze, fileStamp, settled } from './fileCache.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
+import { inUntrusted } from '../shared/untrusted.ts';
 import { dailyHeld, updateBlocked, wakeHeld, watcherHeld } from './wakeGate.ts';
 
 export { inQuietHours, validQuietTime };
@@ -1544,7 +1545,7 @@ function issueWatch(g: SuperIssue, issues: readonly SuperIssue[], now: number): 
 export function updatePrompt(events: SuperEvent[], openAsks: SuperAsk[], now: number, issues: readonly SuperIssue[] = [], held?: { count: number; reasons: string[] }): string {
   const shown = events.slice(-UPDATE_LINES);
   const time = (ts: number) => new Date(ts).toTimeString().slice(0, 5);
-  const lines = shown.map(e => `- ${time(e.at)} ${e.text}${e.untrusted ? `: <untrusted>${e.untrusted.replace(/<\/?untrusted>/gi, '')}</untrusted>` : ''}`);
+  const lines = shown.map(e => `- ${time(e.at)} ${e.text}${e.untrusted ? `: ${inUntrusted(e.untrusted)}` : ''}`);
   const more = events.length > shown.length ? [`- (${events.length - shown.length} earlier updates left out)`] : [];
   const waiting = openAsks.length ? [``, `Still waiting for the user: ${openAsks.map(a => `"${a.question}"`).join('; ')}. Do not ask these again.`] : [];
   const open = issues.filter(isOpenIssue);

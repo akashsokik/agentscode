@@ -12,6 +12,7 @@
 #![allow(dead_code)] // the wiring slices use what is not yet used here
 
 pub mod hub;
+pub mod issues;
 pub mod router;
 pub mod runtime;
 

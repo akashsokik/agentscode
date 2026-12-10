@@ -2,7 +2,7 @@ import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
 import { mountCoreWork } from './coreWork.ts';
 import type { RendererError } from '../shared/rendererErrors.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
-import { ensurePushGuard, redeemOverride } from './pushGuard.ts';
+import { checkPushGuard, redeemPushOverride } from './pushGuard.ts';
 import { isOpenRoute, safeNext, USER_COOKIE, UserKey, type UserAuth } from './userAuth.ts';
 import { coreRoutesElsewhere } from './coreMode.ts';
 import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
@@ -323,11 +323,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
 
   // The pre-push asks whether a force-push token is good (one the user approved, once), and the
   // git shim asks PodCode to put back a guard file that was changed (server/pushGuard.ts, ALL-D9).
-  app.post('/api/push-guard/redeem', (req, res) => {
-    const result = redeemOverride(req.body?.token, req.body?.refs, req.body?.remote);
+  // With rust.json's "process" family on Rust, the core holds the tokens and files (ACH-268), and the front
+  // door hands it the hooks' calls itself; these pass on any that reach here (a core without the key yet).
+  app.post('/api/push-guard/redeem', async (req, res) => {
+    const result = await redeemPushOverride(req.body?.token, req.body?.refs, req.body?.remote);
     res.status(result.ok ? 200 : 403).json(result);
   });
-  app.post('/api/push-guard/check', (_req, res) => { res.json({ restored: ensurePushGuard() }); });
+  app.post('/api/push-guard/check', async (_req, res) => { res.json({ restored: await checkPushGuard() }); });
   // Agent processes reach this through the comms MCP server; the bearer token identifies them.
   app.post('/api/comms', async (req, res) => {
     const auth = req.headers.authorization ?? '';

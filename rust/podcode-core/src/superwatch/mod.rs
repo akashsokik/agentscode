@@ -17,6 +17,7 @@
 
 use crate::wakeups::gate::{daily_held, update_blocked, wake_held, watcher_held, GateSettings};
 use crate::wakeups::in_quiet_hours;
+use crate::untrusted::in_untrusted;
 use serde_json::{Map, Value};
 
 /// Updates wait this long for more to batch with.
@@ -157,26 +158,6 @@ fn issue_watch(g: &Value, issues: &[Value], now: f64) -> String {
     format!("{claimed}{blocked}")
 }
 
-/// `text.replace(/<\/?untrusted>/gi, '')`.
-fn strip_untrusted_tags(t: &str) -> String {
-    let lower = t.to_ascii_lowercase();
-    let mut out = String::with_capacity(t.len());
-    let mut i = 0;
-    while i < t.len() {
-        let rest = &lower[i..];
-        let skip = ["<untrusted>", "</untrusted>"].iter().find(|tag| rest.starts_with(*tag)).map(|tag| tag.len());
-        match skip {
-            Some(n) => i += n,
-            None => {
-                let c = t[i..].chars().next().unwrap();
-                out.push(c);
-                i += c.len_utf8();
-            }
-        }
-    }
-    out
-}
-
 /// Mail that waited while the SuperAgent could not take a turn: how many, and why.
 pub struct Held {
     pub count: usize,
@@ -194,7 +175,7 @@ pub fn update_prompt(events: &[Value], open_asks: &[Value], now: f64, issues: &[
     let lines: Vec<String> = shown
         .iter()
         .map(|e| {
-            let untrusted = s(e, "untrusted").filter(|u| !u.is_empty()).map(|u| format!(": <untrusted>{}</untrusted>", strip_untrusted_tags(u))).unwrap_or_default();
+            let untrusted = s(e, "untrusted").filter(|u| !u.is_empty()).map(|u| format!(": {}", in_untrusted(u))).unwrap_or_default();
             format!("- {} {}{untrusted}", time(e.get("at").and_then(Value::as_f64).unwrap_or(f64::NAN)), text(e.get("text")))
         })
         .collect();
