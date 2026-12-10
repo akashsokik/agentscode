@@ -136,3 +136,10 @@ async fn a_direct_route_dials_or_uses_the_address() {
     let tests = DirectRoute { dial: Some(dial) };
     assert_eq!(tests.target(None, "192.168.0.2", 4330).await.unwrap(), MachineTarget { host: "127.0.0.1".into(), port: 4331, prefix: None });
 }
+
+#[test]
+fn a_relay_secret_never_shows_in_diagnostics() {
+    let target = MachineTarget { host: "127.0.0.1".into(), port: 1, prefix: Some(vec![0xab; 32]) };
+    let shown = format!("{target:?}");
+    assert!(shown.contains("<redacted>") && !shown.contains("171"), "{shown}");
+}

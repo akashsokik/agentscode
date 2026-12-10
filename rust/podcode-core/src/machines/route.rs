@@ -16,11 +16,18 @@ use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
 use tokio::sync::mpsc;
 
 /// Where to connect: an address, and for a relay the 32 bytes each connection must open with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MachineTarget {
     pub host: String,
     pub port: u16,
     pub prefix: Option<Vec<u8>>,
+}
+
+// A relay's secret never appears in diagnostics (as desktop_channel's Frame).
+impl std::fmt::Debug for MachineTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MachineTarget").field("host", &self.host).field("port", &self.port).field("prefix", &self.prefix.as_ref().map(|_| "<redacted>")).finish()
+    }
 }
 
 /// A failed connection, as Node reports one: its errno-style `code` is what `classify` reads.

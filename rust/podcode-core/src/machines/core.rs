@@ -55,7 +55,7 @@ impl Default for Timings {
 }
 
 /// One request to a machine (machines.ts CallOptions). `keep_alive`: on the connection's own pool.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct CallOptions {
     pub method: String,
     pub path: String,
@@ -65,6 +65,22 @@ pub struct CallOptions {
     pub file_name: Option<String>,
     pub timeout_ms: u64,
     pub keep_alive: bool,
+}
+
+// A device token never appears in diagnostics.
+impl std::fmt::Debug for CallOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CallOptions")
+            .field("method", &self.method)
+            .field("path", &self.path)
+            .field("token", &self.token.as_ref().map(|_| "<redacted>"))
+            .field("body", &self.body.as_ref().map(Vec::len))
+            .field("content_type", &self.content_type)
+            .field("file_name", &self.file_name)
+            .field("timeout_ms", &self.timeout_ms)
+            .field("keep_alive", &self.keep_alive)
+            .finish()
+    }
 }
 
 impl CallOptions {
