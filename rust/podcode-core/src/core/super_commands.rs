@@ -21,7 +21,10 @@ use std::sync::Arc;
 const ASK_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The commands this slice answers (manager.ts SUPER_TOOLS, as they are ported).
-pub const SUPER_COMMANDS: [&str; 10] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue", "create_channel", "update_channel"];
+pub const SUPER_COMMANDS: [&str; 12] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue", "create_channel", "update_channel", "create_agent", "update_agent"];
+/// Roles the SuperAgent may give: any role but its own (comms/tools.ts teamRole).
+const TEAM_ROLES: [&str; 7] = ["dev", "lead", "reviewer", "tester", "planner", "scout", "custom"];
+const ENGINES: [&str; 4] = ["claude", "codex", "orcacode", "antigravity"];
 /// shared/issues.ts ISSUE_TEXT_MAX and ISSUE_TITLE_MAX.
 const ISSUE_TEXT_MAX: usize = 4000;
 const ISSUE_TITLE_MAX: usize = 120;
@@ -79,6 +82,8 @@ pub struct SuperDesk {
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
     /// Approvals a take_action is using now (manager.ts reservedAsks), so two cannot both use one.
     reserved: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// The runtime, for the agent lifecycle's writes (attach).
+    core: std::sync::OnceLock<std::sync::Weak<Runtime>>,
 }
 
 /// The service: once the issues and mail are up, the commands are on the dispatch.
@@ -97,10 +102,12 @@ impl Service for SuperCommandsService {
     fn name(&self) -> &'static str {
         "SuperAgent commands"
     }
-    fn start(&self, _core: Arc<Runtime>) {
+    fn start(&self, core: Arc<Runtime>) {
         let (Some(issues), Some(comms)) = (self.issues.issues(), self.comms.comms()) else { return };
         // manager.ts's clock: the contract clock in a contract run (ACH-344's), the wall clock otherwise.
-        SuperDesk::new(issues, comms.clone(), Arc::new(wall_ms)).register(&comms);
+        let desk = SuperDesk::new(issues, comms.clone(), Arc::new(wall_ms));
+        desk.attach(&core);
+        desk.register(&comms);
     }
 }
 
@@ -121,7 +128,12 @@ impl CommsTool for Tool {
 
 impl SuperDesk {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>, clock: Arc<dyn Fn() -> f64 + Send + Sync>) -> Arc<SuperDesk> {
-        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()) })
+        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new() })
+    }
+
+    /// The runtime the agent commands create and change agents in.
+    pub fn attach(&self, core: &Arc<Runtime>) {
+        let _ = self.core.set(Arc::downgrade(core));
     }
 
     /// The commands on the dispatch, once mail is up.
@@ -150,6 +162,8 @@ impl SuperDesk {
             "update_issue" | "complete_issue" => self.update_issue(core, caller, tool, args).await,
             "create_channel" => self.create_channel(core, caller, args).await,
             "update_channel" => self.update_channel(core, args).await,
+            "create_agent" => self.create_agent(core, caller, args).await,
+            "update_agent" => self.update_agent(core, caller, args).await,
             _ => fail(503, format!("{tool} is not live in the Rust core yet.")),
         }
     }
@@ -844,6 +858,173 @@ impl SuperDesk {
         let store = core.store.lock().await;
         let names: Vec<String> = ids.iter().map(|id| store.agent(id).map(|a| js::string(a.get("name"))).unwrap_or_else(|| "a removed agent".into())).collect();
         if names.is_empty() { "no members".into() } else { names.join(", ") }
+    }
+
+    // ---- agents ------------------------------------------------------------------------------
+
+    fn runtime(&self) -> Result<Arc<Runtime>, MailError> {
+        self.core.get().and_then(std::sync::Weak::upgrade).ok_or(MailError { status: 503, message: "PodCode is closing.".into() })
+    }
+
+    /// manager.ts superHandoffGate (ALL-D9): paused, nothing of its own starts; a shared-history
+    /// rewrite is refused at every level; the gated steps the text mentions go to Decisions.
+    pub async fn handoff_gate(&self, core: &Runtime, caller: &Value, text: &str, starts_work: bool) -> Result<(Vec<&'static str>, bool), MailError> {
+        let for_user = self.serves_user(core, caller).await;
+        if starts_work && !for_user && js::truthy(core.store.lock().await.settings().get("superPaused")) {
+            return fail(409, "The user paused you. Start nothing on your own until they resume.");
+        }
+        if let Some(rewrite) = super::super_gate::forbidden_git(text) {
+            return fail(403, format!("That asks for {rewrite}. Rewriting or force-pushing shared history is never allowed, at any Autonomy level; agents' ordinary pushes that would do it are refused by PodCode's push check too."));
+        }
+        Ok((super::super_gate::gated_verbs(text), for_user))
+    }
+
+    /// manager.ts superCommand create_agent: its role's default permissions, never Full access; on
+    /// Ask and Standard at most superMaxCreatesPerDay a day of its own.
+    async fn create_agent(&self, core: &Runtime, caller: &Value, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            let name = need(text(args, "name", 1, 60))?;
+            let engine = text(args, "engine", 0, usize::MAX)?.unwrap_or_else(|| "claude".into());
+            if !ENGINES.contains(&engine.as_str()) { return Err(()); }
+            let project = text(args, "project", 1, 200)?;
+            let projects = match args.get("projects") {
+                None => None,
+                Some(Value::Array(items)) if (1..=12).contains(&items.len()) => Some(items.iter().map(|v| match v {
+                    Value::String(s) if (1..=200).contains(&js::len(js::trim(s))) => Ok(js::trim(s).to_string()),
+                    _ => Err(()),
+                }).collect::<Result<Vec<_>, ()>>()?),
+                Some(_) => return Err(()),
+            };
+            let role = text(args, "role", 0, usize::MAX)?.unwrap_or_else(|| "dev".into());
+            if !TEAM_ROLES.contains(&role.as_str()) { return Err(()); }
+            let model = text(args, "model", 0, 200)?;
+            let worktree = match args.get("worktree") { None => false, Some(Value::Bool(b)) => *b, Some(_) => return Err(()) };
+            let task = text(args, "task", 0, 10_000)?;
+            Ok((name, engine, project, projects, role, model, worktree, task, need(text(args, "why", 1, 500))?))
+        })();
+        let Ok((name, engine, project, projects, role, model, worktree, task, why)) = parsed else {
+            return fail(400, "Give a name, engine, role, an optional project, model, worktree and first task, and a why.");
+        };
+        // The cap stops only agents it creates on its own: in a turn you gave it, or on mail about work
+        // you asked for, it creates what the work needs.
+        let (gated, for_user) = self.handoff_gate(core, caller, task.as_deref().unwrap_or(""), true).await?;
+        let (level, cap) = {
+            let store = core.store.lock().await;
+            (js::string(store.settings().get("superAutonomy")), store.settings().get("superMaxCreatesPerDay").and_then(Value::as_f64).unwrap_or(f64::NAN))
+        };
+        if !for_user && level != "full" && self.store()?.store.created_since(self.now() - 86_400_000.0).map_err(store_error)? as f64 >= cap {
+            return fail(429, format!("You created {} agents in the last day, the most the user allows (Settings, SuperAgent). Use the agents you have or wait, and say so in one line, without asking (ALL-D15); the user can raise the cap in Settings.", crate::wakeups::js_number(cap).to_string().trim_matches('"')));
+        }
+        if project.is_some() && projects.is_some() {
+            return fail(400, "Give project or projects, not both.");
+        }
+        let refs: Option<Vec<String>> = projects.or_else(|| project.map(|p| vec![p]));
+        let project_ids: Option<Vec<String>> = match &refs {
+            None => None,
+            Some(refs) => {
+                let store = core.store.lock().await;
+                let mut ids: Vec<String> = Vec::new();
+                for r in refs {
+                    let id = project_ref(&store, r)?;
+                    if !ids.contains(&id) { ids.push(id); }
+                }
+                Some(ids)
+            }
+        };
+        let mut req = Map::new();
+        req.insert("name".into(), json!(name));
+        req.insert("engine".into(), json!(engine));
+        req.insert("projectIds".into(), project_ids.as_ref().map_or(Value::Null, |ids| json!(ids)));
+        req.insert("role".into(), json!(role));
+        if let Some(model) = &model { req.insert("model".into(), json!(model)); }
+        req.insert("worktree".into(), json!(worktree));
+        if let Some(task) = &task { req.insert("task".into(), json!(task)); }
+        let runtime = self.runtime()?;
+        let agent = super::lifecycle::create_agent(&runtime, &Value::Object(req)).await.map_err(|e| MailError { status: e.status, message: e.error })?;
+        let id = js::string(agent.get("id"));
+        // Made on its own (not for your work): its reviews do not count for the merge gate.
+        if !for_user {
+            let mut store = core.store.lock().await;
+            if let Some(a) = store.agent_mut(&id) { js::set(a, "createdBy", json!("super")); }
+            store.save();
+            if let Some(a) = store.agent(&id) { super::comms::emit(core, json!({ "type": "agent", "agent": a })); }
+        }
+        let names: Vec<String> = {
+            let store = core.store.lock().await;
+            project_ids.iter().flatten().filter_map(|p| store.project(p).map(|x| js::string(x.get("name")))).collect()
+        };
+        let mut summary = format!("Created {} ({}, {}) {}", js::string(agent.get("name")), podcode_core::agent_rules::role_preset(&js::string(agent.get("role"))).name, podcode_core::agent_rules::engine_label(&js::string(agent.get("engine"))), if names.is_empty() { "across all projects".to_string() } else { format!("on {}", names.join(" and ")) });
+        if let Some(task) = task.as_ref().filter(|t| !t.is_empty()) {
+            summary.push_str(&format!(", first task: {}", js::clip(task, 120)));
+        }
+        let mut action = Map::new();
+        action.insert("tool".into(), json!("create_agent"));
+        action.insert("why".into(), json!(why));
+        action.insert("undo".into(), json!({ "kind": "removeAgent", "agentId": id }));
+        if for_user { action.insert("forUser".into(), json!(true)); }
+        if !for_user && level == "full" { action.insert("autonomy".into(), json!("full")); }
+        if !gated.is_empty() { action.insert("gated".into(), json!(gated)); }
+        action.insert("summary".into(), json!(summary));
+        self.record(core, action).await?;
+        Ok(json!({ "created": { "id": id, "name": agent.get("name"), "role": agent.get("role"), "autonomy": agent.get("autonomy"), "projectIds": agent.get("projectIds") } }))
+    }
+
+    /// manager.ts superCommand update_agent.
+    async fn update_agent(&self, core: &Runtime, caller: &Value, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            let agent = need(text(args, "agent_id", 1, 100))?;
+            let name = text(args, "name", 1, 60)?;
+            let role = text(args, "role", 0, usize::MAX)?;
+            if role.as_deref().is_some_and(|r| !TEAM_ROLES.contains(&r)) { return Err(()); }
+            let engine = text(args, "engine", 0, usize::MAX)?;
+            if engine.as_deref().is_some_and(|e| !ENGINES.contains(&e)) { return Err(()); }
+            Ok((agent, name, role, engine, text(args, "model", 0, 200)?, text(args, "effort", 0, 12)?, need(text(args, "why", 1, 500))?))
+        })();
+        let Ok((reference, name, role, engine, model, effort, why)) = parsed else {
+            return fail(400, "Give the agent and what to change (name, role, engine: claude, codex, orcacode or antigravity, model or effort), and a why.");
+        };
+        let agent = teammate(&*core.store.lock().await, &reference)?;
+        // Paused: nothing of its own, not even a change to an agent (ALL-D9).
+        self.paused_gate(core, caller).await?;
+        let id = js::string(agent.get("id"));
+        let mut before = Map::new();
+        for key in ["name", "role", "model", "effort", "engine"] {
+            if let Some(v) = agent.get(key) { before.insert(key.into(), v.clone()); }
+        }
+        let mut patch = Map::new();
+        if let Some(n) = name.as_ref().filter(|n| !n.is_empty()) { patch.insert("name".into(), json!(n)); }
+        if let Some(r) = role.as_ref().filter(|r| !r.is_empty()) { patch.insert("role".into(), json!(r)); }
+        if let Some(e) = engine.as_ref().filter(|e| !e.is_empty()) { patch.insert("engine".into(), json!(e)); }
+        if let Some(m) = &model { patch.insert("model".into(), json!(m)); }
+        if let Some(e) = &effort { patch.insert("effort".into(), json!(e)); }
+        let runtime = self.runtime()?;
+        super::lifecycle::update_agent(&runtime, &id, &Value::Object(patch)).await.map_err(|e| MailError { status: e.status, message: e.error })?;
+        // A role it gave (a reviewer, say) does not count for the merge gate: only roles you set do.
+        let after = {
+            let mut store = core.store.lock().await;
+            if role.as_ref().is_some_and(|r| Some(r.as_str()) != agent.get("role").and_then(Value::as_str)) {
+                if let Some(a) = store.agent_mut(&id) { js::set(a, "roleSetBy", json!("super")); }
+                store.save();
+            }
+            store.agent(&id).cloned().unwrap_or(Value::Null)
+        };
+        let f = |k: &str| js::string(after.get(k));
+        let mut changes: Vec<String> = Vec::new();
+        if name.is_some() { changes.push(format!("name {} to {}", js::string(agent.get("name")), f("name"))); }
+        if role.is_some() { changes.push(format!("role to {}", podcode_core::agent_rules::role_preset(&f("role")).name)); }
+        if engine.as_ref().is_some_and(|e| Some(e.as_str()) != agent.get("engine").and_then(Value::as_str)) {
+            changes.push(format!("engine {} to {} (a fresh session)", podcode_core::agent_rules::engine_label(&js::string(agent.get("engine"))), podcode_core::agent_rules::engine_label(&f("engine"))));
+        }
+        let or_default = |v: Option<&Value>| v.and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("default").to_string();
+        if model.is_some() { changes.push(format!("model to {}", or_default(after.get("model")))); }
+        if effort.is_some() { changes.push(format!("effort to {}", or_default(after.get("effort")))); }
+        let mut action = Map::new();
+        action.insert("tool".into(), json!("update_agent"));
+        action.insert("why".into(), json!(why));
+        action.insert("undo".into(), json!({ "kind": "agent", "agentId": id, "before": before }));
+        action.insert("summary".into(), json!(format!("Changed {}: {}", f("name"), if changes.is_empty() { "nothing".to_string() } else { changes.join(", ") })));
+        self.record(core, action).await?;
+        Ok(json!({ "updated": { "id": id, "name": after.get("name"), "role": after.get("role"), "engine": after.get("engine"), "model": after.get("model"), "effort": after.get("effort") } }))
     }
 
     // ---- routines ----------------------------------------------------------------------------

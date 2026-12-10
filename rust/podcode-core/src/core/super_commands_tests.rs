@@ -82,7 +82,15 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     comms.set_tokens(Arc::new(Tokens(golden["tokens"].as_object().unwrap().iter().map(|(id, t)| (t.as_str().unwrap().to_string(), id.clone())).collect())));
     comms.set_turn_host(Arc::new(Turns(golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect())));
     let desk_clock = clock.clone();
-    SuperDesk::new(issues.clone(), comms.clone(), Arc::new(move || desk_clock.now())).register(&comms);
+    let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(move || desk_clock.now()));
+    desk.attach(&core);
+    desk.register(&comms);
+    // The trace's engines, every one installed (its stand-in ENGINE).
+    let engine = json!({ "available": true, "path": "/usr/bin/false", "version": "0.0.0" });
+    core.presentation.set_engines_for_test(json!({ "claude": engine, "codex": engine, "orcacode": engine, "antigravity": engine }));
+    // The core makes an agent's id at random: each made here is named by the trace's id from then on.
+    let mut ids: Vec<(String, String)> = Vec::new();
+    let named = |text: String, ids: &[(String, String)]| ids.iter().fold(text, |t, (ours, theirs)| t.replace(ours, theirs));
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
         let (label, out) = if let Some(user) = step["user"].as_str() {
             let out = if user == "answer" {
@@ -101,14 +109,32 @@ async fn the_commands_replay_the_typescript_managers_trace() {
             (format!("step {i}: the user's {user}"), out)
         } else {
             let out = match comms.comms_call(&core, Some(issues.clone()), step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
-                Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&jsjson::to_string(&v).replace(&json_path(&root), "<ROOT>")).unwrap() }),
+                Ok(v) => {
+                    if let (Some(ours), Some(theirs)) = (v["created"]["id"].as_str(), step["out"]["ok"]["created"]["id"].as_str()) {
+                        ids.push((ours.to_string(), theirs.to_string()));
+                    }
+                    json!({ "ok": serde_json::from_str::<Value>(&named(jsjson::to_string(&v), &ids).replace(&json_path(&root), "<ROOT>")).unwrap() })
+                }
                 Err(e) => json!({ "status": e.status, "error": e.message }),
             };
             (format!("step {i}: {} {}", step["caller"], step["tool"]), out)
         };
         assert_eq!(jsjson::to_string(&out), jsjson::to_string(&step["out"]), "{label}: the answer");
         core.flush().await.unwrap();
-        let (have, want) = (files(&data, &root), &step["files"]);
+        let (have, want) = (serde_json::from_str::<Value>(&named(jsjson::to_string(&files(&data, &root)), &ids)).unwrap(), &step["files"]);
+        if matches!(step["tool"].as_str(), Some("create_agent" | "update_agent")) {
+            // Past the agents' random ids the counters part: the agents and the newest Decisions entry
+            // (but for its own id) are compared, not the files' ids.
+            assert_eq!(jsjson::to_string(&have["state"]["agents"]), jsjson::to_string(&want["state"]["agents"]), "{label}: the agents");
+            let newest = |files: &Value| {
+                let log: Value = serde_json::from_str(files["super.json"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
+                let mut entry = log["log"][0].clone();
+                if let Some(e) = entry.as_object_mut() { e.remove("id"); }
+                jsjson::to_string(&entry)
+            };
+            assert_eq!(newest(&have), newest(want), "{label}: the newest Decisions entry");
+            continue;
+        }
         for part in ["super.json", "issues.json", "state"] {
             let (a, b) = (jsjson::to_string(&have[part]), jsjson::to_string(&want[part]));
             if a != b {
