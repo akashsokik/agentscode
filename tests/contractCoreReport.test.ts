@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { buildReport, fileStatus, parseTap, renderMarkdown, unportedRoutes, loadTemplates, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
-import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore } from './contract/target.ts';
+import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-340 (R11-2): the contract harness's core=rust mode and its coverage report, the progress view for
@@ -127,4 +127,19 @@ test('ci runs the contract suite on Linux and macOS: core ts must pass, core rus
   assert.match(job, /if: matrix\.core == 'ts'\n\s+run: npm run -s test:contract:now/);
   assert.match(job, /node scripts\/contract-core-report\.mjs --core rust/);
   assert.doesNotMatch(job, /--strict/, 'the rust leg is not required until the flip (ACH-350)');
+});
+
+test('start() refuses core=rust with any target but rust, before it starts anything (ACH-340 review L1)', async () => {
+  const saved = { target: process.env.PODCODE_CONTRACT_TARGET, core: process.env.PODCODE_CONTRACT_CORE };
+  try {
+    delete process.env.PODCODE_CONTRACT_TARGET;
+    process.env.PODCODE_CONTRACT_CORE = 'rust';
+    await assert.rejects(start(), /PODCODE_CONTRACT_CORE=rust needs PODCODE_CONTRACT_TARGET=rust; got inproc/);
+    process.env.PODCODE_CONTRACT_TARGET = 'url';
+    await assert.rejects(start(), /needs PODCODE_CONTRACT_TARGET=rust; got url/);
+  } finally {
+    for (const [name, value] of [['PODCODE_CONTRACT_TARGET', saved.target], ['PODCODE_CONTRACT_CORE', saved.core]] as const) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  }
 });
