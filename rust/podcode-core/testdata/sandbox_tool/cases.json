@@ -1,0 +1,1390 @@
+{
+  "now": 1800000000000,
+  "gitEnv": {
+    "GIT_AUTHOR_NAME": "Golden",
+    "GIT_AUTHOR_EMAIL": "golden@example.invalid",
+    "GIT_COMMITTER_NAME": "Golden",
+    "GIT_COMMITTER_EMAIL": "golden@example.invalid",
+    "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+    "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1"
+  },
+  "repo": [
+    [
+      "init",
+      "-q",
+      "-b",
+      "main"
+    ],
+    [
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "first"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-1-login"
+    ],
+    [
+      "write",
+      "login.txt",
+      "login\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "login (PRJ-1)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
+    ],
+    [
+      "checkout",
+      "-q",
+      "-b",
+      "feat/PRJ-2-footer"
+    ],
+    [
+      "write",
+      "footer.txt",
+      "footer\n"
+    ],
+    [
+      "add",
+      "-A"
+    ],
+    [
+      "commit",
+      "-q",
+      "-m",
+      "footer (PRJ-2)"
+    ],
+    [
+      "checkout",
+      "-q",
+      "main"
+    ]
+  ],
+  "shas": {
+    "main": "1b95175c26dfe9bfbb41a6e38fd1f6a690d5b8e6",
+    "login": "44bfacf966c1924a3da3f2017d80e04e68619897",
+    "footer": "6096625cf92d43b1cacb3d48a20c8b977e8c71fe"
+  },
+  "steps": [
+    {
+      "name": "no issue named",
+      "who": "r5",
+      "input": {},
+      "result": {
+        "status": 400,
+        "error": "Give the issue (id or key) whose review you hold."
+      },
+      "runs": []
+    },
+    {
+      "name": "an issue named by blanks",
+      "who": "r5",
+      "input": {
+        "issue_id": "   "
+      },
+      "result": {
+        "status": 400,
+        "error": "Give the issue (id or key) whose review you hold."
+      },
+      "runs": []
+    },
+    {
+      "name": "an issue id over 40 characters",
+      "who": "r5",
+      "input": {
+        "issue_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "result": {
+        "status": 400,
+        "error": "Give the issue (id or key) whose review you hold."
+      },
+      "runs": []
+    },
+    {
+      "name": "an issue named by a number",
+      "who": "r5",
+      "input": {
+        "issue_id": 7
+      },
+      "result": {
+        "status": 400,
+        "error": "Give the issue (id or key) whose review you hold."
+      },
+      "runs": []
+    },
+    {
+      "name": "the SuperAgent runs no project code",
+      "who": "s9",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "result": {
+        "status": 403,
+        "error": "The SuperAgent does not run project code: the reviewer holding the review runs review_sandbox."
+      },
+      "runs": []
+    },
+    {
+      "name": "a reviewer below Full access",
+      "who": "r4",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "result": {
+        "status": 403,
+        "error": "review_sandbox runs the project's own scripts (its tests and build), so only an agent at Full access may run it."
+      },
+      "runs": []
+    },
+    {
+      "name": "no such issue",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-99"
+      },
+      "result": {
+        "status": 404,
+        "error": "No issue PRJ-99. Give its id or key (list_issues)."
+      },
+      "runs": []
+    },
+    {
+      "name": "an issue not in review",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-3"
+      },
+      "result": {
+        "status": 409,
+        "error": "You do not hold the review of PRJ-3. claim_issue it while it is in review, then run review_sandbox."
+      },
+      "runs": []
+    },
+    {
+      "name": "a review someone else holds",
+      "who": "t3",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "result": {
+        "status": 409,
+        "error": "You do not hold the review of PRJ-1. claim_issue it while it is in review, then run review_sandbox."
+      },
+      "runs": []
+    },
+    {
+      "name": "a review already given",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-2"
+      },
+      "result": {
+        "status": 409,
+        "error": "You do not hold the review of PRJ-2. claim_issue it while it is in review, then run review_sandbox."
+      },
+      "runs": []
+    },
+    {
+      "name": "an issue about no project",
+      "who": "r5",
+      "input": {
+        "issue_id": "ALL-1"
+      },
+      "result": {
+        "status": 409,
+        "error": "ALL-1 is about no project, so there is no repository to merge it in."
+      },
+      "runs": []
+    },
+    {
+      "name": "no submission on record",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-4"
+      },
+      "result": {
+        "status": 409,
+        "error": "PRJ-4 has no submitted branch and commit on record. Ask its developer to submit_issue again: it records them now."
+      },
+      "runs": []
+    },
+    {
+      "name": "started: the run holds",
+      "who": "r5",
+      "input": {
+        "issue_id": " PRJ-1 "
+      },
+      "answer": {
+        "hold": true
+      },
+      "result": {
+        "ok": {
+          "started": true,
+          "issue": "PRJ-1",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "note": "review_sandbox merges feat/PRJ-1-login at 44bfacf onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on PRJ-1 and comes to you as a new turn. Do not wait for it."
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+        }
+      ]
+    },
+    {
+      "name": "one run per issue and SHA at a time",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "result": {
+        "status": 409,
+        "error": "review_sandbox is already running for PRJ-1 at 44bfacf. Its result comes as a new turn."
+      },
+      "runs": []
+    },
+    {
+      "name": "the held run ends: merged, all checks passed",
+      "who": "r5",
+      "input": null,
+      "release": {
+        "ok": {
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "base": "main",
+          "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "merged": true,
+          "conflicts": [],
+          "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "checks": [
+            {
+              "name": "typecheck",
+              "command": [
+                "npm",
+                "run",
+                "typecheck"
+              ],
+              "exitCode": 0,
+              "timedOut": false,
+              "durationMs": 1200,
+              "log": "$ROOT/logs/review-sandbox-x/typecheck.log"
+            },
+            {
+              "name": "test",
+              "command": [
+                "npm",
+                "test"
+              ],
+              "exitCode": 0,
+              "timedOut": false,
+              "durationMs": 5300,
+              "log": "$ROOT/logs/review-sandbox-x/test.log",
+              "counts": {
+                "tests": 12,
+                "pass": 12,
+                "fail": 0
+              }
+            }
+          ],
+          "mutations": [],
+          "ok": true,
+          "logs": "$ROOT/logs/review-sandbox-x"
+        }
+      },
+      "result": null,
+      "runs": [],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: merged onto main aaaaaaa (tree bbbbbbb); typecheck exit 0, test exit 0 (12/12 passed). All checks passed. Logs: $ROOT/logs/review-sandbox-x"
+      },
+      "delivered": {
+        "sent": [
+          {
+            "text": "PodCode (ACH-213): the review_sandbox you started for PRJ-1 finished.\nreview_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: merged onto main aaaaaaa (tree bbbbbbb); typecheck exit 0, test exit 0 (12/12 passed). All checks passed. Logs: $ROOT/logs/review-sandbox-x\n\nIn full (logs are files you can read):\n{\n  \"merged\": true,\n  \"conflicts\": [],\n  \"tree\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"base\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"checks\": [\n    {\n      \"name\": \"typecheck\",\n      \"exitCode\": 0,\n      \"log\": \"$ROOT/logs/review-sandbox-x/typecheck.log\"\n    },\n    {\n      \"name\": \"test\",\n      \"exitCode\": 0,\n      \"counts\": {\n        \"tests\": 12,\n        \"pass\": 12,\n        \"fail\": 0\n      },\n      \"log\": \"$ROOT/logs/review-sandbox-x/test.log\"\n    }\n  ],\n  \"logs\": \"$ROOT/logs/review-sandbox-x\"\n}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.",
+            "task": {
+              "summary": "review_sandbox result",
+              "source": "system"
+            }
+          }
+        ],
+        "lines": [
+          "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: merged onto main aaaaaaa (tree bbbbbbb); typecheck exit 0, test exit 0 (12/12 passed). All checks passed. Logs: $ROOT/logs/review-sandbox-x"
+        ]
+      }
+    },
+    {
+      "name": "by its id, lower case: conflicts with main",
+      "who": "r5",
+      "input": {
+        "issue_id": "prj-1"
+      },
+      "answer": {
+        "ok": {
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "base": "main",
+          "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "merged": false,
+          "conflicts": [
+            "login.txt",
+            "server/app.ts"
+          ],
+          "tree": null,
+          "checks": [],
+          "mutations": [],
+          "ok": false,
+          "logs": "$ROOT/logs/review-sandbox-x"
+        }
+      },
+      "result": {
+        "ok": {
+          "started": true,
+          "issue": "PRJ-1",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "note": "review_sandbox merges feat/PRJ-1-login at 44bfacf onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on PRJ-1 and comes to you as a new turn. Do not wait for it."
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: conflicts with main in login.txt, server/app.ts. Nothing was run."
+      },
+      "delivered": {
+        "sent": [
+          {
+            "text": "PodCode (ACH-213): the review_sandbox you started for PRJ-1 finished.\nreview_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: conflicts with main in login.txt, server/app.ts. Nothing was run.\n\nIn full (logs are files you can read):\n{\n  \"merged\": false,\n  \"conflicts\": [\n    \"login.txt\",\n    \"server/app.ts\"\n  ],\n  \"tree\": null,\n  \"base\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"checks\": [],\n  \"logs\": \"$ROOT/logs/review-sandbox-x\"\n}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.",
+            "task": {
+              "summary": "review_sandbox result",
+              "source": "system"
+            }
+          }
+        ],
+        "lines": [
+          "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: conflicts with main in login.txt, server/app.ts. Nothing was run."
+        ]
+      }
+    },
+    {
+      "name": "the trial merge could not run",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "answer": {
+        "ok": {
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "base": "main",
+          "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "merged": false,
+          "conflicts": [],
+          "tree": null,
+          "checks": [],
+          "mutations": [],
+          "ok": false,
+          "logs": "$ROOT/logs/review-sandbox-x",
+          "error": "44bfacf966c1924a3da3f2017d80e04e68619897 is not a commit in $ROOT/app."
+        }
+      },
+      "result": {
+        "ok": {
+          "started": true,
+          "issue": "PRJ-1",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "note": "review_sandbox merges feat/PRJ-1-login at 44bfacf onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on PRJ-1 and comes to you as a new turn. Do not wait for it."
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: 44bfacf966c1924a3da3f2017d80e04e68619897 is not a commit in $ROOT/app.."
+      },
+      "delivered": {
+        "sent": [
+          {
+            "text": "PodCode (ACH-213): the review_sandbox you started for PRJ-1 finished.\nreview_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: 44bfacf966c1924a3da3f2017d80e04e68619897 is not a commit in $ROOT/app..\n\nIn full (logs are files you can read):\n{\n  \"merged\": false,\n  \"conflicts\": [],\n  \"tree\": null,\n  \"base\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"checks\": [],\n  \"logs\": \"$ROOT/logs/review-sandbox-x\",\n  \"error\": \"44bfacf966c1924a3da3f2017d80e04e68619897 is not a commit in $ROOT/app.\"\n}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.",
+            "task": {
+              "summary": "review_sandbox result",
+              "source": "system"
+            }
+          }
+        ],
+        "lines": [
+          "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: 44bfacf966c1924a3da3f2017d80e04e68619897 is not a commit in $ROOT/app.."
+        ]
+      }
+    },
+    {
+      "name": "not merged, no reason given",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "answer": {
+        "ok": {
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "base": "main",
+          "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "merged": false,
+          "conflicts": [],
+          "tree": null,
+          "checks": [],
+          "mutations": [],
+          "ok": false,
+          "logs": "$ROOT/logs/review-sandbox-x"
+        }
+      },
+      "result": {
+        "ok": {
+          "started": true,
+          "issue": "PRJ-1",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "note": "review_sandbox merges feat/PRJ-1-login at 44bfacf onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on PRJ-1 and comes to you as a new turn. Do not wait for it."
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: the trial merge failed."
+      },
+      "delivered": {
+        "sent": [
+          {
+            "text": "PodCode (ACH-213): the review_sandbox you started for PRJ-1 finished.\nreview_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: the trial merge failed.\n\nIn full (logs are files you can read):\n{\n  \"merged\": false,\n  \"conflicts\": [],\n  \"tree\": null,\n  \"base\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"checks\": [],\n  \"logs\": \"$ROOT/logs/review-sandbox-x\"\n}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.",
+            "task": {
+              "summary": "review_sandbox result",
+              "source": "system"
+            }
+          }
+        ],
+        "lines": [
+          "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: the trial merge failed."
+        ]
+      }
+    },
+    {
+      "name": "the core lost the run",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "answer": {
+        "error": "PodCode's core has not answered for 10 minutes, so the review sandbox's result is unknown. Run review_sandbox again."
+      },
+      "result": {
+        "ok": {
+          "started": true,
+          "issue": "PRJ-1",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "note": "review_sandbox merges feat/PRJ-1-login at 44bfacf onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on PRJ-1 and comes to you as a new turn. Do not wait for it."
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: PodCode's core has not answered for 10 minutes, so the review sandbox's result is unknown. Run review_sandbox again.."
+      },
+      "delivered": {
+        "sent": [
+          {
+            "text": "PodCode (ACH-213): the review_sandbox you started for PRJ-1 finished.\nreview_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: PodCode's core has not answered for 10 minutes, so the review sandbox's result is unknown. Run review_sandbox again..\n\nIn full (logs are files you can read):\n{\n  \"merged\": false,\n  \"conflicts\": [],\n  \"tree\": null,\n  \"base\": \"\",\n  \"checks\": [],\n  \"logs\": \"\",\n  \"error\": \"PodCode's core has not answered for 10 minutes, so the review sandbox's result is unknown. Run review_sandbox again.\"\n}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.",
+            "task": {
+              "summary": "review_sandbox result",
+              "source": "system"
+            }
+          }
+        ],
+        "lines": [
+          "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: could not run: PodCode's core has not answered for 10 minutes, so the review sandbox's result is unknown. Run review_sandbox again.."
+        ]
+      }
+    },
+    {
+      "name": "a check timed out, one never ran, one failed tests",
+      "who": "r5",
+      "input": {
+        "issue_id": "PRJ-1"
+      },
+      "answer": {
+        "ok": {
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "base": "main",
+          "baseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "merged": true,
+          "conflicts": [],
+          "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "checks": [
+            {
+              "name": "typecheck",
+              "command": [
+                "npm",
+                "run",
+                "typecheck"
+              ],
+              "exitCode": 2,
+              "timedOut": false,
+              "durationMs": 900,
+              "log": "$ROOT/logs/review-sandbox-x/typecheck.log",
+              "error": "exited with code 2"
+            },
+            {
+              "name": "test",
+              "command": [
+                "npm",
+                "test"
+              ],
+              "exitCode": 1,
+              "timedOut": false,
+              "durationMs": 4000,
+              "log": "$ROOT/logs/review-sandbox-x/test.log",
+              "counts": {
+                "tests": 10,
+                "pass": 7,
+                "fail": 3
+              }
+            },
+            {
+              "name": "bundle",
+              "command": [
+                "npm",
+                "run",
+                "bundle:guard"
+              ],
+              "exitCode": null,
+              "timedOut": true,
+              "durationMs": 600000,
+              "log": "$ROOT/logs/review-sandbox-x/bundle.log"
+            },
+            {
+              "name": "build",
+              "command": [
+                "npm",
+                "run",
+                "build"
+              ],
+              "exitCode": null,
+              "timedOut": false,
+              "durationMs": 0,
+              "log": "$ROOT/logs/review-sandbox-x/build.log",
+              "error": "spawn npm ENOENT"
+            }
+          ],
+          "mutations": [],
+          "ok": false,
+          "logs": "$ROOT/logs/review-sandbox-x"
+        }
+      },
+      "result": {
+        "ok": {
+          "started": true,
+          "issue": "PRJ-1",
+          "branch": "feat/PRJ-1-login",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897",
+          "note": "review_sandbox merges feat/PRJ-1-login at 44bfacf onto main and runs its typecheck, suite and bundle guard. It takes a few minutes: the result goes on PRJ-1 and comes to you as a new turn. Do not wait for it."
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "sha": "44bfacf966c1924a3da3f2017d80e04e68619897"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: merged onto main aaaaaaa (tree bbbbbbb); typecheck exit 2, test exit 1 (7/10 passed, 3 failed), bundle timed out, build did not run. Not all checks passed. Logs: $ROOT/logs/review-sandbox-x"
+      },
+      "delivered": {
+        "sent": [
+          {
+            "text": "PodCode (ACH-213): the review_sandbox you started for PRJ-1 finished.\nreview_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: merged onto main aaaaaaa (tree bbbbbbb); typecheck exit 2, test exit 1 (7/10 passed, 3 failed), bundle timed out, build did not run. Not all checks passed. Logs: $ROOT/logs/review-sandbox-x\n\nIn full (logs are files you can read):\n{\n  \"merged\": true,\n  \"conflicts\": [],\n  \"tree\": \"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\n  \"base\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"checks\": [\n    {\n      \"name\": \"typecheck\",\n      \"exitCode\": 2,\n      \"log\": \"$ROOT/logs/review-sandbox-x/typecheck.log\",\n      \"error\": \"exited with code 2\"\n    },\n    {\n      \"name\": \"test\",\n      \"exitCode\": 1,\n      \"counts\": {\n        \"tests\": 10,\n        \"pass\": 7,\n        \"fail\": 3\n      },\n      \"log\": \"$ROOT/logs/review-sandbox-x/test.log\"\n    },\n    {\n      \"name\": \"bundle\",\n      \"exitCode\": null,\n      \"timedOut\": true,\n      \"log\": \"$ROOT/logs/review-sandbox-x/bundle.log\"\n    },\n    {\n      \"name\": \"build\",\n      \"exitCode\": null,\n      \"log\": \"$ROOT/logs/review-sandbox-x/build.log\",\n      \"error\": \"spawn npm ENOENT\"\n    }\n  ],\n  \"logs\": \"$ROOT/logs/review-sandbox-x\"\n}\n\nUse it in your review: review_issue with passed or failed, naming the branch and the full SHA.",
+            "task": {
+              "summary": "review_sandbox result",
+              "source": "system"
+            }
+          }
+        ],
+        "lines": [
+          "review_sandbox for PRJ-1, feat/PRJ-1-login at 44bfacf966: merged onto main aaaaaaa (tree bbbbbbb); typecheck exit 2, test exit 1 (7/10 passed, 3 failed), bundle timed out, build did not run. Not all checks passed. Logs: $ROOT/logs/review-sandbox-x"
+        ]
+      }
+    }
+  ],
+  "keys": {
+    "prj1": "PRJ-1",
+    "prj2": "PRJ-2",
+    "prj3": "PRJ-3",
+    "prj4": "PRJ-4",
+    "all": "ALL-1"
+  },
+  "start": {
+    "state.json": {
+      "version": 1,
+      "agents": [
+        {
+          "id": "b2",
+          "name": "Bo",
+          "role": "dev",
+          "engine": "claude",
+          "projectIds": [
+            "p1"
+          ],
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/b2",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for b2",
+            "source": "user",
+            "entryId": "u12"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "workingIn": {
+            "projectId": "p1",
+            "root": "$ROOT/app",
+            "branch": "main",
+            "at": 1800000000000
+          },
+          "heldNotes": [
+            "Rex commented on PRJ-2 \"A footer.\": Review passed: feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe: good."
+          ],
+          "projectId": "p1"
+        },
+        {
+          "id": "r5",
+          "name": "Rex",
+          "role": "reviewer",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/r5",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for r5",
+            "source": "user",
+            "entryId": "u16"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        },
+        {
+          "id": "r4",
+          "name": "Ria",
+          "role": "reviewer",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "edits",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/r4",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for r4",
+            "source": "user",
+            "entryId": "u20"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        },
+        {
+          "id": "t3",
+          "name": "Tia",
+          "role": "tester",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "full",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/t3",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for t3",
+            "source": "user",
+            "entryId": "u24"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        },
+        {
+          "id": "s9",
+          "name": "SuperAgent",
+          "role": "super",
+          "engine": "claude",
+          "projectIds": null,
+          "status": "working",
+          "autonomy": "readonly",
+          "instructions": "",
+          "avatar": {
+            "shape": "dome",
+            "color": "rose",
+            "eyes": "tall"
+          },
+          "dreaming": true,
+          "home": "$ROOT/.podcode/agents/s9",
+          "activity": "Thinking",
+          "currentTask": {
+            "summary": "Task for s9",
+            "source": "user",
+            "entryId": "u28"
+          },
+          "queued": 0,
+          "turnStartedAt": 1800000000000,
+          "unread": false,
+          "lastActiveAt": 1800000000000,
+          "error": null,
+          "projectId": null
+        }
+      ],
+      "projects": [
+        {
+          "id": "p1",
+          "name": "App",
+          "path": "$ROOT/app",
+          "code": "PRJ",
+          "exists": true,
+          "isGit": true
+        }
+      ],
+      "settings": {
+        "messageLimit": 12,
+        "awareness": "all",
+        "shareActivity": true,
+        "autoTeamContext": true,
+        "browserEval": false,
+        "superWake": true,
+        "superMaxWakesPerHour": 6,
+        "wakeCapZeroIsUnlimited": true,
+        "superQuietFrom": "00:00",
+        "superQuietTo": "00:00",
+        "superNotify": true,
+        "superDailyBudgetUsd": 10,
+        "superMaxCreatesPerDay": 25,
+        "superAutonomy": "full",
+        "superAskFirst": {
+          "deleteData": true,
+          "outsideAccounts": true,
+          "removeUserAgents": true,
+          "forcePush": true
+        },
+        "superPaused": false
+      },
+      "messages": [],
+      "conversations": [],
+      "superPending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Not yet.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"No record.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Anywhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u2:submit",
+          "text": "Bo submitted PRJ-1 \"Log in.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u6:claim",
+          "text": "Bo claimed PRJ-3 \"Not yet.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u2:claim",
+          "text": "Rex took the review of PRJ-1 \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u8:claim",
+          "text": "Rex took the review of PRJ-4 \"No record.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of ALL-1 \"Anywhere.\"",
+          "at": 1800000000000
+        }
+      ],
+      "channels": []
+    },
+    "super.json": {
+      "asks": [],
+      "log": [],
+      "wakes": [],
+      "issues": [
+        {
+          "id": "u2",
+          "key": "PRJ-1",
+          "text": "Log in.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 0,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u4",
+          "key": "PRJ-2",
+          "text": "A footer.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 1,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u6",
+          "key": "PRJ-3",
+          "text": "Not yet.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 2,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u8",
+          "key": "PRJ-4",
+          "text": "No record.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 3,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u10",
+          "key": "ALL-1",
+          "text": "Anywhere.",
+          "projectId": null,
+          "status": "in_progress",
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        }
+      ],
+      "goals": [
+        {
+          "id": "u2",
+          "key": "PRJ-1",
+          "text": "Log in.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 0,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u4",
+          "key": "PRJ-2",
+          "text": "A footer.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 1,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u6",
+          "key": "PRJ-3",
+          "text": "Not yet.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 2,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "agentId": "b2"
+        },
+        {
+          "id": "u8",
+          "key": "PRJ-4",
+          "text": "No record.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "order": 3,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        },
+        {
+          "id": "u10",
+          "key": "ALL-1",
+          "text": "Anywhere.",
+          "projectId": null,
+          "status": "in_progress",
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user"
+        }
+      ],
+      "issueKeys": {
+        "PRJ": 4,
+        "ALL": 1
+      },
+      "issuesWrite": "u41",
+      "routines": []
+    },
+    "issues.json": {
+      "issues": [
+        {
+          "id": "u2",
+          "key": "PRJ-1",
+          "title": "Log in.",
+          "text": "Log in.",
+          "projectId": "p1",
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 0,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "todo",
+              "to": "in_progress"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "claim",
+              "to": "b2"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "in_progress",
+              "to": "in_review",
+              "text": "Submitted feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897."
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            }
+          ],
+          "agentId": "b2",
+          "claim": {
+            "agentId": "b2",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          },
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          }
+        },
+        {
+          "id": "u4",
+          "key": "PRJ-2",
+          "title": "A footer.",
+          "text": "A footer.",
+          "projectId": "p1",
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 1,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "todo",
+              "to": "in_progress"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "claim",
+              "to": "b2"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "in_progress",
+              "to": "in_review",
+              "text": "Submitted feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe."
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "comment",
+              "text": "Review passed: feat/PRJ-2-footer at 6096625cf92d43b1cacb3d48a20c8b977e8c71fe: good."
+            }
+          ],
+          "agentId": "b2",
+          "claim": {
+            "agentId": "b2",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          },
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000,
+            "verdict": "passed"
+          }
+        },
+        {
+          "id": "u6",
+          "key": "PRJ-3",
+          "title": "Not yet.",
+          "text": "Not yet.",
+          "projectId": "p1",
+          "status": "in_progress",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 2,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "status",
+              "from": "todo",
+              "to": "in_progress"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "b2"
+              },
+              "kind": "claim",
+              "to": "b2"
+            }
+          ],
+          "agentId": "b2",
+          "claim": {
+            "agentId": "b2",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          }
+        },
+        {
+          "id": "u8",
+          "key": "PRJ-4",
+          "title": "No record.",
+          "text": "No record.",
+          "projectId": "p1",
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 3,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            }
+          ],
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          }
+        },
+        {
+          "id": "u10",
+          "key": "ALL-1",
+          "title": "Anywhere.",
+          "text": "Anywhere.",
+          "projectId": null,
+          "status": "in_review",
+          "priority": "none",
+          "labels": [],
+          "relations": [],
+          "order": 4,
+          "createdAt": 1800000000000,
+          "updatedAt": 1800000000000,
+          "by": "user",
+          "activity": [
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "user"
+              },
+              "kind": "created"
+            },
+            {
+              "at": 1800000000000,
+              "by": {
+                "kind": "agent",
+                "id": "r5"
+              },
+              "kind": "claim",
+              "to": "r5",
+              "text": "review"
+            }
+          ],
+          "review": {
+            "agentId": "r5",
+            "claimedAt": 1800000000000,
+            "leaseUntil": 1800001800000
+          }
+        }
+      ],
+      "issueKeys": {
+        "PRJ": 4,
+        "ALL": 1
+      },
+      "legacy": "7fcfacdedc2a4ced",
+      "write": "u41"
+    }
+  }
+}
