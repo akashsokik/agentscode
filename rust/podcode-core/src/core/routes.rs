@@ -43,6 +43,8 @@ impl Presentation {
     }
     /// The user's home (os.homedir()).
     pub fn home(&self) -> PathBuf { self.io.home.clone() }
+    /// The model catalogs as the snapshot shows them.
+    pub fn models(&self) -> Value { self.catalogs.read().unwrap().models.clone() }
     pub fn set_refs_writer(&self, writer: podcode_core::refs::writer::RefsWriter) { let _ = self.refs.set(writer); }
     pub fn refs_writer(&self) -> Option<podcode_core::refs::writer::RefsWriter> { self.refs.get().cloned() }
     /// Adds what runs when a project is removed (the terminals' owner closes its terminals).
@@ -58,7 +60,7 @@ pub struct RoutesService { core: Arc<OnceLock<Weak<Runtime>>> }
 impl Service for RoutesService {
     fn name(&self) -> &'static str { "core routes" }
     fn routes(&self, router: &mut CoreRouter) -> Result<(),String> {
-        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id")] {
+        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents")] {
             let cell = self.core.clone();
             let handler: Handler = Arc::new(move |request| {
                 let core = cell.get().and_then(Weak::upgrade);
@@ -222,6 +224,7 @@ impl Host for RouteHost {
             ("view","snapshot")=>Ok(self.0.snapshot().await),
             ("manager","updateSettings")=>self.0.update_settings(arg(0)).await,
             ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
+            ("manager","create")=>super::lifecycle::create_agent(&self.0,&arg(0)).await,
             ("manager","addProject")=>super::lifecycle::add_project(&self.0,&arg(0)).await,
             ("manager","renameProject")=>super::lifecycle::rename_project(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
             ("manager","commands")=>{

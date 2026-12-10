@@ -408,6 +408,15 @@ impl Store {
     pub fn remove_agent(&mut self, id: &str) -> Option<Value> { self.agents.shift_remove(id) }
     /// The settings, whole (PATCH /api/settings validated them).
     pub fn replace_settings(&mut self, settings: Map<String, Value>) { self.settings = settings; }
+    /// store.ts appendEntry: one line on the agent's transcript (entries are upserts by id).
+    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
+        use std::io::Write as _;
+        let agent = entry.get("agentId").and_then(Value::as_str).filter(|a| !a.is_empty() && !a.contains(['/', '\\', '.'])).ok_or_else(|| io::Error::other("an entry needs its agent"))?;
+        let dir = self.data_dir.join("transcripts");
+        fs::create_dir_all(&dir)?;
+        let mut file = fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?;
+        file.write_all(format!("{}\n", super::jsjson::to_string(entry)).as_bytes())
+    }
 }
 
 #[cfg(test)]

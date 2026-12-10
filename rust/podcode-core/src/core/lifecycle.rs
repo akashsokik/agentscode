@@ -210,6 +210,201 @@ pub async fn remove_project(core: &Arc<Runtime>, id: &str) -> Result<(), ApiErro
     Ok(())
 }
 
+// ---- agents ------------------------------------------------------------------------------------
+
+use podcode_core::agent_rules::{self as rules, Look};
+
+/// The clock and ids the agent homes need (dreams::Runtime).
+struct SystemClock;
+impl podcode_core::dreams::Runtime for SystemClock {
+    fn now(&self) -> i64 { now_ms() }
+    fn uuid(&self) -> String { new_id() }
+}
+
+/// The agent homes, `<data dir>/agents` (AgentHomes).
+pub fn homes(core: &Runtime) -> podcode_core::dreams::homes::AgentHomes {
+    podcode_core::dreams::homes::AgentHomes::new(core.data_dir.join("agents"), Arc::new(SystemClock))
+}
+
+/// `text.slice(0, n)` in UTF-16 units, a cut surrogate pair's half dropped.
+fn slice_units(text: &str, n: usize) -> String {
+    let mut out = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        if used + c.len_utf16() > n { break; }
+        used += c.len_utf16();
+        out.push(c);
+    }
+    out
+}
+
+/// manager.ts agentName: one line, at most 24, unique ignoring case.
+fn agent_name(store: &crate::state::store::Store, raw: Option<&Value>, except: Option<&str>) -> Result<String, ApiError> {
+    let name = clip(trim(&text(raw)), 24);
+    if name.is_empty() {
+        return Err(bad("Give the agent a name."));
+    }
+    let lower = name.to_lowercase();
+    if let Some(taken) = store.agents().find(|a| a["id"].as_str() != except && a["name"].as_str().is_some_and(|n| n.to_lowercase() == lower)) {
+        return Err(err(409, format!("There is already an agent called {}.", taken["name"].as_str().unwrap_or_default())));
+    }
+    Ok(name)
+}
+
+/// manager.ts checkProjectIds: None for every project, else existing projects whose folders exist.
+fn check_project_ids(store: &crate::state::store::Store, raw: Option<&Value>, legacy: Option<&Value>) -> Result<Option<Vec<String>>, ApiError> {
+    if raw.is_none() && legacy.is_none() {
+        return Err(bad("Pick a project for this agent, or All projects."));
+    }
+    let Some(ids) = rules::normalize_project_ids(raw, legacy) else { return Err(bad("Pick at least one project, or All projects.")) };
+    let Some(ids) = ids else { return Ok(None) };
+    if ids.len() > rules::MAX_AGENT_PROJECTS {
+        return Err(bad(format!("Pick at most {} projects.", rules::MAX_AGENT_PROJECTS)));
+    }
+    for id in &ids {
+        let Some(found) = store.project(id) else { return Err(bad("Pick a project for this agent.")) };
+        let path = found["path"].as_str().unwrap_or_default();
+        if !Path::new(path).is_dir() {
+            return Err(bad(format!("The project folder {path} does not exist.")));
+        }
+    }
+    Ok(Some(ids))
+}
+
+/// manager.ts addEntry: on the transcript, and the `entry` event.
+pub fn add_entry(core: &Runtime, store: &crate::state::store::Store, agent_id: &str, draft: Map<String, Value>) {
+    let mut entry = draft;
+    entry.insert("agentId".into(), json!(agent_id));
+    if !entry.contains_key("ts") { entry.insert("ts".into(), json!(now_ms())); }
+    let entry = Value::Object(entry);
+    if let Err(e) = store.append_entry(&entry) {
+        eprintln!("[transcript] could not write {agent_id}'s entry: {e}");
+    }
+    if let Some(e) = event(json!({ "type": "entry", "entry": entry })) {
+        core.hub.broadcast(&e, None, Audience::All);
+    }
+}
+
+/// manager.ts create (POST /api/agents). A first task is the turn loop's to send (ACH-346): until it
+/// runs in the core, a create that carries one answers 503 before anything is made.
+pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> {
+    let engine = req.get("engine").and_then(Value::as_str).filter(|e| rules::ENGINES.contains(e)).ok_or_else(|| bad("Pick Claude Code, Codex, OrcaCode or Antigravity."))?.to_owned();
+    let engines = core.presentation.engines().await.clone();
+    let models = core.presentation.models();
+    let (project_ids, project, name, role, autonomy, model, tier, effort) = {
+        let store = core.store.lock().await;
+        let project_ids = check_project_ids(&store, req.get("projectIds"), req.get("projectId"))?;
+        let beyond = project_ids.as_ref().is_none_or(|ids| ids.len() > 1);
+        if let Some(problem) = rules::engine_problem(&engine, engines.get(&engine), beyond) {
+            return Err(bad(problem));
+        }
+        let project = project_ids.as_ref().and_then(|ids| store.project(&ids[0]).cloned());
+        if project_ids.is_none() && truthy(req.get("worktree")) {
+            return Err(bad("An agent with no project cannot have its own worktree. Pick a project, or turn the worktree off."));
+        }
+        let name = agent_name(&store, req.get("name"), None)?;
+        let role = match req.get("role") { None | Some(Value::Null) => "dev".to_owned(), Some(r) => js_string(r) };
+        if !rules::ROLES.iter().any(|r| r.id == role) {
+            return Err(bad("Unknown agent role."));
+        }
+        let preset = rules::role_preset(&role);
+        let task = trim(&text(req.get("task"))).to_owned();
+        if task.encode_utf16().count() > 100_000 {
+            return Err(bad("The first task is too long."));
+        }
+        if !task.is_empty() {
+            return Err(err(503, "core route not ported"));
+        }
+        let autonomy = req.get("autonomy").and_then(Value::as_str).filter(|a| rules::AUTONOMIES.contains(a)).unwrap_or(preset.autonomy).to_owned();
+        let model = clip(trim(&text(req.get("model"))), rules::MODEL_MAX);
+        let tier = slice_units(trim(&text(req.get("serviceTier"))), 40);
+        let catalog = &models[engine.as_str()];
+        if !tier.is_empty() && catalog["discovered"] == true {
+            let offered = rules::service_tiers(&model, catalog);
+            if !offered.iter().any(|t| t["id"].as_str() == Some(tier.as_str())) {
+                return Err(bad(format!("{} has no \"{tier}\" service tier.", if model.is_empty() { "This model" } else { model.as_str() })));
+            }
+        }
+        let effort = rules::valid_effort(req.get("effort")).map_err(bad)?;
+        (project_ids, project, name, role, autonomy, model, tier, effort)
+    };
+    // Last fallible step before the agent exists, so a failure leaves nothing behind.
+    let worktree = match (&project, truthy(req.get("worktree"))) {
+        (Some(project), true) => {
+            let path = PathBuf::from(project["path"].as_str().unwrap_or_default());
+            let branch = req.get("branch").and_then(Value::as_str).map(str::to_owned);
+            let root = core.data_dir.join("worktrees");
+            let name = name.clone();
+            let made = tokio::task::spawn_blocking(move || podcode_core::turns::worktrees::create_worktree(&path, &name, branch.as_deref(), &root))
+                .await
+                .map_err(|e| err(500, e.to_string()))?;
+            Some(made.map_err(|e| err(e.status, e.message))?)
+        }
+        _ => None,
+    };
+    let undo = |worktree: &Option<podcode_core::turns::worktrees::Worktree>| {
+        if let Some(w) = worktree { let _ = podcode_core::turns::worktrees::remove_worktree(w, true); }
+    };
+    let mut store = core.store.lock().await;
+    if let Err(e) = agent_name(&store, Some(&json!(name)), None) {
+        undo(&worktree);
+        return Err(e);
+    }
+    let id = new_id();
+    let now = now_ms();
+    let homes = homes(core);
+    let home = homes.path(&id).map_err(|e| err(e.status, e.message))?;
+    let mut agent = Map::new();
+    agent.insert("id".into(), json!(id));
+    agent.insert("name".into(), json!(name));
+    agent.insert("engine".into(), json!(engine));
+    // A look no other agent has yet (shared/avatar.ts).
+    let chosen = rules::clean_look(req.get("avatar")).filter(|l: &Look| !rules::is_super_pair(l.shape, l.color));
+    let look = chosen.unwrap_or_else(|| {
+        let taken: Vec<Look> = store.agents().map(rules::agent_look).collect();
+        let mut random = || { let mut b = [0u8; 8]; let _ = getrandom::fill(&mut b); (u64::from_le_bytes(b) >> 11) as f64 / (1u64 << 53) as f64 };
+        rules::fresh_look(&taken, &mut random)
+    });
+    agent.insert("avatar".into(), look.to_json());
+    agent.insert("projectIds".into(), json!(project_ids));
+    agent.insert("worktree".into(), worktree.as_ref().map(|w| w.json()).unwrap_or(Value::Null));
+    agent.insert("home".into(), json!(home.to_string_lossy()));
+    agent.insert("dreaming".into(), json!(true));
+    agent.insert("model".into(), json!(model));
+    agent.insert("effort".into(), json!(effort));
+    if !tier.is_empty() { agent.insert("serviceTier".into(), json!(tier)); }
+    agent.insert("autonomy".into(), json!(autonomy));
+    agent.insert("useMcp".into(), json!(engine == "claude" && truthy(req.get("useMcp"))));
+    agent.insert("role".into(), json!(role));
+    let instructions = match req.get("instructions") { None | Some(Value::Null) => rules::role_preset(&role).instructions.to_owned(), Some(v) => js_string(v) };
+    agent.insert("instructions".into(), json!(slice_units(trim(&instructions), rules::SOUL_LIMIT)));
+    for (key, value) in [("status", json!("idle")), ("activity", json!("")), ("currentTask", Value::Null), ("sessionId", Value::Null), ("createdAt", json!(now)), ("lastActiveAt", json!(now)), ("turnStartedAt", Value::Null), ("unread", json!(false)), ("costUsd", json!(0)), ("tokens", json!(0)), ("turns", json!(0)), ("queued", json!(0)), ("lastSummary", json!("")), ("error", Value::Null)] {
+        agent.insert(key.into(), value);
+    }
+    let agent = Value::Object(agent);
+    let home_agent = podcode_core::dreams::Agent { id: id.clone(), name: name.clone(), instructions: agent["instructions"].as_str().unwrap_or_default().to_owned() };
+    let made = homes.ensure(&home_agent).and_then(|home| if project.is_none() { homes.workspace(&home_agent).map(|_| home) } else { Ok(home) });
+    if let Err(e) = made {
+        undo(&worktree);
+        return Err(err(e.status, e.message));
+    }
+    store.set_agent(agent.clone());
+    let text = match (&project, &worktree) {
+        (None, _) => format!("{name} works across all projects from {}.", home.join("workspace").to_string_lossy()),
+        (Some(p), Some(w)) => format!("{name} works on {} in its own worktree on branch {} (from {}) at {}.", p["name"].as_str().unwrap_or_default(), w.branch, w.base, w.cwd),
+        (Some(p), None) => format!("{name} works on {} at {}.", p["name"].as_str().unwrap_or_default(), p["path"].as_str().unwrap_or_default()),
+    };
+    let mut entry = Map::new();
+    entry.insert("id".into(), json!(new_id()));
+    entry.insert("kind".into(), json!("system"));
+    entry.insert("sessionStart".into(), json!(true));
+    entry.insert("text".into(), json!(text));
+    add_entry(core, &store, &id, entry);
+    persist(&mut store);
+    emit_agent(core, &agent);
+    Ok(agent)
+}
+
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod tests;
