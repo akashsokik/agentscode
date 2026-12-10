@@ -25,6 +25,8 @@ pub mod untrusted;
 pub mod refs;
 // JSON as JavaScript reads and writes it, for files TypeScript and Rust both write (ACH-272).
 pub mod js;
+/// localeCompare, as Node sorts (ACH-402).
+pub mod collate;
 // R11c (ACH-272): the manager's turn loop, library-first behind core=ts until R11 (ACH-276).
 pub mod turns;
 pub mod tool_names;
