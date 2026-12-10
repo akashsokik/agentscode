@@ -348,7 +348,10 @@ async fn model_discovery_uses_only_injected_io_and_preserves_failed_refreshes() 
     }
     impl DiscoveryIo for Io {
         fn read(&self, p: &Path) -> Option<String> {
-            self.files.get(p.to_str().unwrap()).cloned()
+            // Path::join puts a backslash after "/fixture/codex" on Windows; the fixture keys use `/` (ACH-372).
+            let key = p.to_str().unwrap();
+            let key = if cfg!(windows) { key.replace('\\', "/") } else { key.to_string() };
+            self.files.get(&key).cloned()
         }
         fn run(&self, p: Probe) -> ProbeFuture<'_, ProbeReply> {
             let reply = self
@@ -466,4 +469,22 @@ fn route_matching_follows_the_configured_express_router() {
         };
         assert_eq!(actual, case["expected"], "request {}", case["request"]);
     }
+}
+
+#[test]
+fn claude_host_requests_and_replies_match_typescript() {
+    use models::*;
+    for case in cases()["claudeHost"].as_array().unwrap() {
+        let probe = ClaudeProbe { bin: Some("/bin/claude".into()), cwd: "/fixture".into(),
+            timeout_ms: 45_000, setting_sources: vec![], strict_mcp_config: true, permission_mode: "default" };
+        let env = serde_json::from_value(case["env"].clone()).unwrap();
+        assert_eq!(claude_host_query(&probe, &env), case["requests"][0]["query"]);
+        assert_eq!(case["deadlines"], json!([probe.timeout_ms]));
+        let actual = match claude_host_models(&case["answer"]) {
+            Ok(rows) => json!({"catalog":claude(&rows, &json!({}))}),
+            Err(error) => json!({"error":error}),
+        };
+        assert_eq!(actual, case["expected"]);
+    }
+    assert_eq!(claude(&[], &json!({})), cases()["claudeHostFallback"]);
 }

@@ -77,9 +77,31 @@ impl CoreHub {
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
+        let (id, rx) = self.join(view);
+        self.serve_joined(io, id, rx).await
+    }
+}
+
+// ACH-345: a client whose first frames the core builds itself (the snapshot, under the Store lock,
+// so no event committed in between is lost: runtime.rs `join_events`).
+impl CoreHub {
+    /// Adds a client whose first frames are `events`, in place of the greeting.
+    pub fn join_with_events(&self, view: Option<RemoteView>, events: Vec<ServerEvent>) -> (String, mpsc::UnboundedReceiver<String>) {
+        let id = format!("ws{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let (tx, rx) = mpsc::unbounded_channel();
+        for event in events { let _ = tx.send(event.json()); }
+        self.hub.lock().unwrap().add(id.clone(), true, view);
+        self.senders.lock().unwrap().insert(id.clone(), tx);
+        (id, rx)
+    }
+
+    /// Serves one upgraded /ws socket for a client already joined, until it closes.
+    pub async fn serve_joined<S>(self: Arc<Self>, io: S, id: String, mut rx: mpsc::UnboundedReceiver<String>)
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
         let ws = WebSocketStream::from_raw_socket(io, Role::Server, None).await;
         let (mut sink, mut stream) = ws.split();
-        let (id, mut rx) = self.join(view);
         loop {
             tokio::select! {
                 frame = rx.recv() => match frame {

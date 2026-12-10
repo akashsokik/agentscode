@@ -49,6 +49,8 @@ impl Service for RefsService {
             Some(_) => {}
             None => eprintln!("[refs] seeding skipped: a write was already running"),
         }
+        // The core routes record a new project's folder through the same writer (ACH-345).
+        core.presentation.set_refs_writer(writer.clone());
         let _ = self.writer.set(writer);
     }
 }

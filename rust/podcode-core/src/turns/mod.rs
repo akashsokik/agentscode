@@ -7,10 +7,13 @@
 //! - worktrees.rs: an agent's own git worktree, made and removed.
 //! - scoped.rs: one agent's turn queue (ScopedRunner), as a state machine that does no IO.
 //! - sends.rs: the send ids (ACH-228) and each agent's send line.
+//! - glue.rs: the manager's glue around each runner: hooks, turn end, approvals, stop, new session,
+//!   mid-turn mail and the idle close (ACH-357).
 //!
 //! Proof, as for the SuperStore: TypeScript's own modules run on each case in testdata/turns, and the
 //! Rust tests replay them byte for byte.
 
+pub mod glue;
 pub mod handoff;
 pub mod queues;
 pub mod scoped;
@@ -41,6 +44,8 @@ impl std::error::Error for TurnError {}
 
 #[cfg(test)]
 mod b_tests;
+#[cfg(test)]
+mod glue_tests;
 #[cfg(test)]
 mod scoped_tests;
 #[cfg(test)]

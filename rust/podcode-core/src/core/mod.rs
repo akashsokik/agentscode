@@ -19,6 +19,10 @@ pub mod router;
 pub mod runtime;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
+// R11-6 (ACH-345): the remaining core routes, the snapshot and the greeting; model discovery.
+pub mod models;
+pub mod routes;
+pub mod lifecycle;
 
 pub use runtime::{services, Runtime};
 
@@ -26,7 +30,11 @@ pub use runtime::{services, Runtime};
 /// when this process is the core (`"core": "rust"`), which tells TypeScript not to write
 /// state.json, super.json or issues.json (PLAN.md §4.5 rule 1).
 pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
-    let mut owns = switches.rust_families();
-    if switches.core == "rust" { owns.push("core".into()); }
+    if switches.core != "rust" { return switches.rust_families(); }
+    // Under core=rust every family is Rust's (family::enabled), in name order, and the core.
+    let mut owns: Vec<String> = crate::family::all().iter().map(|f| f.name().to_string()).collect();
+    owns.sort();
+    owns.dedup();
+    owns.push("core".into());
     owns
 }

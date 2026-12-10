@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { buildReport, fileStatus, parseTap, renderMarkdown, unportedRoutes, loadTemplates, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
+import { buildReport, fileStatus, parseTap, renderMarkdown, unportedRoutes, loadTemplates, loadOwners, CORE_NOT_ACTIVE } from '../scripts/contract-core-report.mjs';
 import { CORE_MARKER, UNPORTED_ERROR, coreKind, noteUnported, seedRustCore, start } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
@@ -67,6 +67,10 @@ test('report pieces: tap counts, file status, routes by template, the markdown',
   assert.match(md, /^Contract suite with core=rust \(2 files\)\n\nfail: 1, pass: 1\n/);
   assert.match(md, /\| tests\/contract\/a\.test\.ts \| fail \| 1 \| 1 \| 1 \| GET \/api\/nowhere; PATCH \/api\/super\/routines\/:routineId \(2\) \|/);
   assert.match(md, /- PATCH \/api\/super\/routines\/:routineId: tests\/contract\/a\.test\.ts/);
+  // A route an unfinished slice owns names its owner (ACH-345, tests/contract/core-owners.json).
+  const owned = renderMarkdown({ core: 'rust', at: '', files: [{ file: 'tests/contract/b.test.ts', status: 'fail', counts: { tests: 1, pass: 0, fail: 1, skipped: 0, cancelled: 0 }, unported: [{ route: 'POST /api/comms', times: 1 }], unportedInOutput: false }] }, { 'POST /api/comms': 'ACH-342 (the agents\' tools)' });
+  assert.match(owned, /- POST \/api\/comms: tests\/contract\/b\.test\.ts \(owner: ACH-342 \(the agents' tools\)\)/);
+  assert.equal(loadOwners()['POST /api/comms'], 'ACH-342 (the agents\' tools)', 'the owners table is read');
 });
 
 test('the report goes on after a failure and keeps each file apart', async () => {

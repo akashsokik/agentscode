@@ -71,7 +71,16 @@ export function unportedRoutes(logText, templates = []) {
   return [...seen].map(([route, times]) => ({ route, times })).sort((a, b) => a.route.localeCompare(b.route));
 }
 
-export function renderMarkdown(report) {
+/** Who answers each route no core service registers yet (ACH-345): tests/contract/core-owners.json. */
+export function loadOwners(file = path.join(ROOT, 'tests', 'contract', 'core-owners.json')) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')).owners ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function renderMarkdown(report, owners = loadOwners()) {
   const lines = [`Contract suite with core=${report.core} (${report.files.length} files)`, ''];
   const tally = {};
   for (const f of report.files) tally[f.status] = (tally[f.status] ?? 0) + 1;
@@ -86,7 +95,7 @@ export function renderMarkdown(report) {
   for (const f of report.files) for (const u of f.unported) all.set(u.route, [...(all.get(u.route) ?? []), f.file]);
   if (all.size) {
     lines.push('', `Unported core routes met (${all.size}):`, '');
-    for (const [route, files] of [...all].sort()) lines.push(`- ${route}: ${files.join(', ')}`);
+    for (const [route, files] of [...all].sort()) lines.push(`- ${route}: ${files.join(', ')}${Object.hasOwn(owners, route) ? ` (owner: ${owners[route]})` : ''}`);
   }
   return `${lines.join('\n')}\n`;
 }
