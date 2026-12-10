@@ -44,6 +44,8 @@ pub trait Service: Send + Sync {
 pub fn services() -> Vec<Arc<dyn Service>> {
     let issues = Arc::new(super::issues::IssuesService::default());
     let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
+    let wakeups = Arc::new(super::wakeups::WakeupsService::new(issues.clone(), comms.clone()));
+    let wakeups_turns = wakeups.clone();
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -53,6 +55,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         comms.clone(),
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
+        // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
+        wakeups,
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
@@ -63,7 +67,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::issue_links::IssueLinksService::new(issues)),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
-        Arc::new(super::turns::TurnsService::new(comms)),
+        Arc::new(super::turns::TurnsService::with_wakeups(comms, wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
     ]

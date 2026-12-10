@@ -243,6 +243,13 @@ impl Store {
         self.super_pending.drain(..keep);
         self.save();
     }
+    /// The SuperAgent's updates waiting to go, for its watcher (ACH-344).
+    pub fn super_pending(&self) -> &[Value] { &self.super_pending }
+    /// What the watcher keeps waiting after its work (superwatch.ts pendingChanged), saved.
+    pub fn set_super_pending(&mut self, events: Vec<Value>) {
+        self.super_pending = events;
+        self.save();
+    }
     pub fn dirty(&self) -> bool { self.dirty }
     pub fn flushes(&self) -> u64 { self.flushes }
 
