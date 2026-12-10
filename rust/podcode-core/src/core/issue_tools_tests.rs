@@ -227,3 +227,26 @@ async fn two_agents_racing_for_one_issue_exactly_one_wins_it() {
         assert_eq!(claims, 1, "{key}: one claim in its activity");
     }
 }
+
+/// manager.ts reviewBarred (Kai's ACH-363 M1): an agent never reviews an issue it built, even a
+/// reviewer the user made, whether it holds the claim, claimed it once, or was its assignee.
+#[test]
+fn a_reviewer_never_reviews_an_issue_it_built() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({ "agents": [
+        { "id": "r1", "name": "Rex", "role": "reviewer" },
+        { "id": "r2", "name": "Ivy", "role": "reviewer" },
+        { "id": "r3", "name": "Sam", "role": "reviewer", "createdBy": "super" },
+    ] }).to_string()).unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let holder = json!({ "key": "ACH-1", "agentId": "r1", "activity": [] });
+    assert_eq!(IssueTools::review_barred(&store, &holder, "r1").as_deref(), Some("Rex built ACH-1"), "the holder");
+    assert_eq!(IssueTools::review_barred(&store, &holder, "r2"), None, "another reviewer the user made");
+    let claimed_once = json!({ "key": "ACH-2", "activity": [{ "kind": "claim", "to": "r1", "at": 1 }] });
+    assert_eq!(IssueTools::review_barred(&store, &claimed_once, "r1").as_deref(), Some("Rex built ACH-2"), "a past claim");
+    let review_claim = json!({ "key": "ACH-3", "activity": [{ "kind": "claim", "to": "r1", "text": "review", "at": 1 }] });
+    assert_eq!(IssueTools::review_barred(&store, &review_claim, "r1"), None, "a review claim is not building it");
+    let assigned = json!({ "key": "ACH-4", "activity": [{ "kind": "assignee", "from": "r1", "to": "x", "at": 1 }] });
+    assert_eq!(IssueTools::review_barred(&store, &assigned, "r1").as_deref(), Some("Rex built ACH-4"), "a past assignee");
+    assert_eq!(IssueTools::review_barred(&store, &holder, "r3").as_deref(), Some("Sam is not a reviewer the user made (ALL-D1)"));
+}
