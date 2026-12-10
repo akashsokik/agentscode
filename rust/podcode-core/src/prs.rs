@@ -119,6 +119,19 @@ fn ask<B>(req: &Request<B>) -> Option<Ask> {
     })
 }
 
+/// github.ts isDetailRepo: owner/name as gh takes it, neither part `.` or `..`.
+pub(crate) fn is_detail_repo(repo: &str) -> bool {
+    gh::valid_repo(repo)
+}
+
+/// githubPrs.ts isProjectRepo (ACH-420, a paired device's PR detail): whether `repo` is the GitHub
+/// repository of one of these project folders that exists, in any case.
+pub(crate) async fn is_project_repo(paths: Vec<std::path::PathBuf>, repo: &str) -> bool {
+    let wanted = repo.to_lowercase();
+    let lookups = paths.into_iter().filter(|p| p.is_dir()).map(|p| async move { gh::repo_of(&p).await });
+    futures_util::future::join_all(lookups).await.into_iter().flatten().any(|own| own.to_lowercase() == wanted)
+}
+
 /// `message.slice(0, 300)`: 300 UTF-16 units; a cut through a surrogate pair leaves half of it,
 /// which becomes U+FFFD as JSON gives it to the page.
 fn js_slice_300(message: &str) -> String {

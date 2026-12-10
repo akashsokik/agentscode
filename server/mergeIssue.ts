@@ -6,7 +6,9 @@ import path from 'node:path';
 import { HEAVY_QUEUE_MAX_MS, HEAVY_STARTED, HEAVY_WAITING } from './checks.ts';
 import { gitEnv } from './envHygiene.ts';
 
-export type MergeCheckName = 'typecheck' | 'test' | 'test:contract';
+export type MergeCheckName = 'typecheck' | 'test' | 'test:contract' | 'test:rust' | 'lint:rust';
+/** The checks a merged manifest may add, in their order: the contract suite, then the Rust workspace's tests and clippy (ACH-423). */
+export const OPTIONAL_CHECKS = ['test:contract', 'test:rust', 'lint:rust'] as const;
 /** One check's result. `failure`, when it failed: what happened, for the issue (a timeout, a wait, the tests named, or an exit that named none). */
 export interface MergeCheck { name: MergeCheckName; exitCode: number; log: string; failure?: string }
 export interface MergeIssueResult { mergeSha: string; treeSha: string; checks: MergeCheck[]; logs: string[] }
@@ -124,10 +126,12 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     const mergeSha = (await command(run, worktree, lock.token, 'rev-parse', 'HEAD')).stdout.trim();
     const checks: MergeCheck[] = [];
     const names: MergeCheckName[] = ['typecheck', 'test'];
-    // Other projects need not have PodCode's contract suite. Read the merged manifest, so a
-    // branch introducing contracts is checked before main moves too (ACH-293, ALL-N45).
+    // Other projects need not have PodCode's contract suite or a Rust workspace. Read the merged
+    // manifest, so a branch introducing them is checked before main moves too (ACH-293, ALL-N45):
+    // a branch whose Rust no longer builds against a newer main never merges unseen (ACH-423).
     const manifest = path.join(worktree, 'package.json');
-    if (fs.existsSync(manifest) && typeof JSON.parse(fs.readFileSync(manifest, 'utf8')).scripts?.['test:contract'] === 'string') names.push('test:contract');
+    const scripts = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')).scripts : undefined;
+    for (const name of OPTIONAL_CHECKS) if (typeof scripts?.[name] === 'string') names.push(name);
     for (const name of names) {
       const result = options.check ? await options.check(name, worktree, CHECK_TIMEOUT_MS) : await runMergeCheck(name, worktree, { ...CHECK_TIMING, ...options.timing });
       checks.push(result); logs.push(result.log);
