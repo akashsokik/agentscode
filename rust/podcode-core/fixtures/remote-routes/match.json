@@ -7157,6 +7157,146 @@
  },
  {
   "method": "POST",
+  "url": "/api/internal/machines/p-1",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1/",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1//",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1?q=1&bad=%zz",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/API/INTERNAL/MACHINES/P-1",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/P-1",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "P-1"
+   }
+  }
+ },
+ {
+  "method": "post",
+  "url": "/api/internal/machines/p-1",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "PUT",
+  "url": "/api/internal/machines/p-1",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/a%2Fb",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "a/b"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/%E2%82%AC",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "€"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/UPPER",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "UPPER"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/bad%zz",
+  "result": {
+   "error": 400
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/%",
+  "result": {
+   "error": 400
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/%C0%80",
+  "result": {
+   "error": 400
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/x.y",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "x.y"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/",
+  "result": null
+ },
+ {
+  "method": "POST",
   "url": "/api/internal/refs/p-1",
   "result": {
    "key": "POST /api/internal/refs/:operation",
