@@ -9,11 +9,16 @@
 //!   {"$stderr": "text"}        write a line to stderr
 //!   {"$exit": <code>}          exit with that code (default 0 at the end)
 //!   {"$hang": true}            wait until killed (to test interrupts)
-//! It records its argv and stdin to $FAKE_ENGINE_RECORD (JSON) when set.
+//! It records its argv and stdin to $FAKE_ENGINE_RECORD (JSON) when set. With $FAKE_ENGINE_VERSION set,
+//! `--version` prints it and exits (claude.rs checks `claude --version` before a turn, ACH-442).
 
 use std::io::{BufRead, Read, Write};
 
 fn main() {
+    if let (Ok(version), true) = (std::env::var("FAKE_ENGINE_VERSION"), std::env::args().nth(1).as_deref() == Some("--version")) {
+        println!("{version}");
+        return;
+    }
     let script = std::env::var("FAKE_ENGINE_SCRIPT").expect("FAKE_ENGINE_SCRIPT names the recorded stream");
     let text = std::fs::read_to_string(&script).unwrap_or_else(|e| panic!("cannot read {script}: {e}"));
     let args: Vec<String> = std::env::args().skip(1).collect();
