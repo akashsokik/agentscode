@@ -27,6 +27,11 @@ pub mod refs;
 pub mod js;
 // R11c (ACH-272): the manager's turn loop, library-first behind core=ts until R11 (ACH-276).
 pub mod turns;
+pub mod tool_names;
+/// server/agents/describe.ts's port, the same source the engine host compiles (engine-host/src/
+/// describe.rs): compiled into both crates, so it may use only serde_json (ACH-392).
+#[path = "../../engine-host/src/describe.rs"]
+pub mod describe;
 pub mod localtime;
 // R11c2 (ACH-335): a user message prepared for its turn (mentions, skills, images).
 pub mod prompts;
