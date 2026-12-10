@@ -231,7 +231,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "no commit",
@@ -327,7 +328,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "a branch that is not there",
@@ -424,7 +426,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "a commit that is not there",
@@ -521,7 +524,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "the branch moved since the review",
@@ -618,7 +622,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "passed only by a reviewer the SuperAgent made",
@@ -715,7 +720,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "a claimed review that names only the short SHA",
@@ -814,7 +820,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "an issue of another project",
@@ -911,7 +918,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "an issue that is not one",
@@ -1002,7 +1010,8 @@
           "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "passed by report, at the short SHA: merged",
@@ -1163,7 +1172,21 @@
           "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": {
+        "id": "u49",
+        "at": 1800000000000,
+        "tool": "take_action",
+        "why": "Passed.",
+        "summary": "Merge",
+        "forUser": true,
+        "autonomy": "full",
+        "undo": {
+          "kind": "reverse",
+          "how": "git reset --hard backup/main",
+          "agentId": "b2"
+        }
+      }
     },
     {
       "name": "the same change rebased onto a newer main still counts (held)",
@@ -1323,7 +1346,21 @@
           "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": {
+        "id": "u52",
+        "at": 1800000000000,
+        "tool": "take_action",
+        "why": "Passed.",
+        "summary": "Merge",
+        "forUser": true,
+        "autonomy": "full",
+        "undo": {
+          "kind": "reverse",
+          "how": "git reset --hard backup/main",
+          "agentId": "b2"
+        }
+      }
     },
     {
       "name": "already being merged; then the held one ends",
@@ -1466,7 +1503,8 @@
           "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": null
     },
     {
       "name": "passed by the issue's review: a refusal comes back on the issue",
@@ -1596,7 +1634,21 @@
           "text": "PRJ-2: merge_issue did not merge feat/PRJ-2-footer at 6096625: The shared checkout must be clean. Main was not changed.",
           "at": 1800000000000
         }
-      ]
+      ],
+      "decision": {
+        "id": "u55",
+        "at": 1800000000000,
+        "tool": "take_action",
+        "why": "Passed.",
+        "summary": "Merge",
+        "forUser": true,
+        "autonomy": "full",
+        "undo": {
+          "kind": "reverse",
+          "how": "git reset --hard backup/main",
+          "agentId": "b2"
+        }
+      }
     }
   ],
   "start": {

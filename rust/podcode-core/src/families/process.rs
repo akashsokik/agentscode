@@ -21,7 +21,7 @@
 
 use crate::family::{Context, Family, Reply};
 use crate::proxy::{full, Body};
-use crate::pushguard::{find_real_git, Guard, Overrides};
+use crate::pushguard::{find_real_git, Guard};
 use http_body_util::BodyExt;
 use hyper::{body::Incoming, Method, Request, Response, StatusCode};
 use serde_json::{json, Value};
@@ -251,7 +251,8 @@ pub struct ProcessFamily {
     /// The guard as last described (by TypeScript, or under core=rust by the core itself at start);
     /// None until then.
     guard: Mutex<Option<Guard>>,
-    overrides: Overrides,
+    /// The process's approved force-pushes, which take_action issues into under core=rust (ACH-429).
+    overrides: crate::pushguard::SharedOverrides,
 }
 
 /// The guard as TypeScript describes it under core=rust, from what this core knows itself (ACH-381):

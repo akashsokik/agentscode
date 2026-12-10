@@ -246,24 +246,27 @@ fn resolve_project(reader: &Reader, live: &[Value], raw: &str) -> Option<String>
     }
     (refs::is_code(&upper) && reader.folder_codes.contains(&upper)).then_some(upper)
 }
+/// The refs under `root` for these live projects; with `id`, also the folder of the code it names
+/// when that is a hand-created or symlinked folder not in codes(). The core's own ref tools read
+/// through this too (core/ref_reads.rs, ACH-429).
+pub(crate) fn load_reader(root: &std::path::Path, live: &[Value], id: Option<&str>) -> Option<Reader> {
+    let mut reader = Reader::load(root, live)?;
+    if let Some((_, code, _)) = id.and_then(refs::id) {
+        if !reader.projects.iter().any(|p| p["code"] == code) {
+            for (kind, file) in [('D', "decisions.md"), ('N', "notes.md")] {
+                let bytes = std::fs::read(root.join(&code).join(file)).unwrap_or_default();
+                reader.entries.extend(refs::parse(std::str::from_utf8(&bytes).ok()?, &code, kind)?);
+            }
+        }
+    }
+    Some(reader)
+}
+
 async fn calculate(ctx: &Context, read: Read, meta: Value) -> Option<Value> {
     let root = ctx.data_dir.join("projects");
     tokio::task::spawn_blocking(move || {
         let live = meta.get("projects")?.as_array()?;
-        let mut reader = Reader::load(&root, live)?;
-        // A directly named code can be a hand-created/symlinked folder not in codes().
-        if let Some((_, code, _)) = read.id().and_then(refs::id) {
-            if !reader.projects.iter().any(|p| p["code"] == code) {
-                for (kind, file) in [('D', "decisions.md"), ('N', "notes.md")] {
-                    let bytes = std::fs::read(root.join(&code).join(file)).unwrap_or_default();
-                    reader.entries.extend(refs::parse(
-                        std::str::from_utf8(&bytes).ok()?,
-                        &code,
-                        kind,
-                    )?);
-                }
-            }
-        }
+        let reader = load_reader(&root, live, read.id())?;
         match read {
             Read::Index => reader.index(&meta["counts"]),
             Read::Detail(id) => reader.detail(&id, &meta["counts"], &meta["citations"]),
