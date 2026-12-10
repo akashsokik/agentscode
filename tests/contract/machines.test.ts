@@ -116,7 +116,7 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   const patched = await t.http('PATCH', `/api/agents/${ns}`, { name: 'Mo two' });
   assert.equal(patched.status, 200, patched.text);
   assert.equal(patched.json.id, ns, 'the answer is namespaced');
-  assert.equal(mini.manager.agent(mini.agent.id)?.name, 'Mo two', 'the change happened on the mini');
+  assert.equal(mini.manager.snapshot().agents.find(a => a.id === mini.agent.id)?.name, 'Mo two', 'the change happened on the mini');
   await window.next(m => m?.type === 'agent' && m.agent?.id === ns && m.agent?.name === 'Mo two', 'the change as an event');
 
   // This machine's agents see the mini's agent and message it (ACH-112): what the manager reads of the
