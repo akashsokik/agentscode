@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
-import { freePort, start, targetKind, type Target } from './target.ts';
+import { coreKind, freePort, start, targetKind, type Target } from './target.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const STANDS_FOR = '100.64.0.7';
@@ -101,10 +101,11 @@ test('off by default: TypeScript answers Settings > Remote access and there is n
     assert.equal(status.status, 200, status.text);
     assert.equal(status.json.enabled, false);
     assert.equal(status.json.state, 'off');
-    // No family took /__remote and TypeScript has no internal app: Express's own 404 page.
+    // No family took /__remote and TypeScript has no internal app: Express's own 404 page (under
+    // core=rust, the core's own 404 for a path nothing serves).
     const internal = await t.http('GET', '/__remote/identity');
     assert.equal(internal.status, 404);
-    assert.match(internal.text, /Cannot GET \/__remote\/identity/);
+    if (coreKind() === 'ts') assert.match(internal.text, /Cannot GET \/__remote\/identity/);
     assert.equal(fs.existsSync(path.join(t.home, 'remote.json')), false, 'nothing wrote remote.json');
   } finally {
     await t.stop();
