@@ -7,6 +7,8 @@
 //! Git runs through a Runner and the checks through a Checker, both given: the route gives the real
 //! ones, the replay of TypeScript's own runs (testdata/merge_issue) gives recording ones.
 
+pub mod check;
+
 use podcode_core::js;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -73,7 +75,7 @@ impl Runner for Git {
     }
 }
 
-fn uuid() -> String {
+pub(crate) fn uuid() -> String {
     let mut b = [0u8; 16];
     let _ = getrandom::fill(&mut b);
     b[6] = (b[6] & 0x0f) | 0x40;

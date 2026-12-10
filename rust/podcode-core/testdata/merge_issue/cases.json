@@ -19,6 +19,13 @@
     "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
     "GIT_COMMITTER_DATE": "2026-12-01T00:00:00Z"
   },
+  "timing": {
+    "timeoutMs": 1500,
+    "queueMaxMs": 1500,
+    "lateMs": 5000,
+    "graceMs": 60000,
+    "drainMs": 700
+  },
   "scenarios": [
     {
       "name": "a merge that passes its checks",
@@ -4208,6 +4215,98 @@
       ],
       "lock": null,
       "tmp": []
+    }
+  ],
+  "checks": [
+    {
+      "name": "a check that passes",
+      "check": "test",
+      "script": "echo \"ok 1 - works\"; printf \"# pass 1\"",
+      "exitCode": 0,
+      "failure": null,
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "ok 1 - works\n# pass 1\n[merge gate] test: exit code 0; started <time>, ended <time>.\n"
+    },
+    {
+      "name": "failures named by the reporters, colours and all",
+      "check": "test",
+      "script": "printf \"not ok 1 - a\\nnot ok 2 - b\\n  \\033[31m\\342\\234\\226 c\\033[0m\\nnot ok 1 - a\\r\\n\\303\\227 d\\n\"; exit 1",
+      "exitCode": 1,
+      "failure": "test failed in the pinned merge worktree: not ok 1 - a; not ok 2 - b; ✖ c",
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "not ok 1 - a\nnot ok 2 - b\n  \u001b[31m✖ c\u001b[0m\nnot ok 1 - a\r\n× d\n[merge gate] test: exit code 1; started <time>, ended <time>.\n"
+    },
+    {
+      "name": "an exit that names no test",
+      "check": "typecheck",
+      "script": "echo \"error TS2322\" >&2; exit 3",
+      "exitCode": 3,
+      "failure": "typecheck failed in the pinned merge worktree: it exited with code 3 and named no failing test.",
+      "logName": "podcode-merge-typecheck-<uuid>.log",
+      "log": "error TS2322\n[merge gate] typecheck: exit code 3; started <time>, ended <time>.\n"
+    },
+    {
+      "name": "a check ended by a signal",
+      "check": "typecheck",
+      "script": "kill -TERM $$; sleep 5",
+      "exitCode": 1,
+      "failure": "typecheck failed in the pinned merge worktree: it exited with code none (signal SIGTERM) and named no failing test.",
+      "logName": "podcode-merge-typecheck-<uuid>.log",
+      "log": "[merge gate] typecheck: exit code none, signal SIGTERM; started <time>, ended <time>.\n"
+    },
+    {
+      "name": "a check past its timeout is stopped",
+      "check": "test",
+      "script": "echo started; sleep 30",
+      "exitCode": 124,
+      "failure": "test timed out after 1.5 s in the pinned merge worktree and was stopped.",
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "started\n[merge gate] test: exit code none, signal SIGTERM; stopped after 1.5 s; started <time>, ended <time>.\n"
+    },
+    {
+      "name": "a check that never gets a heavy-job slot",
+      "check": "test",
+      "script": "echo \"[heavy] waiting for a suite slot (2 of 2 running, 0 ahead)\" >&2; sleep 30",
+      "exitCode": 124,
+      "failure": "test never started in the pinned merge worktree: it waited 1.5 s for a heavy-job slot while other suites or builds ran (ACH-165).",
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "[heavy] waiting for a suite slot (2 of 2 running, 0 ahead)\n[merge gate] test: exit code none, signal SIGTERM; stopped after 1.5 s waiting for a heavy-job slot; started <time>, ended <time>; waited <span> for a heavy-job slot.\n"
+    },
+    {
+      "name": "a wait for a slot is not the check's time",
+      "check": "test",
+      "script": "echo \"[heavy] waiting for a suite slot\" >&2; sleep 1.0; echo \"[heavy] got a suite slot after 1s\" >&2; sleep 1.0; echo done",
+      "exitCode": 0,
+      "failure": null,
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "[heavy] waiting for a suite slot\n[heavy] got a suite slot after 1s\ndone\n[merge gate] test: exit code 0; started <time>, ended <time>; waited <span> for a heavy-job slot.\n"
+    },
+    {
+      "name": "once it has its slot, its own clock runs",
+      "check": "test",
+      "script": "echo \"[heavy] waiting for a suite slot\" >&2; sleep 0.2; echo \"[heavy] got a suite slot\" >&2; sleep 30",
+      "exitCode": 124,
+      "failure": "test timed out after 1.5 s in the pinned merge worktree and was stopped.",
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "[heavy] waiting for a suite slot\n[heavy] got a suite slot\n[merge gate] test: exit code none, signal SIGTERM; stopped after 1.5 s; started <time>, ended <time>; waited <span> for a heavy-job slot.\n"
+    },
+    {
+      "name": "what it left running holds the output: drained, npm's code kept",
+      "check": "test",
+      "script": "(sleep 30; echo late) & echo \"main done\"; exit 0",
+      "exitCode": 0,
+      "failure": null,
+      "logName": "podcode-merge-test-<uuid>.log",
+      "log": "main done\n[merge gate] test: exit code 0; started <time>, ended <time>; what it left running still held its output 0.7 s after it exited, and was stopped.\n"
+    },
+    {
+      "name": "the contract suite runs against the TypeScript target, without a pending build's paths",
+      "check": "test:contract",
+      "script": "echo \"target=$PODCODE_CONTRACT_TARGET prev=${PODCODE_PREV:-none} build=${PODCODE_NEW_BUILD:-none} ctx=${NODE_TEST_CONTEXT:-none} gitdir=${GIT_DIR:-none} prompt=$GIT_TERMINAL_PROMPT\"",
+      "exitCode": 0,
+      "failure": null,
+      "logName": "podcode-merge-test-contract-<uuid>.log",
+      "log": "target=ts prev=none build=none ctx=none gitdir=none prompt=0\n[merge gate] test:contract: exit code 0; started <time>, ended <time>.\n"
     }
   ]
 }

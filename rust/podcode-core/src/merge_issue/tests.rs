@@ -187,3 +187,89 @@ fn issue_keys_and_shas_are_checked_as_typescript_checks_them() {
     assert!(!is_issue_key("A-1") && !is_issue_key("ABCDEFG-1") && !is_issue_key("ach-1") && !is_issue_key("ACH-1234567") && !is_issue_key("ACH-") && !is_issue_key("--no-verify") && !is_issue_key(""));
     assert!(is_full_sha(&"A".repeat(40)) && !is_full_sha(&"g".repeat(40)) && !is_full_sha("abc1234"));
 }
+
+/// runMergeCheck's own cases: a stand-in npm runs each scenario's script, with short clocks.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn every_check_is_typescripts() {
+    use std::os::unix::fs::PermissionsExt;
+    let cases = cases();
+    let t = &cases["timing"];
+    let ms = |k: &str| t[k].as_u64().unwrap();
+    let timing = check::Timing { timeout_ms: ms("timeoutMs"), queue_max_ms: ms("queueMaxMs"), late_ms: ms("lateMs"), grace_ms: ms("graceMs"), drain_ms: ms("drainMs") };
+    let times = regex::Regex::new(r"started \d{4}-\d\d-\d\dT[\d:.]+Z, ended \d{4}-\d\d-\d\dT[\d:.]+Z").unwrap();
+    let waits = regex::Regex::new(r"waited [\d.]+ (s|minutes?)").unwrap();
+    let uuid = regex::Regex::new(r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}").unwrap();
+    for scenario in cases["checks"].as_array().unwrap() {
+        let name = scenario["name"].as_str().unwrap();
+        let check_name = scenario["check"].as_str().unwrap();
+        let dir = tempfile::Builder::new().prefix("podcode-merge-check-").tempdir().unwrap();
+        let base = std::fs::canonicalize(dir.path()).unwrap();
+        for sub in ["bin", "work", "scripts"] {
+            std::fs::create_dir(base.join(sub)).unwrap();
+        }
+        let npm = base.join("bin/npm");
+        std::fs::write(&npm, format!("#!/bin/sh\n[ \"$1\" = run ] || exit 9\nexec /bin/sh \"{}/scripts/$2.sh\"\n", base.display())).unwrap();
+        std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(base.join(format!("scripts/{check_name}.sh")), format!("{}\n", scenario["script"].as_str().unwrap())).unwrap();
+        // Run once before the clock: macOS checks a new executable on its first run, which can take
+        // longer than these short clocks while other tests load the machine.
+        let _ = std::process::Command::new(&npm).arg("--warm").output();
+        // The environment the server would give it: a pending build's paths and a test context included.
+        let mut env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !matches!(k.as_str(), "PATH" | "PODCODE_PREV" | "PODCODE_NEW_BUILD" | "NODE_TEST_CONTEXT" | "GIT_DIR")).collect();
+        env.push(("PATH".into(), format!("{}:{}", base.join("bin").display(), std::env::var("PATH").unwrap_or_default())));
+        env.extend([("PODCODE_PREV", "/the/real/previous.app"), ("PODCODE_NEW_BUILD", "/the/real/build"), ("NODE_TEST_CONTEXT", "child"), ("GIT_DIR", "/elsewhere/.git")].map(|(k, v)| (k.to_string(), v.to_string())));
+        let logs = base.join("logs");
+        std::fs::create_dir(&logs).unwrap();
+        let result = check::run_merge_check(check_name, &base.join("work"), timing, &env, &logs).await;
+        let log_path = PathBuf::from(result["log"].as_str().unwrap());
+        let log = std::fs::read_to_string(&log_path).unwrap().replace(&base.to_string_lossy().into_owned(), "$BASE");
+        let log = waits.replace_all(&times.replace_all(&log, "started <time>, ended <time>"), "waited <span>").into_owned();
+        let log_name = uuid.replace(&log_path.file_name().unwrap().to_string_lossy(), "<uuid>").into_owned();
+        assert_eq!(result["exitCode"], scenario["exitCode"], "{name}: exit code; log: {log}");
+        assert_eq!(result.get("failure").cloned().unwrap_or(Value::Null), scenario["failure"], "{name}: failure");
+        assert_eq!(log_name, scenario["logName"].as_str().unwrap(), "{name}: log name");
+        assert_eq!(log, scenario["log"].as_str().unwrap(), "{name}: log");
+    }
+}
+
+#[test]
+fn spans_are_said_as_typescript_says_them() {
+    assert_eq!([check::span(900_000.0), check::span(60_000.0), check::span(89_999.0), check::span(2_500.0), check::span(500.0), check::span(1_449.0), check::span(50.0)], ["15 minutes", "1 minute", "1 minute", "2.5 s", "0.5 s", "1.4 s", "0.1 s"]);
+}
+
+#[cfg(unix)]
+fn stand_in(base: &Path, script: &str) -> Vec<(String, String)> {
+    use std::os::unix::fs::PermissionsExt;
+    for sub in ["bin", "work", "logs"] {
+        std::fs::create_dir_all(base.join(sub)).unwrap();
+    }
+    let npm = base.join("bin/npm");
+    let text = if script.starts_with("#!") { format!("{script}\n") } else { format!("#!/bin/sh\n{script}\n") };
+    std::fs::write(&npm, text).unwrap();
+    std::fs::set_permissions(&npm, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // As above: its first run, before any clock.
+    let _ = std::process::Command::new(&npm).output();
+    let mut env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "PATH").collect();
+    env.push(("PATH".into(), format!("{}:/usr/bin:/bin", base.join("bin").display())));
+    env
+}
+
+/// ACH-395 in Rust: stalled past its deadline (the runtime blocked), the timer fires late; the check
+/// had finished meanwhile, so it passed, and the log says the timer was late.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn a_check_that_finished_while_the_core_was_stalled_passed() {
+    let dir = tempfile::tempdir().unwrap();
+    let env = stand_in(dir.path(), "sleep 0.3; echo finished");
+    let timing = check::Timing { timeout_ms: 400, queue_max_ms: 400, late_ms: 100, grace_ms: 5_000, drain_ms: 1_000 };
+    // Blocks this (only) thread from 50 ms to 1.5 s: past the deadline, and past the check's exit.
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        std::thread::sleep(std::time::Duration::from_millis(1_500));
+    });
+    let result = check::run_merge_check("test", &dir.path().join("work"), timing, &env, &dir.path().join("logs")).await;
+    let log = std::fs::read_to_string(result["log"].as_str().unwrap()).unwrap();
+    assert_eq!(result["exitCode"], 0, "{log}");
+    assert!(log.contains("late (PodCode was stalled), so the check had 5 s more"), "{log}");
+}

@@ -26,7 +26,7 @@ const ENV = {
   GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_DATE: '2026-12-01T00:00:00Z',
 };
 Object.assign(process.env, ENV);
-const { mergeIssue } = await import(`${root}/server/mergeIssue.ts`);
+const { mergeIssue, runMergeCheck } = await import(`${root}/server/mergeIssue.ts`);
 
 const FLAGS = ['-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=/dev/null'];
 const git = (cwd, ...args) => execFileSync('git', [...FLAGS, ...args], { cwd, encoding: 'utf8', env: { ...process.env, ...ENV }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -148,12 +148,57 @@ async function runScenario(scenario) {
   return out;
 }
 
-const cases = { flags: FLAGS, env: ENV, scenarios: [] };
+// ---- runMergeCheck: npm in its own group, the heavy-job clocks, the drain, the log -----------------------
+
+// A stand-in npm: `npm run <name>` runs the scenario's script for <name>, with this environment.
+const TIMING = { timeoutMs: 1500, queueMaxMs: 1500, lateMs: 5000, graceMs: 60000, drainMs: 700 };
+const checkScenarios = [
+  { name: 'a check that passes', check: 'test', script: 'echo "ok 1 - works"; printf "# pass 1"' },
+  { name: 'failures named by the reporters, colours and all', check: 'test', script: 'printf "not ok 1 - a\\nnot ok 2 - b\\n  \\033[31m\\342\\234\\226 c\\033[0m\\nnot ok 1 - a\\r\\n\\303\\227 d\\n"; exit 1' },
+  { name: 'an exit that names no test', check: 'typecheck', script: 'echo "error TS2322" >&2; exit 3' },
+  { name: 'a check ended by a signal', check: 'typecheck', script: 'kill -TERM $$; sleep 5' },
+  { name: 'a check past its timeout is stopped', check: 'test', script: 'echo started; sleep 30' },
+  { name: 'a check that never gets a heavy-job slot', check: 'test', script: 'echo "[heavy] waiting for a suite slot (2 of 2 running, 0 ahead)" >&2; sleep 30' },
+  { name: 'a wait for a slot is not the check\'s time', check: 'test', script: 'echo "[heavy] waiting for a suite slot" >&2; sleep 1.0; echo "[heavy] got a suite slot after 1s" >&2; sleep 1.0; echo done' },
+  { name: 'once it has its slot, its own clock runs', check: 'test', script: 'echo "[heavy] waiting for a suite slot" >&2; sleep 0.2; echo "[heavy] got a suite slot" >&2; sleep 30' },
+  { name: 'what it left running holds the output: drained, npm\'s code kept', check: 'test', script: '(sleep 30; echo late) & echo "main done"; exit 0' },
+  { name: 'the contract suite runs against the TypeScript target, without a pending build\'s paths', check: 'test:contract', script: 'echo "target=$PODCODE_CONTRACT_TARGET prev=${PODCODE_PREV:-none} build=${PODCODE_NEW_BUILD:-none} ctx=${NODE_TEST_CONTEXT:-none} gitdir=${GIT_DIR:-none} prompt=$GIT_TERMINAL_PROMPT"' },
+];
+
+/** The log as compared: times and waits (which vary run to run) named, paths masked. */
+const maskLog = (mask, text) => mask(text).replace(/started \d{4}-\d\d-\d\dT[\d:.]+Z, ended \d{4}-\d\d-\d\dT[\d:.]+Z/g, 'started <time>, ended <time>').replace(/waited [\d.]+ (s|minutes?)/g, 'waited <span>');
+
+async function runCheckScenario(scenario) {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'podcode-merge-check-')));
+  const mask = masker(base);
+  const bin = path.join(base, 'bin');
+  fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(base, 'work'));
+  fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\n[ "$1" = run ] || exit 9\nexec /bin/sh "${base}/scripts/$2.sh"\n`, { mode: 0o755 });
+  fs.mkdirSync(path.join(base, 'scripts'));
+  fs.writeFileSync(path.join(base, 'scripts', `${scenario.check}.sh`), `${scenario.script}\n`);
+  // Run once before the clock: macOS checks a new executable on its first run, which can outlast short clocks.
+  try { execFileSync(path.join(bin, 'npm'), ['--warm'], { stdio: 'ignore' }); } catch { /* exits 9: not `run` */ }
+  const saved = { PATH: process.env.PATH, PODCODE_PREV: process.env.PODCODE_PREV, PODCODE_NEW_BUILD: process.env.PODCODE_NEW_BUILD, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT, GIT_DIR: process.env.GIT_DIR };
+  Object.assign(process.env, { PATH: `${bin}:${process.env.PATH}`, PODCODE_PREV: '/the/real/previous.app', PODCODE_NEW_BUILD: '/the/real/build', NODE_TEST_CONTEXT: 'child', GIT_DIR: '/elsewhere/.git' });
+  try {
+    const result = await runMergeCheck(scenario.check, path.join(base, 'work'), TIMING);
+    const log = fs.readFileSync(result.log, 'utf8');
+    fs.rmSync(result.log, { force: true });
+    return { name: scenario.name, check: scenario.check, script: scenario.script, exitCode: result.exitCode, failure: result.failure ?? null, logName: path.basename(result.log).replace(/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/, '<uuid>'), log: maskLog(mask, log) };
+  } finally {
+    for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+}
+
+const cases = { flags: FLAGS, env: ENV, timing: TIMING, scenarios: [], checks: [] };
 for (const scenario of scenarios) cases.scenarios.push(await runScenario(scenario));
+for (const scenario of checkScenarios) cases.checks.push(await runCheckScenario(scenario));
 
 const file = path.join(here, 'cases.json');
 const text = `${JSON.stringify(cases, null, 2)}\n`;
-const summary = `${cases.scenarios.length} merges (${cases.scenarios.reduce((n, s) => n + s.calls.length, 0)} git commands)`;
+const summary = `${cases.scenarios.length} merges (${cases.scenarios.reduce((n, s) => n + s.calls.length, 0)} git commands), ${cases.checks.length} checks`;
 if (process.argv.includes('--check')) {
   if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
     console.error(`merge_issue/cases.json is stale: ${summary} differ (node ${path.relative(root, path.join(here, 'oracle.mjs'))})`);
