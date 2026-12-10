@@ -640,7 +640,15 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         add_entry(core, &store, id, entry);
     }
     if project_ids.is_some() { reconcile_leads(core, &mut store); }
-    let agent = store.agent(id).cloned().expect("checked above");
+    let updated = store.agent(id).cloned().expect("checked above");
+    // The running session hears what changed (runner.setAutonomy, setModel, setEffort, setServiceTier).
+    if let Some(turns) = core.turns().filter(|_| !switching) {
+        for key in ["autonomy", "model", "effort", "serviceTier"] {
+            let (before, after) = (agent[key].as_str().unwrap_or_default(), updated[key].as_str().unwrap_or_default());
+            if before != after { turns.set_live(id, key, after); }
+        }
+    }
+    let agent = updated;
     persist(&mut store);
     if !switching {
         emit_agent(core, &agent);

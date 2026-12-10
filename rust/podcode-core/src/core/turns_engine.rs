@@ -172,6 +172,10 @@ pub struct Provider {
     session_open: bool,
     started_dirs: String,
     started: Option<Value>,
+    /// Claude: started with bypass (full autonomy); a later switch to full needs a new process.
+    started_with_bypass: bool,
+    /// Claude: retire the CLI once the running turn ends (autonomy went to full mid-turn).
+    restart_when_idle: bool,
 }
 
 fn next_process() -> u64 {
@@ -195,7 +199,7 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
-        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None }
+        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false }
     }
 
     pub fn busy(&self) -> bool { self.running }
@@ -291,6 +295,7 @@ impl Provider {
         if !self.ensure_host(back, out) { return; }
         if !self.session_open {
             self.started_dirs = dirs;
+            self.started_with_bypass = s(agent, "autonomy") == "full" && s(agent, "role") != "super";
             let mut spec = Map::new();
             spec.insert("engine".into(), json!("claude"));
             spec.insert("bin".into(), json!(bin));
@@ -403,6 +408,27 @@ impl Provider {
 
     /// Writes an answer the loop decided (approval.result, control.result) to the live host.
     pub fn answer(&self, message: Value) { self.write(&message); }
+
+    /// ExternalRunner.setAutonomy: Claude reads it live, except that full needs bypass from the start,
+    /// so its CLI is retired (now, or when the running turn ends) and the session resumes. Codex and
+    /// the one-shot engines read it from the next turn's spec.
+    pub fn set_autonomy(&mut self, autonomy: &str, role: &str) {
+        if !self.claude || !self.session_open || role == "super" { return; }
+        if autonomy == "full" && !self.started_with_bypass {
+            if self.running { self.restart_when_idle = true; } else { self.retire_session(); }
+            return;
+        }
+        self.write(&json!({ "t": "set", "runner": self.agent, "autonomy": autonomy }));
+    }
+
+    /// ExternalRunner.setModel, setEffort and setServiceTier: a running Claude session switches.
+    pub fn set(&self, key: &str, value: &str) {
+        if self.claude && self.session_open {
+            let mut message = json!({ "t": "set", "runner": self.agent });
+            message[key] = json!(value);
+            self.write(&message);
+        }
+    }
 
     /// ExternalRunner.interrupt.
     pub fn interrupt(&mut self, keep_queue: bool) {
@@ -523,6 +549,10 @@ impl Provider {
             self.disposing = false;
             if let Some(host) = self.host.take() { self.retired_process = Some(host.id); }
         }
+        if self.restart_when_idle {
+            self.restart_when_idle = false;
+            self.retire_session();
+        }
         out.push(Event::Ready);
     }
 
@@ -586,6 +616,40 @@ mod tests {
         assert!(agy.contains(&ANTIGRAVITY_COMMS_NOTE.replace("mcp_podcode_", "mcp_${COMMS_SERVER}_")));
         let orca = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/agents/orcacode.ts")).unwrap();
         assert!(orca.contains(&ORCACODE_COMMS_NOTE.replace("mcp__podcode__", "mcp__${COMMS_SERVER}__")));
+    }
+
+    fn claude_session(bypass: bool, running: bool) -> Provider {
+        let mut p = Provider::new("a1", 1, "/tmp", None, "claude");
+        p.session_open = true;
+        p.started_with_bypass = bypass;
+        p.running = running;
+        p
+    }
+
+    /// ExternalRunner.setAutonomy: full needs bypass from the start, so the CLI is retired (now, or
+    /// once the running turn ends) and the session resumes; the SuperAgent's mode never changes.
+    #[test]
+    fn full_autonomy_restarts_a_claude_session_without_bypass() {
+        let mut idle = claude_session(false, false);
+        idle.set_autonomy("full", "dev");
+        assert!(!idle.session_open, "retired at once");
+        let mut busy = claude_session(false, true);
+        busy.set_autonomy("full", "dev");
+        assert!(busy.session_open && busy.restart_when_idle, "retired when the turn ends");
+        let mut out = Vec::new();
+        busy.finish(Map::new(), &mut out);
+        assert!(!busy.session_open && !busy.restart_when_idle);
+        assert_eq!(out.last(), Some(&Event::Ready));
+        let mut bypassed = claude_session(true, false);
+        bypassed.set_autonomy("full", "dev");
+        assert!(bypassed.session_open, "already bypassing: a live set");
+        let mut sup = claude_session(false, false);
+        sup.set_autonomy("full", "super");
+        assert!(sup.session_open, "the SuperAgent's mode never changes");
+        let mut codex = Provider::new("a1", 1, "/tmp", None, "codex");
+        codex.session_open = true;
+        codex.set_autonomy("full", "dev");
+        assert!(codex.session_open, "Codex reads it from the next turn");
     }
 
     #[test]

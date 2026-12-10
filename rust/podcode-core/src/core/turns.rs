@@ -72,6 +72,8 @@ pub enum Cmd {
     NewSession { agent: String, reply: Answer },
     /// POST /api/approvals/:id.
     Approval { id: String, decision: Value, reply: Answer },
+    /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
+    SetLive { agent: String, key: String, value: String },
     /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
     SwitchEngine { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     /// POST /api/conversations/:id/stop (manager.ts stopConversation).
@@ -337,6 +339,9 @@ impl TurnHost for Seams {
 
 impl super::runtime::TurnsControl for Seams {
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    fn set_live(&self, agent: &str, key: &str, value: &str) {
+        let _ = self.0.tx.send(Cmd::SetLive { agent: agent.into(), key: key.into(), value: value.into() });
+    }
     fn switch_engine(&self, agent: &str, change: Value) -> super::runtime::Switching {
         let (tx, rx) = oneshot::channel();
         let sent = self.0.tx.send(Cmd::SwitchEngine { agent: agent.into(), change, reply: tx }).is_ok();
@@ -496,6 +501,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Tick) => "tick".into(),
         Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
         Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
+        Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
@@ -717,6 +723,19 @@ impl Loop {
             Cmd::Approval { id, decision, reply } => {
                 let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
                 let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::SetLive { agent, key, value } => {
+                // ScopedRunner.setAutonomy: full needs a new provider, so it retires before the next
+                // turn; anything else goes to the live provider, if there is one.
+                let role = store.agent(&agent).map(|a| str_of(a, "role").to_string()).unwrap_or_default();
+                let child = match self.rt.scoped.get_mut(&agent) {
+                    Some(runner) if key == "autonomy" => runner.set_autonomy(&value),
+                    Some(runner) => runner.child(),
+                    None => None,
+                };
+                if let Some(provider) = child.and_then(|g| self.rt.providers.get_mut(&(agent.clone(), g))) {
+                    if key == "autonomy" { provider.set_autonomy(&value, &role); } else { provider.set(&key, &value); }
+                }
             }
             Cmd::SwitchEngine { agent, change, reply } => {
                 // manager.ts update: the switch is reserved before anything waits, so a new task cannot

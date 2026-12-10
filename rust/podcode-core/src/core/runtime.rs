@@ -32,6 +32,9 @@ pub trait TurnsControl: Send + Sync {
     fn busy(&self, agent: &str) -> bool;
     /// manager.ts switchEngine: `change` is `{to, model, effort, tier}`; Err is the status and words.
     fn switch_engine(&self, agent: &str, change: Value) -> Switching;
+    /// runner.setAutonomy, setModel, setEffort and setServiceTier: a live change for the running
+    /// session (`key` is autonomy, model, effort or serviceTier); nothing when the agent has none.
+    fn set_live(&self, agent: &str, key: &str, value: &str);
 }
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
