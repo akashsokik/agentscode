@@ -103,8 +103,13 @@ mod tests {
     }
 
     #[test]
-    fn a_key_a_header_cannot_carry_forwards_nothing() {
-        let mut h = HeaderMap::new();
+    fn a_key_a_header_cannot_carry_forwards_nothing_and_leaves_no_caller_header_of_the_devices() {
+        // Stripped first, before anything that can fail: even a request that is then not forwarded
+        // holds no caller header the device sent, nor its token.
+        let mut h = headers(&[("x-podcode-device", "dev_ffffffffffffffff"), ("x-podcode-user", "made up"), ("authorization", "Bearer t.secret")]);
         assert!(rewrite_headers(&mut h, "bad\nkey", "dev_0011223344556677", 5000).is_err());
+        assert!(h.get(DEVICE_HEADER).is_none(), "the device's own x-podcode-device is gone");
+        assert!(h.get(USER_HEADER).is_none(), "the device's own x-podcode-user is gone");
+        assert!(h.get(AUTHORIZATION).is_none());
     }
 }
