@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, PUBLIC_PORT, detectEngine } from './config.ts';
 import { handPushGuardToRust } from './pushGuard.ts';
+import { handProcessToRust } from './processCore.ts';
 import { familyInRust, readRustSwitches } from './rustSwitches.ts';
 import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
@@ -61,9 +62,14 @@ if (ownership.rust) {
 const userKey = new UserKey(contract?.key);
 // rust.json's front door and "process" family on Rust, or the core on Rust (every family then,
 // ACH-381): podcode-core owns the push guard (ACH-268), asked at the public port with the user's key
-// (main gives the core the same key). Before the manager installs it.
+// (main gives the core the same key). Before the manager installs it. It runs run_check's commands
+// then too (ACH-310): the manager keeps the tool's entry point and asks the core.
 const switches = readRustSwitches(DATA_DIR);
-if (familyInRust(switches, 'process', PUBLIC_PORT !== PORT)) handPushGuardToRust({ url: `http://127.0.0.1:${PUBLIC_PORT}`, key: userKey.token });
+if (familyInRust(switches, 'process', PUBLIC_PORT !== PORT)) {
+  const core = { url: `http://127.0.0.1:${PUBLIC_PORT}`, key: userKey.token };
+  handPushGuardToRust(core);
+  handProcessToRust(core);
+}
 const store = new Store();
 store.load();
 const hub = new Hub();

@@ -98,6 +98,7 @@ import { podcodeHeld } from './wakeGate.ts';
 import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
+import { processInRust, runCheckInRust } from './processCore.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
@@ -5701,7 +5702,9 @@ export class AgentManager {
       this.checksRunning.add(cwd);
       try {
         // npm scripts are the project's own code: only an agent already at Full access may run them.
-        const result = await runCheck(cwd, command, { ...options, scripts: agent.autonomy === 'full' && agent.role !== 'super' }, this.checkExec);
+        const scripts = agent.autonomy === 'full' && agent.role !== 'super';
+        // podcode-core runs it when it owns the "process" family (ACH-310); never here as well.
+        const result = processInRust() ? await runCheckInRust(cwd, command, { ...options, scripts }) : await runCheck(cwd, command, { ...options, scripts }, this.checkExec);
         const { output, ...rest } = result;
         return { about: CHECK_UNTRUSTED, project: project.name, ...rest, untrusted: { output } };
       } catch (error) {
