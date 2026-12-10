@@ -54,58 +54,63 @@ Takt is a AGPL-3.0 job scheduler for coding agents that queues builds and tests 
 ### 1. Agent Leases & Cancellation vs heavy.mjs
 
 **Current state:**
-- Agents run on leases (renewal via agent pulse message; ACH-147).
-- Leases lapsed on 2026-12-07 during load 510 (SuperAgent timed out, tools were unavailable).
-- Heavy.mjs prevents cascading loads: 2 suite slots, 1 build, local FCFS.
+- Agents run on issue claims (renewed by claim_issue; ACH-147).
+- 2026-12-07 incident: disk 98% full (31 GB in /tmp and cargo dirs, mostly per ALL-N49). fseventsd 190% CPU; tmp_cleaner crawling /tmp for 34 hours (ALL-N50).
+- Heavy.mjs prevents cascading job load: 2 suite slots, 1 build, local FCFS. Landed 2026-12-03 (ACH-165).
 
 **Takt equivalent:**
-- Interactive mode reserves 2 cores and 4 GB per machine (vs heavy.mjs's slot limits).
+- Interactive mode reserves 2 cores and 4 GB per machine (soft limit; adapts to available memory).
 - Per-job memory caps learned from history; retries with more memory on cap.
 - Cancellation: `takt cancel <job-id>` (vs heavy.mjs slot cleanup on stale PID).
 
-**Comparison:**
-- Takt's adaptive memory may help flaky tests pass with more resources, but loses determinism for merge gate.
-- Takt's interactive reserve (4 GB) is tighter than current load (510 avg, 98% disk). May not be enough without agent lease fixes.
-- Cancellation is explicit in Takt; automatic cleanup in heavy.mjs.
+**Key insight:**
+- 2026-12-07 was a **disk exhaustion incident**, not a job scheduling problem. Takt doesn't fix disk cleanup; fresh VMs add disk overhead (each VM needs Rust rebuild).
+- Job scheduling improves CPU load; cleanup and disk monitoring are separate concerns (ALL-N49, ALL-N50).
+- Comparison should weight: disk footprint, cleanup policy, memory reserve vs actual workload.
 
 ---
 
-### 2. Hook Conflicts with PodCode Engines
+### 2. Hook Conflicts: Push-Guard and Engine Coverage (CRITICAL)
 
-**What we know:**
-- Takt installer runs `eval` to add hook/MCP server to agent configs.
-- PodCode has four engines: 'claude' (Claude Code), 'codex' (Codex), 'orcacode' (OrcaCode), 'antigravity' (Antigravity; shared/types.ts ALL_ENGINES).
-- Takt documents support for Claude Code and Codex only. Antigravity and OrcaCode support: unknown.
+**Takt's PreToolUse hook:**
+- Installed in Claude Code `~/.claude/settings.json` and Codex `~/.codex/hooks.json`
+- Intercepts git commands that run repository hooks (pre-push, pre-commit)
+- If a hook would run tests or build, Takt queues the job and reruns the git command with `--no-verify` to skip the hook after the job completes
+- **Engine support:** Claude Code and Codex get hooks. Antigravity gets MCP skill. OrcaCode: unknown.
 
-**Question unanswered:**
-- **Can Takt's hook coexist with PodCode's engine start hooks?** Takt adds a hook to route commands to Takt. PodCode may add hooks for engine startup (e.g., Antigravity daemon, Codex isolation). Incompatible hooks break agent startup.
-- **Can it be set per-agent or only globally?** If Takt's config is global (affects all agents on a machine), it may force non-Takt engines to inherit the hook. Takt may not understand OrcaCode/Antigravity commands, breaking them.
+**PodCode's git shim conflict (blocker):**
+- PodCode's git shim refuses `git push --no-verify` (disablePushGuard flag prevents it in Bash calls)
+- Takt's hook reruns failed git commands with `--no-verify`
+- **Result:** Takt hook queues a push job, then tries `git push --no-verify`. PodCode shim rejects it. → **Agent push fails.**
 
-**Risk:** Takt hook breaks OrcaCode/Antigravity agents, or vice versa.
+**Per-agent control (solution):**
+- Takt documents per-agent hook disabling in process environment: `TAKT_HOOK=deny`
+- Or per-project in takt.yml: `hook: deny` or `hook: local`
+- **Fix:** PodCode sets `TAKT_HOOK=deny` in Claude Code and Codex agent environments during Takt setup
+- Agents can still use `takt run` explicitly or via heavy.mjs wrapper
 
-**Next step:** Clarify with Takt team: "Do hooks stack? Can I disable Takt's hook for specific agents?"
+**Risk & Decision Required:** Medium. Requires environment configuration. If not set, all agent pushes fail.
 
 ---
 
-### 3. SSH Access to Paired Mac as Worker
+### 3. Pairing & Multi-Machine Networking (Corrected)
 
-**Context:**
-- PodCode has paired-Mac decisions (ACH-D131, ACH-D148): agent browser tabs streamed to paired devices.
-- Two Macs already communicate via shared SSH access (pairing enables it).
+**How PodCode pairing works (ACH-D131, D148):**
+- Pairing uses HTTP over LAN or Tailscale (remoteAddress.ts, lanProtocol.ts)
+- Device tokens for auth; no SSH. PodCode has no SSH anywhere.
 
-**Takt approach:**
-- Worker connects to coordinator over SSH (reverse tunnel, no open ports).
-- Coordinator routes jobs to workers by resource availability.
+**Takt's networking:**
+- Workers dial out to coordinator over TLS (not SSH, no reverse tunnels needed)
+- `takt join` on the second Mac runs the installer (SSH is only used for installer delivery, not for job coordination)
+- `takt --tunnel` (for VPS) uses a reverse tunnel, but not needed for local paired Macs
+- **No SSH or open ports required for local multi-machine coordination**
 
-**Fit assessment:**
-- SSH access exists on paired Mac (ACH-D131, D148).
-- Takt can likely use the same SSH channel or add new one (no open ports).
+**Fit with pairing:**
+- Takt's TLS coordination is independent of PodCode's pairing layer
+- Both can coexist: Takt for job queuing, PodCode pairing for agent browser tabs
+- No conflict; both use standard protocols
 
-**Unknown:** 
-- Does pairing include SSH key exchange? Or would Takt need new setup?
-- Takt's reverse tunnel; does it conflict with existing paired-Mac streams?
-
-**Risk:** Low. SSH is standard; likely compatible.
+**Risk:** Low. Orthogonal systems.
 
 ---
 
@@ -130,33 +135,35 @@ Takt is a AGPL-3.0 job scheduler for coding agents that queues builds and tests 
 
 ---
 
-### 5. macOS VM Isolation: Can Suites Run in Fresh VMs?
+### 5. macOS VM Isolation: Fact-Based Cost Analysis
 
-**Takt design:**
-- macOS jobs run in fresh VMs by default (or `--here` on host).
-- Goal: clean isolation (no worktree pollution, no stale node_modules).
+**How Takt's macOS VMs work (from takt.now/windows-and-macos):**
+- macOS jobs run in fresh Tart VMs, deleted after job completes
+- Each job "ships the agent's working tree as a git snapshot, uncommitted changes included"
+- `--here` runs on the host machine (no VM)
+- Goal: isolation (no worktree pollution, no stale node_modules)
 
-**PodCode suites need:**
-- npm test: requires node_modules, Rust build, git history, test files.
-- typecheck: requires Rust build, shared/ source, tsconfig.
-- These live in a worktree checked out on the host Mac.
+**Can suites run in VMs?** Yes. Working tree is shipped as git snapshot; job can run npm test and typecheck in the VM.
 
-**Critical question (unanswered):**
-- **Can a fresh macOS VM access the host's worktree?** If not, jobs need `--here` flag, losing isolation.
-- **If `--here`, does Takt still manage load?** Yes, but runs on the same host as other jobs (defeats the cross-machine benefit).
+**Real cost: Cold build in every VM**
+- Each fresh VM needs: `npm ci` (no cache) + Rust rebuild (cargo target cold)
+- PodCode's suite: ~2-3 min on warm cache, ~10-15 min on cold build
+- **Trade-off:** Isolation vs. repeated cold builds per VM per job
+- **Alternative:** Use `--here` to run on host (no cold build, shares disk with other jobs)
 
-**Investigation needed:**
-- Ask Takt team: "How do fresh VMs access the project? NFS mount? Rsync? Can they run build steps that need git history and npm modules?"
-- If VMs are truly isolated (no host access), test suite would need to: checkout repo in VM, install deps in VM, run tests. This adds time and complexity.
+**Disk footprint:**
+- Fresh VM per job adds temporary disk (~2-4 GB per build). Deleted after.
+- PodCode already has disk exhaustion issues (2026-12-07: /tmp and cargo dirs full).
+- Takt's VM cleanup is automatic; but frequent fresh builds increase disk I/O and CPU.
 
-**Risk:** High. If suites can't run in VMs, Takt's isolation is lost for PodCode's workload.
+**Decision:** Cold build cost must be weighed against isolation benefit. If suites run cold, Takt's per-job overhead may outweigh multi-machine coordination gains.
 
 ---
 
 ## Merge Gate Integration (ACH-213)
 
 **PodCode's merge gate (ACH-213 merge_issue):**
-- Runs: typecheck, npm test (full suite), and bundle guard.
+- Runs: typecheck, npm test (full suite), and **test:contract** (not bundle guard).
 - Runs in a pinned worktree trial-merged onto main.
 - Results must be deterministic: same commit → same test results.
 - Cannot re-run individual steps; determinism is guaranteed by fixed hardware/env.
@@ -198,54 +205,32 @@ Takt is a AGPL-3.0 job scheduler for coding agents that queues builds and tests 
 | **Config impact** | None (uses filesystem) | Modifies agent configs (hook + MCP) | Hook conflicts with Antigravity/OrcaCode unknown |
 | **Install** | None (ships with PodCode) | `takt join` per machine + installer | Requires setup on both Macs + approval |
 | **Licensing** | PodCode MIT | AGPL-3.0 | Must run as separate service |
-| **Age** | Proven (years) | Early (v0.1.2, 862 commits, 94 stars) | No production users yet |
+| **Age** | Recent (2026-12-03, ACH-165) | Early (v0.1.2, 862 commits, 94 stars) | No production users yet |
 
 ---
 
-## Recommendation: Engineering Decision Needed
+## Recommendation
 
-**Current state:** Five scope questions answered, but not yet resolved. The core issue is **VM isolation on macOS** (item 5): if Takt's fresh VMs cannot access the host's worktree, project, and npm modules, all suite jobs need `--here` flag, losing the cross-machine benefit.
+**SKIP Takt adoption for now.** Continue using heavy.mjs. Revisit in Q1 2027 when Takt reaches v1.0 and answers these clarifications.
 
-**Before deciding, clarify with Takt:**
-1. macOS VMs: how do jobs access the project (NFS, rsync, checkout)? Can npm test and typecheck run in a fresh VM?
-2. If `--here` flag is used: does Takt still provide load balancing, or does it run on the host machine?
-3. OrcaCode/Antigravity: any integration plans or hooks conflict?
+**Blocking issues:**
 
-**Three paths forward:**
+1. **Push-guard hook conflict (item 2, blocker):** Takt's hook reruns `git push --no-verify`; PodCode's git shim refuses it. Requires `TAKT_HOOK=deny` environment setup per agent. Must be documented and tested before pilot.
 
-### Path A: Pilot Takt (if VM isolation is solved)
-**When:**
-- Takt team confirms VMs can access worktree efficiently, or `--here` load balancing works.
-- OrcaCode/Antigravity hook conflicts are documented (or confirmed non-existent).
+2. **VM cold build cost (item 5, severity unclear):** Each fresh macOS VM needs `npm ci` (no cache) + Rust rebuild (~10-15 min cold vs 2-3 min warm). Takt's isolation benefit must be measured against per-job cost. Cannot decide without benchmark data.
 
-**Work:**
-1. Document merge gate constraints for Takt (learning disabled for gate jobs).
-2. Test Takt with two Macs (use existing paired-Mac SSH, ACH-D131).
-3. Measure load reduction from 510 (2026-12-07) with Takt on both machines.
+3. **2026-12-07 root cause (item 1, context mismatch):** That day was disk exhaustion (/tmp and cargo dirs full, fseventsd CPU spike), not job scheduling. Takt doesn't fix disk cleanup; fresh VMs add overhead. Address disk management (ALL-N49, ALL-N50) separately.
 
-**Timeline:** 2–4 weeks of testing.
+4. **Early-stage maturity (item 1, risk):** v0.1.2, no production users. Heavy.mjs is simpler and works today.
 
-### Path B: Extend heavy.mjs (if VM isolation is a blocker)
-**When:** VM isolation doesn't work, or Takt's answer is "use `--here`" (no cross-machine benefit).
+**When to revisit (conditions for adoption):**
+- Takt reaches v1.0 with documented production users
+- Push-guard setup is documented and tested with PodCode
+- Cold build cost is benchmarked (time per job on fresh VM vs `--here`)
+- OrcaCode/Antigravity integration is confirmed or ruled out
+- Disk management is addressed in PodCode (cleanup policy, monitoring)
 
-**Approach:**
-1. Add multi-machine support to heavy.mjs: shared slot dir on NFS or coordinator HTTP service.
-2. Reuse slot model (FCFS, cleanup, determinism).
-3. Add load metric reporting: `heavy.mjs status --json` shows both machines.
-
-**Pros:** Stays in PodCode control, proven model, no AGPL, all engines work.  
-**Cons:** No learning, no dashboard, more engineering.  
-**Timeline:** 3–6 weeks.
-
-### Path C: Wait and monitor (safest)
-**When:** Load remains stable (< 100 avg), or single-Mac use case is solved by other means (CI offload, etc.).
-
-**Action:**
-- Keep heavy.mjs as-is.
-- Monitor Takt maturity (aim for v1.0, production users, 6+ months from now).
-- Revisit in Q1 2027.
-
-**Risk:** If load again spikes (like 2026-12-07), agents fail to run; decision becomes urgent.
+**Timeline:** Q1 2027 (6+ months from now).
 
 ---
 
