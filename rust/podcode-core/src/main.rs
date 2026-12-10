@@ -225,8 +225,10 @@ async fn main() {
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
     // A family with work of its own starts it now, once the front door listens and before it serves
-    // anything (R12d's LAN listener, when switched on).
+    // anything, with the front door's port known: R12d's LAN listener when switched on (ACH-373), and
+    // under core=rust the process family's push guard (ACH-381). One loop, here only.
     if let Some(front) = &front {
+        front.context.set_public_port(bound);
         for family in &front.families {
             family.boot(front);
         }
