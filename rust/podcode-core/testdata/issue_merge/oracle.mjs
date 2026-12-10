@@ -155,6 +155,7 @@ try {
     { name: 'passed by report, at the short SHA: merged', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login.slice(0, 7), issue: prj1.key }), answer: { ok: RESULT } },
     { name: 'the same change rebased onto a newer main still counts (held)', git: [['checkout', '-q', 'main'], ['write', 'main2.txt', 'second\n'], ['add', '-A'], ['commit', '-q', '-m', 'second'], ['checkout', '-q', 'feat/PRJ-1-login'], ['rebase', '-q', 'main'], ['checkout', '-q', 'main']], input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login.slice(0, 7), issue: prj1.key }), answer: { hold: true } },
     { name: 'already being merged; then the held one ends', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login.slice(0, 7), issue: prj1.key }), release: { ok: { ...RESULT, mergeSha: 'f'.repeat(40) } } },
+    { name: 'main had it already: "already merged", not a refusal (ACH-433)', input: merge({ branch: 'feat/PRJ-1-login', commit: out.shas.login.slice(0, 7), issue: prj1.key }), answer: { ok: { mergeSha: 'f'.repeat(40), treeSha: '', checks: [], logs: [], alreadyMerged: true } } },
     { name: 'passed by the issue\'s review: a refusal comes back on the issue', input: merge({ branch: 'feat/PRJ-2-footer', commit: out.shas.footer, issue: prj2.key }), answer: { error: 'The shared checkout must be clean.' } },
   ];
   for (const step of steps) {
