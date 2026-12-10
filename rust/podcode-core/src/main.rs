@@ -205,6 +205,8 @@ async fn main() {
         });
         // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
         usage_read::set_contract_run(key.is_some());
+        // The contract clock and tick are the core's in a contract run (ACH-344).
+        core_runtime::wakeups::set_contract_run(key.is_some());
         // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
         families::remote::set_contract_run(key.is_some());
         // And the paired machines' contract dial (families/machines.rs, ACH-376).

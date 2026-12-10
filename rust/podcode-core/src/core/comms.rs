@@ -178,6 +178,8 @@ impl Comms {
     /// The issue tools' desk, once they are registered (ACH-363).
     pub fn set_issue_desk(&self, desk: Arc<super::issue_tools::IssueTools>) { let _ = self.issue_desk.set(desk); }
     pub(super) fn issue_desk(&self) -> Option<Arc<super::issue_tools::IssueTools>> { self.issue_desk.get().cloned() }
+    /// mailbox.stopped(id): the user stopped the agent (manager.ts podcodeTurnHeld reads it, ACH-344).
+    pub(super) fn stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
     /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).
     pub(super) fn pending(&self, store: &Store, id: &str) -> usize {
         store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count()

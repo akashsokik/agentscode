@@ -1,0 +1,399 @@
+//! R11-5b (ACH-344): wake-ups live under core=rust, on the R11d libraries (wakeups/, superwatch/).
+//!
+//! - **The clock.** What claim leases, check-backs and quiet hours read: the wall clock, plus what a
+//!   contract test moved it by (server/contract.ts ContractClock). `POST /__contract/clock` moves it and
+//!   `POST /__contract/tick` runs the minute's tick now; both are the core's in a contract run only
+//!   (router.rs), and need the user key.
+//! - **The minute tick.** Every 60 s of real time, server/superTick.ts's order (wakeups::tick): claims
+//!   past their lease go back, due wake-ups go out, and the SuperAgent's routines, stuck turns and
+//!   waiting approvals become its updates. It runs in three parts so the Store lock is never held
+//!   across an await: the async steps first (claims), then the tick on the Store, then the turns it
+//!   decided on, started through [`WakeTurns`].
+//! - **Wake-ups.** Each agent's due check-backs and watch hits (wakeups::plan_wakes): one turn per
+//!   agent, at most one new PodCode turn a tick, none past two in flight, and none the gate holds
+//!   (wakeups::gate::podcode_held). The SuperAgent's own become its updates.
+//!
+//! The turn loop (ACH-346) starts the turns: until it implements [`WakeTurns`], no wake turn starts and
+//! due wake-ups wait. Not here, by owner: lease warnings and claim prompts (ACH-388), the issue links'
+//! refresh (ACH-377), approvals (ACH-405).
+
+use super::comms::{emit, Comms, CommsService};
+use super::issues::IssuesService;
+use super::router::{CoreRequest, CoreRouter, Handler};
+use super::runtime::{Runtime, Service};
+use crate::proxy::{full, Body};
+use crate::state::store::Store;
+use crate::state::{js, jsjson};
+use crate::wakeups::gate::{podcode_held, GateSettings, TurnFacts};
+use crate::wakeups::tick::{run_tick, DueRoutine, SuperNote, TickAgent, TickApproval, TickHost, TICK_MS};
+use crate::wakeups::{is_open_status, plan_wakes, IssueInfo, WakeHost, WakeTurn};
+use hyper::{Method, Response, StatusCode};
+use podcode_core::localtime::{self, LocalTime};
+use serde_json::{json, Map, Value};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
+
+// ---- the clock ----------------------------------------------------------------------------
+
+/// What contract tests moved the clock by, in milliseconds.
+static ADVANCED_MS: AtomicI64 = AtomicI64::new(0);
+/// Whether this is an accepted contract run (main.rs): only then are the contract routes the core's.
+static CONTRACT_RUN: AtomicBool = AtomicBool::new(false);
+/// server/contract.ts MAX_ADVANCE_MS: the longest one step may move the clock, a year.
+const MAX_ADVANCE_MS: f64 = 365.0 * 24.0 * 60.0 * 60_000.0;
+/// manager.ts CLAIM_PROMPTS_IN_FLIGHT: PodCode's own turns running at once, at most.
+const PODCODE_TURNS_IN_FLIGHT: usize = 2;
+
+pub fn set_contract_run(accepted: bool) {
+    CONTRACT_RUN.store(accepted, Ordering::SeqCst);
+}
+
+pub fn contract_run() -> bool {
+    CONTRACT_RUN.load(Ordering::SeqCst)
+}
+
+fn wall_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+}
+
+/// Date.now() as leases, check-backs and quiet hours read it (manager.ts claimClock and clock).
+pub fn now_ms() -> f64 {
+    wall_ms() + ADVANCED_MS.load(Ordering::SeqCst) as f64
+}
+
+fn advance(ms: f64) -> f64 {
+    ADVANCED_MS.fetch_add(ms as i64, Ordering::SeqCst);
+    now_ms()
+}
+
+/// `new Date(at)` in this process's zone.
+fn local(at: f64) -> Option<LocalTime> {
+    localtime::local(&localtime::process_zone(), at)
+}
+
+/// manager.ts clockTime: a time of day, local, as HH:MM.
+pub fn clock_time(at: f64) -> String {
+    local(at).map(|t| format!("{:02}:{:02}", t.hour, t.minute)).unwrap_or_else(|| "NaN:NaN".into())
+}
+
+fn minute_of_day(at: f64) -> u32 {
+    local(at).map(|t| t.minute_of_day()).unwrap_or(0)
+}
+
+// ---- the turn loop's part -----------------------------------------------------------------
+
+/// What wake-ups ask of the turn loop (ACH-346 implements it).
+pub trait WakeTurns: Send + Sync {
+    /// manager.ts canStartTurn: the agent may take a PodCode turn now (idle after a turn that ended
+    /// normally, nothing queued, not stopped).
+    fn can_start(&self, agent_id: &str) -> bool;
+    /// The agent's runner is busy.
+    fn busy(&self, agent_id: &str) -> bool;
+    /// The agent's turn is on paired-machine mail (ACH-D145).
+    fn on_paired_mail(&self, agent_id: &str) -> bool;
+    /// PodCode's own turns in flight now (manager.ts claimTurns).
+    fn podcode_in_flight(&self) -> usize;
+    /// Starts a wake turn (manager.ts deliverWakes): its `entry` as a system line, then the prompt as a
+    /// PodCode task, counted in flight; the user's own wake-up when `for_user`.
+    fn start_wake(&self, turn: WakeTurn);
+}
+
+/// Before the turn loop is live: nothing starts, and due wake-ups wait for it.
+struct NoTurns;
+
+impl WakeTurns for NoTurns {
+    fn can_start(&self, _agent_id: &str) -> bool { false }
+    fn busy(&self, _agent_id: &str) -> bool { false }
+    fn on_paired_mail(&self, _agent_id: &str) -> bool { false }
+    fn podcode_in_flight(&self) -> usize { 0 }
+    fn start_wake(&self, _turn: WakeTurn) {}
+}
+
+// ---- the service --------------------------------------------------------------------------
+
+/// The wake-ups: the minute tick's runner, its state, and the contract routes.
+pub struct WakeupsService {
+    core: Arc<OnceLock<Weak<Runtime>>>,
+    issues: Arc<IssuesService>,
+    comms: Arc<CommsService>,
+    turns: Arc<RwLock<Arc<dyn WakeTurns>>>,
+    /// The stuck notes already sent (manager.ts stuckNoted).
+    stuck: Arc<Mutex<HashSet<String>>>,
+    /// One tick at a time: the runner's and the contract route's never overlap.
+    ticking: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl WakeupsService {
+    pub fn new(issues: Arc<IssuesService>, comms: Arc<CommsService>) -> WakeupsService {
+        WakeupsService {
+            core: Arc::new(OnceLock::new()),
+            issues,
+            comms,
+            turns: Arc::new(RwLock::new(Arc::new(NoTurns))),
+            stuck: Arc::new(Mutex::new(HashSet::new())),
+            ticking: Arc::new(tokio::sync::Mutex::new(())),
+        }
+    }
+
+    /// The turn loop takes over starting wake turns (ACH-346).
+    pub fn set_turns(&self, turns: Arc<dyn WakeTurns>) {
+        *self.turns.write().unwrap() = turns;
+    }
+
+    fn ticker(&self) -> Ticker {
+        Ticker { issues: self.issues.clone(), comms: self.comms.clone(), turns: self.turns.clone(), stuck: self.stuck.clone(), ticking: self.ticking.clone() }
+    }
+}
+
+impl Service for WakeupsService {
+    fn name(&self) -> &'static str {
+        "wake-ups"
+    }
+
+    fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+        let cell = self.core.clone();
+        let clock: Handler = Arc::new(move |request: CoreRequest| {
+            let _ = &cell;
+            Box::pin(async move { clock_route(request).await })
+        });
+        router.register(Method::POST, "/__contract/clock", clock)?;
+        let (cell, ticker) = (self.core.clone(), self.ticker());
+        let tick: Handler = Arc::new(move |_request: CoreRequest| {
+            let core = cell.get().and_then(Weak::upgrade);
+            let ticker = ticker.clone();
+            Box::pin(async move {
+                if !contract_run() { return not_found(); }
+                let Some(core) = core else { return super::router::not_ported() };
+                ticker.tick(&core).await;
+                reply(StatusCode::OK, &json!({ "now": now_ms() }))
+            })
+        });
+        router.register(Method::POST, "/__contract/tick", tick)
+    }
+
+    fn start(&self, core: Arc<Runtime>) {
+        let _ = self.core.set(Arc::downgrade(&core));
+        // The minute's timer, on real time; a boot outside a runtime (a plain test) runs none.
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let (weak, ticker) = (Arc::downgrade(&core), self.ticker());
+        runtime.spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_millis(TICK_MS));
+            every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            every.tick().await; // the first fires at once: the first tick is a minute in, as setInterval's
+            loop {
+                every.tick().await;
+                let Some(core) = weak.upgrade() else { return };
+                ticker.tick(&core).await;
+            }
+        });
+    }
+}
+
+/// POST /__contract/clock {advanceMs}: moves the clock and answers the new now.
+async fn clock_route(request: CoreRequest) -> Response<Body> {
+    use http_body_util::BodyExt;
+    if !contract_run() {
+        return not_found();
+    }
+    let body = request.req.into_body().collect().await.map(|b| b.to_bytes()).unwrap_or_default();
+    let advance_ms = serde_json::from_slice::<Value>(&body).ok().and_then(|b| b.get("advanceMs").and_then(Value::as_f64));
+    match advance_ms {
+        Some(ms) if ms.is_finite() && (0.0..=MAX_ADVANCE_MS).contains(&ms) => reply(StatusCode::OK, &json!({ "now": advance(ms) })),
+        _ => reply(StatusCode::BAD_REQUEST, &json!({ "error": format!("advanceMs must be a number of milliseconds from 0 to {}.", MAX_ADVANCE_MS as i64) })),
+    }
+}
+
+fn reply(status: StatusCode, body: &Value) -> Response<Body> {
+    full(status, "application/json; charset=utf-8", jsjson::to_string(body))
+}
+
+fn not_found() -> Response<Body> {
+    reply(StatusCode::NOT_FOUND, &json!({ "error": "Not found." }))
+}
+
+/// One minute's tick, as the runner and the contract route run it.
+#[derive(Clone)]
+struct Ticker {
+    issues: Arc<IssuesService>,
+    comms: Arc<CommsService>,
+    turns: Arc<RwLock<Arc<dyn WakeTurns>>>,
+    stuck: Arc<Mutex<HashSet<String>>>,
+    ticking: Arc<tokio::sync::Mutex<()>>,
+}
+
+impl Ticker {
+    async fn tick(&self, core: &Arc<Runtime>) {
+        let _one = self.ticking.lock().await;
+        // The tick's async steps first, in its order: claims past their lease go back (ACH-363).
+        if let Some(desk) = self.comms.comms().and_then(|c| c.issue_desk()) {
+            desk.expire_claims(core, now_ms()).await;
+        }
+        let turns = self.turns.read().unwrap().clone();
+        let comms = self.comms.comms();
+        let (started, changed) = {
+            let mut store = core.store.lock().await;
+            let mut host = Host { store: &mut store, issues: self.issues.clone(), comms: comms.as_deref(), turns: turns.clone(), started: Vec::new(), changed: Vec::new() };
+            let mut stuck = self.stuck.lock().unwrap();
+            run_tick(&mut host, &mut stuck);
+            let (started, changed) = (std::mem::take(&mut host.started), std::mem::take(&mut host.changed));
+            let agents: Vec<Value> = changed.iter().filter_map(|id| store.agent(id).cloned()).collect();
+            (started, agents)
+        };
+        for agent in changed {
+            emit(core, json!({ "type": "agent", "agent": agent }));
+        }
+        for turn in started {
+            turns.start_wake(turn);
+        }
+    }
+}
+
+/// The tick's host on the Store, held for the whole tick (the async steps ran before it).
+struct Host<'a> {
+    store: &'a mut Store,
+    issues: Arc<IssuesService>,
+    comms: Option<&'a Comms>,
+    turns: Arc<dyn WakeTurns>,
+    /// The wake turns this tick decided on, started once the Store is let go.
+    started: Vec<WakeTurn>,
+    /// Agents whose lists changed, published once the Store is let go.
+    changed: Vec<String>,
+}
+
+impl Host<'_> {
+    fn issue(&self, id: &str) -> Option<Value> {
+        let issues = self.issues.issues()?;
+        issues.store.issues().ok()?.into_iter().find(|i| i.get("id").and_then(Value::as_str) == Some(id)).map(Value::Object)
+    }
+}
+
+/// The planner's view of the core (manager.ts deliverWakes's host).
+struct Planner<'a, 'b> {
+    host: &'a Host<'b>,
+    settings: GateSettings,
+    now: f64,
+}
+
+impl WakeHost for Planner<'_, '_> {
+    fn issue(&self, id: &str) -> Option<IssueInfo> {
+        let issue = self.host.issue(id)?;
+        Some(IssueInfo { key: js::string(issue.get("key")), open: is_open_status(issue.get("status").and_then(Value::as_str)) })
+    }
+
+    fn may_start(&self, agent_id: &str, for_user: bool, started: usize) -> bool {
+        let Some(agent) = self.host.store.agent(agent_id) else { return false };
+        let turns = &self.host.turns;
+        if !turns.can_start(agent_id) || turns.podcode_in_flight() + started >= PODCODE_TURNS_IN_FLIGHT {
+            return false;
+        }
+        let stopped = self.host.comms.is_some_and(|c| c.stopped(agent_id)) || js::truthy(agent.get("stoppedByUser"));
+        let facts = TurnFacts { stopped_by_user: stopped, status: js::string(agent.get("status")), on_paired_mail: turns.on_paired_mail(agent_id) };
+        let queued = || {
+            turns.busy(agent_id) || agent.get("queued").and_then(Value::as_f64).is_some_and(|q| q > 0.0) || self.host.comms.is_some_and(|c| c.pending(self.host.store, agent_id) > 0)
+        };
+        // The daily budget is the SuperAgent's watcher's; under core=rust no spend is counted yet.
+        podcode_held(&facts, queued, for_user, &self.settings, minute_of_day(self.now), || false).is_none()
+    }
+
+    fn time_of(&self, at: f64) -> String {
+        clock_time(at)
+    }
+}
+
+impl TickHost for Host<'_> {
+    /// ACH-377's (the issue links' refresh from Work's cache).
+    fn refresh_issue_links(&mut self) {}
+    /// Ran before the tick took the Store (Ticker::tick).
+    fn expire_claims(&mut self) {}
+    /// ACH-388's (claim upkeep).
+    fn warn_lapsing(&mut self) {}
+
+    fn deliver_wakes(&mut self, max: usize) -> usize {
+        let now = now_ms();
+        let agents: Vec<Value> = self.store.agents().cloned().collect();
+        let settings = GateSettings::from_json(&Value::Object(self.store.settings().clone()));
+        let plan = plan_wakes(&agents, now, max, &Planner { host: self, settings, now });
+        for lists in plan.lists {
+            let Some(Value::Object(agent)) = self.store.agent_mut(&lists.agent_id) else { continue };
+            match lists.checkbacks { Some(c) => { agent.insert("checkbacks".into(), Value::Array(c)); } None => { agent.shift_remove("checkbacks"); } }
+            match lists.watches { Some(w) => { agent.insert("watches".into(), Value::Array(w)); } None => { agent.shift_remove("watches"); } }
+            self.changed.push(lists.agent_id);
+        }
+        if plan.changed {
+            self.store.save();
+        }
+        for note in plan.notes {
+            self.note(SuperNote { agent_id: note.agent_id.into(), key: note.key, text: note.text, untrusted: note.untrusted });
+        }
+        let started = plan.turns.len();
+        self.started.extend(plan.turns);
+        started
+    }
+
+    /// ACH-388's (claim prompts).
+    fn prompt_idle_to_claim(&mut self, _max: usize) {}
+
+    fn super_id(&mut self) -> Option<String> {
+        self.store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(a.get("id")))
+    }
+
+    fn morning(&mut self) {}
+
+    fn due_routines(&mut self) -> Vec<DueRoutine> {
+        let Some(issues) = self.issues.issues() else { return vec![] };
+        let now = chrono::Utc::now().with_timezone(&localtime::process_zone());
+        let Ok(due) = issues.store.take_due_routines(&now) else { return vec![] };
+        due.into_iter()
+            .map(|(routine, due_at)| {
+                let project = routine.get("projectId").and_then(Value::as_str).and_then(|p| self.store.project(p)).map(|p| js::string(p.get("name"))).filter(|n| !n.is_empty());
+                DueRoutine { id: js::string(routine.get("id")), name: js::string(routine.get("name")), instruction: js::string(routine.get("instruction")), project, due_at }
+            })
+            .collect()
+    }
+
+    fn agents(&mut self) -> Vec<TickAgent> {
+        self.store
+            .agents()
+            .map(|a| TickAgent {
+                id: js::string(a.get("id")),
+                name: js::string(a.get("name")),
+                role: js::string(a.get("role")),
+                status: js::string(a.get("status")),
+                turn_started_at: a.get("turnStartedAt").and_then(Value::as_f64),
+                activity: js::string(a.get("activity")),
+            })
+            .collect()
+    }
+
+    /// ACH-405's (the turn loop's approvals).
+    fn approvals(&mut self) -> Vec<TickApproval> {
+        vec![]
+    }
+
+    fn note(&mut self, note: SuperNote) {
+        let mut event = Map::new();
+        event.insert("agentId".into(), json!(note.agent_id));
+        event.insert("key".into(), json!(note.key));
+        event.insert("text".into(), json!(note.text));
+        if let Some(untrusted) = note.untrusted { event.insert("untrusted".into(), json!(untrusted)); }
+        event.insert("at".into(), crate::wakeups::js_number(now_ms()));
+        self.store.note_super(Value::Object(event));
+    }
+
+    fn flush(&mut self) -> bool {
+        false
+    }
+
+    fn drain_mail(&mut self, _super_id: &str) {}
+
+    fn publish_super(&mut self) {}
+
+    fn now(&mut self) -> f64 {
+        wall_ms()
+    }
+}
+
+#[cfg(test)]
+#[path = "wakeups_tests.rs"]
+mod tests;

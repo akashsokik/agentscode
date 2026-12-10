@@ -28,6 +28,8 @@ pub mod refs_tools;
 pub mod models;
 pub mod routes;
 pub mod lifecycle;
+// R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
+pub mod wakeups;
 
 pub use runtime::{services, Runtime};
 

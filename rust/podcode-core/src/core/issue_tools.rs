@@ -302,7 +302,7 @@ impl IssueTools {
     }
 
     /// manager.ts expireClaims: claims past their lease whose agent is not working on them go back.
-    async fn expire_claims(&self, core: &Runtime, now: f64) {
+    pub(crate) async fn expire_claims(&self, core: &Runtime, now: f64) {
         let expired = {
             let store = core.store.lock().await;
             let working = |agent: &str, issue: &str| self.claim_working(&store, agent) && self.claim_touched(&store, agent, issue);
