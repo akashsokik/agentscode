@@ -875,8 +875,9 @@ impl Loop {
                 // closing its agy process then (antigravity.ts ends the turn, then waits for the child's exit
                 // before ready), so promptToClaim finds it busy and the prompt waits for the next pass (the
                 // tick, after its lapse warnings, or the next issue change); every other engine's runner is
-                // idle by then. The core's providers report ready with the turn's end, so it holds an
-                // Antigravity agent here, or its prompt would take a claim slot ahead of the warnings (ACH-434).
+                // idle by then. The provider now stays busy until the host says the process closed
+                // (turns_engine.rs `ready`), which holds the tick and an issue change in that window too; this
+                // holds the turn end's own prompt even when the host's ready came in the same read (ACH-434).
                 ClaimOp::Prompt(id) => {
                     if store.agent(&id).map(|a| str_of(a, "engine")) != Some("antigravity") { self.prompt_to_claim(store, &id); }
                 }
