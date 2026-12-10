@@ -27,6 +27,8 @@ pub mod refs_tools;
 pub mod models;
 pub mod routes;
 pub mod lifecycle;
+// ACH-396: the engine usage tracker and its routes.
+pub mod usage_tracker;
 
 pub use runtime::{services, Runtime};
 

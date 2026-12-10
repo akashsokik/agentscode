@@ -1,0 +1,406 @@
+{
+ "now": 1800000000000,
+ "engines": {
+  "claude": {
+   "available": true,
+   "path": "/opt/bin/claude",
+   "version": "2.0.0"
+  },
+  "codex": {
+   "available": true,
+   "path": "/opt/bin/codex",
+   "version": "0.50.0"
+  },
+  "orcacode": {
+   "available": true,
+   "path": "/opt/bin/orcacode",
+   "version": "1.0.0"
+  },
+  "antigravity": {
+   "available": false,
+   "path": null,
+   "version": null
+  }
+ },
+ "reads": {
+  "claude": [
+   {
+    "windows": [
+     {
+      "usedPercent": 12.5,
+      "minutes": 300
+     },
+     {
+      "usedPercent": 7,
+      "minutes": 10080,
+      "resetsAt": 1800007200000
+     }
+    ]
+   },
+   {
+    "error": "Claude usage updates after your next Claude message."
+   },
+   {
+    "windows": [
+     {
+      "usedPercent": 20,
+      "minutes": 300
+     },
+     {
+      "usedPercent": 5,
+      "minutes": 10080,
+      "model": "Opus"
+     }
+    ]
+   },
+   {
+    "windows": [
+     {
+      "usedPercent": 33,
+      "minutes": 300
+     }
+    ]
+   },
+   {
+    "error": "Sign in with claude auth login, then refresh usage.",
+    "unavailable": true
+   }
+  ],
+  "codex": [
+   {
+    "error": "Sign in with codex login, then refresh usage.",
+    "unavailable": true
+   }
+  ]
+ },
+ "steps": [
+  {
+   "at": 0,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000}"
+   },
+   "reads": {
+    "claude": 1
+   }
+  },
+  {
+   "at": 60000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000}"
+   },
+   "reads": {
+    "claude": 1
+   }
+  },
+  {
+   "at": 120000,
+   "method": "POST",
+   "path": "/api/usage/claude/refresh",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
+   },
+   "reads": {
+    "claude": 2
+   }
+  },
+  {
+   "at": 600000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
+   },
+   "reads": {
+    "claude": 2
+   }
+  },
+  {
+   "at": 7201000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800007201000}"
+   },
+   "reads": {
+    "claude": 3
+   }
+  },
+  {
+   "at": 7381000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800007201000}"
+   },
+   "reads": {
+    "claude": 3
+   }
+  },
+  {
+   "at": 7500000,
+   "method": "POST",
+   "path": "/api/usage/codex/refresh",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[],\"error\":\"Sign in with codex login, then refresh usage.\",\"unavailable\":true}"
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7510000,
+   "noteLimit": "codex",
+   "window": {
+    "usedPercent": 100,
+    "minutes": 10080
+   },
+   "out": null,
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7520000,
+   "method": "GET",
+   "path": "/api/usage/codex",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":100,\"minutes\":10080}],\"updatedAt\":1800007510000}"
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7530000,
+   "noteLimit": "codex",
+   "window": {
+    "usedPercent": 40,
+    "minutes": 300
+   },
+   "out": null,
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7540000,
+   "noteLimit": "codex",
+   "window": {
+    "usedPercent": 90,
+    "minutes": 10080
+   },
+   "out": null,
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7540000,
+   "noteLimit": "claude",
+   "window": {
+    "usedPercent": 100,
+    "minutes": 10080,
+    "model": "Opus"
+   },
+   "out": null,
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7545000,
+   "cached": "claude",
+   "out": {
+    "windows": [
+     {
+      "usedPercent": 20,
+      "minutes": 300
+     },
+     {
+      "usedPercent": 100,
+      "minutes": 10080,
+      "model": "Opus"
+     }
+    ],
+    "updatedAt": 1800007540000
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7545000,
+   "cached": "codex",
+   "out": {
+    "windows": [
+     {
+      "usedPercent": 40,
+      "minutes": 300
+     },
+     {
+      "usedPercent": 90,
+      "minutes": 10080
+     }
+    ],
+    "updatedAt": 1800007540000
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7545000,
+   "cached": "antigravity",
+   "out": null,
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7545000,
+   "cached": "orcacode",
+   "out": null,
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7550000,
+   "method": "GET",
+   "path": "/api/usage/antigravity",
+   "out": {
+    "status": 404,
+    "body": "{\"error\":\"No usage for that engine.\"}"
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7550000,
+   "method": "GET",
+   "path": "/api/usage/orcacode",
+   "out": {
+    "status": 404,
+    "body": "{\"error\":\"No usage for that engine.\"}"
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7550000,
+   "method": "GET",
+   "path": "/api/usage/nope",
+   "out": {
+    "status": 404,
+    "body": "{\"error\":\"No usage for that engine.\"}"
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 7550000,
+   "method": "POST",
+   "path": "/api/usage/nope/refresh",
+   "out": {
+    "status": 404,
+    "body": "{\"error\":\"No usage for that engine.\"}"
+   },
+   "reads": {
+    "claude": 3,
+    "codex": 1
+   }
+  },
+  {
+   "at": 9000000,
+   "together": "claude",
+   "out": [
+    "{\"windows\":[{\"usedPercent\":33,\"minutes\":300}],\"updatedAt\":1800009000000}",
+    "{\"windows\":[{\"usedPercent\":33,\"minutes\":300}],\"updatedAt\":1800009000000}"
+   ],
+   "reads": {
+    "claude": 4,
+    "codex": 1
+   }
+  },
+  {
+   "at": 9000000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":33,\"minutes\":300}],\"updatedAt\":1800009000000}"
+   },
+   "reads": {
+    "claude": 4,
+    "codex": 1
+   }
+  },
+  {
+   "at": 9100000,
+   "method": "POST",
+   "path": "/api/usage/claude/refresh",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[],\"error\":\"Sign in with claude auth login, then refresh usage.\",\"unavailable\":true}"
+   },
+   "reads": {
+    "claude": 5,
+    "codex": 1
+   }
+  },
+  {
+   "at": 9100000,
+   "cached": "claude",
+   "out": {
+    "windows": [],
+    "error": "Sign in with claude auth login, then refresh usage.",
+    "unavailable": true
+   },
+   "reads": {
+    "claude": 5,
+    "codex": 1
+   }
+  },
+  {
+   "at": 9160000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[],\"error\":\"Sign in with claude auth login, then refresh usage.\",\"unavailable\":true}"
+   },
+   "reads": {
+    "claude": 5,
+    "codex": 1
+   }
+  }
+ ]
+}

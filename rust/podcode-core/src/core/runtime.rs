@@ -53,6 +53,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
+        Arc::new(super::usage_tracker::UsageService::default()),
     ]
 }
 
