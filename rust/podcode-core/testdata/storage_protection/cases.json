@@ -1,0 +1,333 @@
+{
+  "candidates": [
+    [
+      "C",
+      "C"
+    ],
+    [
+      "C/node_modules",
+      "C"
+    ],
+    [
+      "C/node_modules/electron",
+      "C"
+    ],
+    [
+      "C/dist",
+      "C"
+    ],
+    [
+      "C/rust/target",
+      "C"
+    ],
+    [
+      "C/release",
+      "C"
+    ],
+    [
+      "",
+      ""
+    ],
+    [
+      "S",
+      "S"
+    ],
+    [
+      "S/dist",
+      "S"
+    ],
+    [
+      "S/node_modules",
+      "S"
+    ],
+    [
+      "P",
+      "P"
+    ],
+    [
+      "P/dist",
+      "P"
+    ]
+  ],
+  "runtimes": {
+    "electron": "C/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+    "helper": "C/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper",
+    "linked": "bin/electron",
+    "core": "C/rust/target/release/podcode-core",
+    "release": "C/release/mac-arm64/PodCode.app/Contents/MacOS/PodCode",
+    "missing": "gone/Electron"
+  },
+  "scenarios": [
+    {
+      "name": "a dev checkout with a .git",
+      "layout": [
+        {
+          "file": "C/package.json"
+        },
+        {
+          "file": "C/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+        },
+        {
+          "file": "C/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
+        },
+        {
+          "file": "C/node_modules/x/index.js"
+        },
+        {
+          "file": "C/rust/target/release/podcode-core"
+        },
+        {
+          "file": "C/dist/main.js"
+        },
+        {
+          "file": "C/release/mac-arm64/PodCode.app/Contents/MacOS/PodCode"
+        },
+        {
+          "link": "bin/electron",
+          "to": "../C/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+        },
+        {
+          "file": "S/package.json"
+        },
+        {
+          "file": "S/dist/out.js"
+        },
+        {
+          "file": "S/node_modules/x/index.js"
+        },
+        {
+          "file": "P/Built.app/Contents/Info.plist"
+        },
+        {
+          "file": "P/dist/out.js"
+        },
+        {
+          "dir": "C/.git"
+        },
+        {
+          "dir": "S/.git"
+        },
+        {
+          "dir": "P/.git"
+        }
+      ],
+      "answers": {
+        "electron": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "helper": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "linked": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "core": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "release": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "missing": [
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ]
+      }
+    },
+    {
+      "name": "a source export without a .git (the ACH-71 restart layout)",
+      "layout": [
+        {
+          "file": "C/package.json"
+        },
+        {
+          "file": "C/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+        },
+        {
+          "file": "C/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper.app/Contents/MacOS/Electron Helper"
+        },
+        {
+          "file": "C/node_modules/x/index.js"
+        },
+        {
+          "file": "C/rust/target/release/podcode-core"
+        },
+        {
+          "file": "C/dist/main.js"
+        },
+        {
+          "file": "C/release/mac-arm64/PodCode.app/Contents/MacOS/PodCode"
+        },
+        {
+          "link": "bin/electron",
+          "to": "../C/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron"
+        },
+        {
+          "file": "S/package.json"
+        },
+        {
+          "file": "S/dist/out.js"
+        },
+        {
+          "file": "S/node_modules/x/index.js"
+        },
+        {
+          "file": "P/Built.app/Contents/Info.plist"
+        },
+        {
+          "file": "P/dist/out.js"
+        }
+      ],
+      "answers": {
+        "electron": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "helper": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "linked": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "core": [
+          "The running PodCode app and its build folder are protected.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running PodCode app and its build folder are protected.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ],
+        "release": [
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          "The running PodCode app and its build folder are protected.",
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "missing": [
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          null,
+          null,
+          null,
+          "The running build location is unknown and this workspace contains or may contain a packaged app.",
+          "The running build location is unknown and this workspace contains or may contain a packaged app."
+        ]
+      }
+    }
+  ]
+}

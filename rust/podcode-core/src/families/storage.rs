@@ -132,9 +132,9 @@ impl Storage {
     }
 
     /// storageCleanupRoutes.ts under core=rust: the candidates, a cleanup, emptying backups.
-    async fn cleanup_route(&self, core: &std::sync::Arc<crate::core_runtime::Runtime>, req: Request<Incoming>) -> Response<Body> {
+    async fn cleanup_route(&self, core: &std::sync::Arc<crate::core_runtime::Runtime>, ctx: &Context, req: Request<Incoming>) -> Response<Body> {
         use crate::storage::cleanup;
-        let deps = cleanup_deps(core);
+        let deps = cleanup_deps(core, ctx);
         if req.method() == Method::GET {
             return match tokio::task::spawn_blocking(move || cleanup::list_candidates(&deps)).await {
                 Ok(Ok(candidates)) => json_reply(StatusCode::OK, &serde_json::json!({ "candidates": candidates })),
@@ -223,7 +223,7 @@ impl Family for Storage {
             if is_cleanup_route(&req) {
                 // Under core=ts the cleanup is TypeScript's: handed back unread.
                 let Some(core) = ctx.core() else { return Err(req) };
-                return Ok(self.cleanup_route(core, req).await);
+                return Ok(self.cleanup_route(core, ctx, req).await);
             }
             if req.uri().path() == "/api/internal/storage/source" {
                 let Some(core) = ctx.core() else { return Err(req) };
@@ -346,7 +346,10 @@ fn is_cleanup_route(req: &Request<Incoming>) -> bool {
 }
 
 /// The cleanup's view of the core: its data dir, and the agents and projects as they are at each check.
-fn cleanup_deps(core: &std::sync::Arc<crate::core_runtime::Runtime>) -> crate::storage::cleanup::Deps {
+/// storageCleanupRoutes.ts's deps: the core's agents and projects, and the desktop app's runtime as
+/// app.ts gives it (`IN_DESKTOP_APP ? NODE_RUNTIME.command`), here Electron's `--desktop-runtime`. Without
+/// one, Protection stands in with this binary, as TypeScript does with its own Node (ACH-385 M1).
+fn cleanup_deps(core: &std::sync::Arc<crate::core_runtime::Runtime>, ctx: &Context) -> crate::storage::cleanup::Deps {
     use crate::storage::cleanup::{Deps, Owner, WorktreeRef};
     use std::path::PathBuf;
     let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
@@ -354,7 +357,7 @@ fn cleanup_deps(core: &std::sync::Arc<crate::core_runtime::Runtime>) -> crate::s
     let projects_core = core.clone();
     Deps {
         data_dir: core.data_dir.clone(),
-        desktop_executable: None,
+        desktop_executable: ctx.desktop_runtime().map(std::path::Path::to_path_buf),
         // Read on the blocking thread the cleanup runs on.
         agents: std::sync::Arc::new(move || {
             agents_core
@@ -682,5 +685,48 @@ mod cleanup_route_tests {
         assert_eq!(send(port, Method::POST, "/api/storage/backups/empty", Some(serde_json::json!({ "confirm": true }))).await, (200, serde_json::json!({ "freedBytes": 0 })));
         step(3)(generation(port).await);
         assert!(seen.lock().unwrap().iter().all(|(_, path, _)| !path.contains("/cleanup") && !path.contains("/backups")), "never TypeScript's under core=rust");
+    }
+    /// ACH-385 M1: in a dev run Electron runs from `<checkout>/node_modules/electron` and podcode-core from
+    /// `<checkout>/rust/target/release`. TypeScript protects the checkout through Electron's path
+    /// (app.ts: `IN_DESKTOP_APP ? NODE_RUNTIME.command`), with or without a .git; so does the core once
+    /// Electron names its runtime. Without one (no desktop app), this binary stands in, as Node does there.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_cleanup_protects_the_checkout_electron_runs_from() {
+        let scratch = tempfile::tempdir().unwrap();
+        let checkout = scratch.path().canonicalize().unwrap().join("C");
+        let electron = checkout.join("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
+        let data = checkout.join(".podcode");
+        let workspace = data.join("agents/a1/workspace");
+        for (file, text) in [(&electron, "electron"), (&workspace.join("app/package.json"), "{}"), (&workspace.join("app/dist/main.js"), "built\n")] {
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, text).unwrap();
+        }
+        let core = crate::core_runtime::Runtime::boot(&data, Vec::new()).unwrap();
+        core.store.lock().await.set_agent(serde_json::json!({ "id": "a1", "name": "a1", "status": "done", "home": data.join("agents/a1") }));
+        let candidates = |runtime: Option<&std::path::Path>| {
+            let (core, data) = (core.clone(), data.clone());
+            let runtime = runtime.map(std::path::Path::to_path_buf);
+            async move {
+                let seen = Arc::new(Mutex::new(Vec::new()));
+                let upstream = typescript(seen).await;
+                let context = Context::new(data, upstream, Some(KEY.into()));
+                context.set_core(core);
+                if let Some(runtime) = runtime {
+                    context.set_desktop_runtime(runtime);
+                }
+                let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let port = listener.local_addr().unwrap().port();
+                let front = Front { upstream, hooks: Arc::new(NoHooks), families: vec![Arc::new(Storage::default())], context };
+                tokio::spawn(proxy::serve(listener, Some(Arc::new(front))));
+                let (status, json) = send(port, Method::GET, "/api/storage/cleanup/candidates", None).await;
+                assert_eq!(status, 200, "{json}");
+                json["candidates"].as_array().unwrap().iter().map(|c| c["relPath"].as_str().unwrap_or_default().to_string()).collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(candidates(None).await, vec!["agents/a1/workspace/app/dist"], "no desktop runtime: the core's own binary protects nothing here");
+        assert_eq!(candidates(Some(&electron)).await, Vec::<String>::new(), "Electron's runtime: the whole checkout is protected, no .git needed");
+        std::fs::create_dir(checkout.join(".git")).unwrap();
+        assert_eq!(candidates(Some(&electron)).await, Vec::<String>::new(), "and with one");
     }
 }

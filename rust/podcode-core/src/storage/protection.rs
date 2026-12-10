@@ -184,4 +184,43 @@ mod tests {
         assert_eq!(build_root(Path::new("/src/dist/mac")), None);
         assert!(overlaps(Path::new("/a/b"), Path::new("/a")) && overlaps(Path::new("/a"), Path::new("/a/b")) && !overlaps(Path::new("/a/bc"), Path::new("/a/b")));
     }
+    /// Replays testdata/storage_protection/cases.json (ACH-385 M1): storageAppProtection's answers for each
+    /// runtime and candidate over a dev checkout with a .git and a source export without one. Electron's
+    /// runtime protects the whole checkout either way; the core's own binary does only with the .git.
+    #[cfg(unix)]
+    #[test]
+    fn replays_typescripts_app_protection() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!("../../testdata/storage_protection/cases.json")).expect("storage_protection/cases.json");
+        let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+        let mut answered = 0;
+        for scenario in cases["scenarios"].as_array().unwrap() {
+            let scratch = tempfile::tempdir().unwrap();
+            let base = scratch.path().canonicalize().unwrap();
+            let at = |rel: &str| if rel.is_empty() { base.clone() } else { base.join(rel) };
+            for entry in scenario["layout"].as_array().unwrap() {
+                if let Some(dir) = entry["dir"].as_str() {
+                    std::fs::create_dir_all(at(dir)).unwrap();
+                }
+                if let Some(file) = entry["file"].as_str() {
+                    std::fs::create_dir_all(at(file).parent().unwrap()).unwrap();
+                    std::fs::write(at(file), "payload").unwrap();
+                }
+                if let Some(link) = entry["link"].as_str() {
+                    std::fs::create_dir_all(at(link).parent().unwrap()).unwrap();
+                    std::os::unix::fs::symlink(text(&entry["to"]), at(link)).unwrap();
+                }
+            }
+            for (name, runtime) in cases["runtimes"].as_object().unwrap() {
+                let protection = Protection::new(Some(&at(runtime.as_str().unwrap())));
+                let expected = scenario["answers"][name].as_array().unwrap();
+                for (pair, want) in cases["candidates"].as_array().unwrap().iter().zip(expected) {
+                    let (candidate, root) = (text(&pair[0]), text(&pair[1]));
+                    let got = protection.check(&at(&candidate), &at(&root));
+                    assert_eq!(got, want.as_str(), "{}: runtime {name}, candidate {candidate:?}", text(&scenario["name"]));
+                    answered += 1;
+                }
+            }
+        }
+        assert_eq!(answered, 144);
+    }
 }
