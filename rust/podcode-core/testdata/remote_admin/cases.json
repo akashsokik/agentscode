@@ -1,0 +1,4575 @@
+{
+  "probe": {
+    "port": 80,
+    "timeoutMs": 1500
+  },
+  "outcomes": [
+    {
+      "outcome": {
+        "kind": "connected"
+      },
+      "answer": {
+        "state": "granted",
+        "reason": "connected"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "timeout"
+      },
+      "answer": {
+        "state": "granted",
+        "reason": "timeout"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "ECONNREFUSED"
+      },
+      "answer": {
+        "state": "granted",
+        "reason": "refused"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "ECONNRESET"
+      },
+      "answer": {
+        "state": "granted",
+        "reason": "refused"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "ETIMEDOUT"
+      },
+      "answer": {
+        "state": "granted",
+        "reason": "timeout"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "EHOSTUNREACH"
+      },
+      "answer": {
+        "state": "blocked",
+        "reason": "unreachable"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "ENETUNREACH"
+      },
+      "answer": {
+        "state": "blocked",
+        "reason": "unreachable"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "EHOSTDOWN"
+      },
+      "answer": {
+        "state": "unknown",
+        "reason": "ambiguous"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "EACCES"
+      },
+      "answer": {
+        "state": "unknown",
+        "reason": "ambiguous"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "EPERM"
+      },
+      "answer": {
+        "state": "unknown",
+        "reason": "ambiguous"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "EADDRNOTAVAIL"
+      },
+      "answer": {
+        "state": "unknown",
+        "reason": "ambiguous"
+      }
+    },
+    {
+      "outcome": {
+        "kind": "error",
+        "code": "UNKNOWN"
+      },
+      "answer": {
+        "state": "unknown",
+        "reason": "ambiguous"
+      }
+    }
+  ],
+  "gateways": [
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.168.1.1\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": "192.168.1.1"
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.0.1\n  interface: en1\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": "10.0.0.1"
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 172.16.4.1\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": "172.16.4.1"
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 100.64.0.1\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 8.8.8.8\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.168.01.1\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.168.1.1\n  interface: utun3\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.168.1.1\n  interface: ipsec0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 192.168.1.1\n  interface: ppp0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.0.1\n  interface: tun0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.0.1\n  interface: tap1\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 10.0.0.1\n  interface: wg0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: link#14\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: fe80::1%en0\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: fd7a:115c:a1e0::1\n  interface: en0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "   route to: default\ndestination: default\n       mask: default\n    gateway: 127.0.0.1\n  interface: lo0\n      flags: <UP,GATEWAY,DONE,STATIC,PRCLONING,GLOBAL>\n",
+      "gateway": null
+    },
+    {
+      "output": "    gateway: 192.168.1.1\n",
+      "gateway": "192.168.1.1"
+    },
+    {
+      "output": "  interface: en0\n",
+      "gateway": null
+    },
+    {
+      "output": "",
+      "gateway": null
+    },
+    {
+      "output": "route: writing to routing socket: not in table\n",
+      "gateway": null
+    },
+    {
+      "output": "gateway:192.168.1.1\ninterface:en0\n",
+      "gateway": "192.168.1.1"
+    },
+    {
+      "output": "  gateway: 192.168.1.1  \n  interface: en0  \n",
+      "gateway": "192.168.1.1"
+    },
+    {
+      "output": "  gateway: 192.168.1.1 x\n  interface: en0\n",
+      "gateway": null
+    },
+    {
+      "output": "\tgateway:\t192.168.0.254\n\tinterface:\ten5\n",
+      "gateway": "192.168.0.254"
+    },
+    {
+      "output": "gateway: 192.168.1.1\ngateway: 10.0.0.1\ninterface: en0\ninterface: utun0\n",
+      "gateway": "192.168.1.1"
+    }
+  ],
+  "localNetwork": [
+    {
+      "name": "not macOS: granted, nothing probed",
+      "platform": "linux",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "not-macos",
+            "message": "This system has no Local Network permission.",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "Windows too",
+      "platform": "win32",
+      "release": "10.0.26100",
+      "gateway": "192.168.1.1",
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": true
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "not-macos",
+            "message": "This system has no Local Network permission.",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "macOS 14: no such permission",
+      "platform": "darwin",
+      "release": "23.6.0",
+      "gateway": "192.168.1.1",
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "not-required",
+            "message": "This macOS version has no Local Network permission.",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "a release that is not a number",
+      "platform": "darwin",
+      "release": "abc",
+      "gateway": "192.168.1.1",
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "not-required",
+            "message": "This macOS version has no Local Network permission.",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "macOS 15 is the first that asks",
+      "platform": "darwin",
+      "release": "24.0.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        {
+          "kind": "error",
+          "code": "EHOSTUNREACH"
+        }
+      ],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "blocked",
+            "reason": "unreachable",
+            "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+            "checkedAt": 1800000000000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no LAN gateway",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": null,
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "no-gateway",
+            "message": "No local network router was found to check against (no Wi-Fi or Ethernet, or the default route goes through a VPN).",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        },
+        {
+          "step": {
+            "fresh": true
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "no-gateway",
+            "message": "No local network router was found to check against (no Wi-Fi or Ethernet, or the default route goes through a VPN).",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "an empty gateway",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "",
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "no-gateway",
+            "message": "No local network router was found to check against (no Wi-Fi or Ethernet, or the default route goes through a VPN).",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "the route table fails",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "throw",
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "no-gateway",
+            "message": "No local network router was found to check against (no Wi-Fi or Ethernet, or the default route goes through a VPN).",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "the connect fails",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        "throw"
+      ],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "ambiguous",
+            "message": "The check could not tell whether PodCode may reach the local network.",
+            "checkedAt": 1800000000000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "refused is granted",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        {
+          "kind": "error",
+          "code": "ECONNREFUSED"
+        }
+      ],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "refused",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000000000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "timed out is granted",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        {
+          "kind": "timeout"
+        }
+      ],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "timeout",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000000000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unknown errno is ambiguous",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        {
+          "kind": "error",
+          "code": "EPERM"
+        }
+      ],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "ambiguous",
+            "message": "The check could not tell whether PodCode may reach the local network.",
+            "checkedAt": 1800000000000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "kept for CACHE_MS, fresh checks again",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        {
+          "kind": "error",
+          "code": "EHOSTUNREACH"
+        },
+        {
+          "kind": "connected"
+        },
+        {
+          "kind": "timeout"
+        },
+        {
+          "kind": "error",
+          "code": "ENETUNREACH"
+        }
+      ],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "blocked",
+            "reason": "unreachable",
+            "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+            "checkedAt": 1800000000000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        },
+        {
+          "step": {
+            "tick": 10000
+          }
+        },
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "blocked",
+            "reason": "unreachable",
+            "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        },
+        {
+          "step": {
+            "fresh": true
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "connected",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000010000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        },
+        {
+          "step": {
+            "tick": 29999
+          }
+        },
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "connected",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000010000
+          },
+          "probes": []
+        },
+        {
+          "step": {
+            "tick": 1
+          }
+        },
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "timeout",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000040000
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        },
+        {
+          "step": {
+            "tick": 30001
+          }
+        },
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "blocked",
+            "reason": "unreachable",
+            "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+            "checkedAt": 1800000070001
+          },
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "one probe at a time: callers together share it, fresh or not",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": "192.168.1.1",
+      "results": [
+        {
+          "kind": "error",
+          "code": "EHOSTUNREACH"
+        },
+        {
+          "kind": "connected"
+        }
+      ],
+      "steps": [
+        {
+          "step": {
+            "together": [
+              false,
+              true,
+              false
+            ]
+          },
+          "answers": [
+            {
+              "state": "blocked",
+              "reason": "unreachable",
+              "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+              "checkedAt": 1800000000000
+            },
+            {
+              "state": "blocked",
+              "reason": "unreachable",
+              "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+              "checkedAt": 1800000000000
+            },
+            {
+              "state": "blocked",
+              "reason": "unreachable",
+              "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+              "checkedAt": 1800000000000
+            }
+          ],
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        },
+        {
+          "step": {
+            "together": [
+              true,
+              true
+            ]
+          },
+          "answers": [
+            {
+              "state": "granted",
+              "reason": "connected",
+              "message": "PodCode can reach the local network.",
+              "checkedAt": 1800000000000
+            },
+            {
+              "state": "granted",
+              "reason": "connected",
+              "message": "PodCode can reach the local network.",
+              "checkedAt": 1800000000000
+            }
+          ],
+          "probes": [
+            {
+              "host": "192.168.1.1",
+              "port": 80,
+              "timeoutMs": 1500
+            }
+          ]
+        },
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "granted",
+            "reason": "connected",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    },
+    {
+      "name": "a kept no-gateway result is kept too",
+      "platform": "darwin",
+      "release": "25.6.0",
+      "gateway": null,
+      "results": [],
+      "steps": [
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "no-gateway",
+            "message": "No local network router was found to check against (no Wi-Fi or Ethernet, or the default route goes through a VPN).",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        },
+        {
+          "step": {
+            "tick": 5000
+          }
+        },
+        {
+          "step": {
+            "fresh": false
+          },
+          "answer": {
+            "state": "unknown",
+            "reason": "no-gateway",
+            "message": "No local network router was found to check against (no Wi-Fi or Ethernet, or the default route goes through a VPN).",
+            "checkedAt": 1800000000000
+          },
+          "probes": []
+        }
+      ]
+    }
+  ],
+  "admin": {
+    "nics": {
+      "none": [
+        [
+          "lo0",
+          [
+            [
+              "127.0.0.1",
+              true
+            ],
+            [
+              "::1",
+              true
+            ]
+          ]
+        ]
+      ],
+      "lan": [
+        [
+          "lo0",
+          [
+            [
+              "127.0.0.1",
+              true
+            ]
+          ]
+        ],
+        [
+          "en0",
+          [
+            [
+              "fe80::1",
+              false
+            ],
+            [
+              "192.168.1.20",
+              false
+            ]
+          ]
+        ]
+      ],
+      "tailnet": [
+        [
+          "lo0",
+          [
+            [
+              "127.0.0.1",
+              true
+            ]
+          ]
+        ],
+        [
+          "en0",
+          [
+            [
+              "192.168.1.20",
+              false
+            ]
+          ]
+        ],
+        [
+          "utun4",
+          [
+            [
+              "fd7a:115c:a1e0::1",
+              false
+            ],
+            [
+              "100.101.102.103",
+              false
+            ]
+          ]
+        ]
+      ],
+      "moved": [
+        [
+          "lo0",
+          [
+            [
+              "127.0.0.1",
+              true
+            ]
+          ]
+        ],
+        [
+          "en0",
+          [
+            [
+              "10.0.0.9",
+              false
+            ]
+          ]
+        ],
+        [
+          "utun4",
+          [
+            [
+              "100.101.102.104",
+              false
+            ]
+          ]
+        ]
+      ]
+    },
+    "steps": [
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/devices"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "2"
+          },
+          "body": []
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "HEAD",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": ""
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "POST",
+            "target": "/api/remote/pairing",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 409,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "40"
+          },
+          "body": {
+            "error": "Turn remote access on first."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "DELETE",
+            "target": "/api/remote/pairing",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 204,
+          "headers": {},
+          "body": ""
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":\"yes\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "42"
+          },
+          "body": {
+            "error": "enabled must be true or false."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":null}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "42"
+          },
+          "body": {
+            "error": "enabled must be true or false."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"8.8.8.8\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "135"
+          },
+          "body": {
+            "error": "Only a Tailscale (100.64.0.0/10) or private LAN (10/8, 172.16/12, 192.168/16) address can be used.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"127.0.0.1\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "111"
+          },
+          "body": {
+            "error": "Loopback is the local window's address. Choose a Tailscale or LAN address.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"0.0.0.0\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "108"
+          },
+          "body": {
+            "error": "A wildcard address would listen on every network, public ones included.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"100.64.0.7:4330\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "97"
+          },
+          "body": {
+            "error": "Give the address without a port; the port is set separately.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"fe80::1%en0\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "110"
+          },
+          "body": {
+            "error": "Zone ids (such as %en0) are refused; link-local addresses cannot be used.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":5}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "55"
+          },
+          "body": {
+            "error": "Choose an address.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":80}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "45"
+          },
+          "body": {
+            "error": "Choose a port from 1024 to 65535."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":\"4330\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "45"
+          },
+          "body": {
+            "error": "Choose a port from 1024 to 65535."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4330.5}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "45"
+          },
+          "body": {
+            "error": "Choose a port from 1024 to 65535."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":65536}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "45"
+          },
+          "body": {
+            "error": "Choose a port from 1024 to 65535."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":1,\"address\":\"x\",\"enabled\":1}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "42"
+          },
+          "body": {
+            "error": "enabled must be true or false."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":1,\"address\":\"x\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 400,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "86"
+          },
+          "body": {
+            "error": "Use a plain IPv4 address such as 100.101.102.103.",
+            "code": "address-refused"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "[]",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"other\":true}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":true}",
+            "contentType": "text/plain",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "407"
+          },
+          "body": {
+            "enabled": false,
+            "address": null,
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "nics": "none"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":true}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "261"
+          },
+          "body": {
+            "enabled": true,
+            "address": null,
+            "port": 4330,
+            "state": "error",
+            "error": {
+              "code": "no-private-address",
+              "message": "This machine has no Tailscale or private LAN address. Start Tailscale, or join a private network."
+            },
+            "url": null,
+            "addresses": [],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": null,
+          "port": 4330,
+          "state": "error",
+          "error": {
+            "code": "no-private-address",
+            "message": "This machine has no Tailscale or private LAN address. Start Tailscale, or join a private network."
+          },
+          "url": null,
+          "addresses": [],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "nics": "lan"
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": null,
+          "port": 4330,
+          "state": "error",
+          "error": {
+            "code": "no-private-address",
+            "message": "This machine has no Tailscale address. Start Tailscale, or choose one of its LAN addresses."
+          },
+          "url": null,
+          "addresses": [
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "nics": "tailnet"
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "listening",
+          "error": null,
+          "url": "http://100.101.102.103:4330",
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [
+          "listen 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": false,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "listening",
+          "error": null,
+          "url": "http://100.101.102.103:4330",
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "POST",
+            "target": "/api/remote/pairing",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 201,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "116"
+          },
+          "body": {
+            "link": "podcode://100.101.102.103:4330/pair#AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "expiresAt": 1796800600000
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "473"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": {
+              "expiresAt": 1796800600000
+            }
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "tick": 60000
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "POST",
+            "target": "/api/remote/pairing"
+          }
+        },
+        "answer": {
+          "status": 201,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "116"
+          },
+          "body": {
+            "link": "podcode://100.101.102.103:4330/pair#HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4",
+            "expiresAt": 1796800660000
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "473"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": {
+              "expiresAt": 1796800660000
+            }
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4331}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4331,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4331",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 100.101.102.103:4330",
+          "listen 100.101.102.103:4331"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4331,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4331",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"192.168.1.20\",\"port\":4331}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "444"
+          },
+          "body": {
+            "enabled": true,
+            "address": "192.168.1.20",
+            "port": 4331,
+            "state": "listening",
+            "error": null,
+            "url": "http://192.168.1.20:4331",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 100.101.102.103:4331",
+          "listen 192.168.1.20:4331"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"[fd7a:115c:a1e0:0::1]\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "456"
+          },
+          "body": {
+            "enabled": true,
+            "address": "fd7a:115c:a1e0::1",
+            "port": 4331,
+            "state": "listening",
+            "error": null,
+            "url": "http://[fd7a:115c:a1e0::1]:4331",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 192.168.1.20:4331",
+          "listen [fd7a:115c:a1e0::1]:4331"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "456"
+          },
+          "body": {
+            "enabled": true,
+            "address": "fd7a:115c:a1e0::1",
+            "port": 4331,
+            "state": "listening",
+            "error": null,
+            "url": "http://[fd7a:115c:a1e0::1]:4331",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"192.168.1.20\",\"enabled\":true}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "444"
+          },
+          "body": {
+            "enabled": true,
+            "address": "192.168.1.20",
+            "port": 4331,
+            "state": "listening",
+            "error": null,
+            "url": "http://192.168.1.20:4331",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close [fd7a:115c:a1e0::1]:4331",
+          "listen 192.168.1.20:4331"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "failNext": "EADDRINUSE"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4332}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "506"
+          },
+          "body": {
+            "enabled": true,
+            "address": "192.168.1.20",
+            "port": 4332,
+            "state": "error",
+            "error": {
+              "code": "port-in-use",
+              "message": "Port 4332 is in use on 192.168.1.20. Choose another port."
+            },
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 192.168.1.20:4331",
+          "listen 192.168.1.20:4332 failed EADDRINUSE",
+          "close 192.168.1.20:4332"
+        ],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": "192.168.1.20",
+          "port": 4332,
+          "state": "listening",
+          "error": null,
+          "url": "http://192.168.1.20:4332",
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [
+          "listen 192.168.1.20:4332"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "444"
+          },
+          "body": {
+            "enabled": true,
+            "address": "192.168.1.20",
+            "port": 4332,
+            "state": "listening",
+            "error": null,
+            "url": "http://192.168.1.20:4332",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "failNext": "EADDRNOTAVAIL"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4333}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "517"
+          },
+          "body": {
+            "enabled": true,
+            "address": "192.168.1.20",
+            "port": 4333,
+            "state": "error",
+            "error": {
+              "code": "address-not-on-machine",
+              "message": "192.168.1.20 is not an address of this machine right now."
+            },
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 192.168.1.20:4332",
+          "listen 192.168.1.20:4333 failed EADDRNOTAVAIL",
+          "close 192.168.1.20:4333"
+        ],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": "192.168.1.20",
+          "port": 4333,
+          "state": "listening",
+          "error": null,
+          "url": "http://192.168.1.20:4333",
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [
+          "listen 192.168.1.20:4333"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"10.0.0.5\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "531"
+          },
+          "body": {
+            "enabled": true,
+            "address": "10.0.0.5",
+            "port": 4333,
+            "state": "error",
+            "error": {
+              "code": "address-not-on-machine",
+              "message": "10.0.0.5 is not an address of this machine right now. Is Tailscale running?"
+            },
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 192.168.1.20:4333"
+        ],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": "10.0.0.5",
+          "port": 4333,
+          "state": "error",
+          "error": {
+            "code": "address-not-on-machine",
+            "message": "10.0.0.5 is not an address of this machine right now. Is Tailscale running?"
+          },
+          "url": null,
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":null}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4333,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4333",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "listen 100.101.102.103:4333"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4333,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4333",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "failNext": "EACCES"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4334}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "498"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4334,
+            "state": "error",
+            "error": {
+              "code": "listen-failed",
+              "message": "Remote access could not start: listen EACCES"
+            },
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 100.101.102.103:4333",
+          "listen 100.101.102.103:4334 failed EACCES",
+          "close 100.101.102.103:4334"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": false,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4334,
+          "state": "error",
+          "error": {
+            "code": "listen-failed",
+            "message": "Remote access could not start: listen EACCES"
+          },
+          "url": null,
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "498"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4334,
+            "state": "error",
+            "error": {
+              "code": "listen-failed",
+              "message": "Remote access could not start: listen EACCES"
+            },
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4330}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "listen 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "nics": "moved"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":true}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "442"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "error",
+            "error": {
+              "code": "address-not-on-machine",
+              "message": "100.101.102.103 is not an address of this machine right now. Is Tailscale running?"
+            },
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.104",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "10.0.0.9",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 100.101.102.103:4330"
+        ],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "error",
+          "error": {
+            "code": "address-not-on-machine",
+            "message": "100.101.102.103 is not an address of this machine right now. Is Tailscale running?"
+          },
+          "url": null,
+          "addresses": [
+            {
+              "address": "100.101.102.104",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "10.0.0.9",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":null}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "347"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.104",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.104:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.104",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "10.0.0.9",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "listen 100.101.102.104:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "nics": "tailnet"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"address\":\"100.101.102.103\"}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "450"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 100.101.102.104:4330",
+          "listen 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "pair": "M3 laptop"
+        },
+        "paired": {
+          "ok": true,
+          "token": "dev_5d5e5f6061626364.fH1-f4CBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmps",
+          "device": {
+            "id": "dev_5d5e5f6061626364",
+            "name": "M3 laptop",
+            "createdAt": 1796800060000,
+            "lastSeenAt": 1796800060000,
+            "lastAddress": "100.64.0.9"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "tick": 1000
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "pair": "Phone\u0007 with a bell"
+        },
+        "paired": {
+          "ok": true,
+          "token": "dev_babbbcbdbebfc0c1.2drb3N3e3-Dh4uPk5ebn6Onq6-zt7u_w8fLz9PX29_g",
+          "device": {
+            "id": "dev_babbbcbdbebfc0c1",
+            "name": "Phone with a bell",
+            "createdAt": 1796800061000,
+            "lastSeenAt": 1796800061000,
+            "lastAddress": "100.64.0.9"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/devices"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "267"
+          },
+          "body": [
+            {
+              "id": "dev_5d5e5f6061626364",
+              "name": "M3 laptop",
+              "createdAt": 1796800060000,
+              "lastSeenAt": 1796800060000,
+              "lastAddress": "100.64.0.9"
+            },
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ]
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/devices/"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "267"
+          },
+          "body": [
+            {
+              "id": "dev_5d5e5f6061626364",
+              "name": "M3 laptop",
+              "createdAt": 1796800060000,
+              "lastSeenAt": 1796800060000,
+              "lastAddress": "100.64.0.9"
+            },
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ]
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "DELETE",
+            "target": "/api/remote/devices/dev_ffffffffffffffff",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 404,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "42"
+          },
+          "body": {
+            "error": "No paired device with that id."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "DELETE",
+            "target": "/api/remote/devices/%64ev_0000000000000000",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 404,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "42"
+          },
+          "body": {
+            "error": "No paired device with that id."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "revokeFirst": true
+        },
+        "answer": {
+          "status": 204,
+          "headers": {},
+          "body": ""
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/devices"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "138"
+          },
+          "body": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ]
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "586"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "probe": {
+            "kind": "error",
+            "code": "EHOSTUNREACH"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/local-network"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "229"
+          },
+          "body": {
+            "state": "blocked",
+            "reason": "unreachable",
+            "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+            "checkedAt": 1800000000000
+          }
+        },
+        "events": [
+          "probe 192.168.1.1:80"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "probeTick": 10000
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/local-network"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "229"
+          },
+          "body": {
+            "state": "blocked",
+            "reason": "unreachable",
+            "message": "PodCode cannot reach the local network. Allow it in System Settings > Privacy & Security > Local Network, or check whether a VPN blocks LAN traffic.",
+            "checkedAt": 1800000000000
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "probe": {
+            "kind": "connected"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/local-network?fresh=1"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "115"
+          },
+          "body": {
+            "state": "granted",
+            "reason": "connected",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000010000
+          }
+        },
+        "events": [
+          "probe 192.168.1.1:80"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/local-network?fresh=true"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "115"
+          },
+          "body": {
+            "state": "granted",
+            "reason": "connected",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000010000
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "probeTick": 30000
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "probe": {
+            "kind": "timeout"
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote/local-network?fresh=0"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "113"
+          },
+          "body": {
+            "state": "granted",
+            "reason": "timeout",
+            "message": "PodCode can reach the local network.",
+            "checkedAt": 1800000040000
+          }
+        },
+        "events": [
+          "probe 192.168.1.1:80"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "POST",
+            "target": "/api/remote/pairing",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 201,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "116"
+          },
+          "body": {
+            "link": "podcode://100.101.102.103:4330/pair#-Pn6-_z9_v8AAQIDBAUGBwgJCgsMDQ4PEBESExQVFhc",
+            "expiresAt": 1796800661000
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "tick": 600000
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "586"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":false}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "556"
+          },
+          "body": {
+            "enabled": false,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [
+          "close 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "556"
+          },
+          "body": {
+            "enabled": false,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "POST",
+            "target": "/api/remote/pairing",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 409,
+          "headers": {
+            "cache-control": "no-store",
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "40"
+          },
+          "body": {
+            "error": "Turn remote access on first."
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "start": true
+        },
+        "status": {
+          "enabled": false,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "off",
+          "error": null,
+          "url": null,
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"enabled\":true}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "586"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [
+          "listen 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "stop": true
+        },
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "off",
+          "error": null,
+          "url": null,
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [
+          "close 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "555"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": false,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "off",
+          "error": null,
+          "url": null,
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "start": true
+        },
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "listening",
+          "error": null,
+          "url": "http://100.101.102.103:4330",
+          "addresses": [
+            {
+              "address": "100.101.102.103",
+              "family": 4,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "fd7a:115c:a1e0::1",
+              "family": 6,
+              "kind": "tailscale",
+              "encrypted": true,
+              "interface": "utun4"
+            },
+            {
+              "address": "192.168.1.20",
+              "family": 4,
+              "kind": "lan",
+              "encrypted": false,
+              "interface": "en0"
+            }
+          ],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [
+          "listen 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "GET",
+            "target": "/api/remote"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "586"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4330,
+            "state": "listening",
+            "error": null,
+            "url": "http://100.101.102.103:4330",
+            "addresses": [
+              {
+                "address": "100.101.102.103",
+                "family": 4,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "fd7a:115c:a1e0::1",
+                "family": 6,
+                "kind": "tailscale",
+                "encrypted": true,
+                "interface": "utun4"
+              },
+              {
+                "address": "192.168.1.20",
+                "family": 4,
+                "kind": "lan",
+                "encrypted": false,
+                "interface": "en0"
+              }
+            ],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "nics": "none"
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "stop": true
+        },
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4330,
+          "state": "off",
+          "error": null,
+          "url": null,
+          "addresses": [],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [
+          "close 100.101.102.103:4330"
+        ],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "request": {
+            "method": "PATCH",
+            "target": "/api/remote",
+            "body": "{\"port\":4335}",
+            "contentType": "application/json",
+            "origin": "self"
+          }
+        },
+        "answer": {
+          "status": 200,
+          "headers": {
+            "content-type": "application/json; charset=utf-8",
+            "content-length": "273"
+          },
+          "body": {
+            "enabled": true,
+            "address": "100.101.102.103",
+            "port": 4335,
+            "state": "off",
+            "error": null,
+            "url": null,
+            "addresses": [],
+            "devices": [
+              {
+                "id": "dev_babbbcbdbebfc0c1",
+                "name": "Phone with a bell",
+                "createdAt": 1796800061000,
+                "lastSeenAt": 1796800061000,
+                "lastAddress": "100.64.0.9"
+              }
+            ],
+            "pairing": null
+          }
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "start": true
+        },
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4335,
+          "state": "error",
+          "error": {
+            "code": "address-not-on-machine",
+            "message": "100.101.102.103 is not an address of this machine right now. Is Tailscale running?"
+          },
+          "url": null,
+          "addresses": [],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": true,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4335,
+          "state": "error",
+          "error": {
+            "code": "address-not-on-machine",
+            "message": "100.101.102.103 is not an address of this machine right now. Is Tailscale running?"
+          },
+          "url": null,
+          "addresses": [],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": true
+      },
+      {
+        "step": {
+          "stop": true
+        },
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4335,
+          "state": "error",
+          "error": {
+            "code": "address-not-on-machine",
+            "message": "100.101.102.103 is not an address of this machine right now. Is Tailscale running?"
+          },
+          "url": null,
+          "addresses": [],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": false
+      },
+      {
+        "step": {
+          "retry": true
+        },
+        "pending": false,
+        "status": {
+          "enabled": true,
+          "address": "100.101.102.103",
+          "port": 4335,
+          "state": "error",
+          "error": {
+            "code": "address-not-on-machine",
+            "message": "100.101.102.103 is not an address of this machine right now. Is Tailscale running?"
+          },
+          "url": null,
+          "addresses": [],
+          "devices": [
+            {
+              "id": "dev_babbbcbdbebfc0c1",
+              "name": "Phone with a bell",
+              "createdAt": 1796800061000,
+              "lastSeenAt": 1796800061000,
+              "lastAddress": "100.64.0.9"
+            }
+          ],
+          "pairing": null
+        },
+        "events": [],
+        "retryPending": false
+      }
+    ]
+  }
+}

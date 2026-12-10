@@ -111,6 +111,11 @@ pub trait Family: Send + Sync {
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
         None
     }
+    /// Called once when the front door is ready (main.rs), for a family with work of its own to
+    /// start: R12d's LAN listener (ACH-373). Default: nothing.
+    fn boot(&self, _front: &Arc<crate::proxy::Front>) {}
+    /// Called once when podcode-core stops, on every way out. Default: nothing.
+    fn stop(&self) {}
 }
 
 /// Every family this build has. A slice adds its own here.
@@ -133,6 +138,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::work::WorkFamily::default()),
         // R9a (ACH-268): the force-push guard's files and tokens.
         Arc::new(crate::families::process::ProcessFamily::default()),
+        // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
+        Arc::new(crate::families::remote::RemoteFamily::new()),
     ]
 }
 

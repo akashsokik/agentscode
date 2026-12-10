@@ -195,6 +195,8 @@ async fn main() {
         });
         // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
         usage_read::set_contract_run(key.is_some());
+        // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
+        families::remote::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
         let context = family::Context::new(dir.clone(), upstream, key);
@@ -207,7 +209,12 @@ async fn main() {
                 }
             }
         }
-        Some(Arc::new(proxy::Front { upstream, hooks, families, context }))
+        let front = Arc::new(proxy::Front { upstream, hooks, families, context });
+        // A family with work of its own starts it now (R12d's LAN listener, when switched on).
+        for family in &front.families {
+            family.boot(&front);
+        }
+        Some(front)
     } else {
         None
     };
@@ -235,6 +242,7 @@ async fn main() {
             status = ts.wait() => {
                 let code = status.ok().and_then(|s| s.code()).unwrap_or(1);
                 eprintln!("podcode-core: the TypeScript server exited ({code})");
+                stop_families(front.as_deref());
                 drop(_lock);
                 std::process::exit(if code == 0 { 1 } else { code });
             }
@@ -244,14 +252,23 @@ async fn main() {
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
             }
         }
+        stop_families(front.as_deref());
         return;
     }
     tokio::select! {
         _ = serve => {}
-        _ = parent_gone(front) => {}
+        _ = parent_gone(front.clone()) => {}
         _ = terminated() => {}
     }
+    stop_families(front.as_deref());
     // _lock drops here: the lock file goes with the process.
+}
+
+/// Each family's own stop (R12d: close the LAN listener, write remote.json's last-seen times).
+fn stop_families(front: Option<&proxy::Front>) {
+    for family in front.map(|f| f.families.as_slice()).unwrap_or_default() {
+        family.stop();
+    }
 }
 
 const SIGTERM: i32 = 15;
