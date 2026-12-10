@@ -11,7 +11,8 @@ export type MergeCheckName = 'typecheck' | 'test' | 'test:contract' | 'test:rust
 export const OPTIONAL_CHECKS = ['test:contract', 'test:rust', 'lint:rust'] as const;
 /** One check's result. `failure`, when it failed: what happened, for the issue (a timeout, a wait, the tests named, or an exit that named none). */
 export interface MergeCheck { name: MergeCheckName; exitCode: number; log: string; failure?: string }
-export interface MergeIssueResult { mergeSha: string; treeSha: string; checks: MergeCheck[]; logs: string[] }
+/** `alreadyMerged`: the SHA was in main already, so nothing merged and no check ran; mergeSha is main's commit (ACH-433). */
+export interface MergeIssueResult { mergeSha: string; treeSha: string; checks: MergeCheck[]; logs: string[]; alreadyMerged?: true }
 export interface MergeIssueOptions {
   repo: string;
   branch: string;
@@ -101,8 +102,9 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     const tip = await command(run, repo, lock.token, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`);
     if (tip.code !== 0 || tip.stdout.trim().toLowerCase() !== options.sha.toLowerCase()) fail(`${branch} no longer points at the reviewed SHA.`);
     // Already in main (merged before a restart, or by hand): nothing to merge, so no checks run (ACH-419).
+    // An outcome, not a refusal (ACH-433): main already has it.
     const merged = await command(run, repo, lock.token, 'merge-base', '--is-ancestor', options.sha, base.stdout.trim());
-    if (merged.code === 0) fail(`${branch} at ${options.sha} is already merged into main (at ${base.stdout.trim()}); nothing was merged again and no checks ran.`);
+    if (merged.code === 0) return { mergeSha: base.stdout.trim(), treeSha: '', checks: [], logs, alreadyMerged: true };
     const preview = await command(run, repo, lock.token, 'merge-tree', '--write-tree', base.stdout.trim(), options.sha);
     // Exit 1 is a conflict: git lists each in its messages ("CONFLICT (content): Merge conflict in a.txt").
     if (preview.code === 1) {
