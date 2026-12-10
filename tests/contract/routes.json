@@ -206,6 +206,10 @@
   },
   {
    "method": "POST",
+   "path": "/api/internal/machines/:operation"
+  },
+  {
+   "method": "POST",
    "path": "/api/internal/refs/:operation"
   },
   {

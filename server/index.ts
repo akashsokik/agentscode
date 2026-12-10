@@ -132,11 +132,11 @@ const sealer = parentPort ? parentPortSealer(parentPort) : plainSealer;
 const rustMachines = machinesInRust ? new RustMachines({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
 // A contract run only: a mini on loopback stands in for a paired machine's address (ACH-376).
 const contractDial = contract ? contractMachinesDial(process.env.PODCODE_CONTRACT_MACHINES_DIAL) : undefined;
-let machines: Machines | undefined;
+let ownMachines: Machines | undefined;
 if (!rustMachines) {
   const machineStore = new MachineStore(store.dataDir, sealer);
   machineStore.load();
-  machines = new Machines({
+  ownMachines = new Machines({
     store: machineStore,
     hub,
     local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
@@ -145,9 +145,10 @@ if (!rustMachines) {
     ...(contractDial ? { dial: contractDial } : {}),
   });
 }
-const paired = rustMachines ?? machines!;
+// What the manager uses of them: this server's own Machines, or podcode-core's through RustMachines.
+const machines = rustMachines ?? ownMachines!;
 // A paired Mac's agents can be mentioned here (ACH-98), and messaged by this Mac's agents (ACH-112).
-linkMachines(manager, paired, core);
+linkMachines(manager, machines, core);
 // Agents see every engine's usage here and on paired machines (ACH-203, ACH-D185): engine_usage and
 // list_agents, from the footer's own cached reads; never a poll of their own.
 manager.engineUsage = new EngineUsageBoard({
@@ -155,11 +156,11 @@ manager.engineUsage = new EngineUsageBoard({
   hasReader: engine => usage.has(engine),
   read: engine => usage.usage(engine),
   cached: engine => usage.cached(engine),
-  paired: () => paired.usageMachines(),
-  readPaired: (machineId, engine) => paired.usage(machineId, engine),
+  paired: () => machines.usageMachines(),
+  readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
 const server = createServer(manager, hub, {
-  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), ...(machines ? { machines } : {}), ...(rustMachines ? { rustMachines: { machines: rustMachines, sealer, lan } } : {}), rendererError: () => rendererError,
+  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), ...(ownMachines ? { machines: ownMachines } : {}), ...(rustMachines ? { rustMachines: { machines: rustMachines, sealer, lan } } : {}), rendererError: () => rendererError,
   assetRoots: contract?.assets,
   ...(contract ? { contract: { clock: contract.clock, tick: () => manager.superTick(), idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
 });
@@ -183,7 +184,7 @@ server.listen(PORT, HOST, () => {
   console.log(`PodCode is open at http://localhost:${PUBLIC_PORT}  (${engines})${PUBLIC_PORT === PORT ? '' : `, served on internal port ${PORT}`}`);
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
   if (!remoteInRust) void remote.start();
-  machines?.start();
+  ownMachines?.start();
   if (!parentPort) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next. Browser sessions are isolated by origin, including port.
@@ -196,7 +197,7 @@ server.listen(PORT, HOST, () => {
 
 async function shutdown(): Promise<void> {
   watchdog.stop();
-  machines?.close();
+  ownMachines?.close();
   if (internalRemote) await internalRemote.close();
   else {
     await remote.stop();

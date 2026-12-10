@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import { HttpError } from './errors.ts';
-import { MachineError, type MailSink } from './machines.ts';
+// Types only: machines.ts imports remoteServer.ts, which app.ts loads after this module (an import cycle).
+import type { MachineError, MailSink } from './machines.ts';
 import type { MachineRoute } from './lanClient.ts';
 import type { Sealer } from './machineStore.ts';
 import type { UserAuth } from './userAuth.ts';
@@ -22,6 +23,11 @@ import type { Agent, EngineKind, EngineUsage, Entry, PeerMessage, Project } from
  *   channel to the app (electron/main.ts answers over parentPort); a machine's mail for this server's
  *   manager; and the mirror. Device tokens pass through `open` and `seal`: nothing here logs a body.
  */
+
+/** An error as Machines throws it: a MachineError's status, code and message (the manager reads only these). */
+function machineError(status: number, code: string | undefined, message: string): Error & { status: number; code?: MachineError['code'] } {
+  return Object.assign(new Error(message), { status, ...(code ? { code: code as MachineError['code'] } : {}) });
+}
 
 /** What the manager reads synchronously: Machines.paired(), canMessage() and usageMachines(). */
 export interface MachinesMirror {
@@ -87,7 +93,7 @@ export class RustMachines {
     return this.ask(RUST_MACHINES_ROUTES.usage, { machineId, engine }) as Promise<EngineUsage>;
   }
 
-  /** podcode-core's answer, or its error as Machines would have thrown it (a MachineError when it has a code). */
+  /** podcode-core's answer, or its error as Machines would have thrown it (status, and code when it has one). */
   private async ask(route: string, body: unknown): Promise<unknown> {
     const request = this.options.fetch ?? fetch;
     let response: Response;
@@ -99,7 +105,7 @@ export class RustMachines {
         signal: AbortSignal.timeout(this.options.timeoutMs ?? 30_000),
       });
     } catch (err) {
-      throw new MachineError(502, 'machine-unreachable', `podcode-core did not answer: ${(err as Error).message}`);
+      throw machineError(502, 'machine-unreachable', `podcode-core did not answer: ${(err as Error).message}`);
     }
     const text = await response.text();
     let json: unknown;
@@ -107,8 +113,7 @@ export class RustMachines {
     if (response.ok) return json;
     const { error, code } = (json && typeof json === 'object' ? json : {}) as { error?: unknown; code?: unknown };
     const message = typeof error === 'string' ? error : `podcode-core refused it (${response.status}).`;
-    if (typeof code === 'string') throw new MachineError(response.status, code as MachineError['code'], message);
-    throw Object.assign(new Error(message), { status: response.status });
+    throw machineError(response.status, typeof code === 'string' ? code : undefined, message);
   }
 }
 
