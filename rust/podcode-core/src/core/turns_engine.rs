@@ -47,9 +47,6 @@ pub const CODEX_MISSING: &str = "The Codex CLI was not found on this machine. In
 pub const ORCACODE_MISSING: &str = "The OrcaCode CLI was not found on this machine. Install it with `curl -fsSL https://orcapods.ai/orcacode.sh | sh`.";
 pub const ANTIGRAVITY_NOT_INSTALLED: &str = "The Antigravity CLI (agy) was not found on this machine. Install it from https://antigravity.google/docs/cli, then restart PodCode.";
 pub const CLAUDE_MISSING: &str = "The Claude Code CLI was not found on this machine. Install it with `npm i -g @anthropic-ai/claude-code`.";
-/// Claude's permission policy is ACH-392's port; until it lands a Claude turn under core=rust
-/// refuses at once rather than run with no policy answering its control requests.
-pub const CLAUDE_NOT_LIVE: &str = "Claude turns are not live in the Rust core yet (ACH-392): switch PodCode back to the TypeScript core to use this agent.";
 
 /// antigravity.ts ANTIGRAVITY_MODES.
 pub fn antigravity_mode(autonomy: &str) -> &'static str {
@@ -86,6 +83,8 @@ pub struct TurnContext {
     /// The prompt after preparePrompt.
     pub prepared: String,
     pub directories: Vec<String>,
+    /// Claude: how its long-lived CLI starts (ClaudePolicy::claude_start), when this turn starts one.
+    pub claude: Option<Value>,
 }
 
 /// commsMcpConfig's launch: the Rust MCP binary, or the Node runtime with server/comms/mcp.ts.
@@ -167,6 +166,10 @@ pub struct Provider {
     disposing: bool,
     /// The process this provider ended on purpose: its exit is a disposal's end, not a crash.
     retired_process: Option<u64>,
+    /// Claude: its CLI is up in the host, started with these folders and this spec (external.ts).
+    session_open: bool,
+    started_dirs: String,
+    started: Option<Value>,
 }
 
 fn next_process() -> u64 {
@@ -190,10 +193,15 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
-        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None }
+        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None }
     }
 
     pub fn busy(&self) -> bool { self.running }
+
+    /// Claude: this turn starts the CLI (none is up, or the folders changed since it started).
+    pub fn claude_needs_start(&self, directories: &[String]) -> bool {
+        self.claude && (!self.session_open || json!(directories).to_string() != self.started_dirs)
+    }
 
     /// ExternalRunner.send: runs now, or after the running turn.
     pub fn send(&mut self, input: Input, cx: &TurnContext, back: &Back, out: &mut Vec<Event>) {
@@ -204,11 +212,9 @@ impl Provider {
     fn run(&mut self, input: Input, cx: &TurnContext, back: &Back, out: &mut Vec<Event>) {
         let agent = &cx.agent;
         let engine = s(agent, "engine").to_string();
+        if self.claude { return self.run_claude(input, cx, back, out); }
         self.running = true;
         out.push(Event::TurnStart(input.task.clone()));
-        if self.claude {
-            return self.finish(failed(CLAUDE_NOT_LIVE), out);
-        }
         let Some(bin) = cx.bin.clone().filter(|b| !b.is_empty()) else {
             let missing = match engine.as_str() { "orcacode" => ORCACODE_MISSING, "antigravity" => ANTIGRAVITY_NOT_INSTALLED, _ => CODEX_MISSING };
             return self.finish(failed(missing), out);
@@ -267,6 +273,50 @@ impl Provider {
         if !self.ensure_host(back, out) { return; }
         let message = json!({ "t": "turn", "runner": self.agent, "turn": Value::Object(turn) });
         self.write(&message);
+    }
+
+    /// external.ts runClaude: the session's CLI lives across turns in the host, started (or resumed)
+    /// with the agent's settings, the instructions and PodCode's hooks.
+    fn run_claude(&mut self, input: Input, cx: &TurnContext, back: &Back, out: &mut Vec<Event>) {
+        let agent = &cx.agent;
+        let dirs = json!(cx.directories).to_string();
+        // A project added since the process started is not one of its folders yet: a fresh process
+        // for this turn; the session resumes.
+        if self.session_open && dirs != self.started_dirs { self.retire_session(); }
+        self.running = true;
+        out.push(Event::TurnStart(input.task.clone()));
+        let Some(bin) = cx.bin.clone().filter(|b| !b.is_empty()) else { return self.finish(failed(CLAUDE_MISSING), out) };
+        if !self.ensure_host(back, out) { return; }
+        if !self.session_open {
+            self.started_dirs = dirs;
+            let mut spec = Map::new();
+            spec.insert("engine".into(), json!("claude"));
+            spec.insert("bin".into(), json!(bin));
+            spec.insert("cwd".into(), json!(cx.cwd));
+            spec.insert("env".into(), env_object(&cx.env));
+            spec.insert("autonomy".into(), agent.get("autonomy").cloned().unwrap_or(Value::Null));
+            spec.insert("model".into(), json!(s(agent, "model")));
+            spec.insert("effort".into(), json!(s(agent, "effort")));
+            spec.insert("serviceTier".into(), json!(s(agent, "serviceTier")));
+            spec.insert("mcpServers".into(), cx.mcp.servers(cx.token.as_deref(), s(agent, "role"), None));
+            spec.insert("claude".into(), cx.claude.clone().unwrap_or(json!({})));
+            self.started = Some(Value::Object(spec));
+        }
+        let mut turn = self.started.clone().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        turn.insert("prompt".into(), json!(cx.prepared));
+        let images: Vec<Value> = input.images.clone().unwrap_or_default().iter().map(|i| json!({ "path": i.get("path").cloned().unwrap_or(Value::Null), "mediaType": i.get("mediaType").cloned().unwrap_or(Value::Null) })).collect();
+        turn.insert("images".into(), json!(images));
+        if let Some(id) = agent.get("sessionId").filter(|v| v.as_str().is_some_and(|s| !s.is_empty())) { turn.insert("sessionId".into(), id.clone()); }
+        self.session_open = true;
+        let message = json!({ "t": "turn", "runner": self.agent, "turn": Value::Object(turn) });
+        self.write(&message);
+    }
+
+    /// The session's CLI goes (the host retires it); the next turn starts a new one that resumes.
+    fn retire_session(&mut self) {
+        if !self.session_open { return; }
+        self.session_open = false;
+        self.write(&json!({ "t": "close", "runner": self.agent }));
     }
 
     /// The host, started and greeted on first use; false when it cannot start (the turn ended).
@@ -371,6 +421,7 @@ impl Provider {
         }
         if self.claude {
             self.running = false;
+            self.session_open = false;
             self.write(&json!({ "t": "close", "runner": self.agent }));
         }
         self.retired_process = Some(host.id);
@@ -422,7 +473,7 @@ impl Provider {
                 let result = m.get("result").and_then(Value::as_object).cloned().unwrap_or_else(|| failed("The engine host ended the turn without a result."));
                 self.finish(result, out);
             }
-            "closed" => out.push(Event::Closed(m.get("error").and_then(Value::as_str).map(str::to_string))),
+            "closed" => { self.session_open = false; out.push(Event::Closed(m.get("error").and_then(Value::as_str).map(str::to_string))); }
             "log" => {
                 if matches!(s(m, "level"), "warn" | "error") { eprintln!("[engine-host] {}", s(m, "text")); }
             }
@@ -444,10 +495,13 @@ impl Provider {
         let code = code.map(|c| c.to_string()).unwrap_or_else(|| "null".into());
         let error = format!("The Rust engine host stopped (code {code}){}", if tail.is_empty() { String::new() } else { format!(": {tail}") });
         drop(host);
+        let was_open = self.session_open;
+        self.session_open = false;
         if self.running {
             if self.claude { self.queue.clear(); }
             self.finish(failed(&error), out);
         }
+        if self.claude && was_open { out.push(Event::Closed(Some(error.clone()))); }
         if self.disposing {
             self.disposing = false;
             out.push(Event::Disposed);

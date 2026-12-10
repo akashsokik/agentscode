@@ -100,8 +100,6 @@ struct View {
 
 #[derive(Default, Clone)]
 struct AgentView {
-    /// Its engine's turns run in the core (Claude's wait on ACH-392): mail to it waits, queued.
-    live: bool,
     runner: bool,
     busy: bool,
     accepting: bool,
@@ -238,7 +236,7 @@ impl TurnHost for Seams {
         let view = self.view();
         if view.switching.contains(agent) { return false; }
         // An agent made since the last snapshot (within a second: the tick publishes) has no runner yet.
-        view.agents.get(agent).is_none_or(|a| a.live && (!a.runner || (a.accepting && !a.busy)))
+        view.agents.get(agent).is_none_or(|a| !a.runner || (a.accepting && !a.busy))
     }
     fn send(&self, agent: &str, text: &str, task: Value) -> Result<(), String> {
         self.mark_busy(agent);
@@ -306,6 +304,8 @@ enum Hook {
     Retired,
 }
 
+type ClaudeFinish = Box<dyn FnOnce(podcode_core::turns::claude_policy::Decision) -> Result<Value, String> + Send>;
+
 /// Who waits on a settled handle.
 enum Waiter {
     Reply(Answer),
@@ -319,6 +319,8 @@ enum Waiter {
     HostApproval { agent: String, generation: u64, id: String },
     /// agy's session/request_permission, as `control`: answered with control.result `{kind}`.
     AgyControl { agent: String, generation: u64, id: String, readonly: bool },
+    /// A Claude control request ClaudePolicy asks the user about: `finish` gives the control.result.
+    ClaudeAsk { agent: String, generation: u64, id: String, finish: ClaudeFinish },
     Nothing,
 }
 
@@ -472,7 +474,6 @@ impl Loop {
             // manager.ts inUserTurn: the running turn is the user's task, or a wake-up the user asked for.
             let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
             (id.to_string(), AgentView {
-                live: str_of(agent, "engine") != "claude",
                 runner: runner.is_some(),
                 busy,
                 accepting: runner.is_none_or(ScopedRunner::accepting),
@@ -612,17 +613,7 @@ impl Loop {
             }
             Cmd::Boot => self.boot(store),
             Cmd::MidTurnMail { agent, reply } => {
-                // The glue takes the urgent mail only for a busy agent with a runner; the Mailbox takes
-                // it here, on the Store the actor holds, and the glue is handed what it took.
-                let busy = store.has_agent(&agent) && self.rt.scoped.get(&agent).is_some_and(ScopedRunner::busy);
-                if busy {
-                    if let Some(comms) = self.comms.clone() {
-                        let core = self.core.clone();
-                        self.st.urgent = Some(comms.with_mail_in(&core, store, |mb, cx| mb.take_urgent(cx, &agent)));
-                    }
-                }
-                let mail = self.glue_call(store, |g, h, a| g.mid_turn_mail(h, a, &agent));
-                self.st.urgent = None;
+                let mail = self.take_mid_turn_mail(store, &agent);
                 let _ = reply.send(mail);
             }
             Cmd::Tick => {
@@ -664,8 +655,7 @@ impl Loop {
     /// manager.ts startUserTask: the transcript shows `text`, the engine gets `prompt`.
     #[allow(clippy::too_many_arguments)]
     fn start_user_task(&mut self, store: &mut Store, id: &str, text: &str, prompt: &str, task: Value, channel: Option<Value>, images: Vec<Value>, mentions: Vec<Value>, given: Option<String>) -> Result<(), TurnError> {
-        let Some(engine) = store.agent(id).map(|a| str_of(a, "engine").to_string()) else { return Err(TurnError::new(404, "No agent with that id.")) };
-        if engine == "claude" { return Err(TurnError::new(503, engine::CLAUDE_NOT_LIVE)); }
+        if !store.has_agent(id) { return Err(TurnError::new(404, "No agent with that id.")); }
         if self.st.switching.contains(id) { return Err(TurnError::new(409, "The agent engine is switching. Try again in a moment.")); }
         if self.rt.scoped.get(id).is_some_and(|r| !r.accepting()) { return Err(TurnError::new(409, "The agent session is closing. Try again in a moment.")); }
         let entry_id = given.unwrap_or_else(uuid);
@@ -792,7 +782,7 @@ impl Loop {
                 self.ask(store, agent, &request, handle);
             }
             Event::ApprovalCancel(id) | Event::ControlCancel(id) => {
-                let handle = self.st.waiters.iter().find(|(_, w)| matches!(w, Waiter::HostApproval { agent: a, generation: g, id: i } | Waiter::AgyControl { agent: a, generation: g, id: i, .. } if a == agent && *g == generation && *i == id)).map(|(h, _)| *h);
+                let handle = self.st.waiters.iter().find(|(_, w)| matches!(w, Waiter::HostApproval { agent: a, generation: g, id: i } | Waiter::AgyControl { agent: a, generation: g, id: i, .. } | Waiter::ClaudeAsk { agent: a, generation: g, id: i, .. } if a == agent && *g == generation && *i == id)).map(|(h, _)| *h);
                 if let Some(handle) = handle {
                     self.st.waiters.insert(handle, Waiter::Nothing);
                     if let Some(approval) = self.st.approval_of.remove(&handle) {
@@ -822,6 +812,7 @@ impl Loop {
     fn control(&mut self, store: &mut Store, agent: &str, generation: u64, id: String, request: Value) {
         let Some(record) = store.agent(agent).cloned() else { return };
         let engine = str_of(&record, "engine");
+        if engine == "claude" { return self.claude_control(store, agent, generation, id, request, record); }
         if engine != "antigravity" {
             // OrcaCode's approvals and Claude's policy are not live here yet (ACH-392): refused.
             let error = format!("PodCode's {engine} policy is not live in the Rust core yet.");
@@ -861,6 +852,43 @@ impl Loop {
             return self.answer(agent, generation, reply("reject_once"));
         }
         self.ask(store, agent, &approval, handle);
+    }
+
+    /// A Claude control request through ClaudePolicy (external.ts control): answered now, or once the
+    /// user decides. Mid-turn mail is taken only for the hook that hands it to the turn.
+    fn claude_control(&mut self, store: &mut Store, agent: &str, generation: u64, id: String, request: Value, record: Value) {
+        use podcode_core::turns::claude_policy::{ClaudePolicy, Decision, Step};
+        use podcode_core::turns::scoped::Hook as Pass;
+        let wants_mail = str_of(&request, "subtype") == "hook_callback" && str_of(&request, "callback_id") == "hook_3"
+            && request.get("input").is_some_and(|i| str_of(i, "hook_event_name") == "PostToolUse" && !i.get("agent_id").is_some_and(|a| !a.is_null() && a != &json!("") && a != &json!(false)));
+        let mail = if wants_mail { self.take_mid_turn_mail(store, agent) } else { None };
+        let cwd = self.rt.providers.get(&(agent.to_string(), generation)).map(|p| p.cwd.clone()).unwrap_or_default();
+        let host = PolicySnapshot::new(&self.core, &record, &cwd, extra_directories(store, &record), mail);
+        match ClaudePolicy::new(Arc::new(host)).control(&request) {
+            Step::Done(result) => self.answer(agent, generation, claude_result(agent, &id, result)),
+            Step::Ask { request: ask, finish } => {
+                if !self.rt.scoped.get(agent).is_some_and(|r| r.passes(generation, Pass::Approval)) {
+                    let decision = Decision { allow: false, message: Some(EXECUTION_EXPIRED.into()), ..Decision::default() };
+                    return self.answer(agent, generation, claude_result(agent, &id, finish(decision)));
+                }
+                let handle = self.st.handle(Waiter::ClaudeAsk { agent: agent.into(), generation, id, finish });
+                self.ask(store, agent, &ask, handle);
+            }
+        }
+    }
+
+    /// manager.ts midTurnMail: the urgent mail the Mailbox takes for a busy agent, through the glue.
+    fn take_mid_turn_mail(&mut self, store: &mut Store, agent: &str) -> Option<String> {
+        let busy = store.has_agent(agent) && self.rt.scoped.get(agent).is_some_and(ScopedRunner::busy);
+        if busy {
+            if let Some(comms) = self.comms.clone() {
+                let core = self.core.clone();
+                self.st.urgent = Some(comms.with_mail_in(&core, store, |mb, cx| mb.take_urgent(cx, agent)));
+            }
+        }
+        let mail = self.glue_call(store, |g, h, a| g.mid_turn_mail(h, a, agent));
+        self.st.urgent = None;
+        mail
     }
 
     fn answer(&mut self, agent: &str, generation: u64, message: Value) {
@@ -926,8 +954,21 @@ impl Loop {
                 let kind = if !allow { "reject_once" } else if always && !readonly { "allow_always" } else { "allow_once" };
                 self.answer(&agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "response": { "kind": kind } }));
             }
+            Waiter::ClaudeAsk { agent, generation, id, finish } => {
+                use podcode_core::turns::claude_policy::Decision;
+                let decision = outcome.map(|d| Decision::from_json(&d)).unwrap_or_else(|_| Decision::cancelled());
+                self.answer(&agent, generation, claude_result(&agent, &id, finish(decision)));
+            }
             Waiter::Nothing => {}
         }
+    }
+}
+
+/// external.ts control's answer: `response`, or the `error` it failed with.
+fn claude_result(agent: &str, id: &str, result: Result<Value, String>) -> Value {
+    match result {
+        Ok(response) => json!({ "t": "control.result", "runner": agent, "id": id, "response": response }),
+        Err(error) => json!({ "t": "control.result", "runner": agent, "id": id, "error": error }),
     }
 }
 
@@ -1078,17 +1119,48 @@ impl SHost<'_> {
         Ok(std::fs::canonicalize(&dir).unwrap_or(dir).to_string_lossy().into_owned())
     }
 
-    /// The folders beyond the start folder (manager.ts extraDirectories), as far as this slice has them.
-    fn directories(&self, agent: &Value) -> Vec<String> {
-        if str_of(agent, "engine") == "codex" { return Vec::new(); }
-        let all = agent.get("projectIds").is_some_and(Value::is_null);
-        let ids: Vec<String> = if all {
-            self.store.projects().filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_string)).collect()
-        } else {
-            agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().skip(1).filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
-        };
-        ids.iter().filter_map(|id| self.store.project(id)).filter_map(|p| p.get("path").and_then(Value::as_str)).filter_map(|p| std::fs::canonicalize(p).ok()).map(|p| p.to_string_lossy().into_owned()).collect()
+}
+
+/// The folders an agent may reach beyond its start folder (manager.ts extraDirectories): every
+/// project for an agent with no project; its other chosen projects for one on several. Codex gets
+/// none (its sandbox writes only in the folder it runs in).
+fn extra_directories(store: &Store, agent: &Value) -> Vec<String> {
+    if str_of(agent, "engine") == "codex" { return Vec::new(); }
+    let all = agent.get("projectIds").is_some_and(Value::is_null);
+    let ids: Vec<String> = if all {
+        store.projects().filter_map(|p| p.get("id").and_then(Value::as_str).map(str::to_string)).collect()
+    } else {
+        agent.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().skip(1).filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
+    ids.iter().filter_map(|id| store.project(id)).filter_map(|p| p.get("path").and_then(Value::as_str)).filter_map(|p| std::fs::canonicalize(p).ok()).map(|p| p.to_string_lossy().into_owned()).collect()
+}
+
+/// What ClaudePolicy reads of the agent's session, taken when it is asked (claude.ts's ctx). The
+/// agent record carries its home, resolved, or the own-file guard would let every edit through.
+struct PolicySnapshot {
+    agent: Value,
+    cwd: String,
+    directories: Vec<String>,
+    data_dir: PathBuf,
+    mail: std::sync::Mutex<Option<String>>,
+}
+
+impl PolicySnapshot {
+    fn new(core: &Runtime, agent: &Value, cwd: &str, directories: Vec<String>, mail: Option<String>) -> PolicySnapshot {
+        let mut agent = agent.clone();
+        let home = core.data_dir.join("agents").join(str_of(&agent, "id"));
+        js::set(&mut agent, "home", json!(home.to_string_lossy()));
+        PolicySnapshot { agent, cwd: cwd.into(), directories, data_dir: core.data_dir.clone(), mail: std::sync::Mutex::new(mail) }
     }
+}
+
+impl podcode_core::turns::claude_policy::PolicyHost for PolicySnapshot {
+    fn agent(&self) -> Value { self.agent.clone() }
+    fn cwd(&self) -> String { self.cwd.clone() }
+    fn directories(&self) -> Vec<String> { self.directories.clone() }
+    fn data_dir(&self) -> PathBuf { self.data_dir.clone() }
+    fn home_dir(&self) -> PathBuf { std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default() }
+    fn mid_turn_mail(&self) -> Option<String> { self.mail.lock().unwrap_or_else(|e| e.into_inner()).take() }
 }
 
 /// What an agent's instructions are built from, read fresh (manager.ts execution() and
@@ -1192,25 +1264,39 @@ impl ScopedHost for SHost<'_> {
         let engine = str_of(&agent, "engine").to_string();
         let bin = self.engines.and_then(|e| e.get(&engine)).and_then(|e| e.get("path")).and_then(Value::as_str).map(str::to_string);
         let core = self.core;
-        let prepared = match self.comms {
-            Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &input.text)).unwrap_or_else(|_| input.text.clone()),
-            None => input.text.clone(),
-        };
-        // preparePrompt, then (where the engine needs it) instructions(), in TypeScript's order.
+        let directories = extra_directories(self.store, &agent);
+        let claude = engine == "claude";
+        let starts_claude = claude && self.providers.get(&(self.agent.to_string(), generation)).is_some_and(|p| p.claude_needs_start(&directories));
+        // Claude Code only runs a slash command when it starts the message, so those go as typed.
+        let as_typed = claude && podcode_core::prompts::skills::parse_command(&input.text).is_some() && input.images.as_ref().is_none_or(Vec::is_empty);
         let built = Instructions::read(self.core, self.store, &agent);
-        let prepared = built.refreshed(&prepared);
-        let fresh = engine == "antigravity" || agent.get("sessionId").and_then(Value::as_str).is_none_or(str::is_empty);
+        // preparePrompt, then (where the engine needs it) instructions(), in TypeScript's order.
+        let prepared = if as_typed { input.text.clone() } else {
+            let mailed = match self.comms {
+                Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &input.text)).unwrap_or_else(|_| input.text.clone()),
+                None => input.text.clone(),
+            };
+            built.refreshed(&mailed)
+        };
+        let fresh = if claude { starts_claude } else { engine == "antigravity" || agent.get("sessionId").and_then(Value::as_str).is_none_or(str::is_empty) };
         let instructions = if fresh { built.whole() } else { String::new() };
         let env: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
         let env = crate::pushguard::guard_env(&env, self.core.push_guard_dir().as_deref());
+        let token = self.st.tokens.get(self.agent).cloned();
+        let cwd = self.providers.get(&(self.agent.to_string(), generation)).map(|p| p.cwd.clone()).unwrap_or_default();
+        let claude_start = starts_claude.then(|| {
+            let host = PolicySnapshot::new(self.core, &agent, &cwd, directories.clone(), None);
+            podcode_core::turns::claude_policy::ClaudePolicy::new(Arc::new(host)).claude_start(token.is_some(), &directories, &instructions)
+        });
         let cx = TurnContext {
             instructions,
-            directories: self.directories(&agent),
+            claude: claude_start,
+            directories,
             agent,
             bin,
-            cwd: self.providers.get(&(self.agent.to_string(), generation)).map(|p| p.cwd.clone()).unwrap_or_default(),
+            cwd,
             env,
-            token: self.st.tokens.get(self.agent).cloned(),
+            token,
             mcp: self.mcp.cloned().unwrap_or_else(|| engine::mcp_launch(&self.core.data_dir, self.core.public_port())),
             prepared,
         };
