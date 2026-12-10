@@ -79,7 +79,9 @@ if (familyInRust(switches, 'process', PUBLIC_PORT !== PORT)) {
 const store = new Store();
 store.load();
 const hub = new Hub();
-const manager = new AgentManager(store, hub, { claude, codex, orcacode, antigravity }, contract ? { claimClock: contract.clock.now, clock: contract.clock.now } : {});
+// Contract runs may shorten the idle close (PODCODE_CONTRACT_IDLE_MS), so a test sees it (ACH-416).
+const contractIdleMs = contract ? Number(process.env.PODCODE_CONTRACT_IDLE_MS) : NaN;
+const manager = new AgentManager(store, hub, { claude, codex, orcacode, antigravity }, contract ? { claimClock: contract.clock.now, clock: contract.clock.now, ...(contractIdleMs > 0 ? { idleProcessMs: contractIdleMs } : {}) } : {});
 manager.init();
 void manager.refreshModels(); // fills in the model pickers a few seconds after start
 
