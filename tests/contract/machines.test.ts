@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
+import WebSocket from 'ws';
 import http from 'node:http';
 import { coreKind, freePort, start, targetKind, type Target } from './target.ts';
 
@@ -137,6 +138,26 @@ async function aDeviceReachesThisMachineOnly(t: Target, mini: Mini, id: string, 
   assert.equal(state.status, 200, state.text);
   assert.ok(state.json.agents.length === 0 || !state.json.agents.some((a: any) => String(a.id).startsWith(`${id}--`)), 'none of the mini\'s agents');
   assert.ok(!state.json.projects.some((p: any) => String(p.id).startsWith(`${id}--`)), 'none of its projects');
+  // Its feed, the greeting and later frames, carries none of the mini's agents, projects, terminals
+  // or tabs (ACH-427). This machine's own mail with the mini's agents is this machine's, and stays.
+  const feed = new WebSocket(`ws://127.0.0.1:${lan}/ws`, ['podcode.v1', `podcode.token.${token}`], { headers: { Host: `${LAPTOP_AS}:${lan}` } });
+  const frames: any[] = [];
+  feed.on('message', data => frames.push(JSON.parse(String(data))));
+  await waitFor('the device\'s greeting', () => frames.length >= 3);
+  assert.equal((await t.http('PATCH', `/api/agents/${ns}`, { name: 'Mo three' })).status, 200);
+  await waitFor('the rename on the mini', () => mini.manager.snapshot().agents.find(a => a.id === mini.agent.id)?.name === 'Mo three');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const theMinis = (f: any): boolean => [
+    ...(f.type === 'snapshot' ? [...(f.data?.agents ?? []), ...(f.data?.projects ?? []), ...(f.data?.terminals ?? [])].map((x: any) => x.id) : []),
+    ...(f.type === 'terminals' ? (f.terminals ?? []).map((x: any) => x.id) : []),
+    ...(f.type === 'agent' ? [f.agent?.id] : []),
+    ...(f.type === 'project' ? [f.project?.id] : []),
+    ...(f.type === 'entry' ? [f.entry?.agentId] : []),
+    ...(f.type === 'browserTabs' ? [f.machineId, ...(f.tabs ?? []).map((x: any) => x.agentId)] : []),
+  ].some(x => typeof x === 'string' && x.startsWith(id));
+  assert.ok(frames.length >= 3, 'the greeting came');
+  assert.ok(!frames.some(theMinis), `no frame of the device's carries the mini's objects: ${JSON.stringify(frames.find(theMinis))?.slice(0, 300)}`);
+  feed.close();
   const terminals = await asDevice(lan, 'GET', '/api/terminals', undefined, token);
   assert.equal(terminals.status, 200, terminals.text);
   assert.ok(!terminals.json.some((x: any) => String(x.id).startsWith(`${id}--`)), 'none of its terminals');

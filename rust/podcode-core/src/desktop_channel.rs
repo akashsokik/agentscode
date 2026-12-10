@@ -383,25 +383,33 @@ impl Client {
     }
     /// Future R13 startup must await this successfully before binding/answering the HTTP listener.
     pub async fn publish_user_key(&self, token: &str) -> Result<(), Error> {
-        if token.len() != 64
-            || !token
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if !hex64(token) {
             return Err(Error::InvalidFrame);
         }
-        let reply = self
-            .request(
-                json!({"type": USER_TOKEN_MESSAGE, "token": token}),
-                SEAL_TIMEOUT,
-            )
-            .await?;
+        self.publish(json!({"type": USER_TOKEN_MESSAGE, "token": token})).await
+    }
+    /// The user's key with the relay's own key (ACH-421): main passes the relay key to the server it
+    /// starts, over that server's stdin, and never adds it to its windows' requests, so only that
+    /// server can ask main, through the core's relay, to seal or open secrets.
+    pub async fn publish_keys(&self, token: &str, relay_key: &str) -> Result<(), Error> {
+        if !hex64(token) || !hex64(relay_key) || token == relay_key {
+            return Err(Error::InvalidFrame);
+        }
+        self.publish(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key})).await
+    }
+    async fn publish(&self, payload: Value) -> Result<(), Error> {
+        let reply = self.request(payload, SEAL_TIMEOUT).await?;
         if reply.get("ok") == Some(&Value::Bool(true)) {
             Ok(())
         } else {
             Err(Error::Refused)
         }
     }
+}
+
+/// 64 lowercase hex digits: a key's shape.
+fn hex64(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 // ACH-328 owns the sealing contract; re-export it for existing channel consumers.
@@ -768,6 +776,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(receive(&mut peer).await.id.as_deref(), Some("main-1"));
+    }
+
+    #[tokio::test]
+    async fn publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one() {
+        let (client, _incoming, _connection, mut peer) = pair(4096);
+        let (key, relay) = ("a".repeat(64), "b".repeat(64));
+        for (token, relay_key) in [(key.as_str(), "short"), (key.as_str(), key.as_str()), ("short", relay.as_str()), (key.as_str(), &"B".repeat(64)[..])] {
+            assert_eq!(client.publish_keys(token, relay_key).await.unwrap_err(), Error::InvalidFrame, "{token} {relay_key}");
+        }
+        let c = client.clone();
+        let (k, r) = (key.clone(), relay.clone());
+        let task = tokio::spawn(async move { c.publish_keys(&k, &r).await });
+        let sent = receive(&mut peer).await;
+        assert_eq!(sent.payload_value().unwrap(), json!({"type": USER_TOKEN_MESSAGE, "token": key, "relayKey": relay}));
+        assert!(!task.is_finished(), "not ready until main took them");
+        answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true})).await;
+        task.await.unwrap().unwrap();
     }
 
     #[tokio::test]

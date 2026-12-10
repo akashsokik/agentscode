@@ -169,3 +169,10 @@ fn side_answers_are_told_to_the_next_turn() {
     assert!(text.contains("\n- Lux (l1) asked a question that is no longer stored.\n  You answered: Yes, green.\n"));
     assert!(text.ends_with("\n\n---\n\nGo"));
 }
+
+/// ACH-425: the batch-over turn's prompt is shared/roles.ts BATCH_OVER_PROMPT, word for word.
+#[test]
+fn the_batch_over_prompt_is_typescripts() {
+    let roles = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/roles.ts")).unwrap();
+    assert!(roles.contains(&format!("export const BATCH_OVER_PROMPT = '{}';", BATCH_OVER_PROMPT)));
+}

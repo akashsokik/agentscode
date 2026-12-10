@@ -171,6 +171,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
@@ -442,6 +454,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
@@ -704,6 +728,18 @@
             "rev-parse",
             "--verify",
             "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
           ],
           "cwd": "$BASE/repo",
           "timeoutMs": 60000,
@@ -984,6 +1020,18 @@
             "rev-parse",
             "--verify",
             "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "53f769f611de28f44b39492a95becad903a04ea7",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
           ],
           "cwd": "$BASE/repo",
           "timeoutMs": 60000,
@@ -1286,6 +1334,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "65a01a0c92552777814e8935fdd3ff3167ea1c1f",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
@@ -1557,6 +1617,18 @@
             "rev-parse",
             "--verify",
             "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "860ed569f3cc17a0c25054891a6c8780c56ea7f0",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
           ],
           "cwd": "$BASE/repo",
           "timeoutMs": 60000,
@@ -1865,6 +1937,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "c7bf2c61b4842960c0723bbdb7d1cbdb6e8f8589"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "c7bf2c61b4842960c0723bbdb7d1cbdb6e8f8589",
@@ -2123,6 +2207,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
@@ -2357,6 +2453,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
@@ -2576,6 +2684,18 @@
             "rev-parse",
             "--verify",
             "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
           ],
           "cwd": "$BASE/repo",
           "timeoutMs": 60000,
@@ -2852,6 +2972,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "56e6d576bb4baeb5a2e9571ae6d995895eee75a6",
+            "e589460ed2fd028d2452827deb26feca8ca60fc5"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "e589460ed2fd028d2452827deb26feca8ca60fc5",
@@ -3079,6 +3211,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "0e121d8384925d0cdfc9739009b6cd18d444eaaa",
+            "7e19a5632ef4411f3eb19ee060f8619cd7083fa2"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "7e19a5632ef4411f3eb19ee060f8619cd7083fa2",
@@ -3266,6 +3410,327 @@
       "refs": [
         "refs/heads/feat/ACH-212 b0dd2e29112cc1f3cf4654b6330f87e483e8f71a",
         "refs/heads/main 4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo",
+        "branch refs/heads/main"
+      ],
+      "lock": null,
+      "tmp": []
+    },
+    {
+      "name": "a SHA main already merged is not merged again, and no check runs",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "base.txt",
+          "text": "base\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat/ACH-212"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "git": [
+            "merge",
+            "-q",
+            "--no-ff",
+            "-m",
+            "by hand",
+            "feat/ACH-212"
+          ]
+        }
+      ],
+      "merge": {
+        "branch": "feat/ACH-212",
+        "issueKey": "ACH-419"
+      },
+      "checks": {},
+      "answer": {
+        "error": "feat/ACH-212 at 9b362817d376a265850f3b5cbad2ef29eccda7d9 is already merged into main (at 4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21); nothing was merged again and no checks ran."
+      },
+      "sha": "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+      "calls": [
+        {
+          "command": "git",
+          "args": [
+            "check-ref-format",
+            "--branch",
+            "feat/ACH-212"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "HEAD"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "status",
+            "--porcelain"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "HEAD^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        }
+      ],
+      "seen": [],
+      "main": "4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21",
+      "head": "4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21 4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 9b362817d376a265850f3b5cbad2ef29eccda7d9 8d4b79974d19b99de43aed745258ccc5c9e8740e by hand",
+      "refs": [
+        "refs/heads/feat/ACH-212 9b362817d376a265850f3b5cbad2ef29eccda7d9",
+        "refs/heads/main 4c7c5ed0dfbed157a82912f3a2d5a6f410d0fe21"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo",
+        "branch refs/heads/main"
+      ],
+      "lock": null,
+      "tmp": []
+    },
+    {
+      "name": "main fast-forwarded to the SHA itself: already merged",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "base.txt",
+          "text": "base\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat/ACH-212"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "git": [
+            "merge",
+            "-q",
+            "--ff-only",
+            "feat/ACH-212"
+          ]
+        }
+      ],
+      "merge": {
+        "branch": "feat/ACH-212"
+      },
+      "checks": {},
+      "answer": {
+        "error": "feat/ACH-212 at 9b362817d376a265850f3b5cbad2ef29eccda7d9 is already merged into main (at 9b362817d376a265850f3b5cbad2ef29eccda7d9); nothing was merged again and no checks ran."
+      },
+      "sha": "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+      "calls": [
+        {
+          "command": "git",
+          "args": [
+            "check-ref-format",
+            "--branch",
+            "feat/ACH-212"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "HEAD"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "status",
+            "--porcelain"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "HEAD^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        }
+      ],
+      "seen": [],
+      "main": "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+      "head": "9b362817d376a265850f3b5cbad2ef29eccda7d9 4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 8d4b79974d19b99de43aed745258ccc5c9e8740e feature",
+      "refs": [
+        "refs/heads/feat/ACH-212 9b362817d376a265850f3b5cbad2ef29eccda7d9",
+        "refs/heads/main 9b362817d376a265850f3b5cbad2ef29eccda7d9"
       ],
       "worktrees": [
         "worktree $BASE/repo",
@@ -4255,6 +4720,18 @@
         {
           "command": "git",
           "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
             "merge-tree",
             "--write-tree",
             "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
@@ -4520,6 +4997,18 @@
             "rev-parse",
             "--verify",
             "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-base",
+            "--is-ancestor",
+            "9b362817d376a265850f3b5cbad2ef29eccda7d9",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
           ],
           "cwd": "$BASE/repo",
           "timeoutMs": 60000,
