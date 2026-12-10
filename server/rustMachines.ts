@@ -20,7 +20,7 @@ import type { Agent, EngineKind, EngineUsage, Entry, PeerMessage, Project } from
  *   (a message, a transcript, a machine's usage) goes to podcode-core's /api/internal/rust-machines/*.
  * - POST /api/internal/machines/:operation, for podcode-core only (the run key): the desktop app's
  *   safeStorage and LAN relays, which only this server reaches until R13 gives podcode-core its own
- *   channel to the app (electron/main.ts answers over parentPort); a machine's mail for this server's
+ *   channel to the app (electron/main.ts answers over podcode-core's desktop channel, ACH-397); a machine's mail for this server's
  *   manager; and the mirror. Device tokens pass through `open` and `seal`: nothing here logs a body.
  */
 

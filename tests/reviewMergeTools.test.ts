@@ -9,6 +9,9 @@ import type { MergeIssueOptions, MergeIssueResult } from '../server/mergeIssue.t
 import type { SandboxOptions, SandboxResult } from '../server/reviewSandbox.ts';
 import type { SuperStore } from '../server/superAgent.ts';
 import { harness, projectDir, settle } from './helpers.ts';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { handProcessToRust, MERGE_TIMING } from '../server/processCore.ts';
 
 // ACH-213 (part (c) of ACH-174): submit_issue records the branch and full SHA handed in; review_sandbox
 // runs the review sandbox on exactly that, in the background; take_action merge, named by its issue,
@@ -293,4 +296,59 @@ test('ACH-223 L1: an issue of no project (an ALL- key) is merged in the project 
   t.manager.addIssue({ text: 'API thing', projectId: other.id });
   const api = t.store.issues().find(i => i.text === 'API thing')!;
   await assert.rejects(t.as('sup', 'take_action', merge(t, { branch, commit: sha, issue: api.key })), e => status(e) === 409 && /is not about web/.test((e as Error).message));
+});
+
+/** A stand-in podcode-core for merges: records each request and answers as `answer` says. */
+async function mergeCore(answer: (path: string) => unknown) {
+  const seen: { path: string; body: unknown }[] = [];
+  const server = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', chunk => { text += chunk; });
+    req.on('end', () => {
+      seen.push({ path: req.url ?? '', body: JSON.parse(text || '{}') });
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer(req.url ?? '')));
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
+}
+
+test('ACH-406: with the process family on Rust, take_action merge is podcode-core\'s: started there, its result on the issue, never merged here', async () => {
+  const t = await team();
+  t.manager.mergeRunner = async () => assert.fail('never merged here when the core owns the process family');
+  const result = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: 'a' }, { name: 'test', exitCode: 0, log: 'b' }], logs: ['a', 'b'] };
+  const core = await mergeCore(() => ({ id: 'j1', state: 'merged', result }));
+  handProcessToRust({ url: core.url, key: 'the-key' });
+  try {
+    await passed(t);
+    await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
+    for (let i = 0; i < 100 && !t.now().activity.at(-1)?.text?.startsWith('Merged '); i++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`);
+    assert.deepEqual(core.seen, [{ path: '/__core/process/merge/start', body: { repo: t.dir, sha: t.sha, issueKey: t.issue.key, branch: t.branch } }]);
+  } finally {
+    handProcessToRust(null);
+    await core.close();
+  }
+});
+
+test('ACH-406: a core that stops answering mid-merge leaves the issue saying the outcome is unknown, never "Main was not changed"', async () => {
+  const t = await team();
+  t.manager.mergeRunner = async () => assert.fail('never merged here when the core owns the process family');
+  const core = await mergeCore(() => ({ id: 'j1', state: 'running' }));
+  const saved = { ...MERGE_TIMING };
+  Object.assign(MERGE_TIMING, { pollMs: 5, lostMs: 200 });
+  handProcessToRust({ url: core.url, key: 'the-key' });
+  try {
+    await passed(t);
+    await t.as('sup', 'take_action', merge(t, { issue: t.issue.key }));
+    await core.close();
+    for (let i = 0; i < 200 && !/^merge_issue /.test(t.now().activity.at(-1)?.text ?? ''); i++) await new Promise(r => setTimeout(r, 10));
+    const line = t.now().activity.at(-1)!.text ?? '';
+    assert.match(line, new RegExp(`^merge_issue lost track of ${t.branch} at ${t.sha.slice(0, 7)}: PodCode's core has not answered for 0 minutes, so whether ${t.branch} merged is unknown\\. Look at main before merging it again\\.$`));
+    assert.doesNotMatch(line, /Main was not changed/);
+  } finally {
+    Object.assign(MERGE_TIMING, saved);
+    handProcessToRust(null);
+  }
 });

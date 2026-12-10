@@ -213,8 +213,8 @@ test('a listed PR detail command failure is an error, not a lost-list 404', asyn
   } finally { await f.stop(); }
 });
 
-// Under core=rust, closing the issue is githubMerges', which ACH-386 ports; until then this case is ACH-386's.
-test('merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes', { skip: coreRust ? 'core=rust: githubMerges is ACH-386\'s' : false }, async () => {
+// Under core=rust, closing the issue is the core's githubMerges (ACH-386), on the list the core read.
+test('merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes', async () => {
   const f = await fixture();
   try {
     await f.t.api.settings({ superPaused: true });

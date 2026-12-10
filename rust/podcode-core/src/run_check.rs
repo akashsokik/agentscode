@@ -29,7 +29,7 @@ const GRACE: Duration = Duration::from_secs(2);
 /// Git with nothing that runs other programs or writes.
 const GIT: [&str; 9] = ["-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "diff.external=", "-c", "log.showSignature=false", "--no-pager"];
 /// server/envHygiene.ts GIT_REPO_ENV.
-const GIT_REPO_ENV: [&str; 4] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"];
+pub const GIT_REPO_ENV: [&str; 4] = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"];
 
 /// A check refused (TypeScript's CheckError: a 403 to the caller).
 #[derive(Debug, Clone, PartialEq, Eq)]

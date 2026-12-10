@@ -37,7 +37,7 @@ export const LAN_TIMEOUT_MS = 8000;
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 
-/** The desktop app's relays and Local Network check, asked over parentPort. */
+/** The desktop app's relays and Local Network check, asked through podcode-core (parentPort's message shape, ACH-397). */
 export function parentPortLan(port: ParentPortLike, timeoutMs = LAN_TIMEOUT_MS): MachineRoute & { probe(fresh: boolean): Promise<LocalNetworkStatus> } {
   const waiting = new Map<string, (reply: LanReply | null) => void>();
   port.on('message', event => {

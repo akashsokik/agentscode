@@ -8,13 +8,14 @@ import { handPushGuardToRust } from './pushGuard.ts';
 import { handProcessToRust } from './processCore.ts';
 import { familyInRust, readRustSwitches } from './rustSwitches.ts';
 import { takeContract } from './contract.ts';
-import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
+import { writeBridgeToken } from './browserBridge.ts';
+import { coreRelayPort, DESKTOP_STDIN_ENV, desktopMode, readDesktopLines } from './desktopChannel.ts';
 import { createServer } from './app.ts';
 import { readBuildInfo } from './buildStamp.ts';
 import { Hub } from './hub.ts';
 import { RemoteAccess } from './remoteAccess.ts';
 import { MachineStore, plainSealer } from './machineStore.ts';
-import { rendererErrorFrom, type RendererError } from '../shared/rendererErrors.ts';
+import type { RendererError } from '../shared/rendererErrors.ts';
 import { parentPortSealer } from './machineSecrets.ts';
 import { Machines } from './machines.ts';
 import { linkMachines } from './pairedMail.ts';
@@ -26,12 +27,12 @@ import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
 import { coreIsRust, coreOwnership, enterCoreRustMode, guardCoreWrites } from './coreMode.ts';
-import { coreMail } from './coreClient.ts';
+import { callCore, coreMail } from './coreClient.ts';
 import { rustReads as rustCoreReads } from './coreReads.ts';
 import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
 import { ALL_ENGINES } from '../shared/types.ts';
-import { USER_TOKEN_MESSAGE, UserKey } from './userAuth.ts';
+import { UserKey } from './userAuth.ts';
 import { StallWatchdog, keepServerOutput } from './stallLog.ts';
 
 // Contract mode (server/contract.ts, ACH-256): a fixed user key, a clock tests move and /__contract
@@ -56,10 +57,15 @@ if (ownership.rust) {
 } else if (/stale/.test(ownership.why)) {
   console.log(`[core] "core": "ts": ${ownership.why}`);
 }
-// The user's key to the API (server/userAuth.ts): to the desktop app's main process over
-// parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
-// can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
-const userKey = new UserKey(contract?.key);
+// The user's key to the API (server/userAuth.ts). Under the desktop app (ACH-397) podcode-core makes
+// it and main passes it on over this server's stdin with the browser bridge's token
+// (server/desktopChannel.ts); nothing here starts before that line, and stdin's end is main gone.
+// Never a file or the agents' env. Without the desktop app, a one-time sign-in link instead.
+const desktop = desktopMode()
+  ? await readDesktopLines(process.stdin, line => userKey.replace(line.userKey), () => void shutdown())
+  : null;
+delete process.env[DESKTOP_STDIN_ENV];
+const userKey = new UserKey(contract?.key ?? desktop?.userKey);
 // rust.json's front door and "process" family on Rust, or the core on Rust (every family then,
 // ACH-381): podcode-core owns the push guard (ACH-268), asked at the public port with the user's key
 // (main gives the core the same key). Before the manager installs it. It runs run_check's commands
@@ -79,26 +85,12 @@ const manager = new AgentManager(store, hub, { claude, codex, orcacode, antigrav
 manager.init();
 void manager.refreshModels(); // fills in the model pickers a few seconds after start
 
-// The desktop app's browser: through the utility process's parentPort when the app started this
-// server, else through /browser-bridge with this token (main reads it from the data folder).
-attachParentPort(manager.browser);
-const bridgeToken = writeBridgeToken(DATA_DIR);
+// The desktop app's browser connects at /browser-bridge with this token: the one main gave over
+// stdin, or else (`npm run dev`) one written to the data folder for main to read.
+const bridgeToken = desktop?.bridgeToken ?? writeBridgeToken(DATA_DIR);
 
-/** The desktop window's current page's last uncaught renderer error (ACH-201); null when none, or no desktop app. */
+/** The desktop window's current page's last uncaught renderer error (ACH-201), from podcode-core; null when none, or no desktop app. */
 let rendererError: RendererError | null = null;
-const parentPort = (process as unknown as { parentPort?: { postMessage(message: unknown): void; on(event: 'message', listener: (event: { data?: { type?: string } }) => void): void } }).parentPort;
-if (parentPort) {
-  const sendKey = () => parentPort.postMessage({ type: USER_TOKEN_MESSAGE, token: userKey.token });
-  sendKey();
-  parentPort.on('message', event => {
-    if (event?.data?.type === `${USER_TOKEN_MESSAGE}?`) sendKey();
-    // The main window's last uncaught renderer error, for /api/health (ACH-201).
-    const error = rendererErrorFrom(event?.data);
-    if (error === undefined) return;
-    rendererError = error;
-    if (error) console.error(`[renderer] ${error.kind === 'gone' ? error.message : `uncaught: ${error.message}${error.source ? ` (${error.source})` : ''}`}`);
-  });
-}
 
 const terminals = new Terminals(id => manager.project(id));
 // One reader of the engines' subscription usage for this Mac's windows and its paired devices
@@ -129,11 +121,15 @@ if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
 // Helper this server runs in. Without the app, both stay in this process.
-const lan = parentPort ? parentPortLan(parentPort) : null;
+// LAN relays and sealing ask the desktop app through podcode-core's channel (ACH-397), as they asked over parentPort.
+const relay = desktop ? coreRelayPort({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : null;
+const lan = relay ? parentPortLan(relay) : null;
 // Under "core": "rust" paired mail goes to the Rust core behind the front door (ACH-355, server/coreClient.ts).
 const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
 // ...and the core state this server reads (agents, projects, issues, mail) is read through the core too (ACH-365).
 if (coreIsRust(DATA_DIR)) manager.useCoreReads(rustCoreReads({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }));
+// ...and Work's merge records go to the core, which closes the issues they name (ACH-386).
+if (coreIsRust(DATA_DIR)) manager.useCoreMerges((project, records) => callCore({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }, 'POST', '/api/core/issue-merges', { projectId: project.id, records }));
 const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
@@ -145,7 +141,7 @@ const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ m
 // front=rust and the family, which "core": "rust" counts as on). Under "core": "rust" too podcode-core
 // holds them, and their mail goes to and from its Mailbox in process (ACH-389).
 const machinesInRust = remoteInRust;
-const sealer = parentPort ? parentPortSealer(parentPort) : plainSealer;
+const sealer = relay ? parentPortSealer(relay) : plainSealer;
 const rustMachines = machinesInRust ? new RustMachines({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
 // A contract run only: a mini on loopback stands in for a paired machine's address (ACH-376).
 const contractDial = contract ? contractMachinesDial(process.env.PODCODE_CONTRACT_MACHINES_DIAL) : undefined;
@@ -177,7 +173,10 @@ manager.engineUsage = new EngineUsageBoard({
   readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
 const server = createServer(manager, hub, {
-  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), ...(ownMachines ? { machines: ownMachines } : {}), ...(rustMachines ? { rustMachines: { machines: rustMachines, sealer, lan } } : {}), rendererError: () => rendererError,
+  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), ...(ownMachines ? { machines: ownMachines } : {}), ...(rustMachines ? { rustMachines: { machines: rustMachines, sealer, lan } } : {}), rendererError: () => rendererError, onRendererError: error => {
+    rendererError = error;
+    if (error) console.error(`[renderer] ${error.kind === 'gone' ? error.message : `uncaught: ${error.message}${error.source ? ` (${error.source})` : ''}`}`);
+  },
   assetRoots: contract?.assets,
   ...(contract ? { contract: { clock: contract.clock, tick: () => manager.superTick(), idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
 });
@@ -202,7 +201,7 @@ server.listen(PORT, HOST, () => {
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
   if (!remoteInRust) void remote.start();
   ownMachines?.start();
-  if (!parentPort) {
+  if (!desktop) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
     // shows; each use prints the next. Browser sessions are isolated by origin, including port.
     const page = DIST_DIR && fs.existsSync(path.join(DIST_DIR, 'index.html')) ? PUBLIC_PORT : DEV_WEB_PORT;

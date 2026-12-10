@@ -5,8 +5,8 @@ import type { BrowserTabState } from '../shared/browser.ts';
 
 // The server's side of the browser bridge (protocol v1, agreed with the Electron side in
 // electron/browser.ts). Agents' browser_* tools become requests to the desktop app's main process,
-// which owns the browser views. Two transports carry the same JSON envelope: the utility process's
-// parentPort when main started this server, or a token-checked socket at /browser-bridge when main
+// which owns the browser views. One transport carries the JSON envelope: a token-checked socket at
+// /browser-bridge, with the token main gave over stdin (ACH-397) or read from the data folder when it
 // attached to a server it did not start. Until main says hello, the browser is unavailable; main may
 // say it before this side listens, so the server asks with a ping once it does.
 //
@@ -188,7 +188,7 @@ export class BrowserBridge {
     if (message.type === 'browser:frame') {
       const { tabId, data } = raw as { tabId?: unknown; data?: unknown };
       if (typeof tabId !== 'string' || !(data instanceof Uint8Array)) return;
-      // parentPort hands over a Uint8Array: wrap it, no copy.
+      // A frame arrives as a Uint8Array: wrap it, no copy.
       const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength);
       for (const listener of this.frameListeners) listener(tabId, bytes);
       return;
@@ -247,22 +247,6 @@ export class BrowserBridge {
       waiting.reject(new Error(reason));
     }
   }
-}
-
-interface ParentPort {
-  on(event: 'message', listener: (event: { data: unknown }) => void): void;
-  postMessage(message: unknown): void;
-}
-
-/** When the desktop app started this server as a utility process, its parentPort is the bridge. */
-export function attachParentPort(bridge: BrowserBridge, parentPort = (process as unknown as { parentPort?: ParentPort }).parentPort): boolean {
-  if (!parentPort) return false;
-  const transport: BridgeTransport = { send: message => parentPort.postMessage(message) };
-  bridge.connect(transport);
-  parentPort.on('message', event => bridge.receive(event?.data, transport));
-  // Main's first hello can arrive before the listener above existed; ask again.
-  transport.send({ type: 'browser:ping' });
-  return true;
 }
 
 /** A fresh secret for the socket transport, readable only by this user; rewritten on every start. */

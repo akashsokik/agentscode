@@ -27,6 +27,8 @@ pub enum Actor {
     User,
     Super,
     Podcode,
+    /// A merge Git or GitHub reports (issueLinks.ts recordMerge, ACH-386).
+    Git,
 }
 
 impl Actor {
@@ -36,6 +38,7 @@ impl Actor {
             Actor::User => json!({ "kind": "user" }),
             Actor::Super => json!({ "kind": "super" }),
             Actor::Podcode => json!({ "kind": "podcode" }),
+            Actor::Git => json!({ "kind": "git" }),
         }
     }
     fn name(&self) -> &'static str {

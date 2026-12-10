@@ -8,7 +8,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 export const USER_HEADER = 'x-podcode-user';
 /** Legacy cookie name, only used to clear it on login. Never accepted as authentication. */
 export const USER_COOKIE = 'podcode_user';
-/** What main and the server say to each other about it, over parentPort. */
+/** What main and podcode-core say to each other about it, over the desktop channel (ACH-397). */
 export const USER_TOKEN_MESSAGE = 'podcode:user-token';
 
 export interface UserAuth {
@@ -29,7 +29,7 @@ function same(expected: string, given: unknown): boolean {
 
 /** One server run's key, and the one-time sign-in code for a browser without the desktop app. */
 export class UserKey implements UserAuth {
-  readonly token: string;
+  private key: string;
   private loginCode: string | null = null;
   private used = false;
   private sessions = new Map<string, number>();
@@ -39,7 +39,17 @@ export class UserKey implements UserAuth {
 
   /** `token`: contract mode's fixed key (server/contract.ts, ACH-256); otherwise a new random one per run. */
   constructor(token?: string) {
-    this.token = token ?? randomBytes(32).toString('hex');
+    this.key = token ?? randomBytes(32).toString('hex');
+  }
+
+  get token(): string { return this.key; }
+
+  /**
+   * The desktop app's key changed (ACH-397): podcode-core started again with a new one, which main
+   * passed on. The old key is refused from now on; sign-in sessions and tickets stay.
+   */
+  replace(token: string): void {
+    if (/^[0-9a-f]{64}$/.test(token)) this.key = token;
   }
 
   allows(headers: IncomingHttpHeaders): boolean {
