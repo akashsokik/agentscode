@@ -74,7 +74,7 @@ test('a Rust merge holds the lock against TypeScript\'s, and TypeScript\'s again
     assert.equal(fs.readFileSync(lock, 'utf8'), held, 'the Rust merge still holds it');
     fs.writeFileSync(f.gate, '');
     const merged = await until('the Rust merge', async () => { const s = await core(t, 'status', one); return s.state === 'running' ? undefined : s; });
-    assert.equal(merged.state, 'merged', merged.error);
+    assert.equal(merged.state, 'merged', merged.error ?? '');
     assert.equal(f.git('rev-parse', 'main'), merged.result!.mergeSha);
     assert.ok(!fs.existsSync(lock), 'released');
     // 2. TypeScript's merge, held at its check: the Rust merge is refused with the same words.
