@@ -74,13 +74,14 @@ const STEPS: Step[] = [
   { caller: 's9', tool: 'create_channel', args: () => ({ name: 'release', topic: 'The 1.0 release', member_ids: ['Ada'], why: 'A place for the release.' }) },
   { caller: 's9', tool: 'update_channel', args: () => ({ channel: 'release', topic: 'Release 1.0, this week', add_member_ids: ['Bo'], why: 'Bo reviews it.' }) },
   /* 35 */ { caller: 's9', tool: 'update_channel', args: () => ({ channel: 'nope', name: 'x', why: 'y' }) },
-  { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
+  { caller: 's9', tool: 'ask_user', args: () => ({ question: 'May I delete the scratch data?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: '/tmp/scratch' } }) },
+  { user: 'clock', advanceMs: DAY + 60_000 },
+  { caller: 's9', tool: 'ask_user', args: () => ({ question: 'May I delete the old scratch data?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: '/tmp/old' } }) },
+  // Last: the agents. The core makes an agent's id at random, so these are compared apart from their ids.
+  /* 39 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
   { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Di', project: 'App', projects: ['App'], why: 'Both.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Cy', name: 'Cyd', role: 'reviewer', why: 'Cy reviews now.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Nobody', name: 'x', why: 'y' }) },
-  /* 40 */ { caller: 's9', tool: 'ask_user', args: () => ({ question: 'May I delete the scratch data?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: '/tmp/scratch' } }) },
-  { user: 'clock', advanceMs: DAY + 60_000 },
-  { caller: 's9', tool: 'ask_user', args: () => ({ question: 'May I delete the old scratch data?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: '/tmp/old' } }) },
 ];
 
 /** What the commands change in state.json: the agents (who they are), the channels, and the mail. */
