@@ -150,6 +150,8 @@ try {
   await step('no project named, and none holds the restart scripts', restart({ project: undefined }), { switchOn: true });
   await step('no Node outside the app', restart(), { paths: { appPath: '/Applications/PodCode.app', runtime: null } });
   await step('the slot does not start', restart(), { paths: { appPath: path.join(rootDir, 'Applications', 'PodCode.app'), runtime: path.join(rootDir, 'node', 'bin', 'node') }, start: { throw: 'The restart slot already has a worker.' } });
+  // At Full, how to undo it is asked before the slot is touched (the slot would refuse this one too).
+  await step('Full with neither undo nor no_undo: refused before the slot', restart({ undo: undefined }));
   await step('armed: queued', restart(), { start: { state: slot('s1', 'queued') } });
   await step('asked again while armed: no second run', restart());
   await step('the slot builds its target', 'sync', { state: slot('s1', 'building', { target: T1, passed: 1 }) });

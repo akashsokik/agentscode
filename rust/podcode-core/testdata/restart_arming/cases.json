@@ -112,6 +112,27 @@
       "asks": []
     },
     {
+      "name": "Full with neither undo nor no_undo: refused before the slot",
+      "act": "take_action",
+      "input": {
+        "kind": "restart",
+        "summary": "Restart PodCode onto the newest main",
+        "why": "Pick up the merged fixes.",
+        "agent": "Bo",
+        "task": "Restart PodCode onto the newest local main.",
+        "project": "PodCode"
+      },
+      "set": {},
+      "result": {
+        "status": 400,
+        "error": "Say how to undo it (undo), or why it cannot be undone (no_undo)."
+      },
+      "starts": [],
+      "entries": [],
+      "pending": [],
+      "asks": []
+    },
+    {
       "name": "armed: queued",
       "act": "take_action",
       "input": {

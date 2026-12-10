@@ -16,5 +16,5 @@ test('the restart arming cases still match TypeScript', { timeout: 120_000 }, as
     maxBuffer: 8 * 1024 * 1024,
     env: { ...env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /32 steps, 11 starts match cases\.json/);
+  assert.match(stdout, /33 steps, 11 starts match cases\.json/);
 });
