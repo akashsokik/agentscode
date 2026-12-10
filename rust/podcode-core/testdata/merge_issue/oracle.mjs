@@ -71,6 +71,8 @@ const scenarios = [
   { name: 'a conflict with main', steps: [...repo([write('base.txt', 'theirs\n')]), ...onMain([write('base.txt', 'ours\n')])], merge: { branch: 'feat/ACH-212' } },
   { name: 'many conflicts', steps: [...repo([1, 2, 3, 4, 5, 6, 7].map(n => write(`c${n}.txt`, `theirs ${n}\n`))), ...onMain([1, 2, 3, 4, 5, 6, 7].map(n => write(`c${n}.txt`, `ours ${n}\n`)))], merge: { branch: 'feat/ACH-212' } },
   { name: 'the branch moved past the reviewed SHA', steps: [...repo(), g('checkout', '-q', 'feat/ACH-212'), write('later.txt', 'later\n'), g('add', '-A'), g('commit', '-qm', 'later'), g('checkout', '-q', 'main')], merge: { branch: 'feat/ACH-212', sha: 'reviewed' } },
+  { name: 'a SHA main already merged is not merged again, and no check runs', steps: [...repo(), g('merge', '-q', '--no-ff', '-m', 'by hand', 'feat/ACH-212')], merge: { branch: 'feat/ACH-212', issueKey: 'ACH-419' } },
+  { name: 'main fast-forwarded to the SHA itself: already merged', steps: [...repo(), g('merge', '-q', '--ff-only', 'feat/ACH-212')], merge: { branch: 'feat/ACH-212' } },
   { name: 'a dirty shared checkout', steps: [...repo(), write('dirty.txt', 'x\n')], merge: { branch: 'feat/ACH-212' } },
   { name: 'the shared checkout is not on main', steps: [...repo(), g('checkout', '-q', 'feat/ACH-212')], merge: { branch: 'feat/ACH-212' } },
   { name: 'a merge already in progress', steps: [...repo(), write('.git/MERGE_HEAD', 'x\n')], merge: { branch: 'feat/ACH-212' } },
