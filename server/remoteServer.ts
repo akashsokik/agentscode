@@ -540,9 +540,14 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
   const isSuper = (id: unknown) => {
     try { return superIn(manager.coreReads.agents(), id); } catch { return true; }
   };
-  const notTheSuper = async (req: Request, res: Response, next: NextFunction) => {
-    if (superIn((await manager.coreReads.load()).agents(), req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
-    next();
+  // core=ts checks at once, as before; core=rust reads the core first (a 503 when it can't answer).
+  const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
+    const check = (agents: { id: string; role: string }[]) => {
+      if (superIn(agents, req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
+      next();
+    };
+    if (!manager.coreIsRust) return check(manager.coreReads.agents());
+    manager.coreReads.load().then(view => check(view.agents()), next);
   };
   for (const [method, route] of SUPER_LOCAL_ROUTES) app[method](route, notTheSuper);
   // An agent's dreams without what they learned about the user (ACH-100, ACH-D130; user.md stays here).
