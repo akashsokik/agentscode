@@ -67,6 +67,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
     let wakeups = Arc::new(super::wakeups::WakeupsService::new(issues.clone(), comms.clone()));
     let wakeups_turns = wakeups.clone();
+    // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
+    let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -77,13 +79,15 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone())),
+        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
+        Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
         Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
-        Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone())),
+        issue_merge,
         // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
         Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.

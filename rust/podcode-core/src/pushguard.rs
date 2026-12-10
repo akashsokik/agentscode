@@ -271,6 +271,27 @@ struct Override {
     at: u64,
 }
 
+/// The process's one set of approved force-pushes (ACH-429): the process family redeems from it (the
+/// pre-push's question), and the core's take_action force_push issues into it, in the same process.
+pub fn shared() -> std::sync::Arc<Overrides> {
+    static SHARED: std::sync::LazyLock<std::sync::Arc<Overrides>> = std::sync::LazyLock::new(Default::default);
+    SHARED.clone()
+}
+
+/// [`shared`], as a family's field.
+pub struct SharedOverrides(std::sync::Arc<Overrides>);
+impl Default for SharedOverrides {
+    fn default() -> Self {
+        SharedOverrides(shared())
+    }
+}
+impl std::ops::Deref for SharedOverrides {
+    type Target = Overrides;
+    fn deref(&self) -> &Overrides {
+        &self.0
+    }
+}
+
 /// Force-pushes the user approved and not yet made, by token. Memory only: a file could be written by anyone.
 #[derive(Default)]
 pub struct Overrides {

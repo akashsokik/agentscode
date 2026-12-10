@@ -9,7 +9,8 @@
 // author and date, so its commits match wherever it is rebuilt. The setup gives the passes through the
 // tools themselves; then each step is a SuperAgent take_action merge, with the merge itself a stand-in
 // that answers as the step says. Recorded: each answer, the merge each start asked for, and after it
-// the issue's last activity and the updates waiting for the SuperAgent.
+// the issue's last activity, the updates waiting for the SuperAgent, and the Decisions entry the step
+// logged, if any (ACH-429: core/super_commands.rs's take_action replays it whole).
 //
 //   node rust/podcode-core/testdata/issue_merge/oracle.mjs           rewrites cases.json
 //   node rust/podcode-core/testdata/issue_merge/oracle.mjs --check   fails if it is stale (npm test)
@@ -162,6 +163,7 @@ try {
     if (step.git) build(app, step.git);
     answer = step.answer ?? { error: 'unused' };
     const before = runs.length;
+    const logged = JSON.parse(fs.readFileSync(path.join(data, 'super.json'), 'utf8')).log.length;
     let result;
     try { result = { ok: await call('s9', 'take_action', step.input) }; } catch (e) { result = { status: e.status ?? 500, error: e.message }; }
     await settle();
@@ -171,7 +173,8 @@ try {
     const list = Array.isArray(issues) ? issues : issues.issues;
     const issue = list.find(i => i.key === step.input.issue);
     const state = JSON.parse(fs.readFileSync(path.join(data, 'state.json'), 'utf8'));
-    out.steps.push({ name: step.name, git: step.git ?? [], input: step.input, answer: step.answer ?? null, release: step.release ?? null, result: mask(result), runs: runs.slice(before), activity: issue ? mask(issue.activity.at(-1)) : null, pending: mask(state.superPending ?? []) });
+    const log = JSON.parse(fs.readFileSync(path.join(data, 'super.json'), 'utf8')).log;
+    out.steps.push({ name: step.name, git: step.git ?? [], input: step.input, answer: step.answer ?? null, release: step.release ?? null, result: mask(result), runs: runs.slice(before), activity: issue ? mask(issue.activity.at(-1)) : null, pending: mask(state.superPending ?? []), decision: log.length > logged ? mask(log[0]) : null });
   }
   await manager.shutdown();
 } finally {
