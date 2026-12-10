@@ -27,6 +27,17 @@ async function addIssue(t: Target, projectId: string, title: string) {
 /** The claim prompt for an issue, if the engine got one by now. */
 const claimPrompts = (t: Target, key: string) => t.engines.turns.filter(turn => turn.prompt.includes(`PodCode (ACH-131): you are idle, and ${key}`));
 
+/**
+ * The server with quiet hours off (shared/superAgent.ts QUIET_HOURS_OFF): a fresh home has them on
+ * from 22:00, and these cases move the clock 26 minutes, so run in the evening they held the
+ * warnings (ACH-434).
+ */
+async function startAwake(): Promise<Target> {
+  const t = await start();
+  await t.api.settings({ superQuietFrom: '00:00', superQuietTo: '00:00' });
+  return t;
+}
+
 async function settle(t: Target) {
   await t.idle();
   await new Promise(resolve => setTimeout(resolve, 300));
@@ -34,7 +45,7 @@ async function settle(t: Target) {
 }
 
 test('an idle developer is asked once to claim the ready issue in its project', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'web');
     await developer(t, p.id);
@@ -51,7 +62,7 @@ test('an idle developer is asked once to claim the ready issue in its project', 
 });
 
 test('no claim prompt while PodCode is paused or the agent was stopped; a busy agent is asked after its turn', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'api');
     await t.api.settings({ superPaused: true });
@@ -92,7 +103,7 @@ test('no claim prompt while PodCode is paused or the agent was stopped; a busy a
 });
 
 test('a claim about to lapse is warned of once per lease, as a turn', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'lapse');
     const dev = await developer(t, p.id, 'Holder');
@@ -123,7 +134,7 @@ test('a claim about to lapse is warned of once per lease, as a turn', async () =
 // minute tick. An Antigravity agent's own turn ending just before must not take a slot ahead of them:
 // on the TS core its runner is still closing agy at the turn end's prompt, so that prompt waits.
 test('lapse warnings go out two at a time; an agent whose turn just ended takes no slot ahead of them', async () => {
-  const t = await start();
+  const t = await startAwake();
   try {
     const p = await project(t, 'lapses');
     for (const name of ['H1', 'H2', 'H3', 'H4']) await developer(t, p.id, name);

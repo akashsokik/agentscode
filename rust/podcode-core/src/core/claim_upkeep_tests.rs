@@ -27,8 +27,13 @@ fn developer(id: &str, name: &str) -> Value {
     json!({ "id": id, "name": name, "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": ["p1"], "status": "idle" })
 }
 
-/// Ada and Bo, developers on APP, with these settings; the turn loop booted and idle.
+/// Ada and Bo, developers on APP, with these settings over quiet hours off (a fresh home has them
+/// on from 22:00, so run in the evening every notice would be held); the turn loop booted and idle.
 async fn rig(settings: Value) -> Rig {
+    let mut settings = settings;
+    for (key, off) in [("superQuietFrom", "00:00"), ("superQuietTo", "00:00")] {
+        if settings.get(key).is_none() { settings[key] = json!(off); }
+    }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().to_path_buf();
     std::fs::create_dir_all(path.join("app")).unwrap();
