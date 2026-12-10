@@ -13,6 +13,7 @@
 //! Proof, as for the SuperStore: TypeScript's own modules run on each case in testdata/turns, and the
 //! Rust tests replay them byte for byte.
 
+pub mod claude_policy;
 pub mod glue;
 pub mod handoff;
 pub mod queues;
