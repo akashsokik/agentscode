@@ -57,6 +57,13 @@ fn tracing() -> bool {
 const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// manager.ts SIDE_ANSWER_MS: how long a side answer may take.
 const SIDE_ANSWER_MS: std::time::Duration = std::time::Duration::from_secs(3 * 60);
+/// manager.idleProcessMs: IDLE_PROCESS_MS, or in a contract run PODCODE_CONTRACT_IDLE_MS (ACH-416),
+/// as server/index.ts takes it.
+fn idle_process_ms() -> i64 {
+    let contract = std::env::var("PODCODE_CONTRACT").is_ok_and(|v| v == "1");
+    let given = std::env::var("PODCODE_CONTRACT_IDLE_MS").ok().and_then(|v| v.parse::<i64>().ok()).filter(|ms| *ms > 0);
+    if contract { given.unwrap_or(IDLE_PROCESS_MS) } else { IDLE_PROCESS_MS }
+}
 /// manager.idleProcessMs (config.ts IDLE_PROCESS_MS).
 const IDLE_PROCESS_MS: i64 = 2 * 60 * 1000;
 
@@ -622,7 +629,7 @@ impl Loop {
             comms,
             back,
             view,
-            glue: Glue::new(IDLE_PROCESS_MS),
+            glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
             st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new() },
             engines: None,

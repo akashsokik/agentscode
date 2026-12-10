@@ -267,6 +267,26 @@ test('a channel post that names an agent starts its turn, and the reply goes int
   }
 });
 
+test('an idle Claude process is retired; the next turn resumes the same session in a new one', async () => {
+  // The idle close (manager.ts idleProcessMs), shortened for the run.
+  const t = await start({ env: { PODCODE_CONTRACT_IDLE_MS: '300' } });
+  try {
+    const cy = await t.api.createAgent({ name: 'Cy', engine: 'claude', projectId: null, autonomy: 'full' });
+    await t.api.send(cy.id, 'First');
+    const first = await t.engines.nextTurn({ engine: 'claude', text: 'First' });
+    await first.complete('One.');
+    // Idle a while: the CLI that served the turn is retired.
+    await new Promise(resolve => setTimeout(resolve, 2_500));
+    await t.api.send(cy.id, 'Second');
+    const second = await t.engines.nextTurn({ engine: 'claude', text: 'Second' });
+    assert.notEqual(second.process?.pid, first.process?.pid, 'a new CLI process');
+    assert.equal(second.sessionId, first.sessionId, 'the same session, resumed');
+    await second.complete('Two.');
+  } finally {
+    await t.stop();
+  }
+});
+
 test('a prompt queued behind a turn survives a restart; the cut turn is not run again', async () => {
   const t = await start();
   try {
