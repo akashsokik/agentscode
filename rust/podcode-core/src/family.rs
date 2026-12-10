@@ -121,13 +121,20 @@ pub trait Family: Send + Sync {
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
         None
     }
-    /// Called once when the front door is ready (main.rs), for a family with work of its own to
-    /// start: under core=rust, the process family describes the push guard itself (ACH-381).
-    /// The context has the front door's port by then. Default: nothing.
+    /// Called once the front door listens, before it serves anything (main.rs), for a family with
+    /// work of its own to start: R12d's LAN listener (ACH-373); under core=rust, the process family
+    /// describes the push guard itself (ACH-381). The context has the front door's port by then.
+    /// Default: nothing.
     fn boot(&self, _front: &Arc<crate::proxy::Front>) {}
+    /// Called once when podcode-core stops, on every way out. Default: nothing.
+    fn stop(&self) {}
     /// Under `"core": "rust"` the core removed a project (DELETE /api/projects/:id, ACH-345): what
     /// the family keeps for it ends (the terminals family's shells).
     fn project_removed(&self, _id: &str) {}
+    /// Under `"core": "rust"`, once the core is up: the family takes what it needs from the core
+    /// runtime and gives it what it keeps (the terminals' list in the snapshot, their changes on the
+    /// hub), in place of TypeScript (ACH-364).
+    fn attach_core(&self, _core: &Arc<crate::core_runtime::Runtime>) {}
 }
 
 /// Every family this build has. A slice adds its own here.
@@ -150,6 +157,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::work::WorkFamily::default()),
         // R9a (ACH-268): the force-push guard's files and tokens.
         Arc::new(crate::families::process::ProcessFamily::default()),
+        // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
+        Arc::new(crate::families::remote::RemoteFamily::new()),
         // R11-16 (ACH-378): screenshots and the browser tabs under core=rust (TypeScript's otherwise).
         Arc::new(crate::families::browser::Browser),
     ]

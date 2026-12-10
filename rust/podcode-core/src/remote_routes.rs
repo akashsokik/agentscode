@@ -731,7 +731,7 @@ fn weight(c: char) -> Option<u32> {
 
 /// a.localeCompare(b, undefined, { sensitivity: 'base' }) for printable ASCII names (case and nothing
 /// else ignored); other characters after them, by code point.
-fn collate(a: &str, b: &str) -> Ordering {
+pub fn collate(a: &str, b: &str) -> Ordering {
     a.chars().filter_map(weight).cmp(b.chars().filter_map(weight))
 }
 

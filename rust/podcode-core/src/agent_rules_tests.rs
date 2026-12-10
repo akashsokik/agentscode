@@ -53,6 +53,20 @@ fn agent_rules_match_typescript() {
     for c in g["tiers"].as_array().unwrap() {
         assert_eq!(json!(service_tiers(c["model"].as_str().unwrap(), &g["catalog"])), c["tiers"], "{c}");
     }
+    // manager.ts init's looks (ACH-380): [id, look] pairs in the agents' order, as the Maps iterate.
+    let pairs = |list: Vec<(String, Look)>| json!(list.into_iter().map(|(id, look)| json!([id, look.to_json()])).collect::<Vec<_>>());
+    for c in g["looks"].as_array().unwrap() {
+        let team: Vec<&Value> = g["teams"][c["team"].as_u64().unwrap() as usize].as_array().unwrap().iter().collect();
+        let is: Vec<Value> = team.iter().map(|a| json!(a.get("avatar").is_some_and(is_look))).collect();
+        assert_eq!(json!(is), c["isLook"], "isLook, team {}", c["team"]);
+        assert_eq!(pairs(migrate_looks(&team)), c["migrated"], "migrateLooks, team {}", c["team"]);
+        for a in c["assigned"].as_array().unwrap() {
+            let values: Vec<f64> = g["randoms"][a["random"].as_u64().unwrap() as usize].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+            let mut i = 0;
+            let mut random = || { let v = values[i % values.len()]; i += 1; v };
+            assert_eq!(pairs(assign_looks(&team, &mut random)), a["looks"], "assignLooks, team {}, random {}", c["team"], a["random"]);
+        }
+    }
 }
 
 #[test]
