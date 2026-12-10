@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { HEAVY_QUEUE_MAX_MS, HEAVY_STARTED, HEAVY_WAITING } from './checks.ts';
 import { gitEnv } from './envHygiene.ts';
 
 export type MergeCheckName = 'typecheck' | 'test' | 'test:contract';
+/** One check's result. `failure`, when it failed: what happened, for the issue (a timeout, a wait, the tests named, or an exit that named none). */
 export interface MergeCheck { name: MergeCheckName; exitCode: number; log: string; failure?: string }
 export interface MergeIssueResult { mergeSha: string; treeSha: string; checks: MergeCheck[]; logs: string[] }
 export interface MergeIssueOptions {
@@ -18,9 +20,20 @@ export interface MergeIssueOptions {
   lockDir?: string;
   run?: (command: string, args: string[], cwd: string, timeoutMs: number, env?: NodeJS.ProcessEnv) => Promise<{ code: number; stdout: string; stderr: string }>;
   check?: (name: MergeCheckName, cwd: string, timeoutMs: number) => Promise<MergeCheck>;
+  /** The checks' clocks; tests shorten them (ACH-395). */
+  timing?: Partial<MergeCheckTiming>;
 }
 
 const CHECK_TIMEOUT_MS = 15 * 60_000;
+
+/**
+ * A check's clocks (ACH-395). `timeoutMs` runs from when the check gets its heavy-job slot, and
+ * `queueMaxMs` while scripts/heavy.mjs says it waits for one, as run_check's do (ACH-166). A timer that
+ * fires more than `lateMs` past its deadline means PodCode itself was stalled, so the check may well
+ * have finished unseen: it gets `graceMs` more to be seen exiting before it is stopped.
+ */
+export interface MergeCheckTiming { timeoutMs: number; queueMaxMs: number; lateMs: number; graceMs: number }
+const CHECK_TIMING: MergeCheckTiming = { timeoutMs: CHECK_TIMEOUT_MS, queueMaxMs: HEAVY_QUEUE_MAX_MS, lateMs: 5_000, graceMs: 60_000 };
 
 const exec = (command: string, args: string[], cwd: string, timeoutMs: number, extraEnv: NodeJS.ProcessEnv = {}) => new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
   execFile(command, args, { cwd, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: gitEnv({ GIT_TERMINAL_PROMPT: '0', ...extraEnv }) }, (error, stdout, stderr) => {
@@ -107,9 +120,10 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     const manifest = path.join(worktree, 'package.json');
     if (fs.existsSync(manifest) && typeof JSON.parse(fs.readFileSync(manifest, 'utf8')).scripts?.['test:contract'] === 'string') names.push('test:contract');
     for (const name of names) {
-      const result = options.check ? await options.check(name, worktree, CHECK_TIMEOUT_MS) : await defaultCheck(name, worktree);
+      const result = options.check ? await options.check(name, worktree, CHECK_TIMEOUT_MS) : await runMergeCheck(name, worktree, { ...CHECK_TIMING, ...options.timing });
       checks.push(result); logs.push(result.log);
-      if (result.exitCode !== 0) fail(`${name} failed in the pinned merge worktree; main was not changed.${result.failure ? ` ${result.failure}` : ''} Log: ${result.log}`);
+      // startMerge adds "Main was not changed." to the issue's line.
+      if (result.exitCode !== 0) fail(`${result.failure ?? `${name} failed in the pinned merge worktree (exit code ${result.exitCode}).`} Log: ${result.log}`);
     }
     const unchanged = await command(run, repo, lock.token, 'rev-parse', 'HEAD');
     if (unchanged.code !== 0 || unchanged.stdout.trim() !== base.stdout.trim()) fail('main moved while verifying; refusing to publish the tested merge.');
@@ -135,29 +149,97 @@ export function mergeCheckEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-async function defaultCheck(name: MergeCheckName, cwd: string): Promise<MergeCheck> {
+/** A span as the issue says it: "15 minutes", "1 minute", "2.5 s". */
+function span(ms: number): string {
+  if (ms >= 60_000) { const minutes = Math.round(ms / 60_000); return `${minutes} minute${minutes === 1 ? '' : 's'}`; }
+  return `${Math.round(ms / 100) / 10} s`;
+}
+
+/**
+ * Runs one of the merge's checks (`npm run <name>`) in the pinned worktree and keeps its whole output
+ * in a log (ACH-293). The log ends with a line of what the gate saw: the exit code and signal, when it
+ * started and ended, how long it waited for a heavy-job slot, and how late a timer fired (ACH-395).
+ */
+export async function runMergeCheck(name: MergeCheckName, cwd: string, timing: MergeCheckTiming = CHECK_TIMING): Promise<MergeCheck> {
   const log = path.join(os.tmpdir(), `podcode-merge-${name.replace(':', '-')}-${randomUUID()}.log`);
   const env = mergeCheckEnv();
   if (name === 'test:contract') env.PODCODE_CONTRACT_TARGET = 'ts';
+  const started = Date.now();
   // npm's test:contract script takes the shared heavy.mjs slot, as typecheck/test do.
   const child = spawn('npm', ['run', name], { cwd, detached: true, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const output: Buffer[] = [];
-  child.stdout.on('data', chunk => output.push(Buffer.from(chunk)));
-  child.stderr.on('data', chunk => output.push(Buffer.from(chunk)));
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    try { process.kill(-child.pid!, 'SIGTERM'); } catch { /* exited between timer and signal */ }
-    setTimeout(() => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* exited */ } }, 5_000).unref();
-  }, CHECK_TIMEOUT_MS);
-  const exitCode = await new Promise<number>(resolve => child.once('close', code => resolve(timedOut ? 124 : code ?? 1)));
+  let stderr = '';
+  let waiting = false;
+  let waitedSince = 0;
+  let waitedMs = 0;
+  let exited = false;
+  let stopped: 'running' | 'queued' | undefined;
+  let lateMs = 0;
+  let graced = false;
+  let deadline = 0;
+  let timer: NodeJS.Timeout | undefined;
+  const stop = () => {
+    stopped = waiting ? 'queued' : 'running';
+    try { process.kill(-child.pid!, 'SIGTERM'); } catch { /* exited */ }
+    setTimeout(() => { if (!exited) { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* exited */ } } }, 5_000).unref();
+  };
+  const fire = () => {
+    const late = Date.now() - deadline;
+    // Fired well past its deadline: PodCode was stalled, and the check's exit may be waiting to be seen
+    // (after a long stall, timers run before the exit is read). A finished check is not a timeout.
+    if (late > timing.lateMs && !graced) {
+      graced = true;
+      lateMs = Math.max(lateMs, late);
+      arm(timing.graceMs);
+      return;
+    }
+    if (!exited) stop();
+  };
+  const arm = (ms: number) => { clearTimeout(timer); deadline = Date.now() + ms; timer = setTimeout(fire, ms); };
+  arm(timing.timeoutMs);
+  child.stdout!.on('data', chunk => output.push(Buffer.from(chunk)));
+  child.stderr!.on('data', chunk => {
+    output.push(Buffer.from(chunk));
+    // While heavy.mjs says the check waits for a slot, the clock is the queue's; once it has one, the
+    // check's own starts afresh. Looked for in what came since, with a little before it (a split line).
+    const seen = stderr.slice(-200) + chunk;
+    stderr = seen.slice(-400);
+    const at = Math.max(seen.lastIndexOf(HEAVY_WAITING), seen.lastIndexOf(HEAVY_STARTED));
+    if (at === -1 || seen.startsWith(HEAVY_WAITING, at) === waiting) return;
+    waiting = !waiting;
+    if (waiting) waitedSince = Date.now(); else waitedMs += Date.now() - waitedSince;
+    graced = false;
+    arm(waiting ? timing.queueMaxMs : timing.timeoutMs);
+  });
+  child.once('exit', () => { exited = true; });
+  const end = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: string }>(resolve => {
+    child.once('error', err => resolve({ code: null, signal: null, error: err.message }));
+    child.once('close', (code, signal) => resolve({ code, signal }));
+  });
   clearTimeout(timer);
+  if (waiting) waitedMs += Date.now() - waitedSince;
+  const ended = Date.now();
+  // A check that exited 0 passed, whatever a timer thought of it.
+  const exitCode = end.code === 0 ? 0 : stopped ? 124 : end.code ?? 1;
+  const saw = [
+    `exit code ${end.code ?? 'none'}${end.signal ? `, signal ${end.signal}` : ''}${end.error ? ` (${end.error})` : ''}`,
+    ...(exitCode !== 0 && stopped === 'running' ? [`stopped after ${span(timing.timeoutMs)}`] : []),
+    ...(exitCode !== 0 && stopped === 'queued' ? [`stopped after ${span(timing.queueMaxMs)} waiting for a heavy-job slot`] : []),
+    `started ${new Date(started).toISOString()}, ended ${new Date(ended).toISOString()}`,
+    ...(waitedMs ? [`waited ${span(waitedMs)} for a heavy-job slot`] : []),
+    ...(lateMs ? [`a timer fired ${span(lateMs)} late (PodCode was stalled), so the check had ${span(timing.graceMs)} more`] : []),
+  ];
   const text = Buffer.concat(output).toString('utf8');
-  fs.writeFileSync(log, text);
+  fs.writeFileSync(log, `${text}${text && !text.endsWith('\n') ? '\n' : ''}[merge gate] ${name}: ${saw.join('; ')}.\n`);
+  if (exitCode === 0) return { name, exitCode, log };
   // Node's TAP and spec reporters both name failed tests. Preserve that evidence in the error
   // startMerge records on the issue; the complete output stays in the log after worktree removal.
-  const failures = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/)
-    .filter(line => /^\s*(?:not ok\b|[\u2716\u2717\u00d7])/.test(line)).map(line => line.trim());
-  const failure = timedOut ? 'Timed out after 15 minutes.' : [...new Set(failures)].slice(0, 3).join('; ').slice(0, 500);
-  return { name, exitCode, log, ...(exitCode !== 0 && failure ? { failure } : {}) };
+  const failures = [...new Set(text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/)
+    .filter(line => /^\s*(?:not ok\b|[\u2716\u2717\u00d7])/.test(line)).map(line => line.trim()))];
+  const stalled = lateMs ? ` PodCode itself was stalled for ${span(lateMs)} meanwhile.` : '';
+  const failure = stopped === 'queued' ? `${name} never started in the pinned merge worktree: it waited ${span(timing.queueMaxMs)} for a heavy-job slot while other suites or builds ran (ACH-165).${stalled}`
+    : stopped === 'running' ? `${name} timed out after ${span(timing.timeoutMs)} in the pinned merge worktree and was stopped.${stalled}`
+    : failures.length ? `${name} failed in the pinned merge worktree: ${failures.slice(0, 3).join('; ').slice(0, 500)}`
+    : `${name} failed in the pinned merge worktree: it exited with code ${end.code ?? 'none'}${end.signal ? ` (signal ${end.signal})` : ''}${end.error ? ` (${end.error})` : ''} and named no failing test.${stalled}`;
+  return { name, exitCode, log, failure };
 }

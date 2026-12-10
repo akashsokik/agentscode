@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { mergeCheckEnv, mergeIssue, type MergeCheckName } from '../server/mergeIssue.ts';
+import { execFileSync as execSync } from 'node:child_process';
+import { mergeCheckEnv, mergeIssue, runMergeCheck, type MergeCheckName, type MergeCheckTiming } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
 import { LOAD_BUDGET_MS } from './helpers.ts';
 
@@ -204,4 +205,83 @@ test('ACH-223 L2: the merge\'s own checks run without a pending desktop build\'s
   }
   const lines = fs.readFileSync(seen, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(lines, [{ check: 'typecheck', newBuild: null, prev: null }, { check: 'test', newBuild: null, prev: null }]);
+});
+
+// ACH-395: the gate's clocks. Each check here is a real `npm run` of a tiny script in a folder of its own.
+const TIMING: MergeCheckTiming = { timeoutMs: 400, queueMaxMs: 60_000, lateMs: 500, graceMs: 30_000 };
+function scripted(t: { after: (fn: () => void) => void }, body: string) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach395-'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'fixture', private: true, scripts: { test: 'node check.mjs' } }));
+  fs.writeFileSync(path.join(dir, 'check.mjs'), body);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** This process stalled: nothing of its own runs, as when PodCode's event loop is blocked. */
+function stall(until: () => boolean) {
+  const end = Date.now() + LOAD_BUDGET_MS;
+  while (!until() && Date.now() < end) sleep(20);
+}
+const children = () => { try { return execSync('pgrep', ['-P', String(process.pid)], { encoding: 'utf8' }).split('\n').filter(Boolean); } catch { return []; } };
+const ended = (pid: number) => { try { return /Z/.test(execSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })); } catch { return true; } };
+const trailer = (log: string) => fs.readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+
+for (const [what, body] of [
+  ['exits at once', "import fs from 'node:fs'; fs.writeFileSync('started', ''); process.exit(0);"],
+  ['writes 256 KB first', "import fs from 'node:fs'; fs.writeFileSync('started', ''); process.stdout.write('x'.repeat(256 * 1024) + '\\n', () => process.exit(0));"],
+] as const) {
+  test(`ACH-395: a check that ${what} while PodCode is stalled past its deadline passed, however late the timer fires`, async t => {
+    const dir = scripted(t, body);
+    const before = new Set(children());
+    const running = runMergeCheck('test', dir, TIMING);
+    const npm = Number(children().find(pid => !before.has(pid)));
+    assert.ok(npm > 0, 'the check\'s npm');
+    const start = Date.now();
+    // Blocked past the deadline and its lateness, while the check gets as far as it can on its own:
+    // done and waiting to be seen, or stuck on a full pipe nobody reads.
+    stall(() => fs.existsSync(path.join(dir, 'started')) && (what === 'writes 256 KB first' || ended(npm)) && Date.now() - start > TIMING.timeoutMs + TIMING.lateMs + 300);
+    const result = await running;
+    t.after(() => fs.rmSync(result.log, { force: true }));
+    assert.equal(result.exitCode, 0, `${result.failure ?? ''} ${trailer(result.log)}`);
+    assert.match(trailer(result.log), /^\[merge gate\] test: exit code 0; started \d{4}-.*; a timer fired [\d.]+ s late \(PodCode was stalled\), so the check had 30 s more\.$/);
+  });
+}
+
+test('ACH-395: a check that runs past its timeout is stopped, and the issue says it timed out', async t => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({ name: 'fixture', private: true, scripts: { typecheck: 'node -e "setTimeout(() => {}, 60000)"', test: 'node -e ""' } }));
+  git(f.root, 'add', 'package.json'); git(f.root, 'commit', '-qm', 'a hanging typecheck');
+  const main = git(f.root, 'rev-parse', 'HEAD').trim();
+  let log = '';
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha: f.sha, timing: { timeoutMs: 500 } }), error => {
+    const message = (error as Error).message;
+    assert.match(message, /^typecheck timed out after 0\.5 s in the pinned merge worktree and was stopped\. Log: \S+$/);
+    log = message.split(' Log: ')[1];
+    return true;
+  });
+  t.after(() => fs.rmSync(log, { force: true }));
+  assert.match(trailer(log), /^\[merge gate\] typecheck: exit code \S+(, signal SIGTERM)?; stopped after 0\.5 s; started \d{4}-[^;]+, ended \d{4}-[^;]+\.$/);
+  assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), main, 'main is unchanged');
+});
+
+test('ACH-395: the wait for a heavy-job slot is not the check\'s time; a check that never gets one says so', async t => {
+  const queued = (then: string) => `process.stderr.write('[heavy] waiting for a suite slot (2 of 2 running, 1 ahead); agents\\' heavy jobs take turns (ACH-165).\\n'); ${then}`;
+  const waits = await runMergeCheck('test', scripted(t, queued("setTimeout(() => { process.stderr.write('[heavy] got a suite slot after 1s; running npm now.\\n'); process.exit(0); }, 1000);")), TIMING);
+  t.after(() => fs.rmSync(waits.log, { force: true }));
+  assert.equal(waits.exitCode, 0, trailer(waits.log));
+  assert.match(trailer(waits.log), /; waited [\d.]+ s for a heavy-job slot\.$/);
+  const never = await runMergeCheck('test', scripted(t, queued('setTimeout(() => {}, 60000);')), { ...TIMING, queueMaxMs: 600 });
+  t.after(() => fs.rmSync(never.log, { force: true }));
+  assert.equal(never.exitCode, 124);
+  assert.match(never.failure ?? '', /^test never started in the pinned merge worktree: it waited 0\.6 s for a heavy-job slot while other suites or builds ran \(ACH-165\)\.$/);
+  assert.match(trailer(never.log), /; stopped after 0\.6 s waiting for a heavy-job slot; .*waited [\d.]+ s for a heavy-job slot\.$/);
+});
+
+test('ACH-395: a check that exits non-zero without naming a failing test says what it exited with', async t => {
+  const result = await runMergeCheck('test', scripted(t, 'process.exit(3);'), TIMING);
+  t.after(() => fs.rmSync(result.log, { force: true }));
+  assert.equal(result.exitCode, 3);
+  assert.equal(result.failure, 'test failed in the pinned merge worktree: it exited with code 3 and named no failing test.');
+  assert.match(trailer(result.log), /^\[merge gate\] test: exit code 3; started /);
 });
