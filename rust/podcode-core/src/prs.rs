@@ -119,6 +119,13 @@ fn ask<B>(req: &Request<B>) -> Option<Ask> {
     })
 }
 
+/// `message.slice(0, 300)`: 300 UTF-16 units; a cut through a surrogate pair leaves half of it,
+/// which becomes U+FFFD as JSON gives it to the page.
+fn js_slice_300(message: &str) -> String {
+    let units: Vec<u16> = message.encode_utf16().take(300).collect();
+    String::from_utf16_lossy(&units)
+}
+
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -282,9 +289,7 @@ impl Prs {
                         if !native && !error.message.is_ascii() && error.message.encode_utf16().count() > 300 {
                             return None;
                         }
-                        // message.slice(0, 300): UTF-16 units; half a surrogate pair is replaced.
-                        let units: Vec<u16> = error.message.encode_utf16().take(300).collect();
-                        let reason = String::from_utf16_lossy(&units);
+                        let reason = js_slice_300(&error.message);
                         for project in owners {
                             skipped.push(json!({"project": project["name"], "reason": reason}));
                         }
@@ -448,6 +453,14 @@ impl Family for Prs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_skipped_reason_is_cut_as_javascript_slices() {
+        assert_eq!(js_slice_300(&"a".repeat(400)), "a".repeat(300));
+        let emoji = format!("{}😀", "a".repeat(299));
+        assert_eq!(js_slice_300(&emoji), format!("{}\u{fffd}", "a".repeat(299)), "half a surrogate pair");
+        assert_eq!(js_slice_300("é".repeat(400).as_str()).chars().count(), 300, "one unit each");
+    }
 
     #[test]
     fn query_numbers_and_simple_parser_match_ts() {

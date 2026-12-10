@@ -23,6 +23,9 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+/// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
+pub type OnPrsRead = Arc<dyn Fn(&Value) + Send + Sync>;
+
 /// What /api/health reports beyond the agents' statuses: (askingUser, queued, held, window,
 /// rendererError). The turn-loop and desktop slices set it; until then 0, 0, 0, false, null.
 pub type HealthCounts = Box<dyn Fn() -> (usize, usize, usize, bool, Value) + Send + Sync>;
@@ -78,7 +81,7 @@ pub struct Runtime {
     window: std::sync::atomic::AtomicBool,
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
-    github_merges: RwLock<Option<Arc<dyn Fn(&Value) + Send + Sync>>>,
+    github_merges: RwLock<Option<OnPrsRead>>,
 }
 
 impl Runtime {
@@ -150,7 +153,7 @@ impl Runtime {
     }
 
     /// The PR list's onRead (ACH-386 registers githubMerges).
-    pub fn set_github_merges(&self, on_read: Arc<dyn Fn(&Value) + Send + Sync>) { *self.github_merges.write().unwrap() = Some(on_read); }
+    pub fn set_github_merges(&self, on_read: OnPrsRead) { *self.github_merges.write().unwrap() = Some(on_read); }
     /// A fresh PR list was read (no error): its pull requests go to githubMerges, if it is set.
     pub fn github_merges(&self, pull_requests: &Value) {
         let on_read = self.github_merges.read().unwrap().clone();
