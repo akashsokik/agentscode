@@ -97,7 +97,8 @@ const terminals = new Terminals(id => manager.project(id));
 // With rust.json giving "usage" to Rust behind podcode-core's front door, the reads happen there and
 // this tracker keeps the state; when Rust does not answer, this process reads (ACH-304). `switches`
 // is rust.json as read above, for the push guard (ACH-268).
-const rustReads = PUBLIC_PORT !== PORT && switches.front === 'rust' && switches.families.usage === 'rust' ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
+// familyInRust: under "core": "rust" every family is Rust's, usage included (ACH-387).
+const rustReads = familyInRust(switches, 'usage', PUBLIC_PORT !== PORT) ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
 const usage = new UsageTracker(() => manager.engineInfo(), undefined, { ...(contract ? { contract: true, ...contract.usage } : {}), ...(rustReads ? { rust: rustReads } : {}) });
 // A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
