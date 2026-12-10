@@ -342,7 +342,19 @@ export async function startEngineHub(options: EngineHubOptions = {}): Promise<En
         acks.delete(id);
         return reject(new Error(`The stub engine for turn ${turnId} has exited.`));
       }
-      socket.write(`${JSON.stringify({ t: 'cmd', id, turn: turnId, op, args })}\n`);
+      // A turn the hub already saw end (the server stopped it, or its process went) is told so here,
+      // as the stub would say it: its process may be going, and a write to it can fail later with
+      // EPIPE, which is not the turn's answer.
+      if (connection.turns.some(turn => turn.id === turnId && turn.ended)) {
+        acks.delete(id);
+        return reject(new Error(`turn ${turnId} has already ended`));
+      }
+      socket.write(`${JSON.stringify({ t: 'cmd', id, turn: turnId, op, args })}\n`, error => {
+        if (!error || !acks.has(id)) return;
+        // The stub went away between the check above and the write: it has exited.
+        acks.delete(id);
+        reject(new Error(`The stub engine for turn ${turnId} has exited.`));
+      });
     });
     readline.createInterface({ input: socket }).on('line', line => {
       let message: Record<string, unknown>;

@@ -34,5 +34,9 @@ process.stdin.on('end', () => process.exit(0)); process.stdin.resume();
     const observed = JSON.parse(fs.readFileSync(received, 'utf8'));
     assert.deepEqual(observed.roots, assets);
     assert.deepEqual(observed.args, ['--port', '12345', '--upstream', '23456', '--data-dir', dir]);
+    await core.stop();
+    // Electron names its own runtime, as the server's PODCODE_NODE: the core's cleanup protects the running app from it (ACH-385).
+    core = await startFrontDoor({ binary: executable, publicPort: 12345, upstreamPort: 23456, dataDir: dir, desktopRuntime: '/E/Electron.app/Contents/MacOS/Electron', assets, timeoutMs: 30_000 });
+    assert.deepEqual(JSON.parse(fs.readFileSync(received, 'utf8')).args, ['--port', '12345', '--upstream', '23456', '--data-dir', dir, '--desktop-runtime', '/E/Electron.app/Contents/MacOS/Electron']);
   } finally { await core?.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

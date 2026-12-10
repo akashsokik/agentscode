@@ -354,13 +354,24 @@ function mainThreadCpuMs(): number {
   return (usage.user + usage.system) / 1000;
 }
 
+/** What inspectorProfile asks of node:inspector's Session; a test gives its own (ACH-395). */
+export interface ProfilerSession {
+  connect(): void;
+  disconnect(): void;
+  post(method: string, params: object, callback: (error: Error | null, result?: unknown) => void): void;
+}
+
+/** The stall profile's sampling interval, in microseconds: every 1 ms (ACH-257). */
+export const PROFILE_INTERVAL_US = 1000;
+
+const inspectorSession = async (): Promise<ProfilerSession> => new (await import('node:inspector')).Session() as unknown as ProfilerSession;
+
 /**
  * A CPU profile of this process's main thread for `ms`, through an in-process inspector session (no port is opened),
  * sampling every `intervalUs` microseconds.
  */
-export async function inspectorProfile(ms: number, intervalUs = 1000): Promise<object> {
-  const inspector = await import('node:inspector');
-  const session = new inspector.Session();
+export async function inspectorProfile(ms: number, intervalUs = PROFILE_INTERVAL_US, open: () => Promise<ProfilerSession> = inspectorSession): Promise<object> {
+  const session = await open();
   session.connect();
   const post = <T>(method: string, params: object = {}) => new Promise<T>((resolve, reject) => {
     session.post(method, params, (error: Error | null, result?: unknown) => (error ? reject(error) : resolve(result as T)));

@@ -56,6 +56,9 @@ export type IssueDecisionCitation = RefCitation | {
 };
 export interface IssueDecisionLink { id: string; citations: IssueDecisionCitation[] }
 
+/** evidence(): each candidate citation, in all()'s order. */
+type Evidence = { key: string; cited: Cited }[];
+
 interface FileState {
   offset: number;
   /** Bytes after the last newline read, waiting for the rest of their line. */
@@ -194,17 +197,17 @@ export class RefMentions {
 
   /** Every citation of any id, deduplicated, newest first. */
   private all(issue?: Pick<SuperIssue, 'key' | 'delegationId'>): (Cited & { key: string })[] {
+    return this.bind(this.evidence(), issue);
+  }
+
+  /**
+   * Every candidate citation, in the order all() meets them, with its text already parsed: the costly
+   * part (transcripts read, ids, issue keys and hashes found), done once. A reverse lookup binds it to
+   * each issue in turn; scanning again for each issue blocked the event loop for 36 s at 400 issues (ACH-412).
+   */
+  private evidence(): Evidence {
     this.refresh();
-    const out: (Cited & { key: string })[] = [];
-    const seen = new Set<string>();
-    const add = (key: string, cited: Cited) => {
-      // Bind before deduplication: identical reports for different handoffs have different targets.
-      if (issue && !cited.issueKeys?.includes(issue.key) && !(issue.delegationId && (cited.messageId === issue.delegationId || cited.replyTo === issue.delegationId))) return;
-      const same = `${cited.author}|${cited.hash}`;
-      if (seen.has(same)) return;
-      seen.add(same);
-      out.push({ ...cited, key });
-    };
+    const steps: Evidence = [];
     const liveMessages = new Set<string>();
     for (const message of this.store.messages) {
       liveMessages.add(message.id);
@@ -213,18 +216,38 @@ export class RefMentions {
       const text = messageText(message);
       const ids = this.ids(text);
       if (!ids.length) continue;
-      add(`message:${message.id}`, { ids, issueKeys: this.issueKeys(text), messageId: message.id, replyTo: message.replyTo, ts: message.ts, author: message.fromAgentId, hash: hashText(text), citation: { source: 'message', agentId: message.fromAgentId, who: message.fromName, where: messageWhere(message), open: { kind: 'comms', conversationId: message.conversationId } } });
+      steps.push({ key: `message:${message.id}`, cited: { ids, issueKeys: this.issueKeys(text), messageId: message.id, replyTo: message.replyTo, ts: message.ts, author: message.fromAgentId, hash: hashText(text), citation: { source: 'message', agentId: message.fromAgentId, who: message.fromName, where: messageWhere(message), open: { kind: 'comms', conversationId: message.conversationId } } } });
     }
     for (const [channelId, posts] of this.store.posts) {
       const channel = this.store.channels.get(channelId);
-      for (const post of posts) this.addPost(post, channel?.name ?? 'deleted-channel', add);
+      for (const post of posts) this.addPost(post, channel?.name ?? 'deleted-channel', (key, cited) => steps.push({ key, cited }));
     }
+    // A transcript's copy of a message counts once: not while the store still has the message, and
+    // then only its first copy, whichever issue it binds to.
+    const copied = new Set<string>();
     for (const [name, state] of this.files) {
       for (const [entryId, cited] of state.cited) {
-        if (cited.messageId && (liveMessages.has(cited.messageId) || seen.has(`message:${cited.messageId}`))) continue;
-        if (cited.messageId) seen.add(`message:${cited.messageId}`);
-        add(cited.messageId ? `message:${cited.messageId}` : `chat:${name}:${entryId}`, cited);
+        if (cited.messageId) {
+          if (liveMessages.has(cited.messageId) || copied.has(cited.messageId)) continue;
+          copied.add(cited.messageId);
+        }
+        steps.push({ key: cited.messageId ? `message:${cited.messageId}` : `chat:${name}:${entryId}`, cited });
       }
+    }
+    return steps;
+  }
+
+  /** all() for one issue (or none: every citation) over evidence(): bound, deduplicated, newest first. */
+  private bind(evidence: Evidence, issue?: Pick<SuperIssue, 'key' | 'delegationId'>): (Cited & { key: string })[] {
+    const out: (Cited & { key: string })[] = [];
+    const seen = new Set<string>();
+    for (const { key, cited } of evidence) {
+      // Bind before deduplication: identical reports for different handoffs have different targets.
+      if (issue && !cited.issueKeys?.includes(issue.key) && !(issue.delegationId && (cited.messageId === issue.delegationId || cited.replyTo === issue.delegationId))) continue;
+      const same = `${cited.author}|${cited.hash}`;
+      if (seen.has(same)) continue;
+      seen.add(same);
+      out.push({ ...cited, key });
     }
     return out.sort((a, b) => b.ts - a.ts);
   }
@@ -251,6 +274,11 @@ export class RefMentions {
 
   /** Decisions in an issue's handoffs, reports, chats and branch commits (notes are excluded). */
   issueDecisions(issue: Pick<SuperIssue, 'key' | 'projectId' | 'delegationId'>): IssueDecisionLink[] {
+    return this.issueDecisionsIn(this.evidence(), this.commits.get(issue.projectId ?? '') ?? [], issue, c => this.ids(c.text));
+  }
+
+  /** issueDecisions over gathered evidence and the project's commits (any that name the issue among them). */
+  private issueDecisionsIn(evidence: Evidence, commits: readonly RefCommit[], issue: Pick<SuperIssue, 'key' | 'projectId' | 'delegationId'>, commitIds: (c: RefCommit) => string[]): IssueDecisionLink[] {
     const links = new Map<string, IssueDecisionCitation[]>();
     const add = (ids: string[], citation: IssueDecisionCitation) => {
       for (const id of ids.filter(id => /-D[1-9]\d*$/.test(id))) {
@@ -259,20 +287,53 @@ export class RefMentions {
         links.set(id, sources);
       }
     };
-    for (const c of this.all(issue)) {
+    for (const c of this.bind(evidence, issue)) {
       add(c.ids, { key: c.key, ts: c.ts, ...c.citation });
     }
-    for (const c of this.commits.get(issue.projectId ?? '') ?? []) {
+    for (const c of commits) {
       if (!c.issueKeys.includes(issue.key)) continue;
-      add(this.ids(c.text), { key: `commit:${c.projectId}:${c.hash}`, ts: c.at, source: 'commit', who: c.author, projectId: c.projectId, hash: c.hash, branch: c.branch, subject: c.text.split('\n', 1)[0].trim() });
+      add(commitIds(c), { key: `commit:${c.projectId}:${c.hash}`, ts: c.at, source: 'commit', who: c.author, projectId: c.projectId, hash: c.hash, branch: c.branch, subject: c.text.split('\n', 1)[0].trim() });
     }
     return [...links].sort(([a], [b]) => a.localeCompare(b)).map(([id, citations]) => ({ id, citations: citations.sort((a, b) => b.ts - a.ts) }));
   }
 
-  /** The reverse lookup for the Notes tab, carrying the same evidence as the issue view. */
+  /**
+   * The reverse lookup for the Notes tab, carrying the same evidence as the issue view: issueDecisions
+   * for each issue, with the evidence gathered once for them all (ACH-412). Each issue is shown only
+   * what binds to it (its key, or its handoff and the reports on it) and the commits that name it, in
+   * the order issueDecisions meets them; each commit's ids are found once.
+   */
   decisionIssues(id: string, issues: readonly SuperIssue[]): { issueId: string; key: string; title: string; citations: IssueDecisionCitation[] }[] {
+    const evidence = this.evidence();
+    const byKey = new Map<string, number[]>(), byMessage = new Map<string, number[]>();
+    const note = <T>(map: Map<string, T[]>, key: string, item: T) => {
+      const list = map.get(key);
+      if (!list) map.set(key, [item]);
+      else if (list[list.length - 1] !== item) list.push(item);
+    };
+    evidence.forEach(({ cited }, at) => {
+      for (const key of cited.issueKeys ?? []) note(byKey, key, at);
+      if (cited.messageId) note(byMessage, cited.messageId, at);
+      if (cited.replyTo) note(byMessage, cited.replyTo, at);
+    });
+    const commitsByKey = new Map<string, Map<string, RefCommit[]>>();
+    const commitsFor = (projectId: string, key: string) => {
+      let keyed = commitsByKey.get(projectId);
+      if (!keyed) {
+        commitsByKey.set(projectId, keyed = new Map());
+        for (const c of this.commits.get(projectId) ?? []) for (const k of c.issueKeys) note(keyed, k, c);
+      }
+      return keyed.get(key) ?? [];
+    };
+    const commitIds = new Map<RefCommit, string[]>();
+    const idsOf = (c: RefCommit) => {
+      let ids = commitIds.get(c);
+      if (!ids) commitIds.set(c, ids = this.ids(c.text));
+      return ids;
+    };
     return issues.flatMap(issue => {
-      const link = this.issueDecisions(issue).find(link => link.id === id);
+      const steps = [...new Set([...byKey.get(issue.key) ?? [], ...(issue.delegationId ? byMessage.get(issue.delegationId) ?? [] : [])])].sort((a, b) => a - b).map(at => evidence[at]);
+      const link = this.issueDecisionsIn(steps, commitsFor(issue.projectId ?? '', issue.key), issue, idsOf).find(link => link.id === id);
       return link ? [{ issueId: issue.id, key: issue.key, title: issue.title, citations: link.citations }] : [];
     });
   }

@@ -2,7 +2,8 @@
 //!
 //!   podcode-core --port <n>                                    the sidecar: GET /healthz only (ACH-253)
 //!   podcode-core --port <n> --upstream <m> [--data-dir <dir>]  the front door (ACH-258): every request
-//!                                                              and upgrade to 127.0.0.1:<m>
+//!                [--desktop-runtime <exe>]                     and upgrade to 127.0.0.1:<m>; Electron
+//!                                                              names its own executable (ACH-385)
 //!
 //!   podcode-core                                               the server (PORT set, no arguments): the
 //!                                                              front door on PORT, with the TypeScript
@@ -54,18 +55,26 @@ struct Args {
     port: u16,
     upstream: Option<u16>,
     data_dir: Option<PathBuf>,
+    /// The desktop app's runtime, Electron's executable: the storage cleanup protects the running app
+    /// from it, as the TypeScript server does from PODCODE_NODE (family.rs Context, ACH-385).
+    desktop_runtime: Option<PathBuf>,
     /// No arguments and PORT set: the server mode.
     serve: bool,
 }
 
 fn args() -> Result<Args, String> {
-    if std::env::args().len() == 1 {
-        if let Some(port) = std::env::var("PORT").ok().and_then(|p| p.parse().ok()) {
-            return Ok(Args { port, upstream: None, data_dir: None, serve: true });
+    parse_args(std::env::args().skip(1).collect(), std::env::var("PORT").ok())
+}
+
+/// `argv` without the program, and PORT.
+fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, String> {
+    if argv.is_empty() {
+        if let Some(port) = port_env.and_then(|p| p.parse().ok()) {
+            return Ok(Args { port, upstream: None, data_dir: None, desktop_runtime: None, serve: true });
         }
     }
-    let mut it = std::env::args().skip(1);
-    let (mut port, mut upstream, mut data_dir) = (None, None, None);
+    let mut it = argv.into_iter();
+    let (mut port, mut upstream, mut data_dir, mut desktop_runtime) = (None, None, None, None);
     let num = |name: &str, v: Option<String>| -> Result<u16, String> {
         let v = v.ok_or(format!("{name} needs a value"))?;
         v.parse().map_err(|_| format!("not a port: {v}"))
@@ -75,6 +84,7 @@ fn args() -> Result<Args, String> {
             "--port" => port = Some(num("--port", it.next())?),
             "--upstream" => upstream = Some(num("--upstream", it.next())?),
             "--data-dir" => data_dir = Some(PathBuf::from(it.next().ok_or("--data-dir needs a value")?)),
+            "--desktop-runtime" => desktop_runtime = Some(PathBuf::from(it.next().filter(|v| !v.is_empty()).ok_or("--desktop-runtime needs a value")?)),
             "--version" => {
                 println!("podcode-core {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -82,7 +92,7 @@ fn args() -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>]], or PORT=<n> podcode-core")?, upstream, data_dir, serve: false })
+    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>] [--desktop-runtime <exe>]], or PORT=<n> podcode-core")?, upstream, data_dir, desktop_runtime, serve: false })
 }
 
 /// Resolves when the parent is gone: stdin reaches its end (or fails). Until then each line from the
@@ -202,6 +212,9 @@ async fn main() {
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
         let context = family::Context::new(dir.clone(), upstream, key);
+        if let Some(runtime) = args.desktop_runtime.clone() {
+            context.set_desktop_runtime(runtime);
+        }
         if core_on {
             match core_runtime::Runtime::boot(&dir, core_runtime::services()) {
                 Ok(core) => {
@@ -234,6 +247,7 @@ async fn main() {
     // under core=rust the process family's push guard (ACH-381). One loop, here only.
     if let Some(front) = &front {
         front.context.set_public_port(bound);
+        if let Some(core) = front.context.core() { core.set_public_port(bound); }
         for family in &front.families {
             family.boot(front);
         }
@@ -264,6 +278,7 @@ async fn main() {
                 std::process::exit(if code == 0 { 1 } else { code });
             }
             _ = terminated() => {
+                if let Some(core) = &core { core.shutdown(); }
                 // It stops its agents on TERM (server/index.ts); KILL after 4 s.
                 if let Some(pid) = ts.id() { signal(pid, SIGTERM); }
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
@@ -278,6 +293,7 @@ async fn main() {
         _ = parent_gone(front.clone()) => {}
         _ = terminated() => {}
     }
+    if let Some(core) = &core { core.shutdown(); }
     stop_families(front.as_deref());
     flush_core().await;
     // _lock drops here: the lock file goes with the process.
@@ -305,7 +321,21 @@ fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::contract_key;
+    use super::{contract_key, parse_args};
+
+    #[test]
+    fn electron_names_its_runtime_to_the_front_door() {
+        let argv = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let args = parse_args(argv(&["--port", "4320", "--upstream", "5000", "--data-dir", "/d", "--desktop-runtime", "/E/Electron"]), None).unwrap();
+        assert_eq!((args.port, args.upstream, args.data_dir.as_deref(), args.desktop_runtime.as_deref(), args.serve), (4320, Some(5000), Some(std::path::Path::new("/d")), Some(std::path::Path::new("/E/Electron")), false));
+        // Without it (a contract run, a plain front door): none, and the cleanup stands in with this binary.
+        assert_eq!(parse_args(argv(&["--port", "1", "--upstream", "2"]), None).unwrap().desktop_runtime, None);
+        assert!(parse_args(argv(&["--port", "1", "--desktop-runtime"]), None).is_err());
+        assert!(parse_args(argv(&["--port", "1", "--desktop-runtime", ""]), None).is_err());
+        // The server mode: no arguments, PORT set.
+        let serve = parse_args(Vec::new(), Some("4321".into())).unwrap();
+        assert_eq!((serve.port, serve.serve, serve.desktop_runtime), (4321, true, None));
+    }
 
     #[test]
     fn the_contract_key_counts_only_in_the_server_mode() {

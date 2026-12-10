@@ -13,8 +13,8 @@
 //! - the SuperAgent's sends and posts (its handoff gate and log, ACH-346);
 //! - a delegation that hands out an issue, and a delegated review's verdict (the claim upkeep,
 //!   ACH-363);
-//! - anything to a paired Mac's agent ([`CommsHooks::send_paired`], until the paired-mail client
-//!   runs in the core).
+//! - anything to a paired Mac's agent while no bridge to the machines is set
+//!   ([`CommsHooks::send_paired`]; ACH-375's is TypeScript's run-key bridge, core/paired_mail.rs).
 //!
 //! Turns and tokens come from the turn loop ([`TurnHost`], [`CommsTokens`]): without it no token is
 //! known, so every call is 401.
@@ -22,6 +22,7 @@
 use super::comms::{emit, Comms};
 use super::entries::add_entry;
 use super::issues::Issues;
+use super::paired_mail::PairedSend;
 use super::refs_tools;
 use super::runtime::Runtime;
 use podcode_core::remote_view::split_remote_id;
@@ -237,7 +238,11 @@ impl Comms {
         let claude = core.store.lock().await.agent(&id).is_some_and(|a| js::is(a, "engine", "claude"));
         let turns = self.turns();
         if claude || !turns.busy(&id) { return result; }
-        match turns.mid_turn_mail(&id) {
+        let mail = match turns.mid_turn_mail_later(&id) {
+            Some(later) => later.await,
+            None => turns.mid_turn_mail(&id),
+        };
+        match mail {
             Some(mail) => json!({ MID_TURN_MAIL_KEY: mail, "result": result }),
             None => result,
         }
@@ -327,7 +332,8 @@ impl Comms {
     /// SuperAgent), with whether it may message them.
     async fn list_agents(&self, core: &Runtime, id: &str) -> Result<Value, MailError> {
         let hooks = self.hooks();
-        let (paired, projects) = hooks.paired();
+        let pairing = hooks.pairing().await;
+        let (paired, projects) = (&pairing.agents, &pairing.projects);
         self.with_mail(core, |mailbox, cx| {
             let usage = |a: &mut Value, machine: Option<&str>| {
                 if let Some(u) = hooks.usage(&field(a, "engine"), machine) { js::set(a, "usage", u); }
@@ -337,7 +343,7 @@ impl Comms {
             let source = agent_of(cx.store, id)?;
             let share = js::truthy(cx.store.settings().get("shareActivity"));
             let may = (js::is(&source, "role", "super") || !js::is(&source, "autonomy", "readonly")) && !mailbox.stopped(id);
-            for a in &paired {
+            for a in paired {
                 if !mailbox.sees(cx, id, a)? { continue; }
                 let machine_id = split_remote_id(&field(a, "id")).map(|(m, _)| m).unwrap_or_default();
                 let start = match jsjson::get(a, "projectIds") { Some(Value::Array(ids)) => ids.first().and_then(Value::as_str).map(str::to_string), _ => None };
@@ -349,7 +355,7 @@ impl Comms {
                 view.insert("project".into(), project.map(|p| json!({ "name": or_undefined(p, "name"), "path": or_undefined(p, "path") })).unwrap_or(Value::Null));
                 view.insert("allProjects".into(), if matches!(a.get("projectIds"), Some(Value::Null)) { json!(true) } else { jsjson::undefined() });
                 view.insert("branch".into(), jsjson::get(a, "worktree").and_then(|w| jsjson::get(w, "branch")).cloned().unwrap_or(Value::Null));
-                view.insert("canMessage".into(), json!(may && !js::is(a, "role", "super") && hooks.can_message(&machine_id)));
+                view.insert("canMessage".into(), json!(may && !js::is(a, "role", "super") && pairing.can_message(&machine_id)));
                 view.insert("currentTask".into(), if share { jsjson::get(a, "currentTask").and_then(|t| jsjson::get(t, "summary")).cloned().unwrap_or(Value::Null) } else { jsjson::undefined() });
                 view.insert("activity".into(), if share { or_undefined(a, "activity") } else { jsjson::undefined() });
                 view.insert("queued".into(), or_undefined(a, "queued"));
@@ -438,7 +444,8 @@ impl Comms {
         }
         let receipt = if is_remote_id(&input.to) {
             self.with_mail(core, |_, cx| Mailbox::check_delegate(cx, &id)).await?;
-            hooks.send_paired(agent, &input.to, &json!({ "text": crate::state::texts::delegation_text(&delegation, ""), "expectsReply": true, "delegation": delegation }))?
+            let text = crate::state::texts::delegation_text(&delegation, "");
+            self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: true, reply_to: None, delegation: Some(delegation) }).await?
         } else {
             self.with_mail(core, |m, cx| m.delegate(cx, &id, &input.to, delegation, &hint)).await?
         };
@@ -515,7 +522,7 @@ impl Comms {
         // The hint is extra: a message near the length limit goes without it.
         let text = if !hint.is_empty() && js::len(&input.text) + js::len(&hint) + 2 <= 10_000 { format!("{}\n\n{hint}", input.text) } else { input.text.clone() };
         let receipt = if remote {
-            hooks.send_paired(agent, &input.to, &json!({ "text": text, "expectsReply": input.expects_reply }))?
+            self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: input.expects_reply, reply_to: None, delegation: None }).await?
         } else {
             let mut metadata = Metadata::new();
             if stop_now { metadata.insert("stop".into(), json!(true)); }
@@ -564,7 +571,7 @@ impl Comms {
             Some(o) if to_me && channel_known => self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &text, input.expects_reply)).await?,
             // An answer from a paired Mac's agent is answered there (ACH-112).
             Some(o) if to_me && is_remote_id(&field(o, "fromAgentId")) => {
-                self.hooks().send_paired(agent, &field(o, "fromAgentId"), &json!({ "text": text, "expectsReply": input.expects_reply, "replyTo": o }))?
+                self.send_paired(core, agent, &field(o, "fromAgentId"), PairedSend { text: text.clone(), expects_reply: input.expects_reply, reply_to: Some(o.clone()), delegation: None }).await?
             }
             _ => {
                 let mut metadata = Metadata::new();

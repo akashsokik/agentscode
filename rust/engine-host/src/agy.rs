@@ -72,27 +72,7 @@ pub fn agy_usage(usage: Option<&Value>) -> Option<TurnUsage> {
     Some(TurnUsage { input_tokens: n("inputTokens"), output_tokens: n("outputTokens"), cache_read_tokens: n("cachedReadTokens"), cache_write_tokens: n("cachedWriteTokens") })
 }
 
-/// antigravity.ts normalizeAntigravityTool.
-pub fn normalize_tool(name: &str, input: &Json) -> (String, Json) {
-    static MCP: OnceLock<Regex> = OnceLock::new();
-    let mcp = MCP.get_or_init(|| Regex::new(r"^mcp_([^_]+)_(.+)$").unwrap());
-    if let Some(c) = mcp.captures(name) { return (format!("mcp__{}__{}", &c[1], &c[2]), input.clone()); }
-    let pick = |pairs: &[(&str, &str)]| -> Json { pairs.iter().map(|(to, from)| ((*to).to_string(), json!(s(input, from)))).collect() };
-    match name {
-        "read_file" => ("Read".into(), pick(&[("file_path", "Path")])),
-        "write_file" => ("Write".into(), pick(&[("file_path", "Path"), ("content", "Content")])),
-        "edit_file" => ("Edit".into(), pick(&[("file_path", "Path"), ("old_string", "Target"), ("new_string", "Replacement")])),
-        "run_command" => ("Bash".into(), pick(&[("command", "CommandLine")])),
-        "search_web" => ("WebSearch".into(), pick(&[("query", "query")])),
-        "invoke_subagent" => {
-            let mut out = Json::new();
-            out.insert("description".into(), json!(if s(input, "TypeName").is_empty() { "subagent" } else { s(input, "TypeName") }));
-            out.insert("prompt".into(), json!(s(input, "Prompt")));
-            ("Agent".into(), out)
-        }
-        other => (other.to_string(), input.clone()),
-    }
-}
+pub use crate::describe::normalize_agy_tool as normalize_tool;
 
 /// antigravity.ts toolOutput.
 fn tool_output(update: &Json) -> Option<String> {

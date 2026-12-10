@@ -513,7 +513,7 @@ test('memory.md round-trips, including text that looks like markup', () => {
   assert.ok(!looksSecret('The file is src/components/AgentPicker.tsx'));
   // Branch names, folders and long identifiers are not keys.
   assert.ok(!looksSecret('Branch feat/channelImagePasteV2WithComposerTray holds the composer work'));
-  assert.ok(!looksSecret('pwd: /Users/akashswamy/Workspace/fun-projects/agent-comms-harness is the main checkout'));
+  assert.ok(!looksSecret('pwd: /Users/u/Workspace/fun-projects/agent-comms-harness is the main checkout'));
   assert.ok(!looksSecret('Use useComposerImagesWithUploaderAndKey2 for both composers'));
   assert.ok(looksSecret('Staging uses Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz as its key'));
   // .env-style and snake_case names given a literal value.

@@ -1,11 +1,6 @@
 {
   "about": "ACH-345: under \"core\": \"rust\", who answers each /api route of routes.json that no core service registers (rust/podcode-core/src/core). A Rust family answers its own (every family is on under core=rust); a route an unfinished slice owns answers 503 \"core route not ported\" until that slice lands. Checked by rust/podcode-core/src/core/routes_tests.rs; scripts/contract-core-report.mjs names the owner of each 503 it meets.",
   "owners": {
-    "POST /api/agents/:id/messages": "ACH-346 (the turn loop: send)",
-    "POST /api/agents/:id/new-session": "ACH-346 (the turn loop)",
-    "POST /api/agents/:id/stop": "ACH-346 (the turn loop)",
-    "POST /api/conversations/:id/stop": "ACH-346 (the turn loop)",
-    "POST /api/approvals/:id": "ACH-346 (the turn loop: approvals)",
     "POST /api/super": "ACH-346 (createSuper)",
     "POST /api/agents/:id/dream": "ACH-361 (dreams)",
     "GET /api/archive/agents": "ACH-347 (the archive)",
@@ -24,13 +19,10 @@
     "GET /api/refs": "family refs (R6)",
     "GET /api/refs/:id": "family refs (R6)",
     "GET /api/refs/search": "family refs (R6)",
-    "GET /api/refs/:id/issues": "unassigned (server/issueLinks.ts, not ported)",
-    "GET /api/notes/:id/issues": "unassigned (server/issueLinks.ts, not ported)",
-    "GET /api/issues/:issueId/decisions": "unassigned (server/issueLinks.ts, not ported)",
     "GET /api/storage": "family storage",
-    "POST /api/storage/backups/empty": "unassigned (server/storageCleanup.ts, not ported; TypeScript refuses it under core=rust)",
-    "POST /api/storage/cleanup": "unassigned (server/storageCleanup.ts, not ported; TypeScript refuses it under core=rust)",
-    "GET /api/storage/cleanup/candidates": "unassigned (server/storageCleanup.ts, not ported; TypeScript refuses it under core=rust)",
+    "POST /api/storage/backups/empty": "family storage under core=rust (ACH-385)",
+    "POST /api/storage/cleanup": "family storage under core=rust (ACH-385)",
+    "GET /api/storage/cleanup/candidates": "family storage under core=rust (ACH-385)",
     "POST /api/storage/refresh": "family storage",
     "POST /api/storage/reveal": "family storage (under core=rust, ACH-364)",
     "GET /api/terminals": "family terminals (R7)",
@@ -45,6 +37,8 @@
     "POST /api/internal/machines/:operation": "TypeScript on its own port (podcode-core's paired-machines bridge, ACH-376; used under core=ts only)",
     "GET /api/internal/storage/source": "family storage under core=rust (ACH-364); TypeScript on its own port under core=ts",
     "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
-    "GET /api/internal/browser/tabs": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-378)"
+    "GET /api/internal/browser/tabs": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-378)",
+    "GET /api/internal/paired-mail": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-375)",
+    "POST /api/internal/paired-mail/send": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-375)"
   }
 }
