@@ -508,3 +508,61 @@ test('read scope checks canonical paths, traversal, symlink escapes and malforme
     for (const tool of ['Grep', 'Glob']) assert.equal(superReadAllowed(tool, { path: DATA_DIR, pattern: '*' }, root, [DATA_DIR]), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/**
+ * ACH-442: a CLI the idle close retired had a background task's notification queued (the task finished
+ * while the agent sat idle). Resumed for the next prompt, the CLI runs that notification first, as a
+ * turn of its own with no model call, and only then the prompt. The notification's result is not the
+ * prompt's: a turn ends on the result that answers its own prompt, so the agent's reply is the turn's.
+ */
+function notificationFirst(sent: { content: unknown; uuid?: string }[], echo: boolean) {
+  return ((params: { prompt: AsyncIterable<{ message: { content: unknown }; uuid?: string }> }) => {
+    const input = params.prompt[Symbol.asyncIterator]();
+    async function* run() {
+      yield { type: 'system', subtype: 'init', session_id: 'session-1' };
+      const first = await input.next();
+      const uuid = first.value?.uuid;
+      sent.push({ content: first.value?.message.content, uuid });
+      // The notification's own turn: no model call, nothing said, the resumed session's cost restored.
+      yield { type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 338.79, duration_ms: 1002, origin: { kind: 'task-notification' }, ...(echo ? { user_message_uuid: 'notification-1', user_message_uuids: ['notification-1'] } : {}) };
+      yield { type: 'assistant', uuid: 'reply-1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Checked the migration: it is fine.' }] } };
+      yield { type: 'result', subtype: 'success', is_error: false, result: 'Checked the migration: it is fine.', total_cost_usd: 339.1, ...(echo ? { user_message_uuid: uuid, user_message_uuids: ['notification-1', uuid] } : {}) };
+      await new Promise(() => {}); // the process stays open between turns
+    }
+    return Object.assign(run(), {
+      interrupt: async () => {}, setPermissionMode: async () => {}, setModel: async () => {},
+      applyFlagSettings: async () => {}, close: () => {},
+    });
+  }) as unknown as typeof query;
+}
+
+for (const echo of [true, false]) {
+  test(`a peer prompt to an idle agent is a real turn that ends on its own result, not on a queued notification's (ACH-442${echo ? '' : ', a CLI that echoes no uuids'})`, async () => {
+    const sent: { content: unknown; uuid?: string }[] = [];
+    const results: TurnResult[] = [];
+    const entries: EntryDraft[] = [];
+    const runner = new ClaudeRunner({
+      agent: () => agent,
+      project: { id: 'p1', name: 'App', path: '/tmp/app', createdAt: 0, exists: true, isGit: false },
+      cwd: '/tmp/app',
+      binPath: '/usr/local/bin/claude',
+      hooks: {
+        session: () => {}, entry: entry => entries.push(entry), activity: () => {}, turnStart: () => {},
+        turnEnd: result => results.push(result), approval: async () => ({ allow: false }), closed: () => {},
+      },
+      commsToken: 'tok-123',
+    }, notificationFirst(sent, echo));
+
+    runner.send('Please check the migration.', { summary: 'Please check the migration.', source: 'agent' });
+    await settle(10);
+
+    assert.equal(sent.length, 1);
+    assert.match(JSON.stringify(sent[0].content), /Please check the migration\./, 'the engine got the prompt text');
+    assert.match(sent[0].uuid ?? '', /^[0-9a-f-]{36}$/, 'stamped with its own uuid');
+    assert.equal(results.length, 1, 'one turn, ended once');
+    assert.equal(results[0].ok, true);
+    assert.equal(results[0].summary, 'Checked the migration: it is fine.', 'the reply to the prompt, not "Finished."');
+    assert.ok(entries.some(e => e.kind === 'agent' && e.text === 'Checked the migration: it is fine.'));
+    assert.equal(runner.busy, false);
+  });
+}
