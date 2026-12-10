@@ -116,6 +116,60 @@ fn verdict(g: &Issue) -> bool {
     obj(g, "review").is_some_and(|r| truthy(r.get("verdict")))
 }
 
+fn commit_char(c: Option<char>) -> bool {
+    c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// staleMail.ts commitsIn (the core's state/texts.rs, here for the store): the commits a text names,
+/// 7 to 40 hex characters with a digit and a letter, not part of a longer word, lower case, in order.
+fn commits_in(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if (i > 0 && commit_char(Some(chars[i - 1]))) || !chars[i].is_ascii_hexdigit() {
+            i += 1;
+            continue;
+        }
+        let end = (i..chars.len()).find(|&j| !chars[j].is_ascii_hexdigit()).unwrap_or(chars.len());
+        let run = &chars[i..end];
+        if (7..=40).contains(&run.len()) && !commit_char(chars.get(end).copied()) && run.iter().any(char::is_ascii_digit) && run.iter().any(|c| c.is_ascii_alphabetic()) {
+            out.push(run.iter().collect::<String>().to_lowercase());
+            i = end;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn same_commit(a: &str, b: &str) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// staleReview.ts submittedShas: every SHA the issue was submitted at (submit_issue's record), oldest first.
+fn submitted_shas(g: &Issue) -> Vec<String> {
+    let pattern = regex::Regex::new(r"Submitted \S+ at ([0-9a-f]{40})\.").expect("a fixed pattern");
+    activity(g)
+        .iter()
+        .filter(|e| e.get("kind").and_then(Value::as_str) == Some("status") && e.get("to").and_then(Value::as_str) == Some("in_review") && e.get("by").and_then(|b| b.get("kind")).and_then(Value::as_str) == Some("agent"))
+        .filter_map(|e| pattern.captures(e.get("text").and_then(Value::as_str).unwrap_or("")).map(|c| c[1].to_string()))
+        .collect()
+}
+
+/// staleReview.ts staleFail (ACH-436): why a failed verdict is about an earlier submission than the
+/// latest (its findings name an earlier submitted commit, not the latest), or None.
+pub fn stale_fail(g: &Issue, findings: &str) -> Option<String> {
+    let shas = submitted_shas(g);
+    let latest = shas.last()?;
+    let named = commits_in(findings);
+    if named.iter().any(|c| same_commit(c, latest)) {
+        return None;
+    }
+    let earlier = named.iter().find(|c| shas[..shas.len() - 1].iter().any(|s| same_commit(c, s)))?;
+    Some(format!("{} was resubmitted at {latest} after the commit this review names ({earlier}). Review the new submission; this fail was not applied.", key(g)))
+}
+
 fn activity(g: &Issue) -> Vec<Value> {
     g.get("activity").and_then(Value::as_array).cloned().unwrap_or_default()
 }
@@ -1246,6 +1300,12 @@ impl SuperStore {
                 return Err(claim_lost(&old, agent_id, true));
             }
             return Err(StoreError::new(409, format!("You do not hold the review of {}. claim_issue it first, while it is in review.", key(&old))));
+        }
+        // A fail of an earlier submission's commit, run after the developer resubmitted (ACH-436), is not applied.
+        if !passed {
+            if let Some(stale) = stale_fail(&old, findings) {
+                return Err(StoreError::new(409, stale));
+            }
         }
         let by = Actor::Agent(agent_id.into()).json();
         let text = model::slice_units(&model::issue_description(Some(&Value::from(findings))), model::ISSUE_TEXT_MAX).to_string();
