@@ -13,7 +13,7 @@
 //
 // It finds the unpacked app under release/ (asar is off, so the app's files are plain files).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, openSync, readSync, closeSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, openSync, readSync, closeSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -40,7 +40,12 @@ const exe = (platform, name) => (platform === 'win32' ? `${name}.exe` : name);
 export function appExecutable(app, platform) {
   if (platform === 'darwin') return path.join(app.root, 'Contents', 'MacOS', 'PodCode');
   if (platform === 'win32') return path.join(app.root, 'PodCode.exe');
-  // Linux: electron-builder names it after package.json's name (ALL-D7 keeps the old one).
+  // Linux: electron-builder names it after package.json's name (ALL-D7 keeps the old one); else the
+  // one executable in the folder that is not Chromium's own.
+  try {
+    const named = JSON.parse(readFileSync(path.join(app.resources, 'app', 'package.json'), 'utf8')).name;
+    if (typeof named === 'string' && existsSync(path.join(app.root, named))) return path.join(app.root, named);
+  } catch { /* no package.json: look for it */ }
   const found = readdirSync(app.root).find(name => {
     const file = path.join(app.root, name);
     return statSync(file).isFile() && !name.includes('.') && !name.startsWith('chrome') && (statSync(file).mode & 0o111) !== 0;
@@ -194,7 +199,7 @@ export function verify(release, platform, arch, options = {}) {
   let failed = false;
   const report = (ok, label, file, why) => {
     failed ||= !ok;
-    lines.push(`${ok ? 'ok     ' : 'MISSING'} ${label}  ${path.relative(release, file)}${why ? `: ${why}` : ''}`);
+    lines.push(`${ok ? 'ok     ' : !why || why === 'missing' ? 'MISSING' : 'FAILED '} ${label}  ${path.relative(release, file)}${why ? `: ${why}` : ''}`);
   };
   for (const [label, file] of requiredFiles(app, platform, arch)) report(existsSync(file), label, file);
   let team;

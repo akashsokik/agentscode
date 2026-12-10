@@ -80,7 +80,7 @@ for (const [platform, arch] of cases) {
         fs.writeFileSync(file, header(platform, arch === 'arm64' ? 'x64' : 'arm64'));
         const wrong = verify(release, platform, arch, { signatures: false });
         assert.equal(wrong.ok, false, `${label} for the other arch must fail`);
-        assert.ok(wrong.lines.some((l: string) => l.includes(label) && /not (arm64|x64)/.test(l)), wrong.lines.join('\n'));
+        assert.ok(wrong.lines.some((l: string) => l.startsWith('FAILED') && l.includes(label) && /not (arm64|x64)/.test(l)), wrong.lines.join('\n'));
         fs.writeFileSync(file, kept);
       }
       // A binary for another platform is refused too.

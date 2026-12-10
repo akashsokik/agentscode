@@ -79,13 +79,18 @@ export async function smoke(release, platform, timeoutMs = 90_000) {
     serverChild.stdout.on('data', keep('server'));
     serverChild.stderr.on('data', keep('server'));
     const coreChild = spawn(core, ['--port', String(publicPort), '--upstream', String(upstreamPort), '--data-dir', home], {
-      env: { ...env, PODCODE_HOME: home }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached,
+      // stdin a pipe kept open, as Electron main holds it: podcode-core exits when its stdin closes.
+      env: { ...env, PODCODE_HOME: home }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached,
     });
     children.push(coreChild);
     coreChild.stdout.on('data', keep('podcode-core'));
     coreChild.stderr.on('data', keep('podcode-core'));
+    const names = ['the server', 'podcode-core'];
     const alive = () => children.every(c => c.exitCode === null && c.signalCode === null);
-    const health = await waitForHealth(publicPort, Date.now() + timeoutMs, alive);
+    const health = await waitForHealth(publicPort, Date.now() + timeoutMs, alive).catch(err => {
+      const gone = children.map((c, i) => (c.exitCode !== null || c.signalCode !== null ? `${names[i]} exited (${c.exitCode ?? c.signalCode})` : null)).filter(Boolean);
+      throw new Error(`${err.message}${gone.length ? `; ${gone.join(', ')}` : ''}`);
+    });
     return { ok: true, health, output };
   } catch (err) {
     return { ok: false, error: err.message, output };
