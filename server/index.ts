@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, PUBLIC_PORT, detectEngine } from './config.ts';
 import { handPushGuardToRust } from './pushGuard.ts';
-import { familyOwner, readRustSwitches } from './rustSwitches.ts';
+import { familyOwner, readRustSwitches, remoteInRust as remoteOwnedByRust } from './rustSwitches.ts';
 import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
@@ -112,7 +112,7 @@ const remoteAccess = new RemoteAccess(store.dataDir);
 // remote.json; this server only answers what it forwards, at INTERNAL_REMOTE_PREFIX, and never binds,
 // pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). Off by
 // default: then nothing here changes.
-const remoteInRust = familyOwner(switches, 'remote') === 'rust';
+const remoteInRust = remoteOwnedByRust(switches, PUBLIC_PORT !== PORT);
 if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode

@@ -15,6 +15,7 @@ import { createInternalRemote, DEVICE_HEADER, IDENTITY_PATH, INTERNAL_REMOTE_PRE
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_HEADER, UserKey } from '../server/userAuth.ts';
+import { remoteInRust } from '../server/rustSwitches.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-373 (R12d): with rust.json's "remote" family on Rust, podcode-core owns the LAN listener and
@@ -154,4 +155,13 @@ test('with the family off (the default) there is no internal remote app: /__remo
   } finally {
     await h.close();
   }
+});
+
+test('remote access is podcode-core\'s only with the family on Rust and podcode-core the front door', () => {
+  const switches = (front: 'ts' | 'rust', remote?: 'ts' | 'rust') => ({ front, families: remote ? { remote } : {}, engines: {}, core: 'ts' as const });
+  assert.equal(remoteInRust(switches('rust', 'rust'), true), true);
+  assert.equal(remoteInRust(switches('rust', 'rust'), false), false, 'no front door running: nothing in Rust would listen');
+  assert.equal(remoteInRust(switches('ts', 'rust'), true), false, 'the family alone is not enough');
+  assert.equal(remoteInRust(switches('rust', 'ts'), true), false);
+  assert.equal(remoteInRust(switches('rust'), true), false, 'off by default');
 });

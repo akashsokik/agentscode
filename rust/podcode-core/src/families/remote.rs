@@ -77,6 +77,13 @@ impl RemoteFamily {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// The Local Network check Settings uses, once booted: for the machines side's classify
+    /// (ACH-376), so both share one cache and one probe at a time.
+    #[allow(dead_code)] // ACH-376 wires the machines side
+    pub fn local_network(&self) -> Option<Arc<LocalNetworkCheck>> {
+        self.remote.get().map(|remote| remote.check.clone())
+    }
 }
 
 fn is_internal(path: &str) -> bool {
@@ -142,7 +149,7 @@ pub struct Remote {
     front: Weak<Front>,
     upstream: u16,
     inner: Mutex<Inner>,
-    check: LocalNetworkCheck,
+    check: Arc<LocalNetworkCheck>,
     loopback: Option<String>,
     identity: tokio::sync::OnceCell<Identity>,
     conns: Mutex<Conns>,
@@ -164,7 +171,7 @@ impl Remote {
             front: Arc::downgrade(front),
             upstream: front.upstream,
             inner: Mutex::new(Inner { access, control: RemoteControl::new(), lan: Lan { remote: me.clone(), running: None, generation: 0 } }),
-            check,
+            check: Arc::new(check),
             loopback,
             identity: tokio::sync::OnceCell::new(),
             conns: Mutex::new(Conns::default()),
