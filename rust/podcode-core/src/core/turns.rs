@@ -294,7 +294,7 @@ impl TurnHost for Seams {
         Some(Box::pin(async move { rx.await.ok().flatten() }))
     }
     /// The SuperAgent's stop_agent and new_session (ACH-411): the routes' own commands.
-    fn agent_command(&self, agent: &str, new_session: bool) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), crate::state::mailbox::MailError>> + Send>>> {
+    fn agent_command(&self, agent: &str, new_session: bool) -> Option<super::comms::CommandDone> {
         let (tx, rx) = oneshot::channel();
         let agent = agent.to_string();
         self.0.tx.send(if new_session { Cmd::NewSession { agent, reply: tx } } else { Cmd::Stop { agent, reply: tx } }).ok()?;

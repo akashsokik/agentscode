@@ -78,8 +78,11 @@ pub trait TurnHost: Send + Sync {
     fn mid_turn_mail_later(&self, _agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> { None }
     /// manager.ts `stop(id)` or `newSession(id)`, for the SuperAgent's stop_agent and new_session
     /// (ACH-411): the turn loop's own Stop and NewSession, answered when done. None without one.
-    fn agent_command(&self, _agent: &str, _new_session: bool) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), MailError>> + Send>>> { None }
+    fn agent_command(&self, _agent: &str, _new_session: bool) -> Option<CommandDone> { None }
 }
+
+/// The turn loop's answer to [`TurnHost::agent_command`], when it is done.
+pub type CommandDone = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), MailError>> + Send>>;
 
 /// What the comms tools need from outside mail itself. Each default is what the TypeScript does
 /// without that part, or fails closed: nothing is sent that the TypeScript would have checked or

@@ -16,7 +16,7 @@ impl TurnHost for Turns {
     fn busy(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.0) }
     fn in_user_turn(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.1) }
     fn user_turn(&self, agent: &str) -> bool { self.in_user_turn(agent) }
-    fn agent_command(&self, agent: &str, new_session: bool) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), MailError>> + Send>>> {
+    fn agent_command(&self, agent: &str, new_session: bool) -> Option<crate::core_runtime::comms::CommandDone> {
         let (core, comms) = self.1.get()?.clone();
         let agent = agent.to_string();
         Some(Box::pin(async move {
