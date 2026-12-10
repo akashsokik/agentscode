@@ -11,7 +11,9 @@
 
 #![allow(dead_code)] // toolActivity, toolDetail and approvalTitle serve the Claude adapter (R10 part B)
 
-use serde_json::Value;
+use regex::Regex;
+use serde_json::{json, Value};
+use std::sync::OnceLock;
 
 pub const COMMS_SERVER: &str = "podcode";
 pub const LEGACY_COMMS_SERVER: &str = "agentscode";
@@ -323,6 +325,30 @@ pub fn tool_result_text(content: &Value, max: usize) -> String {
     };
     let len = utf16_len(&text);
     if len > max { format!("{}\n... ({} more characters)", utf16_prefix(&text, max), len - max) } else { text }
+}
+
+
+/// antigravity.ts normalizeAntigravityTool: agy's tool names and inputs as PodCode names them. Here
+/// (not agy.rs) so the core's approval policy reads agy's requests with the same mapping (ACH-346).
+pub fn normalize_agy_tool(name: &str, input: &Input) -> (String, Input) {
+    static MCP: OnceLock<Regex> = OnceLock::new();
+    let mcp = MCP.get_or_init(|| Regex::new(r"^mcp_([^_]+)_(.+)$").unwrap());
+    if let Some(c) = mcp.captures(name) { return (format!("mcp__{}__{}", &c[1], &c[2]), input.clone()); }
+    let pick = |pairs: &[(&str, &str)]| -> Input { pairs.iter().map(|(to, from)| ((*to).to_string(), json!(s(input, from)))).collect() };
+    match name {
+        "read_file" => ("Read".into(), pick(&[("file_path", "Path")])),
+        "write_file" => ("Write".into(), pick(&[("file_path", "Path"), ("content", "Content")])),
+        "edit_file" => ("Edit".into(), pick(&[("file_path", "Path"), ("old_string", "Target"), ("new_string", "Replacement")])),
+        "run_command" => ("Bash".into(), pick(&[("command", "CommandLine")])),
+        "search_web" => ("WebSearch".into(), pick(&[("query", "query")])),
+        "invoke_subagent" => {
+            let mut out = Input::new();
+            out.insert("description".into(), json!(if s(input, "TypeName").is_empty() { "subagent" } else { s(input, "TypeName") }));
+            out.insert("prompt".into(), json!(s(input, "Prompt")));
+            ("Agent".into(), out)
+        }
+        other => (other.to_string(), input.clone()),
+    }
 }
 
 #[cfg(test)]

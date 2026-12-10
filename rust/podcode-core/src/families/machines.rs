@@ -2,9 +2,10 @@
 //! rust.json's front door and `families.remote` on Rust and the core in TypeScript, podcode-core holds
 //! the machines this PodCode is paired with (src/machines): one connection to each, their objects
 //! merged into this machine's views, and every request for one of their objects passed on to its
-//! machine. TypeScript holds none (server/index.ts, server/rustMachines.ts). Under "core": "rust" this
-//! family stands aside and TypeScript keeps its Machines, as before; R12d's listener is
-//! families/remote.rs, the same switch.
+//! machine. TypeScript holds none (server/index.ts, server/rustMachines.ts). Under "core": "rust" the
+//! same (ACH-389): the core hub merges them into this Mac's windows, and their mail goes to and from
+//! the core's Mailbox in process (families/paired_mail.rs); R12d's listener is families/remote.rs,
+//! the same switch.
 //!
 //! On the front door (local, behind its gate), ahead of the other families:
 //! - /api/machines and its routes (machines.ts registerRoutes);
@@ -291,16 +292,6 @@ impl Family for MachinesFamily {
     }
 
     fn boot(&self, front: &Arc<Front>) {
-        // Under "core": "rust" TypeScript keeps its Machines (server/index.ts); the core's mail reaches
-        // their agents over TypeScript's run-key bridge (ACH-375).
-        if let Some(core) = front.context.core() {
-            if let Some(comms) = core.presentation.comms() {
-                let door = Arc::downgrade(front);
-                let key: crate::families::paired_mail::Key = Arc::new(move || door.upgrade()?.context.bridge_key());
-                comms.set_hooks(Arc::new(crate::families::paired_mail::PairedBridge { upstream: front.upstream, key }));
-            }
-            return;
-        }
         let door = Arc::downgrade(front);
         let key: Key = Arc::new(move || door.upgrade()?.context.bridge_key());
         let _ = self.shared.key.set(key.clone());
@@ -340,8 +331,20 @@ impl Family for MachinesFamily {
             ids: os_entropy(),
             nonces: os_entropy(),
         });
-        machines.set_mail(Arc::new(BridgeMail(bridge.clone())));
+        // Under "core": "rust" the Mailbox is the core's (ACH-389): mail goes between it and the machines
+        // in process, and the core hub merges the machines into this Mac's windows. Otherwise
+        // TypeScript's manager takes the mail, as before.
+        let core = front.context.core().and_then(|core| core.presentation.comms().map(|c| (core.clone(), c)));
+        match &core {
+            Some((core, (comms, issues))) => {
+                comms.set_hooks(Arc::new(crate::families::paired_mail::MachinesMail(Arc::downgrade(&machines))));
+                machines.set_mail(Arc::new(crate::families::paired_mail::CoreSink { core: Arc::downgrade(core), comms: comms.clone(), issues: issues.clone() }));
+            }
+            None => machines.set_mail(Arc::new(BridgeMail(bridge.clone()))),
+        }
         if self.shared.machines.set(machines.clone()).is_ok() {
+            // Once the machines are set, so the hub's subscription reaches their events.
+            if let Some((core, _)) = &core { core.hub.set_hooks(self.shared.clone()); }
             machines.start();
             tokio::spawn(push_mirror(Arc::downgrade(&machines), bridge, mirror.clone()));
             mirror.notify_one();
