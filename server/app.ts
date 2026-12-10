@@ -35,6 +35,7 @@ import { sendId } from '../shared/sendId.ts';
 import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
 import { mountCoreRefs } from './coreRefs.ts';
 import { mountCoreBrowser } from './coreBrowser.ts';
+import { mountCorePairedMail } from './corePairedMail.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -185,6 +186,7 @@ export function createApp(
   if (manager.coreIsRust) app.use(coreRoutesElsewhere);
   mountCoreRefs(app, manager, auth);
   mountCoreBrowser(app, manager, auth);
+  mountCorePairedMail(app, manager, auth);
   mountCoreWork(app, manager, auth);
   mountRustMachines(app, auth, rustMachines);
   // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.

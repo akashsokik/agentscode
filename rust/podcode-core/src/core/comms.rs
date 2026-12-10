@@ -82,15 +82,15 @@ pub trait TurnHost: Send + Sync {
 /// without that part, or fails closed: nothing is sent that the TypeScript would have checked or
 /// recorded differently.
 pub trait CommsHooks: Send + Sync {
-    /// pairedMail.paired(): the paired machines' agents and projects (their reads stay in the
-    /// TypeScript lane, R12). None paired by default.
-    fn paired(&self) -> (Vec<Value>, Vec<Value>) { (Vec::new(), Vec::new()) }
-    /// pairedMail.canMessage(machineId): that machine is connected and takes mail.
-    fn can_message(&self, _machine: &str) -> bool { false }
-    /// manager.ts sendPaired: a message or handoff to a paired Mac's agent. Refused until the
-    /// paired-mail client runs in the core: nothing goes out.
-    fn send_paired(&self, _from: &Value, _to: &str, _message: &Value) -> Result<Value, MailError> {
-        Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() })
+    /// pairedMail.paired() and canMessage(): the paired machines' agents and projects, and which
+    /// machines take mail now (the machines stay TypeScript's until R13; ACH-375 reads them over its
+    /// run-key bridge). None paired by default.
+    fn pairing(&self) -> HookFuture<'_, Pairing> { Box::pin(async { Pairing::default() }) }
+    /// pairedMail.send(machineId, body): that machine's record of the message (its ids), or its
+    /// refusal as manager.ts pairedError gives it. Everything around it (the checks, the conversation,
+    /// this Mac's copy) is [`Comms::send_paired`]'s. Refused without a bridge: nothing goes out.
+    fn send_paired<'a>(&'a self, _machine: &'a str, _body: &'a Value) -> HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async { Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() }) })
     }
     /// listAgents' `usage` (ACH-203): None while no engine usage is read in the core (the
     /// TypeScript then writes no `usage` key either).
@@ -101,6 +101,22 @@ pub trait CommsHooks: Send + Sync {
     fn decision_hint(&self, _to: &str, _text: &str, _project: Option<&str>) -> String { String::new() }
     /// projectRefs codes(): project codes with a notes folder (one may outlive its project).
     fn ref_codes(&self) -> Vec<String> { Vec::new() }
+}
+
+/// A hook's answer, which may take a request to TypeScript.
+pub type HookFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// The paired machines as mail sees them: their agents and projects (namespaced ids, tagged with
+/// their machine), and the machines that take mail now.
+#[derive(Clone, Debug, Default)]
+pub struct Pairing {
+    pub agents: Vec<Value>,
+    pub projects: Vec<Value>,
+    pub can_message: Vec<String>,
+}
+
+impl Pairing {
+    pub fn can_message(&self, machine: &str) -> bool { self.can_message.iter().any(|m| m == machine) }
 }
 
 /// Which agent a comms bearer token belongs to (the turn loop mints them at a turn's start).
@@ -736,6 +752,7 @@ impl Service for CommsService {
         let comms = Arc::new(Comms::default());
         comms.set_issues(self.issues.clone());
         let _ = self.comms.set((core.clone(), comms.clone()));
+        core.presentation.set_comms(comms.clone());
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         handle.spawn(async move { comms.recover(&core).await });
     }
