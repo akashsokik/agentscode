@@ -1,0 +1,118 @@
+//! The SuperAgent's commands replaying the TypeScript manager's trace (tests/coreSuperCommandsGolden.test.ts)
+//! through the core's /api/comms dispatch, answers and files byte for byte (ACH-411).
+
+use super::*;
+use crate::core_runtime::comms::{CommsTokens, TurnHost};
+use crate::state::jsjson;
+use podcode_core::superstore::Env;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+struct Turns(HashMap<String, (bool, bool)>);
+impl TurnHost for Turns {
+    fn busy(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.0) }
+    fn in_user_turn(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.1) }
+    fn user_turn(&self, agent: &str) -> bool { self.in_user_turn(agent) }
+}
+
+struct Tokens(HashMap<String, String>);
+impl CommsTokens for Tokens {
+    fn agent_for(&self, token: &str) -> Option<(String, bool)> { self.0.get(token).map(|id| (id.clone(), false)) }
+}
+
+/// The trace's clock (a test moves it) and one counter for every id, as its patched randomUUID.
+#[derive(Clone)]
+struct Clock(Arc<AtomicU64>);
+impl Clock {
+    fn now(&self) -> f64 { f64::from_bits(self.0.load(Ordering::SeqCst)) }
+    fn set(&self, at: f64) { self.0.store(at.to_bits(), Ordering::SeqCst) }
+}
+struct Ids { n: Arc<AtomicUsize>, clock: Clock }
+impl Env for Ids {
+    fn now_ms(&self) -> f64 { self.clock.now() }
+    fn uuid(&self) -> String { format!("u{}", self.n.fetch_add(1, Ordering::SeqCst) + 1) }
+}
+
+fn golden() -> Value {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/super/core-super-commands-golden.json");
+    serde_json::from_str(&std::fs::read_to_string(file).expect("the SuperAgent commands golden (tests/coreSuperCommandsGolden.test.ts writes it)")).unwrap()
+}
+
+fn json_path(root: &str) -> String {
+    let quoted = serde_json::to_string(root).unwrap();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+/// What the trace records after each step: super.json and issues.json as written, and from state.json
+/// the agents (who they are), the channels and the mail (tests/coreSuperCommandsGolden.test.ts stateView).
+fn files(data: &Path, root: &str) -> Value {
+    let read = |name: &str| std::fs::read_to_string(data.join(name)).ok().map(|t| Value::String(t.replace(&json_path(root), "<ROOT>"))).unwrap_or(Value::Null);
+    let state: Value = serde_json::from_str(&std::fs::read_to_string(data.join("state.json")).unwrap()).unwrap();
+    let pick = |o: &Value, keys: &[&str]| Value::Object(keys.iter().filter_map(|k| o.get(*k).filter(|v| !jsjson::is_undefined(v)).map(|v| (k.to_string(), v.clone()))).collect());
+    let list = |key: &str| state.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    json!({
+        "super.json": read("super.json"),
+        "issues.json": read("issues.json"),
+        "state": {
+            "agents": list("agents").iter().map(|a| pick(a, &["id", "name", "role", "engine", "projectIds", "autonomy", "model", "effort", "createdBy", "roleSetBy"])).collect::<Vec<_>>(),
+            "channels": list("channels"),
+            "messages": list("messages").iter().map(|m| pick(m, &["id", "fromAgentId", "toAgentId", "text", "delegation", "status"])).collect::<Vec<_>>(),
+        },
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commands_replay_the_typescript_managers_trace() {
+    let golden = golden();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap().to_string();
+    std::fs::create_dir_all(Path::new(&root).join("app")).unwrap();
+    let data = Path::new(&root).join(".podcode");
+    for (name, text) in golden["start"].as_object().unwrap() {
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join(name), text.as_str().unwrap().replace("<ROOT>", &json_path(&root))).unwrap();
+    }
+    let core = Runtime::boot(&data, vec![]).unwrap();
+    let clock = Clock(Arc::new(AtomicU64::new(golden["now"].as_f64().unwrap().to_bits())));
+    let n = Arc::new(AtomicUsize::new(0));
+    let issues = Arc::new(Issues::with_env(&core, Arc::new(Ids { n: n.clone(), clock: clock.clone() })));
+    let (mail_clock, mail_ids) = (clock.clone(), n.clone());
+    let comms = Arc::new(Comms::with_clock(Box::new(move || mail_clock.now()), Box::new(move || format!("u{}", mail_ids.fetch_add(1, Ordering::SeqCst) + 1))));
+    comms.set_tokens(Arc::new(Tokens(golden["tokens"].as_object().unwrap().iter().map(|(id, t)| (t.as_str().unwrap().to_string(), id.clone())).collect())));
+    comms.set_turn_host(Arc::new(Turns(golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect())));
+    let desk_clock = clock.clone();
+    SuperDesk::new(issues.clone(), comms.clone(), Arc::new(move || desk_clock.now())).register(&comms);
+    for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
+        let (label, out) = if let Some(user) = step["user"].as_str() {
+            let out = if user == "answer" {
+                let body = json!({ "answer": step["answer"] }).as_object().cloned().unwrap();
+                match issues.answer(&core, step["ask"].as_str().unwrap(), &body).await {
+                    Ok(v) => json!({ "ok": v }),
+                    Err(e) => json!({ "status": e.status, "error": e.message }),
+                }
+            } else {
+                clock.set(clock.now() + step["advanceMs"].as_f64().unwrap());
+                json!({ "ok": { "now": clock.now() } })
+            };
+            (format!("step {i}: the user's {user}"), out)
+        } else {
+            let out = match comms.comms_call(&core, Some(issues.clone()), step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
+                Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&jsjson::to_string(&v).replace(&json_path(&root), "<ROOT>")).unwrap() }),
+                Err(e) => json!({ "status": e.status, "error": e.message }),
+            };
+            (format!("step {i}: {} {}", step["caller"], step["tool"]), out)
+        };
+        assert_eq!(jsjson::to_string(&out), jsjson::to_string(&step["out"]), "{label}: the answer");
+        core.flush().await.unwrap();
+        let (have, want) = (files(&data, &root), &step["files"]);
+        for part in ["super.json", "issues.json", "state"] {
+            let (a, b) = (jsjson::to_string(&have[part]), jsjson::to_string(&want[part]));
+            if a != b {
+                let at = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+                let around = |s: &str| s.chars().skip(at.saturating_sub(200)).take(500).collect::<String>();
+                panic!("{label}: {part} differs at {at}\n rust: {}\n   ts: {}", around(&a), around(&b));
+            }
+        }
+    }
+}
