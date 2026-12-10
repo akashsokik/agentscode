@@ -21,7 +21,7 @@ use std::sync::Arc;
 const ASK_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The commands this slice answers (manager.ts SUPER_TOOLS, as they are ported).
-pub const SUPER_COMMANDS: [&str; 12] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue", "create_channel", "update_channel", "create_agent", "update_agent"];
+pub const SUPER_COMMANDS: [&str; 15] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue", "create_channel", "update_channel", "create_agent", "update_agent", "new_session", "stop_agent", "read_transcript"];
 /// Roles the SuperAgent may give: any role but its own (comms/tools.ts teamRole).
 const TEAM_ROLES: [&str; 7] = ["dev", "lead", "reviewer", "tester", "planner", "scout", "custom"];
 const ENGINES: [&str; 4] = ["claude", "codex", "orcacode", "antigravity"];
@@ -166,6 +166,8 @@ impl SuperDesk {
             "update_channel" => self.update_channel(core, args).await,
             "create_agent" => self.create_agent(core, caller, args).await,
             "update_agent" => self.update_agent(core, caller, args).await,
+            "new_session" | "stop_agent" => self.agent_command(core, caller, tool, args).await,
+            "read_transcript" => self.read_transcript(core, args).await,
             _ => fail(503, format!("{tool} is not live in the Rust core yet.")),
         }
     }
@@ -780,6 +782,97 @@ impl SuperDesk {
             return fail(409, "The user paused you. Start nothing on your own until they resume.");
         }
         Ok(())
+    }
+
+    /// manager.ts superCommand new_session and stop_agent, through the turn loop. A fresh session would
+    /// lift a Stop the user pressed, so only their yes restarts a stopped agent; paused, a fresh session
+    /// (an agent working again) waits for the user too.
+    async fn agent_command(&self, core: &Runtime, caller: &Value, tool: &str, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> { Ok((need(text(args, "agent_id", 1, 100))?, need(text(args, "why", 1, 500))?, text(args, "approved_ask_id", 1, 100)?)) })();
+        let Ok((reference, why, approved)) = parsed else { return fail(400, "Give the agent id or name, and a why.") };
+        let agent = teammate(&*core.store.lock().await, &reference)?;
+        let new_session = tool == "new_session";
+        if new_session {
+            self.paused_gate(core, caller).await?;
+        }
+        let id = js::string(agent.get("id"));
+        if new_session && self.comms.mail_stopped(&id) {
+            let Some(ask) = approved else { return fail(409, stopped_hint(&js::string(agent.get("name")))) };
+            self.use_stopped_approval(core, &ask, &agent, tool).await?;
+        }
+        let Some(done) = self.comms.turns().agent_command(&id, new_session) else {
+            return fail(503, format!("{tool} is not live in the Rust core yet: it needs the turn loop (ACH-346)."));
+        };
+        done.await?;
+        let name = js::string(core.store.lock().await.agent(&id).and_then(|a| a.get("name")).or(agent.get("name")));
+        let mut action = Map::new();
+        action.insert("tool".into(), json!(tool));
+        action.insert("why".into(), json!(why));
+        action.insert("summary".into(), json!(if new_session { format!("Started a fresh session for {name}") } else { format!("Stopped {name}'s turn") }));
+        self.record(core, action).await?;
+        Ok(json!({ "done": true, "agent": name }))
+    }
+
+    /// manager.ts readTranscript: the latest of any agent's transcript, short, oldest first (turn
+    /// markers left out). A paired Mac's agent is read there, which the core cannot do yet.
+    async fn read_transcript(&self, core: &Runtime, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            let agent = need(text(args, "agent_id", 1, 100))?;
+            let limit = match args.get("limit") {
+                None => 20,
+                Some(Value::Number(n)) => match n.as_f64() {
+                    Some(x) if x.fract() == 0.0 && (1.0..=50.0).contains(&x) => x as usize,
+                    _ => return Err(()),
+                },
+                Some(_) => return Err(()),
+            };
+            Ok((agent, limit))
+        })();
+        let Ok((reference, limit)) = parsed else { return fail(400, "Give an agent id or name, and a limit from 1 to 50.") };
+        if crate::state::mailbox::is_remote_id(js::trim(&reference)) {
+            return fail(503, "Reading a paired Mac's transcript is not live in the Rust core yet.");
+        }
+        let agent = teammate_or_self(&*core.store.lock().await, &reference)?;
+        let path = core.data_dir.join("transcripts").join(format!("{}.jsonl", js::string(agent.get("id"))));
+        // store.readEntries(id, 400): the transcript's recent entries, the newest 400 of them.
+        let bytes = tokio::task::spawn_blocking(move || {
+            let mut transcript = crate::transcripts::Transcript::new();
+            let _ = transcript.sync(&path);
+            let mut out = Vec::new();
+            transcript.write_entries(None, &mut out);
+            out
+        })
+        .await
+        .unwrap_or_default();
+        let entries: Vec<Value> = serde_json::from_slice(&bytes).unwrap_or_default();
+        let recent = &entries[entries.len().saturating_sub(400)..];
+        let shown: Vec<&Value> = recent.iter().filter(|e| !js::is(e, "kind", "turn")).collect();
+        let shown = &shown[shown.len().saturating_sub(limit)..];
+        let mut who = Map::new();
+        for key in ["id", "name", "status", "activity", "lastSummary"] {
+            if let Some(v) = agent.get(key) { who.insert(key.into(), v.clone()); }
+        }
+        if let Some(machine) = agent.get("machine").filter(|m| js::truthy(Some(m))) {
+            who.insert("machine".into(), machine.get("name").cloned().unwrap_or(Value::Null));
+        }
+        let entries: Vec<Value> = shown
+            .iter()
+            .map(|e| {
+                let mut out = Map::new();
+                out.insert("at".into(), json!(js::iso_time(e.get("ts").and_then(Value::as_f64).unwrap_or(0.0))));
+                if let Some(kind) = e.get("kind") { out.insert("kind".into(), kind.clone()); }
+                match e.get("tool").filter(|t| js::truthy(Some(t))) {
+                    Some(tool) => {
+                        if let Some(name) = tool.get("name") { out.insert("tool".into(), name.clone()); }
+                        out.insert("summary".into(), json!(js::clip(tool.get("summary").and_then(Value::as_str).unwrap_or(""), 200)));
+                        if let Some(status) = tool.get("status") { out.insert("status".into(), status.clone()); }
+                    }
+                    None => { out.insert("text".into(), json!(js::clip(e.get("text").and_then(Value::as_str).unwrap_or(""), 600))); }
+                }
+                Value::Object(out)
+            })
+            .collect();
+        Ok(json!({ "agent": who, "entries": entries }))
     }
 
     /// manager.ts superCommand create_channel.

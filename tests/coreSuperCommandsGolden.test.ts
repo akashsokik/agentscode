@@ -115,11 +115,27 @@ const STEPS: Step[] = [
   { caller: 's9', tool: 'post_to_channel', args: () => ({ channel: 'release', text: 'Paused for now.' }) },
   { user: 'settings', patch: { superPaused: false } },
   { user: 'turn', agent: 's9', source: 'user' },
-  // Last: the agents. The core makes an agent's id at random, so these are compared apart from their ids.
-  /* 71 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
+  // The transcripts, as the turn loop wrote them so far.
+  /* 71 */ { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'Ada', limit: 2 }) },
+  { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'Ada', limit: 0 }) },
+  { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'Nobody' }) },
+  // Last: the agents. The core makes an agent's id at random, so from here on the agents and the newest
+  // Decisions entry are compared, apart from their ids. A session's start and stop are the turn loop's.
+  /* 74 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
   { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Di', project: 'App', projects: ['App'], why: 'Both.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Cy', name: 'Cyd', role: 'reviewer', why: 'Cy reviews now.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Nobody', name: 'x', why: 'y' }) },
+  /* 78 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Cyd', why: 'Its turn went astray.' }) },
+  { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Cyd', why: 'A clean start.' }) },
+  { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Cyd', why: 'A clean start.', approved_ask_id: 'no-such-ask' }) },
+  { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'SuperAgent', why: 'Me.' }) },
+  { caller: 's9', tool: 'new_session', args: () => ({ why: 'Nobody named.' }) },
+  /* 83 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Nobody', why: 'y' }) },
+  { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Bo', why: 'A fresh context for the review.' }) },
+  { user: 'settings', patch: { superPaused: true } },
+  { user: 'turn', agent: 's9', source: 'wake' },
+  { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Bo', why: 'Again.' }) },
+  /* 88 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Bo', why: 'Paused, but a stop is not a start.' }) },
 ];
 
 /** What the commands change in state.json: the agents (who they are), the channels, and the mail. */
@@ -219,8 +235,11 @@ async function run() {
       } else {
         const args = s.args(out);
         const token = tokens[s.caller] ?? 'not-a-token';
+        // What the turn loop wrote is its own: a transcript read is given the transcripts as they are.
+        const dir = path.join(data, 'transcripts');
+        const transcripts = s.tool === 'read_transcript' && fs.existsSync(dir) ? Object.fromEntries(fs.readdirSync(dir).sort().map(f => [f, fs.readFileSync(path.join(dir, f), 'utf8')])) : undefined;
         try { answer = { ok: JSON.parse(JSON.stringify(await manager.commsCall(token, s.tool, args)).replaceAll(fs.realpathSync(root), '<ROOT>').replaceAll(root, '<ROOT>')) }; } catch (err) { answer = { status: (err as { status?: number }).status ?? 500, error: (err as Error).message }; }
-        record = { caller: s.caller, token, tool: s.tool, args };
+        record = { caller: s.caller, token, tool: s.tool, args, ...(transcripts ? { transcripts } : {}) };
       }
       out.push(answer);
       await settle();

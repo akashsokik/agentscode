@@ -9,11 +9,21 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-struct Turns(HashMap<String, (bool, bool)>);
+/// The trace's turns (busy, in a user turn), and a stand-in for the turn loop's Stop and NewSession:
+/// a stop ends the agent's collaborations in mail, as manager.ts stop does; the rest is the loop's.
+struct Turns(HashMap<String, (bool, bool)>, Arc<std::sync::OnceLock<(Arc<Runtime>, Arc<Comms>)>>);
 impl TurnHost for Turns {
     fn busy(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.0) }
     fn in_user_turn(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.1) }
     fn user_turn(&self, agent: &str) -> bool { self.in_user_turn(agent) }
+    fn agent_command(&self, agent: &str, new_session: bool) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), MailError>> + Send>>> {
+        let (core, comms) = self.1.get()?.clone();
+        let agent = agent.to_string();
+        Some(Box::pin(async move {
+            if !new_session { comms.with_mail(&core, |m, cx| m.stop(cx, &agent)).await; }
+            Ok(())
+        }))
+    }
 }
 
 struct Tokens(HashMap<String, String>);
@@ -80,7 +90,9 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     let (mail_clock, mail_ids) = (clock.clone(), n.clone());
     let comms = Arc::new(Comms::with_clock(Box::new(move || mail_clock.now()), Box::new(move || format!("u{}", mail_ids.fetch_add(1, Ordering::SeqCst) + 1))));
     comms.set_tokens(Arc::new(Tokens(golden["tokens"].as_object().unwrap().iter().map(|(id, t)| (t.as_str().unwrap().to_string(), id.clone())).collect())));
-    comms.set_turn_host(Arc::new(Turns(golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect())));
+    let loop_part = Arc::new(std::sync::OnceLock::new());
+    let _ = loop_part.set((core.clone(), comms.clone()));
+    comms.set_turn_host(Arc::new(Turns(golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect(), loop_part)));
     let desk_clock = clock.clone();
     let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(move || desk_clock.now()));
     desk.attach(&core);
@@ -93,6 +105,7 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     core.presentation.set_engines_for_test(json!({ "claude": engine, "codex": engine, "orcacode": engine, "antigravity": engine }));
     // The core makes an agent's id at random: each made here is named by the trace's id from then on.
     let mut ids: Vec<(String, String)> = Vec::new();
+    let mut parted = false;
     let named = |text: String, ids: &[(String, String)]| ids.iter().fold(text, |t, (ours, theirs)| t.replace(ours, theirs));
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
         let (label, out) = if let Some(user) = step["user"].as_str() {
@@ -140,6 +153,11 @@ async fn the_commands_replay_the_typescript_managers_trace() {
             };
             (format!("step {i}: the user's {user}"), out)
         } else {
+            // A transcript read: the transcripts as the trace's turn loop wrote them (ACH-405's part).
+            for (name, text) in step["transcripts"].as_object().into_iter().flatten() {
+                std::fs::create_dir_all(data.join("transcripts")).unwrap();
+                std::fs::write(data.join("transcripts").join(name), text.as_str().unwrap()).unwrap();
+            }
             let out = match comms.comms_call(&core, Some(issues.clone()), step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
                 Ok(v) => {
                     if let (Some(ours), Some(theirs)) = (v["created"]["id"].as_str(), step["out"]["ok"]["created"]["id"].as_str()) {
@@ -154,7 +172,8 @@ async fn the_commands_replay_the_typescript_managers_trace() {
         assert_eq!(jsjson::to_string(&out), jsjson::to_string(&step["out"]), "{label}: the answer");
         core.flush().await.unwrap();
         let (have, want) = (serde_json::from_str::<Value>(&named(jsjson::to_string(&files(&data, &root)), &ids)).unwrap(), &step["files"]);
-        if matches!(step["tool"].as_str(), Some("create_agent" | "update_agent")) {
+        parted |= step["tool"] == "create_agent";
+        if parted {
             // Past the agents' random ids the counters part: the agents and the newest Decisions entry
             // (but for its own id) are compared, not the files' ids.
             assert_eq!(jsjson::to_string(&have["state"]["agents"]), jsjson::to_string(&want["state"]["agents"]), "{label}: the agents");
