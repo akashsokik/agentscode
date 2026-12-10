@@ -56,7 +56,7 @@ test('a merge-tree conflict leaves main unchanged and cleans the verifier', asyn
   const main = git(f.root, 'rev-parse', 'HEAD').trim();
   git(f.root, 'checkout', '-q', 'feat/ACH-212'); fs.writeFileSync(path.join(f.root, 'base.txt'), 'feature edit\n'); git(f.root, 'add', 'base.txt'); git(f.root, 'commit', '-qm', 'conflict');
   const sha = git(f.root, 'rev-parse', 'HEAD').trim(); git(f.root, 'checkout', '-q', 'main');
-  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha, check: checks }), /conflict/);
+  await assert.rejects(mergeIssue({ repo: f.root, branch: 'feat/ACH-212', sha, check: checks }), /^Error: feat\/ACH-212 conflicts with main: CONFLICT \(\S+\): Merge conflict in \S+\. Merge main into it and resubmit\.$/);
   assert.equal(git(f.root, 'rev-parse', 'HEAD').trim(), main);
   assert.deepEqual(git(f.root, 'worktree', 'list', '--porcelain').trim().split('\n').length, 3, 'only main and feature registrations remain');
 });

@@ -98,7 +98,12 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     const tip = await command(run, repo, lock.token, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`);
     if (tip.code !== 0 || tip.stdout.trim().toLowerCase() !== options.sha.toLowerCase()) fail(`${branch} no longer points at the reviewed SHA.`);
     const preview = await command(run, repo, lock.token, 'merge-tree', '--write-tree', base.stdout.trim(), options.sha);
-    if (preview.code !== 0) fail(`Merge conflict preview failed: ${preview.stderr.trim()}`);
+    // Exit 1 is a conflict: git lists each in its messages ("CONFLICT (content): Merge conflict in a.txt").
+    if (preview.code === 1) {
+      const conflicts = [...new Set(preview.stdout.split('\n').filter(line => line.startsWith('CONFLICT')).map(line => line.trim()))];
+      fail(`${branch} conflicts with main${conflicts.length ? `: ${conflicts.slice(0, 5).join('; ')}${conflicts.length > 5 ? `; and ${conflicts.length - 5} more` : ''}` : ''}. Merge main into it and resubmit.`);
+    }
+    if (preview.code !== 0) fail(`Merge conflict preview failed: ${preview.stderr.trim() || `git merge-tree exited with code ${preview.code}`}`);
     const expectedTree = preview.stdout.trim().split(/\s+/)[0];
     const add = await command(run, repo, lock.token, '-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '--detach', worktree, base.stdout.trim());
     if (add.code !== 0) fail(`Could not create the pinned verification worktree: ${add.stderr.trim()}`);
