@@ -31,6 +31,8 @@ pub mod routes;
 pub mod lifecycle;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
+// The issues' updates feed (ACH-425): issueUpdates, ledUpdates, heldNotes and the SuperAgent's feed notes.
+pub mod issue_feed;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
 pub mod ref_mentions;
 pub mod issue_links;
