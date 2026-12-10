@@ -491,6 +491,30 @@ impl Lookup {
     }
 }
 
+/// manager.ts urgentFrom (ACH-149): mail from the SuperAgent, from a lead of one of the agent's
+/// projects, or from the lead of an issue it holds or reviews (the project's live lead, or the
+/// batch's) reaches it inside its turn. Never the SuperAgent's own, never from itself, never from a
+/// sender the user stopped.
+pub fn urgent_from(store: &Store, issues: &[Value], agent: &str, from: &str) -> bool {
+    let Some(record) = store.agent(agent) else { return false };
+    if js::is(record, "role", "super") || from == agent { return false; }
+    let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(jsjson::get(a, "id")));
+    if super_id.as_deref() == Some(from) { return true; }
+    let Some(sender) = store.agent(from) else { return false };
+    if js::has(sender, "stoppedByUser") { return false; }
+    let ids: Vec<String> = record.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    if ids.iter().filter_map(|p| store.project(p)).any(|p| js::is(p, "leadId", from)) { return true; }
+    let lead_for = |issue: &Value| -> Option<String> {
+        let project = issue.get("projectId").and_then(Value::as_str).and_then(|p| store.project(p))?;
+        let lead = project.get("leadId").and_then(Value::as_str).and_then(|l| store.agent(l))?;
+        (!js::has(lead, "stoppedByUser")).then(|| js::string(jsjson::get(lead, "id")))
+    };
+    issues.iter().any(|i| {
+        let holds = i.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(agent) || i.get("review").and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(agent);
+        holds && (lead_for(i).as_deref() == Some(from) || i.get("batch").and_then(|b| b.get("leadId")).and_then(Value::as_str) == Some(from))
+    })
+}
+
 /// An event to every window, through the core hub.
 pub fn emit(core: &Runtime, value: Value) {
     match ServerEvent::parse(value) {
@@ -541,26 +565,8 @@ impl Delivery for CoreHost<'_> {
     /// manager.ts urgentFrom (ACH-149): mail from the SuperAgent, from a lead of one of the agent's
     /// projects, or from the lead of an issue it holds or reviews, reaches it inside its turn.
     fn urgent_in(&mut self, store: &Store, agent: &str, message: &Value) -> bool {
-        let from = js::string(jsjson::get(message, "fromAgentId"));
-        let Some(record) = store.agent(agent) else { return false };
-        if js::is(record, "role", "super") || from == agent { return false; }
-        let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(jsjson::get(a, "id")));
-        if super_id.as_deref() == Some(from.as_str()) { return true; }
-        let Some(sender) = store.agent(&from) else { return false };
-        if js::has(sender, "stoppedByUser") { return false; }
-        let ids: Vec<String> = record.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
-        if ids.iter().filter_map(|p| store.project(p)).any(|p| js::is(p, "leadId", &from)) { return true; }
-        let lead_for = |issue: &Value| -> Option<String> {
-            let project = issue.get("projectId").and_then(Value::as_str).and_then(|p| store.project(p))?;
-            let lead = project.get("leadId").and_then(Value::as_str).and_then(|l| store.agent(l))?;
-            (!js::has(lead, "stoppedByUser")).then(|| js::string(jsjson::get(lead, "id")))
-        };
-        let Some(issues) = self.issues.as_ref() else { return false };
-        let list: Vec<Value> = issues.store.issues().map(|l| l.iter().filter_map(|i| serde_json::to_value(i).ok()).collect()).unwrap_or_default();
-        list.iter().any(|i| {
-            let holds = i.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(agent) || i.get("review").and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(agent);
-            holds && (lead_for(i).as_deref() == Some(from.as_str()) || i.get("batch").and_then(|b| b.get("leadId")).and_then(Value::as_str) == Some(from.as_str()))
-        })
+        let issues: Vec<Value> = self.issues.as_ref().and_then(|i| i.store.issues().ok()).map(|l| l.iter().filter_map(|i| serde_json::to_value(i).ok()).collect()).unwrap_or_default();
+        urgent_from(store, &issues, agent, &js::string(jsjson::get(message, "fromAgentId")))
     }
     fn queued(&mut self, message: &Value) { self.queued.push(message.clone()); }
 }

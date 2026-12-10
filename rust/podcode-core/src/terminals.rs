@@ -751,8 +751,13 @@ enum Startup {
     Done { output: Vec<u8>, answered: bool },
 }
 
+/// How much start-up output is held back waiting for the query: past it, the output is shown as it is.
+const STARTUP_HOLD: usize = 256;
+
 /// The first output, as far as ConPTY's start-up cursor query goes (ACH-382): taken out and answered when
-/// it is there; held back only while the output so far ends in a piece of it; else shown as it is.
+/// it is there; held back while the output so far ends in a piece of it, or is still only escape
+/// sequences (ConPTY's mode settings can come in a read of their own before the query, ACH-390), up to
+/// STARTUP_HOLD bytes; else shown as it is.
 fn startup_query(early: &mut Vec<u8>, chunk: &[u8]) -> Startup {
     early.extend_from_slice(chunk);
     if let Some(at) = early.windows(CURSOR_QUERY.len()).position(|w| w == CURSOR_QUERY) {
@@ -761,8 +766,50 @@ fn startup_query(early: &mut Vec<u8>, chunk: &[u8]) -> Startup {
         return Startup::Done { output, answered: true };
     }
     let partial = (1..CURSOR_QUERY.len()).any(|n| early.ends_with(&CURSOR_QUERY[..n]));
-    if partial && early.len() < 64 { return Startup::Wait; }
+    if (partial || only_escapes(early)) && early.len() < STARTUP_HOLD { return Startup::Wait; }
     Startup::Done { output: std::mem::take(early), answered: false }
+}
+
+/// Whether the bytes are only escape sequences, the last one perhaps cut short by the read: CSI
+/// (ESC [ parameters, intermediates, a final byte), OSC (ESC ] up to BEL or ESC \), or ESC with
+/// intermediates and a final byte (ESC 7, ESC ( B). Any text, or a byte no sequence takes, is not.
+fn only_escapes(bytes: &[u8]) -> bool {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != 0x1b { return false; }
+        match bytes.get(i + 1) {
+            None => return true,
+            Some(b'[') => {
+                let mut j = i + 2;
+                while bytes.get(j).is_some_and(|b| (0x20..=0x3f).contains(b)) { j += 1; }
+                match bytes.get(j) {
+                    None => return true,
+                    Some(b) if (0x40..=0x7e).contains(b) => i = j + 1,
+                    Some(_) => return false,
+                }
+            }
+            Some(b']') => {
+                let Some(k) = bytes[i + 2..].iter().position(|&b| b == 0x07 || b == 0x1b) else { return true };
+                let end = i + 2 + k;
+                match (bytes[end], bytes.get(end + 1)) {
+                    (0x07, _) => i = end + 1,
+                    (_, None) => return true,
+                    (_, Some(b'\\')) => i = end + 2,
+                    (_, Some(_)) => return false,
+                }
+            }
+            Some(_) => {
+                let mut j = i + 1;
+                while bytes.get(j).is_some_and(|b| (0x20..=0x2f).contains(b)) { j += 1; }
+                match bytes.get(j) {
+                    None => return true,
+                    Some(b) if (0x30..=0x7e).contains(b) => i = j + 1,
+                    Some(_) => return false,
+                }
+            }
+        }
+    }
+    true
 }
 
 #[cfg(test)]
@@ -977,6 +1024,35 @@ mod tests {
         let mut early = Vec::new();
         assert_eq!(startup_query(&mut early, b"plain\x1b"), Startup::Wait);
         assert_eq!(startup_query(&mut early, b"[31mred"), done(b"plain\x1b[31mred", false));
+    }
+
+    /// ACH-390: ConPTY's mode settings in a read of their own, the query in the next: still answered.
+    #[test]
+    fn the_query_after_a_read_of_only_escape_sequences_is_still_answered() {
+        let done = |output: &[u8], answered: bool| Startup::Done { output: output.to_vec(), answered };
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"\x1b[?9001h"), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"\x1b[6n"), done(b"\x1b[?9001h", true));
+        // Several reads, a sequence cut in two, a title (OSC) and a charset (ESC ( B) among them.
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"\x1b[?90"), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"01h\x1b[?1004h\x1b]0;C:\\Windows\x07"), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"\x1b]0;t\x1b\\\x1b(B\x1b7"), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"\x1b[6n\x1b[?25lC:\\>"), done(b"\x1b[?9001h\x1b[?1004h\x1b]0;C:\\Windows\x07\x1b]0;t\x1b\\\x1b(B\x1b7\x1b[?25lC:\\>", true));
+        // Text after the escape sequences, with no query: shown at once, nothing answered.
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"\x1b[?9001h"), Startup::Wait);
+        assert_eq!(startup_query(&mut early, b"\x1b[?25h$ "), done(b"\x1b[?9001h\x1b[?25h$ ", false));
+        // A byte no sequence takes ends the wait as text does.
+        let mut early = Vec::new();
+        assert_eq!(startup_query(&mut early, b"\x1b[?9001\x01"), done(b"\x1b[?9001\x01", false));
+        // Only so much is held: escape sequences up to STARTUP_HOLD bytes with no query are shown.
+        let mut early = Vec::new();
+        let modes = b"\x1b[?1004h".repeat(STARTUP_HOLD / 8);
+        assert_eq!(startup_query(&mut early, &modes[..STARTUP_HOLD - 8]), Startup::Wait);
+        assert_eq!(startup_query(&mut early, &modes[STARTUP_HOLD - 8..]), done(&modes, false));
+        assert_eq!(startup_query(&mut Vec::new(), b"\x1b]0;unended title"), Startup::Wait, "an OSC cut short");
+        assert_eq!(startup_query(&mut Vec::new(), b"\x1b]0;t\x1bx"), done(b"\x1b]0;t\x1bx", false), "ESC inside an OSC that is not its end");
     }
 
     #[cfg(unix)]

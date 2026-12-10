@@ -349,7 +349,12 @@ fn add_entry(core: &Runtime, store: &crate::state::store::Store, agent_id: &str,
 
 /// manager.ts create (POST /api/agents). A first task is the turn loop's to send (ACH-346): until it
 /// runs in the core, a create that carries one answers 503 before anything is made.
-pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> {
+pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, ApiError> { create_agent_as(core, req, false).await }
+
+/// manager.ts create with `{ super }` (createSuper, ACH-405): the role is the SuperAgent's, never
+/// one picked from ROLES; read-only on every engine; its preset's soul; and its own look, so no
+/// avatar is stored.
+pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -> Result<Value, ApiError> {
     let engine = req.get("engine").and_then(Value::as_str).filter(|e| rules::ENGINES.contains(e)).ok_or_else(|| bad("Pick Claude Code, Codex, OrcaCode or Antigravity."))?.to_owned();
     let engines = core.presentation.engines().await.clone();
     let models = core.presentation.models();
@@ -365,8 +370,8 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
             return Err(bad("An agent with no project cannot have its own worktree. Pick a project, or turn the worktree off."));
         }
         let name = agent_name(&store, req.get("name"), None)?;
-        let role = match req.get("role") { None | Some(Value::Null) => "dev".to_owned(), Some(r) => js_string(r) };
-        if !rules::ROLES.iter().any(|r| r.id == role) {
+        let role = if as_super { "super".to_owned() } else { match req.get("role") { None | Some(Value::Null) => "dev".to_owned(), Some(r) => js_string(r) } };
+        if !as_super && !rules::ROLES.iter().any(|r| r.id == role) {
             return Err(bad("Unknown agent role."));
         }
         let preset = rules::role_preset(&role);
@@ -377,7 +382,7 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
         if !task.is_empty() {
             return Err(err(503, "core route not ported"));
         }
-        let autonomy = req.get("autonomy").and_then(Value::as_str).filter(|a| rules::AUTONOMIES.contains(a)).unwrap_or(preset.autonomy).to_owned();
+        let autonomy = if as_super { "readonly".to_owned() } else { req.get("autonomy").and_then(Value::as_str).filter(|a| rules::AUTONOMIES.contains(a)).unwrap_or(preset.autonomy).to_owned() };
         let model = clip(trim(&text(req.get("model"))), rules::MODEL_MAX);
         let tier = slice_units(trim(&text(req.get("serviceTier"))), 40);
         let catalog = &models[engine.as_str()];
@@ -426,7 +431,7 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
         let taken: Vec<Look> = store.agents().map(rules::agent_look).collect();
         rules::fresh_look(&taken, &mut math_random)
     });
-    agent.insert("avatar".into(), look.to_json());
+    if !as_super { agent.insert("avatar".into(), look.to_json()); }
     agent.insert("projectIds".into(), json!(project_ids));
     agent.insert("worktree".into(), worktree.as_ref().map(|w| w.json()).unwrap_or(Value::Null));
     agent.insert("home".into(), json!(home.to_string_lossy()));
@@ -437,7 +442,8 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
     agent.insert("autonomy".into(), json!(autonomy));
     agent.insert("useMcp".into(), json!(engine == "claude" && truthy(req.get("useMcp"))));
     agent.insert("role".into(), json!(role));
-    let instructions = match req.get("instructions") { None | Some(Value::Null) => rules::role_preset(&role).instructions.to_owned(), Some(v) => js_string(v) };
+    let preset_soul = if as_super { rules::SUPER_INSTRUCTIONS } else { rules::role_preset(&role).instructions };
+    let instructions = match req.get("instructions") { None | Some(Value::Null) => preset_soul.to_owned(), Some(v) => js_string(v) };
     agent.insert("instructions".into(), json!(slice_units(trim(&instructions), rules::SOUL_LIMIT)));
     for (key, value) in [("status", json!("idle")), ("activity", json!("")), ("currentTask", Value::Null), ("sessionId", Value::Null), ("createdAt", json!(now)), ("lastActiveAt", json!(now)), ("turnStartedAt", Value::Null), ("unread", json!(false)), ("costUsd", json!(0)), ("tokens", json!(0)), ("turns", json!(0)), ("queued", json!(0)), ("lastSummary", json!("")), ("error", Value::Null)] {
         agent.insert(key.into(), value);

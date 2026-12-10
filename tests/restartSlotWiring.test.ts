@@ -6,6 +6,9 @@ import { AgentManager } from '../server/manager.ts';
 import type { RestartCheckName, RestartSlotOptions, RestartState } from '../server/restartSlot.ts';
 import type { SuperStore } from '../server/superAgent.ts';
 import { FakeRunner, harness, projectDir, settle } from './helpers.ts';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { handProcessToRust, restartSlotInRust } from '../server/processCore.ts';
 
 // ACH-215 (ACH-176 b): take_action restart arms the restart slot (server/restartSlot.ts, ACH-214) instead
 // of a verifier an agent runs. The restart's one Decisions log entry follows the slot's state file in
@@ -197,7 +200,8 @@ test('only the real server can start the slot; with no project named, PodCode\'s
   t.manager.restartSlotStart = null;
   await assert.rejects(t.restart(), e => status(e) === 409 && /runs only in the PodCode app/.test((e as Error).message));
   assert.equal(t.entries().length, 0);
-  assert.match(fs.readFileSync(new URL('../server/index.ts', import.meta.url), 'utf8'), /^manager\.restartSlotStart = launchRestartWorker;$/m, 'wired where the server starts');
+  // Wired where the server starts: podcode-core launches it when it owns the "process" family (ACH-408).
+  assert.match(fs.readFileSync(new URL('../server/index.ts', import.meta.url), 'utf8'), /^manager\.restartSlotStart = processInRust\(\) \? restartSlotInRust : launchRestartWorker;$/m, 'wired where the server starts');
   // No project named: the one project holding PodCode's restart scripts.
   t.standIn(t.manager);
   for (const file of ['scripts/restart-desktop.sh', 'server/restartSlot.ts']) {
@@ -207,4 +211,48 @@ test('only the real server can start the slot; with no project named, PodCode\'s
   const token = t.runners.get(t.sup.id)!.at(-1)!.ctx.commsToken!;
   await t.manager.commsTool(token, 'take_action', { kind: 'restart', summary: 'Restart', why: 'x', agent: 'Ada', undo: 'Back.' });
   assert.equal(t.slot.starts.at(-1)?.repo, t.repoDir);
+});
+
+/** A stand-in podcode-core for the restart worker's start: records each request, answers as `answer` says. */
+async function restartCore(answer: (body: RestartSlotOptions) => { status: number; json: unknown }) {
+  const seen: { path: string; body: RestartSlotOptions }[] = [];
+  const server = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', chunk => { text += chunk; });
+    req.on('end', () => {
+      const body = JSON.parse(text || '{}') as RestartSlotOptions;
+      seen.push({ path: req.url ?? '', body });
+      const out = answer(body);
+      res.writeHead(out.status, { 'content-type': 'application/json' }).end(JSON.stringify(out.json));
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
+}
+
+test('ACH-408: with the process family on Rust, podcode-core starts the worker: the options the manager settled, its state on the entry, its refusal word for word', async () => {
+  const t = await team();
+  const queued = slotState('queued');
+  let refuse = false;
+  const core = await restartCore(() => refuse ? { status: 409, json: { error: 'Use a stable Node runtime outside the replaceable app bundle.' } } : { status: 200, json: { pid: 4242, state: queued } });
+  handProcessToRust({ url: core.url, key: 'the-key' });
+  t.manager.restartSlotStart = restartSlotInRust;
+  try {
+    const armed = await t.restart();
+    assert.equal((armed.receipt as { restart: string }).restart, 'queued');
+    assert.equal(t.entries().length, 1, 'one Decisions entry follows it');
+    assert.equal(core.seen[0].path, '/__core/process/restart-slot/start');
+    assert.deepEqual(Object.keys(core.seen[0].body), ['repo', 'dataDir', 'appPath', 'runtime', 'origin'], 'the paths the manager settled, never an agent\'s');
+    assert.equal(core.seen[0].body.appPath, path.join(t.dir, 'PodCode.app'));
+    // Done since: a new run, and the core's refusal comes back as the slot's own would.
+    t.slot.state = slotState('needs_attention');
+    refuse = true;
+    await assert.rejects(t.restart(), (e: unknown) => (e as { status?: number }).status === 409 && (e as Error).message === 'The restart slot did not start: Use a stable Node runtime outside the replaceable app bundle.');
+    // The core unreachable: an error, never a worker started here instead.
+    await core.close();
+    await assert.rejects(restartSlotInRust(core.seen[0].body), /did not start the restart worker/);
+  } finally {
+    handProcessToRust(null);
+  }
 });
