@@ -57,6 +57,31 @@ impl Look {
     pub fn to_json(self) -> Value { json!({ "shape": self.shape, "color": self.color, "eyes": self.eyes }) }
 }
 
+/// shared/avatar.ts AVATAR_FILL: each colour's fill.
+pub fn avatar_fill(color: &str) -> &'static str {
+    match color {
+        "teal" => "#02b5a2",
+        "orange" => "#ff852f",
+        "indigo" => "#686efe",
+        "violet" => "#a163ff",
+        "rose" => "#ff398f",
+        "amber" => "#f6b001",
+        "green" => "#02bb5c",
+        "sky" => "#0ba0ff",
+        "coral" => "#ff5d43",
+        "slate" => "#7c85a5",
+        "olive" => "#a4b703",
+        "plum" => "#db2bcd",
+        "red" => "#df045a",
+        "yellow" => "#fed806",
+        "mint" => "#0bef90",
+        "cyan" => "#07dddf",
+        "magenta" => "#c18dfe",
+        "pink" => "#ffa0da",
+        _ => "",
+    }
+}
+
 pub const SUPER_LOOK: Look = Look { shape: "block", color: "violet", eyes: "round" };
 
 /// FNV-1a over the id's UTF-16 units.
