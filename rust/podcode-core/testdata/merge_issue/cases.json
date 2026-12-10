@@ -1127,6 +1127,564 @@
       "tmp": []
     },
     {
+      "name": "a Rust workspace is checked too: its tests, then clippy",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "base.txt",
+          "text": "base\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat/ACH-212"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "write": "package.json",
+          "text": "{\"name\":\"x\",\"scripts\":{\"test:rust\":\"node scripts/cargo-check.mjs test\",\"lint:rust\":\"node scripts/cargo-check.mjs clippy\"}}"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        }
+      ],
+      "merge": {
+        "branch": "feat/ACH-212"
+      },
+      "checks": {},
+      "answer": {
+        "mergeSha": "880aae44383c24d7dfaa1fc95ef180d4b26b3604",
+        "treeSha": "0488fe8a321e8b6713dd41425315f586ac683c73",
+        "checks": [
+          {
+            "name": "typecheck",
+            "exitCode": 0,
+            "log": "$BASE/tmp/podcode-merge-<uuid1>/typecheck.log"
+          },
+          {
+            "name": "test",
+            "exitCode": 0,
+            "log": "$BASE/tmp/podcode-merge-<uuid1>/test.log"
+          },
+          {
+            "name": "test:rust",
+            "exitCode": 0,
+            "log": "$BASE/tmp/podcode-merge-<uuid1>/test:rust.log"
+          },
+          {
+            "name": "lint:rust",
+            "exitCode": 0,
+            "log": "$BASE/tmp/podcode-merge-<uuid1>/lint:rust.log"
+          }
+        ],
+        "logs": [
+          "$BASE/tmp/podcode-merge-<uuid1>/typecheck.log",
+          "$BASE/tmp/podcode-merge-<uuid1>/test.log",
+          "$BASE/tmp/podcode-merge-<uuid1>/test:rust.log",
+          "$BASE/tmp/podcode-merge-<uuid1>/lint:rust.log"
+        ]
+      },
+      "sha": "65a01a0c92552777814e8935fdd3ff3167ea1c1f",
+      "calls": [
+        {
+          "command": "git",
+          "args": [
+            "check-ref-format",
+            "--branch",
+            "feat/ACH-212"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "HEAD"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "status",
+            "--porcelain"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "HEAD^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-tree",
+            "--write-tree",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
+            "65a01a0c92552777814e8935fdd3ff3167ea1c1f"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/podcode-merge-<uuid1>",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "merge",
+            "--no-ff",
+            "-m",
+            "Merge feat/ACH-212: reviewed 65a01a0c92552777814e8935fdd3ff3167ea1c1f",
+            "65a01a0c92552777814e8935fdd3ff3167ea1c1f"
+          ],
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ],
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "merge",
+            "--ff-only",
+            "880aae44383c24d7dfaa1fc95ef180d4b26b3604"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/podcode-merge-<uuid1>"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        }
+      ],
+      "seen": [
+        {
+          "name": "typecheck",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 65a01a0c92552777814e8935fdd3ff3167ea1c1f Merge feat/ACH-212: reviewed 65a01a0c92552777814e8935fdd3ff3167ea1c1f"
+        },
+        {
+          "name": "test",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 65a01a0c92552777814e8935fdd3ff3167ea1c1f Merge feat/ACH-212: reviewed 65a01a0c92552777814e8935fdd3ff3167ea1c1f"
+        },
+        {
+          "name": "test:rust",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 65a01a0c92552777814e8935fdd3ff3167ea1c1f Merge feat/ACH-212: reviewed 65a01a0c92552777814e8935fdd3ff3167ea1c1f"
+        },
+        {
+          "name": "lint:rust",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 65a01a0c92552777814e8935fdd3ff3167ea1c1f Merge feat/ACH-212: reviewed 65a01a0c92552777814e8935fdd3ff3167ea1c1f"
+        }
+      ],
+      "main": "880aae44383c24d7dfaa1fc95ef180d4b26b3604",
+      "head": "880aae44383c24d7dfaa1fc95ef180d4b26b3604 4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 65a01a0c92552777814e8935fdd3ff3167ea1c1f 0488fe8a321e8b6713dd41425315f586ac683c73 Merge feat/ACH-212: reviewed 65a01a0c92552777814e8935fdd3ff3167ea1c1f",
+      "refs": [
+        "refs/heads/feat/ACH-212 65a01a0c92552777814e8935fdd3ff3167ea1c1f",
+        "refs/heads/main 880aae44383c24d7dfaa1fc95ef180d4b26b3604"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo",
+        "branch refs/heads/main"
+      ],
+      "lock": null,
+      "tmp": []
+    },
+    {
+      "name": "a Rust compile error on the merged tree blocks the merge; main stays",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "base.txt",
+          "text": "base\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat/ACH-212"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "write": "package.json",
+          "text": "{\"name\":\"x\",\"scripts\":{\"test:contract\":\"c\",\"test:rust\":\"t\",\"lint:rust\":\"l\"}}"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        }
+      ],
+      "merge": {
+        "branch": "feat/ACH-212",
+        "issueKey": "ACH-423"
+      },
+      "checks": {
+        "test:rust": {
+          "exitCode": 101,
+          "failure": "test:rust failed in the pinned merge worktree: it exited with code 101 and named no failing test."
+        }
+      },
+      "answer": {
+        "error": "test:rust failed in the pinned merge worktree: it exited with code 101 and named no failing test. Log: $BASE/tmp/podcode-merge-<uuid1>/test:rust.log"
+      },
+      "sha": "860ed569f3cc17a0c25054891a6c8780c56ea7f0",
+      "calls": [
+        {
+          "command": "git",
+          "args": [
+            "check-ref-format",
+            "--branch",
+            "feat/ACH-212"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "HEAD"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "status",
+            "--porcelain"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "HEAD^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "refs/heads/feat/ACH-212^{commit}"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "merge-tree",
+            "--write-tree",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
+            "860ed569f3cc17a0c25054891a6c8780c56ea7f0"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/podcode-merge-<uuid1>",
+            "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "-c",
+            "core.hooksPath=/dev/null",
+            "merge",
+            "--no-ff",
+            "-m",
+            "Merge feat/ACH-212 (ACH-423): reviewed 860ed569f3cc17a0c25054891a6c8780c56ea7f0",
+            "860ed569f3cc17a0c25054891a6c8780c56ea7f0"
+          ],
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ],
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        },
+        {
+          "command": "git",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/podcode-merge-<uuid1>"
+          ],
+          "cwd": "$BASE/repo",
+          "timeoutMs": 60000,
+          "tokenIsLock": true
+        }
+      ],
+      "seen": [
+        {
+          "name": "typecheck",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 860ed569f3cc17a0c25054891a6c8780c56ea7f0 Merge feat/ACH-212 (ACH-423): reviewed 860ed569f3cc17a0c25054891a6c8780c56ea7f0"
+        },
+        {
+          "name": "test",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 860ed569f3cc17a0c25054891a6c8780c56ea7f0 Merge feat/ACH-212 (ACH-423): reviewed 860ed569f3cc17a0c25054891a6c8780c56ea7f0"
+        },
+        {
+          "name": "test:contract",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 860ed569f3cc17a0c25054891a6c8780c56ea7f0 Merge feat/ACH-212 (ACH-423): reviewed 860ed569f3cc17a0c25054891a6c8780c56ea7f0"
+        },
+        {
+          "name": "test:rust",
+          "cwd": "$BASE/tmp/podcode-merge-<uuid1>",
+          "timeoutMs": 900000,
+          "lock": "<uuid2>\n<pid>\n",
+          "modules": null,
+          "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e 860ed569f3cc17a0c25054891a6c8780c56ea7f0 Merge feat/ACH-212 (ACH-423): reviewed 860ed569f3cc17a0c25054891a6c8780c56ea7f0"
+        }
+      ],
+      "main": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e",
+      "head": "4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e  4b36dfd79db36d8c59d1fb032de66b57f0457b65 base",
+      "refs": [
+        "refs/heads/feat/ACH-212 860ed569f3cc17a0c25054891a6c8780c56ea7f0",
+        "refs/heads/main 4d9c7fa2a0bb9b96bcf815ad0df8d83210ff6a6e"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo",
+        "branch refs/heads/main"
+      ],
+      "lock": null,
+      "tmp": []
+    },
+    {
       "name": "node_modules is shared when the lockfiles match",
       "steps": [
         {
