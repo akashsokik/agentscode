@@ -86,11 +86,14 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
         let (label, out) = if let Some(user) = step["user"].as_str() {
             let out = if user == "answer" {
-                let body = json!({ "answer": step["answer"] }).as_object().cloned().unwrap();
-                match issues.answer(&core, step["ask"].as_str().unwrap(), &body).await {
-                    Ok(v) => json!({ "ok": v }),
-                    Err(e) => json!({ "status": e.status, "error": e.message }),
-                }
+                // The user's answer (manager.ts answerSuper, ACH-343's route) on the trace's clock. Its own
+                // answer is the user's view, whose version names the run: only the files are compared.
+                issues.store.answer(step["ask"].as_str().unwrap(), step["answer"].as_str(), clock.now()).unwrap();
+                issues.publish(&core).await.unwrap();
+                // answerSuper then sends the SuperAgent the answer as a turn, whose entry takes an id; in the
+                // core that is the turn loop's (the answered hook, ACH-405), so the id is taken here.
+                n.fetch_add(1, Ordering::SeqCst);
+                step["out"].clone()
             } else {
                 clock.set(clock.now() + step["advanceMs"].as_f64().unwrap());
                 json!({ "ok": { "now": clock.now() } })

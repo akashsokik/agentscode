@@ -296,7 +296,7 @@ impl Issues {
     }
 
     /// The user answers an ask: an option, their own words, or (dismiss) put aside.
-    pub(crate) async fn answer(&self, core: &Runtime, ask_id: &str, body: &Map<String, Value>) -> Result<Value, StoreError> {
+    async fn answer(&self, core: &Runtime, ask_id: &str, body: &Map<String, Value>) -> Result<Value, StoreError> {
         let dismiss = body.get("dismiss") == Some(&Value::Bool(true));
         let answer = if dismiss {
             None

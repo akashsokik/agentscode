@@ -21,7 +21,12 @@ use std::sync::Arc;
 const ASK_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The commands this slice answers (manager.ts SUPER_TOOLS, as they are ported).
-pub const SUPER_COMMANDS: [&str; 3] = ["ask_user", "list_routines", "propose_routine"];
+pub const SUPER_COMMANDS: [&str; 4] = ["ask_user", "list_routines", "propose_routine", "take_action"];
+
+/// shared/autonomy.ts FULL_ACTIONS: the kinds Full does without asking, each with how it is undone.
+const FULL_ACTIONS: [&str; 8] = ["merge", "restart", "push", "release", "deploy", "cleanup", "project", "costly"];
+/// shared/autonomy.ts NEEDS_BACKUP.
+const NEEDS_BACKUP: [&str; 2] = ["cleanup", "delete_data"];
 
 type Args = Map<String, Value>;
 
@@ -65,6 +70,8 @@ pub struct SuperDesk {
     issues: Arc<Issues>,
     comms: Arc<Comms>,
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
+    /// Approvals a take_action is using now (manager.ts reservedAsks), so two cannot both use one.
+    reserved: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 /// The service: once the issues and mail are up, the commands are on the dispatch.
@@ -107,7 +114,7 @@ impl CommsTool for Tool {
 
 impl SuperDesk {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>, clock: Arc<dyn Fn() -> f64 + Send + Sync>) -> Arc<SuperDesk> {
-        Arc::new(SuperDesk { issues, comms, clock })
+        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()) })
     }
 
     /// The commands on the dispatch, once mail is up.
@@ -130,6 +137,7 @@ impl SuperDesk {
             "ask_user" => self.ask_user(core, caller, args).await,
             "list_routines" => Ok(json!({ "routines": self.store()?.store.routines().map_err(store_error)? })),
             "propose_routine" => self.propose_routine(core, args).await,
+            "take_action" => self.take_action(core, caller, args).await,
             _ => fail(503, format!("{tool} is not live in the Rust core yet.")),
         }
     }
@@ -257,6 +265,196 @@ impl SuperDesk {
         Ok(json!({ "asked": ask, "note": "The user sees it in PodCode; their answer arrives as a later turn. Do not wait or ask again." }))
     }
 
+    /// manager.ts servesUser: the caller's turn is the user's task, or it handles mail in a
+    /// conversation the user started (inUserWorkMail).
+    async fn serves_user(&self, core: &Runtime, caller: &Value) -> bool {
+        if caller.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") {
+            return true;
+        }
+        let id = js::string(caller.get("id"));
+        self.comms
+            .with_mail(core, |mailbox, cx| {
+                let Some(message) = mailbox.active_message(cx, &id) else { return false };
+                let conversation = js::string(message.get("conversationId"));
+                cx.store.conversations().iter().any(|c| js::is(c, "id", &conversation) && js::truthy(c.get("userStarted")))
+            })
+            .await
+    }
+
+    // ---- take_action -------------------------------------------------------------------------
+
+    /// manager.ts takeAction (ALL-D9): a step under the user's Autonomy setting, checked here. Never
+    /// rewrites shared history; an ask-first step needs the user's yes to an ask_user question for
+    /// exactly this task; removals name their backup. Then the step goes to the agent (or the agent is
+    /// removed) and Decisions logs it with how to undo it.
+    async fn take_action(&self, core: &Runtime, caller: &Value, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            let kind = need(text(args, "kind", 0, usize::MAX))?;
+            if !super::super_gate::ACTION_KINDS.contains(&kind.as_str()) { return Err(()); }
+            let summary = need(text(args, "summary", 1, 300))?;
+            let why = need(text(args, "why", 1, 500))?;
+            let agent = need(text(args, "agent", 1, 100))?;
+            let task = text(args, "task", 1, 3000)?;
+            let undo = text(args, "undo", 1, 1000)?;
+            let target = text(args, "target", 1, 200)?;
+            let branch = text(args, "branch", 1, 200)?;
+            let issue = text(args, "issue", 1, 40)?;
+            let commit = text(args, "commit", 0, usize::MAX)?;
+            if let Some(c) = &commit {
+                if !(7..=40).contains(&c.len()) || !c.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(()); }
+            }
+            let project = text(args, "project", 1, 200)?;
+            let backup = text(args, "backup", 1, 500)?;
+            let no_undo = text(args, "no_undo", 1, 300)?;
+            let approved = text(args, "approved_ask_id", 1, 100)?;
+            Ok(Action { kind, summary, why, agent, task, undo, target, branch, issue, commit, project, backup, no_undo, approved })
+        })();
+        let Ok(input) = parsed else { return fail(400, "Give a kind, a summary, a why, the agent, and (except for remove_user_agent) the task.") };
+        let kind = input.kind.as_str();
+        let (level, ask_first, paused) = {
+            let store = core.store.lock().await;
+            let settings = store.settings();
+            (js::string(settings.get("superAutonomy")), AskFirst::from_json(settings.get("superAskFirst")), js::truthy(settings.get("superPaused")))
+        };
+        let for_user = self.serves_user(core, caller).await;
+        if !for_user && paused {
+            return fail(409, "The user paused you. Start nothing on your own until they resume.");
+        }
+        // Shared history: rewrite_history never; other kinds get an early warning from the text (the
+        // push check every agent's git runs is the real gate). A force_push the user approved is the one exception.
+        let rewrite = if kind == "force_push" && input.approved.is_some() { None } else { super::super_gate::forbidden_git(&format!("{}\n{}", input.task.as_deref().unwrap_or(""), input.undo.as_deref().unwrap_or(""))) };
+        if kind == "rewrite_history" || rewrite.is_some() {
+            let asks = rewrite.map(|r| format!("That asks for {r}. ")).unwrap_or_default();
+            return fail(403, format!("{asks}Rewriting or force-pushing shared history (main, tags, a pushed branch) is never allowed, at any Autonomy level. Find another way, such as a revert commit."));
+        }
+        // Costly work stays within the daily budget (ALL-D2): no spend is counted under core=rust yet.
+        let target = teammate(&*core.store.lock().await, &input.agent)?;
+        let subject = js::trim(input.target.as_deref().or(input.branch.as_deref()).unwrap_or(&js::string(target.get("name")))).to_string();
+        // Its own new agents (made on its own) it may remove at any level; agents you made, it asks first.
+        let own_agent = kind == "remove_user_agent" && js::is(&target, "createdBy", "super");
+        let verdict = if own_agent { "act" } else { action_verdict(kind, &level, &ask_first) };
+        let mut approval: Option<Value> = None;
+        if verdict == "ask" {
+            let issues = self.store()?;
+            let super_id = js::string(caller.get("id"));
+            let view = issues.store.view(Some(&super_id)).map_err(store_error)?;
+            let found = input.approved.as_ref().and_then(|id| view.get("asks").and_then(Value::as_array).and_then(|asks| asks.iter().find(|a| js::is(a, "id", id))).cloned());
+            let now = self.now();
+            let why = match &found {
+                None => Some("no approved_ask_id given".to_string()),
+                Some(a) => {
+                    let action = a.get("forAction");
+                    let options = a.get("options").and_then(Value::as_array);
+                    if action.is_none_or(|f| !js::is(f, "kind", kind) || js::string(f.get("target")).to_lowercase() != subject.to_lowercase()) {
+                        Some(format!("that question was not for {kind} of \"{subject}\" (ask_user with for_action {{kind: \"{kind}\", target: \"{subject}\", task}})"))
+                    } else if js::string(action.and_then(|f| f.get("taskHash"))) != task_hash(input.task.as_deref()) {
+                        Some("the task is not the one the user approved (ask again with this task)".into())
+                    } else if a.get("answeredAt").is_none() {
+                        Some("the user has not answered it yet".into())
+                    } else if js::truthy(a.get("dismissed")) || a.get("answer") != options.and_then(|o| o.first()) {
+                        Some("the user did not choose Yes".into())
+                    } else if a.get("consumedAt").is_some() || self.reserved.lock().unwrap().contains(&js::string(a.get("id"))) {
+                        Some("that approval was used already".into())
+                    } else if now - a.get("answeredAt").and_then(Value::as_f64).unwrap_or(0.0) > ASK_TTL_MS {
+                        Some("that approval is over a day old".into())
+                    } else {
+                        None
+                    }
+                }
+            };
+            if let Some(why) = why {
+                return fail(409, format!("Your Autonomy setting ({level}) asks the user first for {}: {why}. Ask with ask_user (for_action set; PodCode adds the Yes and No), then call take_action again with approved_ask_id.", kind.replacen('_', " ", 1)));
+            }
+            // Reserved now, before anything waits, so two calls cannot both use it; given back if this one fails.
+            let id = js::string(found.as_ref().and_then(|a| a.get("id")));
+            self.reserved.lock().unwrap().insert(id);
+            approval = found;
+        }
+        let result = self.take_approved(core, caller, &input, verdict, for_user, &target, approval.as_ref(), &level).await;
+        if let Some(a) = &approval {
+            self.reserved.lock().unwrap().remove(&js::string(a.get("id")));
+        }
+        result
+    }
+
+    /// manager.ts takeApprovedAction: the step's own checks, then the hand-off and the log.
+    #[allow(clippy::too_many_arguments)]
+    async fn take_approved(&self, core: &Runtime, caller: &Value, input: &Action, verdict: &str, for_user: bool, target: &Value, approval: Option<&Value>, level: &str) -> Result<Value, MailError> {
+        let kind = input.kind.as_str();
+        let project = match &input.project {
+            Some(p) => {
+                let store = core.store.lock().await;
+                let id = project_ref(&store, p)?;
+                store.project(&id).cloned()
+            }
+            None => None,
+        };
+        // The merge gate, the restart worker and the push-override token run outside this slice.
+        match kind {
+            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: the merge gate is ACH-406's."),
+            "restart" => return fail(503, "take_action restart is not live in the Rust core yet: the restart worker is ACH-408's."),
+            "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
+            _ => {}
+        }
+        if NEEDS_BACKUP.contains(&kind) {
+            let Some(backup) = input.backup.as_deref() else { return fail(400, "Name the backup (a ref in the project, or an existing path) before anything is removed.") };
+            let backup = js::trim(backup);
+            // A path: an existing folder or file under a backups folder, never / or a home folder itself.
+            let path = std::path::Path::new(backup);
+            let as_path = path.is_absolute() && path.exists() && path.components().any(|c| c.as_os_str().to_string_lossy().to_lowercase().contains("backup"));
+            if !as_path {
+                // A ref: a backup/* branch or tag in the project that holds the target commit.
+                let Some(project) = &project else { return fail(400, "Name the project, so the backup ref can be checked there.") };
+                let shaped = backup.strip_prefix("refs/heads/").or_else(|| backup.strip_prefix("refs/tags/")).unwrap_or(backup);
+                let name_ok = shaped.strip_prefix("backup/").is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b)));
+                if !name_ok || Some(backup) == input.branch.as_deref() {
+                    return fail(400, format!("The backup must be a backup/… ref (or a path in a backups folder), not \"{backup}\"."));
+                }
+                let target_ref = input.commit.clone().or_else(|| input.branch.as_ref().map(|b| format!("refs/heads/{b}")));
+                let Some(target_ref) = target_ref else { return fail(400, "Name the branch or commit being removed, so the backup can be checked to hold it.") };
+                let dir = std::path::PathBuf::from(js::string(project.get("path")));
+                let name = js::string(project.get("name"));
+                let ok = |r: Result<crate::work::git::GitResult, crate::work::git::Abort>| r.is_ok_and(|g| g.ok);
+                if !ok(crate::work::git::read(&["rev-parse", "--verify", "--quiet", &format!("{backup}^{{commit}}")], &dir).await) {
+                    return fail(400, format!("The backup \"{backup}\" does not exist in {name}. Make it first."));
+                }
+                if !ok(crate::work::git::read(&["merge-base", "--is-ancestor", &target_ref, backup], &dir).await) {
+                    return fail(400, format!("The backup \"{backup}\" does not hold {}. Make it from that commit first.", input.commit.as_deref().or(input.branch.as_deref()).unwrap_or("")));
+                }
+            }
+        }
+        if verdict == "act" && FULL_ACTIONS.contains(&kind) && input.undo.is_none() && input.no_undo.is_none() {
+            return fail(400, "Say how to undo it (undo), or why it cannot be undone (no_undo).");
+        }
+        let target_id = js::string(target.get("id"));
+        let receipt = if kind == "remove_user_agent" {
+            return fail(503, "take_action remove_user_agent is not live in the Rust core yet: removing an agent through the turn loop is ACH-411's follow-up.");
+        } else {
+            let Some(task) = input.task.as_deref() else { return fail(400, "Give the task: what the agent should do, step by step.") };
+            let backup = input.backup.as_ref().map(|b| format!(" Backup: {b}.")).unwrap_or_default();
+            let criteria = format!("Do exactly this {} step and report_result with evidence (commands and their output).{backup} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.", kind.replacen('_', " ", 1));
+            let delegation = json!({ "kind": "implementation", "task": task, "acceptanceCriteria": criteria, "context": input.why });
+            let from = js::string(caller.get("id"));
+            self.comms.with_mail(core, |mailbox, cx| mailbox.delegate(cx, &from, &target_id, delegation, "")).await?
+        };
+        let mut action = Map::new();
+        action.insert("tool".into(), json!("take_action"));
+        action.insert("why".into(), json!(input.why));
+        action.insert("summary".into(), json!(js::clip(&input.summary, 300)));
+        if for_user { action.insert("forUser".into(), json!(true)); }
+        if verdict == "act" { action.insert("autonomy".into(), json!(level)); }
+        if let Some(undo) = &input.undo {
+            action.insert("undo".into(), json!({ "kind": "reverse", "how": undo, "agentId": target_id }));
+        } else if let Some(no_undo) = &input.no_undo {
+            action.insert("noUndo".into(), json!(no_undo));
+        }
+        let entry = self.record(core, action).await?;
+        if let Some(a) = approval {
+            self.store()?.store.consume_ask(&js::string(a.get("id")), &js::string(entry.get("id")), self.now()).map_err(store_error)?;
+        }
+        Ok(json!({ "done": kind, "by": js::string(target.get("name")), "verdict": verdict, "receipt": receipt }))
+    }
+
     // ---- routines ----------------------------------------------------------------------------
 
     /// manager.ts superCommand propose_routine: it waits for the user to confirm it.
@@ -300,6 +498,25 @@ impl SuperDesk {
         self.record(core, action).await?;
         Ok(json!({ "proposed": routine, "note": "It waits for the user to confirm it in the Routines tab; it never runs before that." }))
     }
+}
+
+/// take_action's input, as takeActionInput reads it.
+struct Action {
+    kind: String,
+    summary: String,
+    why: String,
+    agent: String,
+    task: Option<String>,
+    undo: Option<String>,
+    target: Option<String>,
+    branch: Option<String>,
+    #[allow(dead_code)] // merge's (ACH-406)
+    issue: Option<String>,
+    commit: Option<String>,
+    project: Option<String>,
+    backup: Option<String>,
+    no_undo: Option<String>,
+    approved: Option<String>,
 }
 
 /// manager.ts taskHash: the first 16 hex digits of the trimmed task's SHA-256, or '' for none.
