@@ -55,25 +55,25 @@ export function appExecutable(app, platform) {
 }
 
 /** Files the package must hold: [label, path]. */
-export function requiredFiles(app, platform, arch) {
-  const { resources } = app;
-  const root = path.join(resources, 'app');
-  const modules = path.join(root, 'node_modules');
+export function requiredFiles(pkg, platform, arch) {
+  const { resources } = pkg;
+  const app = path.join(resources, 'app');
+  const modules = path.join(app, 'node_modules');
   return [
     ['app-update.yml (updater feed)', path.join(resources, 'app-update.yml')],
-    ['electron main', path.join(root, 'out', 'electron', 'main.js')],
-    ['electron updater module', path.join(root, 'out', 'electron', 'updater.js')],
-    ['server', path.join(root, 'out', 'server', 'index.js')],
-    ['web app', path.join(root, 'out', 'dist', 'index.html')],
+    ['electron main', path.join(app, 'out', 'electron', 'main.js')],
+    ['electron updater module', path.join(app, 'out', 'electron', 'updater.js')],
+    ['server', path.join(app, 'out', 'server', 'index.js')],
+    ['web app', path.join(app, 'out', 'dist', 'index.html')],
     // The merge-lock git hook (ACH-318): out/server/pushGuard.js reads it from ../scripts/hooks, and
     // installs it as bin/podcode-merge-lock. Without it releases silently have no merge lock.
-    ['podcode-merge-lock hook', path.join(root, 'out', 'scripts', 'hooks', 'podcode-merge-lock')],
+    ['podcode-merge-lock hook', path.join(app, 'out', 'scripts', 'hooks', 'podcode-merge-lock')],
     ['electron-updater', path.join(modules, 'electron-updater', 'package.json')],
     [`claude-agent-sdk ${platform}-${arch}`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, 'package.json')],
     // Third-party notices (ACH-327, ACH-338): NOTICE and the Rust crates' license texts, which
     // build:desktop writes into out/ for the Cargo.lock it builds.
-    ['NOTICE', path.join(root, 'out', 'NOTICE')],
-    ['Rust crates\' license texts', path.join(root, 'out', 'RUST-LICENSES.txt')],
+    ['NOTICE', path.join(app, 'out', 'NOTICE')],
+    ['Rust crates\' license texts', path.join(app, 'out', 'RUST-LICENSES.txt')],
   ];
 }
 
@@ -90,7 +90,7 @@ export function bundledBinaries(app, platform, arch) {
   const ptyDir = ptyDirs.find(dir => existsSync(path.join(dir, 'pty.node'))) ?? ptyDirs[0];
   return [
     // The Rust binaries (ACH-253, ACH-284, ACH-338), extra resources beside the app folder.
-    ['podcode-core (Rust front door)', path.join(resources, exe(platform, 'podcode-core')), true],
+    ['podcode-core (Rust sidecar)', path.join(resources, exe(platform, 'podcode-core')), true],
     ['podcode-engines (Rust engine host)', path.join(resources, exe(platform, 'podcode-engines')), true],
     ['podcode-mcp (Rust comms MCP)', path.join(resources, exe(platform, 'podcode-mcp')), true],
     [`Claude Code (claude-agent-sdk ${platform}-${arch})`, path.join(modules, '@anthropic-ai', `claude-agent-sdk-${platform}-${arch}`, exe(platform, 'claude')), true],
