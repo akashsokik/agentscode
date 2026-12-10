@@ -16,7 +16,7 @@ import { remoteMessageInput, frameRemoteMessage, conversationCapRefusal, NEW_CON
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const M = 'mach_0123abcd';
-const machine = { id: M, name: 'Akashs-Mac-mini.local' };
+const machine = { id: M, name: 'Office-Mac-mini.local' };
 const EMOJI = '\u{1F600}';
 
 /** A string Rust can hold: no lone surrogate (serde_json refuses one on parse). */
@@ -59,7 +59,7 @@ const namespace = [
   { fn: 'splitRemoteId', args: [`${M}--`] },
   { fn: 'splitRemoteId', args: [42] },
 ];
-const nameCases = ['Akashs-Mac-mini.local', 'akashs--mac---mini.LOCAL', 'Mac.local (192.168.1.4)', 'Mac.local  (10.0.0.2)  ', '  Studio  ', 'my laptop', '.local', '-.local', 'a\r.local', 'a b.local', 'a -b.local', '﻿Mac.local﻿', 'a\u0085b.local', 'Mac.local (x (y))', 'Mac.localhost', 'Mac.local\n'];
+const nameCases = ['Office-Mac-mini.local', 'office--mac---mini.LOCAL', 'Mac.local (192.168.1.4)', 'Mac.local  (10.0.0.2)  ', '  Studio  ', 'my laptop', '.local', '-.local', 'a\r.local', 'a b.local', 'a -b.local', '﻿Mac.local﻿', 'a\u0085b.local', 'Mac.local (x (y))', 'Mac.localhost', 'Mac.local\n'];
 const fns = { namespaceIds, remoteAgent, remoteProject, remoteTerminal, remoteBrowserTab, remoteApproval, remoteConversation, remoteEntry, remoteMessage, stripPrefix, remoteId, splitRemoteId, friendlyMachineName };
 for (const name of nameCases) namespace.push({ fn: 'friendlyMachineName', args: [name] });
 for (const c of namespace) {
@@ -128,9 +128,9 @@ const validateCases = validate.map(input => {
 // ---- framing (frameRemoteMessage) ---------------------------------------------------------------
 const agents = [{ id: 'super-1', name: 'SuperAgent', role: 'super' }, { id: 'b1', name: 'Bea', role: 'dev' }, { id: 'c1', name: 'İrem', role: 'dev' }, { id: 'd1', name: 'ΟΔΥΣΣΕΥΣ', role: 'dev' }];
 const frame = [
-  { input: base, device: 'Akashs-Mac-mini.local' },
+  { input: base, device: 'Office-Mac-mini.local' },
   { input: { ...base, toAgentId: 'super-1' }, device: 'Laptop' },
-  { input: { ...base, fromName: 'bea' }, device: 'Akashs-Mac-mini.local' },
+  { input: { ...base, fromName: 'bea' }, device: 'Office-Mac-mini.local' },
   { input: { ...base, fromName: 'BEA' }, device: 'My Laptop' },
   { input: { ...base, fromName: 'i̇rem' }, device: 'x.local' },
   { input: { ...base, fromName: 'οδυσσευς' }, device: 'x.local' },

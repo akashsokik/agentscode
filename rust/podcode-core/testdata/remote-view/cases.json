@@ -124,10 +124,10 @@
     },
     {
      "id": "mach_0123abcd",
-     "name": "Akashs-Mac-mini.local"
+     "name": "Office-Mac-mini.local"
     }
    ],
-   "out": "{\"id\":\"mach_0123abcd--a1\",\"name\":\"Ada\",\"projectIds\":[\"mach_0123abcd--p1\",\"mach_0123abcd--p2\"],\"role\":\"dev\",\"status\":\"idle\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Akashs-Mac-mini.local\"}}"
+   "out": "{\"id\":\"mach_0123abcd--a1\",\"name\":\"Ada\",\"projectIds\":[\"mach_0123abcd--p1\",\"mach_0123abcd--p2\"],\"role\":\"dev\",\"status\":\"idle\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Office-Mac-mini.local\"}}"
   },
   {
    "fn": "remoteAgent",
@@ -143,10 +143,10 @@
     },
     {
      "id": "mach_0123abcd",
-     "name": "Akashs-Mac-mini.local"
+     "name": "Office-Mac-mini.local"
     }
    ],
-   "out": "{\"name\":\"Ada\",\"id\":\"mach_0123abcd--a1\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Akashs-Mac-mini.local\"},\"projectId\":\"mach_0123abcd--p1\"}"
+   "out": "{\"name\":\"Ada\",\"id\":\"mach_0123abcd--a1\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Office-Mac-mini.local\"},\"projectId\":\"mach_0123abcd--p1\"}"
   },
   {
    "fn": "remoteProject",
@@ -160,10 +160,10 @@
     },
     {
      "id": "mach_0123abcd",
-     "name": "Akashs-Mac-mini.local"
+     "name": "Office-Mac-mini.local"
     }
    ],
-   "out": "{\"id\":\"mach_0123abcd--p1\",\"name\":\"web\",\"path\":\"/x\",\"leadAgentId\":\"a1\",\"agentId\":\"mach_0123abcd--a2\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Akashs-Mac-mini.local\"}}"
+   "out": "{\"id\":\"mach_0123abcd--p1\",\"name\":\"web\",\"path\":\"/x\",\"leadAgentId\":\"a1\",\"agentId\":\"mach_0123abcd--a2\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Office-Mac-mini.local\"}}"
   },
   {
    "fn": "remoteTerminal",
@@ -176,10 +176,10 @@
     },
     {
      "id": "mach_0123abcd",
-     "name": "Akashs-Mac-mini.local"
+     "name": "Office-Mac-mini.local"
     }
    ],
-   "out": "{\"id\":\"mach_0123abcd--t1\",\"title\":\"zsh\",\"cwd\":\"/x\",\"agentId\":\"mach_0123abcd--a1\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Akashs-Mac-mini.local\"}}"
+   "out": "{\"id\":\"mach_0123abcd--t1\",\"title\":\"zsh\",\"cwd\":\"/x\",\"agentId\":\"mach_0123abcd--a1\",\"machine\":{\"id\":\"mach_0123abcd\",\"name\":\"Office-Mac-mini.local\"}}"
   },
   {
    "fn": "remoteBrowserTab",
@@ -395,16 +395,16 @@
   {
    "fn": "friendlyMachineName",
    "args": [
-    "Akashs-Mac-mini.local"
+    "Office-Mac-mini.local"
    ],
-   "out": "\"Akashs Mac mini\""
+   "out": "\"Office Mac mini\""
   },
   {
    "fn": "friendlyMachineName",
    "args": [
-    "akashs--mac---mini.LOCAL"
+    "office--mac---mini.LOCAL"
    ],
-   "out": "\"akashs mac mini\""
+   "out": "\"office mac mini\""
   },
   {
    "fn": "friendlyMachineName",
@@ -1240,7 +1240,7 @@
      "role": "dev"
     }
    ],
-   "device": "Akashs-Mac-mini.local",
+   "device": "Office-Mac-mini.local",
    "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
@@ -1308,8 +1308,8 @@
      "role": "dev"
     }
    ],
-   "device": "Akashs-Mac-mini.local",
-   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"bea (Akashs Mac mini)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
+   "device": "Office-Mac-mini.local",
+   "out": "{\"ok\":true,\"message\":{\"id\":\"msg-1\",\"fromAgentId\":\"a1\",\"fromName\":\"bea (Office Mac mini)\",\"toAgentId\":\"b1\",\"text\":\"Please review\",\"expectsReply\":true}}"
   },
   {
    "input": {

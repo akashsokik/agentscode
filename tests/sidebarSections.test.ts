@@ -11,7 +11,7 @@ import { DEFAULT_RAIL_SECTION, getLayout, isRailSection, migrateRailSections, op
 const read = (path: string) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('a machine shows by a friendly name: no ".local", hyphens as spaces; a name the user gave shows as written', () => {
-  assert.equal(friendlyMachineName('Akashs-Mac-mini.local'), 'Akashs Mac mini');
+  assert.equal(friendlyMachineName('Office-Mac-mini.local'), 'Office Mac mini');
   assert.equal(friendlyMachineName('MacBook-Pro--2.LOCAL'), 'MacBook Pro 2');
   assert.equal(friendlyMachineName('  studio.local '), 'studio');
   assert.equal(friendlyMachineName('Mac-mini.local (192.168.0.76)'), 'Mac mini (192.168.0.76)', 'the address the server adds on a repeat stays');
@@ -122,7 +122,7 @@ test('the friendly name is the one shown wherever a machine is named', () => {
 });
 
 test('a long machine name truncates to a floor, then the state word gives way; the mark, count and chevron are never pushed out (ACH-D97, ACH-109)', () => {
-  assert.equal(friendlyMachineName('Akashs-Very-Long-Studio-Mac-mini-2024.local'), 'Akashs Very Long Studio Mac mini 2024');
+  assert.equal(friendlyMachineName('Office-Very-Long-Studio-Mac-mini-2024.local'), 'Office Very Long Studio Mac mini 2024');
   const sidebar = read('web/sidebar/Sidebar.tsx');
   const group = sidebar.slice(sidebar.indexOf('function MachineGroup'), sidebar.indexOf('function MachinesSection'));
   assert.match(group, /<span className="min-w-\[3\.5rem\] flex-1 truncate text-sm font-medium leading-tight">\{name\}<\/span>/, 'the name gives way first, down to a floor');

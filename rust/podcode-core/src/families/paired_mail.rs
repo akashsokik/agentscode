@@ -1,86 +1,77 @@
-//! ACH-375 (R12f): under `"core": "rust"` the core's mail reaches a paired Mac's agents through the
-//! machines TypeScript keeps until R13 (server/index.ts), over its run-key bridge
-//! (server/corePairedMail.ts): `GET /api/internal/paired-mail` (pairedMail.paired() and which
-//! machines take mail) and `POST /api/internal/paired-mail/send` (pairedMail.send, its refusal as
-//! manager.ts pairedError gives it). The checks, the conversation and this Mac's copy are the core's
-//! (core/paired_mail.rs). The machines family sets this as the core's comms hooks at boot.
+//! ACH-389: under `"core": "rust"` podcode-core holds the paired machines (families/machines.rs runs
+//! them there too, and TypeScript holds none), so mail between this Mac's agents and a paired Mac's
+//! goes between the core's Mailbox and the machines in process:
+//!
+//! - [`MachinesMail`], the core's comms hooks: the paired agents and projects, which machines take
+//!   mail now, and the send itself (machines.sendMail). The checks, the conversation and this Mac's
+//!   copy are core/paired_mail.rs's (ACH-375).
+//! - [`CoreSink`], the machines' mail sink: an answer from a machine goes into the core's Mailbox
+//!   (manager.ts receivePaired), its report onto its issue, and how a message is doing there onto
+//!   this Mac's copy (pairedStatus).
 
-use crate::core_runtime::comms::{CommsHooks, HookFuture, Pairing};
-use crate::proxy;
-use crate::state::jsjson;
+use crate::core_runtime::comms::{Comms, CommsHooks, HookFuture, Pairing};
+use crate::core_runtime::issues::IssuesService;
+use crate::core_runtime::runtime::Runtime;
 use crate::state::mailbox::MailError;
-use bytes::Bytes;
-use http_body_util::{BodyExt, Full, Limited};
-use hyper::{header, Method, Request, StatusCode};
-use serde_json::{json, Value};
-use std::sync::Arc;
-use std::time::Duration;
+use podcode_core::machines::core::{BoxFuture, MailFailure, MailSink, Machines};
+use podcode_core::remote_view::split_remote_id;
+use serde_json::Value;
+use std::sync::{Arc, Weak};
 
-/// The run key, read when asked (the user's key may come after boot).
-pub type Key = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+/// The core's comms hooks over the machines.
+pub struct MachinesMail(pub Weak<Machines>);
 
-pub struct PairedBridge {
-    pub upstream: u16,
-    pub key: Key,
-}
-
-const STATE: &str = "/api/internal/paired-mail";
-const SEND: &str = "/api/internal/paired-mail/send";
-
-impl PairedBridge {
-    /// TypeScript's answer: its status and JSON, or None when it could not be asked.
-    async fn ask(&self, method: Method, path: &str, body: Option<String>) -> Option<(StatusCode, Value)> {
-        let key = (self.key)()?;
-        let mut request = Request::builder().method(method).uri(path)
-            .header(header::HOST, format!("127.0.0.1:{}", self.upstream))
-            .header("x-podcode-user", key);
-        if body.is_some() { request = request.header(header::CONTENT_TYPE, "application/json"); }
-        let request = request.body(Full::new(Bytes::from(body.unwrap_or_default()))).ok()?;
-        tokio::time::timeout(Duration::from_secs(30), async {
-            let mut sender = proxy::connect::<Full<Bytes>>(self.upstream).await.ok()?;
-            let response = sender.send_request(request).await.ok()?;
-            let status = response.status();
-            let bytes = Limited::new(response.into_body(), 16 * 1024 * 1024).collect().await.ok()?.to_bytes();
-            Some((status, serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null)))
-        })
-        .await
-        .ok()
-        .flatten()
-    }
-}
-
-fn list(v: &Value, key: &str) -> Vec<Value> { v.get(key).and_then(Value::as_array).cloned().unwrap_or_default() }
-
-impl CommsHooks for PairedBridge {
-    /// Nothing paired when TypeScript cannot say: no paired agent is listed or reached.
+impl CommsHooks for MachinesMail {
     fn pairing(&self) -> HookFuture<'_, Pairing> {
-        Box::pin(async {
-            match self.ask(Method::GET, STATE, None).await {
-                Some((StatusCode::OK, v)) => Pairing {
-                    agents: list(&v, "agents"),
-                    projects: list(&v, "projects"),
-                    can_message: list(&v, "canMessage").into_iter().filter_map(|m| m.as_str().map(str::to_string)).collect(),
-                },
-                _ => Pairing::default(),
+        let pairing = self.0.upgrade().map(|machines| {
+            let paired = machines.paired();
+            let list = |key: &str| paired.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+            let agents = list("agents");
+            let mut can_message: Vec<String> = Vec::new();
+            for machine in agents.iter().filter_map(|a| a.get("id").and_then(Value::as_str)).filter_map(split_remote_id).map(|(m, _)| m) {
+                if !can_message.contains(&machine) && machines.can_message(&machine) { can_message.push(machine); }
             }
-        })
+            Pairing { agents, projects: list("projects"), can_message }
+        });
+        Box::pin(async move { pairing.unwrap_or_default() })
     }
 
     fn send_paired<'a>(&'a self, machine: &'a str, body: &'a Value) -> HookFuture<'a, Result<Value, MailError>> {
         Box::pin(async move {
-            let request = jsjson::to_string(&json!({ "machineId": machine, "body": body }));
-            match self.ask(Method::POST, SEND, Some(request)).await {
-                Some((status, v)) if status.is_success() => Ok(v),
-                Some((status, v)) => Err(MailError {
-                    status: status.as_u16(),
-                    message: v.get("error").and_then(Value::as_str).unwrap_or("The other machine could not take that.").to_string(),
-                }),
-                None => Err(MailError { status: 503, message: "The paired machines cannot be reached right now. Try again shortly.".into() }),
-            }
+            let Some(machines) = self.0.upgrade() else { return Err(MailError { status: 503, message: "The paired machines are not running.".into() }) };
+            // manager.ts pairedError: the machines' refusal as it is.
+            machines.send_mail(machine, body).await.map_err(|e| MailError { status: e.status, message: e.message })
         })
     }
 }
 
-#[cfg(test)]
-#[path = "paired_mail_tests.rs"]
-mod tests;
+/// The machines' mail into the core's Mailbox.
+pub struct CoreSink {
+    pub core: Weak<Runtime>,
+    pub comms: Arc<Comms>,
+    pub issues: Arc<IssuesService>,
+}
+
+impl MailSink for CoreSink {
+    fn receive(&self, machine: Value, message: Value) -> BoxFuture<'static, Result<String, MailFailure>> {
+        let (core, comms, issues) = (self.core.clone(), self.comms.clone(), self.issues.clone());
+        Box::pin(async move {
+            let Some(core) = core.upgrade() else { return Err(MailFailure::Later("The core is stopping.".into())) };
+            match comms.paired_receive(&core, issues.issues(), &machine, &message).await {
+                Ok(result) => Ok(result.to_string()),
+                // Not live in the core yet (a report on an issue without the issues): left there, collected again.
+                Err(e) if e.status == 503 => Err(MailFailure::Later(e.message)),
+                Err(e) => Err(MailFailure::Failed(e.message)),
+            }
+        })
+    }
+
+    fn status(&self, machine: Value, message: Value) -> BoxFuture<'static, Result<(), String>> {
+        let (core, comms) = (self.core.clone(), self.comms.clone());
+        Box::pin(async move {
+            let Some(core) = core.upgrade() else { return Err("The core is stopping.".into()) };
+            comms.paired_status(&core, &machine, &message).await;
+            Ok(())
+        })
+    }
+}

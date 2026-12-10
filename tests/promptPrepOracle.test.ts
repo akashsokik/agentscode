@@ -23,7 +23,7 @@ import { harness, projectDir } from './helpers.ts';
 const GOLDEN = path.join(import.meta.dirname, '..', 'rust', 'podcode-core', 'fixtures', 'prompt-prep', 'oracle.json');
 const roleName = (role: string) => rolePreset(role as AgentRole).name;
 
-const MINI = { id: 'mach_1a2b3c4d', name: 'Akashs-Mac-mini.local' };
+const MINI = { id: 'mach_1a2b3c4d', name: 'Office-Mac-mini.local' };
 const AGENTS: MentionAgent[] = [
   { id: 'ada', name: 'Ada', role: 'dev', projectIds: ['web'] },
   { id: 'ada-l', name: 'Ada Lovelace', role: 'lead', projectIds: ['web', 'api'] },
