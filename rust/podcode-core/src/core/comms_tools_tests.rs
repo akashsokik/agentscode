@@ -20,17 +20,32 @@ impl CommsTokens for Tokens {
     fn agent_for(&self, token: &str) -> Option<(String, bool)> { self.0.get(token).map(|id| (id.clone(), false)) }
 }
 
+/// The folder as it appears inside a JSON string: a Windows path's backslashes are escaped there.
+fn json_path(root: &str) -> String {
+    let quoted = serde_json::to_string(root).unwrap();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+/// JSON text with paths under the run's folder as the Unix oracle wrote them: `<ROOT>`, and on Windows
+/// `/` for each separator (an escaped backslash in the JSON text), as ACH-372 does for dreams. On Unix
+/// only the folder is replaced.
+fn unix_paths(text: &str, root: &str) -> String {
+    let text = text.replace(&json_path(root), "<ROOT>");
+    if cfg!(windows) { text.replace("\\\\", "/") } else { text }
+}
+
 /// A home seeded with `files` (relative path to content, `<ROOT>` for the run's folder), its core
-/// booted with no services (the test drives the Mailbox itself), and the folder it stands for.
+/// booted with no services (the test drives the Mailbox itself), and the folder it stands for. The
+/// folder is used as given: the core never resolves it, and on Windows a resolved one is `\\?\` form.
 fn seeded(files: &Map<String, Value>) -> (tempfile::TempDir, String, Arc<Runtime>) {
     let dir = tempfile::tempdir().unwrap();
-    let root = std::fs::canonicalize(dir.path()).unwrap().to_str().unwrap().to_string();
+    let root = dir.path().to_str().unwrap().to_string();
     let data = std::path::Path::new(&root).join(".podcode");
     std::fs::create_dir_all(Path::new(&root).join("app")).unwrap();
     for (rel, text) in files {
         let file = data.join(rel);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, text.as_str().unwrap().replace("<ROOT>", &root)).unwrap();
+        std::fs::write(file, text.as_str().unwrap().replace("<ROOT>", &json_path(&root))).unwrap();
     }
     let core = Runtime::boot(&data, vec![]).unwrap();
     (dir, root, core)
@@ -53,7 +68,7 @@ fn written(root: &str, like: &Map<String, Value>, also: &[&str]) -> Map<String, 
     }
     names.sort();
     for name in names {
-        if let Ok(text) = std::fs::read_to_string(data.join(&name)) { out.insert(name, json!(text.replace(root, "<ROOT>"))); }
+        if let Ok(text) = std::fs::read_to_string(data.join(&name)) { out.insert(name, json!(unix_paths(&text, root))); }
     }
     out
 }
@@ -72,7 +87,7 @@ async fn the_comms_tools_replay_the_typescript_managers_trace_byte_for_byte() {
     comms.set_turn_host(Arc::new(Turns(turns)));
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
         let out = match comms.comms_call(&core, None, step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
-            Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&jsjson::to_string(&v).replace(&root, "<ROOT>")).unwrap() }),
+            Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&unix_paths(&jsjson::to_string(&v), &root)).unwrap() }),
             Err(e) => json!({ "status": e.status, "error": e.message }),
         };
         let label = format!("step {i}: {} {}", step["caller"], step["tool"]);

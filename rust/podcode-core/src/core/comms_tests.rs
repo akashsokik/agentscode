@@ -4,6 +4,20 @@ use super::*;
 use crate::core_runtime::runtime::Runtime;
 use serde_json::json;
 
+/// The home as it appears inside a JSON string: a Windows path's backslashes are escaped there.
+fn json_path(home: &str) -> String {
+    let quoted = serde_json::to_string(home).unwrap();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+/// JSON text with paths under the home as the Unix oracle wrote them: `<HOME>`, and on Windows `/` for
+/// each separator (an escaped backslash in the JSON text), as ACH-372 does for dreams. On Unix only the
+/// home is replaced.
+fn unix_paths(text: &str, home: &str) -> String {
+    let text = text.replace(&json_path(home), "<HOME>");
+    if cfg!(windows) { text.replace("\\\\", "/") } else { text }
+}
+
 fn seeded(state: Value) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("state.json"), state.to_string()).unwrap();
@@ -48,7 +62,7 @@ async fn paired_mail_replays_the_typescript_managers_trace_byte_for_byte() {
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the core-mail golden (tests/coreMailGolden.test.ts writes it)")).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().to_str().unwrap().to_string();
-    let put = |s: &str| s.replace("<HOME>", &home);
+    let put = |s: &str| s.replace("<HOME>", &json_path(&home));
     std::fs::write(dir.path().join("state.json"), put(golden["start"].as_str().unwrap())).unwrap();
     std::fs::create_dir_all(dir.path().join("transcripts")).unwrap();
     for (agent, text) in golden["startTranscripts"].as_object().unwrap() {
@@ -60,7 +74,7 @@ async fn paired_mail_replays_the_typescript_managers_trace_byte_for_byte() {
     let mut n = 0;
     let comms = Comms::with_clock(Box::new(move || now), Box::new(move || { n += 1; format!("u{n}") }));
     let read = |name: &str| -> Value {
-        std::fs::read_to_string(dir.path().join(name)).map(|s| json!(s.replace(&home, "<HOME>"))).unwrap_or(Value::Null)
+        std::fs::read_to_string(dir.path().join(name)).map(|s| json!(unix_paths(&s, &home))).unwrap_or(Value::Null)
     };
     let answer = |r: Result<Value, MailError>| match r {
         Ok(v) => json!({ "ok": v }),
