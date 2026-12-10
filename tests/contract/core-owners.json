@@ -10,7 +10,6 @@
     "POST /api/agents/:id/dream": "ACH-361 (dreams)",
     "GET /api/archive/agents": "ACH-347 (the archive)",
     "POST /api/super/log/:actionId/undo": "ACH-363 (the SuperAgent's log)",
-    "POST /api/comms": "ACH-342 (the agents' tools)",
     "POST /api/channels": "ACH-342 (channels)",
     "DELETE /api/channels/:id": "ACH-342 (channels)",
     "PATCH /api/channels/:id": "ACH-342 (channels)",

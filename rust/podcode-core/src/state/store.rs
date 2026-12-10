@@ -228,9 +228,10 @@ impl Store {
 
     /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
     /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
-    /// event, as manager.ts addEntry does (core::comms::add_entry does both). An id that could name
-    /// another folder is refused (ACH-342).
-    pub fn append_entry(&mut self, entry: &Value) -> io::Result<()> {
+    /// event, as manager.ts addEntry does (core::comms::add_entry and core::lifecycle::add_entry do
+    /// both). An id that could name another folder is refused (ACH-342). It changes nothing the Store
+    /// holds, so a shared borrow will do (ACH-345 calls it so).
+    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
         use std::io::Write;
         let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
         if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
@@ -427,15 +428,6 @@ impl Store {
     pub fn remove_agent(&mut self, id: &str) -> Option<Value> { self.agents.shift_remove(id) }
     /// The settings, whole (PATCH /api/settings validated them).
     pub fn replace_settings(&mut self, settings: Map<String, Value>) { self.settings = settings; }
-    /// store.ts appendEntry: one line on the agent's transcript (entries are upserts by id).
-    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
-        use std::io::Write as _;
-        let agent = entry.get("agentId").and_then(Value::as_str).filter(|a| !a.is_empty() && !a.contains(['/', '\\', '.'])).ok_or_else(|| io::Error::other("an entry needs its agent"))?;
-        let dir = self.data_dir.join("transcripts");
-        fs::create_dir_all(&dir)?;
-        let mut file = fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?;
-        file.write_all(format!("{}\n", super::jsjson::to_string(entry)).as_bytes())
-    }
 }
 
 #[cfg(test)]
