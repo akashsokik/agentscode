@@ -215,3 +215,43 @@ async fn the_commands_replay_the_typescript_managers_trace() {
         }
     }
 }
+
+/// What the answer hook asks of the turn loop.
+#[derive(Default)]
+struct UserTasks(std::sync::Mutex<Vec<(String, String, String, Value, Value)>>);
+impl TurnHost for UserTasks {
+    fn start_user_task(&self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, _images: &[Value], _mentions: Option<&Value>) -> Result<(), String> {
+        self.0.lock().unwrap().push((agent.into(), text.into(), prompt.into(), task, channel));
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_users_answer_comes_back_to_the_super_agent_as_its_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join(".podcode");
+    std::fs::create_dir_all(&data).unwrap();
+    let agent = |id: &str, name: &str, role: &str| json!({ "id": id, "name": name, "role": role, "engine": "claude", "status": "idle", "autonomy": "full", "instructions": "" });
+    std::fs::write(data.join("state.json"), jsjson::to_string(&json!({ "agents": [agent("a1", "Ada", "dev"), agent("s9", "SuperAgent", "super")], "projects": [], "messages": [], "conversations": [] }))).unwrap();
+    let core = Runtime::boot(&data, vec![]).unwrap();
+    let comms = Arc::new(Comms::default());
+    let tasks = Arc::new(UserTasks::default());
+    comms.set_turn_host(tasks.clone());
+    let hooks = Answers { core: Arc::downgrade(&core), comms };
+    let ask = json!({ "id": "abc12345", "question": "Keep the fixture?" });
+    super::super::issues::IssueHooks::answered(&hooks, &ask, &format!("Keep it {}", "until the checks finish ".repeat(20)));
+    for _ in 0..100 {
+        if !tasks.0.lock().unwrap().is_empty() { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let calls = tasks.0.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1, "one turn for the SuperAgent");
+    let (to, text, prompt, task, channel) = &calls[0];
+    let answer = format!("Keep it {}", "until the checks finish ".repeat(20));
+    assert_eq!(to, "s9");
+    assert_eq!(text, &answer, "the transcript keeps only the user's words");
+    assert_eq!(prompt, &format!("Answer to your question \"Keep the fixture?\" (question abc12345): {answer}\n\nIf this answer approves something or sets a rule worth keeping, record it with decision_add (decided_by \"You\", links [\"ask:abc12345\"]); otherwise do not."));
+    assert_eq!(task, &json!({ "summary": js::clip(&answer, 280), "source": "user" }));
+    assert!(js::len(task["summary"].as_str().unwrap()) <= 283 && task["summary"].as_str().unwrap().ends_with("..."), "a long answer's summary is clipped");
+    assert_eq!(channel, &Value::Null, "not from a channel");
+}

@@ -106,9 +106,37 @@ impl Service for SuperCommandsService {
         let (Some(issues), Some(comms)) = (self.issues.issues(), self.comms.comms()) else { return };
         // The wall clock, as mail's and the issue tools' (not Comms::now: that takes the mailbox lock,
         // which a desk call inside with_mail already holds).
-        let desk = SuperDesk::new(issues, comms.clone(), Arc::new(wall_ms));
+        let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(wall_ms));
         desk.attach(&core);
         desk.register(&comms);
+        // The user's answer to an ask comes back to the SuperAgent as a turn of theirs.
+        issues.set_hooks(Arc::new(Answers { core: Arc::downgrade(&core), comms }));
+    }
+}
+
+/// manager.ts answerSuper's turn: the user answered one of the SuperAgent's asks (not dismissed), so
+/// it gets the answer as the user's task. The transcript keeps only the user's words; the question
+/// goes in the prompt, so a dream never reads it as something the user said.
+pub(super) struct Answers {
+    pub(super) core: std::sync::Weak<Runtime>,
+    pub(super) comms: Arc<Comms>,
+}
+
+impl super::issues::IssueHooks for Answers {
+    fn answered(&self, ask: &Value, answer: &str) {
+        let Some(core) = self.core.upgrade() else { return };
+        let comms = self.comms.clone();
+        let (question, ask_id, answer) = (js::string(ask.get("question")), js::string(ask.get("id")), answer.to_string());
+        tokio::spawn(async move {
+            let super_id = core.store.lock().await.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(a.get("id")));
+            let Some(super_id) = super_id else { return };
+            let record = format!("If this answer approves something or sets a rule worth keeping, record it with decision_add (decided_by \"You\", links [\"ask:{ask_id}\"]); otherwise do not.");
+            let prompt = format!("Answer to your question \"{question}\" (question {ask_id}): {answer}\n\n{record}");
+            let task = json!({ "summary": js::clip(&answer, 280), "source": "user" });
+            if let Err(e) = comms.turns().start_user_task(&super_id, &answer, &prompt, task, Value::Null, &[], None) {
+                eprintln!("podcode-core: the SuperAgent's answer turn did not start: {e}");
+            }
+        });
     }
 }
 
@@ -435,7 +463,7 @@ impl SuperDesk {
         };
         // The merge gate, the restart worker and the push-override token run outside this slice.
         match kind {
-            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: its review check and starting the merge on ACH-406's executor are a follow-up."),
+            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: the passed-review gate and starting the merge (issue_merge) are ACH-409's."),
             "restart" => return fail(503, "take_action restart is not live in the Rust core yet: the restart worker is ACH-408's."),
             "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
             _ => {}
@@ -1322,7 +1350,7 @@ struct Action {
     undo: Option<String>,
     target: Option<String>,
     branch: Option<String>,
-    #[allow(dead_code)] // merge's: startMerge on ACH-406's executor, a follow-up
+    #[allow(dead_code)] // merge's: ACH-409's issue_merge takes it
     issue: Option<String>,
     commit: Option<String>,
     project: Option<String>,
