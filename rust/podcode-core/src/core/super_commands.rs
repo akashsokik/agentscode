@@ -1561,3 +1561,7 @@ fn project_ref(store: &Store, reference: &str) -> Result<String, MailError> {
 #[cfg(test)]
 #[path = "super_commands_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "super_force_push_tests.rs"]
+mod force_push_tests;
