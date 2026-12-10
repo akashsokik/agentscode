@@ -111,6 +111,8 @@ export async function drive(t: Target, options: DriverOptions): Promise<void> {
   })();
 
   const actors = agents.filter(a => a.role !== 'reviewer').slice(0, Math.min(options.actors ?? 6, agents.length));
+  /** The soak's own issues, oldest first, to close once handed in. */
+  const filed: string[] = [];
   let socket = await t.ws().catch(() => null);
   const ops: Record<string, () => Promise<number>> = {
     turn: async () => {
@@ -124,6 +126,13 @@ export async function drive(t: Target, options: DriverOptions): Promise<void> {
       return status(await t.http('POST', `/api/agents/${from.id}/messages`, { text: `soak-mail to=${to.id} Please tell them where the build stands.` }));
     },
     issue: async () => {
+      // As a team does: an issue handed in gets closed, so the backlog stays near its size and under
+      // the 50-open cap, instead of filling up with the soak's own.
+      while (filed.length > 3) {
+        const old = filed.shift()!;
+        const closed = await t.http('PATCH', `/api/super/issues/${old}`, { status: 'done' });
+        options.record({ op: 'close', status: closed.status, ms: 0, ...(closed.status >= 300 ? { error: closed.text.slice(0, 200) } : {}) });
+      }
       const a = actors[Math.floor(next() * actors.length)];
       const project = a.projectIds[0] ?? projects[0]?.id;
       if (!project) return 0;
@@ -133,6 +142,7 @@ export async function drive(t: Target, options: DriverOptions): Promise<void> {
       if (added.status >= 300) return status(added);
       const issue = (added.json?.issues ?? []).find((i: { text: string }) => i.text.startsWith(stamp));
       if (!issue) { lastError = 'the new issue is not in the view'; return -2; }
+      filed.push(issue.id);
       return status(await t.http('POST', `/api/agents/${a.id}/messages`, { text: `soak-claim key=${issue.key} Take this issue and hand it in.` }));
     },
     tick: async () => {
