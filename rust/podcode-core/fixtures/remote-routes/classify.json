@@ -255,6 +255,16 @@
   "class": "local-only"
  },
  {
+  "method": "GET",
+  "path": "/api/internal/browser/tabs",
+  "class": "local-only"
+ },
+ {
+  "method": "POST",
+  "path": "/api/internal/machines/:operation",
+  "class": "local-only"
+ },
+ {
   "method": "POST",
   "path": "/api/internal/refs/:operation",
   "class": "local-only"

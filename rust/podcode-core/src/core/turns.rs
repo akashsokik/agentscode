@@ -1079,10 +1079,78 @@ impl SHost<'_> {
     }
 }
 
-/// Until ACH-391 ports runner.ts's systemInstructions, a new session's instructions only name the
-/// agent and its role.
-fn instructions_stand_in(agent: &Value) -> String {
-    format!("You are {}, a coding agent in PodCode (role: {}).", str_of(agent, "name"), str_of(agent, "role"))
+/// What an agent's instructions are built from, read fresh (manager.ts execution() and
+/// promptContext, over ACH-391's library): soul.md, memory.md cut to its limit, the profile, the
+/// projects, and the notes and decisions index. The leads line and the SuperAgent's autonomy text are
+/// not ported yet and read as none.
+struct Instructions {
+    homes: podcode_core::dreams::homes::AgentHomes,
+    who: podcode_core::dreams::Agent,
+    view: podcode_core::prompts::instructions::AgentView,
+    project: Option<podcode_core::prompts::instructions::ProjectRef>,
+    context: podcode_core::prompts::instructions::PromptContext,
+}
+
+fn real_path(path: &str) -> Option<String> { std::fs::canonicalize(path).ok().map(|p| p.to_string_lossy().into_owned()) }
+
+impl Instructions {
+    fn read(core: &Runtime, store: &Store, agent: &Value) -> Instructions {
+        use podcode_core::prompts::instructions::{capped_memory, capped_profile, AgentView as View, ProjectRef, PromptContext, Worktree};
+        use podcode_core::refs::prompt::{refs_text, ProjectLabel, Reader};
+        let clock: Arc<dyn podcode_core::dreams::Runtime> = Arc::new(super::dreams::SystemClock);
+        let homes = podcode_core::dreams::homes::AgentHomes::new(core.data_dir.join("agents"), clock.clone());
+        let id = str_of(agent, "id").to_string();
+        let mut who = podcode_core::dreams::Agent { id: id.clone(), name: str_of(agent, "name").into(), instructions: str_of(agent, "instructions").into() };
+        if let Ok(soul) = homes.read_soul(&who) { who.instructions = soul; }
+        let project_ids: Option<Vec<String>> = match agent.get("projectIds") {
+            Some(Value::Null) => None,
+            Some(Value::Array(ids)) => Some(ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()),
+            _ => Some(agent.get("projectId").and_then(Value::as_str).map(|p| vec![p.to_string()]).unwrap_or_default()),
+        };
+        let worktree = agent.get("worktree").filter(|w| w.is_object()).map(|w| Worktree { cwd: str_of(w, "cwd").into(), branch: str_of(w, "branch").into(), base: str_of(w, "base").into() });
+        let home = homes.path(&id).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let view = View { name: who.name.clone(), role: str_of(agent, "role").into(), instructions: who.instructions.clone(), home, project_ids: project_ids.clone(), worktree };
+        let folder = |id: &str| store.project(id).and_then(|p| Some(ProjectRef { name: str_of(p, "name").into(), path: real_path(str_of(p, "path"))? }));
+        let project = project_ids.as_ref().and_then(|ids| ids.first()).and_then(|id| folder(id));
+        let all = project_ids.is_none();
+        let codex = str_of(agent, "engine") == "codex";
+        let (memory, memory_omitted) = capped_memory(&who.name, &homes.memory(&who).unwrap_or_default());
+        let (profile, profile_omitted) = capped_profile(&podcode_core::dreams::profile::ProfileStore::new(core.data_dir.clone(), clock).entries());
+        let codes: Vec<String> = project_ids.iter().flatten().filter_map(|id| store.project(id)).filter_map(|p| p.get("code").and_then(Value::as_str).map(str::to_string)).collect();
+        let reader = if str_of(agent, "role") == "super" { Reader::Super } else if all { Reader::Everywhere } else { Reader::Projects(codes) };
+        let labels: Vec<ProjectLabel> = store.projects().filter_map(|p| Some(ProjectLabel { code: p.get("code")?.as_str()?.to_string(), name: p.get("name").cloned() })).collect();
+        let refs = refs_text(&podcode_core::refs::writer::RefFiles::new(core.data_dir.join("projects")), &labels, &reader);
+        let context = PromptContext {
+            projects: if all { store.projects().filter_map(|p| Some(ProjectRef { name: str_of(p, "name").into(), path: real_path(str_of(p, "path"))? })).collect() } else { Vec::new() },
+            also_projects: project_ids.iter().flatten().skip(1).filter_map(|id| folder(id)).filter(|p| std::path::Path::new(&p.path).is_dir()).collect(),
+            read_only_others: codex && project_ids.as_ref().is_some_and(|ids| ids.len() > 1),
+            memory,
+            memory_omitted,
+            profile,
+            profile_omitted,
+            refs,
+            autonomy: String::new(),
+            leads: String::new(),
+        };
+        Instructions { homes, who, view, project, context }
+    }
+
+    /// manager.ts instructions(): the whole instructions, with the sections now seen recorded.
+    fn whole(&self) -> String {
+        let (text, keys) = podcode_core::prompts::instructions::new_session(&self.view, self.project.as_ref(), &self.context);
+        if let Err(err) = self.homes.set_seen(&self.who, &Value::Object(keys)) { eprintln!("podcode-core: could not record what {} has seen: {err}", self.who.name); }
+        text
+    }
+
+    /// preparePrompt's last step: any section the session saw an older version of goes ahead.
+    fn refreshed(&self, prepared: &str) -> String {
+        let seen = self.homes.seen(&self.who).ok().and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        let (text, keys) = podcode_core::prompts::instructions::prepare_sections(&self.view, self.project.as_ref(), &self.context, &seen, prepared);
+        if let Some(keys) = keys {
+            if let Err(err) = self.homes.set_seen(&self.who, &Value::Object(keys)) { eprintln!("podcode-core: could not record what {} has seen: {err}", self.who.name); }
+        }
+        text
+    }
 }
 
 impl ScopedHost for SHost<'_> {
@@ -1116,10 +1184,15 @@ impl ScopedHost for SHost<'_> {
             Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &input.text)).unwrap_or_else(|_| input.text.clone()),
             None => input.text.clone(),
         };
+        // preparePrompt, then (where the engine needs it) instructions(), in TypeScript's order.
+        let built = Instructions::read(self.core, self.store, &agent);
+        let prepared = built.refreshed(&prepared);
+        let fresh = engine == "antigravity" || agent.get("sessionId").and_then(Value::as_str).is_none_or(str::is_empty);
+        let instructions = if fresh { built.whole() } else { String::new() };
         let env: Vec<(String, String)> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
         let env = crate::pushguard::guard_env(&env, self.core.push_guard_dir().as_deref());
         let cx = TurnContext {
-            instructions: instructions_stand_in(&agent),
+            instructions,
             directories: self.directories(&agent),
             agent,
             bin,

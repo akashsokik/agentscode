@@ -1,0 +1,1102 @@
+{
+ "requests": [
+  {
+   "name": "wrong Host",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "host": "127.0.0.1:4320",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "This PodCode answers only on its own address."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "no Host port",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "host": "100.64.0.7",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "This PodCode answers only on its own address."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "Host in capitals",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "host": "100.64.0.7:4330",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "device": {
+      "id": "dev_1f20212223242526",
+      "name": "M3 laptop",
+      "createdAt": 1796700000000,
+      "lastSeenAt": 1796700003000,
+      "lastAddress": "127.0.0.1"
+     },
+     "machine": "oracle-host",
+     "capabilities": [
+      "agents:create",
+      "agents:delete",
+      "projects:add",
+      "folders",
+      "agents:edit",
+      "projects:edit",
+      "walkthroughs:delete",
+      "work:cleanup",
+      "models:refresh",
+      "archive",
+      "prs",
+      "usage",
+      "browser",
+      "messages"
+     ],
+     "instanceId": "inst_5d5e5f6061626364",
+     "platform": "darwin",
+     "apiVersion": 1,
+     "server": {
+      "version": "$VERSION",
+      "commit": null,
+      "build": null
+     }
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "another page's Origin",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Origin": "http://evil.example"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "Cross-origin request refused."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "the listener's own Origin",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Origin": "http://100.64.0.7:4330"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "device": {
+      "id": "dev_1f20212223242526",
+      "name": "M3 laptop",
+      "createdAt": 1796700000000,
+      "lastSeenAt": 1796700005000,
+      "lastAddress": "127.0.0.1"
+     },
+     "machine": "oracle-host",
+     "capabilities": [
+      "agents:create",
+      "agents:delete",
+      "projects:add",
+      "folders",
+      "agents:edit",
+      "projects:edit",
+      "walkthroughs:delete",
+      "work:cleanup",
+      "models:refresh",
+      "archive",
+      "prs",
+      "usage",
+      "browser",
+      "messages"
+     ],
+     "instanceId": "inst_5d5e5f6061626364",
+     "platform": "darwin",
+     "apiVersion": 1,
+     "server": {
+      "version": "$VERSION",
+      "commit": null,
+      "build": null
+     }
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "the Origin null",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Origin": "null"
+    }
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "Cross-origin request refused."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "no token",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {}
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "a wrong token",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Bearer dev_0000000000000000.nope"
+    }
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "the token in the query",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello?token=dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+    "headers": {}
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "Basic, not Bearer",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Basic dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "bearer in lower case",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "hello",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "device": {
+      "id": "dev_1f20212223242526",
+      "name": "M3 laptop",
+      "createdAt": 1796700000000,
+      "lastSeenAt": 1796700012000,
+      "lastAddress": "127.0.0.1"
+     },
+     "machine": "oracle-host",
+     "capabilities": [
+      "agents:create",
+      "agents:delete",
+      "projects:add",
+      "folders",
+      "agents:edit",
+      "projects:edit",
+      "walkthroughs:delete",
+      "work:cleanup",
+      "models:refresh",
+      "archive",
+      "prs",
+      "usage",
+      "browser",
+      "messages"
+     ],
+     "instanceId": "inst_5d5e5f6061626364",
+     "platform": "darwin",
+     "apiVersion": 1,
+     "server": {
+      "version": "$VERSION",
+      "commit": null,
+      "build": null
+     }
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "hello by POST",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/hello",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "Not found."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "prove an unknown device",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/prove",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Content-Type": "application/json"
+    },
+    "body": "{\"deviceId\":\"dev_ffffffffffffffff\",\"nonce\":\"n1\"}"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "No such device here."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "prove a device",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/prove",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Content-Type": "application/json"
+    },
+    "body": "{\"deviceId\":\"dev_1f20212223242526\",\"nonce\":\"n1\"}"
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "No such device here."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "a local-only route",
+   "request": {
+    "method": "GET",
+    "target": "/api/settings",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "Not found."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "an unknown route",
+   "request": {
+    "method": "GET",
+    "target": "/api/nope",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "Not found."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "a local-only route without a token",
+   "request": {
+    "method": "GET",
+    "target": "/api/settings",
+    "headers": {}
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "a remote route",
+   "request": {
+    "method": "GET",
+    "target": "/api/state",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "agents": [],
+     "projects": [],
+     "approvals": [],
+     "channels": [],
+     "engines": {
+      "claude": {
+       "available": false,
+       "path": null,
+       "version": null
+      },
+      "codex": {
+       "available": false,
+       "path": null,
+       "version": null
+      },
+      "orcacode": {
+       "available": false,
+       "path": null,
+       "version": null
+      },
+      "antigravity": {
+       "available": false,
+       "path": null,
+       "version": null
+      }
+     },
+     "models": {
+      "claude": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [
+        {
+         "value": "opus",
+         "label": "Opus",
+         "description": "Latest Opus",
+         "efforts": []
+        },
+        {
+         "value": "sonnet",
+         "label": "Sonnet",
+         "description": "Latest Sonnet",
+         "efforts": []
+        },
+        {
+         "value": "haiku",
+         "label": "Haiku",
+         "description": "Latest Haiku",
+         "efforts": []
+        },
+        {
+         "value": "fable",
+         "label": "Fable",
+         "description": "Latest Fable",
+         "efforts": []
+        }
+       ],
+       "efforts": [],
+       "discovered": false
+      },
+      "codex": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [],
+       "efforts": [],
+       "discovered": false
+      },
+      "orcacode": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [],
+       "efforts": [],
+       "discovered": false
+      },
+      "antigravity": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [],
+       "efforts": [],
+       "discovered": false
+      }
+     },
+     "home": "/Users/akashswamy",
+     "platform": "darwin",
+     "messages": [],
+     "conversations": [],
+     "settings": {
+      "messageLimit": 12,
+      "awareness": "all",
+      "shareActivity": true,
+      "autoTeamContext": true,
+      "browserEval": false,
+      "wakeCapZeroIsUnlimited": true
+     }
+    }
+   },
+   "forward": true
+  },
+  {
+   "name": "a remote route with a trailing slash",
+   "request": {
+    "method": "GET",
+    "target": "/api/state/",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 200,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "agents": [],
+     "projects": [],
+     "approvals": [],
+     "channels": [],
+     "engines": {
+      "claude": {
+       "available": false,
+       "path": null,
+       "version": null
+      },
+      "codex": {
+       "available": false,
+       "path": null,
+       "version": null
+      },
+      "orcacode": {
+       "available": false,
+       "path": null,
+       "version": null
+      },
+      "antigravity": {
+       "available": false,
+       "path": null,
+       "version": null
+      }
+     },
+     "models": {
+      "claude": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [
+        {
+         "value": "opus",
+         "label": "Opus",
+         "description": "Latest Opus",
+         "efforts": []
+        },
+        {
+         "value": "sonnet",
+         "label": "Sonnet",
+         "description": "Latest Sonnet",
+         "efforts": []
+        },
+        {
+         "value": "haiku",
+         "label": "Haiku",
+         "description": "Latest Haiku",
+         "efforts": []
+        },
+        {
+         "value": "fable",
+         "label": "Fable",
+         "description": "Latest Fable",
+         "efforts": []
+        }
+       ],
+       "efforts": [],
+       "discovered": false
+      },
+      "codex": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [],
+       "efforts": [],
+       "discovered": false
+      },
+      "orcacode": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [],
+       "efforts": [],
+       "discovered": false
+      },
+      "antigravity": {
+       "defaultLabel": "CLI default",
+       "defaultEffort": null,
+       "models": [],
+       "efforts": [],
+       "discovered": false
+      }
+     },
+     "home": "/Users/akashswamy",
+     "platform": "darwin",
+     "messages": [],
+     "conversations": [],
+     "settings": {
+      "messageLimit": 12,
+      "awareness": "all",
+      "shareActivity": true,
+      "autoTeamContext": true,
+      "browserEval": false,
+      "wakeCapZeroIsUnlimited": true
+     }
+    }
+   },
+   "forward": true
+  },
+  {
+   "name": "a remote route in capitals",
+   "request": {
+    "method": "GET",
+    "target": "/API/STATE",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": {
+    "status": 404,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "Not found."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing with a used code",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\",\"name\":\"Again\"}"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "That pairing link was used, expired or replaced. Make a new one on the machine you are pairing with."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing by GET",
+   "request": {
+    "method": "GET",
+    "target": "/api/remote/pair",
+    "headers": {}
+   },
+   "answer": {
+    "status": 401,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "www-authenticate": "Bearer realm=\"PodCode\""
+    },
+    "body": {
+     "error": "This device is not paired with this PodCode, or was removed. Pair it again."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing with a body too large",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+   },
+   "answer": {
+    "status": 413,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "That upload is too large."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing with a good code",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"fH1-f4CBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmps\",\"name\":\"  Pixel\\u0000 tablet  \"}"
+   },
+   "setup": {
+    "pairingCode": "fH1-f4CBgoOEhYaHiImKi4yNjo-QkZKTlJWWl5iZmps",
+    "expiresAt": 1796700625000
+   },
+   "answer": {
+    "status": 201,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "token": "dev_9b9c9d9e9fa0a1a2.uru8vb6_wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nk",
+     "device": {
+      "id": "dev_9b9c9d9e9fa0a1a2",
+      "name": "Pixel tablet",
+      "createdAt": 1796700025000,
+      "lastSeenAt": 1796700025000,
+      "lastAddress": "127.0.0.1"
+     },
+     "machine": "oracle-host",
+     "instanceId": "inst_5d5e5f6061626364",
+     "apiVersion": 1,
+     "server": {
+      "version": "$VERSION",
+      "commit": null,
+      "build": null
+     }
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing attempt 1",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"bad-0\"}"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "That pairing link was used, expired or replaced. Make a new one on the machine you are pairing with."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing attempt 2",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"bad-1\"}"
+   },
+   "answer": {
+    "status": 403,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+     "error": "That pairing link was used, expired or replaced. Make a new one on the machine you are pairing with."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing attempt 3",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"bad-2\"}"
+   },
+   "answer": {
+    "status": 429,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "retry-after": "54"
+    },
+    "body": {
+     "error": "Too many pairing attempts. Try again in 54 s."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing attempt 4",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"bad-3\"}"
+   },
+   "answer": {
+    "status": 429,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "retry-after": "53"
+    },
+    "body": {
+     "error": "Too many pairing attempts. Try again in 53 s."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing attempt 5",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"bad-4\"}"
+   },
+   "answer": {
+    "status": 429,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "retry-after": "52"
+    },
+    "body": {
+     "error": "Too many pairing attempts. Try again in 52 s."
+    }
+   },
+   "forward": false
+  },
+  {
+   "name": "pairing attempt 6",
+   "request": {
+    "method": "POST",
+    "target": "/api/remote/pair",
+    "headers": {
+     "Content-Type": "application/json"
+    },
+    "body": "{\"code\":\"bad-5\"}"
+   },
+   "answer": {
+    "status": 429,
+    "headers": {
+     "cache-control": "no-store",
+     "content-type": "application/json; charset=utf-8",
+     "retry-after": "51"
+    },
+    "body": {
+     "error": "Too many pairing attempts. Try again in 51 s."
+    }
+   },
+   "forward": false
+  }
+ ],
+ "upgrades": [
+  {
+   "name": "the feed with a token",
+   "request": {
+    "target": "/ws",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Sec-WebSocket-Protocol": "podcode.v1"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "101"
+  },
+  {
+   "name": "the feed without a token",
+   "request": {
+    "target": "/ws",
+    "headers": {
+     "Sec-WebSocket-Protocol": "podcode.v1"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "the token as a subprotocol",
+   "request": {
+    "target": "/ws",
+    "headers": {
+     "Sec-WebSocket-Protocol": "podcode.v1, podcode.token.dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "101"
+  },
+  {
+   "name": "the token subprotocol alone",
+   "request": {
+    "target": "/ws",
+    "headers": {
+     "Sec-WebSocket-Protocol": "podcode.token.dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "the token in the query",
+   "request": {
+    "target": "/ws?token=dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+    "headers": {
+     "Sec-WebSocket-Protocol": "podcode.v1"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "the browser bridge",
+   "request": {
+    "target": "/browser-bridge",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "an unknown socket",
+   "request": {
+    "target": "/ws/nope",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "a terminal id too long",
+   "request": {
+    "target": "/ws/terminal/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "a wrong Host",
+   "request": {
+    "target": "/ws",
+    "host": "evil.example:4330",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0"
+    }
+   },
+   "answer": "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  },
+  {
+   "name": "another page's Origin",
+   "request": {
+    "target": "/ws",
+    "headers": {
+     "Authorization": "Bearer dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+     "Origin": "http://evil.example"
+    },
+    "host": "100.64.0.7:4330"
+   },
+   "answer": "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+  }
+ ],
+ "setup": {
+  "binding": {
+   "address": "100.64.0.7",
+   "port": 4330
+  },
+  "token": "dev_1f20212223242526.Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF0",
+  "device": {
+   "id": "dev_1f20212223242526",
+   "name": "M3 laptop",
+   "createdAt": 1796700000000,
+   "lastSeenAt": 1796700000000,
+   "lastAddress": null
+  },
+  "randomCallsBefore": 0
+ }
+}

@@ -226,3 +226,29 @@ fn two_claims_racing_for_one_issue_one_wins() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn copy_home(src: &Path, dst: &Path) {
+    std::fs::create_dir_all(dst).unwrap();
+    for entry in std::fs::read_dir(src).unwrap().flatten() {
+        let to = dst.join(entry.file_name());
+        if entry.path().is_dir() { copy_home(&entry.path(), &to) } else { std::fs::copy(entry.path(), &to).unwrap(); }
+    }
+}
+
+/// Homes from before issue keys, one also from before project codes (tests/contract/homes): booted,
+/// each issue is keyed by its project's code, as TypeScript keys them (homes.test.ts), never ALL- for
+/// want of codes the core had not read yet (ACH-380).
+#[tokio::test]
+async fn issues_from_before_keys_take_their_projects_codes() {
+    for era in ["2026-11-09", "2026-11-12"] {
+        let dir = temp("keys");
+        copy_home(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/contract/homes").join(era), &dir);
+        let service = Arc::new(IssuesService::default());
+        let _core = Runtime::boot(&dir, vec![service.clone()]).unwrap();
+        let issues = service.issues().unwrap().store.issues().unwrap();
+        let mut keys: Vec<String> = issues.iter().map(|i| format!("{}:{}", i["key"].as_str().unwrap_or_default(), i["status"].as_str().unwrap_or_default())).collect();
+        keys.sort();
+        assert_eq!(keys, ["ALL-1:done", "API-1:todo", "WEB-1:todo"], "{era}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -162,6 +162,15 @@ async fn check(upstream: u16, headers: &HeaderMap, project_id: Option<&str>) -> 
     }))
 }
 
+/// The ids /api/terminals/busy asks about (`?ids=a,b`), at most 64.
+fn busy_ids(req: &Request<Incoming>) -> Vec<String> {
+    req.uri()
+        .query()
+        .and_then(|q| q.split('&').find_map(|pair| pair.strip_prefix("ids=")))
+        .map(|v| decode(&v.replace('+', " ")).split(',').filter(|s| !s.is_empty()).take(64).map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
 /// `String(req.body?.projectId ?? '')`, as the TypeScript route reads it.
 fn project_id(body: &Value) -> String {
     match body.get("projectId") {
@@ -252,13 +261,45 @@ impl TerminalsFamily {
         json_response(StatusCode::OK, &Value::Array(list))
     }
 
+    /// This Mac's terminals, as /api/terminals lists them.
+    fn local_list(&self) -> Value {
+        Value::Array(self.terminals.list().iter().map(|t| serde_json::to_value(t).unwrap_or(Value::Null)).collect())
+    }
+
+    /// POST /api/terminals under core=rust: the project from the core's Store. A paired machine's
+    /// project opens its terminal there, which is ACH-376's (R12) to wire.
+    async fn create_in_core(&self, req: Request<Incoming>, core: &Arc<crate::core_runtime::Runtime>) -> Response<Body> {
+        let (parts, body) = req.into_parts();
+        let bytes = match http_body_util::Limited::new(body, BODY_LIMIT).collect().await {
+            Ok(collected) => collected.to_bytes(),
+            Err(_) => return json_response(StatusCode::PAYLOAD_TOO_LARGE, &json!({ "error": "That upload is too large." })),
+        };
+        let is_json = parts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("json"));
+        let body: Value = if is_json && !bytes.is_empty() {
+            match serde_json::from_slice(&bytes) {
+                Ok(value) => value,
+                Err(err) => return json_response(StatusCode::BAD_REQUEST, &json!({ "error": format!("Invalid JSON: {err}") })),
+            }
+        } else {
+            Value::Null
+        };
+        let id = project_id(&body);
+        if is_remote(&id) {
+            return crate::core_runtime::router::not_ported();
+        }
+        let project = core.store.lock().await.project(&id).and_then(|p| {
+            Some(Project { id: p.get("id")?.as_str()?.to_string(), name: p.get("name")?.as_str()?.to_string(), path: p.get("path")?.as_str()?.to_string() })
+        });
+        let Some(project) = project else { return json_response(StatusCode::NOT_FOUND, &json!({ "error": "No project with that id." })) };
+        let from = body.get("from").and_then(Value::as_str);
+        match self.terminals.create(&project, body.get("cols"), body.get("rows"), from) {
+            Ok(info) => json_response(StatusCode::CREATED, &serde_json::to_value(info).unwrap()),
+            Err(err) => error(err),
+        }
+    }
+
     async fn busy(&self, req: Request<Incoming>, upstream: u16) -> Response<Body> {
-        let ids: Vec<String> = req
-            .uri()
-            .query()
-            .and_then(|q| q.split('&').find_map(|pair| pair.strip_prefix("ids=")))
-            .map(|v| decode(&v.replace('+', " ")).split(',').filter(|s| !s.is_empty()).take(64).map(str::to_string).collect())
-            .unwrap_or_default();
+        let ids = busy_ids(&req);
         let response = proxy::forward(upstream, Arc::new(crate::events::NoHooks), req).await;
         if response.status() != StatusCode::OK {
             return response;
@@ -411,6 +452,19 @@ impl Family for TerminalsFamily {
     fn handle<'a>(&'a self, req: Request<Incoming>, ctx: &'a Context) -> Reply<'a> {
         Box::pin(async move {
             let upstream = ctx.upstream;
+            // Under core=rust: the core's projects, this Mac's terminals, no question to TypeScript.
+            if let Some(core) = ctx.core() {
+                match route(req.method(), req.uri().path(), proxy::is_upgrade(&req)) {
+                    Some(Route::List) => return Ok(json_response(StatusCode::OK, &self.local_list())),
+                    Some(Route::Busy) => return Ok(json_response(StatusCode::OK, &Value::Object(self.terminals.busy(busy_ids(&req).iter().map(String::as_str))))),
+                    Some(Route::Create) => return Ok(self.create_in_core(req, core).await),
+                    Some(Route::Close(id)) => return Ok(match self.terminals.close(&id) {
+                        Ok(()) => Response::builder().status(StatusCode::NO_CONTENT).body(empty()).unwrap(),
+                        Err(err) => error(err),
+                    }),
+                    _ => {}
+                }
+            }
             Ok(match route(req.method(), req.uri().path(), proxy::is_upgrade(&req)) {
                 Some(Route::List) => self.list(req, upstream).await,
                 Some(Route::Busy) => self.busy(req, upstream).await,
@@ -430,6 +484,19 @@ impl Family for TerminalsFamily {
     }
     fn project_removed(&self, id: &str) {
         self.terminals.close_project(id);
+    }
+    fn attach_core(&self, core: &Arc<crate::core_runtime::Runtime>) {
+        // A window's greeting lists this Mac's terminals, and each change goes out on the core's hub
+        // (paired machines' terminals join through ACH-376).
+        let terminals = self.terminals.clone();
+        let _ = core.set_snapshot_part("terminals", Arc::new(move || Value::Array(terminals.list().iter().map(|t| serde_json::to_value(t).unwrap_or(Value::Null)).collect())));
+        let hub = core.hub.clone();
+        self.terminals.on_change(move |list| {
+            let event = json!({ "type": "terminals", "terminals": list });
+            if let Ok(event) = podcode_core::core_routes::events::ServerEvent::parse(event) {
+                hub.broadcast(&event, None, podcode_core::core_routes::events::Audience::All);
+            }
+        });
     }
     fn event_hooks(&self) -> Option<Arc<dyn EventHooks>> {
         Some(self.events.clone())

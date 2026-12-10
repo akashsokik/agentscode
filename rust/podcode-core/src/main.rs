@@ -195,12 +195,19 @@ async fn main() {
         });
         // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
         usage_read::set_contract_run(key.is_some());
+        // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
+        families::remote::set_contract_run(key.is_some());
+        // And the paired machines' contract dial (families/machines.rs, ACH-376).
+        families::machines::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
         let context = family::Context::new(dir.clone(), upstream, key);
         if core_on {
             match core_runtime::Runtime::boot(&dir, core_runtime::services()) {
-                Ok(core) => context.set_core(core),
+                Ok(core) => {
+                    for family in &families { family.attach_core(&core); }
+                    context.set_core(core)
+                }
                 Err(why) => {
                     eprintln!("podcode-core: the core did not start: {why}");
                     std::process::exit(1);
@@ -222,8 +229,9 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
-    // A family with work of its own starts it now, with the front door's port known (ACH-381: under
-    // core=rust the process family describes the push guard itself, before anything is served).
+    // A family with work of its own starts it now, once the front door listens and before it serves
+    // anything, with the front door's port known: R12d's LAN listener when switched on (ACH-373), and
+    // under core=rust the process family's push guard (ACH-381). One loop, here only.
     if let Some(front) = &front {
         front.context.set_public_port(bound);
         if let Some(core) = front.context.core() { core.set_public_port(bound); }
@@ -251,6 +259,7 @@ async fn main() {
             status = ts.wait() => {
                 let code = status.ok().and_then(|s| s.code()).unwrap_or(1);
                 eprintln!("podcode-core: the TypeScript server exited ({code})");
+                stop_families(front.as_deref());
                 flush_core().await;
                 drop(_lock);
                 std::process::exit(if code == 0 { 1 } else { code });
@@ -262,17 +271,26 @@ async fn main() {
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
             }
         }
+        stop_families(front.as_deref());
         flush_core().await;
         return;
     }
     tokio::select! {
         _ = serve => {}
-        _ = parent_gone(front) => {}
+        _ = parent_gone(front.clone()) => {}
         _ = terminated() => {}
     }
     if let Some(core) = &core { core.shutdown(); }
+    stop_families(front.as_deref());
     flush_core().await;
     // _lock drops here: the lock file goes with the process.
+}
+
+/// Each family's own stop (R12d: close the LAN listener, write remote.json's last-seen times).
+fn stop_families(front: Option<&proxy::Front>) {
+    for family in front.map(|f| f.families.as_slice()).unwrap_or_default() {
+        family.stop();
+    }
 }
 
 const SIGTERM: i32 = 15;

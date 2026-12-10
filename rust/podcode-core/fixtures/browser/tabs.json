@@ -1,0 +1,64 @@
+{
+  "agents": [
+    {
+      "id": "a1",
+      "role": "dev"
+    },
+    {
+      "id": "s1",
+      "role": "super"
+    },
+    {
+      "id": "a2"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "t1",
+      "agentId": "a1",
+      "url": "https://x",
+      "title": "X",
+      "takenBy": "device-1",
+      "loading": false
+    },
+    {
+      "id": "t2",
+      "agentId": "s1",
+      "url": "https://super"
+    },
+    {
+      "id": "t3",
+      "url": "https://user"
+    },
+    {
+      "id": "t4",
+      "agentId": "",
+      "url": "https://empty"
+    },
+    {
+      "id": "t5",
+      "agentId": "gone",
+      "url": "https://gone"
+    },
+    {
+      "id": "t6",
+      "agentId": "a2",
+      "url": "https://norole",
+      "takenBy": null
+    }
+  ],
+  "visible": [
+    {
+      "id": "t1",
+      "agentId": "a1",
+      "url": "https://x",
+      "title": "X",
+      "loading": false
+    },
+    {
+      "id": "t6",
+      "agentId": "a2",
+      "url": "https://norole"
+    }
+  ]
+}
