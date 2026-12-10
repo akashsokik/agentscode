@@ -459,6 +459,12 @@ impl Comms {
     pub async fn peer_collected(&self, core: &Runtime, device: &str, id: &str, status: &str) -> Result<Value, MailError> {
         self.with_mail(core, |mailbox, cx| mailbox.collected(cx, device, id, status == "delivered")).await
     }
+
+    /// manager.ts peerDeviceRevoked: the device was removed, so what still waits for its agents, and
+    /// what they sent that has not started, is cancelled.
+    pub async fn peer_revoked(&self, core: &Runtime, device: &str) {
+        self.with_mail(core, |mailbox, cx| mailbox.cancel_for_device(cx, device)).await
+    }
 }
 
 /// manager.ts as the Mailbox's and Channels' host, under core=rust.
@@ -613,6 +619,8 @@ pub const PAIRED_STATUS: &str = "/api/core/paired-mail/status";
 pub const PEER_MESSAGE: &str = "/api/core/peer-message";
 pub const PEER_PENDING: &str = "/api/core/peer-pending";
 pub const PEER_COLLECTED: &str = "/api/core/peer-collected";
+/// A paired device was revoked (ACH-420): what waits for its agents is cancelled.
+pub const PEER_REVOKED: &str = "/api/core/peer-revoked";
 /// Every message the Store holds, for TypeScript's reads under core=rust (server/coreReads.ts, ACH-410):
 /// the snapshot carries only the last 500, and the Work rows look through all of them.
 pub const MESSAGES: &str = "/api/core/messages";
@@ -733,6 +741,11 @@ impl Service for CommsService {
         self.route(router, Method::POST, PEER_COLLECTED, |core, comms, _, req| Box::pin(async move {
             let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             mail_answer(comms.peer_collected(&core, &js::string(jsjson::get(&b, "deviceId")), &js::string(jsjson::get(&b, "id")), &js::string(jsjson::get(&b, "status"))).await)
+        }))?;
+        self.route(router, Method::POST, PEER_REVOKED, |core, comms, _, req| Box::pin(async move {
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
+            comms.peer_revoked(&core, &js::string(jsjson::get(&b, "deviceId"))).await;
+            full(StatusCode::NO_CONTENT, "text/plain; charset=utf-8", "")
         }))?;
         // The user's channel routes, as server/app.ts has them.
         self.route(router, Method::POST, "/api/channels", |core, comms, _, req| Box::pin(async move {
