@@ -111,6 +111,9 @@ pub trait Family: Send + Sync {
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
         None
     }
+    /// Under `"core": "rust"` the core removed a project (DELETE /api/projects/:id, ACH-345): what
+    /// the family keeps for it ends (the terminals family's shells).
+    fn project_removed(&self, _id: &str) {}
 }
 
 /// Every family this build has. A slice adds its own here.
@@ -146,8 +149,13 @@ pub fn hooks(families: &[Arc<dyn Family>]) -> Arc<dyn crate::events::EventHooks>
     }
 }
 
-/// The families rust.json switches to Rust, in `all()` order.
+/// The families rust.json switches to Rust, in `all()` order. Under `"core": "rust"` every family:
+/// TypeScript no longer owns their data then (ACH-355), so each one's own switch no longer decides
+/// (ACH-345).
 pub fn enabled(switches: &crate::switches::Switches) -> Vec<Arc<dyn Family>> {
+    if switches.core == "rust" {
+        return all();
+    }
     let on = switches.rust_families();
     all().into_iter().filter(|f| on.iter().any(|name| name == f.name())).collect()
 }

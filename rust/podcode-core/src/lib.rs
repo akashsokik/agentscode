@@ -26,3 +26,5 @@ pub mod localtime;
 pub mod prompts;
 // R12e (ACH-374): the paired machines' client side and the LAN relays, library-first until the "remote" family.
 pub mod machines;
+// ACH-345: what a new or changed agent must be (looks, projects, engines, effort, roles).
+pub mod agent_rules;
