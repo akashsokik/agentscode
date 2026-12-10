@@ -125,11 +125,13 @@ fn merge_named(body: &Value, branch: bool) -> Option<crate::merge_issue::Options
     })
 }
 
-/// Whether `repo` is a project's folder (ACH-419): merge_issue's and review_sandbox's callers name only a
-/// project's path (manager.ts startMerge and reviewSandboxTool, issue_merge.rs), so a route naming any
-/// other folder is refused before git runs in it. The projects are the core's when it runs here, else TypeScript's in state.json, read
-/// as they stand. The same path, or the same folder once links are resolved.
-async fn known_repo(ctx: &Context, repo: &std::path::Path) -> bool {
+/// The folder to run in, when `repo` is a project's (ACH-419): merge_issue's and review_sandbox's callers
+/// name only a project's path (manager.ts startMerge and reviewSandboxTool, issue_merge.rs), so a route
+/// naming any other folder is refused (None) before git runs in it. The projects are the core's when it
+/// runs here, else TypeScript's in state.json, read as they stand. The same path, or the same folder once
+/// links are resolved; the run then goes to that resolved folder, so a link swapped after this check
+/// cannot move it (ACH-433).
+async fn approved_repo(ctx: &Context, repo: &std::path::Path) -> Option<std::path::PathBuf> {
     let paths: Vec<Value> = match ctx.core() {
         Some(core) => core.store.lock().await.projects().filter_map(|p| p.get("path").cloned()).collect(),
         None => std::fs::read_to_string(ctx.data_dir.join("state.json"))
@@ -142,7 +144,8 @@ async fn known_repo(ctx: &Context, repo: &std::path::Path) -> bool {
             .collect(),
     };
     let real = std::fs::canonicalize(repo).ok();
-    paths.iter().filter_map(Value::as_str).map(std::path::Path::new).any(|path| path == repo || (real.is_some() && std::fs::canonicalize(path).ok() == real))
+    let known = paths.iter().filter_map(Value::as_str).map(std::path::Path::new).any(|path| path == repo || (real.is_some() && std::fs::canonicalize(path).ok() == real));
+    known.then(|| real.unwrap_or_else(|| repo.to_path_buf()))
 }
 
 /// The refusal for a folder that is no project's (ACH-419): `what` is the tool and what it does there.
@@ -158,12 +161,13 @@ const SANDBOXES: &str = "review_sandbox runs only in";
 /// Its refusals are mergeIssue's, in the status; 400 for a body that names no merge, 403 for a
 /// repository that is no project's (ACH-419).
 async fn merge_start(ctx: &Context, body: &Value) -> Response<Body> {
-    let Some(options) = merge_named(body, true) else {
+    let Some(mut options) = merge_named(body, true) else {
         return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository, the branch and the reviewed SHA." }));
     };
-    if !known_repo(ctx, &options.repo).await {
+    let Some(repo) = approved_repo(ctx, &options.repo).await else {
         return not_a_project(MERGES, &options.repo);
-    }
+    };
+    options.repo = repo;
     let key = crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha);
     let env: Vec<(String, String)> = std::env::vars().collect();
     json_response(StatusCode::OK, &crate::merge_issue::jobs::start(key, move || async move {
@@ -176,12 +180,14 @@ async fn merge_start(ctx: &Context, body: &Value) -> Response<Body> {
 /// POST /__core/process/merge/status (ACH-406), keyed: `{repo, sha, issueKey}`: running, merged with
 /// mergeIssue's result, failed with its refusal, or unknown; 403 for a repository that is no project's.
 async fn merge_status(ctx: &Context, body: &Value) -> Response<Body> {
-    let Some(options) = merge_named(body, false) else {
+    let Some(mut options) = merge_named(body, false) else {
         return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository and the reviewed SHA." }));
     };
-    if !known_repo(ctx, &options.repo).await {
+    // Keyed by the folder the start ran in: the same resolved folder.
+    let Some(repo) = approved_repo(ctx, &options.repo).await else {
         return not_a_project(MERGES, &options.repo);
-    }
+    };
+    options.repo = repo;
     json_response(StatusCode::OK, &crate::merge_issue::jobs::status(&crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha)))
 }
 
@@ -200,10 +206,10 @@ async fn sandbox_start(ctx: &Context, body: &Value) -> Response<Body> {
     let (Some(id), Some(repo), Some(sha)) = (run_id(body), text("repo").filter(|r| std::path::Path::new(r).is_absolute()), text("sha")) else {
         return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the run id, the repository and the submitted SHA." }));
     };
-    if !known_repo(ctx, std::path::Path::new(repo)).await {
+    let Some(repo) = approved_repo(ctx, std::path::Path::new(repo)).await else {
         return not_a_project(SANDBOXES, std::path::Path::new(repo));
-    }
-    let options = crate::review_sandbox::Options { repo: repo.into(), sha: sha.to_string(), ..Default::default() };
+    };
+    let options = crate::review_sandbox::Options { repo, sha: sha.to_string(), ..Default::default() };
     let env: Vec<(String, String)> = std::env::vars().collect();
     json_response(StatusCode::OK, &crate::review_sandbox::RUNS.start(id, move || async move { crate::review_sandbox::review_sandbox(&options, &env).await }))
 }
@@ -755,6 +761,64 @@ mod tests {
         state(&[&other]);
         assert_eq!(body(merge_status(&ctx, &named(&project)).await).await, (StatusCode::OK, json!({ "state": "unknown" })));
         assert_eq!(body(merge_status(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)));
+    }
+
+    /// ACH-433: a merge or a sandbox named by a link to a project's folder runs in the folder the gate
+    /// resolved, and is known by it: the link pointed elsewhere afterwards moves neither.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_run_named_by_a_link_goes_to_the_folder_the_gate_resolved() {
+        let body = |r: Response<Body>| async move { serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap() };
+        let scratch = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(scratch.path()).unwrap();
+        let (data, project, other, link) = (root.join("data"), root.join("project"), root.join("other"), root.join("link"));
+        for dir in [&data, &project, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        // Both folders are projects, so the swapped link still passes the gate: only the folder the
+        // gate resolved at the start tells the runs apart.
+        std::fs::write(data.join("state.json"), json!({ "projects": [{ "id": "p1", "name": "x", "path": project }, { "id": "p2", "name": "y", "path": other }] }).to_string()).unwrap();
+        let ctx = Context::new(data.clone(), 1, Some("k".repeat(64)));
+        // No issue key: the merge is known by its folder.
+        let named = |repo: &std::path::Path| json!({ "repo": repo, "branch": "feature", "sha": "c".repeat(40) });
+        let ran_in = |outcome: &Value, folder: &std::path::Path| outcome.to_string().contains(&folder.display().to_string());
+
+        assert_eq!(approved_repo(&ctx, &link).await, Some(project.clone()), "the link resolves to the project's folder");
+        assert_eq!(body(merge_start(&ctx, &named(&link)).await).await["state"], "running");
+        // Swapped before the merge's task first runs (this runtime runs it only at the next await).
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let mut merged = Value::Null;
+        for _ in 0..1000 {
+            merged = body(merge_status(&ctx, &named(&project)).await).await;
+            if merged["state"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(merged["state"], "failed", "known by the project's folder, where it ran: {merged}");
+        assert!(ran_in(&merged, &project) && !ran_in(&merged, &other), "{merged}");
+        assert_eq!(body(merge_status(&ctx, &named(&other)).await).await, json!({ "state": "unknown" }), "nothing is known by the other folder");
+
+        // The sandbox: its refusal names the folder it ran in, the resolved one.
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&project, &link).unwrap();
+        let started = body(sandbox_start(&ctx, &json!({ "runId": "ach433-link", "repo": link, "sha": "d".repeat(40) })).await).await;
+        assert_eq!(started["state"], "running");
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let mut now = Value::Null;
+        for _ in 0..1000 {
+            now = body(sandbox_status(&json!({ "runId": "ach433-link" }))).await;
+            if now["state"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let text = now.to_string();
+        assert!(text.contains(&format!("is not a commit in {}", project.display())), "run in the project's folder: {text}");
+        assert!(!text.contains(&link.display().to_string()) && !text.contains(&other.display().to_string()), "{text}");
     }
 
     /// ACH-407: the sandbox routes are keyed; a body that names no run is a 400; a run started here runs
