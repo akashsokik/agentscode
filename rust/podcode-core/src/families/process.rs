@@ -92,7 +92,7 @@ fn open_route(path: &str) -> bool {
 
 /// One of the keyed routes in podcode-core's own namespace, which TypeScript has no route for.
 fn core_route(path: &str) -> bool {
-    path.starts_with("/__core/push-guard/")
+    path.starts_with("/__core/push-guard/") || path.starts_with("/__core/process/")
 }
 
 /// TypeScript's localOnly for a write: no Origin (the hooks' curl sends none) or the page's own,
@@ -481,6 +481,27 @@ mod tests {
         std::fs::create_dir_all(checkout.path().join("scripts/hooks")).unwrap();
         std::fs::write(checkout.path().join("scripts/hooks/podcode-merge-lock"), "#!/bin/sh\n").unwrap();
         assert!(own_description(data, Some(4320), Some(checkout.path()), None).unwrap().merge_lock, "TypeScript has the script there");
+    }
+
+    #[tokio::test]
+    async fn run_check_is_keyed_and_answers_runchecks_result_or_refusal() {
+        let family = ProcessFamily::default();
+        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        let keyless = request("/__core/process/run-check", &[("Host", "127.0.0.1:4320")]).await;
+        assert!(family.checks_caller(&keyless));
+        let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN, "only with the user's key");
+        let status = |r: Response<Body>| r.status();
+        assert_eq!(status(run_check(&json!({ "command": "git status" })).await), StatusCode::BAD_REQUEST, "no folder");
+        assert_eq!(status(run_check(&json!({ "cwd": "relative", "command": "git status" })).await), StatusCode::BAD_REQUEST);
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(status(run_check(&json!({ "cwd": dir.path(), "command": "git push" })).await), StatusCode::FORBIDDEN, "runCheck's refusal");
+        assert_eq!(status(run_check(&json!({ "cwd": dir.path(), "command": "npm test" })).await), StatusCode::FORBIDDEN, "npm scripts need scripts: true");
+        let ran = run_check(&json!({ "cwd": dir.path(), "command": "git rev-parse", "ref": "HEAD" })).await;
+        assert_eq!(ran.status(), StatusCode::OK, "a failing command is a result, not an error");
+        let body: Value = serde_json::from_slice(&ran.into_body().collect().await.unwrap().to_bytes()).unwrap();
+        assert_eq!(body["command"], "git rev-parse");
+        assert_ne!(body["exitCode"], 0, "not a repository");
     }
 
     #[test]
