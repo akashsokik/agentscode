@@ -62,10 +62,22 @@ pub fn set_contract_run(accepted: bool) {
     let _ = CONTRACT_RUN.set(accepted);
 }
 
+type Key = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+
 #[derive(Default)]
 struct Shared {
     machines: OnceLock<Arc<Machines>>,
     events: OnceLock<broadcast::Sender<String>>,
+    /// The user's key, as the front door has it: a request is claimed only when it carries it.
+    key: OnceLock<Key>,
+}
+
+impl Shared {
+    /// Whether the request carries the user's key, the one the front door will accept (constant time).
+    fn keyed(&self, req: &Request<Incoming>) -> bool {
+        let Some(key) = self.key.get().and_then(|key| key()) else { return false };
+        podcode_core::auth::user_key_ok(&key, req.headers().get("x-podcode-user").and_then(|v| v.to_str().ok()))
+    }
 }
 
 pub struct MachinesFamily {
@@ -220,7 +232,7 @@ impl Family for MachinesFamily {
         // The front door tries only the first family that owns a request: one without the user's key
         // (an agent's Bearer call to /api/comms, the push guard's) is never claimed here, so a family
         // that proves its own caller still sees it, and TypeScript answers the rest as before.
-        if !req.headers().contains_key("x-podcode-user") || crate::core_runtime::router::is_open_route(req.method(), path) {
+        if !self.shared.keyed(req) || crate::core_runtime::router::is_open_route(req.method(), path) {
             return false;
         }
         if path.starts_with(INTERNAL) || machine_route(path) || view_route(req.method(), path).is_some() {
@@ -278,7 +290,9 @@ impl Family for MachinesFamily {
             return;
         }
         let door = Arc::downgrade(front);
-        let bridge = Bridge { key: Arc::new(move || door.upgrade()?.context.bridge_key()), upstream: front.upstream };
+        let key: Key = Arc::new(move || door.upgrade()?.context.bridge_key());
+        let _ = self.shared.key.set(key.clone());
+        let bridge = Bridge { key, upstream: front.upstream };
         let mut store = MachineStore::new(&front.context.data_dir, Box::new(BridgeSealer(bridge.clone())), system_clock());
         store.load();
         let (lan_tx, lan_rx) = mpsc::unbounded_channel();
@@ -449,7 +463,7 @@ async fn internal(machines: &Machines, operation: String, req: Request<Incoming>
 #[derive(Clone)]
 struct Bridge {
     /// The run key (the user's), once podcode-core has it.
-    key: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    key: Key,
     upstream: u16,
 }
 

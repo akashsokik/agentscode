@@ -84,7 +84,9 @@ async function startLaptop(mini: Mini, rust: boolean): Promise<Target> {
     ...(rust ? {
       seed: (data: string) => {
         fs.mkdirSync(data, { recursive: true });
-        fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: { remote: 'rust' } })}\n`);
+        // The run's other Rust families too (PODCODE_CONTRACT_FAMILIES): the machines first among them.
+        const on = Object.fromEntries([...families.filter(Boolean), 'remote'].map(name => [name, 'rust']));
+        fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: on })}\n`);
       },
     } : {}),
     env: { PODCODE_CONTRACT_MACHINES_DIAL: `${STANDS_FOR}=${mini.port}` },
@@ -116,6 +118,24 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   assert.equal(patched.json.id, ns, 'the answer is namespaced');
   assert.equal(mini.manager.agent(mini.agent.id)?.name, 'Mo two', 'the change happened on the mini');
   await window.next(m => m?.type === 'agent' && m.agent?.id === ns && m.agent?.name === 'Mo two', 'the change as an event');
+
+  // This machine's agents see the mini's agent and message it (ACH-112): what the manager reads of the
+  // machines, and what it asks of them. Only the agent's own token, as an agent calls its tools.
+  await t.api.settings({ superPaused: true });
+  const home = await t.api.addProject({ path: t.dir('project'), name: 'Here' });
+  const ada = await t.api.createAgent({ name: 'Ada', projectId: home.id, engine: 'antigravity', role: 'dev', autonomy: 'full', worktree: false });
+  await t.api.send(ada.id, `Contract turn for ${ada.id}`);
+  const turn = await t.engines.nextTurn({ text: `Contract turn for ${ada.id}` });
+  const tool = async (name: string, args: Record<string, unknown> = {}) => {
+    const response = await t.http('POST', '/api/comms', { tool: name, args }, { 'x-podcode-user': '', Authorization: `Bearer ${turn.token}` });
+    assert.equal(response.status, 200, `${name}: ${response.text.slice(0, 500)}`);
+    return typeof response.json?.podcodeMidTurnMail === 'string' ? response.json.result : response.json;
+  };
+  const seen = await waitFor('the mini\'s agent in list_agents', async () => ((await tool('list_agents')) as any[]).find(a => a.id === ns && a.canMessage));
+  assert.equal(seen.name, 'Mo two');
+  const receipt = await tool('send_message', { to_agent_id: ns, text: 'Please check the build on the mini.', expects_reply: false });
+  assert.equal(receipt.toAgentId, ns, receipt);
+  await waitFor('the message on the mini', () => mini.manager.snapshot().messages.some((m: any) => m.text === 'Please check the build on the mini.' && m.toAgentId === mini.agent.id));
 
   // A transcript is read there; what stays on this machine refuses the mini's objects.
   const entries = await t.http('GET', `/api/agents/${ns}/entries`);
