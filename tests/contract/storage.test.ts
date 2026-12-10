@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { StorageSnapshot } from '../../shared/storage.ts';
 import { ERAS, seedHome, type Era } from './homes/homes.ts';
-import { start, targetKind, type Target } from './target.ts';
+import { coreKind, start, targetKind, type Target } from './target.ts';
 
 async function fixture(era: Era = '2026-12-05', extra?: (data: string, run: string) => void) {
   const t = await start({ seed: (data, run) => {
@@ -59,7 +59,8 @@ for (const era of ERAS) test(`storage accounts for recorded home ${era} and cach
     const head = await t.http('HEAD', '/api/storage');
     assert.equal(head.status, 200);
     assert.equal(head.text, '');
-    if (t.kind === 'rust') {
+    // Under core=rust TypeScript has no storage of its own to compare with (ACH-355, ACH-364).
+    if (t.kind === 'rust' && coreKind() !== 'rust') {
       // Compare with TS on the same recorded home and filesystem, so allocated directory blocks
       // and the Rust lock file are identical. This is HTTP only: no TS server internals imported.
       const health = (await t.http('GET', '/__core/health')).json;

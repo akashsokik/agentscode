@@ -34,3 +34,5 @@ pub mod prompts;
 pub mod machines;
 // ACH-345: what a new or changed agent must be (looks, projects, engines, effort, roles).
 pub mod agent_rules;
+// ACH-364: where each note and decision id is cited (refMentions.ts counts and citations).
+pub mod ref_mentions;

@@ -172,7 +172,12 @@ impl Runtime {
         let user = self.user(&req, ctx).await;
         let family = if super::router::is_core_only(req.uri().path()) { None } else { families.iter().find(|f| f.owns(&req)) };
         if let Some(family) = family {
-            if user || (family.checks_caller(&req) && ctx.caller_gate(&req)) {
+            let allowed = user || (family.checks_caller(&req) && ctx.caller_gate(&req));
+            if allowed {
+                // TypeScript's guards come before any route, a family's too (ACH-364).
+                if let Some(refused) = super::router::refuse(&req, ctx, allowed) {
+                    return refused;
+                }
                 match family.handle(req, ctx).await {
                     Ok(response) => return response,
                     Err(declined) => req = declined,

@@ -320,6 +320,38 @@ fn a_service_that_registers_a_route_it_cannot_own_stops_the_boot() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// ACH-364: under core=rust the terminals, storage and refs families answer from the core, never by
+/// asking TypeScript (its door counter stays at 0). The browser-session check and the /ws/terminal
+/// handshake stay TypeScript's (the auth lane until R13); neither is on these paths.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_families_answer_from_the_core_without_asking_typescript() {
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![
+        Arc::new(crate::families::terminals::TerminalsFamily::new()),
+        Arc::new(crate::families::storage::Storage::default()),
+        Arc::new(crate::families::refs::Refs),
+    ];
+    let door = door_with(vec![], families).await;
+    let with_key = [key()];
+    let status = |r: (u16, Option<String>, String)| (r.0, r.2);
+    assert_eq!(status(send(door.port, "GET", "/api/terminals", &with_key).await), (200, "[]".into()));
+    assert_eq!(status(send(door.port, "GET", "/api/terminals/busy?ids=a,b", &with_key).await), (200, "{}".into()));
+    assert_eq!(status(send(door.port, "POST", "/api/terminals", &with_key).await), (404, r#"{"error":"No project with that id."}"#.into()), "the project from the core's Store");
+    assert_eq!(send(door.port, "DELETE", "/api/terminals/t1", &with_key).await.0, 404);
+    let scan = send(door.port, "GET", "/api/storage", &with_key).await.0;
+    if cfg!(unix) { assert_eq!(scan, 200, "a scan of the core's data dir"); }
+    assert_eq!(send(door.port, "GET", "/api/internal/storage/source", &with_key).await.0, 200);
+    assert_eq!(send(door.port, "GET", "/api/internal/storage/source", &[("x-podcode-user", "a-browser-session".to_string())]).await.0, 401, "the desktop key only");
+    assert_eq!(status(send(door.port, "POST", "/api/storage/reveal", &with_key).await), (400, r#"{"error":"Choose a PodCode folder."}"#.into()));
+    assert_eq!(send(door.port, "GET", "/api/refs", &with_key).await.0, 200);
+    assert_eq!(status(send(door.port, "GET", "/api/refs/not-an-id", &with_key).await), (400, r#"{"error":"Give an id such as ACH-D7."}"#.into()));
+    assert_eq!(status(send(door.port, "GET", "/api/refs/ACH-D9", &with_key).await), (404, r#"{"error":"There is no note or decision ACH-D9."}"#.into()));
+    assert_eq!(send(door.port, "POST", "/api/terminals", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "TypeScript's guards come before a family's answer");
+    // The browser-session check above (a header that is not the key) is the one question to
+    // TypeScript, the auth lane's; nothing else on these paths asks it.
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
 // ---- the Store's write lifecycle (ACH-342) ----------------------------------------------------------
 
 #[tokio::test]
