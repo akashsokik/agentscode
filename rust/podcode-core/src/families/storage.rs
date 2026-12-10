@@ -296,7 +296,17 @@ impl Family for Storage {
                     }
                     self.cache.clear().await;
                     if ctx.core().is_some() {
-                        // Never TypeScript's under core=rust: a request this family cannot answer.
+                        // Never TypeScript's under core=rust. What express.json would refuse before
+                        // the route is refused here alike (ACH-385); a body it would not read (not
+                        // JSON) is ignored, and the refresh answered.
+                        if let Some(refused) = json_body_refusal(&parts.headers, &bytes) {
+                            return Ok(refused);
+                        }
+                        if !valid && !is_json_type(&parts.headers) {
+                            if let Some(response) = self.answer(ctx, true, false).await {
+                                return Ok(response);
+                            }
+                        }
                         return Ok(crate::core_runtime::router::not_ported());
                     }
                     Ok(proxy::forward_buffered(ctx.upstream, parts, bytes).await)
@@ -304,6 +314,28 @@ impl Family for Storage {
             }
         })
     }
+}
+
+/// Whether express.json reads this body: an application/json content type, whatever its parameters.
+fn is_json_type(headers: &hyper::HeaderMap) -> bool {
+    headers.get(header::CONTENT_TYPE).and_then(|h| h.to_str().ok()).is_some_and(|t| t.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"))
+}
+
+/// What express.json answers before any route for a JSON body it will not take (ACH-385): 415 for a
+/// charset other than UTF ("unsupported charset", body-parser's text), 400 for one that is not a JSON
+/// object or array. None: a body it takes, or one it does not read.
+fn json_body_refusal(headers: &hyper::HeaderMap, bytes: &[u8]) -> Option<Response<Body>> {
+    if !is_json_type(headers) || bytes.is_empty() {
+        return None;
+    }
+    let media = headers.get(header::CONTENT_TYPE).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let charset = media.split(';').skip(1).find_map(|p| p.split_once('=').filter(|(k, _)| k.trim().eq_ignore_ascii_case("charset")).map(|(_, v)| v.trim().trim_matches('"').to_ascii_lowercase())).unwrap_or_else(|| "utf-8".into());
+    if !charset.starts_with("utf-") {
+        return Some(json_reply(StatusCode::UNSUPPORTED_MEDIA_TYPE, &serde_json::json!({ "error": format!("unsupported charset \"{}\"", charset.to_ascii_uppercase()) })));
+    }
+    let strict = bytes.iter().find(|b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r')).is_none_or(|b| *b == b'{' || *b == b'[');
+    let parsed = strict && serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|v| v.is_object() || v.is_array());
+    (!parsed).then(|| json_reply(StatusCode::BAD_REQUEST, &serde_json::json!({ "error": "Invalid JSON." })))
 }
 
 /// The cleanup's routes (storageCleanupRoutes.ts).
@@ -421,6 +453,24 @@ mod tests {
         assert!(!refresh(Some(&format!("{}refresh=true", "&".repeat(1000)))));
         assert!(path_is("/api/storage/", "/api/storage"));
         assert!(!path_is("/API/storage", "/api/storage"));
+    }
+
+    #[test]
+    fn json_bodies_are_refused_as_express_json_refuses_them() {
+        let headers = |t: &str| {
+            let mut h = hyper::HeaderMap::new();
+            h.insert(header::CONTENT_TYPE, t.parse().unwrap());
+            h
+        };
+        let status = |t: &str, body: &[u8]| json_body_refusal(&headers(t), body).map(|r| r.status().as_u16());
+        assert_eq!(status("application/json; charset=iso-8859-1", b"{}"), Some(415));
+        assert_eq!(status("application/json; charset=\"latin1\"", b"{}"), Some(415));
+        assert_eq!(status("application/json", b"{broken"), Some(400));
+        assert_eq!(status("application/json", b"\"text\""), Some(400), "strict: an object or an array");
+        assert_eq!(status("application/json", b"7"), Some(400));
+        assert_eq!(status("application/json; charset=UTF-8", b" {}"), None);
+        assert_eq!(status("application/json", b""), None, "an empty body is {{}}");
+        assert_eq!(status("text/plain", b"{broken"), None, "a body express.json does not read");
     }
 }
 
