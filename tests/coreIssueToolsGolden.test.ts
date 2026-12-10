@@ -115,6 +115,16 @@ const STEPS: Step[] = [
   { caller: 'r7', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
   { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'r6', text: 'Rae, review PRJ-6 instead.' }) },
   { caller: 'r5', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
+  // The refusals left: a cancel without a reason or with a bad duplicate, a hand-out of an issue
+  // someone holds, of a review to a reviewer who may not review it, of an issue there is not, and a
+  // report on no message.
+  { caller: 'c3', tool: 'cancel_issue', args: () => ({ issue_id: 'ALL-1' }) },
+  { caller: 'c3', tool: 'cancel_issue', args: () => ({ issue_id: 'ALL-1', reason: 'Same issue.', duplicate_of: 'ALL-1' }) },
+  { caller: 'c3', tool: 'cancel_issue', args: () => ({ issue_id: 'ALL-1', reason: 'Same issue.', duplicate_of: 'PRJ-99' }) },
+  { caller: 'a1', tool: 'delegate_task', args: () => ({ to_agent_id: 'c3', kind: 'implementation', task: 'Finish the sessions API.', acceptance_criteria: 'It answers.', issue: 'PRJ-6' }) },
+  { caller: 'a1', tool: 'delegate_task', args: () => ({ to_agent_id: 'r6', kind: 'review', task: 'Review the sessions API.', acceptance_criteria: 'Green.', issue: 'PRJ-6' }) },
+  { caller: 'a1', tool: 'delegate_task', args: () => ({ to_agent_id: 'c3', kind: 'implementation', task: 'Take it.', acceptance_criteria: 'Done.', issue: 'PRJ-99' }) },
+  { caller: 'r5', tool: 'report_result', args: () => ({ message_id: 'no-such-message', outcome: 'passed', summary: 'Fine.', evidence: 'npm test: 0 fail' }) },
 ];
 
 /** The run's folder as <ROOT>, by its real path first (macOS stores /var as /private/var). */
