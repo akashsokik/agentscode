@@ -48,6 +48,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         issues.clone(),
         // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
         comms.clone(),
+        // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
+        Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
