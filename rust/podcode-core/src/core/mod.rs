@@ -24,6 +24,8 @@ pub mod paired_mail;
 pub mod issue_tools;
 pub mod eyes_tools;
 pub mod issue_merge;
+// R9b-6 (ACH-426): the review_sandbox tool over /api/comms, on review_sandbox.rs's executor.
+pub mod sandbox_tool;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;

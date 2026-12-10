@@ -81,7 +81,8 @@ fs.writeFileSync(path.join(data, 'state.json'), JSON.stringify({
 const mask = value => JSON.parse(JSON.stringify(value).split(rootDir).join('$ROOT').split(base).join('$ROOT'));
 
 // Results the stand-in sandbox answers with: reviewSandbox's SandboxResult, each shape sandboxLine says.
-const LOGS = '$ROOT/logs/review-sandbox-x';
+// Not under the run's own folder, so each line is as long wherever the oracle or its replay runs.
+const LOGS = '/tmp/podcode-oracle/review-sandbox-x';
 const passed = (shaOf, extra = {}) => ({
   sha: shaOf, base: 'main', baseSha: 'a'.repeat(40), merged: true, conflicts: [], tree: 'b'.repeat(40),
   checks: [
@@ -197,7 +198,7 @@ try {
   await step('started: the run holds', 'r5', { issue_id: ` ${prj1.key} ` }, { answer: { hold: true } });
   await step('one run per issue and SHA at a time', 'r5', { issue_id: prj1.key });
   await step('the held run ends: merged, all checks passed', 'r5', null, { release: { ok: passed(login) }, finished: prj1.key });
-  await step('by its id, lower case: conflicts with main', 'r5', { issue_id: prj1.key.toLowerCase() }, { answer: { ok: { ...passed(login), merged: false, conflicts: ['login.txt', 'server/app.ts'], tree: null, checks: [], ok: false } }, finished: prj1.key });
+  await step('by its id, lower case: conflicts with main', 'r5', { issue_id: prj1.key.toLowerCase() }, { answer: { ok: { ...passed(login), merged: false, conflicts: ['login.txt', 'server/app.ts', ...Array.from({ length: 12 }, (_, i) => `web/src/components/settings/panel-${i + 1}.tsx`)], tree: null, checks: [], ok: false } }, finished: prj1.key });
   await step('the trial merge could not run', 'r5', { issue_id: prj1.key }, { answer: { ok: { ...passed(login), merged: false, tree: null, checks: [], ok: false, error: `${login} is not a commit in $ROOT/app.` } }, finished: prj1.key });
   await step('not merged, no reason given', 'r5', { issue_id: prj1.key }, { answer: { ok: { ...passed(login), merged: false, tree: null, checks: [], ok: false } }, finished: prj1.key });
   await step('the core lost the run', 'r5', { issue_id: prj1.key }, { answer: { error: 'PodCode\'s core has not answered for 10 minutes, so the review sandbox\'s result is unknown. Run review_sandbox again.' }, finished: prj1.key });
