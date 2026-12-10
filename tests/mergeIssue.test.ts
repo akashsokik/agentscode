@@ -327,7 +327,9 @@ for (const [what, options] of [['stays in npm\'s process group', '{ stdio: \'inh
 // ACH-423: the Rust workspace is checked on the merged tree with real cargo, through the fixture's own
 // test:rust and lint:rust (PodCode's scripts: heavy's suite slot, scripts/cargo-check.mjs). The scratch
 // repository comes from the fixture the Rust executor's test builds too (cargo-fixture.mjs).
-const hasCargo = (() => { try { execFileSync('cargo', ['--version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
+const runs = (...args: string[]) => { try { execFileSync('cargo', args, { stdio: 'ignore' }); return true; } catch { return false; } };
+const hasCargo = runs('--version');
+const hasClippy = hasCargo && runs('clippy', '--version');
 const RUST_REFUSAL = 'test:rust failed in the pinned merge worktree: it exited with code 101 and named no failing test.';
 function cargoFixture(t: TestContext, stale: boolean) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ach423-')));
@@ -361,7 +363,7 @@ test('ACH-423: a Rust compile error only the merged tree has blocks the merge, a
   assert.equal(fs.existsSync(path.join(f.repo, '.git', 'podcode-merge.lock')), false);
 });
 
-test('ACH-423: a merged tree that builds passes cargo test and clippy, and main moves', { skip: !hasCargo && 'no cargo here' }, async t => {
+test('ACH-423: a merged tree that builds passes cargo test and clippy, and main moves', { skip: !hasClippy && 'no cargo clippy here' }, async t => {
   const f = cargoFixture(t, false);
   const result = await mergeIssue({ repo: f.repo, branch: f.branch, sha: f.sha, issueKey: 'ACH-423' });
   t.after(() => { for (const check of result.checks) fs.rmSync(check.log, { force: true }); });
