@@ -315,6 +315,7 @@ async function rollback(t: Target): Promise<Target> {
   await stopKeeping(t);
   try {
     return await startUnder('ts', {
+      env: AT_NOON,
       seed: (data, run) => {
         copyRun(t.run, run, t.home, data);
         copyRun(t.run, run, path.join(t.run, 'files'), path.join(run, 'files'));
@@ -417,6 +418,19 @@ function checkRule3(expected: Files, actual: Files, where: string): void {
 
 const skip = targetKind() === 'url' ? 'a url target cannot be seeded' : false;
 
+/**
+ * The homes keep quiet hours (22:00 to 07:00), which hold PodCode's own turns, the rollback's "still
+ * holds" notice included, so the goldens held only at the time of day they were recorded. Every
+ * server of this file starts its clock at the next local noon (PODCODE_CONTRACT_CLOCK_MS, ACH-441).
+ */
+const AT_NOON = (() => {
+  const now = new Date();
+  const noon = new Date(now);
+  noon.setHours(12, 0, 0, 0);
+  if (noon.getTime() < now.getTime()) noon.setDate(noon.getDate() + 1);
+  return { PODCODE_CONTRACT_CLOCK_MS: String(noon.getTime() - now.getTime()) };
+})();
+
 for (const era of ERAS) {
   test(`home ${era}: boot, a round and a rollback to core=ts under core=${CORE} write what core=ts writes`, { skip }, async (tc: TestContext) => {
     if (RECORD && targetKind() !== 'ts') throw new Error('Goldens are recorded from the TS server: set PODCODE_CONTRACT_TARGET=ts with PODCODE_CONTRACT_RECORD=1.');
@@ -435,7 +449,7 @@ for (const era of ERAS) {
     const noEngines = enginesMissing();
     const check = (name: string, fn: () => void) => tc.test(name, { todo: gap(name) }, fn);
 
-    let t: Target | null = await start({ seed: seedHome(era) });
+    let t: Target | null = await start({ seed: seedHome(era), env: AT_NOON });
     try {
       for (const stage of STAGES) {
         if (stage !== 'boot' && noEngines) {
