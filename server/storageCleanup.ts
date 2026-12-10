@@ -57,13 +57,17 @@ function execGit(cwd: string, args: string[]): Promise<{ ok: boolean; stdout: st
 }
 
 async function gitRun(cwd: string, args: string[]) {
-  if (args[0] !== 'status') return execGit(cwd, args);
-  // Even status can launch clean/process filters. Enumerate names safely, then disable all
-  // configured drivers. Never fall back to status if the config cannot be read.
+  const removal = args[0] === 'worktree' && args[1] === 'remove';
+  if (args[0] !== 'status' && !removal) return execGit(cwd, args);
+  // Status can launch clean/process filters, and so can `worktree remove`, which checks the files
+  // for changes (ACH-385). Enumerate names safely, then disable all configured drivers. Never fall
+  // back to running the command if the config cannot be read. A file a filter would have changed
+  // then reads as modified, and Git refuses the removal: it fails closed.
   const filters = await execGit(cwd, ['config', '--includes', '--null', '--name-only', '--get-regexp', '^filter\\.']);
   if (!filters.ok && filters.code !== 1) return filters;
   const drivers = new Set(filters.stdout.split('\0').filter(Boolean).map(key => key.slice(0, key.lastIndexOf('.'))));
   const overrides = [...drivers].flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`]);
+  if (removal) return execGit(cwd, [...overrides, ...args]);
   // A submodule has its own program config. Refuse worktrees with submodules below, and never
   // recurse into a newly added submodule if another process changes the index during a check.
   return execGit(cwd, [...overrides, 'status', '--ignore-submodules=all', ...args.slice(1)]);

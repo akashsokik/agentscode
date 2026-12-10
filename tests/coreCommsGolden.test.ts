@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { Hub } from '../server/hub.ts';
-import { AgentManager } from '../server/manager.ts';
+import { AgentManager, pairedError } from '../server/manager.ts';
 import { Store } from '../server/store.ts';
 import { FakeDreamEngine, FakeRunner, tempDir } from './helpers.ts';
 
@@ -87,7 +87,29 @@ const STEPS: Step[] = [
   { caller: 'b2', tool: 'reply', args: out => ({ message_id: id(out, 5), text: 'x', lesson: 'y'.repeat(1001) }) },
   { caller: 'b2', tool: 'reply', args: out => ({ message_id: id(out, 5), text: 'Again.', lesson: `Key ghp_${'a1B2'.repeat(9)}.` }) },
   { caller: 'b2', tool: 'reply', args: (_out, store) => ({ message_id: mentionOf(store, 'b2'), text: 'In the channel.', lesson: 'Channel answers carry lessons too.' }) },
+  // ACH-375: mail with a paired Mac's agents (pairedMail below: Mini, with Rae and its SuperAgent).
+  /* 50 */ { caller: 'a1', tool: 'list_agents', args: () => ({}) },
+  { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'mach_0a1b2c3d--r1', text: '  Can you   check the mini build?  ', expects_reply: true }) },
+  { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'mach_0a1b2c3d--s1', text: 'Merge it' }) },
+  { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'mach_0a1b2c3d--gone', text: 'Hi' }) },
+  { caller: 'a1', tool: 'delegate_task', args: () => ({ to_agent_id: 'mach_0a1b2c3d--r1', kind: 'testing', task: 'Run the suite there', acceptance_criteria: 'Green', project: 'prj' }) },
+  /* 55 */ { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'mach_0a1b2c3d--r1', text: 'refuse me' }) },
+  { caller: 'mini', tool: '@receive', args: out => ({ machine: { id: 'mach_0a1b2c3d', name: 'Mini' }, message: { id: 'their-answer', fromAgentId: 'r1', fromName: 'Rae', toAgentId: 'remote:this-mac:a1', replyTo: String((out[51] as { ok?: { id?: string } }).ok?.id ?? '').split('--')[1], text: '  Build is green.  ', expectsReply: true } }) },
+  { caller: 'a1', tool: 'reply', args: () => ({ message_id: 'mach_0a1b2c3d--their-answer', text: 'Thanks, merging here.' }) },
+  { caller: 'p4', tool: 'send_message', args: () => ({ to_agent_id: 'mach_0a1b2c3d--r1', text: 'Plan-only' }) },
+  { caller: 'a1', tool: 'read_messages', args: () => ({}) },
 ];
+
+/** Mini, a paired Mac, as manager.pairedMail sees it (ACH-375): what each send carried and what Mini answered. */
+const MINI = 'mach_0a1b2c3d';
+const minis = { id: MINI, name: 'Mini' };
+const PAIRED = {
+  agents: [
+    { id: `${MINI}--r1`, name: 'Rae', role: 'dev', engine: 'claude', status: 'idle', projectIds: null, machine: minis, queued: 0, lastActiveAt: 1 },
+    { id: `${MINI}--s1`, name: 'Their Super', role: 'super', engine: 'claude', status: 'idle', projectIds: null, machine: minis, queued: 0, lastActiveAt: 1 },
+  ],
+  projects: [],
+};
 
 /**
  * The run's folder as <ROOT>, by its real path first: on macOS a project's folder is stored resolved
@@ -138,6 +160,8 @@ async function run() {
     projects: [{ id: 'p1', name: 'App', path: app, code: 'PRJ', leadId: 'a1' }],
     messages: [],
     conversations: [],
+    // Room for every step's mail in one collaboration (ACH-375 added the paired steps).
+    settings: { messageLimit: 100 },
   }));
   const realUUID = crypto.randomUUID;
   const realNow = Date.now;
@@ -156,6 +180,24 @@ async function run() {
       dreamEngine: new FakeDreamEngine().engine,
     });
     manager.init();
+    const pairedSends: { machine: string; body: unknown; answer?: unknown; error?: { status: number; message: string } }[] = [];
+    let theirs = 0;
+    manager.pairedMail = {
+      paired: () => PAIRED as never,
+      canMessage: machineId => machineId === MINI,
+      send: async (machine, body) => {
+        if (body.text === 'refuse me') {
+          const error = Object.assign(new Error('Mini is not connected.'), { status: 503 });
+          const given = pairedError(error);
+          pairedSends.push({ machine, body: JSON.parse(JSON.stringify(body)), error: { status: given.status, message: given.message } });
+          throw error;
+        }
+        const answer = { id: `their-${++theirs}`, status: 'delivered' };
+        pairedSends.push({ machine, body: JSON.parse(JSON.stringify(body)), answer });
+        return answer as never;
+      },
+      entries: async () => [],
+    };
     manager.createChannel({ name: 'general', memberIds: ['a1', 'b2'] });
     // The user gives Ada, Bo, Pat and Cy a task each; Cy's turn ends.
     for (const who of ['a1', 'b2', 'p4', 'c3']) await manager.send(who, `Task for ${who}`);
@@ -177,7 +219,10 @@ async function run() {
       let answer: unknown;
       try {
         // Copied now (a later step may change the same object), the run's own folder as <ROOT>.
-        answer = { ok: JSON.parse(rooted(JSON.stringify(await manager.commsCall(token, step.tool, args)), root)) };
+        const result = step.tool === '@receive'
+          ? manager.receivePaired(args.machine as never, args.message as never)
+          : await manager.commsCall(token, step.tool, args);
+        answer = { ok: JSON.parse(rooted(JSON.stringify(result), root)) };
       } catch (err) {
         answer = { status: (err as { status?: number }).status ?? 500, error: (err as Error).message };
       }
@@ -187,7 +232,7 @@ async function run() {
       steps.push({ caller: step.caller, token, tool: step.tool, args, out: answer, files: files(data, root) });
     }
     await manager.shutdown();
-    return { now: NOW, tokens, turns, start, steps };
+    return { now: NOW, tokens, turns, start, paired: PAIRED, pairedSends, steps };
   } finally {
     crypto.randomUUID = realUUID;
     syncBuiltinESMExports();

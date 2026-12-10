@@ -96,7 +96,8 @@ export class IssueLinks {
 
   private async index(projectId?: string | null): Promise<void> {
     if (!this.source) throw new HttpError(409, 'Issue links are not connected.');
-    const projects = this.source.projects().filter(p => (projectId === undefined || p.id === projectId) && this.store.issues().some(i => i.projectId === p.id));
+    const all = this.store.issues();
+    const projects = this.source.projects().filter(p => (projectId === undefined || p.id === projectId) && all.some(i => i.projectId === p.id));
     const work = await this.source.work.view(projects);
     for (const project of projects) {
       const view = work.projects.find(p => p.projectId === project.id);
@@ -184,7 +185,12 @@ export class IssueLinks {
 
   /** Decision citations include full commit messages, not just the graph's short subjects. */
   async indexCommits(project: Project, defaultBranch: string, branches: string[], mentions: RefMentions, git: GitRunner = readGit): Promise<void> {
-    const issues = this.store.issues().filter(i => i.projectId === project.id);
+    // The issues are read once for the whole index, and their codes made once: keys() without codes
+    // reads them again, and once per issue for each branch and once for each commit made the
+    // decisions route block the event loop for minutes (ACH-404).
+    const all = this.store.issues();
+    const issues = all.filter(i => i.projectId === project.id);
+    const codes = this.codes(all);
     const commits = new Map<string, RefCommit>();
     const read = async (branch: string, args: string[], keys: string[]) => {
       // Both ends are immutable hashes captured together, so a branch/main move invalidates this range.
@@ -205,7 +211,7 @@ export class IssueLinks {
       }
       for (const row of rows) {
         const old = commits.get(row.hash);
-        commits.set(row.hash, { ...row, projectId: project.id, branch, issueKeys: [...new Set([...(old?.issueKeys ?? []), ...keys, ...this.keys(row.text)])] });
+        commits.set(row.hash, { ...row, projectId: project.id, branch, issueKeys: [...new Set([...(old?.issueKeys ?? []), ...keys, ...this.keys(row.text, codes)])] });
       }
     };
     // A keyed branch need not be checked out in a worktree (so it may be absent from Work's active list).
@@ -217,12 +223,14 @@ export class IssueLinks {
     }));
     const selected = [...new Set([...branches, ...tips.keys(), ...issues.flatMap(i => i.branch ? [i.branch] : [])])];
     for (const branch of selected) {
-      const keys = issues.filter(i => i.branch === branch || this.keys(branch).includes(i.key)).map(i => i.key);
+      const named = this.keys(branch, codes);
+      const keys = issues.filter(i => i.branch === branch || named.includes(i.key)).map(i => i.key);
       const tip = tips.get(branch), base = tips.get(defaultBranch);
       if (keys.length && tip && base) await read(branch, [tip, '--not', base], keys);
     }
     for (const record of this.records.get(project.id) ?? []) {
-      const keys = issues.filter(i => i.branch === record.branch || this.keys(record.branch).includes(i.key)).map(i => i.key);
+      const named = this.keys(record.branch, codes);
+      const keys = issues.filter(i => i.branch === record.branch || named.includes(i.key)).map(i => i.key);
       if (keys.length && /^[a-f0-9]{40}$/.test(record.tip) && /^[a-f0-9]{40}$/.test(record.parent ?? '')) {
         await read(record.branch, [record.tip, '--not', record.parent!], keys);
       }
