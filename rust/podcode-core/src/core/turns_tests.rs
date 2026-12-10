@@ -31,7 +31,7 @@ async fn a_tampered_push_guard_is_put_back_before_a_turn() {
 
     let handle = turns.handle.get().cloned().unwrap();
     let (tx, rx) = oneshot::channel();
-    handle.tx.send(Cmd::Send { agent: "a1".into(), body: json!({ "text": "Fix the flaky test" }), reply: tx }).unwrap();
+    handle.tx.send(Cmd::Send { agent: "a1".into(), body: json!({ "text": "Fix the flaky test" }), origin: "local", reply: tx }).unwrap();
     assert_eq!(rx.await.unwrap(), Ok(Value::Null), "the send was taken");
     // The turn started (it fails at once: no agy here), and the guard was checked first.
     assert_eq!(std::fs::read_to_string(&env_sh).unwrap(), written, "env.sh is the guard's again");
@@ -53,7 +53,7 @@ async fn sends_are_refused_as_typescript_refuses_them() {
     let handle = turns.handle.get().cloned().unwrap();
     let ask = |agent: &str, body: Value| {
         let (tx, rx) = oneshot::channel();
-        handle.tx.send(Cmd::Send { agent: agent.into(), body, reply: tx }).unwrap();
+        handle.tx.send(Cmd::Send { agent: agent.into(), body, origin: "local", reply: tx }).unwrap();
         rx
     };
     assert_eq!(ask("nobody", json!({ "text": "hi" })).await.unwrap(), Err(TurnError::new(404, "No agent with that id.")));

@@ -71,8 +71,9 @@ type Answer = oneshot::Sender<Result<Value, TurnError>>;
 
 /// What the actor takes, one at a time.
 pub enum Cmd {
-    /// POST /api/agents/:id/messages: the body as sent.
-    Send { agent: String, body: Value, reply: Answer },
+    /// POST /api/agents/:id/messages: the body as sent, and where it came from: "device" for a paired
+    /// device's, through the remote listener (ACH-428), else "local".
+    Send { agent: String, body: Value, origin: &'static str, reply: Answer },
     /// TurnHost::send: a peer's turn (mail), its prompt and task ready.
     Peer { agent: String, text: String, task: Value },
     /// TurnHost::start_user_task: a channel post that names the agent.
@@ -210,7 +211,14 @@ async fn body(req: hyper::Request<hyper::body::Incoming>) -> Result<Value, Respo
     serde_json::from_slice(&bytes).map_err(|e| json_answer(StatusCode::BAD_REQUEST, &json!({ "error": e.to_string() })))
 }
 
-type Make = fn(String, Value, Answer) -> Cmd;
+/// A route's command from its id parameter, its body, the origin and the reply.
+type Make = fn(String, Value, &'static str, Answer) -> Cmd;
+
+/// Where a request came from: "device" when the remote listener's device app sent it for a paired
+/// device (it sets the device header, and drops any copy a device sent), else "local" (ACH-428).
+fn origin_of(req: &hyper::Request<hyper::body::Incoming>) -> &'static str {
+    if req.headers().contains_key(podcode_core::remote_forward::DEVICE_HEADER) { "device" } else { "local" }
+}
 
 impl TurnsService {
     fn route(&self, router: &mut CoreRouter, method: Method, pattern: &str, param: &'static str, make: Make, ok: fn(&Value, Value) -> (StatusCode, Value)) -> Result<(), String> {
@@ -220,9 +228,10 @@ impl TurnsService {
             Box::pin(async move {
                 let Some(handle) = cell.get().cloned() else { return super::router::not_ported() };
                 let id = r.params.get(param).cloned().unwrap_or_default();
+                let origin = origin_of(&r.req);
                 let body = match body(r.req).await { Ok(b) => b, Err(response) => return response };
                 let (tx, rx) = oneshot::channel();
-                if handle.tx.send(make(id, body.clone(), tx)).is_err() { return super::router::not_ported(); }
+                if handle.tx.send(make(id, body.clone(), origin, tx)).is_err() { return super::router::not_ported(); }
                 match rx.await {
                     Ok(Ok(value)) => { let (status, answer) = ok(&body, value); json_answer(status, &answer) }
                     Ok(Err(e)) => refused(e),
@@ -266,15 +275,15 @@ impl Service for TurnsService {
 
     fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
         // app.ts: 202 `{ok, id?}`: the id said back tells the composer this server took its id (ACH-228).
-        self.route(router, Method::POST, "/api/agents/:id/messages", "id", |agent, body, reply| Cmd::Send { agent, body, reply }, |body, _| {
+        self.route(router, Method::POST, "/api/agents/:id/messages", "id", |agent, body, origin, reply| Cmd::Send { agent, body, origin, reply }, |body, _| {
             let mut answer = json!({ "ok": true });
             if let Some(id) = body.get("sendId").and_then(send_id) { answer["id"] = json!(id); }
             (StatusCode::ACCEPTED, answer)
         })?;
-        self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))?;
+        self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, _, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))?;
         let (cell, issues) = (self.core.clone(), self.issues.clone());
         let create: Handler = Arc::new(move |r: CoreRequest| {
             let (cell, issues) = (cell.clone(), issues.clone());
@@ -965,8 +974,8 @@ impl Loop {
         match cmd {
             // Answered in run(), before the Store is taken.
             Cmd::Idle { .. } => {}
-            Cmd::Send { agent, body, reply } => {
-                let result = self.send(store, &agent, &body);
+            Cmd::Send { agent, body, origin, reply } => {
+                let result = self.send(store, &agent, &body, origin);
                 let _ = reply.send(result.map(|()| Value::Null));
             }
             Cmd::Peer { agent, text, task } => {
@@ -1101,7 +1110,9 @@ impl Loop {
     }
 
     /// manager.ts send, deliverSend and startUserTask (ACH-228's send ids, ACH-D190's queue).
-    fn send(&mut self, store: &mut Store, id: &str, body: &Value) -> Result<(), TurnError> {
+    /// `origin`: "device" for a paired device's message, whose mentions name this machine's agents and
+    /// projects only, never a paired machine's (ACH-105); "local" may name the paired machines'.
+    fn send(&mut self, store: &mut Store, id: &str, body: &Value, origin: &str) -> Result<(), TurnError> {
         if self.st.switching.contains(id) { return Err(TurnError::new(409, "The agent engine is switching. Try again in a moment.")); }
         let Some(agent) = store.agent(id).cloned() else { return Err(TurnError::new(404, "No agent with that id.")) };
         let entry_id = body.get("sendId").and_then(send_id).map(str::to_string);
@@ -1114,8 +1125,13 @@ impl Loop {
         let issues = self.comms.as_ref().map(|c| c.mention_issues()).unwrap_or_default();
         let attachments = Attachments { root: self.core.data_dir.join("attachments"), runtime: Arc::new(super::dreams::SystemClock) };
         let none = || None;
-        let inputs = SendInputs { agent_id: id, engine: str_of(&agent, "engine"), agents: &agents, projects: &projects, issues: &issues, paired: None, attachments: &attachments, skills: &none };
-        let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: "local".into() };
+        // manager.ts pairedMentions: a local send's only (ACH-428).
+        let paired = if origin == "local" { self.core.paired_mentions() } else { None };
+        let records = |key: &str| paired.as_ref().and_then(|p| p.get(key)).and_then(Value::as_array).cloned().unwrap_or_default();
+        let paired_agents: Vec<MentionAgent> = records("agents").iter().map(MentionAgent::from_record).collect();
+        let paired_projects: Vec<MentionProject> = records("projects").iter().map(MentionProject::from_record).collect();
+        let inputs = SendInputs { agent_id: id, engine: str_of(&agent, "engine"), agents: &agents, projects: &projects, issues: &issues, paired: paired.is_some().then_some((&paired_agents[..], &paired_projects[..])), attachments: &attachments, skills: &none };
+        let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: origin.into() };
         let prepared = prepare_send(&inputs, &raw)?;
         let images: Vec<Value> = prepared.images.iter().map(|i| json!({ "attachment": serde_json::to_value(&i.attachment).unwrap_or(Value::Null), "path": i.path.to_string_lossy() })).collect();
         self.start_user_task(store, id, &prepared.text, &prepared.prompt, prepared.task.clone(), None, images, prepared.mentions_json(), entry_id.clone())?;
