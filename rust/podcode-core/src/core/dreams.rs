@@ -343,7 +343,23 @@ impl Inner {
         Ok(change.entry)
     }
 
-    // ---- for the agents' tools (the comms slice, ACH-361) ------------------------------------------
+    // ---- for the agents' tools (core/dream_tools.rs, ACH-361) ------------------------------------
+
+    /// The agent's memory entries (memory.md).
+    pub fn memory_of(&self, agent: &Agent) -> Result<Vec<Entry>, Error> {
+        self.host.homes.memory(agent)
+    }
+
+    /// The profile's entries (user.md).
+    pub fn profile_entries(&self) -> Vec<Entry> {
+        self.host.profile.entries()
+    }
+
+    /// The agents' homes.
+    pub fn homes(&self) -> &AgentHomes {
+        &self.host.homes
+    }
+
     // What `remember` and `forget` do to the files and the windows. The comms slice adds its input
     // checks, the seen keys of the agent's prompt (sawOwnMemory and sawOwnProfile, which need
     // ACH-335's sections) and its replies' wording.
@@ -422,9 +438,16 @@ impl Inner {
 #[derive(Default)]
 pub struct DreamsService {
     inner: Arc<OnceLock<Arc<Inner>>>,
+    /// Mail, for the memory tools on its /api/comms dispatch (ACH-361); None in tests of the routes.
+    comms: Option<Arc<super::comms::CommsService>>,
 }
 
 impl DreamsService {
+    /// The service with mail, whose dispatch gets remember and forget (ACH-361).
+    pub fn new(comms: Arc<super::comms::CommsService>) -> Self {
+        DreamsService { inner: Arc::default(), comms: Some(comms) }
+    }
+
     /// The state once started, for the comms slice's tools (ACH-361).
     pub fn inner(&self) -> Option<Arc<Inner>> {
         self.inner.get().cloned()
@@ -652,6 +675,10 @@ impl Service for DreamsService {
         let inner = Arc::new(Inner::new(&core));
         let _ = self.inner.set(inner.clone());
         core.set_dreams(Arc::new(Control(inner)));
+        if let Some(comms) = self.comms.as_ref().and_then(|c| c.comms()) {
+            let cell = self.inner.clone();
+            super::dream_tools::register(&comms, Arc::new(move || cell.get().cloned()));
+        }
     }
 }
 

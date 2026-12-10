@@ -5,6 +5,7 @@
 //! - Codex: `codex exec --json` in a read-only sandbox at low effort, the prompt on stdin;
 //! - OrcaCode: `orcacode -p - --json --read-only --no-session --effort low`;
 //! - Antigravity: refused (ACH-142).
+//!
 //! The CLIs are the ones the core found (presentation.engines). Dropping the run's future (the
 //! dreamer's timeout or an abort) kills the child.
 

@@ -91,7 +91,7 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
         Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
-        Arc::new(super::dreams::DreamsService::default()),
+        Arc::new(super::dreams::DreamsService::new(comms.clone())),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.

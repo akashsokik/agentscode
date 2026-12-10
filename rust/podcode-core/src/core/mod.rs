@@ -38,6 +38,7 @@ pub mod super_commands;
 pub mod wakeups;
 // ACH-361: a dream's model run on the agent's own engine.
 pub mod dream_model;
+pub mod dream_tools;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
 pub mod ref_mentions;
 pub mod issue_links;
