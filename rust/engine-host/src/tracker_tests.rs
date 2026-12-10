@@ -522,6 +522,9 @@ async fn real_processes_a_per_turn_clis_leftover_started_a_second_into_the_turn_
     cli.end().await;
 }
 
+// Unix's: it kills the CLI's pid alone (its group's start_kill would take the task with it) and reads
+// sh's process table. Gated so engine-host's tests build for Windows (ACH-450).
+#[cfg(unix)]
 #[tokio::test]
 async fn real_processes_a_background_tasks_tree_outlives_the_turn_and_stops_when_its_cli_exits() {
     let dir = std::env::temp_dir().join(format!("bg-real-{}-{}", std::process::id(), now_ms()));
@@ -552,8 +555,8 @@ wait"#, out = output.display()));
     assert!(logs.lock().unwrap().iter().any(|m| m.starts_with("left 1 process of 1 background task running")), "{:?}", logs.lock().unwrap());
     // The CLI exits (only it, not its group): its background task goes, shell and all.
     let (task, child) = (cli.pid_of("task"), bg_child());
-    // SIGKILL to the CLI's pid alone, as before (tokio's start_kill, which builds for Windows too, ACH-450).
-    let _ = cli.child.start_kill();
+    let cli_pid = cli.pid();
+    unsafe { libc::kill(cli_pid as i32, libc::SIGKILL); }
     let _ = cli.child.wait().await; // reaped, so it leaves the table
     wait_for(|| !alive(child) && !alive(task), "the background task to stop once its CLI exited", 10_000).await;
     wait_for(|| logs.lock().unwrap().iter().any(|m| m.starts_with("stopped 2 processes of background tasks: their CLI exited")), "the stop logged", 5000).await;
