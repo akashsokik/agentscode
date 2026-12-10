@@ -96,12 +96,16 @@ fn stand_in_check() -> LocalNetworkCheck {
 }
 
 async fn door(key: Option<&str>) -> Door {
+    door_with_hooks(key, Arc::new(NoHooks)).await
+}
+
+async fn door_with_hooks(key: Option<&str>, hooks: Arc<dyn crate::events::EventHooks>) -> Door {
     let dir = tempfile::tempdir().unwrap();
     let seen: Seen = Arc::default();
     let upstream = typescript_stand_in(seen.clone()).await;
     let family = Arc::new(RemoteFamily::new());
     let context = Context::new(dir.path().to_path_buf(), upstream, key.map(String::from));
-    let front = Arc::new(Front { upstream, hooks: Arc::new(NoHooks), families: vec![family.clone() as Arc<dyn Family>], context });
+    let front = Arc::new(Front { upstream, hooks, families: vec![family.clone() as Arc<dyn Family>], context });
     let remote = Remote::new(&front, Some(STANDS_FOR.into()), stand_in_check());
     assert!(family.remote.set(remote.clone()).is_ok());
     remote.start();
@@ -346,4 +350,43 @@ async fn a_foreign_origin_write_goes_back_to_typescript() {
     assert_eq!(d.reached("/api/remote").len(), 1, "TypeScript's guard answers it");
     let (_, state) = d.local("GET", "/api/remote", None).await;
     assert_eq!(state["enabled"], false, "nothing changed here");
+}
+
+/// The front door's own events (a paired machine's, merged into local windows' /ws).
+struct LocalEvents(tokio::sync::broadcast::Sender<String>);
+
+impl crate::events::EventHooks for LocalEvents {
+    fn active(&self) -> bool {
+        true
+    }
+    fn patch_snapshot(&self, _snapshot: &mut Value) -> bool {
+        false
+    }
+    fn subscribe(&self) -> Option<tokio::sync::broadcast::Receiver<String>> {
+        Some(self.0.subscribe())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_front_doors_own_events_never_reach_a_devices_feed() {
+    let (tx, _keep) = tokio::sync::broadcast::channel(16);
+    let d = door_with_hooks(Some(KEY), Arc::new(LocalEvents(tx.clone()))).await;
+    let (lan, host) = d.turn_on().await;
+    let (token, _) = d.pair(lan, &host).await;
+    let mut socket = TcpStream::connect(("127.0.0.1", lan)).await.unwrap();
+    let request = format!("GET /ws HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {token}\r\n\r\n");
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut buf = vec![0u8; 1024];
+    let n = socket.read(&mut buf).await.unwrap();
+    assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 101"));
+    // A paired machine's event on this Mac (ACH-374's hooks): local windows only, no chaining.
+    for _ in 0..5 {
+        let _ = tx.send(json!({ "type": "agent", "agent": { "id": "mach_0011aabb--a1" } }).to_string());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let got = tokio::time::timeout(Duration::from_millis(300), socket.read(&mut buf)).await;
+    if let Ok(Ok(n)) = got {
+        assert!(!String::from_utf8_lossy(&buf[..n]).contains("mach_"), "the device's feed carried a machine's event");
+        assert_eq!(n, 0, "nothing but TypeScript's own frames, and it sent none");
+    }
 }
