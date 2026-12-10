@@ -200,6 +200,13 @@ impl CoreRouter {
     /// Answers a core request: TypeScript's guards in its order, then the handler, or 503 when no
     /// slice has ported the route yet.
     pub async fn dispatch(&self, req: Request<Incoming>, ctx: &crate::family::Context) -> Response<Body> {
+        let user = ctx.authorized(&req);
+        self.dispatch_as(req, ctx, user).await
+    }
+
+    /// dispatch, with whether the caller is the user already decided (the desktop key, or a browser
+    /// session TypeScript vouched for: runtime.rs `user`).
+    pub async fn dispatch_as(&self, req: Request<Incoming>, ctx: &crate::family::Context, user: bool) -> Response<Body> {
         let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
         if !crate::family::is_local_host(&host) {
             return json_error(StatusCode::FORBIDDEN, "PodCode only answers on localhost.");
@@ -209,7 +216,6 @@ impl CoreRouter {
             return json_error(StatusCode::FORBIDDEN, "Cross-origin request refused.");
         }
         let path = req.uri().path().to_string();
-        let user = ctx.authorized(&req);
         if !user && !is_open_route(req.method(), &path) {
             let mut response = json_error(StatusCode::UNAUTHORIZED, "This window is not signed in to PodCode's server. Quit PodCode and open it again.");
             response.headers_mut().insert(hyper::header::WWW_AUTHENTICATE, hyper::header::HeaderValue::from_static("PodCode-User"));
