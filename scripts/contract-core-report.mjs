@@ -168,7 +168,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(2);
   }
   if (!process.env.PODCODE_RUST_BIN) {
-    process.stderr.write('Set PODCODE_RUST_BIN to a release podcode-core: (cd rust && cargo build --release -p podcode-core).\n');
+    process.stderr.write('Set PODCODE_RUST_BIN to a release podcode-core: (cd rust && cargo build --release -p podcode-core -p engine-host: podcode-engines beside it runs the core=rust turns).\n');
     process.exit(2);
   }
   const dir = path.join(ROOT, 'tests', 'contract');
