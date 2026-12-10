@@ -9,7 +9,7 @@ import { CORE_BINARY } from '../electron/coreSidecar.ts';
 import { withoutScriptOverrides } from '../server/envHygiene.ts';
 import type { CheckExec } from '../server/checks.ts';
 import { HttpError } from '../server/errors.ts';
-import { handProcessToRust, MergeOutcomeUnknown, mergeIssueInRust, processInRust, runCheckInRust } from '../server/processCore.ts';
+import { handProcessToRust, MergeOutcomeUnknown, mergeIssueInRust, processInRust, reviewSandboxInRust, runCheckInRust } from '../server/processCore.ts';
 import { harness, projectDir, settle } from './helpers.ts';
 
 // ACH-310 (R9b-1): with the "process" family on Rust, podcode-core runs run_check's commands. This
@@ -197,6 +197,70 @@ test('a refusal comes back word for word; a core that stops answering leaves the
   await gone.close();
   try {
     await assert.rejects(mergeIssueInRust(OPTIONS, FAST), (e: unknown) => e instanceof MergeOutcomeUnknown && /whether feat\/ACH-406-x merged is unknown/.test(e.message));
+  } finally {
+    handProcessToRust(null);
+  }
+});
+
+// ACH-407: review_sandbox by the core: started under a run id made here, asked about by that id until done.
+const SANDBOX = { sha: 'b'.repeat(40), base: 'main', baseSha: 'c'.repeat(40), merged: true, conflicts: [], tree: 'd'.repeat(40), checks: [], mutations: [], ok: true, logs: '/tmp/review-sandbox-x/logs' };
+
+test('review sandboxes in the core: started once under a run id, asked about by it until done; only the defaults are sent', async () => {
+  let asked = 0;
+  const core = await mergeCore(path => path.endsWith('/start') ? { status: 200, json: { id: 'j1', state: 'running' } }
+    : { status: 200, json: ++asked < 2 ? { id: 'j1', state: 'running' } : { id: 'j1', state: 'done', result: SANDBOX } });
+  handProcessToRust({ url: core.url, key: 'the-key' });
+  try {
+    assert.deepEqual(await reviewSandboxInRust({ repo: '/repo', sha: 'b'.repeat(40) }, FAST), SANDBOX);
+    const runId = core.seen[0].body.runId;
+    assert.match(String(runId), /^[0-9a-f-]{36}$/);
+    assert.deepEqual(core.seen.map(s => [s.path, s.body]), [
+      ['/__core/process/sandbox/start', { runId, repo: '/repo', sha: 'b'.repeat(40) }],
+      ['/__core/process/sandbox/status', { runId }],
+      ['/__core/process/sandbox/status', { runId }],
+    ]);
+    // Anything but the defaults is not the core's to run.
+    for (const extra of [{ base: 'dev' }, { checks: [] }, { mutations: [] }, { nodeModules: null }, { tmpRoot: '/t' }, { env: {} }]) {
+      await assert.rejects(reviewSandboxInRust({ repo: '/repo', sha: 'b'.repeat(40), ...extra }, FAST), /default checks onto main only/);
+    }
+    assert.equal(core.seen.length, 3, 'nothing sent for them');
+  } finally {
+    handProcessToRust(null);
+    await core.close();
+  }
+});
+
+test('a review sandbox whose answer was lost is asked about, a refusal comes back word for word, and a silent core is an error', async () => {
+  const lost = await mergeCore((path, _body, n) => n === 1 ? 'lost' : path.endsWith('/status') ? { status: 200, json: { id: 'j1', state: 'done', result: SANDBOX } } : assert.fail('no second start'));
+  handProcessToRust({ url: lost.url, key: 'k' });
+  try {
+    assert.deepEqual(await reviewSandboxInRust({ repo: '/repo', sha: 'b'.repeat(40) }, FAST), SANDBOX);
+    assert.deepEqual(lost.seen.map(s => s.path), ['/__core/process/sandbox/start', '/__core/process/sandbox/status']);
+  } finally {
+    await lost.close();
+  }
+  let starts = 0;
+  const unknown = await mergeCore((path, body) => path.endsWith('/start') ? { status: 200, json: ++starts === 1 ? { state: 'unknown' } : { id: String(body.runId), state: 'done', result: SANDBOX } } : assert.fail('asked again instead'));
+  handProcessToRust({ url: unknown.url, key: 'k' });
+  try {
+    assert.deepEqual(await reviewSandboxInRust({ repo: '/repo', sha: 'b'.repeat(40) }, FAST), SANDBOX);
+    assert.equal(starts, 2);
+    assert.equal(unknown.seen[0].body.runId, unknown.seen[1].body.runId, 'started again under the same id');
+  } finally {
+    await unknown.close();
+  }
+  const refused = await mergeCore(() => ({ status: 200, json: { id: 'j', state: 'failed', error: 'The submitted SHA must be 7 to 40 hex characters.' } }));
+  handProcessToRust({ url: refused.url, key: 'k' });
+  try {
+    await assert.rejects(reviewSandboxInRust({ repo: '/repo', sha: 'zz' }, FAST), (e: unknown) => (e as Error).message === 'The submitted SHA must be 7 to 40 hex characters.');
+  } finally {
+    await refused.close();
+  }
+  const gone = await mergeCore(() => ({ status: 200, json: { id: 'j', state: 'running' } }));
+  handProcessToRust({ url: gone.url, key: 'k' });
+  await gone.close();
+  try {
+    await assert.rejects(reviewSandboxInRust({ repo: '/repo', sha: 'b'.repeat(40) }, FAST), /result is unknown\. Run review_sandbox again\./);
   } finally {
     handProcessToRust(null);
   }

@@ -108,28 +108,6 @@ fn written(root: &str) -> Map<String, Value> {
     out
 }
 
-/// state.json without what the issues' updates feed writes (manager.ts issueFeed, run by publishSuper:
-/// each agent's issueUpdates and ledUpdates, the holder's and reviewer's heldNotes, and its notes for the
-/// SuperAgent in superPending, keyed `issue-feed:`). The feed is not one of these tools: in the core it runs
-/// from Issues' `changed` hook, which no slice implements yet, so those fields are left out here.
-fn without_feed(text: &str) -> String {
-    let Ok(mut state) = serde_json::from_str::<Value>(text) else { return text.to_string() };
-    // The feed's notes for the SuperAgent (watcher.note, keys `issue-feed:`); a review's pass note stays.
-    if let Some(pending) = state.get_mut("superPending").and_then(Value::as_array_mut) {
-        pending.retain(|e| !e.get("key").and_then(Value::as_str).is_some_and(|k| k.starts_with("issue-feed:")));
-    }
-    if let Some(agents) = state.get_mut("agents").and_then(Value::as_array_mut) {
-        for agent in agents {
-            if let Some(a) = agent.as_object_mut() {
-                a.shift_remove("issueUpdates");
-                a.shift_remove("ledUpdates");
-                a.shift_remove("heldNotes");
-            }
-        }
-    }
-    jsjson::to_string(&state)
-}
-
 fn golden() -> Value {
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/issues/core-issue-tools-golden.json");
     serde_json::from_str(&std::fs::read_to_string(file).expect("the issue tools golden (tests/coreIssueToolsGolden.test.ts writes it)")).unwrap()
@@ -157,6 +135,9 @@ fn desk(golden: &Value, ids: usize) -> Desk {
     let turns = golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect();
     comms.set_turn_host(Arc::new(Turns(turns)));
     IssueTools::with_clock(issues.clone(), comms.clone(), Box::new(move || now)).register();
+    // The updates feed, as the wake-ups run it after each change (ACH-425): no turns start here.
+    let env = crate::core_runtime::wakeups::Env { now: Arc::new(move || now), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u0".into()) };
+    crate::core_runtime::wakeups::feed_issues(&issues, Arc::new(std::sync::RwLock::new(Arc::new(crate::core_runtime::wakeups::NoTurns))), env);
     Desk { _dir: dir, root, core, issues, comms }
 }
 
@@ -177,8 +158,8 @@ async fn the_issue_tools_replay_the_typescript_managers_trace_byte_for_byte() {
         let have = written(root);
         for (name, text) in want {
             let (a, b) = (have.get(name).and_then(Value::as_str).unwrap_or(""), text.as_str().unwrap_or(""));
-            let (a, b) = if name == "state.json" { (without_feed(a), without_feed(b)) } else { (a.to_string(), b.to_string()) };
-            let (a, b) = (a.as_str(), b.as_str());
+            // state.json whole: the updates feed included (ACH-425: issueUpdates, ledUpdates, heldNotes and
+            // the SuperAgent's issue-feed notes).
             if a != b {
                 let at = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
                 let around = |s: &str| s.chars().skip(at.saturating_sub(150)).take(400).collect::<String>();

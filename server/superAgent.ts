@@ -14,6 +14,7 @@ import { SUPER_LEADS_UPDATE } from '../shared/roles.ts';
 import { inQuietHours, STUCK_WORKING_MS, validQuietTime } from '../shared/superAgent.ts';
 import { inUntrusted } from '../shared/untrusted.ts';
 import { dailyHeld, updateBlocked, wakeHeld, watcherHeld } from './wakeGate.ts';
+import { staleFail } from './comms/staleReview.ts';
 
 export { inQuietHours, validQuietTime };
 
@@ -801,6 +802,9 @@ export class SuperStore {
       if (heldBefore(old, agentId, true)) throw claimLost(old, agentId, true);
       throw new HttpError(409, `You do not hold the review of ${old.key}. claim_issue it first, while it is in review.`);
     }
+    // A fail of an earlier submission's commit, run after the developer resubmitted (ACH-436), is not applied.
+    const stale = verdict === 'failed' ? staleFail(old, findings) : null;
+    if (stale) throw new HttpError(409, stale);
     const by: IssueActor = { kind: 'agent', id: agentId };
     const text = issueDescription(findings).slice(0, ISSUE_TEXT_MAX);
     const next: SuperIssue = { ...old, updatedAt: now };

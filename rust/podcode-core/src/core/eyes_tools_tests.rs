@@ -24,7 +24,9 @@ fn cases() -> Value {
 }
 
 fn unmask(value: &Value, base: &str) -> Value {
-    serde_json::from_str(&value.to_string().replace("$BASE", base)).unwrap()
+    // The path goes into JSON text, so as a JSON string's inside (Windows' `\` escaped).
+    let escaped = serde_json::to_string(base).unwrap();
+    serde_json::from_str(&value.to_string().replace("$BASE", &escaped[1..escaped.len() - 1])).unwrap()
 }
 
 /// What processCore.ts sends the core for a check: `{ cwd, command, ...options, scripts }`, as the oracle saw it.

@@ -71,8 +71,9 @@ type Answer = oneshot::Sender<Result<Value, TurnError>>;
 
 /// What the actor takes, one at a time.
 pub enum Cmd {
-    /// POST /api/agents/:id/messages: the body as sent.
-    Send { agent: String, body: Value, reply: Answer },
+    /// POST /api/agents/:id/messages: the body as sent, and where it came from: "device" for a paired
+    /// device's, through the remote listener (ACH-428), else "local".
+    Send { agent: String, body: Value, origin: &'static str, reply: Answer },
     /// TurnHost::send: a peer's turn (mail), its prompt and task ready.
     Peer { agent: String, text: String, task: Value },
     /// TurnHost::start_user_task: a channel post that names the agent.
@@ -124,7 +125,12 @@ pub enum Cmd {
     Wake { agent: String, prompt: String, entry: String, for_user: bool },
     /// manager.ts wakeSuper (ACH-344): the SuperAgent's update turn, if it can take one now.
     Update { agent: String, prompt: String, entry: String },
+    /// manager.ts wakeForBatch (ACH-425): an idle lead's one turn on its batch being over.
+    BatchOver { agent: String, text: String },
 }
+
+/// shared/roles.ts BATCH_OVER_PROMPT: a lead's turn on its batch being over (ACH-133).
+const BATCH_OVER_PROMPT: &str = "PodCode (ACH-133): a batch of issues you lead is over; its updates are above. Check the failed ones, if any, then send the SuperAgent a short rollup with send_message: what is done, what failed or was canceled, and what is left.";
 
 /// What mail reads of the turn loop, as of the last message the actor finished.
 #[derive(Default)]
@@ -213,7 +219,14 @@ async fn body(req: hyper::Request<hyper::body::Incoming>) -> Result<Value, Respo
     serde_json::from_slice(&bytes).map_err(|e| json_answer(StatusCode::BAD_REQUEST, &json!({ "error": e.to_string() })))
 }
 
-type Make = fn(String, Value, Answer) -> Cmd;
+/// A route's command from its id parameter, its body, the origin and the reply.
+type Make = fn(String, Value, &'static str, Answer) -> Cmd;
+
+/// Where a request came from: "device" when the remote listener's device app sent it for a paired
+/// device (it sets the device header, and drops any copy a device sent), else "local" (ACH-428).
+fn origin_of(req: &hyper::Request<hyper::body::Incoming>) -> &'static str {
+    if req.headers().contains_key(podcode_core::remote_forward::DEVICE_HEADER) { "device" } else { "local" }
+}
 
 impl TurnsService {
     fn route(&self, router: &mut CoreRouter, method: Method, pattern: &str, param: &'static str, make: Make, ok: fn(&Value, Value) -> (StatusCode, Value)) -> Result<(), String> {
@@ -223,9 +236,10 @@ impl TurnsService {
             Box::pin(async move {
                 let Some(handle) = cell.get().cloned() else { return super::router::not_ported() };
                 let id = r.params.get(param).cloned().unwrap_or_default();
+                let origin = origin_of(&r.req);
                 let body = match body(r.req).await { Ok(b) => b, Err(response) => return response };
                 let (tx, rx) = oneshot::channel();
-                if handle.tx.send(make(id, body.clone(), tx)).is_err() { return super::router::not_ported(); }
+                if handle.tx.send(make(id, body.clone(), origin, tx)).is_err() { return super::router::not_ported(); }
                 match rx.await {
                     Ok(Ok(value)) => { let (status, answer) = ok(&body, value); json_answer(status, &answer) }
                     Ok(Err(e)) => refused(e),
@@ -269,15 +283,15 @@ impl Service for TurnsService {
 
     fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
         // app.ts: 202 `{ok, id?}`: the id said back tells the composer this server took its id (ACH-228).
-        self.route(router, Method::POST, "/api/agents/:id/messages", "id", |agent, body, reply| Cmd::Send { agent, body, reply }, |body, _| {
+        self.route(router, Method::POST, "/api/agents/:id/messages", "id", |agent, body, origin, reply| Cmd::Send { agent, body, origin, reply }, |body, _| {
             let mut answer = json!({ "ok": true });
             if let Some(id) = body.get("sendId").and_then(send_id) { answer["id"] = json!(id); }
             (StatusCode::ACCEPTED, answer)
         })?;
-        self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))?;
+        self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, _, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))?;
         let (cell, issues) = (self.core.clone(), self.issues.clone());
         let create: Handler = Arc::new(move |r: CoreRequest| {
             let (cell, issues) = (cell.clone(), issues.clone());
@@ -389,6 +403,9 @@ impl super::wakeups::WakeTurns for Seams {
     }
     fn warn_lapsing(&self) { let _ = self.0.tx.send(Cmd::ClaimTick { warn: true, max: None }); }
     fn prompt_idle_to_claim(&self, max: usize) { let _ = self.0.tx.send(Cmd::ClaimTick { warn: false, max: Some(max) }); }
+    fn start_batch_over(&self, agent: &str, text: String) {
+        let _ = self.0.tx.send(Cmd::BatchOver { agent: agent.into(), text });
+    }
 }
 
 impl TurnHost for Seams {
@@ -499,6 +516,8 @@ enum Work {
     RunnersDelete(String),
     RunnerFor(String),
     AfterSwitch(String),
+    /// manager.ts dreamer.turnEnded (reason None) and dream(id, reason) (ACH-361), with the Store.
+    Dream { agent: String, reason: Option<String> },
 }
 
 enum Mail {
@@ -601,6 +620,9 @@ struct Shared {
     folder_branches: HashMap<String, (i64, Option<String>)>,
     /// manager.ts userWakesSent: whose running wake turn is a wake-up the user asked for.
     user_wakes_sent: HashSet<String>,
+    /// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead's batch-over line, held while it
+    /// switches engines; the first one waits, as TypeScript's first waiter wakes it and the rest find it busy.
+    batch_waits: HashMap<String, String>,
 }
 
 impl Shared {
@@ -608,6 +630,16 @@ impl Shared {
         self.next += 1;
         self.waiters.insert(self.next, waiter);
         self.next
+    }
+
+    /// manager.ts finishSwitch: the switch is over; its mail drains, then what waited for it runs,
+    /// each re-checking the gate (the glue's afterSwitch, then a held batch wake).
+    fn switch_over(&mut self, id: &str) -> Vec<Work> {
+        self.switching.remove(id);
+        let mut out = vec![Work::Mail(Mail::Drain(id.into()))];
+        if self.after_switch.remove(id) { out.push(Work::AfterSwitch(id.into())); }
+        if let Some(text) = self.batch_waits.remove(id) { out.push(Work::Cmd(Cmd::BatchOver { agent: id.into(), text })); }
+        out
     }
 }
 
@@ -665,6 +697,7 @@ fn trace(work: &Work) -> String {
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
         Work::Settled { handle, .. } => format!("settled {handle}"),
         Work::Mail(_) => "mail".into(),
+        Work::Dream { agent, reason } => format!("dream {agent} {}", reason.as_deref().unwrap_or("turnEnded")),
         Work::Channels(_) => "channels".into(),
         Work::Where(_) => "whereabouts".into(),
         Work::Claims(_) => "claims".into(),
@@ -730,7 +763,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new() },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -824,7 +857,9 @@ impl Loop {
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
         view.approvals = self.glue.approvals();
-        view.claim_turns = self.st.claim_turns.len();
+        // ACH-440: a slot counts only while its agent has a turn running or waiting; one whose prompt
+        // never ran (dropped with its session) would otherwise hold it for good and stop every wake.
+        view.claim_turns = self.st.claim_turns.iter().filter(|id| self.rt.scoped.get(*id).is_some_and(ScopedRunner::busy)).count();
     }
 
     /// Runs `f` on the glue with the Store's agents and the host beside them.
@@ -862,6 +897,13 @@ impl Loop {
             Work::Hook { agent, hook } => self.hook(store, &agent, hook),
             Work::Settled { handle, outcome } => self.settled(store, handle, outcome),
             Work::Mail(op) => self.mail(store, op),
+            Work::Dream { agent, reason } => {
+                let Some(dreams) = self.core.dreams() else { return };
+                match reason {
+                    None => { if let Some(record) = store.agent(&agent) { dreams.turn_ended(record); } }
+                    Some(reason) => { if let Some(record) = store.agent(&agent) { dreams.maybe(record, &reason); } }
+                }
+            }
             Work::Channels(op) => self.channels(store, op),
             Work::Where(op) => self.whereabouts(store, op),
             Work::Claims(op) => match op {
@@ -1059,8 +1101,8 @@ impl Loop {
         match cmd {
             // Answered in run(), before the Store is taken.
             Cmd::Idle { .. } => {}
-            Cmd::Send { agent, body, reply } => {
-                let result = self.send(store, &agent, &body);
+            Cmd::Send { agent, body, origin, reply } => {
+                let result = self.send(store, &agent, &body, origin);
                 let _ = reply.send(result.map(|()| Value::Null));
             }
             Cmd::Peer { agent, text, task } => {
@@ -1195,6 +1237,7 @@ impl Loop {
                 let ready = !self.st.switching.contains(&agent) && self.rt.scoped.get(&agent).is_none_or(ScopedRunner::accepting);
                 if ready { self.wake(store, &agent, prompt, &crate::wakeups::clip(&entry, 300), false, "Update from PodCode"); }
             }
+            Cmd::BatchOver { agent, text } => self.batch_over(store, &agent, &text),
             Cmd::Tick => {
                 let now = now_ms();
                 let due: Vec<String> = self.rt.scoped.keys().filter(|id| self.glue.idle_deadline(id).is_some_and(|at| at <= now)).cloned().collect();
@@ -1209,7 +1252,9 @@ impl Loop {
     }
 
     /// manager.ts send, deliverSend and startUserTask (ACH-228's send ids, ACH-D190's queue).
-    fn send(&mut self, store: &mut Store, id: &str, body: &Value) -> Result<(), TurnError> {
+    /// `origin`: "device" for a paired device's message, whose mentions name this machine's agents and
+    /// projects only, never a paired machine's (ACH-105); "local" may name the paired machines'.
+    fn send(&mut self, store: &mut Store, id: &str, body: &Value, origin: &str) -> Result<(), TurnError> {
         if self.st.switching.contains(id) { return Err(TurnError::new(409, "The agent engine is switching. Try again in a moment.")); }
         let Some(agent) = store.agent(id).cloned() else { return Err(TurnError::new(404, "No agent with that id.")) };
         let entry_id = body.get("sendId").and_then(send_id).map(str::to_string);
@@ -1222,8 +1267,13 @@ impl Loop {
         let issues = self.comms.as_ref().map(|c| c.mention_issues()).unwrap_or_default();
         let attachments = Attachments { root: self.core.data_dir.join("attachments"), runtime: Arc::new(super::dreams::SystemClock) };
         let none = || None;
-        let inputs = SendInputs { agent_id: id, engine: str_of(&agent, "engine"), agents: &agents, projects: &projects, issues: &issues, paired: None, attachments: &attachments, skills: &none };
-        let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: "local".into() };
+        // manager.ts pairedMentions: a local send's only (ACH-428).
+        let paired = if origin == "local" { self.core.paired_mentions() } else { None };
+        let records = |key: &str| paired.as_ref().and_then(|p| p.get(key)).and_then(Value::as_array).cloned().unwrap_or_default();
+        let paired_agents: Vec<MentionAgent> = records("agents").iter().map(MentionAgent::from_record).collect();
+        let paired_projects: Vec<MentionProject> = records("projects").iter().map(MentionProject::from_record).collect();
+        let inputs = SendInputs { agent_id: id, engine: str_of(&agent, "engine"), agents: &agents, projects: &projects, issues: &issues, paired: paired.is_some().then_some((&paired_agents[..], &paired_projects[..])), attachments: &attachments, skills: &none };
+        let raw = RawSend { text: body.get("text").cloned(), images: body.get("images").cloned(), hints: body.get("mentionHints").cloned(), origin: origin.into() };
         let prepared = prepare_send(&inputs, &raw)?;
         let images: Vec<Value> = prepared.images.iter().map(|i| json!({ "attachment": serde_json::to_value(&i.attachment).unwrap_or(Value::Null), "path": i.path.to_string_lossy() })).collect();
         self.start_user_task(store, id, &prepared.text, &prepared.prompt, prepared.task.clone(), None, images, prepared.mentions_json(), entry_id.clone())?;
@@ -1241,6 +1291,7 @@ impl Loop {
         self.st.runner_ids.remove(agent);
         let Some(record) = store.agent(agent).cloned() else {
             self.st.switching.remove(agent);
+            self.st.batch_waits.remove(agent);
             let _ = reply.send(Err((404, "No agent with that id.".into())));
             return;
         };
@@ -1280,9 +1331,8 @@ impl Loop {
         store.save();
         if let Some(a) = store.agent(agent) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
         // finishSwitch.
-        self.st.switching.remove(agent);
-        self.st.work.push_back(Work::Mail(Mail::Drain(agent.into())));
-        if self.st.after_switch.remove(agent) { self.st.work.push_back(Work::AfterSwitch(agent.into())); }
+        let next = self.st.switch_over(agent);
+        self.st.work.extend(next);
         let _ = reply.send(Ok(()));
     }
 
@@ -1346,6 +1396,23 @@ impl Loop {
 
     /// manager.ts deliverWakes and wakeSuper (ACH-344): the system line, then the prompt as a PodCode
     /// task. A wake turn counts in flight and is the user's when `for_user`; an update turn is neither.
+    /// manager.ts wakeForBatch (ACH-425): the lead gets one turn to hear its batch is over, unless it is
+    /// stopped (by the user, or its mail), busy, working or waiting: it then reads the line at its next
+    /// turn. While it switches engines the wake waits and is asked again once the switch is over
+    /// (afterSwitch, ACH-431); a runner closed for another reason drops it, as TypeScript's afterSwitch does.
+    fn batch_over(&mut self, store: &mut Store, id: &str, text: &str) {
+        let Some(agent) = store.agent(id) else { return };
+        if js::truthy(agent.get("stoppedByUser")) || self.comms.as_ref().is_some_and(|c| c.mail_stopped(id)) { return; }
+        if self.core.shutting_down() { return; }
+        if self.st.switching.contains(id) {
+            self.st.batch_waits.entry(id.to_string()).or_insert_with(|| text.to_string());
+            return;
+        }
+        let status = str_of(agent, "status");
+        if self.rt.scoped.get(id).is_some_and(|r| !r.accepting() || r.busy()) || status == "working" || status == "waiting" { return; }
+        self.wake(store, id, BATCH_OVER_PROMPT.to_string(), &crate::wakeups::clip(text, 300), false, "Batch finished");
+    }
+
     fn wake(&mut self, store: &mut Store, id: &str, prompt: String, entry: &str, for_user: bool, summary: &str) {
         if !store.has_agent(id) { return; }
         let now = now_ms();
@@ -1795,9 +1862,8 @@ impl GlueHost for GHost<'_> {
     fn paired_turn(&mut self, _id: &str, _paired: bool) {}
     fn switching_add(&mut self, id: &str) { self.st.switching.insert(id.into()); }
     fn finish_switch(&mut self, id: &str) {
-        self.st.switching.remove(id);
-        self.push(Work::Mail(Mail::Drain(id.into())));
-        if self.st.after_switch.remove(id) { self.push(Work::AfterSwitch(id.into())); }
+        let next = self.st.switch_over(id);
+        for work in next { self.push(work); }
     }
     fn after_switch(&mut self, id: &str) { self.st.after_switch.insert(id.into()); }
 
@@ -1809,8 +1875,8 @@ impl GlueHost for GHost<'_> {
     fn produced_invalidate(&mut self, _id: &str) {}
     fn queues_started(&mut self, id: &str, entry: &str) { self.st.queues.started(id, entry); }
     fn queues_ended(&mut self, id: &str) { self.st.queues.ended(id); }
-    fn dreamer_turn_ended(&mut self, _id: &str) {}
-    fn dream(&mut self, _id: &str, _reason: &str) {}
+    fn dreamer_turn_ended(&mut self, id: &str) { self.push(Work::Dream { agent: id.into(), reason: None }); }
+    fn dream(&mut self, id: &str, reason: &str) { self.push(Work::Dream { agent: id.into(), reason: Some(reason.into()) }); }
     fn add_autonomous_cost(&mut self, _usd: f64) {}
     fn user_work(&mut self, _message_id: Option<&str>) -> bool { false }
     fn note_for_super(&mut self, _id: &str, _task: Option<&Value>, _result: &Value) {}

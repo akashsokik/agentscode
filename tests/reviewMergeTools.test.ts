@@ -11,7 +11,7 @@ import type { SuperStore } from '../server/superAgent.ts';
 import { harness, projectDir, settle } from './helpers.ts';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { handProcessToRust, MERGE_TIMING } from '../server/processCore.ts';
+import { handProcessToRust, MERGE_TIMING, SANDBOX_TIMING } from '../server/processCore.ts';
 
 // ACH-213 (part (c) of ACH-174): submit_issue records the branch and full SHA handed in; review_sandbox
 // runs the review sandbox on exactly that, in the background; take_action merge, named by its issue,
@@ -327,6 +327,30 @@ test('ACH-406: with the process family on Rust, take_action merge is podcode-cor
     assert.equal(t.now().activity.at(-1)!.text, `Merged ${t.branch} at ${t.sha} into local main as ${'d'.repeat(40)} (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.`);
     assert.deepEqual(core.seen, [{ path: '/__core/process/merge/start', body: { repo: t.dir, sha: t.sha, issueKey: t.issue.key, branch: t.branch } }]);
   } finally {
+    handProcessToRust(null);
+    await core.close();
+  }
+});
+
+test('ACH-407: with the process family on Rust, review_sandbox is podcode-core\'s: started there under a run id, its result on the issue, never run here', async () => {
+  const t = await team();
+  t.manager.sandboxRunner = async () => assert.fail('never run here when the core owns the process family');
+  const core = await mergeCore(path => path.endsWith('/start') ? { id: 'j1', state: 'running' } : { id: 'j1', state: 'done', result: sandboxResult(t.sha) });
+  const saved = { ...SANDBOX_TIMING };
+  Object.assign(SANDBOX_TIMING, { pollMs: 5 });
+  handProcessToRust({ url: core.url, key: 'the-key' });
+  try {
+    await t.as('ada', 'claim_issue', { issue_id: t.issue.key });
+    await t.as('ada', 'submit_issue', { issue_id: t.issue.key });
+    await t.as('rhea', 'claim_issue', { issue_id: t.issue.key });
+    await t.as('rhea', 'review_sandbox', { issue_id: t.issue.key });
+    for (let i = 0; i < 200 && !t.now().activity.at(-1)?.text?.startsWith('review_sandbox for '); i++) await new Promise(r => setTimeout(r, 10));
+    assert.match(t.now().activity.at(-1)!.text ?? '', /All checks passed\. Logs: \/tmp\/review-sandbox-x\/logs$/);
+    const runId = (core.seen[0].body as { runId: string }).runId;
+    assert.deepEqual(core.seen[0], { path: '/__core/process/sandbox/start', body: { runId, repo: t.dir, sha: t.sha } });
+    assert.ok(core.seen.slice(1).every(s => s.path === '/__core/process/sandbox/status'));
+  } finally {
+    Object.assign(SANDBOX_TIMING, saved);
     handProcessToRust(null);
     await core.close();
   }

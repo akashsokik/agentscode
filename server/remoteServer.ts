@@ -165,6 +165,12 @@ export interface RemoteServerDeps {
   now?: () => number;
   /** Under "core": "rust" (ACH-355): paired mail goes to the Rust core, never this server's Mailbox. */
   core?: CoreMail;
+  /**
+   * Under "core": "rust" (ACH-427): a device's feed is the core's, so a change in the agents' browser
+   * tabs (Electron's bridge reports them here until R13) is told to the core, which sends devices
+   * their part. `opened`: the tab just opened, if any.
+   */
+  coreTabs?: (opened?: string) => void;
 }
 
 export interface RemoteServer {
@@ -710,8 +716,9 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
   // A revoked device's tabs go back to their agents first, so closing its sockets starts no 60 s wait.
   function revokeDevice(id: string): void {
     streams.deviceRevoked(id);
-    // What its agents had not collected yet will never be (ACH-112).
-    manager.peerDeviceRevoked(id);
+    // What its agents had not collected yet will never be (ACH-112). Under core=rust the mail is the
+    // core's, which cancels it itself when podcode-core revokes the device (ACH-420).
+    if (!manager.coreIsRust) manager.peerDeviceRevoked(id);
     started.delete(id);
     connections.closeDevice(id, terminals);
   }
@@ -731,6 +738,7 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     const send = () => hub.broadcastRemote(browserTabs(change.opened));
     if (!manager.coreIsRust) send();
     else manager.coreReads.load().then(send, () => undefined);
+    deps.coreTabs?.(change.opened);
   });
   const ping = setInterval(() => {
     for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.ping();
