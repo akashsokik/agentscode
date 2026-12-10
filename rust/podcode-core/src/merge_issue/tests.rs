@@ -221,7 +221,12 @@ async fn every_check_is_typescripts() {
         env.extend([("PODCODE_PREV", "/the/real/previous.app"), ("PODCODE_NEW_BUILD", "/the/real/build"), ("NODE_TEST_CONTEXT", "child"), ("GIT_DIR", "/elsewhere/.git")].map(|(k, v)| (k.to_string(), v.to_string())));
         let logs = base.join("logs");
         std::fs::create_dir(&logs).unwrap();
+        let clock = std::time::Instant::now();
         let result = check::run_merge_check(check_name, &base.join("work"), timing, &env, &logs).await;
+        // What npm left running is stopped once the drain ends (TERM to its group), not 5 s later by KILL.
+        if name.contains("left running") {
+            assert!(clock.elapsed() < std::time::Duration::from_millis(timing.drain_ms + 2_500), "{name}: drained in {:?}", clock.elapsed());
+        }
         let log_path = PathBuf::from(result["log"].as_str().unwrap());
         let log = std::fs::read_to_string(&log_path).unwrap().replace(&base.to_string_lossy().into_owned(), "$BASE");
         let log = waits.replace_all(&times.replace_all(&log, "started <time>, ended <time>"), "waited <span>").into_owned();
