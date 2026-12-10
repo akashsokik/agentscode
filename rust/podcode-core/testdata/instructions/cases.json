@@ -1666,6 +1666,53 @@
         "user": "f389ce7fc96dc804",
         "refs": "e3b0c44298fc1c14"
       }
+    },
+    {
+      "name": "a seen file without the empty sections: nothing written",
+      "call": "prepare",
+      "text": "Last.",
+      "agent": {
+        "name": "Ada",
+        "role": "dev",
+        "instructions": "",
+        "home": "/home/ada",
+        "projectIds": [
+          "project-id"
+        ],
+        "worktree": null
+      },
+      "project": {
+        "name": "web",
+        "path": "/work/web"
+      },
+      "context": {
+        "refs": "",
+        "leads": "",
+        "memory": [],
+        "memoryOmitted": 0,
+        "profile": [
+          {
+            "id": "0f0e0d0c",
+            "text": "Likes short replies.",
+            "why": "Asked twice.",
+            "createdAt": 1796000000000
+          }
+        ],
+        "profileOmitted": 0,
+        "alsoProjects": [],
+        "readOnlyOthers": false
+      },
+      "seenBefore": {
+        "soul": "e3b0c44298fc1c14",
+        "memory": "6c2fe56a552c4cc0",
+        "user": "f389ce7fc96dc804"
+      },
+      "prompt": "Last.",
+      "seenAfter": {
+        "soul": "e3b0c44298fc1c14",
+        "memory": "6c2fe56a552c4cc0",
+        "user": "f389ce7fc96dc804"
+      }
     }
   ]
 }

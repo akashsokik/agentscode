@@ -134,6 +134,11 @@ await record('a session from before sections were tracked: the whole changeable 
 await record('memory emptied: the section says so', 'Again.', () => writeMemory([]));
 await record('soul emptied', 'Again.', () => fs.writeFileSync(path.join(home, 'soul.md'), ''));
 await record('a seen file that knows only some sections', 'Once more.', () => fs.writeFileSync(seenFile, JSON.stringify({ soul: readSeen().soul })));
+// Up to date but for the sections that are empty, which it never saw: nothing to tell, and nothing written.
+await record('a seen file without the empty sections: nothing written', 'Last.', () => {
+  const seen = readSeen();
+  fs.writeFileSync(seenFile, JSON.stringify({ soul: seen.soul, memory: seen.memory, user: seen.user }));
+});
 fs.rmSync(h.dir, { recursive: true, force: true });
 
 // ---- out ---------------------------------------------------------------------------------------------

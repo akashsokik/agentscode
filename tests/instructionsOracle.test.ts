@@ -15,5 +15,5 @@ test('the agent instructions fixtures still match TypeScript', { timeout: 90_000
     maxBuffer: 4 * 1024 * 1024,
     env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /20 cases, 4 sections, 5 refreshes, 10 seen steps match cases\.json and the embedded texts/);
+  assert.match(stdout, /20 cases, 4 sections, 5 refreshes, 11 seen steps match cases\.json and the embedded texts/);
 });
