@@ -151,3 +151,104 @@ async fn an_issue_event_reaches_the_watches_before_the_change_answers() {
     drop(store);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The turn loop as wake-ups see it: every agent may start, and each wake turn is kept.
+#[derive(Default)]
+struct FakeTurns {
+    started: Mutex<Vec<WakeTurn>>,
+}
+impl WakeTurns for FakeTurns {
+    fn can_start(&self, _agent_id: &str) -> bool { true }
+    fn busy(&self, _agent_id: &str) -> bool { false }
+    fn on_paired_mail(&self, _agent_id: &str) -> bool { false }
+    fn podcode_in_flight(&self) -> usize { self.started.lock().unwrap().len() }
+    fn start_wake(&self, turn: WakeTurn) { self.started.lock().unwrap().push(turn); }
+}
+
+/// A core whose agent Ada has two check-backs, one due; the wake-ups on `now`.
+fn ada_with_checkbacks(name: &str, settings: Value, for_user: bool) -> (std::path::PathBuf, Arc<Runtime>, Arc<WakeupsService>) {
+    let root = temp(name);
+    let mut due = json!({ "id": "cb-due", "at": 1_799_999_000_000.0, "dueAt": 1_799_999_900_000.0, "note": "Check the exporter CI run." });
+    if for_user { due["forUser"] = json!(true); }
+    std::fs::write(root.join("state.json"), json!({
+        "version": 1,
+        "settings": settings,
+        "agents": [{ "id": "a1", "name": "Ada", "role": "dev", "engine": "claude", "status": "done", "projectIds": null,
+            "checkbacks": [due, { "id": "cb-later", "at": 1_799_999_000_000.0, "dueAt": 1_800_000_600_000.0, "note": "Later." }] }],
+    }).to_string()).unwrap();
+    let issues = Arc::new(IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
+    let core = Runtime::boot(&root, vec![issues, comms, wakeups.clone()]).unwrap();
+    (root, core, wakeups)
+}
+
+fn checkback_ids(store: &Store) -> Vec<String> {
+    store.agent("a1").and_then(|a| a.get("checkbacks")).and_then(Value::as_array).map(|c| c.iter().map(|c| js::string(c.get("id"))).collect()).unwrap_or_default()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_due_check_back_wakes_its_idle_agent_once_and_is_consumed() {
+    let (root, core, wakeups) = ada_with_checkbacks("deliver", json!({}), false);
+    // Before the turn loop is live, nothing starts and the check-back waits.
+    wakeups.ticker().tick(&core).await;
+    assert_eq!(checkback_ids(&*core.store.lock().await), ["cb-due", "cb-later"]);
+    let turns = Arc::new(FakeTurns::default());
+    wakeups.set_turns(turns.clone());
+    wakeups.ticker().tick(&core).await;
+    let started = turns.started.lock().unwrap().clone();
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].agent_id, "a1");
+    assert!(started[0].prompt.contains("The check-back you scheduled at 07:43: Check the exporter CI run."), "{}", started[0].prompt);
+    assert_eq!(started[0].entry, "PodCode woke Ada: a check-back.");
+    assert!(!started[0].for_user);
+    assert_eq!(checkback_ids(&*core.store.lock().await), ["cb-later"], "consumed; the later one waits");
+    wakeups.ticker().tick(&core).await;
+    assert_eq!(turns.started.lock().unwrap().len(), 1, "never twice");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quiet_hours_hold_podcode_s_own_wake_up_but_not_the_user_s() {
+    // 08:00 UTC, inside 01:00 to 23:00.
+    let quiet = json!({ "superQuietFrom": "01:00", "superQuietTo": "23:00" });
+    let (root, core, wakeups) = ada_with_checkbacks("quiet", quiet.clone(), false);
+    let turns = Arc::new(FakeTurns::default());
+    wakeups.set_turns(turns.clone());
+    wakeups.ticker().tick(&core).await;
+    assert!(turns.started.lock().unwrap().is_empty(), "PodCode's own wake-up waits out quiet hours");
+    assert_eq!(checkback_ids(&*core.store.lock().await), ["cb-due", "cb-later"]);
+    let _ = std::fs::remove_dir_all(&root);
+    let (root, core, wakeups) = ada_with_checkbacks("quiet-user", quiet, true);
+    let turns = Arc::new(FakeTurns::default());
+    wakeups.set_turns(turns.clone());
+    wakeups.ticker().tick(&core).await;
+    let started = turns.started.lock().unwrap().clone();
+    assert_eq!(started.len(), 1, "the user's own is not held (ALL-D2)");
+    assert!(started[0].for_user);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_contract_clock_and_tick_are_the_core_s_in_a_contract_run_only() {
+    assert_eq!(super::super::router::lane_for("/__contract/tick", false), super::super::router::Lane::Typescript, "not a contract run: TypeScript's (its 404)");
+    set_contract_run(true);
+    assert_eq!(super::super::router::lane_for("/__contract/tick", false), super::super::router::Lane::Core);
+    let root = temp("contract");
+    std::fs::write(root.join("state.json"), json!({ "version": 1, "agents": [] }).to_string()).unwrap();
+    let (port, _core, _issues) = door(&root).await;
+    let before = now_ms();
+    let (status, moved) = http(port, "POST", "/__contract/clock", Some(json!({ "advanceMs": 3_600_000 }))).await;
+    assert_eq!(status, 200);
+    assert!(moved["now"].as_f64().unwrap() >= before + 3_600_000.0, "{moved}");
+    let (status, ticked) = http(port, "POST", "/__contract/tick", None).await;
+    assert_eq!(status, 200);
+    assert!(ticked["now"].as_f64().unwrap() >= moved["now"].as_f64().unwrap(), "the tick reads the moved clock");
+    for bad in [json!({ "advanceMs": -1 }), json!({ "advanceMs": "soon" }), json!({})] {
+        let (status, refused) = http(port, "POST", "/__contract/clock", Some(bad)).await;
+        assert_eq!((status, refused["error"].as_str().unwrap()), (400, "advanceMs must be a number of milliseconds from 0 to 31536000000."));
+    }
+    ADVANCED_MS.store(0, Ordering::SeqCst);
+    set_contract_run(false);
+    let _ = std::fs::remove_dir_all(&root);
+}
