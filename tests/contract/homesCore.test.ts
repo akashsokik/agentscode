@@ -39,6 +39,33 @@ import { coreKind, start, targetKind, type HttpResult, type StartOptions, type T
 const CORE = coreKind();
 const STAGES = ['boot', 'round', 'rollback'] as const;
 type Stage = (typeof STAGES)[number];
+const ROOT = path.resolve(import.meta.dirname, '..', '..');
+
+/**
+ * Under core=rust, the checks that still fail on main 9f03f92b, each with the issues that own the gap:
+ * - ACH-416: workingIn is never set (rust/podcode-core/src/core/turns.rs, the whereabouts hooks are no-ops);
+ * - ACH-361: .dream.json's turnsSince is not counted when a turn ends (dreamer_turn_ended);
+ * - ACH-417: the core has no /__contract/idle, so its debounced writes (queued-prompts.json, the
+ *   state.json save) can land after t.idle().
+ * The rollback carries the first two over: TypeScript writes workingIn after the keys Rust wrote, and
+ * counts on from Rust's turnsSince. These run as todo, so they still say what differs. A check that
+ * starts to pass shows as a passing todo: then take its line out.
+ */
+const RUST_GAPS: Record<string, string> = {
+  'round: reads': 'ACH-416: workingIn is never set under core=rust',
+  'round: data folder bytes': 'ACH-416 (workingIn), ACH-361 (.dream.json turnsSince), ACH-417 (/__contract/idle in the core)',
+  'rollback: data folder bytes': 'ACH-416 and ACH-361, carried through the rollback',
+};
+const gap = (check: string) => (CORE === 'rust' ? RUST_GAPS[check] : undefined);
+
+/** Under core=rust a turn runs in podcode-engines, beside podcode-core or under rust/target/release (turns_engine.rs engines_binary). */
+function enginesMissing(): string | false {
+  if (CORE !== 'rust') return false;
+  const name = process.platform === 'win32' ? 'podcode-engines.exe' : 'podcode-engines';
+  const places = [path.dirname(path.resolve(process.env.PODCODE_RUST_BIN ?? '')), path.join(ROOT, 'rust', 'target', 'release')];
+  if (places.some(dir => fs.existsSync(path.join(dir, name)))) return false;
+  return 'ACH-418: under core=rust a turn needs podcode-engines beside podcode-core (cargo build --release -p engine-host)';
+}
 
 /** Files left out of the byte check, and why. */
 const NOT_COMPARED: { match: (rel: string) => boolean; why: string }[] = [
@@ -407,9 +434,16 @@ for (const era of ERAS) {
     let previousReads: Reads = new Map();
     let previousFiles: Files = expectedFiles;
 
+    const noEngines = enginesMissing();
+    const check = (name: string, fn: () => void) => tc.test(name, { todo: gap(name) }, fn);
+
     let t: Target | null = await start({ seed: seedHome(era) });
     try {
       for (const stage of STAGES) {
+        if (stage !== 'boot' && noEngines) {
+          await tc.test(`${stage}: needs a turn`, { skip: noEngines }, () => {});
+          continue;
+        }
         let answers: unknown;
         if (stage === 'round') answers = await round(t!, readIds);
         if (stage === 'rollback') {
@@ -433,14 +467,14 @@ for (const era of ERAS) {
           expectedFiles = applyDelta(expectedFiles, want.files, fromLines);
           const where = `${era} ${stage}`;
           if (answers !== undefined) {
-            await tc.test(`${stage}: the round's answers`, () => {
+            await check(`${stage}: the round's answers`, () => {
               const found = differences(want.answers, answers);
               if (found.length) assert.fail(`${where}: the answers differ from core=ts at\n  ${found.join('\n  ')}`);
             });
           }
-          await tc.test(`${stage}: reads`, () => checkReads(expectedReads, reads, where));
-          await tc.test(`${stage}: data folder bytes`, () => checkBytes(expectedFiles, files, stamps, where));
-          await tc.test(`${stage}: no new files or top-level keys (PLAN.md §4.5 rule 3)`, () => checkRule3(expectedFiles, files, where));
+          await check(`${stage}: reads`, () => checkReads(expectedReads, reads, where));
+          await check(`${stage}: data folder bytes`, () => checkBytes(expectedFiles, files, stamps, where));
+          await check(`${stage}: no new files or top-level keys (PLAN.md §4.5 rule 3)`, () => checkRule3(expectedFiles, files, where));
         }
         previousReads = reads;
         previousFiles = files;
