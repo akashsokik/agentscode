@@ -142,8 +142,8 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   const delegated = await tool('delegate_task', { to_agent_id: ns, kind: 'review', task: 'Review feat/x at abc1234.', acceptance_criteria: 'Typecheck and tests pass.', project: 'ALL' });
   assert.equal(delegated.delegation?.kind, 'review', JSON.stringify(delegated));
   const there = await waitFor('the delegation on the mini', () => mini.manager.snapshot().messages.find((m: any) => m.delegation?.task === 'Review feat/x at abc1234.'));
-  assert.equal(there.delegation.project, undefined, 'a project code is the sending machine\'s own');
-  assert.equal(there.delegation.issue, undefined);
+  assert.equal(there.delegation?.project, undefined, 'a project code is the sending machine\'s own');
+  assert.equal(there.delegation?.issue, undefined);
   assert.ok(((await tool('list_delegations')) as any[]).some(d => d.messageId === delegated.id), 'tracked on the sending machine');
 
   // A transcript is read there; what stays on this machine refuses the mini's objects.
