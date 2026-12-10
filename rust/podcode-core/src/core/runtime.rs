@@ -68,7 +68,9 @@ pub struct Runtime {
 impl Runtime {
     /// The core on `data_dir`, with `services` registered and started. The caller holds the lock.
     pub fn boot(data_dir: &Path, services: Vec<Arc<dyn Service>>) -> Result<Arc<Runtime>, String> {
-        let store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        let mut store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        // manager.ts init's looks and project codes, before anything reads the Store (ACH-380).
+        super::lifecycle::at_boot(&mut store, data_dir);
         let mut router = CoreRouter::default();
         // GET /api/health is the core's own from the start: scripts and the contract harness read it
         // to know the server (and the core) is up.

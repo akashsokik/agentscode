@@ -30,3 +30,27 @@ fn folders_resolve_as_path_resolve_does() {
     assert_eq!(normalize_dir("/a/../../b", home), PathBuf::from("/b"));
     assert_eq!(normalize_dir("~other/x", home), std::env::current_dir().unwrap().join("~other/x"));
 }
+
+/// assignProjectCodes at boot (ACH-380): a valid code is kept by the first project that has it; ALL,
+/// an invalid code, a second use of a taken one and none at all are derived anew, never colliding.
+#[test]
+fn boot_gives_each_project_a_code_of_its_own_and_keeps_a_valid_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = |id: &str, name: &str, code: Option<&str>| {
+        let mut p = json!({ "id": id, "name": name, "path": format!("/nowhere/{name}"), "createdAt": 1 });
+        if let Some(code) = code { p["code"] = json!(code); }
+        p
+    };
+    let state = json!({ "agents": [], "projects": [
+        project("p1", "web", Some("WEB")), project("p2", "web two", Some("WEB")), project("p3", "all", Some("ALL")),
+        project("p4", "bad", Some("not a code")), project("p5", "api", None),
+    ] });
+    fs::write(dir.path().join("state.json"), state.to_string()).unwrap();
+    let mut store = crate::state::store::Store::open(dir.path()).unwrap();
+    assert!(assign_project_codes(&mut store, &RefFiles::new(dir.path().join("projects"))));
+    let codes: Vec<String> = store.projects().map(|p| p["code"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(codes[0], "WEB", "the first holder keeps it");
+    assert!(codes.iter().all(|c| podcode_core::refs::is_code(c) && c != "ALL"), "{codes:?}");
+    assert_eq!(codes.iter().collect::<HashSet<_>>().len(), codes.len(), "each its own: {codes:?}");
+    assert!(!assign_project_codes(&mut store, &RefFiles::new(dir.path().join("projects"))), "a second pass changes nothing");
+}

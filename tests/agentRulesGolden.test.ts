@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { agentLook, cleanLook, freshLook, isSuperPair, lookFromId, type AvatarLook } from '../shared/avatar.ts';
+import { agentLook, assignLooks, cleanLook, freshLook, isLook, isSuperPair, lookFromId, migrateLooks, type AvatarLook } from '../shared/avatar.ts';
 import { normalizeProjectIds } from '../shared/agentProjects.ts';
 import { engineProblem, serviceTiers, versionBelow } from '../shared/engines.ts';
 import type { EngineInfo, EngineKind, EngineModels } from '../shared/types.ts';
@@ -46,6 +46,28 @@ function golden(): unknown {
   const versions = [['1.2.3', '1.2.4'], ['1.10.0', '1.9.0'], ['1.2', '1.2.0'], ['v1.2.3', '1.2.4'], ['1.2.3-beta', '1.2.4'], ['1.2.3', '1.2.3'], ['2.0.0x', '2.0.1']];
   const catalog: EngineModels = { defaultLabel: 'Fast', defaultEffort: null, efforts: [], discovered: true, models: [{ value: 'm1', label: 'Fast', serviceTiers: [{ id: 'flex', label: 'Flex' }] }, { value: 'm2', label: 'Big' }] } as unknown as EngineModels;
   const tiers = ['', 'm1', 'm2', 'nope'].map(model => ({ model, tiers: serviceTiers({ model }, catalog) }));
+  // manager.ts init's looks (ACH-380): first-set names moved, then agents with none get one each.
+  const teams: { id: string; role?: string; avatar?: unknown }[][] = [
+    agents,
+    [
+      { id: 'b1', avatar: { shape: 'circle', color: 'teal', eyes: 'round' } },
+      { id: 'b2', avatar: { shape: 'squircle', color: 'orange', eyes: 'tall', extra: true } },
+      { id: 'b3', avatar: { shape: 'triangle', color: 'nope', eyes: 'wide' } },
+      { id: 'b4', avatar: null },
+      { id: 'b5', role: 'super' },
+      { id: 'b6' },
+      { id: 'b7', avatar: 'disc' },
+      { id: 'b8', avatar: { shape: 'tile', color: 'rose', eyes: 'round', extra: 1 } },
+      { id: 'b9', avatar: { shape: 'pebble', color: 'green', eyes: 'round' } },
+      { id: 'b10', role: 'super', avatar: { shape: 'blob', color: 'violet', eyes: 'round' } },
+    ],
+  ];
+  const looks2 = teams.map((team, t) => ({
+    team: t,
+    isLook: team.map(a => isLook(a.avatar)),
+    migrated: [...migrateLooks(team)],
+    assigned: randoms.map((r, i) => ({ random: i, looks: [...assignLooks(team, sequence(r))] })),
+  }));
   return {
     fromId: ids.map(id => ({ id, look: lookFromId(id) })),
     clean: looks.map(value => ({ value, look: cleanLook(value) })),
@@ -56,6 +78,7 @@ function golden(): unknown {
     engines: engineCases.map(([engine, i, beyond]) => ({ engine, info: i ?? null, beyond, problem: engineProblem(engine, i, beyond) })),
     versions: versions.map(([a, b]) => ({ a, b, below: versionBelow(a, b) })),
     catalog, tiers,
+    teams, looks: looks2,
   };
 }
 
