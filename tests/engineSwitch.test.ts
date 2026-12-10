@@ -49,12 +49,24 @@ test('switching back to an engine resets its process-cost baseline', async () =>
   assert.equal(t.store.agents.get(t.ada.id)!.costUsd, 0.50, 'new process total above the old baseline is counted in full, not as a delta');
 });
 
+/**
+ * Holds a switch open at its first await (the old runner's setAutonomy) until the test lets it go
+ * (ACH-435). The gap is the test's, not a timer's: under a loaded full run an awaited call can outlast
+ * any fixed delay, end the switch early, and deliver what the test still expects queued.
+ */
+function holdSwitch(runner: object): () => void {
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  (runner as { setAutonomy: () => Promise<void> }).setAutonomy = () => held;
+  return () => release();
+}
+
 test('mail queued during an engine switch waits and starts on the new engine', async () => {
   const t = await withSession('claude');
   const bo = await t.manager.create({ name: 'Bo', engine: 'claude', projectId: t.web.id });
   t.manager.send(bo.id, 'Start a turn so Bo can message.');
   await settle();
-  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 30));
+  const release = holdSwitch(t.first);
   const switchPromise = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
   await assert.rejects(t.manager.update(t.ada.id, { engine: 'claude', autonomy: 'edits' }), e => status(e) === 409 && /already being switched/.test((e as Error).message));
   const sent = await t.manager.commsTool(t.runner(bo.id).ctx.commsToken!, 'send_message', { to_agent_id: t.ada.id, text: 'Please check the migration.' }) as { id: string };
@@ -64,6 +76,7 @@ test('mail queued during an engine switch waits and starts on the new engine', a
   assert.equal(message.status, 'queued', 'it remains queued throughout the await gap');
   assert.equal(t.runner(t.ada.id).sent.length, 1, 'the old runner received no mail');
   assert.equal(t.runners.get(t.ada.id)?.length, 1, 'Ada has only her old engine runner so far');
+  release();
   await switchPromise;
   await settle();
   assert.equal(t.store.agents.get(t.ada.id)!.engine, 'codex');
@@ -358,8 +371,8 @@ test('ACH-161: a turn start held by a switch waits for its end, with no setImmed
   const batch = m.wakeForBatch.bind(t.manager);
   m.promptSentBack = (...args) => { sentBackCalls++; sentBack(...args); };
   m.wakeForBatch = (...args) => { batchCalls++; batch(...args); };
-  // A switch that awaits for 40 ms.
-  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 40));
+  // A switch held open until the test lets it go.
+  const release = holdSwitch(t.first);
   const switching = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
   const issue = { id: 'i1', key: 'WEB-1', title: 'Fix the login bug', claim: { agentId: t.ada.id, claimedAt: 0, leaseUntil: 0 } };
   m.promptSentBack(issue, 'Rex', 'The refresh path has no test.');
@@ -367,6 +380,7 @@ test('ACH-161: a turn start held by a switch waits for its end, with no setImmed
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(sentBackCalls, 1, 'no retries while the switch holds');
   assert.equal(batchCalls, 1);
+  release();
   await switching;
   await settle();
   assert.equal(sentBackCalls, 2, 'run once more when the switch ends');
@@ -386,13 +400,14 @@ test('ACH-162: a mid-turn follow-up held by a switch waits for its end, then run
   t.store.messages.push({ id: 'm-asked', conversationId: 'c1', fromAgentId: 'lead-x', fromName: 'Lea', toAgentId: t.ada.id, text: 'Which branch has the fix?', expectsReply: true, status: 'delivered', ts: Date.now() } as never);
   const ada = t.store.agents.get(t.ada.id)!;
   ada.midTurnTaken = ['m-asked'];
-  t.first.setAutonomy = () => new Promise<void>(resolve => setTimeout(resolve, 40));
+  const release = holdSwitch(t.first);
   const switching = t.manager.update(t.ada.id, { engine: 'codex', autonomy: 'ask' });
   m.midTurnFollowUp(ada);
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(calls, 1, 'no retries while the switch holds');
   assert.equal(t.runners.get(t.ada.id)?.length, 1, 'nothing started on the old engine');
   assert.deepEqual(ada.midTurnTaken, ['m-asked'], 'kept for after the switch');
+  release();
   await switching;
   await settle();
   assert.equal(calls, 2);

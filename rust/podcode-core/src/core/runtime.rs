@@ -44,6 +44,8 @@ pub trait TurnsControl: Send + Sync {
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
 pub type OnPrsRead = Arc<dyn Fn(&Value) + Send + Sync>;
+/// Machines.paired (R12): the paired machines' agents and projects, ids namespaced, as `{agents, projects}`.
+pub type PairedMentions = Arc<dyn Fn() -> Value + Send + Sync>;
 
 /// What /api/health reports beyond the agents' statuses: (askingUser, queued, held, window,
 /// rendererError). The turn-loop and desktop slices set it; until then 0, 0, 0, false, null.
@@ -65,6 +67,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
     let wakeups = Arc::new(super::wakeups::WakeupsService::new(issues.clone(), comms.clone()));
     let wakeups_turns = wakeups.clone();
+    // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
+    let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -75,14 +79,18 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone())),
+        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
+        Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor; R9b-6
         // (ACH-426): review_sandbox's, on review_sandbox.rs's.
         Arc::new(super::eyes_tools::EyesToolsService::new(issues.clone(), comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
-        Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone())),
+        issue_merge,
+        // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
+        Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
@@ -119,6 +127,9 @@ pub struct Runtime {
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
     github_merges: RwLock<Option<OnPrsRead>>,
+    /// manager.ts pairedMentions (ACH-428): what a local send may mention of the paired machines; the
+    /// machines family sets it. None until then: no paired machine is named.
+    paired_mentions: RwLock<Option<PairedMentions>>,
     /// The turn loop's control (ACH-416); None until the turns service starts.
     turns: std::sync::OnceLock<Arc<dyn TurnsControl>>,
     /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
@@ -157,7 +168,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), turns: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -211,6 +222,14 @@ impl Runtime {
     pub fn github_merges(&self, pull_requests: &Value) {
         let on_read = self.github_merges.read().unwrap().clone();
         if let Some(on_read) = on_read { on_read(pull_requests); }
+    }
+
+    /// The machines family's Machines.paired (ACH-428).
+    pub fn set_paired_mentions(&self, paired: PairedMentions) { *self.paired_mentions.write().unwrap() = Some(paired); }
+    /// The paired machines' agents and projects a local send may mention; None without machines.
+    pub fn paired_mentions(&self) -> Option<Value> {
+        let paired = self.paired_mentions.read().unwrap().clone();
+        paired.map(|paired| paired())
     }
 
     /// PodCode is closing: from now on nothing new starts, and each service's shutdown step runs once.

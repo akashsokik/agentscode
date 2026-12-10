@@ -3,7 +3,6 @@
   "owners": {
     "POST /api/agents/:id/dream": "ACH-361 (dreams)",
     "GET /api/archive/agents": "ACH-347 (the archive)",
-    "POST /api/super/log/:actionId/undo": "ACH-388 (the SuperAgent's log: undo)",
     "GET /api/agents/:id/browser-shots/:file": "family browser under core=rust (ACH-378)",
     "GET /api/browser/tabs": "family browser under core=rust (ACH-378): main's tabs from TypeScript's run-key bridge until R13",
     "GET /api/files/list": "family files (R3; refusals it leaves to TypeScript: a follow-up)",

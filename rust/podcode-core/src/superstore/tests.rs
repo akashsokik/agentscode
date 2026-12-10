@@ -322,3 +322,20 @@ fn a_hand_edit_is_seen_after_the_cache_is_warm() {
     assert!(store.issues().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// ACH-436: a fail of an earlier submission's commit, run after the developer resubmitted, is refused
+/// with staleReview.ts's words; findings that name the latest commit, or no submitted one, apply.
+#[test]
+fn a_fail_of_an_earlier_submission_is_stale() {
+    let sha = |c: &str| format!("{c}1").repeat(20);
+    let submit = |s: &str| serde_json::json!({ "kind": "status", "to": "in_review", "by": { "kind": "agent", "id": "a" }, "text": format!("Submitted feat/XY-1 at {s}.") });
+    let issue = |submits: &[&str]| serde_json::json!({ "key": "XY-1", "activity": submits.iter().map(|s| submit(s)).collect::<Vec<_>>() }).as_object().unwrap().clone();
+    let (a, b) = (sha("a"), sha("b"));
+    assert_eq!(super::issues::stale_fail(&issue(&[&a]), &format!("at {a}")), None, "one submission: nothing earlier");
+    assert_eq!(super::issues::stale_fail(&issue(&[&a, &b]), "no commit named"), None);
+    assert_eq!(super::issues::stale_fail(&issue(&[&a, &b]), &format!("at {b}: still wrong, as at {}", &a[..7])), None, "the latest named");
+    assert_eq!(
+        super::issues::stale_fail(&issue(&[&a, &b]), &format!("FAIL: at {}: a test is missing.", &a[..7])),
+        Some(format!("XY-1 was resubmitted at {b} after the commit this review names ({}). Review the new submission; this fail was not applied.", &a[..7]))
+    );
+}

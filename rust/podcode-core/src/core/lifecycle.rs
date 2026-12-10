@@ -379,6 +379,8 @@ pub async fn create_agent_as(core: &Arc<Runtime>, req: &Value, as_super: bool) -
         if task.encode_utf16().count() > 100_000 {
             return Err(bad("The first task is too long."));
         }
+        // A first task is not ported yet; when it is, it goes out with the request's origin (a paired
+        // device's mentions name this machine's only, ACH-428), as manager.ts create passes it to send.
         if !task.is_empty() {
             return Err(err(503, "core route not ported"));
         }

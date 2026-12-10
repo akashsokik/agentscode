@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { execFileSync as execSync } from 'node:child_process';
 import { mergeCheckEnv, mergeIssue, runMergeCheck, type MergeCheckName, type MergeCheckTiming } from '../server/mergeIssue.ts';
 import { installPushGuard, pushGuardEnv } from '../server/pushGuard.ts';
@@ -322,3 +323,51 @@ for (const [what, options] of [['stays in npm\'s process group', '{ stdio: \'inh
     }
   });
 }
+
+// ACH-423: the Rust workspace is checked on the merged tree with real cargo, through the fixture's own
+// test:rust and lint:rust (PodCode's scripts: heavy's suite slot, scripts/cargo-check.mjs). The scratch
+// repository comes from the fixture the Rust executor's test builds too (cargo-fixture.mjs).
+const runs = (...args: string[]) => { try { execFileSync('cargo', args, { stdio: 'ignore' }); return true; } catch { return false; } };
+const hasCargo = runs('--version');
+const hasClippy = hasCargo && runs('clippy', '--version');
+const RUST_REFUSAL = 'test:rust failed in the pinned merge worktree: it exited with code 101 and named no failing test.';
+function cargoFixture(t: TestContext, stale: boolean) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ach423-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL('../rust/podcode-core/testdata/merge_issue/cargo-fixture.mjs', import.meta.url));
+  const f = JSON.parse(execFileSync(process.execPath, [script, dir, ...(stale ? ['stale'] : [])], { encoding: 'utf8', env: FIXTURE_ENV, stdio: ['ignore', 'pipe', 'pipe'] })) as { repo: string; base: string; sha: string; branch: string };
+  // The fixture's checks queue only among themselves, and build into its own rust/target.
+  const saved = { queue: process.env.PODCODE_HEAVY_DIR, target: process.env.CARGO_TARGET_DIR };
+  process.env.PODCODE_HEAVY_DIR = path.join(f.repo, '.git', 'fixture-heavy');
+  delete process.env.CARGO_TARGET_DIR;
+  t.after(() => {
+    if (saved.queue === undefined) delete process.env.PODCODE_HEAVY_DIR; else process.env.PODCODE_HEAVY_DIR = saved.queue;
+    if (saved.target !== undefined) process.env.CARGO_TARGET_DIR = saved.target;
+  });
+  return f;
+}
+
+test('ACH-423: a Rust compile error only the merged tree has blocks the merge, and main stays', { skip: !hasCargo && 'no cargo here' }, async t => {
+  const f = cargoFixture(t, true);
+  let log = '';
+  await assert.rejects(mergeIssue({ repo: f.repo, branch: f.branch, sha: f.sha, issueKey: 'ACH-423' }), error => {
+    const [message, at] = (error as Error).message.split(' Log: ');
+    assert.equal(message, RUST_REFUSAL);
+    log = at;
+    return true;
+  });
+  t.after(() => fs.rmSync(log, { force: true }));
+  assert.match(fs.readFileSync(log, 'utf8'), /error\[E0425\]: cannot find function `greet`/);
+  assert.equal(git(f.repo, 'rev-parse', 'HEAD').trim(), f.base);
+  assert.equal(git(f.repo, 'worktree', 'list', '--porcelain').trim().split('\n').length, 3, 'the pinned worktree is gone');
+  assert.equal(fs.existsSync(path.join(f.repo, '.git', 'podcode-merge.lock')), false);
+});
+
+test('ACH-423: a merged tree that builds passes cargo test and clippy, and main moves', { skip: !hasClippy && 'no cargo clippy here' }, async t => {
+  const f = cargoFixture(t, false);
+  const result = await mergeIssue({ repo: f.repo, branch: f.branch, sha: f.sha, issueKey: 'ACH-423' });
+  t.after(() => { for (const check of result.checks) fs.rmSync(check.log, { force: true }); });
+  assert.deepEqual(result.checks.map(c => [c.name, c.exitCode]), [['typecheck', 0], ['test', 0], ['test:rust', 0], ['lint:rust', 0]]);
+  assert.match(fs.readFileSync(result.checks[2].log, 'utf8'), /test greets_from_outside \.\.\. ok/);
+  assert.equal(git(f.repo, 'rev-parse', 'HEAD').trim(), result.mergeSha);
+});

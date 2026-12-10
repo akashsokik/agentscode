@@ -9,7 +9,8 @@
 // author and date, so its commits match wherever it is rebuilt. The setup gives the passes through the
 // tools themselves; then each step is a SuperAgent take_action merge, with the merge itself a stand-in
 // that answers as the step says. Recorded: each answer, the merge each start asked for, and after it
-// the issue's last activity and the updates waiting for the SuperAgent.
+// the issue's last activity, the updates waiting for the SuperAgent, and the Decisions entry the step
+// logged, if any (ACH-429: core/super_commands.rs's take_action replays it whole).
 //
 //   node rust/podcode-core/testdata/issue_merge/oracle.mjs           rewrites cases.json
 //   node rust/podcode-core/testdata/issue_merge/oracle.mjs --check   fails if it is stale (npm test)
@@ -140,7 +141,8 @@ try {
     return answer.ok ? Promise.resolve(answer.ok) : Promise.reject(new Error(answer.error));
   };
   const merge = (extra) => ({ kind: 'merge', summary: 'Merge', why: 'Passed.', agent: 'Bo', project: 'App', undo: 'git reset --hard backup/main', ...extra });
-  const RESULT = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: 'a' }, { name: 'test', exitCode: 0, log: 'b' }], logs: ['a', 'b'] };
+  // Every check the gate ran is in the line, the Rust workspace's too (ACH-423).
+  const RESULT = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: ['typecheck', 'test', 'test:contract', 'test:rust', 'lint:rust'].map((name, i) => ({ name, exitCode: 0, log: 'abcde'[i] })), logs: [...'abcde'] };
   const steps = [
     { name: 'no branch', input: merge({ commit: out.shas.login, issue: prj1.key }) },
     { name: 'no commit', input: merge({ branch: 'feat/PRJ-1-login', issue: prj1.key }) },
@@ -160,6 +162,7 @@ try {
     if (step.git) build(app, step.git);
     answer = step.answer ?? { error: 'unused' };
     const before = runs.length;
+    const logged = JSON.parse(fs.readFileSync(path.join(data, 'super.json'), 'utf8')).log.length;
     let result;
     try { result = { ok: await call('s9', 'take_action', step.input) }; } catch (e) { result = { status: e.status ?? 500, error: e.message }; }
     await settle();
@@ -169,7 +172,8 @@ try {
     const list = Array.isArray(issues) ? issues : issues.issues;
     const issue = list.find(i => i.key === step.input.issue);
     const state = JSON.parse(fs.readFileSync(path.join(data, 'state.json'), 'utf8'));
-    out.steps.push({ name: step.name, git: step.git ?? [], input: step.input, answer: step.answer ?? null, release: step.release ?? null, result: mask(result), runs: runs.slice(before), activity: issue ? mask(issue.activity.at(-1)) : null, pending: mask(state.superPending ?? []) });
+    const log = JSON.parse(fs.readFileSync(path.join(data, 'super.json'), 'utf8')).log;
+    out.steps.push({ name: step.name, git: step.git ?? [], input: step.input, answer: step.answer ?? null, release: step.release ?? null, result: mask(result), runs: runs.slice(before), activity: issue ? mask(issue.activity.at(-1)) : null, pending: mask(state.superPending ?? []), decision: log.length > logged ? mask(log[0]) : null });
   }
   await manager.shutdown();
 } finally {

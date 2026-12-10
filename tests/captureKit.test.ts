@@ -187,7 +187,8 @@ test('shot(): a real headless Chrome against an isolated instance, full shot and
   fs.mkdirSync(profiles);
   const out = path.join(dir, 'out');
   const options = path.join(dir, 'options.json');
-  fs.writeFileSync(options, JSON.stringify({ state: { agents: [{ name: 'Ada', state: 'working', activity: 'Reading app.ts' }, { name: 'Bo', engine: 'codex', state: 'done', reply: 'Done.' }] }, theme: 'light', scale: 1, width: 800, height: 500, crops: { hello: '.hello', nothing: '.none' }, out, distDir: dist, chromePath, profileParent: profiles, settleMs: 200 }));
+  fs.writeFileSync(options, JSON.stringify({ state: { agents: [{ name: 'Ada', state: 'working', activity: 'Reading app.ts' }, { name: 'Bo', engine: 'codex', state: 'done', reply: 'Done.' }] }, theme: 'light', scale: 1, width: 800, height: 500, crops: { hello: '.hello', nothing: '.none' }, out, distDir: dist, chromePath, profileParent: profiles, settleMs: 200, chromeTimeoutMs: 60_000 }));
+  // chromeTimeoutMs (ACH-432): a loaded CI runner took over 15 s for Chrome's first DevTools port.
   // An isolated Node child avoids this test process's loaded server state, but remains alive
   // after shot() returns. That lets this assertion catch a cleanup mutation before exit hooks.
   const script = `import fs from 'node:fs'; import { shot } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts', 'capture-kit', 'shot.ts')).href)}; const result = await shot(JSON.parse(fs.readFileSync(process.argv[1], 'utf8'))); console.log(JSON.stringify(result)); setInterval(() => {}, 1000);`;

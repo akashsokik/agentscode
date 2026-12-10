@@ -216,17 +216,15 @@ impl IssueTools {
         self.state.lock().unwrap().touches.entry(agent_id.to_string()).or_default().insert(issue_id.to_string());
     }
 
-    /// manager.ts publishSuper after a change: the other slices' part and the view out, then
-    /// settleClaims' part that changes the issues (H3, ACH-147): an issue in review with no review
-    /// under way, whose review a named reviewer was handed and has not reported, takes that reviewer's
-    /// review, so it is never offered to someone else too. settleClaims' notices are the claim upkeep's
-    /// (ACH-388).
-    async fn publish(&self, core: &Runtime) {
-        let _ = self.issues.publish(core).await;
+    /// manager.ts publishSuper after a change: settleClaims' part that changes the issues first (H3,
+    /// ACH-147: an issue in review with no review under way, whose review a named reviewer was handed
+    /// and has not reported, takes that reviewer's review, so it is never offered to someone else too),
+    /// then the other slices' part (the updates feed sees the change and the review together, ACH-425)
+    /// and the view out, once. settleClaims' notices are the claim upkeep's (ACH-388).
+    pub(crate) async fn publish(&self, core: &Runtime) {
         let now = self.now();
-        let taken = {
+        {
             let store = core.store.lock().await;
-            let mut taken = false;
             for issue in self.issues.store.issues().unwrap_or_default() {
                 if issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
                     continue;
@@ -235,15 +233,10 @@ impl IssueTools {
                 if store.agent(&reviewer).is_none() {
                     continue;
                 }
-                if let Ok(Some(_)) = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now) {
-                    taken = true;
-                }
+                let _ = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now);
             }
-            taken
-        };
-        if taken {
-            let _ = self.issues.publish(core).await;
         }
+        let _ = self.issues.publish(core).await;
     }
 
     fn issue_now(&self, id: &str) -> Option<Issue> {
@@ -254,6 +247,33 @@ impl IssueTools {
     fn named(&self, reference: &str) -> Option<Issue> {
         self.issue_now(reference).or_else(|| self.issues.store.issue_by_ref(reference).ok())
     }
+
+    // ---- what the claim upkeep reads and keeps (ACH-388, core/claim_upkeep.rs) ------------------
+
+    /// The issues, for the claim upkeep's store commands.
+    pub(crate) fn issues(&self) -> &Arc<Issues> { &self.issues }
+    /// heldIssues, for the claim upkeep.
+    pub(crate) fn held(&self, agent_id: &str) -> Vec<Issue> { self.held_issues(agent_id) }
+    /// claimTouches: whether the agent's turns touched this issue since its last turn ended.
+    pub(crate) fn touched(&self, agent_id: &str, issue_id: &str) -> bool {
+        self.state.lock().unwrap().touches.get(agent_id).is_some_and(|t| t.contains(issue_id))
+    }
+    /// claimTouches.delete(id): a turn ended.
+    pub(crate) fn clear_touches(&self, agent_id: &str) { self.state.lock().unwrap().touches.remove(agent_id); }
+    /// claimRenewedAt.get(id).
+    pub(crate) fn renewed_at(&self, agent_id: &str) -> f64 { self.state.lock().unwrap().renewed_at.get(agent_id).copied().unwrap_or(0.0) }
+    pub(crate) fn set_renewed_at(&self, agent_id: &str, at: f64) { self.state.lock().unwrap().renewed_at.insert(agent_id.to_string(), at); }
+    /// The ready issues claimTool's list_ready_issues offers this agent, `in_scope` deciding projects.
+    pub(crate) fn ready_for(&self, store: &Store, agent: &Value, in_scope: &dyn Fn(&Issue) -> bool) -> Vec<Issue> {
+        let id = field(agent, "id");
+        let role = field(agent, "role");
+        let taken = |issue: &Issue| Self::open_review_handoff(store, issue).is_some() || self.review_reserved_elsewhere(issue, &id);
+        let who = Who { agent_id: Some(&id), role: Some(&role), reviews: user_reviewer(agent), review_taken: Some(&taken) };
+        let found = self.issues.store.ready_issues(in_scope, &[], &who).unwrap_or(Value::Null);
+        found.get("ready").and_then(Value::as_array).map(|r| r.iter().filter_map(|i| i.as_object().cloned()).collect()).unwrap_or_default()
+    }
+    /// manager.ts openReviewHandoff's reviewer, for settleClaims' takeover.
+    pub(crate) fn review_handoff(store: &Store, issue: &Issue) -> Option<String> { Self::open_review_handoff(store, issue).map(|(_, to)| to) }
 
     // ---- the claim check's parts (manager.ts) ---------------------------------------------------
 
