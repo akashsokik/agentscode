@@ -6236,7 +6236,8 @@ function localDay(d: Date): string {
 const MESSAGE_STATUSES: ReadonlySet<string> = new Set(['queued', 'delivering', 'delivered', 'failed', 'cancelled']);
 
 /** A paired Mac's error as an agent's tool sees it: its refusal as it gave it, unreachable or removed as a conflict (not this Mac's fault). */
-function pairedError(err: unknown): HttpError {
+/** A paired machine's refusal as the comms tools give it (server/corePairedMail.ts gives it the same way, ACH-375). */
+export function pairedError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   const status = Number((err as { status?: unknown }).status);
   return new HttpError(status >= 400 && status < 500 ? status : 409, (err as Error).message || 'The other machine could not take that.');
