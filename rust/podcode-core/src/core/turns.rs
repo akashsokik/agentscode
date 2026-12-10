@@ -90,6 +90,14 @@ pub enum Cmd {
     SideSettled { agent: String, message: Value, reply: Option<Value> },
     /// A side answer ran SIDE_ANSWER_MS: it is cancelled.
     SideTimeout { agent: String, generation: u64, id: String },
+    /// manager.ts promptSentBack: a failed review's issue goes back to its developer as a turn.
+    SentBack { issue: Value, reviewer: String, findings: String },
+    /// The issues changed (manager.ts publishSuper): settleClaims, then one claim-prompt pass.
+    IssuesChanged,
+    /// The minute's tick (ACH-344): warnLapsing, and promptIdleToClaim with its cap.
+    ClaimTick { warn: bool, max: Option<usize> },
+    /// touchClaimsByBranch: the branch of the folder a tool call touched, as git answered.
+    TouchBranch { agent: String, folder: String, branch: Option<String> },
     /// runner.commands() for GET /api/agents/:id/commands.
     Commands { agent: String, reply: oneshot::Sender<Option<Value>> },
     /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
@@ -314,6 +322,15 @@ impl Service for TurnsService {
         let _ = self.handle.set(handle.clone());
         let comms = self.comms.comms();
         core.set_turns(Arc::new(Seams(handle.clone())));
+        // IssueTools' hooks that start turns (ACH-388): a failed review goes back to its developer.
+        if let Some(desk) = comms.as_ref().and_then(|c| c.issue_desk()) {
+            desk.set_hooks(Arc::new(SentBackHook(handle.tx.clone())));
+        }
+        // manager.ts publishSuper: each change to the issues settles claims and prompts idle agents.
+        if let Some(issues) = self.issues.issues() {
+            let tx = handle.tx.clone();
+            issues.on_change(Arc::new(move |_store, _issues| { let _ = tx.send(Cmd::IssuesChanged); }));
+        }
         if let Some(comms) = &comms {
             let seams = Arc::new(Seams(handle.clone()));
             if let Some(wakeups) = &self.wakeups { wakeups.set_turns(seams.clone()); }
@@ -347,6 +364,15 @@ impl Service for TurnsService {
 
 struct Seams(Handle);
 
+/// IssueTools' ClaimHooks, as the turn loop answers them (ACH-388). A pass's note waits in
+/// superPending for the SuperAgent's watcher, which the minute's tick flushes.
+struct SentBackHook(mpsc::UnboundedSender<Cmd>);
+impl super::issue_tools::ClaimHooks for SentBackHook {
+    fn sent_back(&self, issue: &Value, reviewer: &str, findings: &str) {
+        let _ = self.0.send(Cmd::SentBack { issue: issue.clone(), reviewer: reviewer.into(), findings: findings.into() });
+    }
+}
+
 impl Seams {
     fn view(&self) -> std::sync::RwLockReadGuard<'_, View> { self.0.view.read().unwrap_or_else(|e| e.into_inner()) }
     /// The agent counts as busy from now on, before its turn is under way (no second delivery).
@@ -375,6 +401,8 @@ impl super::wakeups::WakeTurns for Seams {
     fn start_update(&self, agent: &str, prompt: String, entry: String) {
         let _ = self.0.tx.send(Cmd::Update { agent: agent.into(), prompt, entry });
     }
+    fn warn_lapsing(&self) { let _ = self.0.tx.send(Cmd::ClaimTick { warn: true, max: None }); }
+    fn prompt_idle_to_claim(&self, max: usize) { let _ = self.0.tx.send(Cmd::ClaimTick { warn: false, max: Some(max) }); }
     fn start_batch_over(&self, agent: &str, text: String) {
         let _ = self.0.tx.send(Cmd::BatchOver { agent: agent.into(), text });
     }
@@ -480,6 +508,7 @@ enum Work {
     Mail(Mail),
     Channels(Chan),
     Where(Where),
+    Claims(ClaimOp),
     RunnerSend { agent: String, text: String, task: Value },
     Interrupt(String),
     Dispose(String),
@@ -494,6 +523,15 @@ enum Mail {
     Finish(String, bool, Option<String>),
     Stop(String),
     UserTask(String),
+}
+
+/// The glue's claim hooks that need the Store (ACH-388).
+enum ClaimOp {
+    TouchIn(String, String, bool),
+    TouchByBranch(String, Value),
+    Renew(String, bool),
+    Free(String, String),
+    Prompt(String),
 }
 
 /// Where the agent works (manager.ts noteWhereabouts, seedWhereabouts, moveTo): its `workingIn`.
@@ -568,6 +606,12 @@ struct Shared {
     urgent: Option<Vec<Value>>,
     /// manager.ts claimTurns: PodCode's own turns in flight (ACH-344's wake-ups count them).
     claim_turns: HashSet<String>,
+    /// The claim upkeep's memory (ACH-388).
+    upkeep: claim_upkeep::Upkeep,
+    /// turnActivityAt: each agent's last sign of life in its turn (claimWorking's quiet limit).
+    turn_activity_at: HashMap<String, i64>,
+    /// folderBranches: a folder's branch as git last answered, for touchClaimsByBranch (60 s).
+    folder_branches: HashMap<String, (i64, Option<String>)>,
     /// manager.ts userWakesSent: whose running wake turn is a wake-up the user asked for.
     user_wakes_sent: HashSet<String>,
     /// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead's batch-over line, held while it
@@ -640,6 +684,8 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Branch { agent, .. }) => format!("branch {agent}"),
         Work::Cmd(Cmd::Commands { agent, .. }) => format!("commands {agent}"),
         Work::Cmd(Cmd::Side { agent, .. }) => format!("side {agent}"),
+        Work::Cmd(Cmd::IssuesChanged) => "issuesChanged".into(),
+        Work::Cmd(Cmd::ClaimTick { .. }) => "claimTick".into(),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
@@ -647,6 +693,7 @@ fn trace(work: &Work) -> String {
         Work::Mail(_) => "mail".into(),
         Work::Channels(_) => "channels".into(),
         Work::Where(_) => "whereabouts".into(),
+        Work::Claims(_) => "claims".into(),
         Work::RunnerSend { agent, .. } => format!("runnerSend {agent}"),
         Work::Interrupt(a) => format!("interrupt {a}"),
         Work::Dispose(a) => format!("dispose {a}"),
@@ -709,7 +756,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), upkeep: Default::default(), turn_activity_at: HashMap::new(), folder_branches: HashMap::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new() },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -769,6 +816,14 @@ impl Loop {
             }
             self.publish(&store);
             drop(store);
+            // A change the claim upkeep made to the issues goes out now the Store is free
+            // (manager.ts publishSuper); it comes back as IssuesChanged.
+            if std::mem::take(&mut self.st.upkeep.publish) {
+                if let Some(desk) = self.comms.as_ref().and_then(|c| c.issue_desk()) {
+                    let core = self.core.clone();
+                    tokio::spawn(async move { desk.publish(&core).await });
+                }
+            }
         }
     }
 
@@ -835,6 +890,13 @@ impl Loop {
             Work::Mail(op) => self.mail(store, op),
             Work::Channels(op) => self.channels(store, op),
             Work::Where(op) => self.whereabouts(store, op),
+            Work::Claims(op) => match op {
+                ClaimOp::TouchIn(id, text, tool) => self.touch_claims_in(&id, &text, tool),
+                ClaimOp::TouchByBranch(id, paths) => self.touch_claims_by_branch(&id, &paths),
+                ClaimOp::Renew(id, force) => self.renew_claims(store, &id, force),
+                ClaimOp::Free(id, why) => self.free_claims_of(store, &id, &why),
+                ClaimOp::Prompt(id) => { self.prompt_to_claim(store, &id); }
+            },
             Work::RunnerSend { agent, text, task } => {
                 self.runner_for(&agent);
                 let input = Input { text, task: Some(task), images: None };
@@ -938,6 +1000,31 @@ impl Loop {
         }
     }
 
+    /// manager.ts touchClaimsByBranch: the branch of the folder a tool call touched names a held issue
+    /// (read off the actor, cached a minute).
+    fn touch_claims_by_branch(&mut self, id: &str, paths: &Value) {
+        let Some(last) = paths.as_array().and_then(|p| p.last()).and_then(Value::as_str) else { return };
+        // existingFolder: the nearest folder that exists.
+        let mut dir = std::path::Path::new(last);
+        let folder = loop {
+            if dir.is_dir() { break Some(dir.to_string_lossy().into_owned()); }
+            match dir.parent() { Some(p) => dir = p, None => break None }
+        };
+        let Some(folder) = folder else { return };
+        if let Some((at, branch)) = self.st.folder_branches.get(&folder).cloned().filter(|(at, _)| now_ms() - at <= 60_000) {
+            let _ = at;
+            let _ = self.back.send(Cmd::TouchBranch { agent: id.into(), folder, branch });
+            return;
+        }
+        let (back, agent) = (self.back.clone(), id.to_string());
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                let branch = branch_of(&folder).await;
+                let _ = back.send(Cmd::TouchBranch { agent, folder, branch });
+            });
+        }
+    }
+
     /// manager.ts moveTo: the agent's workingIn, then its branch once git answers (Cmd::Branch).
     fn move_to(&mut self, store: &mut Store, id: &str, root: &str, project_id: &str, branch: Option<&str>, fresh: bool) {
         let Some(agent) = store.agent_mut(id) else { return };
@@ -1016,6 +1103,21 @@ impl Loop {
                 let _ = reply.send(result.map(|()| Value::Null));
             }
             Cmd::Side { agent, message, prompt } => self.side(store, &agent, &message, &prompt),
+            Cmd::SentBack { issue, reviewer, findings } => self.sent_back(store, &issue, &reviewer, &findings),
+            Cmd::IssuesChanged => {
+                self.settle_claims(store);
+                self.prompt_idle_to_claim(store, usize::MAX);
+            }
+            Cmd::ClaimTick { warn, max } => {
+                if warn { self.warn_lapsing(store); }
+                if let Some(max) = max { self.prompt_idle_to_claim(store, max); }
+            }
+            Cmd::TouchBranch { agent, folder, branch } => {
+                self.st.folder_branches.insert(folder, (now_ms(), branch.clone()));
+                // Only while that turn runs: touches are cleared when a turn ends.
+                let working = store.agent(&agent).is_some_and(|a| matches!(str_of(a, "status"), "working" | "waiting"));
+                if let (Some(branch), true) = (branch, working) { self.touch_claims_in(&agent, &branch, true); }
+            }
             Cmd::SideSettled { agent, message, reply } => {
                 // sideSettled: the transcript shows what went out; the session hears of it next turn.
                 if let Some(reply) = reply.filter(|_| store.has_agent(&agent)) {
@@ -1303,6 +1405,7 @@ impl Loop {
     /// manager.ts replayQueued (ACH-106): the prompts that waited behind a turn run again, once; the
     /// turn that was cut is not.
     fn boot(&mut self, store: &mut Store) {
+        self.seed_upkeep(store);
         let saved = self.st.queues.load();
         // manager.ts init: a turn that was running when PodCode stopped is cut, never run again: the
         // state says so after a crash, the saved queue after a clean quit (ACH-106; Ivy's ACH-380 N1).
@@ -1628,6 +1731,10 @@ fn claude_result(agent: &str, id: &str, result: Result<Value, String>) -> Value 
     }
 }
 
+/// The claim upkeep (ACH-388): settleClaims, warnLapsing, promptToClaim, the claim hooks.
+#[path = "claim_upkeep.rs"]
+mod claim_upkeep;
+
 /// The engine host's tool descriptions (rust/engine-host/src/describe.rs), shared: an approval reads
 /// the same here as the tool row the host formats.
 #[path = "../../../engine-host/src/describe.rs"]
@@ -1662,7 +1769,9 @@ impl GlueHost for GHost<'_> {
     fn super_id(&self) -> Option<String> { self.super_id.clone() }
     fn user_wake_sent(&self, id: &str) -> bool { self.st.user_wakes_sent.contains(id) }
     fn messages(&self) -> Vec<Value> { self.messages.to_vec() }
-    fn claim_suggested(&self) -> Vec<(String, Value)> { Vec::new() }
+    fn claim_suggested(&self) -> Vec<(String, Value)> {
+        self.st.upkeep.claim_suggested.iter().map(|(issue, (agent, at))| (issue.clone(), json!({ "agentId": agent, "at": at }))).collect()
+    }
     fn side_tokens(&self) -> Vec<(String, String)> { self.st.side_tokens.clone() }
 
     fn save(&mut self) { *self.dirty = true; }
@@ -1689,18 +1798,18 @@ impl GlueHost for GHost<'_> {
     fn channels_needs_user(&mut self, id: &str, title: &Value) { self.push(Work::Channels(Chan::NeedsUser(id.into(), title.clone()))); }
     fn channels_session_closed(&mut self, id: &str, error: Option<&str>) { self.push(Work::Channels(Chan::SessionClosed(id.into(), error.map(str::to_string)))); }
 
-    // Claims, leads and wake-ups are ACH-363's and ACH-344's.
-    fn claims_touch_in(&mut self, _id: &str, _text: &str, _progress: Option<bool>) {}
-    fn claims_touch_by_branch(&mut self, _id: &str, _paths: &Value) {}
-    fn claims_renew(&mut self, _id: &str, _force: Option<bool>) {}
-    fn claims_free(&mut self, _id: &str, _why: &str) {}
-    fn claims_prompt_to_claim(&mut self, _id: &str) {}
+    // The claim hooks (ACH-388, claim_upkeep.rs); leads are ACH-363's.
+    fn claims_touch_in(&mut self, id: &str, text: &str, progress: Option<bool>) { self.push(Work::Claims(ClaimOp::TouchIn(id.into(), text.into(), progress.unwrap_or(false)))); }
+    fn claims_touch_by_branch(&mut self, id: &str, paths: &Value) { self.push(Work::Claims(ClaimOp::TouchByBranch(id.into(), paths.clone()))); }
+    fn claims_renew(&mut self, id: &str, force: Option<bool>) { self.push(Work::Claims(ClaimOp::Renew(id.into(), force.unwrap_or(false)))); }
+    fn claims_free(&mut self, id: &str, why: &str) { self.push(Work::Claims(ClaimOp::Free(id.into(), why.into()))); }
+    fn claims_prompt_to_claim(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::Prompt(id.into()))); }
     fn claim_turns_delete(&mut self, id: &str) { self.st.claim_turns.remove(id); }
-    fn claim_suggested_delete(&mut self, _issue: &str) {}
-    fn claim_touches_delete(&mut self, _id: &str) {}
-    fn lapse_warn_turns_delete(&mut self, _id: &str) {}
-    fn claim_prompted_for_delete(&mut self, _id: &str) {}
-    fn turn_activity_set(&mut self, _id: &str, _at: i64) {}
+    fn claim_suggested_delete(&mut self, issue: &str) { self.st.upkeep.claim_suggested.remove(issue); }
+    fn claim_touches_delete(&mut self, id: &str) { if let Some(desk) = self.comms.and_then(|c| c.issue_desk()) { desk.clear_touches(id); } }
+    fn lapse_warn_turns_delete(&mut self, id: &str) { self.st.upkeep.lapse_warn_turns.remove(id); }
+    fn claim_prompted_for_delete(&mut self, id: &str) { self.st.upkeep.claim_prompted_for.remove(id); }
+    fn turn_activity_set(&mut self, id: &str, at: i64) { self.st.turn_activity_at.insert(id.into(), at); }
     fn user_wakes_sent_delete(&mut self, id: &str) { self.st.user_wakes_sent.remove(id); }
     fn leads_stopped(&mut self, _id: &str) {}
     fn leads_hand_over(&mut self, _id: &str) {}
