@@ -121,3 +121,76 @@ fn the_archive_leaves_the_superagent_on_this_mac() {
     assert_eq!(without_super(archive), json!([{ "id": "a", "role": "dev" }]));
     assert_eq!(without_super(json!({ "error": "x" })), json!({ "error": "x" }));
 }
+
+fn event(value: Value) -> ServerEvent {
+    ServerEvent::parse(value).unwrap()
+}
+
+#[test]
+fn the_superagents_memory_dreams_and_soul_never_reach_a_device_and_unknown_agents_count_as_it() {
+    let view = device_view("dev_0011223344556677".into(), HashSet::from(["a1".to_string()]));
+    let memory = |agent: &str| event(json!({ "type": "memory", "agentId": agent, "entries": [] }));
+    assert!(view(&memory("a1")).is_some(), "a known agent's memory goes out");
+    assert!(view(&memory("s1")).is_none(), "the SuperAgent's never does");
+    assert!(view(&memory("new")).is_none(), "nor one the view does not know yet: it fails closed");
+    // Learned from the events it sees.
+    assert!(view(&event(json!({ "type": "agent", "agent": { "id": "new", "role": "dev" } }))).is_some());
+    assert!(view(&memory("new")).is_some());
+    assert!(view(&event(json!({ "type": "agent", "agent": { "id": "new", "role": "super" } }))).is_some());
+    assert!(view(&event(json!({ "type": "dream", "agentId": "new", "dream": {} }))).is_none(), "made the SuperAgent: its dreams stay");
+    assert!(view(&event(json!({ "type": "agentRemoved", "id": "a1" }))).is_some());
+    assert!(view(&event(json!({ "type": "soulProposal", "agentId": "a1", "proposal": {} }))).is_none(), "removed: unknown again");
+    view(&event(json!({ "type": "snapshot", "data": { "agents": [{ "id": "a2", "role": "dev" }, { "id": "s1", "role": "super" }] } })));
+    assert!(view(&memory("a2")).is_some(), "a snapshot resets what it knows");
+    assert!(view(&memory("s1")).is_none());
+    // Other events go through remoteEvent as TypeScript's do.
+    assert_eq!(view(&event(json!({ "type": "refs" }))), remote_routes::remote_event(&json!({ "type": "refs" }), Some("dev_0011223344556677")));
+}
+
+#[test]
+fn a_devices_handshake_is_answered_as_ws_answers_it() {
+    let headers = |pairs: &[(&'static str, &'static str)]| {
+        let mut h = HeaderMap::new();
+        for (k, v) in pairs {
+            h.append(*k, HeaderValue::from_static(v));
+        }
+        h
+    };
+    let ok = [("upgrade", "websocket"), ("sec-websocket-version", "13"), ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")];
+    let answer = handshake(&headers(&ok)).unwrap();
+    assert_eq!(answer.status(), StatusCode::SWITCHING_PROTOCOLS);
+    assert_eq!(answer.headers()["sec-websocket-accept"], "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455's own example");
+    assert!(answer.headers().get("sec-websocket-protocol").is_none(), "nothing offered, nothing echoed");
+    assert!(answer.headers().get("sec-websocket-extensions").is_none());
+    let mut offered = ok.to_vec();
+    offered.push(("sec-websocket-protocol", "podcode.v1, podcode.token.secret"));
+    assert_eq!(handshake(&headers(&offered)).unwrap().headers()["sec-websocket-protocol"], "podcode.v1", "never the token");
+    for bad in [
+        vec![("upgrade", "websocket"), ("sec-websocket-version", "12"), ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")],
+        vec![("upgrade", "websocket"), ("sec-websocket-version", "13"), ("sec-websocket-key", "short")],
+        vec![("upgrade", "h2c"), ("sec-websocket-version", "13"), ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")],
+        vec![("sec-websocket-version", "13"), ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")],
+    ] {
+        assert_eq!(handshake(&headers(&bad)).unwrap_err(), StatusCode::BAD_REQUEST, "{bad:?}");
+    }
+}
+
+/// Kai's B1 (ACH-427): the feed's own filter, remoteEvent, holds behind device_view.
+#[test]
+fn a_devices_feed_never_carries_another_devices_mail_or_what_stays_on_this_mac() {
+    let view = device_view("dev_0011223344556677".into(), HashSet::from(["a1".to_string()]));
+    let mail = |from: &str| event(json!({ "type": "message", "message": { "id": "m1", "fromAgentId": from, "toAgentId": "a1", "text": "hi" } }));
+    assert!(view(&mail("remote:dev_0011223344556677:x")).is_some(), "its own agents' mail goes out");
+    assert!(view(&mail("a2")).is_some(), "this Mac's own mail too");
+    assert!(view(&mail("remote:dev_ffffffffffffffff:x")).is_none(), "another device's never does");
+    let started = |by: &str| event(json!({ "type": "conversation", "conversation": { "id": "c1", "startedBy": by } }));
+    assert!(view(&started("remote:dev_ffffffffffffffff:x")).is_none(), "nor a conversation another device's agent started");
+    assert!(view(&started("remote:dev_0011223344556677:x")).is_some());
+    // A dream goes out without what it learned about the user.
+    let dream = view(&event(json!({ "type": "dream", "agentId": "a1", "dream": { "id": "d1", "profile": "likes tea" } }))).unwrap();
+    assert!(dream["dream"].get("profile").is_none(), "{dream}");
+    // What only this Mac's windows get: the paired machines' list, a snapshot, the SuperAgent's view.
+    for kind in [json!({ "type": "machines", "machines": [{ "id": "mach_0a1b2c3d" }] }), json!({ "type": "super", "super": {} }), json!({ "type": "snapshot", "data": { "agents": [] } })] {
+        assert!(view(&event(kind.clone())).is_none(), "{kind}");
+    }
+}

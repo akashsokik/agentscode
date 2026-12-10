@@ -65,6 +65,11 @@ test('a Rust merge holds the lock against TypeScript\'s, and TypeScript\'s again
   try {
     const f = fixture(t);
     const lock = path.join(f.repo, '.git', 'podcode-merge.lock');
+    // The core merges only a project's repository (ACH-419): add it, and wait until the core knows it
+    // (under core=ts it reads TypeScript's state.json, saved a moment after the change).
+    const added = await t.http('POST', '/api/projects', { path: f.repo });
+    assert.ok(added.status < 300, `adding the project: ${added.status} ${added.text}`);
+    await until('the core to know the project', async () => (await fetch(`${t.base}/__core/process/merge/status`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-podcode-user': t.key }, body: JSON.stringify({ repo: f.repo, sha: f.one }) })).status === 200 || undefined, 10_000);
     // 1. Rust's merge, held at its typecheck: TypeScript's merge is refused, and touches nothing.
     const one = { repo: f.repo, branch: 'one', sha: f.one, issueKey: 'ACH-1' };
     assert.equal((await core(t, 'start', one)).state, 'running');

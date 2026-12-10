@@ -43,7 +43,7 @@ the transport only validates the envelope and channel name.
 
 | Direction | Kind / payload type | Payload and behavior |
 | --- | --- | --- |
-| Core to main | request `podcode:user-token` | `{token}`: 64 lowercase hex digits. Main installs the request-header hook before replying `{type:"podcode:user-token",ok:true}` with the same id. Core's `publish_user_key` waits up to 3 s for that acknowledgement. |
+| Core to main | request `podcode:user-token` | `{token,relayKey}`: each 64 lowercase hex digits. Main installs the request-header hook (the token only) before replying `{type:"podcode:user-token",ok:true}` with the same id, and passes both to the server on its stdin line. The relay key never reaches a window: `POST /__core/desktop` requires it (`x-podcode-relay`) beside the user's key, so only the server main started can ask for sealing or LAN relays (ACH-421). Core's `publish_keys` waits up to 3 s for that acknowledgement. |
 | Main to core | request `podcode:user-token?` | Core answers `{type:"podcode:user-token",token}` with the query id, using the same in-memory key. For an already ready connection this supports reinstallation after reload; it does not rotate the key. |
 | Core to main | request `podcode:lan` | `op:"relay",machineId:string|null,host,port`, or `op:"probe",fresh:boolean`. Deadline 8 s, matching `LAN_TIMEOUT_MS`. |
 | Main to core | reply `podcode:lan` | `{ok:true,port?,secret?,status?}` or `{ok:false,error,code?}`, unchanged from `LanReply`. A relay's secret is 32 bytes in base64url. Main remains responsible for paired-address/private-network checks and opening sockets under the app's Local Network permission. |

@@ -106,7 +106,7 @@ pub fn is_local_host(host: &str) -> bool {
 }
 
 /// Equal in constant time for equal lengths (the length itself is not secret: keys are 64 hex digits).
-fn same(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
@@ -147,6 +147,12 @@ pub trait Family: Send + Sync {
     /// runtime and gives it what it keeps (the terminals' list in the snapshot, their changes on the
     /// hub), in place of TypeScript (ACH-364).
     fn attach_core(&self, _core: &Arc<crate::core_runtime::Runtime>) {}
+    /// A paired device's terminal socket under `"core": "rust"` (ACH-427), its handshake already
+    /// answered by the remote listener: the terminals family serves it as a page's, held to a device's
+    /// limits. Default: not this family's.
+    fn serve_device_terminal(&self, _id: String, _io: hyper::upgrade::Upgraded) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>> {
+        None
+    }
 }
 
 /// Every family this build has. A slice adds its own here.
