@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { coreOwnership, lockIsLive, rustOwnsCore, type ProcessProbe } from '../server/coreMode.ts';
+import { coreOwnership, lockIsLive, programName, rustOwnsCore, type ProcessProbe } from '../server/coreMode.ts';
 import { start } from './contract/target.ts';
 import { tempDir } from './helpers.ts';
 
@@ -38,7 +38,7 @@ test('a lock counts only while its pid is the podcode-core that took it; a reuse
     lockFile(dir, { pid: process.pid, startedAt: Date.now(), owns: ['core'] });
     const reused = coreOwnership(dir);
     assert.equal(reused.rust, false);
-    assert.match(reused.why, new RegExp(`stale: pid ${process.pid} is node, not podcode-core`));
+    assert.match(reused.why, new RegExp(`stale: pid ${process.pid} is \\S+, not podcode-core`));
 
     // A podcode-core that started well after the lock was taken is not the one that took it.
     lockFile(dir, { pid: child.pid, startedAt: startedAt - 60_000, owns: ['core'] });
@@ -113,10 +113,19 @@ test('a server started on a data dir with a stale core lock runs as core=ts and 
   try {
     assert.equal((await t.http('GET', '/api/state')).status, 200, 'the core routes are this server\'s');
     const log = fs.readFileSync(path.join(t.run, 'server.log'), 'utf8');
-    assert.match(log, new RegExp(`\\[core\\] "core": "ts": rust-core\\.lock lists "core" but is stale: pid ${process.pid} is node, not podcode-core`));
+    assert.match(log, new RegExp(`\\[core\\] "core": "ts": rust-core\\.lock lists "core" but is stale: pid ${process.pid} is \\S+, not podcode-core`));
   } finally {
     await t.stop();
     if (previous === undefined) delete process.env.PODCODE_CONTRACT_TARGET;
     else process.env.PODCODE_CONTRACT_TARGET = previous;
   }
+});
+
+test('the program name: comm, or argv[0] where a thread name hides it (Linux Node: MainThread); never an argument', () => {
+  assert.equal(programName('/Applications/PodCode.app/Contents/Resources/podcode-core', '/Applications/PodCode.app/Contents/Resources/podcode-core'), 'podcode-core');
+  assert.equal(programName('podcode-core', 'podcode-core --port 4320'), 'podcode-core', 'a Rust binary on Linux');
+  assert.equal(programName('MainThread', '/tmp/bin/podcode-core -e x'), 'podcode-core', 'a node stand-in on Linux');
+  assert.equal(programName('MainThread', 'node server/index.ts'), 'MainThread');
+  assert.equal(programName('vim', '/usr/bin/vim /tmp/podcode-core'), 'vim');
+  assert.equal(programName('/usr/bin/node', 'node /srv/podcode-core-tools/run.js'), 'node');
 });

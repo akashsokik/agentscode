@@ -17,3 +17,8 @@ pub mod superstore;
 pub mod untrusted;
 // R6 (ACH-265) reads, and the single writer of the notes and decisions under core=rust (ACH-309).
 pub mod refs;
+// JSON as JavaScript reads and writes it, for files TypeScript and Rust both write (ACH-272).
+pub mod js;
+// R11c (ACH-272): the manager's turn loop, library-first behind core=ts until R11 (ACH-276).
+pub mod turns;
+pub mod localtime;

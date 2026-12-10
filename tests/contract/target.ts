@@ -537,6 +537,11 @@ async function startInproc(options: StartOptions): Promise<Target> {
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
     base = `http://127.0.0.1:${(s.address() as net.AddressInfo).port}`;
+    // The push guard's pre-push asks its server about an approved push's token. The manager wrote it
+    // for the configured port (config.ts PUBLIC_PORT: 4320 in a test process, where the user's own
+    // PodCode may be listening), before this server had a port; point it at this one (ACH-294).
+    const { installPushGuard } = await import('../../server/pushGuard.ts');
+    installPushGuard(path.join(run.data, 'git-hooks'), { url: base });
   };
   const halt = async () => {
     // The shells it started end with it, as a child server's do with its process group.
@@ -736,6 +741,9 @@ function attach(): Target {
 /** Starts (or, for url, attaches to) the server PODCODE_CONTRACT_TARGET names. */
 export async function start(options: StartOptions = {}): Promise<Target> {
   const kind = targetKind();
+  // PODCODE_CONTRACT_CORE is checked for every target, so core=rust with another target fails here
+  // rather than being silently ignored (ACH-340 review L1).
+  coreKind();
   if (kind === 'url') {
     if (options.seed) throw new Error('A url target cannot be seeded by the harness: seed it before it starts.');
     return attach();
