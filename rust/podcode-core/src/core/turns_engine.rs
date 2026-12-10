@@ -83,6 +83,8 @@ pub struct TurnContext {
     /// The prompt after preparePrompt.
     pub prepared: String,
     pub directories: Vec<String>,
+    /// OrcaCode: the context windows its model listing gave, by key.
+    pub orcacode_windows: Value,
     /// Claude: how its long-lived CLI starts (ClaudePolicy::claude_start), when this turn starts one.
     pub claude: Option<Value>,
 }
@@ -246,7 +248,7 @@ impl Provider {
             turn.insert("mcpServers".into(), cx.mcp.servers(cx.token.as_deref(), role, None));
             turn.insert("directories".into(), json!(cx.directories.iter().filter(|d| Path::new(d).is_dir()).collect::<Vec<_>>()));
             if engine == "orcacode" {
-                turn.insert("orcacode".into(), json!({ "maxSteps": ORCACODE_MAX_STEPS, "windows": [] }));
+                turn.insert("orcacode".into(), json!({ "maxSteps": ORCACODE_MAX_STEPS, "windows": cx.orcacode_windows }));
             } else {
                 let mut agy = Map::new();
                 agy.insert("mode".into(), json!(antigravity_mode(s(agent, "autonomy"))));

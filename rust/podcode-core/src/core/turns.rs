@@ -369,6 +369,8 @@ enum Waiter {
     HostApproval { agent: String, generation: u64, id: String },
     /// agy's session/request_permission, as `control`: answered with control.result `{kind}`.
     AgyControl { agent: String, generation: u64, id: String, readonly: bool },
+    /// OrcaCode's approval_request, as `control`: answered with control.result `{decision}`.
+    OrcaControl { agent: String, generation: u64, id: String, read_only_shell: bool },
     /// A Claude control request ClaudePolicy asks the user about: `finish` gives the control.result.
     ClaudeAsk { agent: String, generation: u64, id: String, finish: ClaudeFinish },
     Nothing,
@@ -851,7 +853,7 @@ impl Loop {
                 self.ask(store, agent, &request, handle);
             }
             Event::ApprovalCancel(id) | Event::ControlCancel(id) => {
-                let handle = self.st.waiters.iter().find(|(_, w)| matches!(w, Waiter::HostApproval { agent: a, generation: g, id: i } | Waiter::AgyControl { agent: a, generation: g, id: i, .. } | Waiter::ClaudeAsk { agent: a, generation: g, id: i, .. } if a == agent && *g == generation && *i == id)).map(|(h, _)| *h);
+                let handle = self.st.waiters.iter().find(|(_, w)| matches!(w, Waiter::HostApproval { agent: a, generation: g, id: i } | Waiter::AgyControl { agent: a, generation: g, id: i, .. } | Waiter::ClaudeAsk { agent: a, generation: g, id: i, .. } | Waiter::OrcaControl { agent: a, generation: g, id: i, .. } if a == agent && *g == generation && *i == id)).map(|(h, _)| *h);
                 if let Some(handle) = handle {
                     self.st.waiters.insert(handle, Waiter::Nothing);
                     if let Some(approval) = self.st.approval_of.remove(&handle) {
@@ -882,9 +884,9 @@ impl Loop {
         let Some(record) = store.agent(agent).cloned() else { return };
         let engine = str_of(&record, "engine");
         if engine == "claude" { return self.claude_control(store, agent, generation, id, request, record); }
+        if engine == "orcacode" { return self.orcacode_control(store, agent, generation, id, request, record); }
         if engine != "antigravity" {
-            // OrcaCode's approvals and Claude's policy are not live here yet (ACH-392): refused.
-            let error = format!("PodCode's {engine} policy is not live in the Rust core yet.");
+            let error = format!("Unsupported control request for {engine}.");
             self.answer(agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "error": error }));
             return;
         }
@@ -920,6 +922,33 @@ impl Loop {
             self.st.waiters.remove(&handle);
             return self.answer(agent, generation, reply("reject_once"));
         }
+        self.ask(store, agent, &approval, handle);
+    }
+
+    /// orcacode.ts orcacodeDecision: OrcaCode's approval_request, answered `{decision: allow | deny |
+    /// always}`. The SuperAgent only runs PodCode's own tools; anything else asks the user.
+    fn orcacode_control(&mut self, store: &mut Store, agent: &str, generation: u64, id: String, request: Value, record: Value) {
+        use podcode_core::turns::scoped::Hook as Pass;
+        let input = request.get("input").and_then(Value::as_object).cloned().unwrap_or_default();
+        let (tool, input) = describe::normalize_orcacode_tool(str_of(&request, "tool_name"), &input);
+        let reply = |decision: &str| json!({ "t": "control.result", "runner": agent, "id": id, "response": { "decision": decision } });
+        let read_only_shell = str_of(&record, "autonomy") == "readonly" && tool == "Bash";
+        if str_of(&record, "role") == "super" && !tool.contains(COMMS_SERVER) { return self.answer(agent, generation, reply("deny")); }
+        if self.rt.scoped.get(agent).is_some_and(|r| r.passes(generation, Pass::Activity)) {
+            self.glue_call(store, |g, h, a| g.activity(h, a, agent, "Waiting for approval"));
+        }
+        if !self.rt.scoped.get(agent).is_some_and(|r| r.passes(generation, Pass::Approval)) { return self.answer(agent, generation, reply("deny")); }
+        let cwd = self.rt.providers.get(&(agent.to_string(), generation)).map(|p| p.cwd.clone());
+        let approval = json!({
+            "type": "tool",
+            "toolName": tool,
+            "title": describe::approval_title(&tool, &input, cwd.as_deref()),
+            "detail": describe::tool_detail(&tool, &input, cwd.as_deref()),
+            "description": if read_only_shell { "Read-only: OrcaCode asks before every shell command." } else { "" },
+            // OrcaCode never applies "always" to a read-only shell, so it is not offered there.
+            "canAlwaysAllow": !read_only_shell,
+        });
+        let handle = self.st.handle(Waiter::OrcaControl { agent: agent.into(), generation, id: id.clone(), read_only_shell });
         self.ask(store, agent, &approval, handle);
     }
 
@@ -1023,6 +1052,13 @@ impl Loop {
                 let always = decision.get("always") == Some(&json!(true));
                 let kind = if !allow { "reject_once" } else if always && !readonly { "allow_always" } else { "allow_once" };
                 self.answer(&agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "response": { "kind": kind } }));
+            }
+            Waiter::OrcaControl { agent, generation, id, read_only_shell } => {
+                let decision = outcome.unwrap_or_else(|_| json!({ "allow": false }));
+                let allow = decision.get("allow") == Some(&json!(true));
+                let always = decision.get("always") == Some(&json!(true));
+                let answer = if !allow { "deny" } else if always && !read_only_shell { "always" } else { "allow" };
+                self.answer(&agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "response": { "decision": answer } }));
             }
             Waiter::ClaudeAsk { agent, generation, id, finish } => {
                 use podcode_core::turns::claude_policy::Decision;
@@ -1364,6 +1400,7 @@ impl ScopedHost for SHost<'_> {
         let cx = TurnContext {
             instructions,
             claude: claude_start,
+            orcacode_windows: if engine == "orcacode" { self.core.presentation.orcacode_windows() } else { json!({}) },
             directories,
             agent,
             bin,

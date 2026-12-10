@@ -42,7 +42,7 @@ const ask = (question: string) => ({
   for_action: { kind: 'delete_data', target: 'the disposable fixture', task: 'Remove the disposable fixture.' },
 });
 
-for (const engine of ['antigravity', 'claude'] as const) {
+for (const engine of ['antigravity', 'claude', 'orcacode'] as const) {
   test(`${engine}: allow and deny resolve exactly one approval and reach the engine`, async () => {
     const t = await start();
     try {

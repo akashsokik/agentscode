@@ -37,6 +37,8 @@ impl Default for Presentation {
 }
 impl Presentation {
     pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None), refs:OnceLock::new(), comms:OnceLock::new() } }
+    /// The context windows OrcaCode's model listing gave (the turn spec's `orcacode.windows`).
+    pub fn orcacode_windows(&self) -> Value { Value::Object(self.windows.read().unwrap().entries()) }
     pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
