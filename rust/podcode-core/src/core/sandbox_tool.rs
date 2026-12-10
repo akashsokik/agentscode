@@ -215,6 +215,8 @@ impl SandboxDesk {
 
     /// manager.ts sandboxDone: one line on the issue, and the full result to the reviewer as a turn.
     async fn done(&self, agent_id: &str, issue_id: &str, key: &str, branch: &str, sha: &str, result: &Value) {
+        // A run that ends while PodCode shuts down is left: nothing on the issue, no turn.
+        if self.core.get().and_then(Weak::upgrade).is_some_and(|core| core.shutting_down()) { return; }
         let line = sandbox_line(key, branch, sha, result);
         if let (Some(issues), Some(core)) = (self.issues.issues(), self.core.get().and_then(Weak::upgrade)) {
             let mut patch = Map::new();
