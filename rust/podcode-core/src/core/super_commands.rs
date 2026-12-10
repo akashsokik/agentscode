@@ -435,7 +435,7 @@ impl SuperDesk {
         };
         // The merge gate, the restart worker and the push-override token run outside this slice.
         match kind {
-            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: the merge gate is ACH-406's."),
+            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: its review check and starting the merge on ACH-406's executor are a follow-up."),
             "restart" => return fail(503, "take_action restart is not live in the Rust core yet: the restart worker is ACH-408's."),
             "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
             _ => {}
@@ -1322,7 +1322,7 @@ struct Action {
     undo: Option<String>,
     target: Option<String>,
     branch: Option<String>,
-    #[allow(dead_code)] // merge's (ACH-406)
+    #[allow(dead_code)] // merge's: startMerge on ACH-406's executor, a follow-up
     issue: Option<String>,
     commit: Option<String>,
     project: Option<String>,
