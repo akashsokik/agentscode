@@ -26,10 +26,17 @@
 //! first goes again to the front door's own port on loopback, in the core's lane as the user. Every
 //! answer is `Cache-Control: no-store` without an ETag, as TypeScript's app answers.
 //!
-//! Not here yet: the device's sockets (/ws, terminals, browser tabs), which remote.rs still forwards
-//! to TypeScript (slice 2), and a device origin for sends and creates (ACH-105's mention scoping,
-//! slice 3). The identity a device is told stays TypeScript's (GET /__remote/identity) until R13.
+//! The device's sockets (ACH-427): its handshake is answered here ([`handshake`]), the edge having
+//! proved the device; the feed (/ws) is the core hub's, greeted by Runtime::join_device and seen
+//! through [`device_view`]; a terminal (/ws/terminal/<id>) is the terminals family's, held to a
+//! device's limits. Both ping every 30 s and end when the device is revoked. The agents' browser
+//! tabs (/ws/browser/<tab>) stay TypeScript's until R13 (Electron's bridge feeds them there), so
+//! remote.rs still forwards those, and TypeScript nudges the core when the tabs change.
+//!
+//! Not here yet: a device origin for sends and creates (ACH-105's mention scoping, ACH-428). The
+//! identity a device is told stays TypeScript's (GET /__remote/identity) until R13.
 
+use crate::core_runtime::hub::CoreHub;
 use crate::core_runtime::Runtime;
 use crate::proxy::{self, full, Body, Front};
 use crate::state::{js, jsjson};
@@ -42,9 +49,15 @@ use podcode_core::remote_forward::{DEVICE_HEADER, USER_HEADER};
 use super::machines::MARKER as MACHINES_LOCAL;
 use podcode_core::remote_routes::{self, Class, FolderRules, RouteMatch, REMOTE_FOLDERS_MAX};
 use podcode_core::remote_store::RemoteDevice;
+use futures_util::{SinkExt, StreamExt};
+use hyper_util::rt::TokioIo;
+use podcode_core::core_routes::events::{RemoteView, ServerEvent};
 use podcode_core::remote_view::{self, LocalAgent, MESSAGE_REFUSAL};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use tokio::sync::{mpsc, Notify};
+use tokio_tungstenite::tungstenite::{handshake::derive_accept_key, protocol::Role, Message};
+use tokio_tungstenite::WebSocketStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -642,6 +655,100 @@ fn with_status(mut response: Response<Body>, status: StatusCode) -> Response<Bod
 
 fn now_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+}
+
+// ---- sockets (ACH-427) -------------------------------------------------------------------------------
+
+/// remoteServer.ts SUPER_LOCAL_EVENTS: the SuperAgent's memory, dreams and soul never reach a device.
+const SUPER_LOCAL_EVENTS: [&str; 3] = ["memory", "dream", "soulProposal"];
+/// How often a device's sockets are pinged (remoteServer.ts: every 30 s).
+pub const PING: Duration = Duration::from_secs(30);
+
+/// What a device's feed sees of an event (remoteServer.ts: `hub.add(ws, …remoteEvent(event, device))`):
+/// the device's own agents' mail only, and never the SuperAgent's memory, dreams or soul. That part
+/// fails closed: an agent counts as the SuperAgent unless it is known not to be, from the greeting
+/// (`not_super`) and then each `agent`, `agentRemoved` and `snapshot` event the view sees.
+pub fn device_view(device: String, not_super: HashSet<String>) -> RemoteView {
+    let known = Mutex::new(not_super);
+    Box::new(move |event: &ServerEvent| {
+        let value = event.value();
+        let kind = value["type"].as_str().unwrap_or("");
+        {
+            let mut known = known.lock().unwrap();
+            match kind {
+                "agent" => {
+                    if let Some(id) = value["agent"]["id"].as_str() {
+                        if value["agent"]["role"] == "super" {
+                            known.remove(id);
+                        } else {
+                            known.insert(id.to_string());
+                        }
+                    }
+                }
+                "agentRemoved" => {
+                    if let Some(id) = value["id"].as_str() {
+                        known.remove(id);
+                    }
+                }
+                "snapshot" => {
+                    if let Some(agents) = value["data"]["agents"].as_array() {
+                        *known = agents.iter().filter(|a| a["role"] != "super").filter_map(|a| a["id"].as_str().map(String::from)).collect();
+                    }
+                }
+                _ => {}
+            }
+            if SUPER_LOCAL_EVENTS.contains(&kind) && value.get("agentId").is_some_and(|agent| !agent.as_str().is_some_and(|id| known.contains(id))) {
+                return None;
+            }
+        }
+        remote_routes::remote_event(value, Some(&device))
+    })
+}
+
+/// The answer to a device's socket handshake, as `ws` answers it (handleUpgrade): an Upgrade to
+/// websocket, version 13 (or 8) and a 16-byte key; then 101 with the accept value, podcode.v1 echoed
+/// only when the device offered it (remoteServer.ts `pick`), and no extension. Err: a 400.
+pub fn handshake(headers: &HeaderMap) -> Result<Response<Body>, StatusCode> {
+    let text = |name: header::HeaderName| headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim);
+    let upgrade = text(header::UPGRADE).is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
+    let version = matches!(text(header::SEC_WEBSOCKET_VERSION), Some("13" | "8"));
+    let key = text(header::SEC_WEBSOCKET_KEY).filter(|k| k.len() == 24 && k.ends_with("==") && k[..22].bytes().all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/'));
+    let (true, true, Some(key)) = (upgrade, version, key) else { return Err(StatusCode::BAD_REQUEST) };
+    let offered = headers.get_all(header::SEC_WEBSOCKET_PROTOCOL).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).any(|p| p.trim() == podcode_core::remote_edge::REMOTE_PROTOCOL);
+    let mut answer = Response::builder()
+        .status(StatusCode::SWITCHING_PROTOCOLS)
+        .header(header::UPGRADE, "websocket")
+        .header(header::CONNECTION, "Upgrade")
+        .header(header::SEC_WEBSOCKET_ACCEPT, derive_accept_key(key.as_bytes()));
+    if offered {
+        answer = answer.header(header::SEC_WEBSOCKET_PROTOCOL, podcode_core::remote_edge::REMOTE_PROTOCOL);
+    }
+    answer.body(bytes_body(Bytes::new())).map_err(|_| StatusCode::BAD_REQUEST)
+}
+
+/// Serves a device's feed from the core hub once joined: frames down, a ping every [`PING`], nothing
+/// up read but a close; it ends when the device is revoked or the listener closes (`cancel`).
+pub async fn serve_feed(hub: Arc<CoreHub>, io: TokioIo<hyper::upgrade::Upgraded>, id: String, mut rx: mpsc::UnboundedReceiver<String>, cancel: Arc<Notify>) {
+    let ws = WebSocketStream::from_raw_socket(io, Role::Server, None).await;
+    let (mut sink, mut stream) = ws.split();
+    let mut ping = tokio::time::interval(PING);
+    ping.tick().await;
+    loop {
+        tokio::select! {
+            frame = rx.recv() => match frame {
+                Some(text) => if sink.send(Message::text(text)).await.is_err() { break },
+                None => break,
+            },
+            message = stream.next() => match message {
+                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => break,
+                Some(Ok(_)) => {}
+            },
+            _ = ping.tick() => if sink.send(Message::Ping(Bytes::new())).await.is_err() { break },
+            _ = cancel.notified() => break,
+        }
+    }
+    hub.leave(&id);
+    let _ = sink.close().await;
 }
 
 #[cfg(test)]

@@ -137,6 +137,24 @@ impl Runtime {
         let events = self.hub.greet_local(events);
         self.hub.join_with_events(None,events)
     }
+    /// A paired device's first frames (remoteServer.ts greet, ACH-427): its snapshot (the same one
+    /// GET /api/state answers, as the device sees it), this Mac's terminals and the agents' browser
+    /// tabs, never a paired machine's part (no greet_local). The view is made under the Store lock
+    /// from the agents that are not the SuperAgent then, and the client joins there, so no event
+    /// committed in between is lost.
+    pub async fn join_device(self: &Arc<Self>, device: &str, browser_tabs: Value, view: impl FnOnce(std::collections::HashSet<String>) -> podcode_core::core_routes::events::RemoteView) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+        self.presentation.engines().await;
+        let super_view = self.super_view().await;
+        let mut store = self.store.lock().await;
+        let snapshot = self.snapshot_locked(&mut store, super_view);
+        let not_super = store.agents().filter(|a| a["role"] != "super").filter_map(|a| a["id"].as_str().map(String::from)).collect();
+        let events = [
+            json!({"type":"snapshot","data":podcode_core::remote_routes::remote_snapshot(&snapshot, Some(device))}),
+            json!({"type":"terminals","terminals":self.presentation.part("terminals",||json!([]))}),
+            json!({"type":"browserTabs","tabs":browser_tabs}),
+        ].into_iter().filter_map(|e| ServerEvent::parse(e).ok()).collect();
+        self.hub.join_with_events(Some(view(not_super)), events)
+    }
     pub async fn update_settings(&self, patch: Value) -> Result<Value,ApiError> {
         let mut store = self.store.lock().await;
         let super_id = store.agents().find(|a|a["role"]=="super").and_then(|a|a["id"].as_str()).map(String::from);
