@@ -39,9 +39,12 @@ pub trait Service: Send + Sync {
 
 /// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
 pub fn services() -> Vec<Arc<dyn Service>> {
+    let issues = Arc::new(super::issues::IssuesService::default());
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
-        Arc::new(super::issues::IssuesService::default()),
+        issues.clone(),
+        // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
+        Arc::new(super::comms::CommsService::new(issues)),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
@@ -50,6 +53,11 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::routes::RoutesService::default()),
     ]
 }
+
+/// How often a dirty Store is written: TypeScript's Store writes 150 ms after a save (ACH-342).
+pub const FLUSH_EVERY: std::time::Duration = std::time::Duration::from_millis(150);
+/// After a failed write, the next try waits this long, so a full disk is not hammered every tick.
+pub const FLUSH_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct Runtime {
     pub data_dir: PathBuf,
@@ -89,8 +97,44 @@ impl Runtime {
         }
         let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
+        Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
         Ok(core)
+    }
+
+    /// Writes state.json now if a command changed the Store since the last write (`Store::save`
+    /// marks it dirty); true when it wrote. A failed write leaves it dirty for the next try (ACH-342).
+    pub async fn flush(&self) -> std::io::Result<bool> {
+        let mut store = self.store.lock().await;
+        if !store.dirty() { return Ok(false); }
+        match store.flush() {
+            Ok(()) => Ok(true),
+            Err(err) => {
+                store.save();
+                Err(err)
+            }
+        }
+    }
+
+    /// The Store's write lifecycle (ACH-342): a dirty Store is written on the next FLUSH_EVERY tick,
+    /// so a burst of saves is one write, as TypeScript's 150 ms save; main.rs flushes once more on
+    /// the way out. Ends with the runtime. Without a tokio runtime (a plain unit test) nothing runs.
+    fn start_flushing(core: &Arc<Runtime>) {
+        let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
+        let weak = Arc::downgrade(core);
+        handle.spawn(async move {
+            let mut tick = tokio::time::interval(FLUSH_EVERY);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let Some(core) = weak.upgrade() else { return };
+                if let Err(err) = core.flush().await {
+                    eprintln!("podcode-core: could not save {}: {err}; trying again in {} s", core.data_dir.join("state.json").display(), FLUSH_RETRY.as_secs());
+                    drop(core);
+                    tokio::time::sleep(FLUSH_RETRY).await;
+                }
+            }
+        });
     }
 
     /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).

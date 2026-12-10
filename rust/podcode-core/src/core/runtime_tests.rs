@@ -351,3 +351,35 @@ async fn the_families_answer_from_the_core_without_asking_typescript() {
     assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
+
+// ---- the Store's write lifecycle (ACH-342) ----------------------------------------------------------
+
+#[tokio::test]
+async fn a_burst_of_saves_is_one_write_and_a_clean_store_writes_nothing() {
+    let dir = temp("flush");
+    let core = Runtime::boot(&dir, vec![]).unwrap();
+    assert!(!core.flush().await.unwrap(), "nothing changed: nothing written");
+    {
+        let mut store = core.store.lock().await;
+        for _ in 0..10 { store.save(); }
+    }
+    tokio::time::sleep(FLUSH_EVERY * 3).await;
+    let store = core.store.lock().await;
+    assert_eq!(store.flushes(), 1, "ten saves, one write");
+    assert!(!store.dirty());
+    assert!(dir.join("state.json").exists());
+}
+
+#[tokio::test]
+async fn a_failed_write_stays_dirty_for_the_next_try() {
+    let dir = temp("flush-fail");
+    let core = Runtime::boot(&dir, vec![]).unwrap();
+    // state.json as a folder: the write's rename fails.
+    std::fs::create_dir_all(dir.join("state.json")).unwrap();
+    core.store.lock().await.save();
+    assert!(core.flush().await.is_err());
+    assert!(core.store.lock().await.dirty(), "kept for the next try");
+    std::fs::remove_dir_all(dir.join("state.json")).unwrap();
+    assert!(core.flush().await.unwrap(), "written once the way is clear");
+    assert!(dir.join("state.json").is_file());
+}

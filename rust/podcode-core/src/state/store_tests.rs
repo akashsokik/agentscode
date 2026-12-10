@@ -109,3 +109,21 @@ fn delete_posts_removes_the_channel_file() {
     assert!(store.posts("c").is_empty() && !dir.join("channels/c.jsonl").exists());
     fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn append_entry_writes_one_json_stringify_line_and_refuses_an_id_that_names_another_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let entry = serde_json::json!({ "id": "peer:m1", "kind": "peer", "text": "hé \"x\"\n😀", "peer": { "id": "m1", "ts": 5 }, "agentId": "a1", "ts": 1700000000000u64 });
+    store.append_entry(&entry).unwrap();
+    store.append_entry(&serde_json::json!({ "id": "e2", "agentId": "a1", "kind": "system", "text": "two", "ts": 2 })).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("transcripts").join("a1.jsonl")).unwrap();
+    assert_eq!(text, "{\"id\":\"peer:m1\",\"kind\":\"peer\",\"text\":\"hé \\\"x\\\"\\n😀\",\"peer\":{\"id\":\"m1\",\"ts\":5},\"agentId\":\"a1\",\"ts\":1700000000000}\n{\"id\":\"e2\",\"agentId\":\"a1\",\"kind\":\"system\",\"text\":\"two\",\"ts\":2}\n");
+    for bad in ["", "..", ".", "a/b", "a\\b"] {
+        assert!(store.append_entry(&serde_json::json!({ "id": "x", "agentId": bad })).is_err(), "{bad:?}");
+    }
+    assert!(store.append_entry(&serde_json::json!({ "id": "x" })).is_err(), "no agentId");
+    let mut agent = serde_json::json!({ "id": "a9", "name": "Pia" });
+    agent["queued"] = serde_json::json!(0);
+    assert!(store.agent_mut("a9").is_none(), "no such agent");
+}
