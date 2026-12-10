@@ -1411,6 +1411,28 @@ fn extra_directories(store: &Store, agent: &Value) -> Vec<String> {
     ids.iter().filter_map(|id| store.project(id)).filter_map(|p| p.get("path").and_then(Value::as_str)).filter_map(|p| std::fs::canonicalize(p).ok()).map(|p| p.to_string_lossy().into_owned()).collect()
 }
 
+/// manager.ts leadsText: the SuperAgent's list of every project's lead; another agent's line for the
+/// projects it leads and who leads the others it works on.
+fn leads_text(store: &Store, agent: &Value) -> String {
+    use podcode_core::prompts::leads::{agent_leads_text, super_leads_text, Led, OtherLead};
+    let led: Vec<(&Value, &Value)> = store.projects().filter_map(|p| Some((p, store.agent(p.get("leadId")?.as_str()?)?))).collect();
+    if str_of(agent, "role") == "super" {
+        let led: Vec<Led> = led.iter().map(|(p, l)| Led { project: str_of(p, "name"), lead: str_of(l, "name"), stopped: l.get("stoppedByUser") == Some(&json!(true)) }).collect();
+        return super_leads_text(&led);
+    }
+    // worksOn: every project for an agent with none chosen.
+    let works_on = |project: &str| match agent.get("projectIds") {
+        Some(Value::Null) => true,
+        Some(Value::Array(ids)) => ids.iter().any(|i| i == project),
+        _ => agent.get("projectId").and_then(Value::as_str) == Some(project),
+    };
+    let mine: Vec<&(&Value, &Value)> = led.iter().filter(|(p, _)| works_on(str_of(p, "id"))).collect();
+    let id = str_of(agent, "id");
+    let leading: Vec<&str> = mine.iter().filter(|(_, l)| str_of(l, "id") == id).map(|(p, _)| str_of(p, "name")).collect();
+    let others: Vec<OtherLead> = mine.iter().filter(|(_, l)| str_of(l, "id") != id).map(|(p, l)| OtherLead { project: str_of(p, "name"), lead: str_of(l, "name") }).collect();
+    agent_leads_text(&leading, &others)
+}
+
 /// What ClaudePolicy reads of the agent's session, taken when it is asked (claude.ts's ctx). The
 /// agent record carries its home, resolved, or the own-file guard would let every edit through.
 struct PolicySnapshot {
@@ -1441,8 +1463,7 @@ impl podcode_core::turns::claude_policy::PolicyHost for PolicySnapshot {
 
 /// What an agent's instructions are built from, read fresh (manager.ts execution() and
 /// promptContext, over ACH-391's library): soul.md, memory.md cut to its limit, the profile, the
-/// projects, and the notes and decisions index. The leads line and the SuperAgent's autonomy text are
-/// not ported yet and read as none.
+/// projects, the notes and decisions index, the leads line, and the SuperAgent's autonomy text.
 struct Instructions {
     homes: podcode_core::dreams::homes::AgentHomes,
     who: podcode_core::dreams::Agent,
@@ -1489,8 +1510,12 @@ impl Instructions {
             profile,
             profile_omitted,
             refs,
-            autonomy: String::new(),
-            leads: String::new(),
+            autonomy: if str_of(agent, "role") == "super" {
+                // autonomyInstructions(settings.superAutonomy, superAskFirst, superPaused).
+                let (level, ask) = podcode_core::prompts::leads::clean_autonomy(store.settings());
+                podcode_core::prompts::leads::autonomy_instructions(&level, ask, store.settings().get("superPaused").is_some_and(|p| p == &json!(true)))
+            } else { String::new() },
+            leads: leads_text(store, agent),
         };
         Instructions { homes, who, view, project, context }
     }
