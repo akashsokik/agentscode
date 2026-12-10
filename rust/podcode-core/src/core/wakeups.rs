@@ -129,10 +129,13 @@ pub trait WakeTurns: Send + Sync {
     fn start_wake(&self, turn: WakeTurn);
     /// Starts the SuperAgent's update turn (manager.ts wakeSuper): `entry` as its system line.
     fn start_update(&self, super_id: &str, prompt: String, entry: String);
+    /// manager.ts wakeForBatch (ACH-425): an idle lead's one turn on its batch being over, `text` as its
+    /// system line. A busy, stopped or switching lead reads the line at its next turn instead.
+    fn start_batch_over(&self, _lead_id: &str, _text: String) {}
 }
 
 /// Before the turn loop is live: nothing starts, and due wake-ups wait for it.
-struct NoTurns;
+pub(crate) struct NoTurns;
 
 impl WakeTurns for NoTurns {
     fn can_start(&self, _agent_id: &str) -> bool { false }
@@ -249,6 +252,9 @@ impl Service for WakeupsService {
         if let Some(issues) = self.issues.issues() {
             let feed = Arc::new(WatchFeed::from(&issues.store.issues().unwrap_or_default()));
             issues.on_change(Arc::new(move |store, issues| feed.record(store, issues)));
+            // The rest of issueFeed (ACH-425): the holders', reviewers' and leads' lines, the SuperAgent's
+            // feed notes, and the batches now over.
+            feed_issues(&issues, self.turns.clone(), self.env.clone());
         }
         // The minute's timer, on real time; a boot outside a runtime (a plain test) runs none.
         let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
@@ -571,6 +577,56 @@ impl WatcherHost for Watch<'_> {
     }
     fn issues(&self) -> Vec<Value> {
         self.issues.as_ref().and_then(|i| i.store.issues().ok()).unwrap_or_default().into_iter().map(Value::Object).collect()
+    }
+}
+
+// ---- the issues' updates feed (ACH-425) --------------------------------------------------
+
+/// Runs the issues' updates feed (core/issue_feed.rs) after each change to `issues`, from what is there
+/// now: its notes go to the SuperAgent's watcher (superPending), its batch wakes to the turn loop.
+pub(crate) fn feed_issues(issues: &Arc<Issues>, turns: Arc<RwLock<Arc<dyn WakeTurns>>>, env: Env) {
+    let feed = Arc::new(super::issue_feed::IssueFeed::from(&issues.store.issues().unwrap_or_default()));
+    let weak = Arc::downgrade(issues);
+    issues.on_change(Arc::new(move |store, list| {
+        let issues = weak.upgrade();
+        let mut host = FeedOut { issues: issues.clone(), notes: Vec::new(), wakes: Vec::new() };
+        feed.record(store, list, &mut host);
+        let turns = turns.read().unwrap().clone();
+        if !host.notes.is_empty() {
+            let pending = store.super_pending().to_vec();
+            let mut watcher = SuperWatcher::new(Watch { store: &mut *store, issues, turns: turns.clone(), env: &env, delivered: None });
+            watcher.restore(pending);
+            for note in host.notes {
+                watcher.note(note);
+            }
+        }
+        for (lead, text) in host.wakes {
+            turns.start_batch_over(&lead, text);
+        }
+    }));
+}
+
+/// What the feed asks for, kept until it is done with the Store: its notes go to the SuperAgent's
+/// watcher, its wakes to the turn loop.
+struct FeedOut {
+    issues: Option<Arc<Issues>>,
+    notes: Vec<Map<String, Value>>,
+    wakes: Vec<(String, String)>,
+}
+
+impl super::issue_feed::FeedHost for FeedOut {
+    fn note(&mut self, agent_id: &str, key: String, text: String) {
+        let mut event = Map::new();
+        event.insert("agentId".into(), json!(agent_id));
+        event.insert("key".into(), json!(key));
+        event.insert("text".into(), json!(text));
+        self.notes.push(event);
+    }
+    fn finish_batches(&mut self) -> Vec<Value> {
+        self.issues.as_ref().and_then(|i| i.store.finish_batches().ok()).unwrap_or_default()
+    }
+    fn wake_for_batch(&mut self, lead_id: &str, text: &str) {
+        self.wakes.push((lead_id.to_string(), text.to_string()));
     }
 }
 
