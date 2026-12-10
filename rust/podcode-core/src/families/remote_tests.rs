@@ -129,7 +129,8 @@ async fn send(port: u16, method: &str, target: &str, headers: &[(&str, &str)], b
     }
     stream.write_all(format!("{head}\r\n{body}").as_bytes()).await.unwrap();
     let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).await.unwrap();
+    // A hang is a failure, never a stuck run.
+    tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut raw)).await.expect("an answer within 10 s").unwrap();
     let text = String::from_utf8_lossy(&raw).into_owned();
     let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
     let status = head.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -282,7 +283,7 @@ async fn a_socket_goes_through_as_the_device_without_its_token_and_revoking_ends
     let request = format!("GET /ws HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Protocol: podcode.v1, podcode.token.{token}\r\nx-podcode-device: dev_ffffffffffffffff\r\n\r\n");
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut buf = vec![0u8; 1024];
-    let n = socket.read(&mut buf).await.unwrap();
+    let n = tokio::time::timeout(Duration::from_secs(10), socket.read(&mut buf)).await.expect("an answer within 10 s").unwrap();
     assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 101"), "{}", String::from_utf8_lossy(&buf[..n]));
     let reached = d.reached("/__remote/ws");
     assert_eq!(reached.len(), 1);
@@ -292,7 +293,7 @@ async fn a_socket_goes_through_as_the_device_without_its_token_and_revoking_ends
     assert_eq!(header_of(headers, "sec-websocket-protocol"), vec!["podcode.v1"], "the token offered as a protocol goes no further");
     // Joined: bytes go through.
     socket.write_all(b"ping").await.unwrap();
-    let n = socket.read(&mut buf).await.unwrap();
+    let n = tokio::time::timeout(Duration::from_secs(10), socket.read(&mut buf)).await.expect("an echo within 10 s").unwrap();
     assert_eq!(&buf[..n], b"ping");
     // Revoked from Settings: the socket ends here, and TypeScript is told.
     let (status, _) = d.local("DELETE", &format!("/api/remote/devices/{device}"), None).await;
@@ -322,7 +323,7 @@ async fn revoking_ends_the_devices_open_connection_too() {
     let mut conn = TcpStream::connect(("127.0.0.1", lan)).await.unwrap();
     conn.write_all(format!("GET /api/state HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\n\r\n").as_bytes()).await.unwrap();
     let mut buf = vec![0u8; 4096];
-    let n = conn.read(&mut buf).await.unwrap();
+    let n = tokio::time::timeout(Duration::from_secs(10), conn.read(&mut buf)).await.expect("an answer within 10 s").unwrap();
     assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 200"));
     assert_eq!(d.local("DELETE", &format!("/api/remote/devices/{device}"), None).await.0, 204);
     let ended = tokio::time::timeout(Duration::from_secs(3), conn.read(&mut buf)).await.expect("the connection ends at once");
@@ -377,7 +378,7 @@ async fn the_front_doors_own_events_never_reach_a_devices_feed() {
     let request = format!("GET /ws HTTP/1.1\r\nHost: {host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nAuthorization: Bearer {token}\r\n\r\n");
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut buf = vec![0u8; 1024];
-    let n = socket.read(&mut buf).await.unwrap();
+    let n = tokio::time::timeout(Duration::from_secs(10), socket.read(&mut buf)).await.expect("an answer within 10 s").unwrap();
     assert!(String::from_utf8_lossy(&buf[..n]).starts_with("HTTP/1.1 101"));
     // A paired machine's event on this Mac (ACH-374's hooks): local windows only, no chaining.
     for _ in 0..5 {
