@@ -25,6 +25,17 @@ name: release
 # opens directly; a browser download opens only after "Open Anyway" in System Settings. The app
 # offers new versions through the install command instead of installing them (electron/updater.ts).
 #
+# Windows signing is optional too. With the secrets WIN_CSC_LINK (base64 .pfx of a code signing
+# certificate) and WIN_CSC_KEY_PASSWORD set, electron-builder signs PodCode.exe, the installer and
+# every bundled .exe (podcode-core, podcode-engines, podcode-mcp, Claude Code). Without them the build
+# is unsigned, and SmartScreen warns on first run (ACH-448).
+#
+# Every package is then verified (scripts/release/verify-package.mjs): each bundled binary is built
+# for its platform and arch and signed as the build says, then started headless (scripts/release/
+# smoke.mjs: the app's own podcode-core and server, Electron as Node, no window) until /api/health
+# answers. A workflow_dispatch with dry_run builds, verifies and smoke-tests the dispatched commit on
+# all four platforms and publishes nothing; its version check is skipped.
+#
 # Notarization never holds a Mac runner on Apple's queue: the job signs the app, submits it with
 # `notarytool submit --no-wait` (scripts/release/notarize.mjs), saves the signed app and the
 # submission id as the artifact notary-<name>, polls for up to 40 minutes, then staples and builds
@@ -40,9 +51,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing v* tag to rebuild and republish"
-        required: true
+        description: "Existing v* tag to rebuild and republish (not with dry_run)"
+        required: false
         type: string
+      dry_run:
+        description: "Build, verify and smoke-test the dispatched commit on every platform; publish nothing"
+        required: false
+        type: boolean
+        default: false
       notary_run_id:
         description: "Optional: id of an earlier run of this tag whose Mac notarization to keep polling (its signed app and submission id) instead of submitting again"
         required: false
@@ -78,10 +94,20 @@ jobs:
         id: resolve
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
+          if [[ "$DRY_RUN" == "true" ]]; then
+            # A dry run builds the dispatched commit itself, whatever its version; nothing is published.
+            tag="$(git rev-parse HEAD)"
+            version="$(node -p "require('./package.json').version")"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "dry run of $tag (package.json $version): build, verify and smoke-test; no release"
+            exit 0
+          fi
           if [[ -n "$INPUT_TAG" ]]; then
             tag="$INPUT_TAG"
           elif [[ "$REF_TYPE" == "tag" ]]; then
@@ -213,9 +239,21 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           extra=()
+          if [[ "$PLATFORM" == "win32" ]]; then
+            if [[ -n "$WIN_CSC_LINK" ]]; then
+              # electron-builder signs PodCode.exe, the installer and every bundled .exe with it.
+              export CSC_LINK="$WIN_CSC_LINK" CSC_KEY_PASSWORD="$WIN_CSC_KEY_PASSWORD"
+              echo "signing the Windows app and its binaries with the code signing certificate"
+            else
+              export CSC_IDENTITY_AUTO_DISCOVERY=false
+              echo "::notice::WIN_CSC_LINK is not set; the Windows app and its binaries are unsigned (SmartScreen warns on first run)"
+            fi
+          fi
           if [[ "$PLATFORM" == "darwin" ]]; then
             if [[ -n "$MAC_CSC_LINK" ]]; then
               export CSC_LINK="$MAC_CSC_LINK" CSC_KEY_PASSWORD="$MAC_CSC_KEY_PASSWORD"
@@ -293,8 +331,24 @@ jobs:
           xcrun stapler validate "$check/PodCode.app"
           rm -rf "$check"
 
+      # Every bundled binary: built for this platform and arch, and signed as the build was (a
+      # certificate, or macOS's ad-hoc signature, which arm64 needs to run any code at all).
       - name: verify package
-        run: node scripts/release/verify-package.mjs ${{ matrix.platform }} ${{ matrix.arch }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          SIGNED: ${{ (matrix.platform == 'darwin' && secrets.MAC_CSC_LINK != '') || (matrix.platform == 'win32' && secrets.WIN_CSC_LINK != '') }}
+        run: |
+          set -euo pipefail
+          if [[ "$SIGNED" == "true" ]]; then
+            node scripts/release/verify-package.mjs "$PLATFORM" "$ARCH" --signed
+          else
+            node scripts/release/verify-package.mjs "$PLATFORM" "$ARCH"
+          fi
+
+      # The packaged app answers: its podcode-core in front of its server, Electron as Node (no window).
+      - name: smoke test
+        run: node scripts/release/smoke.mjs ${{ matrix.platform }}
 
       - name: upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -309,6 +363,8 @@ jobs:
   publish:
     name: publish ${{ needs.tag.outputs.tag }}
     needs: [tag, build]
+    # A dry run publishes nothing.
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
