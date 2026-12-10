@@ -173,7 +173,9 @@ function checkEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
  * failed merge or check: they are in the result.
  */
 export async function reviewSandbox(options: SandboxOptions): Promise<SandboxResult> {
-  const repo = path.resolve(options.repo);
+  // The folder itself, links resolved once (ACH-433, as mergeIssue's): every git call reads the same
+  // repository, and a link pointed elsewhere mid-run moves nothing. A folder that is not there stays as named.
+  const repo = (() => { try { return fs.realpathSync(path.resolve(options.repo)); } catch { return path.resolve(options.repo); } })();
   const base = options.base ?? 'main';
   // Checked before any git call (ACH-213): a SHA is 7 to 40 hex characters, as mergeIssue takes it, and
   // neither it nor the base may read as a git option ("-…").

@@ -267,8 +267,9 @@ async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, 
         return Err(format!("{branch} no longer points at the reviewed SHA."));
     }
     // Already in main (merged before a restart, or by hand): nothing to merge, so no checks run (ACH-419).
+    // An outcome, not a refusal (ACH-433): main already has it.
     if git(runner, repo, lock, &["merge-base", "--is-ancestor", &options.sha, &base_sha]).await.code == 0 {
-        return Err(format!("{branch} at {} is already merged into main (at {base_sha}); nothing was merged again and no checks ran.", options.sha));
+        return Ok(json!({ "mergeSha": base_sha, "treeSha": "", "checks": [], "logs": [], "alreadyMerged": true }));
     }
     let preview = git(runner, repo, lock, &["merge-tree", "--write-tree", &base_sha, &options.sha]).await;
     // Exit 1 is a conflict: git names each in its messages ("CONFLICT (content): Merge conflict in a.txt").

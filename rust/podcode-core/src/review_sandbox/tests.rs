@@ -248,3 +248,17 @@ async fn output_held_outside_the_group_is_read_for_the_drain_only() {
     assert!(elapsed < DRAIN + Duration::from_secs(3), "held {elapsed:?}");
     assert_eq!((r.code, r.timed_out, r.out.as_str()), (Some(3), false, "done\n"));
 }
+
+/// ACH-433: a repository named by a link is read in the folder it resolves to; one that is not there
+/// stays as named, so its refusal is unchanged.
+#[cfg(unix)]
+#[test]
+fn a_repository_named_by_a_link_is_read_where_it_resolves() {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(scratch.path()).unwrap();
+    let project = root.join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::os::unix::fs::symlink(&project, root.join("link")).unwrap();
+    assert_eq!(super::resolve(&root.join("link")), project);
+    assert_eq!(super::resolve(&root.join("nowhere")), root.join("nowhere"));
+}

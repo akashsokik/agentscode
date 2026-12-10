@@ -5707,7 +5707,9 @@ export class AgentManager {
     // podcode-core merges when it owns the "process" family (ACH-406); never here as well.
     const runner = processInRust() ? mergeIssueInRust : this.mergeRunner;
     void runner({ repo: project.path, branch, sha, issueKey: issue.key })
-      .then(result => `Merged ${branch} at ${sha} into local main as ${result.mergeSha} (merge_issue, ACH-213): ${result.checks.map(c => `${c.name} ${c.exitCode}`).join(', ')} in the pinned worktree. Not pushed.`,
+      .then(result => result.alreadyMerged
+        ? `Already merged: ${branch} at ${sha} is in local main (at ${result.mergeSha}), so merge_issue merged nothing again and ran no checks.`
+        : `Merged ${branch} at ${sha} into local main as ${result.mergeSha} (merge_issue, ACH-213): ${result.checks.map(c => `${c.name} ${c.exitCode}`).join(', ')} in the pinned worktree. Not pushed.`,
         (err: unknown) => err instanceof MergeOutcomeUnknown
           ? `merge_issue lost track of ${branch} at ${sha.slice(0, 7)}: ${err.message}`
           : `merge_issue did not merge ${branch} at ${sha.slice(0, 7)}: ${(err as Error).message} Main was not changed.`)
