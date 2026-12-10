@@ -47,6 +47,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 use tokio::sync::{mpsc, oneshot};
 
+const TRACE: bool = true; // TEMP (ACH-346 debugging)
 /// How long a provider's disposal waits for its running turn to end (external.ts dispose).
 const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// manager.idleProcessMs (config.ts IDLE_PROCESS_MS).
@@ -182,7 +183,10 @@ impl Service for TurnsService {
             comms.set_tokens(seams);
         }
         let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
-        let actor = Loop::new(core, comms, tx.clone(), view);
+        let actor = Loop::new(core.clone(), comms, tx.clone(), view);
+        // manager.ts shutdown: what waits and what runs now is what the next start replays and marks cut.
+        let queues = actor.st.queues.clone();
+        core.on_shutdown(Box::new(move || queues.freeze()));
         rt.spawn(actor.run(rx));
         let _ = tx.send(Cmd::Boot);
         let ticker = tx;
@@ -351,6 +355,26 @@ pub(super) fn uuid() -> String {
 
 fn str_of<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str).unwrap_or("") }
 
+fn trace(work: &Work) -> String {
+    match work {
+        Work::Cmd(Cmd::Line { agent, generation, msg, .. }) => format!("line {agent} g{generation} {}", msg.to_string().chars().take(160).collect::<String>()),
+        Work::Cmd(Cmd::Exited { agent, generation, code, .. }) => format!("exited {agent} g{generation} {code:?}"),
+        Work::Cmd(Cmd::Tick) => "tick".into(),
+        Work::Cmd(_) => "cmd".into(),
+        Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
+        Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
+        Work::Settled { handle, .. } => format!("settled {handle}"),
+        Work::Mail(_) => "mail".into(),
+        Work::RunnerSend { agent, .. } => format!("runnerSend {agent}"),
+        Work::Interrupt(a) => format!("interrupt {a}"),
+        Work::Dispose(a) => format!("dispose {a}"),
+        Work::RetireIfIdle(a) => format!("retireIfIdle {a}"),
+        Work::RunnersDelete(a) => format!("runnersDelete {a}"),
+        Work::RunnerFor(a) => format!("runnerFor {a}"),
+        Work::AfterSwitch(a) => format!("afterSwitch {a}"),
+    }
+}
+
 /// The Store's agents, for the glue.
 struct StoreAgents<'a>(&'a mut IndexMap<String, Value>);
 impl Agents for StoreAgents<'_> {
@@ -378,6 +402,14 @@ impl Loop {
 
     async fn run(mut self, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         while let Some(cmd) = rx.recv().await {
+            // Closing: nothing new starts, and an engine host ended with the app is not a turn's end.
+            if self.core.shutting_down() {
+                match cmd {
+                    Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
+                    _ => {}
+                }
+                continue;
+            }
             if self.engines.is_none() {
                 self.engines = Some(self.core.presentation.engines().await.clone());
             }
@@ -446,6 +478,7 @@ impl Loop {
     }
 
     fn work(&mut self, store: &mut Store, work: Work) {
+        if TRACE { eprintln!("[turns] {}", trace(&work)); }
         match work {
             Work::Cmd(cmd) => self.command(store, cmd),
             Work::Event { agent, generation, event } => self.event(store, &agent, generation, event),
@@ -865,7 +898,7 @@ impl GHost<'_> {
 impl GlueHost for GHost<'_> {
     fn now(&self) -> i64 { now_ms() }
     fn uuid(&mut self) -> String { uuid() }
-    fn shutting_down(&self) -> bool { false }
+    fn shutting_down(&self) -> bool { self.core.shutting_down() }
     fn switching(&self, id: &str) -> bool { self.st.switching.contains(id) }
     fn runner(&self, id: &str) -> Option<u64> { self.rt.scoped.contains_key(id).then(|| self.st.runner_ids.get(id).copied()).flatten() }
     fn runner_busy(&self, id: &str) -> bool { self.rt.scoped.get(id).is_some_and(ScopedRunner::busy) }

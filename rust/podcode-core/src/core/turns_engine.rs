@@ -332,6 +332,9 @@ impl Provider {
                 }
             }
             let code = child.wait().await.ok().and_then(|s| s.code());
+            // Ended by a signal: when PodCode is closing, its whole process group got the same TERM,
+            // and the core's own shutdown should be seen first (the turn is cut, not ended).
+            if code.is_none() { tokio::time::sleep(std::time::Duration::from_millis(500)).await; }
             let stderr = tail.lock().unwrap().clone();
             let _ = back.send(super::turns::Cmd::Exited { agent, generation, process: id, code, stderr });
         });

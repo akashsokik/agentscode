@@ -256,6 +256,7 @@ async fn main() {
                 std::process::exit(if code == 0 { 1 } else { code });
             }
             _ = terminated() => {
+                if let Some(core) = &core { core.shutdown(); }
                 // It stops its agents on TERM (server/index.ts); KILL after 4 s.
                 if let Some(pid) = ts.id() { signal(pid, SIGTERM); }
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
@@ -269,6 +270,7 @@ async fn main() {
         _ = parent_gone(front) => {}
         _ = terminated() => {}
     }
+    if let Some(core) = &core { core.shutdown(); }
     flush_core().await;
     // _lock drops here: the lock file goes with the process.
 }

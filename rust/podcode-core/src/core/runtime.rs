@@ -80,6 +80,11 @@ pub struct Runtime {
     /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
     /// back before each turn (ACH-346), as TypeScript's ensurePushGuard. None until described.
     push_guard: std::sync::Mutex<Option<crate::pushguard::Guard>>,
+    /// Set once PodCode is closing (SIGTERM, the parent gone): what runs now is what the next start
+    /// replays and marks cut (ACH-106), so nothing new starts (ACH-346).
+    shutting_down: std::sync::atomic::AtomicBool,
+    /// What the services do when PodCode closes, in the order they asked (the prompt queues freeze).
+    on_shutdown: std::sync::Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
 }
 
 impl Runtime {
@@ -104,7 +109,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -145,6 +150,15 @@ impl Runtime {
             }
         });
     }
+
+    /// PodCode is closing: from now on nothing new starts, and each service's shutdown step runs once.
+    pub fn shutdown(&self) {
+        if self.shutting_down.swap(true, std::sync::atomic::Ordering::SeqCst) { return; }
+        for step in self.on_shutdown.lock().unwrap().iter() { step(); }
+    }
+    pub fn shutting_down(&self) -> bool { self.shutting_down.load(std::sync::atomic::Ordering::SeqCst) }
+    /// A step for [`Runtime::shutdown`].
+    pub fn on_shutdown(&self, step: Box<dyn Fn() + Send + Sync>) { self.on_shutdown.lock().unwrap().push(step); }
 
     /// Records the front door's port, once.
     pub fn set_public_port(&self, port: u16) { let _ = self.public_port.set(port); }
