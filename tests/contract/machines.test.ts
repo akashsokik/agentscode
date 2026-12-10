@@ -158,6 +158,21 @@ async function aDeviceReachesThisMachineOnly(t: Target, mini: Mini, id: string, 
   assert.ok(frames.length >= 3, 'the greeting came');
   assert.ok(!frames.some(theMinis), `no frame of the device's carries the mini's objects: ${JSON.stringify(frames.find(theMinis))?.slice(0, 300)}`);
   feed.close();
+
+  // A local send may name the mini's agent (picked from the @ picker); a device's never does: its
+  // mentions are this machine's agents and projects only (ACH-105, ACH-428).
+  const own = await t.api.addProject({ path: t.dir('laptop-project'), name: 'Here' });
+  const lo = await t.api.createAgent({ name: 'Lo', projectId: own.id, engine: 'codex', worktree: false });
+  const named = async (text: string, send: (body: unknown) => Promise<{ status: number; text: string }>) => {
+    const sent = await send({ text, mentionHints: [{ kind: 'agent', id: ns, name: 'Mo three', start: text.indexOf('@') }] });
+    assert.equal(sent.status, 202, sent.text);
+    const turn = await t.engines.nextTurn({ text });
+    await turn.complete('Noted.');
+    const entries = (await t.http('GET', `/api/agents/${lo.id}/entries`)).json as { kind: string; text: string; mentions?: { id?: string }[] }[];
+    return (entries.find(e => e.kind === 'user' && e.text === text)?.mentions ?? []).map(m => m.id);
+  };
+  assert.deepEqual(await named('Ask @Mo three to look.', body => t.http('POST', `/api/agents/${lo.id}/messages`, body)), [ns], 'a local send names the mini\'s agent');
+  assert.deepEqual(await named('Tell @Mo three to look.', body => asDevice(lan, 'POST', `/api/agents/${lo.id}/messages`, body, token)), [], 'a device\'s send never does');
   const terminals = await asDevice(lan, 'GET', '/api/terminals', undefined, token);
   assert.equal(terminals.status, 200, terminals.text);
   assert.ok(!terminals.json.some((x: any) => String(x.id).startsWith(`${id}--`)), 'none of its terminals');
