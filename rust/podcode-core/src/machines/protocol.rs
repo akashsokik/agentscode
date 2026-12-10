@@ -3,29 +3,16 @@
 
 use url::Url;
 
-/// shared/remote.ts REMOTE_API_VERSION.
-pub const REMOTE_API_VERSION: i64 = 1;
-/// shared/remote.ts REMOTE_CAPABILITIES, in its order (hello's list is filtered into this order).
-pub const REMOTE_CAPABILITIES: [&str; 14] = [
-    "agents:create", "agents:delete", "projects:add", "folders",
-    "agents:edit", "projects:edit", "walkthroughs:delete", "work:cleanup", "models:refresh",
-    "archive",
-    "prs", "usage",
-    "browser",
-    "messages",
-];
+// The remote API's version, capabilities, subprotocol and listener paths: one copy, the remote
+// listener's (remote_edge.rs, ACH-373), used on both sides of a pairing.
+pub use crate::remote_edge::{HELLO_PATH, PAIR_PATH, PROVE_PATH, REMOTE_API_VERSION, REMOTE_CAPABILITIES, REMOTE_PROTOCOL};
 /// shared/remote.ts REMOTE_SUPER_FIELDS: what a PATCH may change without `agents:edit`.
 pub const REMOTE_SUPER_FIELDS: [&str; 3] = ["model", "effort", "serviceTier"];
-/// shared/remote.ts REMOTE_PROTOCOL: the WebSocket subprotocol of every remote socket.
-pub const REMOTE_PROTOCOL: &str = "podcode.v1";
 /// shared/machines.ts REMOTE_NOT_ALLOWED.
 pub const REMOTE_NOT_ALLOWED: &str = "remote-not-allowed";
 pub const REMOTE_MESSAGES_PATH: &str = "/api/remote/messages";
 pub const REMOTE_PENDING_PATH: &str = "/api/remote/messages/pending";
 /// server/remoteServer.ts.
-pub const PAIR_PATH: &str = "/api/remote/pair";
-pub const HELLO_PATH: &str = "/api/remote/hello";
-pub const PROVE_PATH: &str = "/api/remote/prove";
 pub const FOLDERS_PATH: &str = "/api/remote/folders";
 
 /// shared/remote.ts remoteCollectedPath.
