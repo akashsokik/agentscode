@@ -31,6 +31,8 @@ const issues = [
   { id: 'i6', key: 'ACH-6', title: 'Write the docs', projectId: 'p1', status: 'in_progress', branch: 'fix-it', delegationId: 'm-del', activity: [], createdAt: T },
   { id: 'i7', key: 'ALL-7', title: 'No project', projectId: null, status: 'todo', activity: [], createdAt: T },
   { id: 'i8', key: 'PLN-8', title: 'Plain folder', projectId: 'p2', status: 'todo', activity: [], createdAt: T },
+  // A key whose code no project has now (the project was renamed): its branch is still found by it (ACH-377).
+  { id: 'i9', key: 'OLD-9', title: 'From before the rename', projectId: 'p1', status: 'todo', branch: null, activity: [], createdAt: T },
 ];
 const messages = [
   { id: 'm1', conversationId: 'c1', fromAgentId: 'a1', fromName: 'Ada', toAgentId: 'a2', toName: 'Bo', text: 'For ACH-5 we keep ACH-D1 in mind.', ts: T + 10 },
@@ -62,15 +64,17 @@ const transcripts = {
     line({ id: 'e7', text: 'Rewritten: nothing cited now.' }),
     line({ id: 'e3', meta: { tokens: 5 } }),
     line({ id: 'e8', agentId: 'a1', ts: T + 107, kind: 'agent', text: 'Working on ACH-5 under ACH-D1.' }),
+    line({ id: 'e10', agentId: 'a1', ts: T + 108, kind: 'agent', text: 'ACH-5: ACH-D3, and again ACH-D3.' }),
     // A half-written last line waits for the rest.
     '{"id":"e9","agentId":"a1","ts":1,"kind":"agent","text":"ACH-D1 ACH-5',
   ].join(''),
   gone: line({ id: 'g1', agentId: 'gone', ts: T + 200, kind: 'agent', text: 'Long ago, ACH-5 under ACH-D3 and ACH-D10.' }),
 };
-const kinds = { 'ACH-D1': 'D', 'ACH-D2': 'D', 'ACH-D3': 'D', 'ACH-D4': 'D', 'ACH-D7': 'D', 'ACH-D10': 'D', 'ACH-N1': 'N' };
+const kinds = { 'ACH-D1': 'D', 'ACH-D2': 'D', 'ACH-D3': 'D', 'ACH-D4': 'D', 'ACH-D7': 'D', 'ACH-D10': 'D', 'ACH-D11': 'D', 'ACH-D12': 'D', 'ACH-N1': 'N' };
 const calls = [
   ['decisions', 'i5'], ['decisions', 'ACH-6'], ['decisions', 'ALL-7'], ['decisions', 'PLN-8'], ['decisions', 'nope'],
   ['issuesFor', 'ACH-D1'], ['issuesFor', 'ach-d3'], ['issuesFor', ' ACH-D7 '], ['issuesFor', 'ACH-D9'], ['issuesFor', 'ACH-N1'], ['issuesFor', 'x'],
+  ['decisions', 'i9'], ['issuesFor', 'ACH-D11'], ['issuesFor', 'ACH-D12'],
 ];
 
 // ---- the repository ---------------------------------------------------------------------------------
@@ -93,6 +97,14 @@ function buildRepo(dir) {
   git(['checkout', '-q', 'main'], dir);
   git(['checkout', '-q', '-b', 'fix-it'], dir);
   commit('Docs for ACH-6 under ACH-D3\n\nAlso ACH-5 under ACH-D4.', 'docs.md', 'c\n');
+  git(['checkout', '-q', 'main'], dir);
+  // Keyed by a code only an issue's key has now.
+  git(['checkout', '-q', '-b', 'OLD-9-move'], dir);
+  commit('Move the store, per ACH-D12', 'store.ts', 'd\n');
+  git(['checkout', '-q', 'main'], dir);
+  // No key in its name and no issue's own: its commits are not read, whatever they say.
+  git(['checkout', '-q', '-b', 'spike'], dir);
+  commit('Spike for ACH-5 under ACH-D11', 'spike.ts', 'e\n');
   git(['checkout', '-q', 'main'], dir);
   commit('Mainline, ACH-D1 is old news', 'readme.md', 'hello again\n');
 }

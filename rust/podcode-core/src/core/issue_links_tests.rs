@@ -78,10 +78,20 @@ fn ts_oracle_replay() {
 /// findRefIds' edges: a longer word, a path, a file name, code, a URL, and a sentence's full stop.
 #[test]
 fn ref_ids_as_typescript_finds_them() {
-    use super::super::ref_mentions::find_ref_ids;
+    use podcode_core::ref_mentions::find_ref_ids;
     // Each expectation is TypeScript's own findRefIds answer for the same text.
     assert_eq!(find_ref_ids("See ACH-D7. Then ALL-N2, and aACH-D3 XACH-D3"), ["ACH-D7", "ALL-N2", "XACH-D3"]);
     assert!(find_ref_ids("docs/ACH-D7 ACH-D7.md ACH-D70x `ACH-D7` https://x/ACH-D7 ACH-D7-x ach-d7 ACH-D0").is_empty());
     assert_eq!(find_ref_ids("```\nACH-D1\n```\nACH-D2"), ["ACH-D2"]);
     assert_eq!(find_ref_ids("ACH-D1234567 ABCDEFG-D1 é ACH-D2😀ACH-D3 mailto:ACH-D4 [x](ACH-D5)"), ["ACH-D2", "ACH-D3"]);
+}
+
+/// Only a 40-hex SHA-1 is a commit, as issueLinks.ts reads them: a SHA-256 repository's 64-hex
+/// hashes are skipped there too (ACH-377).
+#[test]
+fn a_commit_hash_is_forty_lower_hex() {
+    assert!(super::hex40(&"a1".repeat(20)));
+    assert!(!super::hex40(&"a1".repeat(32)), "64 hex");
+    assert!(!super::hex40(&"A1".repeat(20)), "upper case");
+    assert!(!super::hex40(&"a1".repeat(19)), "38 hex");
 }

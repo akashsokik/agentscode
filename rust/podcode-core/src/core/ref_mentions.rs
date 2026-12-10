@@ -5,74 +5,21 @@
 //!
 //! JavaScript's rules hold throughout: indexes are UTF-16 units, `\s` and `trim` are JavaScript's,
 //! and every Map keeps its insertion order, so citations come out in TypeScript's order.
-use crate::state::js::{collapse_spaces, is_space, string as js_string, trim as js_trim, truthy as js_truthy};
+use crate::state::js::{collapse_spaces, string as js_string, trim as js_trim, truthy as js_truthy};
 use crate::state::texts::issue_keys_in;
 use indexmap::IndexMap;
-use podcode_core::prompts::mentions::in_code;
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-// ---- shared/refs.ts findRefIds ------------------------------------------------------------------
+// ---- the ids in a text ----------------------------------------------------------------------------
+
+// shared/refs.ts findRefIds is podcode_core::ref_mentions::find_ref_ids (ACH-364): one port for both.
+use podcode_core::ref_mentions::find_ref_ids;
 
 fn upper(c: u16) -> bool { (b'A' as u16..=b'Z' as u16).contains(&c) }
 fn digit(c: u16) -> bool { (b'0' as u16..=b'9' as u16).contains(&c) }
-/// JavaScript's `\w`: ASCII letters, digits and `_`.
-fn word(c: u16) -> bool { upper(c) || digit(c) || (b'a' as u16..=b'z' as u16).contains(&c) || c == b'_' as u16 }
-
-/// REF_ID at `i`, as the regex /([A-Z][A-Z0-9]{1,5})-([DN])([1-9]\d{0,5})/ matches there: its end.
-fn ref_id_at(w: &[u16], i: usize) -> Option<usize> {
-    if !upper(*w.get(i)?) { return None; }
-    let mut j = i + 1;
-    while j < w.len() && j - i - 1 < 5 && (upper(w[j]) || digit(w[j])) { j += 1; }
-    if j == i + 1 || w.get(j) != Some(&(b'-' as u16)) { return None; }
-    let kind = *w.get(j + 1)?;
-    if kind != b'D' as u16 && kind != b'N' as u16 { return None; }
-    let first = *w.get(j + 2)?;
-    if !(b'1' as u16..=b'9' as u16).contains(&first) { return None; }
-    let mut end = j + 3;
-    while end < w.len() && end - (j + 3) < 5 && digit(w[end]) { end += 1; }
-    Some(end)
-}
-
-/// inUrl: the whitespace-free token before `index` is a URL or scheme (https://x/ACH-D7, www.x.com?ACH-D7, ](…).
-fn in_url(w: &[u16], index: usize) -> bool {
-    let mut start = index;
-    while start > 0 && !char::from_u32(w[start - 1] as u32).is_some_and(is_space) { start -= 1; }
-    let token = String::from_utf16_lossy(&w[start..index]);
-    let lower = token.to_ascii_lowercase();
-    if lower.contains("://") || lower.starts_with("www.") || lower.contains("](") { return true; }
-    // /^[a-z][a-z0-9+.-]*:/i
-    let b = lower.as_bytes();
-    if b.first().is_some_and(|c| c.is_ascii_lowercase()) {
-        for &c in &b[1..] {
-            if c == b':' { return true; }
-            if !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'+' || c == b'.' || c == b'-') { return false; }
-        }
-    }
-    false
-}
-
-/// findRefIds(text, anyId): the ids cited in plain text, in order (never in code, a URL, a path or a longer word).
-pub fn find_ref_ids(text: &str) -> Vec<String> {
-    let w: Vec<u16> = text.encode_utf16().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < w.len() {
-        let Some(end) = ref_id_at(&w, i) else { i += 1; continue };
-        let start = i;
-        i = end;
-        let before = start > 0 && { let c = w[start - 1]; word(c) || b"/.#@\\-".iter().any(|&b| c == b as u16) };
-        if before { continue; }
-        if end < w.len() && (word(w[end]) || w[end] == b'-' as u16) { continue; }
-        // "ACH-D7.md" is a file name; "ACH-D7." ends a sentence.
-        if w.get(end) == Some(&(b'.' as u16)) && end + 1 < w.len() && word(w[end + 1]) { continue; }
-        if in_url(&w, start) || in_code(text, start) { continue; }
-        out.push(String::from_utf16_lossy(&w[start..end]));
-    }
-    out
-}
 
 /// The ids, each once, in order.
 pub fn ids(text: &str) -> Vec<String> {
