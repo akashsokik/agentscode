@@ -67,8 +67,9 @@ jobs:
           rustc --version
           cargo --version
           cargo clippy --version
+      # The engine host's tests too: a Unix-only call in them broke Windows unseen (ACH-450).
       - name: clippy
-        run: cargo clippy --locked -p podcode-core --all-targets -- -D warnings
+        run: cargo clippy --locked -p podcode-core -p engine-host --all-targets -- -D warnings
       - name: test
         run: cargo test --locked -p podcode-core
 

@@ -32,8 +32,21 @@ const KEY = /^[0-9a-f]{64}$/;
 const MAX_ADVANCE_MS = 366 * 24 * 3_600_000;
 
 /** The clock contract mode lets a test move: real time plus whatever the test has added. */
+/**
+ * PODCODE_CONTRACT_CLOCK_MS: where a contract run's clock starts, in ms ahead of the wall clock (ACH-441),
+ * so a test can pin the time of day quiet hours read. 0 when unset; a value outside 0..MAX_ADVANCE_MS refuses.
+ */
+export function contractClockStart(env: NodeJS.ProcessEnv): number {
+  const raw = env.PODCODE_CONTRACT_CLOCK_MS;
+  if (raw === undefined || raw === '') return 0;
+  const ms = Number(raw);
+  if (!Number.isFinite(ms) || ms < 0 || ms > MAX_ADVANCE_MS) throw new Error(`PODCODE_CONTRACT_CLOCK_MS must be a number of milliseconds from 0 to ${MAX_ADVANCE_MS}.`);
+  return ms;
+}
+
 export class ContractClock {
-  private offset = 0;
+  private offset: number;
+  constructor(startMs = 0) { this.offset = startMs; }
   now = (): number => Date.now() + this.offset;
   /** Moves the clock forward and returns the new now. Timers already set on real time are not fired. */
   advance(ms: number): number {
@@ -92,7 +105,7 @@ export function takeContract(env: NodeJS.ProcessEnv, where: { desktop: boolean; 
       assets = { dist: value.dist, public: value.public, demos: value.demos };
     } catch { throw new Error(`${ASSET_ROOTS_ENV} needs JSON with absolute dist, public and demos paths.`); }
   }
-  return { key, clock: new ContractClock(), usage: { ...(security ? { security } : {}), ...(claudeUsageUrl ? { claudeUsageUrl } : {}) }, ...(assets ? { assets } : {}) };
+  return { key, clock: new ContractClock(contractClockStart(env)), usage: { ...(security ? { security } : {}), ...(claudeUsageUrl ? { claudeUsageUrl } : {}) }, ...(assets ? { assets } : {}) };
 }
 
 export interface ContractHooks {
