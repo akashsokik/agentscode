@@ -387,12 +387,27 @@ export class WorkService {
     return { ...source, now, version: createHash('sha256').update(JSON.stringify(source)).digest('hex') };
   }
 
-  /** Publish only if live inputs and the TS cache still match. A failed proof falls back to TS. */
-  coreResult(projects: Project[], fresh: boolean, version: string, rows: WorkProject[]): boolean {
+  /**
+   * Publish only if live inputs and the TS cache still match. A failed proof falls back to TS.
+   * `merges` (ACH-354): for each row Rust built, the repository and the hashes of the records it
+   * verified, which a TS build would hand onMerges (issue auto-close). onMerges gets TS's own records
+   * for those hashes, so the core only chooses among records TypeScript holds; null for a cached row
+   * or a folder that is no git repository, which a TS build does not hand onMerges either.
+   */
+  coreResult(projects: Project[], fresh: boolean, version: string, rows: WorkProject[], merges?: unknown[]): boolean {
     const source = this.coreContext(projects, fresh);
     if (!source || source.version !== version || rows.length !== projects.length || rows.some((row, i) => row?.projectId !== projects[i].id)) return false;
+    if (merges !== undefined && merges.length !== rows.length) return false;
     const at = Date.now();
     rows.forEach((view, i) => { if (!source.cache[i]) this.cache.set(projects[i].id, { at, view }); });
+    merges?.forEach((built, i) => {
+      if (source.cache[i] || !built || typeof built !== 'object') return;
+      const { root, hashes } = built as { root?: unknown; hashes?: unknown };
+      if (typeof root !== 'string' || !Array.isArray(hashes)) return;
+      const chosen = new Set(hashes.filter((h): h is string => typeof h === 'string'));
+      const verified = [...this.records.list(root), ...(this.issueRecords?.list(root) ?? [])].filter(r => chosen.has(r.hash));
+      this.ctx.onMerges?.(projects[i], verified);
+    });
     return true;
   }
 

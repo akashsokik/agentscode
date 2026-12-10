@@ -91,7 +91,6 @@ fn trims_what_javascript_trims() {
 
 #[test]
 fn reads_merges_from_the_reflog_as_capture_merges_does() {
-    let line = |what: &str| format!("{}\x1fmain@{{1700000000}}\x1f{what}", "a".repeat(40));
     for (what, merge) in [
         ("merge feat/x: Merge made by the 'ort' strategy.", true),
         ("merge feat/x: Fast-forward", true),
@@ -107,10 +106,9 @@ fn reads_merges_from_the_reflog_as_capture_merges_does() {
         ("pull . feat/x: Fast-forward", false),
         ("reset: moving to feat/x", false),
     ] {
-        assert_eq!(merge_entry(&line(what), "main"), merge, "{what}");
+        // captureMerges' /^merge ([^:\s]+):/, then neither the default branch nor a remote one.
+        assert_eq!(merges::merged_branch(what, "main").is_some(), merge, "{what}");
     }
-    assert!(!merge_entry("\x1fmain@{1}\x1fmerge feat/x: y", "main"), "no hash");
-    assert!(!merge_entry("abc", "main"));
 }
 
 #[test]
@@ -245,7 +243,8 @@ async fn what_the_slice_has_not_proved_goes_to_typescript() {
     let names: Vec<&str> = row["cleanup"]["branches"].as_array().unwrap().iter().filter_map(|b| b["name"].as_str()).collect();
     assert_eq!(names, ["Zed", "a-x", "a_x", "one", "two"], "agent/x was only ever created from main: not offered");
 
-    // Records of the repository, and an owners entry TypeScript cannot read.
+    // A record TypeScript would read but this slice cannot (no tip or branch: declined, ACH-354), and an
+    // owners entry TypeScript cannot read.
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
     commit(dir.path(), "a.txt", "first");

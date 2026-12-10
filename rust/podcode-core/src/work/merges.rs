@@ -1,0 +1,379 @@
+//! ACH-354 (R5e): merges in the Work view, from server/work.ts. The records TypeScript keeps in
+//! work/merges.json and issue-links/fast-forwards.json are read as they are; this slice never writes
+//! them. Whenever `captureMerges` would add a record or fill one in, or `captureOwners` would credit a
+//! merge's commits in work/owners.json, the project is declined and TypeScript builds it (and writes);
+//! the next build finds nothing to write and Rust answers it.
+//!
+//! Ported read-only: the records' place on main now (`mapped`), their evidence (main, content,
+//! backup), the branches each record holds (`mergedBranches`), `pushed`, and the merged list.
+
+use super::worktrees::{review, Live};
+use super::*;
+use std::collections::HashMap;
+
+/// One stored record. `value` is the object as stored, so names, refs and `at` keep their bytes.
+#[derive(Clone)]
+pub struct Record {
+    pub value: Value,
+    pub hash: String,
+    pub tree: Option<String>,
+    pub tip: String,
+    pub fast_forward: bool,
+    pub parent: Option<String>,
+    pub branch: String,
+    pub at: f64,
+    pub names: Vec<String>,
+}
+
+impl Record {
+    fn parse(value: &Value) -> Result<Record, Declined> {
+        let field = |k: &str| value.get(k).and_then(Value::as_str).map(str::to_string);
+        let truthy_str = |k: &str| field(k).filter(|s| !s.is_empty());
+        let (Some(hash), Some(tip), Some(branch)) = (field("hash"), field("tip"), field("branch")) else {
+            return decline("a merge record without hash, tip or branch strings");
+        };
+        let Some(at) = value.get("at").and_then(Value::as_f64) else { return decline("a merge record whose `at` is not a number") };
+        let names = match value.get("names") {
+            Some(Value::Array(list)) => list.iter().map(|n| n.as_str().map(str::to_string)).collect::<Option<Vec<_>>>(),
+            _ => None,
+        };
+        let Some(names) = names else { return decline("a merge record whose names are not strings") };
+        if !value.get("refs").is_some_and(Value::is_array) {
+            return decline("a merge record without a refs list");
+        }
+        Ok(Record { value: value.clone(), hash, tree: truthy_str("tree"), tip, fast_forward: value.get("fastForward").is_some_and(truthy), parent: truthy_str("parent"), branch, at, names })
+    }
+    fn reviewer(&self) -> Option<&Value> {
+        self.value.get("reviewer").filter(|v| truthy(v))
+    }
+    fn conversation(&self) -> Option<&Value> {
+        self.value.get("conversationId").filter(|v| truthy(v))
+    }
+}
+
+fn stored(file: &Value, root: &str, which: &str) -> Result<Vec<Record>, Declined> {
+    match file.get(root) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(list)) => list.iter().map(Record::parse).collect(),
+        Some(_) => decline(format!("{which} holds no list for this repository")),
+    }
+}
+
+/// `/^merge ([^:\s]+):/` on a reflog subject: the branch, unless it is the default branch or a remote one.
+pub(super) fn merged_branch<'a>(what: &'a str, default_branch: &str) -> Option<&'a str> {
+    let rest = what.strip_prefix("merge ")?;
+    let len = rest.find(|c: char| c == ':' || js_space(c)).unwrap_or(rest.len());
+    if len == 0 || !rest[len..].starts_with(':') {
+        return None;
+    }
+    let branch = &rest[..len];
+    (branch != default_branch && !["origin/", "upstream/", "refs/remotes/"].iter().any(|p| branch.starts_with(p))).then_some(branch)
+}
+
+/// `/@\{(\d+)\}/` times 1000, as captureMerges and reflogMerges read the entry's time.
+fn selector_ms(selector: &str) -> f64 {
+    let Some(start) = selector.find("@{") else { return 0.0 };
+    let digits: String = selector[start + 2..].chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() || !selector[start + 2 + digits.len()..].starts_with('}') {
+        return 0.0;
+    }
+    digits.parse::<f64>().unwrap_or(0.0) * 1000.0
+}
+
+/// `captureMerges` without its writes: the records it would return (TypeScript's stored lists, normal
+/// then fast-forwards), or Declined when it would write either file first.
+pub(super) async fn capture(reflog: &GitResult, facts: &Facts<'_>, root: &str, default_branch: &str, cwd: &Path, live: Option<&Live>) -> Result<Vec<Record>, Declined> {
+    let normal = stored(facts.merges, root, "work/merges.json")?;
+    let forwards = stored(facts.forwards, root, "issue-links/fast-forwards.json")?;
+    let entries: Vec<&str> = reflog.out.split('\n').collect();
+    for line in &entries {
+        let mut parts = line.split('\x1f');
+        let (hash, _selector, what) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let Some(branch) = merged_branch(what, default_branch) else { continue };
+        if hash.is_empty() {
+            continue;
+        }
+        let fast_forward = what.to_lowercase().contains("fast-forward");
+        let known = if fast_forward { &forwards } else { &normal }.iter().find(|r| r.hash == hash);
+        if let Some(known) = known {
+            // MergeRecords.merge fills a reviewer, a task or refs found later: a write.
+            let Some(live) = live else { return decline("a known merge record needs the live messages") };
+            let (reviewer, _reviewing, conversation, refs) = review(branch, live);
+            let refs_empty = known.value.get("refs").and_then(Value::as_array).is_some_and(Vec::is_empty);
+            if (known.reviewer().is_none() && reviewer.is_some_and(|r| !r.is_empty()))
+                || (known.conversation().is_none() && conversation.is_some_and(|c| !c.is_empty()))
+                || (refs_empty && !refs.is_empty())
+            {
+                return decline("captureMerges would fill in a merge record");
+            }
+            continue;
+        }
+        // Not known: TypeScript records it unless git cannot read it (then it skips it, every time).
+        let saved = if fast_forward { normal.iter().find(|r| r.hash == hash) } else { None };
+        let readable = match saved {
+            Some(saved) => saved.tree.is_some(),
+            None => {
+                let parts = run(&["log", "-1", "--format=%T%x1f%P%x1f%s", hash], cwd).await?;
+                if !parts.ok {
+                    false
+                } else {
+                    let fields: Vec<&str> = js_trim(&parts.out).split('\x1f').collect();
+                    let tree = fields.first().copied().unwrap_or("");
+                    let tip = if fast_forward { hash } else { fields.get(1).and_then(|p| p.split(' ').nth(1)).unwrap_or("") };
+                    !tree.is_empty() && !tip.is_empty()
+                }
+            }
+        };
+        if readable {
+            return decline("captureMerges would record a new merge");
+        }
+    }
+    Ok(normal.into_iter().chain(forwards).collect())
+}
+
+/// `captureOwners` would credit a merge's commits (a reflog merge not seen before whose branch had an
+/// owner then): it writes owners.json, so TypeScript answers.
+pub(super) fn owners_unchanged(reflog: &GitResult, owners: &Value, default_branch: &str) -> Result<(), Declined> {
+    if !reflog.ok {
+        return Ok(());
+    }
+    let seen: HashSet<&str> = owners.get("seen").and_then(Value::as_array).map(|s| s.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    let branches = owners.get("branches");
+    for line in reflog.out.split('\n').filter(|l| !l.is_empty()) {
+        let mut parts = line.split('\x1f');
+        let (hash, selector, what) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        // reflogMerges' /^merge ([^:\s]+): (.*)$/: a colon and a space after the name.
+        let Some(branch) = merged_branch(what, default_branch) else { continue };
+        if hash.is_empty() || !what["merge ".len() + branch.len()..].starts_with(": ") {
+            continue;
+        }
+        if seen.contains(format!("{hash} {what}").as_str()) {
+            continue;
+        }
+        let at = selector_ms(selector);
+        let Some(known) = branches.and_then(|b| b.get(branch)).filter(|k| truthy(k)) else { continue };
+        let later = at != 0.0 && known.get("at").and_then(Value::as_f64).is_some_and(|k| k > at + 60_000.0);
+        if !later {
+            return decline("captureOwners would credit a merge's commits");
+        }
+    }
+    Ok(())
+}
+
+async fn ancestor(a: &str, b: &str, cwd: &Path) -> Result<bool, Declined> {
+    Ok(run(&["merge-base", "--is-ancestor", a, b], cwd).await?.ok)
+}
+
+/// A commit of main's first-parent history: its hash and tree.
+pub(super) struct MainCommit {
+    pub hash: String,
+    pub tree: String,
+}
+
+/// Where each record is on main now: itself, a rewritten commit with its tree, or nowhere.
+pub(super) async fn mapped(records: &[Record], history: &[MainCommit], default_branch: &str, cwd: &Path) -> Result<HashMap<String, Option<String>>, Declined> {
+    let on_main: HashSet<&str> = history.iter().map(|c| c.hash.as_str()).collect();
+    let mut out = HashMap::new();
+    for r in records {
+        let now = if on_main.contains(r.hash.as_str()) || ancestor(&r.hash, default_branch, cwd).await? {
+            Some(r.hash.clone())
+        } else {
+            r.tree.as_deref().and_then(|t| history.iter().find(|c| c.tree == t)).map(|c| c.hash.clone())
+        };
+        out.insert(r.hash.clone(), now);
+    }
+    Ok(out)
+}
+
+/// A record's evidence that its work is on main now.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Evidence {
+    Main,
+    Content,
+    Backup(String),
+}
+
+impl Evidence {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Evidence::Main => "main",
+            Evidence::Content => "content",
+            Evidence::Backup(_) => "backup",
+        }
+    }
+    fn to_json(&self) -> Value {
+        match self {
+            Evidence::Backup(b) => json!({ "kind": "backup", "backup": b }),
+            other => json!({ "kind": other.kind() }),
+        }
+    }
+}
+
+async fn same_files_on_main(tip: &str, default_branch: &str, cwd: &Path) -> Result<bool, Declined> {
+    let main_ref = format!("refs/heads/{default_branch}");
+    let base = run(&["merge-base", tip, &main_ref], cwd).await?;
+    if !base.ok {
+        return Ok(false);
+    }
+    let files = run(&["diff", "--no-ext-diff", "--no-textconv", "--name-only", js_trim(&base.out), tip], cwd).await?;
+    let list: Vec<&str> = files.out.split('\n').filter(|f| !f.is_empty()).collect();
+    if !files.ok || list.is_empty() {
+        return Ok(false);
+    }
+    let mut args = vec!["diff", "--no-ext-diff", "--no-textconv", "--quiet", tip, &main_ref, "--"];
+    args.extend(list);
+    Ok(run(&args, cwd).await?.ok)
+}
+
+/// `evidence()`: main, content, or a backup/* ref holding the tip from before main was rewritten.
+pub(super) async fn evidence(records: &[Record], mapped: &HashMap<String, Option<String>>, default_branch: &str, cwd: &Path) -> Result<HashMap<String, Evidence>, Declined> {
+    let mut out = HashMap::new();
+    let mut pending = Vec::new();
+    for r in records {
+        match mapped.get(&r.hash).cloned().flatten() {
+            Some(now) if now == r.hash => {
+                out.insert(r.hash.clone(), Evidence::Main);
+            }
+            Some(_) => {
+                out.insert(r.hash.clone(), Evidence::Content);
+            }
+            None if same_files_on_main(&r.tip, default_branch, cwd).await? => {
+                out.insert(r.hash.clone(), Evidence::Content);
+            }
+            None => pending.push(r),
+        }
+    }
+    if pending.is_empty() {
+        return Ok(out);
+    }
+    let refs = run(&["for-each-ref", "--format=%(refname:short)", "refs/heads/backup/"], cwd).await?;
+    let proven: Vec<&Record> = records.iter().filter(|r| out.contains_key(&r.hash)).collect();
+    let mut backups = Vec::new();
+    for b in refs.out.split('\n').filter(|b| !b.is_empty()) {
+        for r in &proven {
+            if ancestor(&r.hash, &format!("refs/heads/{b}"), cwd).await? {
+                backups.push(b.to_string());
+                break;
+            }
+        }
+    }
+    for r in pending {
+        let parent = match &r.parent {
+            Some(p) => Some(p.clone()),
+            None => Some(js_trim(&run(&["rev-parse", "--verify", "--quiet", &format!("{}^1", r.hash)], cwd).await?.out).to_string()).filter(|p| !p.is_empty()),
+        };
+        let Some(parent) = parent else { continue };
+        if ancestor(&parent, &format!("refs/heads/{default_branch}"), cwd).await? {
+            continue;
+        }
+        for b in &backups {
+            if ancestor(&r.tip, &format!("refs/heads/{b}"), cwd).await? {
+                out.insert(r.hash.clone(), Evidence::Backup(b.clone()));
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Records newest first, ties in stored order (Array.prototype.sort is stable).
+fn latest(records: &[Record]) -> Vec<&Record> {
+    let mut list: Vec<&Record> = records.iter().collect();
+    list.sort_by(|a, b| b.at.partial_cmp(&a.at).unwrap_or(std::cmp::Ordering::Equal));
+    list
+}
+
+/// `mergedBranches()`: by branch name, the record that holds its tip (its own latest merge, else the
+/// latest merge whose tip contains it). In git's ref order, as the Map is filled.
+pub(super) async fn merged_branches<'a>(records: &'a [Record], cwd: &Path) -> Result<Vec<(String, &'a Record)>, Declined> {
+    let mut out = Vec::new();
+    if records.is_empty() {
+        return Ok(out);
+    }
+    let latest = latest(records);
+    let mut merged: Vec<(String, String)> = Vec::new();
+    let put = |text: &str, merged: &mut Vec<(String, String)>| {
+        for line in text.split('\n').filter(|l| !l.is_empty()) {
+            let mut p = line.split('\x1f');
+            let (n, o) = (p.next().unwrap_or("").to_string(), p.next().unwrap_or("").to_string());
+            match merged.iter_mut().find(|(name, _)| *name == n) {
+                Some(entry) => entry.1 = o,
+                None => merged.push((n, o)),
+            }
+        }
+    };
+    for chunk in latest.chunks(100) {
+        let mut args: Vec<String> = vec!["for-each-ref".into()];
+        for r in chunk {
+            args.extend(["--merged".to_string(), r.tip.clone()]);
+        }
+        args.extend(["--format=%(refname:short)%1f%(objectname)".to_string(), "refs/heads".into()]);
+        let list = run(&args.iter().map(String::as_str).collect::<Vec<_>>(), cwd).await?;
+        if !list.ok {
+            for r in chunk {
+                let one = run(&["for-each-ref", "--merged", &r.tip, "--format=%(refname:short)%1f%(objectname)", "refs/heads"], cwd).await?;
+                put(&one.out, &mut merged);
+            }
+            continue;
+        }
+        put(&list.out, &mut merged);
+    }
+    for (name, tip) in merged {
+        if let Some(own) = latest.iter().find(|r| r.branch == name && r.tip == tip) {
+            out.push((name, *own));
+            continue;
+        }
+        for r in &latest {
+            if r.tip == tip || ancestor(&tip, &r.tip, cwd).await? {
+                out.push((name, *r));
+                break;
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The merged list: newest 30 records with where they are now, whether origin has them, and evidence.
+pub(super) fn merged_list(records: &[Record], mapped: &HashMap<String, Option<String>>, evidence: &HashMap<String, Evidence>, remote: bool, local: &HashSet<String>, agents: &[Agent]) -> Result<Vec<Value>, Declined> {
+    let now_of = |r: &Record| mapped.get(&r.hash).cloned().flatten();
+    let pushed = |r: &Record| -> Value {
+        if !remote {
+            return Value::Null;
+        }
+        if let Some(now) = now_of(r) {
+            return json!(!local.contains(&now));
+        }
+        if local.is_empty() {
+            return json!(true);
+        }
+        let next = records.iter().filter(|x| x.at > r.at).find_map(now_of);
+        match next {
+            Some(n) if !local.contains(&n) => json!(true),
+            _ => Value::Null,
+        }
+    };
+    let mut out = Vec::new();
+    for r in latest(records).into_iter().take(30) {
+        let now = now_of(r);
+        let mut row = Map::new();
+        row.insert("branch".into(), json!(r.branch));
+        row.insert("at".into(), r.value["at"].clone());
+        row.insert("names".into(), r.value["names"].clone());
+        row.insert("agentIds".into(), Value::Array(r.names.iter().filter_map(|n| by_name(agents, n)).map(|a| a.id.clone()).collect()));
+        if let Some(reviewer) = r.reviewer() {
+            row.insert("reviewer".into(), reviewer.clone());
+        }
+        row.insert("hash".into(), json!(now));
+        row.insert("originalHash".into(), json!(r.hash));
+        row.insert("rewritten".into(), json!(now.as_deref() != Some(r.hash.as_str())));
+        row.insert("pushed".into(), pushed(r));
+        let Some(proof) = evidence.get(&r.hash) else { return decline("a verified record without evidence") };
+        row.insert("evidence".into(), proof.to_json());
+        if let Some(c) = r.conversation() {
+            row.insert("conversationId".into(), c.clone());
+        }
+        row.insert("refs".into(), r.value["refs"].clone());
+        out.push(Value::Object(row));
+    }
+    Ok(out)
+}

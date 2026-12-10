@@ -156,7 +156,7 @@ pub fn stale(row: &Value, now: u64) -> bool {
     row["behind"].as_u64().unwrap_or(0) >= 40 || (state != "approved" && row["last"]["at"].as_u64().is_some_and(|at| now.saturating_sub(at) > 86_400_000))
 }
 
-pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree], facts: &Facts<'_>, live: &Live) -> Result<Vec<Value>, Declined> {
+pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree], facts: &Facts<'_>, live: &Live, has_record: &(dyn Fn(&str) -> bool + Sync)) -> Result<Vec<Value>, Declined> {
     let cwd = Path::new(&repo.root);
     let root = real_or_self(cwd);
     let mut rows = Vec::new();
@@ -189,6 +189,10 @@ pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree
             return decline("status failed");
         }
         let is_new = never_used(&run(&["reflog", "show", "--format=%gs", &format!("refs/heads/{branch}")], cwd).await?);
+        // A branch a verified merge holds is a leftover: a cleanup folder, or no row (stage 2).
+        if branch != repo.default_branch && !branch.starts_with("backup/") && !is_new && has_record(branch) {
+            return decline("a worktree whose branch a merge record holds needs cleanup handling");
+        }
         if let Some(head) = wt.head.as_deref().filter(|s| !s.is_empty()) {
             if run(&["merge-base", "--is-ancestor", head, &repo.default_branch], cwd).await?.ok && !is_new {
                 return decline("merged worktree needs cleanup handling");
