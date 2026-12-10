@@ -39,12 +39,34 @@ fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> { v.get(key).and_then(Value
 
 fn hex40(s: &str) -> bool { s.len() == 40 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) }
 
+/// A branch's commits past its base, as git log gave them: hash, time (s), author, message.
+type Rows = Vec<(String, f64, String, String)>;
+
 pub struct IssueLinks {
     pub mentions: RefMentions,
+    transcripts: std::path::PathBuf,
+    /// Each keyed branch's commits by its immutable range (project, folder, tip, base), as TypeScript's
+    /// commitCache keeps them; a project keeps only the ranges its last index read (ACH-377).
+    commit_cache: HashMap<String, Rows>,
+    /// How many `git log` runs indexing has made (tests).
+    pub git_logs: usize,
 }
 
 impl IssueLinks {
-    pub fn new(transcripts: std::path::PathBuf) -> IssueLinks { IssueLinks { mentions: RefMentions::new(transcripts) } }
+    pub fn new(transcripts: std::path::PathBuf) -> IssueLinks {
+        IssueLinks { mentions: RefMentions::new(transcripts.clone()), transcripts, commit_cache: HashMap::new(), git_logs: 0 }
+    }
+
+    /// Runs `f` on the mentions off the core's one runtime thread (main.rs runs tokio current_thread):
+    /// reading the transcripts and the evidence is file and CPU work that would stall every route
+    /// meanwhile (ACH-377). None when it panicked; the mentions then start over.
+    async fn off_thread<T: Send + 'static>(&mut self, f: impl FnOnce(&mut RefMentions) -> T + Send + 'static) -> Option<T> {
+        let mut mentions = std::mem::replace(&mut self.mentions, RefMentions::new(self.transcripts.clone()));
+        match tokio::task::spawn_blocking(move || { let out = f(&mut mentions); (mentions, out) }).await {
+            Ok((mentions, out)) => { self.mentions = mentions; Some(out) }
+            Err(_) => None,
+        }
+    }
 
     /// codes(): ALL, the projects' codes and the codes of the issues' keys.
     fn codes(projects: &[LinkProject], issues: &[Value]) -> Vec<String> {
@@ -88,24 +110,38 @@ impl IssueLinks {
             if !selected.contains(&branch) { selected.push(branch); }
         }
         let mut commits: indexmap::IndexMap<String, RefCommit> = indexmap::IndexMap::new();
+        let prefix = format!("{}\u{1f}{}\u{1f}", project.id, project.path);
+        let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
         for branch in selected {
+            let named = keys_of(&branch);
             let keys: Vec<String> = issues
                 .iter()
-                .filter(|i| s(i, "branch") == Some(branch.as_str()) || s(i, "key").is_some_and(|k| keys_of(&branch).iter().any(|b| b == k)))
+                .filter(|i| s(i, "branch") == Some(branch.as_str()) || s(i, "key").is_some_and(|k| named.iter().any(|b| b == k)))
                 .filter_map(|i| s(i, "key").map(str::to_string))
                 .collect();
             let (Some(tip), Some(base)) = (tips.get(&branch), tips.get(default_branch)) else { continue };
             if keys.is_empty() { continue; }
-            let Ok(log) = git::read(&["log", "-500", "--format=%H%x1f%ct%x1f%an%x1f%B%x1e", tip, "--not", base], cwd).await else { continue };
-            if !log.ok { continue; }
-            for raw in log.out.split('\u{1e}') {
-                let fields: Vec<&str> = js_trim(raw).split('\u{1f}').collect();
-                let (hash, at) = (fields.first().copied().unwrap_or(""), fields.get(1).copied().unwrap_or(""));
-                // Number(at): "" is 0, as in TypeScript.
-                let at_n = if js_trim(at).is_empty() { Some(0.0) } else { js_trim(at).parse::<f64>().ok() };
-                let (true, Some(at_n)) = (hex40(hash), at_n.filter(|n| n.is_finite())) else { continue };
-                let author = fields.get(2).copied().unwrap_or("").to_string();
-                let text = fields.get(3..).map(|b| b.join("\u{1f}")).unwrap_or_default();
+            // Both ends are hashes read together: a range never changes, so its rows are read once.
+            let range = format!("{prefix}{tip}\u{1f}{base}");
+            used.insert(range.clone());
+            if !self.commit_cache.contains_key(&range) {
+                self.git_logs += 1;
+                let Ok(log) = git::read(&["log", "-500", "--format=%H%x1f%ct%x1f%an%x1f%B%x1e", tip, "--not", base], cwd).await else { continue };
+                // A failed read is never cached.
+                if !log.ok { continue; }
+                let mut rows: Rows = Vec::new();
+                for raw in log.out.split('\u{1e}') {
+                    let fields: Vec<&str> = js_trim(raw).split('\u{1f}').collect();
+                    let (hash, at) = (fields.first().copied().unwrap_or(""), fields.get(1).copied().unwrap_or(""));
+                    // Number(at): "" is 0, as in TypeScript.
+                    let at_n = if js_trim(at).is_empty() { Some(0.0) } else { js_trim(at).parse::<f64>().ok() };
+                    let (true, Some(at_n)) = (hex40(hash), at_n.filter(|n| n.is_finite())) else { continue };
+                    rows.push((hash.to_string(), at_n, fields.get(2).copied().unwrap_or("").to_string(), fields.get(3..).map(|b| b.join("\u{1f}")).unwrap_or_default()));
+                }
+                self.commit_cache.insert(range.clone(), rows);
+            }
+            for (hash, at_n, author, text) in self.commit_cache.get(&range).cloned().unwrap_or_default() {
+                let (hash, at_n) = (hash.as_str(), at_n);
                 let mut issue_keys: Vec<String> = commits.get(hash).map(|c| c.issue_keys.clone()).unwrap_or_default();
                 for k in keys.iter().cloned().chain(keys_of(&text)) {
                     if !issue_keys.contains(&k) { issue_keys.push(k); }
@@ -115,6 +151,8 @@ impl IssueLinks {
                 commits.insert(hash.to_string(), row);
             }
         }
+        // Ranges this project no longer has (a moved tip or base) go; the others' stay.
+        self.commit_cache.retain(|range, _| !range.starts_with(&prefix) || used.contains(range));
         self.mentions.set_commits(&project.id, commits.into_values().collect());
     }
 
@@ -124,14 +162,18 @@ impl IssueLinks {
             return Err((404, "No issue with that id or key.".into()));
         };
         self.index(projects, issues, Some(s(issue, "projectId"))).await;
-        let reference = issue_ref(issue);
+        let (src, owned, kinds) = (src.clone(), issue.clone(), kinds.clone());
         let decisions: Vec<Value> = self
-            .mentions
-            .issue_decisions(src, &reference)
-            .into_iter()
-            .filter(|(id, _)| kinds.get(id) == Some(&'D'))
-            .map(|(id, citations)| json!({ "id": id, "citations": citations }))
-            .collect();
+            .off_thread(move |mentions| {
+                mentions
+                    .issue_decisions(&src, &issue_ref(&owned))
+                    .into_iter()
+                    .filter(|(id, _)| kinds.get(id) == Some(&'D'))
+                    .map(|(id, citations)| json!({ "id": id, "citations": citations }))
+                    .collect()
+            })
+            .await
+            .ok_or((500, "Reading the citations failed.".to_string()))?;
         Ok(json!({ "issueId": issue.get("id").cloned().unwrap_or(Value::Null), "key": issue.get("key").cloned().unwrap_or(Value::Null), "decisions": decisions }))
     }
 
@@ -140,13 +182,21 @@ impl IssueLinks {
         let Some((id, _, 'D')) = podcode_core::refs::id(raw) else { return Err((400, "Give a decision id such as ACH-D7.".into())) };
         if !kinds.contains_key(&id) { return Err((404, format!("There is no decision {id}."))); }
         self.index(projects, issues, None).await;
-        let mut out = Vec::new();
-        for issue in issues {
-            let reference = issue_ref(issue);
-            if let Some((_, citations)) = self.mentions.issue_decisions(src, &reference).into_iter().find(|(d, _)| *d == id) {
-                out.push(json!({ "issueId": issue.get("id").cloned().unwrap_or(Value::Null), "key": issue.get("key").cloned().unwrap_or(Value::Null), "title": issue.get("title").cloned().unwrap_or(Value::Null), "citations": citations }));
-            }
-        }
+        // The evidence once for every issue, not once per issue: that was ACH-404's stall (ACH-377).
+        let (src, issues, wanted) = (src.clone(), issues.to_vec(), id.clone());
+        let out: Vec<Value> = self
+            .off_thread(move |mentions| {
+                let evidence = mentions.evidence(&src);
+                issues
+                    .iter()
+                    .filter_map(|issue| {
+                        let (_, citations) = mentions.issue_decisions_in(&evidence, &issue_ref(issue)).into_iter().find(|(d, _)| *d == wanted)?;
+                        Some(json!({ "issueId": issue.get("id").cloned().unwrap_or(Value::Null), "key": issue.get("key").cloned().unwrap_or(Value::Null), "title": issue.get("title").cloned().unwrap_or(Value::Null), "citations": citations }))
+                    })
+                    .collect()
+            })
+            .await
+            .ok_or((500, "Reading the citations failed.".to_string()))?;
         Ok(json!({ "id": id, "issues": out }))
     }
 }

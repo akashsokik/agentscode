@@ -122,6 +122,8 @@ pub struct RefMentions {
     dir: PathBuf,
     files: IndexMap<String, FileState>,
     commits: HashMap<String, Vec<RefCommit>>,
+    /// How many times the evidence was built (tests: once per request, ACH-377).
+    pub builds: usize,
 }
 
 /// Something shaped like an id somewhere in a line (/[A-Z][A-Z0-9]{1,5}-[DN][1-9]/), before parsing.
@@ -149,7 +151,7 @@ fn line_id(line: &str) -> Option<&str> {
 
 impl RefMentions {
     pub fn new(transcripts: PathBuf) -> RefMentions {
-        RefMentions { dir: transcripts, files: IndexMap::new(), commits: HashMap::new() }
+        RefMentions { dir: transcripts, files: IndexMap::new(), commits: HashMap::new(), builds: 0 }
     }
 
     /// Read what was added to every transcript since the last call.
@@ -259,21 +261,20 @@ fn read_entry(src: &Sources, state: &mut FileState, agent_id: &str, id: &str, en
         }
     }
 
+/// One request's evidence: every citation of any id in all()'s order, before it is bound to an issue
+/// and deduplicated. Building it is the costly part (each text's ids, issue keys and hash), and it
+/// does not depend on the issue, so a request builds it once and binds it per issue (ACH-377).
+pub struct Evidence {
+    items: Vec<(String, Cited)>,
+}
+
 impl RefMentions {
-    /// Every citation of any id, deduplicated, newest first; narrowed to `issue` when given.
-    pub fn all(&mut self, src: &Sources, issue: Option<&IssueRef>) -> Vec<(String, Cited)> {
+    /// The evidence now: the transcripts read up to date, then the messages, the channel posts and the
+    /// chat entries, as all() visits them.
+    pub fn evidence(&mut self, src: &Sources) -> Evidence {
+        self.builds += 1;
         self.refresh(src);
-        let mut out: Vec<(String, Cited)> = Vec::new();
-        let mut seen: HashSet<String> = HashSet::new();
-        let mut add = |key: String, cited: Cited, seen: &mut HashSet<String>| {
-            // Bind before deduplication: identical reports for different handoffs have different targets.
-            if let Some(issue) = issue {
-                let bound = issue.delegation_id.filter(|d| !d.is_empty()).is_some_and(|d| cited.message_id.as_deref() == Some(d) || cited.reply_to.as_deref() == Some(d));
-                if !cited.issue_keys.iter().any(|k| k == issue.key) && !bound { return; }
-            }
-            if !seen.insert(format!("{}|{}", cited.author, cited.hash)) { return; }
-            out.push((key, cited));
-        };
+        let mut items: Vec<(String, Cited)> = Vec::new();
         let mut live_messages: HashSet<String> = HashSet::new();
         for message in &src.messages {
             live_messages.insert(js_string(message.get("id")));
@@ -292,23 +293,42 @@ impl RefMentions {
                 citation: message_citation(message),
                 message_id: s(message, "id").map(str::to_string),
             };
-            add(format!("message:{}", js_string(message.get("id"))), cited, &mut seen);
+            items.push((format!("message:{}", js_string(message.get("id"))), cited));
         }
         for (_, name, posts) in &src.posts {
             let channel = name.clone().unwrap_or_else(|| "deleted-channel".into());
             for post in posts {
-                if let Some((key, cited)) = self.post_citation(src, post, &channel) { add(key, cited, &mut seen); }
+                if let Some(item) = self.post_citation(src, post, &channel) { items.push(item); }
             }
         }
+        // A message's copy in a chat counts once, and not at all while the message itself is live.
+        let mut copied: HashSet<String> = HashSet::new();
         for (name, state) in &self.files {
             for (entry_id, cited) in &state.cited {
                 if let Some(mid) = &cited.message_id {
-                    if live_messages.contains(mid) || seen.contains(&format!("message:{mid}")) { continue; }
-                    seen.insert(format!("message:{mid}"));
+                    if live_messages.contains(mid) || !copied.insert(mid.clone()) { continue; }
                 }
                 let key = match &cited.message_id { Some(mid) => format!("message:{mid}"), None => format!("chat:{name}:{entry_id}") };
-                add(key, cited.clone(), &mut seen);
+                items.push((key, cited.clone()));
             }
+        }
+        Evidence { items }
+    }
+
+    /// all(): the evidence narrowed to `issue` when given (bound before deduplication: identical
+    /// reports for different handoffs have different targets), each author's same text once, newest
+    /// first.
+    fn bound<'a>(evidence: &'a Evidence, issue: Option<&IssueRef>) -> Vec<&'a (String, Cited)> {
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut out: Vec<&(String, Cited)> = Vec::new();
+        for item in &evidence.items {
+            let cited = &item.1;
+            if let Some(issue) = issue {
+                let bound = issue.delegation_id.filter(|d| !d.is_empty()).is_some_and(|d| cited.message_id.as_deref() == Some(d) || cited.reply_to.as_deref() == Some(d));
+                if !cited.issue_keys.iter().any(|k| k == issue.key) && !bound { continue; }
+            }
+            if !seen.insert(format!("{}|{}", cited.author, cited.hash)) { continue; }
+            out.push(item);
         }
         out.sort_by(|a, b| b.1.at().partial_cmp(&a.1.at()).unwrap_or(std::cmp::Ordering::Equal));
         out
@@ -342,6 +362,12 @@ impl RefMentions {
 
     /// issueDecisions: the decisions in an issue's handoffs, reports, chats and branch commits.
     pub fn issue_decisions(&mut self, src: &Sources, issue: &IssueRef) -> Vec<(String, Vec<Map<String, Value>>)> {
+        let evidence = self.evidence(src);
+        self.issue_decisions_in(&evidence, issue)
+    }
+
+    /// issueDecisions over a request's evidence, built once for every issue it asks about.
+    pub fn issue_decisions_in(&self, evidence: &Evidence, issue: &IssueRef) -> Vec<(String, Vec<Map<String, Value>>)> {
         let mut links: IndexMap<String, Vec<Map<String, Value>>> = IndexMap::new();
         let mut add = |found: &[String], citation: Map<String, Value>| {
             for id in found.iter().filter(|id| decision_id(id)) {
@@ -349,7 +375,7 @@ impl RefMentions {
                 if !sources.iter().any(|c| c.get("key") == citation.get("key")) { sources.push(citation.clone()); }
             }
         };
-        for (key, cited) in self.all(src, Some(issue)) {
+        for (key, cited) in Self::bound(evidence, Some(issue)) {
             let mut c = Map::new();
             c.insert("key".into(), json!(key));
             c.insert("ts".into(), cited.ts.clone());
