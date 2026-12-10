@@ -36,7 +36,11 @@ impl Service for RefsService {
                     (!code.is_empty()).then(|| (code, text("name"), text("path")))
                 })
                 .collect(),
-            Err(_) => vec![],
+            Err(_) => {
+                // A task already holds the Store (a flush): the folders are recorded at the next start.
+                eprintln!("[refs] the Store was busy at start: project folders not recorded this time");
+                vec![]
+            }
         };
         match writer.start(&projects) {
             Some((added, skipped)) if !added.is_empty() || !skipped.is_empty() => {
