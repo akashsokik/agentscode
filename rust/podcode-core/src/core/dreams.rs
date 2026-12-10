@@ -4,9 +4,9 @@
 //! server/app.ts and AgentManager do. Home files are written by the library, byte for byte as
 //! TypeScript writes them. Changes reach the windows through the core hub as the same events.
 //!
-//! Not here: running a dream (POST /api/agents/:id/dream, and the scheduled dreams after a turn),
-//! which needs the model host and the turn loop, and the agents' tools through /api/comms. Both are
-//! ACH-361.
+//! ACH-361: dreams run here too. POST /api/agents/:id/dream dreams now; the turn loop counts each
+//! turn in .dream.json and fires the scheduled dreams (session-end, idle) through [`DreamsControl`];
+//! the model is the agent's own engine (core/dream_model.rs).
 
 use super::router::{not_ported, CoreRequest, CoreRouter, Params};
 use super::runtime::{Runtime, Service};
@@ -16,7 +16,7 @@ use hyper::{header::CONTENT_TYPE, Method, Response, StatusCode};
 use podcode_core::core_routes::events::{Audience, ServerEvent};
 use podcode_core::dreams::{
     self,
-    dream::{Model, ModelRequest, ModelResult},
+    dream::Model,
     dreamer::{Dreamer, Host, Snapshot},
     archive::Git,
     attachments::Attachments,
@@ -61,15 +61,6 @@ impl dreams::Runtime for SystemClock {
     }
 }
 
-/// No dream runs here yet (ACH-361): a model that refuses.
-struct NoModel;
-
-impl Model for NoModel {
-    fn run<'a>(&'a self, _request: ModelRequest<'a>) -> Pin<Box<dyn Future<Output = dreams::Result<ModelResult>> + Send + 'a>> {
-        Box::pin(async { Err(Error::new(503, "Dreaming is not running in the Rust core yet.")) })
-    }
-}
-
 /// A change to core state a library call asked for. The library's host hooks are synchronous and the
 /// core Store sits behind an async lock, so the route applies these once the call returns.
 enum Effect {
@@ -80,11 +71,14 @@ enum Effect {
     Note { agent_id: String, draft: Value, at: i64 },
 }
 
-/// What the dreamer asks of the core: the homes, the profile, events. Dreams themselves are ACH-361.
+/// What the dreamer asks of the core: the homes, the profile, events, the agents and their model.
 struct DreamHost {
     homes: AgentHomes,
     profile: ProfileStore,
-    model: NoModel,
+    model: super::dream_model::EngineModel,
+    /// The agents as the Store last showed them (the dreamer's host calls are synchronous; the Store
+    /// sits behind an async lock the turn loop may hold): refreshed before each dream and turn count.
+    records: super::dream_model::Records,
     core: Weak<Runtime>,
     data_dir: PathBuf,
     effects: Mutex<Vec<Effect>>,
@@ -109,9 +103,12 @@ impl Host for DreamHost {
         &self.model
     }
 
-    /// Only a dream asks for the live agent (ACH-361).
-    fn agent(&self, _id: &str) -> Option<Snapshot> {
-        None
+    /// The agent as the Store last showed it; its generation is its createdAt, so an agent removed and
+    /// made again under the same id is another (manager.ts compares the instance).
+    fn agent(&self, id: &str) -> Option<Snapshot> {
+        let record = self.records.lock().unwrap().get(id).cloned()?;
+        let agent: Agent = serde_json::from_value(record.clone()).ok()?;
+        Some(Snapshot { agent, dreaming: record["dreaming"] == true, generation: record["createdAt"].as_f64().unwrap_or(0.0) as u64 })
     }
 
     /// The agent's transcript, as TypeScript's Store reads it: a later line with the same id wins and
@@ -120,8 +117,8 @@ impl Host for DreamHost {
         read_transcript(&self.data_dir.join("transcripts").join(format!("{id}.jsonl")))
     }
 
-    fn busy(&self, _id: &str) -> bool {
-        false
+    fn busy(&self, id: &str) -> bool {
+        self.core.upgrade().and_then(|c| c.turns()).is_some_and(|t| t.busy(id))
     }
 
     fn broadcast(&self, event: Value) {
@@ -200,10 +197,12 @@ pub struct Inner {
 impl Inner {
     fn new(core: &Arc<Runtime>) -> Self {
         let clock: Arc<dyn dreams::Runtime> = Arc::new(SystemClock);
+        let records: super::dream_model::Records = Arc::default();
         let host = Arc::new(DreamHost {
             homes: AgentHomes::new(core.data_dir.join("agents"), clock.clone()),
             profile: ProfileStore::new(core.data_dir.clone(), clock),
-            model: NoModel,
+            model: super::dream_model::EngineModel { core: Arc::downgrade(core), records: records.clone() },
+            records,
             core: Arc::downgrade(core),
             data_dir: core.data_dir.clone(),
             effects: Mutex::new(Vec::new()),
@@ -537,6 +536,11 @@ impl Service for DreamsService {
         }))?;
         // The user profile (dataDir/user.md): entries and the proposals waiting for approval.
         // Dreaming: the agent's dreams and stats, undo, the soul proposal, every agent's stats.
+        // Dream now (ACH-361): 409 at once when it may not; a dream that starts reports through events.
+        add(router, c, Method::POST, "/api/agents/:id/dream", |inner, req| Box::pin(async move {
+            let answer = inner.dream_now_route(param(&req.params, "id")).await?;
+            Ok(json_reply(StatusCode::ACCEPTED, &answer))
+        }))?;
         add(router, c, Method::GET, "/api/agents/:id/dreams", |inner, req| Box::pin(async move {
             let agent = inner.agent(param(&req.params, "id")).await?;
             ok(inner.dreams(&agent)?)
@@ -645,7 +649,75 @@ impl Service for DreamsService {
     }
 
     fn start(&self, core: Arc<Runtime>) {
-        let _ = self.inner.set(Arc::new(Inner::new(&core)));
+        let inner = Arc::new(Inner::new(&core));
+        let _ = self.inner.set(inner.clone());
+        core.set_dreams(Arc::new(Control(inner)));
+    }
+}
+
+// ---- dream runs (ACH-361) -------------------------------------------------------------------
+
+impl Inner {
+    /// The agent's record for the dreamer's host, as the Store shows it now (None: gone).
+    fn refresh(&self, id: &str, record: Option<&Value>) {
+        let mut records = self.host.records.lock().unwrap();
+        match record {
+            Some(r) => { records.insert(id.to_string(), r.clone()); }
+            None => { records.remove(id); }
+        }
+    }
+
+    /// manager.ts dream(): a gated dream in the background; what it notes and changes is applied after.
+    fn spawn_dream(self: &Arc<Self>, id: String, reason: Option<String>) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let inner = self.clone();
+        runtime.spawn(async move {
+            let outcome = match &reason {
+                Some(reason) => inner.dreamer.maybe(&id, reason).await,
+                None => inner.dreamer.dream_now(&id).await,
+            };
+            if let Err(err) = outcome {
+                match &reason {
+                    Some(reason) => eprintln!("[dream] {reason} dream failed: {}", err.message),
+                    None => eprintln!("[dream] Dream now failed: {}", err.message),
+                }
+            }
+            inner.apply_effects().await;
+        });
+    }
+
+    /// POST /api/agents/:id/dream: 404 for no agent, 409 when it may not dream now; otherwise 202 and
+    /// the dream runs on, reporting through `dream` events.
+    async fn dream_now_route(self: &Arc<Self>, id: &str) -> Result<Value, Error> {
+        let core = self.host.core.upgrade().ok_or_else(|| Error::new(503, "The core is stopping."))?;
+        let record = core.store.lock().await.agent(id).cloned().ok_or_else(|| Error::new(404, "No agent with that id."))?;
+        self.refresh(id, Some(&record));
+        let snapshot = self.host.agent(id).ok_or_else(|| Error::new(404, "No agent with that id."))?;
+        if let Some(reason) = self.dreamer.blocked(&snapshot, true)? {
+            return Err(Error::new(409, reason));
+        }
+        self.spawn_dream(id.to_string(), None);
+        Ok(json!({ "ok": true }))
+    }
+}
+
+/// The turn loop's part (runtime::DreamsControl): manager.ts dreamer.turnEnded and dream().
+struct Control(Arc<Inner>);
+
+impl super::runtime::DreamsControl for Control {
+    fn turn_ended(&self, record: &Value) {
+        let id = record["id"].as_str().unwrap_or("").to_string();
+        self.0.refresh(&id, Some(record));
+        let Ok(agent) = serde_json::from_value::<Agent>(record.clone()) else { return };
+        if let Err(err) = self.0.dreamer.turn_ended(&agent) {
+            eprintln!("[dream] could not count {}'s turn: {}", agent.name, err.message);
+        }
+    }
+
+    fn maybe(&self, record: &Value, reason: &str) {
+        let id = record["id"].as_str().unwrap_or("").to_string();
+        self.0.refresh(&id, Some(record));
+        self.0.spawn_dream(id, Some(reason.to_string()));
     }
 }
 

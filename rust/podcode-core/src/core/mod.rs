@@ -36,6 +36,8 @@ pub mod super_gate;
 pub mod super_commands;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
+// ACH-361: a dream's model run on the agent's own engine.
+pub mod dream_model;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
 pub mod ref_mentions;
 pub mod issue_links;
