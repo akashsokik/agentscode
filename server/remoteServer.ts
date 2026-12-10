@@ -26,7 +26,7 @@ import { remoteBrowserTabs, remoteTabAllowed, STREAM } from '../shared/remoteBro
 import { friendlyMachineName } from '../shared/machineName.ts';
 import { sliceUnits } from '../shared/clip.ts';
 import { BrowserStreams, bridgeStreamPort } from './browserStreams.ts';
-import type { ServerEvent } from '../shared/types.ts';
+import type { Agent, ServerEvent, Snapshot } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 import { sendId } from '../shared/sendId.ts';
@@ -470,8 +470,9 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     next();
   });
   // The snapshot without the profile and the SuperAgent's state; it stands in for the shared route.
-  app.get('/api/state', (_req: Request, res: Response) => {
-    res.json(remoteSnapshot(manager.snapshot(), deviceOf(res).id));
+  // Under core=rust the core's snapshot, read now (ACH-410): a 503 when it can't answer, never the boot copy.
+  app.get('/api/state', async (_req: Request, res: Response) => {
+    res.json(remoteSnapshot((await manager.coreReads.load()).snapshot(), deviceOf(res).id));
   });
 
   // Creating and deleting agents and adding a project (ACH-92, ACH-D127, ACH-D128, ACH-D129). Each
@@ -539,6 +540,11 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
   // every agent counts as the SuperAgent, so its local events never leak (ACH-365).
   const isSuper = (id: unknown) => {
     try { return superIn(manager.coreReads.agents(), id); } catch { return true; }
+  };
+  // The agents as last read, for what can't wait for a read (a tab list, a stream's admit): none before
+  // the first read under core=rust, so no agent's tab shows from the boot copy (ACH-410).
+  const readAgents = (): Agent[] => {
+    try { return manager.coreReads.agents(); } catch { return []; }
   };
   // core=ts checks at once, as before; core=rust reads the core first (a 503 when it can't answer).
   const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
@@ -626,7 +632,8 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
   const streams = new BrowserStreams({
     port: bridgeStreamPort(manager.browser),
     tab: id => manager.browser.tab(id),
-    agents: () => manager.snapshot().agents,
+    // As last read (ACH-410): before any read, no agent, so no tab is admitted rather than one from the boot copy.
+    agents: () => readAgents(),
     available: () => manager.browser.available,
   });
   const stopFrames = manager.browser.onFrame((tabId, bytes) => streams.frame(tabId, bytes));
@@ -661,14 +668,20 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
       if (!device) return refuse(401);
     }
     if (browserTabId) {
-      // Only an agent's tab, not the SuperAgent's, within the per-device limits: before the socket opens.
-      const refusal = streams.admit(browserTabId, device.id);
-      if (refusal) return refuse(refusal.status, { error: refusal.error, code: refusal.code });
-      browserWss.handleUpgrade(req, socket, head, ws => {
-        connections.trackWebSocket(device.id, ws);
-        ws.on('error', () => ws.terminate());
-        streams.attach(browserTabId, { id: device.id, name: friendlyMachineName(device.name) }, ws);
-      });
+      const open = (who: RemoteDevice) => {
+        // Only an agent's tab, not the SuperAgent's, within the per-device limits: before the socket opens.
+        const refusal = streams.admit(browserTabId, who.id);
+        if (refusal) return refuse(refusal.status, { error: refusal.error, code: refusal.code });
+        browserWss.handleUpgrade(req, socket, head, ws => {
+          connections.trackWebSocket(who.id, ws);
+          ws.on('error', () => ws.terminate());
+          streams.attach(browserTabId, { id: who.id, name: friendlyMachineName(who.name) }, ws);
+        });
+      };
+      // Under core=rust whose tab it is comes from the core, read now (ACH-410).
+      if (!manager.coreIsRust) return open(device);
+      const who = device;
+      manager.coreReads.load().then(() => open(who), () => refuse(503, { error: 'The Rust core cannot answer right now.', code: 'core-unavailable' }));
       return;
     }
     const wss = terminalId ? terminalWss : feed;
@@ -681,9 +694,14 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
       // Not the SuperAgent's memory, dreams or soul proposal either.
       // Nor another device's agents' mail with this Mac's agents (ACH-112).
       hub.add(ws, event => ('agentId' in event && SUPER_LOCAL_EVENTS.has(event.type) && isSuper(event.agentId) ? null : remoteEvent(event, device.id)));
-      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(manager.snapshot(), device.id) }));
-      hub.send(ws, { type: 'terminals', terminals: terminals.list() });
-      hub.send(ws, browserTabs());
+      const greet = (snapshot: Snapshot) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'snapshot', data: remoteSnapshot(snapshot, device.id) }));
+        hub.send(ws, { type: 'terminals', terminals: terminals.list() });
+        hub.send(ws, browserTabs());
+      };
+      // Under core=rust the core's snapshot, read now (ACH-410); a socket the core can't greet is closed.
+      if (!manager.coreIsRust) greet(manager.snapshot());
+      else manager.coreReads.load().then(view => greet(view.snapshot()), () => ws.close(1011, 'The Rust core cannot answer right now.'));
     });
   };
   server.on('upgrade', onUpgrade);
@@ -700,7 +718,7 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
   const stopRevokes = internal ? () => undefined : access.onRevoke(revokeDevice);
   // Agents' browser tabs (ACH-96): the whole list after any change, to paired devices only.
   const browserTabs = (opened?: string): ServerEvent => {
-    const agents = manager.snapshot().agents;
+    const agents = readAgents();
     const tab = opened ? manager.browser.tab(opened) : undefined;
     return { type: 'browserTabs', tabs: remoteBrowserTabs(manager.browser.tabList(), agents), ...(tab && remoteTabAllowed(tab, agents) === 'ok' ? { opened } : {}) };
   };

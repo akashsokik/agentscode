@@ -515,6 +515,9 @@ pub const PAIRED_STATUS: &str = "/api/core/paired-mail/status";
 pub const PEER_MESSAGE: &str = "/api/core/peer-message";
 pub const PEER_PENDING: &str = "/api/core/peer-pending";
 pub const PEER_COLLECTED: &str = "/api/core/peer-collected";
+/// Every message the Store holds, for TypeScript's reads under core=rust (server/coreReads.ts, ACH-410):
+/// the snapshot carries only the last 500, and the Work rows look through all of them.
+pub const MESSAGES: &str = "/api/core/messages";
 /// The agents' tool calls (comms_tools.rs); an open route: the bearer token says who calls.
 pub const COMMS: &str = "/api/comms";
 
@@ -620,6 +623,10 @@ impl Service for CommsService {
         self.route(router, Method::POST, PEER_MESSAGE, |core, comms, _, req| Box::pin(async move {
             let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             mail_answer(comms.peer_message(&core, &js::string(jsjson::get(&b, "deviceId")), &b["message"]).await)
+        }))?;
+        self.route(router, Method::GET, MESSAGES, |core, _, _, _req| Box::pin(async move {
+            let messages = core.store.lock().await.messages().to_vec();
+            json_answer(StatusCode::OK, &Value::Array(messages))
         }))?;
         self.route(router, Method::GET, PEER_PENDING, |core, comms, _, req| Box::pin(async move {
             let device = device_of(&req.req);
