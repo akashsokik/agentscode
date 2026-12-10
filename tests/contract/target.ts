@@ -491,7 +491,7 @@ async function startInproc(options: StartOptions): Promise<Target> {
   const run = await makeRun();
   await seeded(run, options.seed);
   const key = randomBytes(32).toString('hex');
-  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock }, { MachineStore, plainSealer }, { Machines }, { linkMachines }, { writeBridgeToken }] = await Promise.all([
+  const [{ Store }, { Hub }, { AgentManager }, { createServer }, { Terminals }, { UsageTracker }, { UserKey }, { ContractClock, contractClockStart }, { MachineStore, plainSealer }, { Machines }, { linkMachines }, { writeBridgeToken }] = await Promise.all([
     import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/app.ts'),
     import('../../server/terminals.ts'), import('../../server/usage.ts'), import('../../server/userAuth.ts'), import('../../server/contract.ts'),
     import('../../server/machineStore.ts'), import('../../server/machines.ts'), import('../../server/pairedMail.ts'), import('../../server/browserBridge.ts'),
@@ -507,7 +507,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
   const sockets = new Set<import('node:net').Socket>();
   let terminals: InstanceType<typeof Terminals> | null = null;
   let machines: InstanceType<typeof Machines> | null = null;
-  const clock = new ContractClock();
+  // PODCODE_CONTRACT_CLOCK_MS: where this run's clock starts, as the child servers take it (ACH-441).
+  const clock = new ContractClock(contractClockStart(options.env ?? {}));
   let latestCode = '';
   const boot = async () => {
     const store = new Store(run.data);
