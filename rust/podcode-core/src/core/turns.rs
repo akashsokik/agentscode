@@ -337,7 +337,7 @@ impl TurnHost for Seams {
 
 impl super::runtime::TurnsControl for Seams {
     fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
-    fn switch_engine(&self, agent: &str, change: Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), (u16, String)>> + Send>> {
+    fn switch_engine(&self, agent: &str, change: Value) -> super::runtime::Switching {
         let (tx, rx) = oneshot::channel();
         let sent = self.0.tx.send(Cmd::SwitchEngine { agent: agent.into(), change, reply: tx }).is_ok();
         Box::pin(async move {

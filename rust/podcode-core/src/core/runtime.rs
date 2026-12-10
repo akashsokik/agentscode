@@ -25,10 +25,13 @@ use std::{
 
 /// What the rest of the core asks of the turn loop (ACH-416): whether an agent's runner is busy, and
 /// an engine switch, which disposes of its runner first. Set by the turns service at start.
+/// An engine switch's outcome: done, or the status and words the route answers with.
+pub type Switching = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), (u16, String)>> + Send>>;
+
 pub trait TurnsControl: Send + Sync {
     fn busy(&self, agent: &str) -> bool;
     /// manager.ts switchEngine: `change` is `{to, model, effort, tier}`; Err is the status and words.
-    fn switch_engine(&self, agent: &str, change: Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), (u16, String)>> + Send>>;
+    fn switch_engine(&self, agent: &str, change: Value) -> Switching;
 }
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
