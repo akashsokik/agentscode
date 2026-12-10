@@ -1,0 +1,21 @@
+{
+  "about": "ACH-446 (the R13 gate): who takes each route that still reaches the TypeScript server off it, as scripts/contract-core-report.mjs --no-ts-server lists them. A key is a method and route as the report names it, or a prefix ending in *. Each group is one follow-up issue; R13c (Electron without the TypeScript server) waits on them.",
+  "owners": {
+    "POST /api/auth/socket-ticket": "R13 follow-up: the app's socket in the core (socket tickets and WS /ws)",
+    "WS /ws": "R13 follow-up: the app's socket in the core (socket tickets and WS /ws)",
+    "POST /api/internal/machines/*": "R13 follow-up: internal refs and machines (the core's own calls into TypeScript)",
+    "POST /api/internal/work/*": "R13 follow-up: internal refs and machines (the core's own calls into TypeScript)",
+    "GET /api/internal/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
+    "GET /api/browser/tabs": "R13 follow-up: browser tabs without TypeScript (ACH-445's bridge)",
+    "POST /api/front/check": "R13 follow-up: the front door's and push guard's checks in the core",
+    "POST /api/push-guard/check": "R13 follow-up: the front door's and push guard's checks in the core",
+    "POST /api/push-guard/redeem": "R13 follow-up: the front door's and push guard's checks in the core",
+    "WS /ws/terminal/*": "R13 follow-up: terminal sockets in the core",
+    "GET /api/update/local": "R13 follow-up: the local update routes in the core",
+    "POST /api/update/local": "R13 follow-up: the local update routes in the core",
+    "GET /login": "R13 follow-up: pages and statics in the core (login, statics, remote identity)",
+    "GET /__remote/identity": "R13 follow-up: pages and statics in the core (login, statics, remote identity)",
+    "GET /demos/*": "R13 follow-up: pages and statics in the core (login, statics, remote identity)",
+    "GET /folder/*": "R13 follow-up: pages and statics in the core (login, statics, remote identity)"
+  }
+}
