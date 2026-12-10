@@ -24,9 +24,11 @@ const STANDS_FOR = '100.64.0.7';
 const LISTENS_AS = 4330;
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(name => name.trim());
 const child = targetKind() === 'ts' || targetKind() === 'rust';
-const underCoreRust = coreKind() === 'rust' ? 'core=rust: the core hub does not merge paired machines yet, and the family stands aside there' : false;
+const underCoreRust = coreKind() === 'rust' ? 'core=rust: podcode-core holds the machines there (ACH-389)' : false;
 const typescriptMachines = { skip: underCoreRust || (!child ? 'needs a child server the harness starts' : families.includes('remote') ? 'this run switches the remote family on for every test' : false) };
-const rustMachines = { skip: underCoreRust || (targetKind() === 'rust' ? false : 'podcode-core holds the machines with target=rust only') };
+const rustMachines = { skip: targetKind() === 'rust' ? false : 'podcode-core holds the machines with target=rust only' };
+/** Under core=rust no turn starts until the turn loop is live there (ACH-346): an agent has no token to call its tools with. */
+const turnsLive = coreKind() !== 'rust';
 
 async function waitFor<T>(what: string, check: () => T | Promise<T>, ms = 15_000): Promise<NonNullable<T>> {
   const until = Date.now() + ms;
@@ -121,30 +123,7 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
 
   // This machine's agents see the mini's agent and message it (ACH-112): what the manager reads of the
   // machines, and what it asks of them. Only the agent's own token, as an agent calls its tools.
-  await t.api.settings({ superPaused: true });
-  const home = await t.api.addProject({ path: t.dir('project'), name: 'Here' });
-  // A lead: only leads and the SuperAgent delegate.
-  const ada = await t.api.createAgent({ name: 'Ada', projectId: home.id, engine: 'antigravity', role: 'lead', autonomy: 'full', worktree: false });
-  await t.api.setProjectLead(home.id, { leadId: ada.id });
-  await t.api.send(ada.id, `Contract turn for ${ada.id}`);
-  const turn = await t.engines.nextTurn({ text: `Contract turn for ${ada.id}` });
-  const tool = async (name: string, args: Record<string, unknown> = {}) => {
-    const response = await t.http('POST', '/api/comms', { tool: name, args }, { 'x-podcode-user': '', Authorization: `Bearer ${turn.token}` });
-    assert.equal(response.status, 200, `${name}: ${response.text.slice(0, 500)}`);
-    return typeof response.json?.podcodeMidTurnMail === 'string' ? response.json.result : response.json;
-  };
-  const seen = await waitFor('the mini\'s agent in list_agents', async () => ((await tool('list_agents')) as any[]).find(a => a.id === ns && a.canMessage));
-  assert.equal(seen.name, 'Mo two');
-  const receipt = await tool('send_message', { to_agent_id: ns, text: 'Please check the build on the mini.', expects_reply: false });
-  assert.equal(receipt.toAgentId, ns, receipt);
-  await waitFor('the message on the mini', () => mini.manager.snapshot().messages.some((m: any) => m.text === 'Please check the build on the mini.' && m.toAgentId === mini.agent.id));
-  // ACH-D145 limit 6: a delegation's project code stays tracked on the sending machine; the mini never gets it.
-  const delegated = await tool('delegate_task', { to_agent_id: ns, kind: 'review', task: 'Review feat/x at abc1234.', acceptance_criteria: 'Typecheck and tests pass.', project: 'ALL' });
-  assert.equal(delegated.delegation?.kind, 'review', JSON.stringify(delegated));
-  const there = await waitFor('the delegation on the mini', () => mini.manager.snapshot().messages.find((m: any) => m.delegation?.task === 'Review feat/x at abc1234.'));
-  assert.equal(there.delegation?.project, undefined, 'a project code is the sending machine\'s own');
-  assert.equal(there.delegation?.issue, undefined);
-  assert.ok(((await tool('list_delegations')) as any[]).some(d => d.messageId === delegated.id), 'tracked on the sending machine');
+  if (turnsLive) await agentsMessageTheMini(t, mini, ns);
 
   // A transcript is read there; what stays on this machine refuses the mini's objects.
   const entries = await t.http('GET', `/api/agents/${ns}/entries`);
@@ -173,6 +152,35 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   assert.ok(!after.agents.some((a: any) => String(a.id).startsWith(`${id}--`)), 'its agents are gone from here');
   assert.deepEqual((await t.http('GET', '/api/machines')).json, []);
   await window.close();
+}
+
+/** This machine's lead sees the mini's agent in list_agents and messages it, and its delegation keeps its project here (ACH-D145 limit 6). */
+async function agentsMessageTheMini(t: Target, mini: Mini, ns: string): Promise<void> {
+  await t.api.settings({ superPaused: true });
+  const home = await t.api.addProject({ path: t.dir('project'), name: 'Here' });
+  // A lead: only leads and the SuperAgent delegate.
+  const ada = await t.api.createAgent({ name: 'Ada', projectId: home.id, engine: 'antigravity', role: 'lead', autonomy: 'full', worktree: false });
+  await t.api.setProjectLead(home.id, { leadId: ada.id });
+  await t.api.send(ada.id, `Contract turn for ${ada.id}`);
+  const turn = await t.engines.nextTurn({ text: `Contract turn for ${ada.id}` });
+  const tool = async (name: string, args: Record<string, unknown> = {}) => {
+    const response = await t.http('POST', '/api/comms', { tool: name, args }, { 'x-podcode-user': '', Authorization: `Bearer ${turn.token}` });
+    assert.equal(response.status, 200, `${name}: ${response.text.slice(0, 500)}`);
+    return typeof response.json?.podcodeMidTurnMail === 'string' ? response.json.result : response.json;
+  };
+  const seen = await waitFor('the mini\'s agent in list_agents', async () => ((await tool('list_agents')) as any[]).find(a => a.id === ns && a.canMessage));
+  assert.equal(seen.name, 'Mo two');
+  const receipt = await tool('send_message', { to_agent_id: ns, text: 'Please check the build on the mini.', expects_reply: false });
+  assert.equal(receipt.toAgentId, ns, receipt);
+  await waitFor('the message on the mini', () => mini.manager.snapshot().messages.some((m: any) => m.text === 'Please check the build on the mini.' && m.toAgentId === mini.agent.id));
+  // ACH-D145 limit 6: a delegation's project code stays tracked on the sending machine; the mini never gets it.
+  const delegated = await tool('delegate_task', { to_agent_id: ns, kind: 'review', task: 'Review feat/x at abc1234.', acceptance_criteria: 'Typecheck and tests pass.', project: 'ALL' });
+  assert.equal(delegated.delegation?.kind, 'review', JSON.stringify(delegated));
+  const there = await waitFor('the delegation on the mini', () => mini.manager.snapshot().messages.find((m: any) => m.delegation?.task === 'Review feat/x at abc1234.'));
+  assert.equal(there.delegation?.project, undefined, 'a project code is the sending machine\'s own');
+  assert.equal(there.delegation?.issue, undefined);
+  assert.ok(((await tool('list_delegations')) as any[]).some(d => d.messageId === delegated.id), 'tracked on the sending machine');
+
 }
 
 test('TypeScript\'s Machines: pair with a machine and work with its agents', typescriptMachines, async () => {

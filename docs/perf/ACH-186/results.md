@@ -131,7 +131,7 @@ node docs/perf/ACH-185/profile-all.mjs /tmp/ach186-after-dist /tmp/ach186-after-
 `before-*.txt` / `final-*.txt` preserve exact metric/error output; `after-profile-mapped.json` keeps
 mapped diagnostic top costs. Original raw profiles, instrumented build/counter hooks and functional
 scenario are available in Pia's workspace at
-`/Users/akashswamy/.podcode/agents/4d248470-b3e6-4188-9af1-1377964b1a1d/workspace/ach186-benchmark`.
+`$HOME/.podcode/agents/4d248470-b3e6-4188-9af1-1377964b1a1d/workspace/ach186-benchmark`.
 These paths are evidence references, not runtime dependencies. The normal CPU method is the committed
 ACH-185 harness, unchanged by this slice.
 

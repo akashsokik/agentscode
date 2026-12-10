@@ -1,6 +1,6 @@
 /**
- * What a paired Mac is called on screen (ACH-D135): a host name such as "Akashs-Mac-mini.local"
- * shows as "Akashs Mac mini" (".local" dropped, hyphens to spaces), keeping the " (address)" the
+ * What a paired Mac is called on screen (ACH-D135): a host name such as "Office-Mac-mini.local"
+ * shows as "Office Mac mini" (".local" dropped, hyphens to spaces), keeping the " (address)" the
  * server adds when two machines would share a name. A name without ".local" is one the user gave
  * it, and shows as written. Display only: stored names, uniqueness and matching stay on the raw name.
  */

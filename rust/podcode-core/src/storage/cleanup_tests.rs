@@ -260,10 +260,27 @@ fn identities_are_typescripts() {
 #[test]
 fn paths_resolve_and_relate_as_nodes_path_module() {
     assert_eq!(resolve(Path::new("/a/b/../c/./d")), PathBuf::from("/a/c/d"));
+    assert_eq!(resolve(Path::new("/../a/..")), PathBuf::from("/"), "never above the root");
+    assert_eq!(resolve(Path::new("a/../../b")), PathBuf::from("/b"), "no root: from /, as before");
     assert_eq!(relative(Path::new("/a/b"), Path::new("/a/b/c/d")), "c/d");
     assert_eq!(relative(Path::new("/a/b"), Path::new("/a/x")), "../x");
     assert_eq!(relative(Path::new("/a/b"), Path::new("/a/b")), "");
     assert!(within(Path::new("/a"), Path::new("/a/b")) && !within(Path::new("/a"), Path::new("/a")) && !within(Path::new("/a/b"), Path::new("/a/bc")));
     assert!(is_output("build-web") && !is_output("build-") && is_output(".vite") && !is_output("src"));
     assert!(is_backup_name("storage-cleanup-1796000000000-0123456789abcdef") && !is_backup_name("storage-cleanup-17960000000-0123456789abcdef"));
+}
+
+/// ACH-414: on Windows the drive stays, verbatim (canonicalized) paths included, so a data dir on C:
+/// is never read as a folder on the current drive.
+#[cfg(windows)]
+#[test]
+fn windows_paths_keep_their_drive() {
+    assert_eq!(resolve(Path::new(r"C:\Users\me\.podcode\..\data")), PathBuf::from(r"C:\Users\me\data"));
+    assert_eq!(resolve(Path::new(r"\\?\C:\Users\me\.podcode")), PathBuf::from(r"\\?\C:\Users\me\.podcode"));
+    assert_eq!(resolve(Path::new(r"C:\..")), PathBuf::from(r"C:\"));
+    assert_eq!(relative(Path::new(r"C:\data"), Path::new(r"C:\data\backups\x")), "backups/x");
+    assert!(within(Path::new(r"C:\data"), Path::new(r"C:\data\b")) && !within(Path::new(r"C:\data"), Path::new(r"D:\data\b")));
+    // The data dir the route tests use: a real temp folder, found as it is.
+    let dir = tempfile::tempdir().unwrap();
+    assert!(std::fs::metadata(resolve(dir.path())).unwrap().is_dir());
 }
