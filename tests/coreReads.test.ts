@@ -101,6 +101,32 @@ test('core=rust: a read for the Work rows has the whole mail, not the snapshot\'
   }
 });
 
+test('core=rust: Work keeps the whole mail when a read without it lands between its mail read and its use (ACH-422)', async () => {
+  const mail = Array.from({ length: 600 }, (_, i) => message(`m${i}`, `text ${i}`));
+  const state = { agents: [agent('a1', 'Ada')], projects: [], messages: mail.slice(-500), mail, super: { issues: [] } as { issues: unknown[] } };
+  const core = await fakeCore(state);
+  const h = harness();
+  try {
+    const reads = rustReads({ base: core.base, key: () => KEY });
+    h.manager.useCoreReads(reads);
+    const work = h.manager.work as unknown as { ctx: { messages(): PeerMessage[] } };
+    await reads.load();
+    assert.throws(() => work.ctx.messages(), (err: unknown) => err instanceof CoreUnavailable && err.status === 503, 'no mail read yet: never the snapshot\'s last 500');
+    // Work's read (coreProjects), then a tab change's read without the mail while Work awaits git.
+    await reads.load({ mail: true });
+    await reads.load();
+    assert.equal(reads.messages().length, 500, 'the shared view is the tab read\'s');
+    assert.equal(work.ctx.messages().length, 600, 'Work still has every message');
+    assert.equal(work.ctx.messages()[0].id, 'm0', 'the oldest too');
+    // The next mail read replaces it.
+    state.mail = [...mail, message('m600', 'new')];
+    await reads.load({ mail: true });
+    assert.equal(work.ctx.messages().length, 601);
+  } finally {
+    await core.close();
+  }
+});
+
 test('core=rust: a read the core cannot answer is a 503 (down, not the core answering, refused, or without the state)', async () => {
   const core = await fakeCore({ agents: [], projects: [], messages: [], super: { issues: [] } });
   try {
@@ -125,6 +151,7 @@ test('core=ts: the reads are this server\'s own live state, as before', async ()
   const view = await h.manager.coreReads.load();
   assert.deepEqual(view.agents().map(a => a.id), [ada.id]);
   assert.equal(h.manager.coreReads.messages(), (h.manager as unknown as { store: { messages: PeerMessage[] } }).store.messages);
+  assert.equal(h.manager.coreReads.mail(), (h.manager as unknown as { store: { messages: PeerMessage[] } }).store.messages, 'Work\'s mail is the live mail');
   assert.deepEqual(view.snapshot().agents.map(a => a.id), [ada.id], 'the snapshot is the live one');
   const own = ownReads({ snapshot: () => ({}) as never, agents: () => [], projects: () => [], issues: () => [], messages: () => [] });
   assert.deepEqual((await own.load()).agents(), []);

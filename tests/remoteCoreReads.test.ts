@@ -240,6 +240,31 @@ test('core=rust: whose tab it is comes from the core: the tab lists and a stream
   }
 });
 
+test('core=rust: a hand-back at this Mac ends a device\'s control even while the core cannot answer (ACH-422)', async () => {
+  const h = await boot();
+  try {
+    const viewer = h.socket('/ws/browser/t1');
+    await viewer.opened;
+    const state = () => viewer.frames.filter(f => f.t === 'state').at(-1);
+    await until('the first state', () => Boolean(state()));
+    viewer.ws.send(JSON.stringify({ t: 'take-over' }));
+    await until('control on this Mac', () => h.main.ops('control').length === 1);
+    await until('driving', () => state()?.controller === 'you');
+    // This Mac shows the tab as the device's (paused for its agent).
+    h.main.tabs([tabState('t1', 'a1', { paused: true }), tabState('ts', 's1')]);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(state()?.controller, 'you', 'still the device\'s');
+    // The core goes down; the person at this Mac takes the tab back.
+    h.core.set(false);
+    h.main.tabs([tabState('t1', 'a1', { paused: false }), tabState('ts', 's1')]);
+    await until('the device\'s control ends', () => state()?.controller !== 'you', 2000);
+    assert.equal(state()?.controller, null);
+    viewer.ws.close();
+  } finally {
+    await h.close();
+  }
+});
+
 test('core=rust: a device\'s GET /api/work lists the core\'s projects, read now, and is a 503 without the core', async () => {
   const h = await boot();
   const seen: string[][] = [];

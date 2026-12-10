@@ -26,6 +26,12 @@ export interface CoreView {
 
 export interface CoreReads extends CoreView {
   /**
+   * The whole mail of the newest read that asked for it (`load({ mail: true })`), kept apart from the
+   * view a later read replaces (ACH-422): Work reads it after its git awaits, while a tab's read without
+   * the mail may land in between. Under core=ts this server's own mail.
+   */
+  mail(): PeerMessage[];
+  /**
    * The core state now. Under core=rust a fresh read through the core, which the sync reads above then
    * give until the next load; under core=ts this server's own, at once. Throws CoreUnavailable (503).
    */
@@ -40,6 +46,7 @@ export function ownReads(view: CoreView): CoreReads {
     projects: () => view.projects(),
     issues: () => view.issues(),
     messages: () => view.messages(),
+    mail: () => view.messages(),
     load: async () => view,
   };
 }
@@ -65,6 +72,7 @@ function viewOf(state: unknown, mail?: unknown): CoreView {
  */
 export function rustReads(options: CoreClientOptions): CoreReads {
   let last: CoreView | null = null;
+  let lastMail: PeerMessage[] | null = null;
   const current = (): CoreView => {
     if (!last) throw new CoreUnavailable('The core state has not been read from the Rust core yet.');
     return last;
@@ -75,6 +83,10 @@ export function rustReads(options: CoreClientOptions): CoreReads {
     projects: () => current().projects(),
     issues: () => current().issues(),
     messages: () => current().messages(),
+    mail: () => {
+      if (!lastMail) throw new CoreUnavailable('The mail has not been read from the Rust core yet.');
+      return lastMail;
+    },
     async load(read = {}) {
       let state: unknown;
       let mail: unknown;
@@ -88,6 +100,7 @@ export function rustReads(options: CoreClientOptions): CoreReads {
       }
       const view = viewOf(state, mail);
       last = view;
+      if (read.mail) lastMail = view.messages();
       return view;
     },
   };

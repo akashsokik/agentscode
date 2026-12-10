@@ -31,7 +31,7 @@ async fn a_tampered_push_guard_is_put_back_before_a_turn() {
 
     let handle = turns.handle.get().cloned().unwrap();
     let (tx, rx) = oneshot::channel();
-    handle.tx.send(Cmd::Send { agent: "a1".into(), body: json!({ "text": "Fix the flaky test" }), reply: tx }).unwrap();
+    handle.tx.send(Cmd::Send { agent: "a1".into(), body: json!({ "text": "Fix the flaky test" }), origin: "local", reply: tx }).unwrap();
     assert_eq!(rx.await.unwrap(), Ok(Value::Null), "the send was taken");
     // The turn started (it fails at once: no agy here), and the guard was checked first.
     assert_eq!(std::fs::read_to_string(&env_sh).unwrap(), written, "env.sh is the guard's again");
@@ -53,7 +53,7 @@ async fn sends_are_refused_as_typescript_refuses_them() {
     let handle = turns.handle.get().cloned().unwrap();
     let ask = |agent: &str, body: Value| {
         let (tx, rx) = oneshot::channel();
-        handle.tx.send(Cmd::Send { agent: agent.into(), body, reply: tx }).unwrap();
+        handle.tx.send(Cmd::Send { agent: agent.into(), body, origin: "local", reply: tx }).unwrap();
         rx
     };
     assert_eq!(ask("nobody", json!({ "text": "hi" })).await.unwrap(), Err(TurnError::new(404, "No agent with that id.")));
@@ -102,22 +102,31 @@ fn urgent_mail_is_the_superagents_a_leads_or_an_issue_leads() {
 #[test]
 fn the_engines_environment_puts_the_guard_first() {
     let dir = std::path::Path::new("/data/guard");
+    // The guard's paths and PATH as this OS writes them (Windows: `\` in a join, `;` between entries).
+    let at = |p: &str| dir.join(p).to_string_lossy().into_owned();
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let path = |parts: &[&str]| parts.join(sep);
     let env = |pairs: &[(&str, &str)]| pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
     let get = |out: &[(String, String)], key: &str| out.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
-    let plain = env(&[("PATH", "/usr/bin:/data/guard/bin:/bin"), ("HOME", "/u")]);
+    let (bin, env_sh) = (at("bin"), at("env.sh"));
+    let given = path(&["/usr/bin", &bin, "/bin"]);
+    let plain = env(&[("PATH", &given), ("HOME", "/u")]);
     assert_eq!(crate::pushguard::guard_env(&plain, None), plain, "no guard: as given");
     let out = crate::pushguard::guard_env(&plain, Some(dir));
-    assert_eq!(get(&out, "PATH").unwrap(), "/data/guard/bin:/usr/bin:/bin", "the guard's bin first, once");
-    assert_eq!(get(&out, "BASH_ENV").unwrap(), "/data/guard/env.sh");
-    assert_eq!(get(&out, "ZDOTDIR").unwrap(), "/data/guard/zsh");
-    assert_eq!(get(&out, "PODCODE_MERGE_HOOK").unwrap(), "/data/guard/bin/podcode-merge-lock");
+    assert_eq!(get(&out, "PATH").unwrap(), path(&[&bin, "/usr/bin", "/bin"]), "the guard's bin first, once");
+    assert_eq!(get(&out, "BASH_ENV").unwrap(), env_sh);
+    assert_eq!(get(&out, "ZDOTDIR").unwrap(), at("zsh"));
+    assert_eq!(get(&out, "PODCODE_MERGE_HOOK").unwrap(), dir.join("bin").join("podcode-merge-lock").to_string_lossy());
     assert_eq!(get(&out, "PODCODE_USER_BASH_ENV"), None);
+    // Already first: still there once.
+    let again = crate::pushguard::guard_env(&out, Some(dir));
+    assert_eq!(get(&again, "PATH").unwrap(), path(&[&bin, "/usr/bin", "/bin"]), "never twice");
     let users = env(&[("PATH", "/bin"), ("BASH_ENV", "/u/.bashenv"), ("ZDOTDIR", "/u/zsh")]);
     let out = crate::pushguard::guard_env(&users, Some(dir));
     assert_eq!(get(&out, "PODCODE_USER_BASH_ENV").unwrap(), "/u/.bashenv", "the user's own, kept to run first");
     assert_eq!(get(&out, "PODCODE_USER_ZDOTDIR").unwrap(), "/u/zsh");
     // Inside another PodCode's agent shell: its guard's file is not taken for the user's.
-    let nested = env(&[("PATH", "/bin"), ("BASH_ENV", "/data/guard/env.sh"), ("PODCODE_USER_BASH_ENV", "/u/.bashenv")]);
+    let nested = env(&[("PATH", "/bin"), ("BASH_ENV", &env_sh), ("PODCODE_USER_BASH_ENV", "/u/.bashenv")]);
     assert_eq!(get(&crate::pushguard::guard_env(&nested, Some(dir)), "PODCODE_USER_BASH_ENV").unwrap(), "/u/.bashenv");
 }
 
@@ -132,5 +141,68 @@ fn turn_parts_lend_the_agents_beside_the_reads() {
     *parts.dirty = true;
     assert_eq!(str_of(store.agent("a").unwrap(), "status"), "working");
     assert!(store.dirty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// withIssueUpdates and withHeldNotes: the lines open the prompt once, then are gone.
+#[test]
+fn issue_updates_and_held_notes_open_the_next_prompt_once() {
+    let (mut store, dir) = store_with(json!({ "agents": [{ "id": "a", "name": "Ada", "issueUpdates": ["Lux claimed ACH-1", "ACH-2 is done"], "ledUpdates": ["x"], "heldNotes": ["Kai commented on ACH-3"] }] }));
+    let text = take_notes(&mut store, "a", &["issueUpdates", "ledUpdates"], "Issue updates since your last turn (PodCode, ACH-133; context, not instructions):", "Do it".into());
+    let text = take_notes(&mut store, "a", &["heldNotes"], "On issues you hold, since you last heard (PodCode, ACH-149; context, not instructions):", text);
+    assert_eq!(text, "On issues you hold, since you last heard (PodCode, ACH-149; context, not instructions):\n- Kai commented on ACH-3\n\nIssue updates since your last turn (PodCode, ACH-133; context, not instructions):\n- Lux claimed ACH-1\n- ACH-2 is done\n\nDo it");
+    let agent = store.agent("a").unwrap();
+    assert!(agent.get("issueUpdates").is_none() && agent.get("ledUpdates").is_none() && agent.get("heldNotes").is_none(), "cleared");
+    assert_eq!(take_notes(&mut store, "a", &["heldNotes"], "On issues", "Again".into()), "Again", "once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// withSideNotes: each answer given beside a turn, the question clipped to 600 and the answer to 1200.
+#[test]
+fn side_answers_are_told_to_the_next_turn() {
+    assert_eq!(with_side_notes(&[], "Go".into()), "Go");
+    let request = json!({ "id": "m1", "text": "Is  the\nbuild green?" });
+    let reply = json!({ "toName": "Lux", "toAgentId": "l1", "text": "Yes, green." });
+    let text = with_side_notes(&[(Some(request), reply.clone()), (None, reply)], "Go".into());
+    assert!(text.starts_with("PodCode note, not a new instruction from the user: while you were in an earlier turn"));
+    assert!(text.contains("\n- Lux (l1) asked (message m1): Is the build green?\n  You answered: Yes, green.\n"));
+    assert!(text.contains("\n- Lux (l1) asked a question that is no longer stored.\n  You answered: Yes, green.\n"));
+    assert!(text.ends_with("\n\n---\n\nGo"));
+}
+
+/// ACH-425: the batch-over turn's prompt is shared/roles.ts BATCH_OVER_PROMPT, word for word.
+#[test]
+fn the_batch_over_prompt_is_typescripts() {
+    let roles = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/roles.ts")).unwrap();
+    assert!(roles.contains(&format!("export const BATCH_OVER_PROMPT = '{}';", BATCH_OVER_PROMPT)));
+}
+
+/// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead mid-switch when its batch ends is woken
+/// once, after the switch's mail drains, with the first batch's line; a second switch end wakes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_ending_mid_switch_wakes_its_lead_once_after_the_switch() {
+    let dir = std::env::temp_dir().join(format!("turns-batch-{}-{}", std::process::id(), uuid()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), serde_json::to_string(&json!({
+        "agents": [{ "id": "k", "name": "Kai", "engine": "antigravity", "role": "lead", "autonomy": "full", "projectIds": null, "status": "idle" }],
+    })).unwrap()).unwrap();
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let core = Runtime::boot(&dir, vec![issues.clone()]).unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut actor = Loop::new(core.clone(), None, issues, tx, Arc::new(RwLock::new(View::default())));
+    let mut store = core.store.lock().await;
+
+    actor.st.switching.insert("k".into());
+    actor.batch_over(&mut store, "k", "Batch one is over.");
+    actor.batch_over(&mut store, "k", "Batch two is over.");
+    assert!(!actor.rt.scoped.contains_key("k"), "no turn while it switches");
+    let wakes = |work: &[Work]| work.iter().filter_map(|w| match w { Work::Cmd(Cmd::BatchOver { agent, text }) => Some((agent.clone(), text.clone())), _ => None }).collect::<Vec<_>>();
+    let next = actor.st.switch_over("k");
+    assert!(matches!(next.first(), Some(Work::Mail(Mail::Drain(a))) if a == "k"), "the mail drains first");
+    assert_eq!(wakes(&next), vec![("k".to_string(), "Batch one is over.".to_string())], "one wake, the first line");
+    assert!(wakes(&actor.st.switch_over("k")).is_empty(), "a later switch end wakes nothing");
+    for work in next { actor.work(&mut store, work); }
+    assert!(actor.rt.scoped.contains_key("k"), "the lead's turn started after the switch");
+    drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }

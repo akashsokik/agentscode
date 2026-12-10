@@ -216,17 +216,15 @@ impl IssueTools {
         self.state.lock().unwrap().touches.entry(agent_id.to_string()).or_default().insert(issue_id.to_string());
     }
 
-    /// manager.ts publishSuper after a change: the other slices' part and the view out, then
-    /// settleClaims' part that changes the issues (H3, ACH-147): an issue in review with no review
-    /// under way, whose review a named reviewer was handed and has not reported, takes that reviewer's
-    /// review, so it is never offered to someone else too. settleClaims' notices are the claim upkeep's
-    /// (ACH-388).
+    /// manager.ts publishSuper after a change: settleClaims' part that changes the issues first (H3,
+    /// ACH-147: an issue in review with no review under way, whose review a named reviewer was handed
+    /// and has not reported, takes that reviewer's review, so it is never offered to someone else too),
+    /// then the other slices' part (the updates feed sees the change and the review together, ACH-425)
+    /// and the view out, once. settleClaims' notices are the claim upkeep's (ACH-388).
     async fn publish(&self, core: &Runtime) {
-        let _ = self.issues.publish(core).await;
         let now = self.now();
-        let taken = {
+        {
             let store = core.store.lock().await;
-            let mut taken = false;
             for issue in self.issues.store.issues().unwrap_or_default() {
                 if issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
                     continue;
@@ -235,15 +233,10 @@ impl IssueTools {
                 if store.agent(&reviewer).is_none() {
                     continue;
                 }
-                if let Ok(Some(_)) = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now) {
-                    taken = true;
-                }
+                let _ = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now);
             }
-            taken
-        };
-        if taken {
-            let _ = self.issues.publish(core).await;
         }
+        let _ = self.issues.publish(core).await;
     }
 
     fn issue_now(&self, id: &str) -> Option<Issue> {
@@ -747,12 +740,14 @@ impl IssueTools {
     pub fn check_hand_out(&self, store: &Store, agent: &Value, reference: &str, kind: &str, to: &str, text: &str) -> Result<Issue, MailError> {
         let issue = self.issues.store.issue_by_ref(reference).map_err(store_error)?;
         let key = issue_field(&issue, "key").unwrap_or("").to_string();
-        if let Some(project) = issue_field(&issue, "projectId") {
+        // The backlog is the SuperAgent's: its scope is every project, and it may hand a claimed issue on (ACH-411).
+        let is_super = js::is(agent, "role", "super");
+        if let Some(project) = issue_field(&issue, "projectId").filter(|_| !is_super) {
             if !works_on(agent, project) {
                 return fail(403, format!("{key} is about a project you do not work on."));
             }
         }
-        if kind == "implementation" {
+        if kind == "implementation" && !is_super {
             if let Some(holder) = issue.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str).filter(|h| *h != to) {
                 let name = store.agent(holder).map(|a| field(a, "name")).unwrap_or_else(|| "another agent".into());
                 return fail(409, format!("{key} is claimed by {name}. Only the SuperAgent hands a claimed issue to someone else; message {name}, or delegate a review instead."));
@@ -783,7 +778,9 @@ impl IssueTools {
 
     /// After a handoff with an issue went out: the issue records it, and the recipient holds it as a
     /// claim would (ACH-147). The answer's issueNote, when there is one.
-    pub async fn handed_out(&self, core: &Runtime, from: &str, issue: &Issue, kind: &str, receipt: &Value) -> Option<String> {
+    /// The SuperAgent's handoff (`is_super`) is the backlog owner's: it is logged as the SuperAgent's,
+    /// and it reassigns an issue claimed meanwhile (the store ends that claim, "reassigned").
+    pub async fn handed_out(&self, core: &Runtime, from: &str, is_super: bool, issue: &Issue, kind: &str, receipt: &Value) -> Option<String> {
         let issue_id = issue_field(issue, "id").unwrap_or("").to_string();
         let key = issue_field(issue, "key").unwrap_or("").to_string();
         let to = field(receipt, "toAgentId");
@@ -791,7 +788,8 @@ impl IssueTools {
         let assigns = kind == "implementation";
         let mut claim_note = None;
         let now_issue = self.issue_now(&issue_id);
-        let claimed_meanwhile = if assigns { now_issue.as_ref().and_then(|g| g.get("claim")).filter(|c| field(c, "agentId") != to).cloned() } else { None };
+        let by = if is_super { Actor::Super } else { Actor::Agent(from.to_string()) };
+        let claimed_meanwhile = if assigns && !is_super { now_issue.as_ref().and_then(|g| g.get("claim")).filter(|c| field(c, "agentId") != to).cloned() } else { None };
         if let Some(claim) = &claimed_meanwhile {
             let holder = core.store.lock().await.agent(&field(claim, "agentId")).map(|a| field(a, "name")).unwrap_or_else(|| "another agent".into());
             claim_note = Some(format!("{key} was claimed by {holder} while this was being sent, so it stays theirs; the handoff is logged on it, unassigned."));
@@ -805,7 +803,7 @@ impl IssueTools {
         }
         patch.insert("activityText".into(), json!(if claimed_meanwhile.is_some() { format!("Handed to {name} as {kind}, not assigned: it was claimed meanwhile.") } else { format!("Handed to {name} as {kind}.") }));
         patch.insert("activityRef".into(), json!(format!("delegation:{}", field(receipt, "id"))));
-        match self.issues.store.update_issue(&issue_id, &Patch::from_json(&patch), (self.clock)(), &Actor::Agent(from.to_string())) {
+        match self.issues.store.update_issue(&issue_id, &Patch::from_json(&patch), (self.clock)(), &by) {
             Ok(_) => self.publish(core).await,
             Err(e) if e.status == 404 => {}
             Err(_) => {}
@@ -821,7 +819,7 @@ impl IssueTools {
             claim_note = Some(format!("Sent, but {barred}, so this takes no review of {key}: its report gives no verdict, and a reviewer the user made is still offered the review (ACH-150)."));
         }
         if let (Some(take), None, None, true) = (take, &barred, &claimed_meanwhile, known) {
-            if let Ok(Some(_)) = self.issues.store.take_delegated_claim(&issue_id, &to, take == "review", &Actor::Agent(from.to_string()), (self.clock)()) {
+            if let Ok(Some(_)) = self.issues.store.take_delegated_claim(&issue_id, &to, take == "review", &by, (self.clock)()) {
                 self.touch_claim(&to, &issue_id);
                 self.publish(core).await;
             }
@@ -909,7 +907,7 @@ fn teammate(store: &Store, reference: &str) -> Result<Value, MailError> {
 }
 
 /// manager.ts projectRef: a project by id or name, else 404 with how to add one at the autonomy level.
-fn project_ref(store: &Store, reference: &str) -> Result<Value, MailError> {
+pub(super) fn project_ref(store: &Store, reference: &str) -> Result<Value, MailError> {
     let trimmed = js::trim(reference);
     let key = trimmed.to_lowercase();
     if let Some(found) = store.projects().find(|p| field(p, "id") == trimmed || field(p, "name").to_lowercase() == key) {

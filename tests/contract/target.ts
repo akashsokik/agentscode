@@ -513,7 +513,9 @@ async function startInproc(options: StartOptions): Promise<Target> {
     const store = new Store(run.data);
     store.load();
     const hub = new Hub();
-    manager = new AgentManager(store, hub, engines, { claimClock: clock.now, clock: clock.now });
+    // PODCODE_CONTRACT_IDLE_MS: a shorter idle close, as the child servers take it (ACH-416).
+    const idleMs = Number(options.env?.PODCODE_CONTRACT_IDLE_MS);
+    manager = new AgentManager(store, hub, engines, { claimClock: clock.now, clock: clock.now, ...(idleMs > 0 ? { idleProcessMs: idleMs } : {}) });
     manager.init();
     // No model discovery here: the Claude probe's 45 s timeout (models.ts) would hold this test
     // process open long after its tests. The ts target, a whole server, still runs it at start.

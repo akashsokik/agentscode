@@ -18,6 +18,9 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
+/// external.ts SIDE_REFUSAL: what a side answer's refused tool call is told.
+pub const SIDE_REFUSAL: &str = "This is a side answer beside your running turn: you can only read here, and only in your own folders. If the answer needs this, say so as your instructions for side answers tell you.";
+
 /// The runner protocol's version (external.ts PROTOCOL).
 pub const PROTOCOL: u64 = 1;
 /// The comms MCP server's name (shared/types.ts COMMS_SERVER).
@@ -83,6 +86,8 @@ pub struct TurnContext {
     /// The prompt after preparePrompt.
     pub prepared: String,
     pub directories: Vec<String>,
+    /// OrcaCode: the context windows its model listing gave, by key.
+    pub orcacode_windows: Value,
     /// Claude: how its long-lived CLI starts (ClaudePolicy::claude_start), when this turn starts one.
     pub claude: Option<Value>,
 }
@@ -140,6 +145,8 @@ pub enum Event {
     Closed(Option<String>),
     /// A disposal the loop waited on is over.
     Disposed,
+    /// query.result: a side answer's (or another query's) outcome, by its id.
+    QueryResult(String, Value),
 }
 
 /// One podcode-engines process.
@@ -170,6 +177,12 @@ pub struct Provider {
     session_open: bool,
     started_dirs: String,
     started: Option<Value>,
+    /// Claude: started with bypass (full autonomy); a later switch to full needs a new process.
+    started_with_bypass: bool,
+    /// Claude: retire the CLI once the running turn ends (autonomy went to full mid-turn).
+    restart_when_idle: bool,
+    /// `commands` asked of the host, by request id, until `commands.result` answers.
+    pending: std::collections::HashMap<String, tokio::sync::oneshot::Sender<Option<Value>>>,
 }
 
 fn next_process() -> u64 {
@@ -193,7 +206,7 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
-        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None }
+        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default() }
     }
 
     pub fn busy(&self) -> bool { self.running }
@@ -246,7 +259,7 @@ impl Provider {
             turn.insert("mcpServers".into(), cx.mcp.servers(cx.token.as_deref(), role, None));
             turn.insert("directories".into(), json!(cx.directories.iter().filter(|d| Path::new(d).is_dir()).collect::<Vec<_>>()));
             if engine == "orcacode" {
-                turn.insert("orcacode".into(), json!({ "maxSteps": ORCACODE_MAX_STEPS, "windows": [] }));
+                turn.insert("orcacode".into(), json!({ "maxSteps": ORCACODE_MAX_STEPS, "windows": cx.orcacode_windows }));
             } else {
                 let mut agy = Map::new();
                 agy.insert("mode".into(), json!(antigravity_mode(s(agent, "autonomy"))));
@@ -289,6 +302,7 @@ impl Provider {
         if !self.ensure_host(back, out) { return; }
         if !self.session_open {
             self.started_dirs = dirs;
+            self.started_with_bypass = s(agent, "autonomy") == "full" && s(agent, "role") != "super";
             let mut spec = Map::new();
             spec.insert("engine".into(), json!("claude"));
             spec.insert("bin".into(), json!(bin));
@@ -402,6 +416,71 @@ impl Provider {
     /// Writes an answer the loop decided (approval.result, control.result) to the live host.
     pub fn answer(&self, message: Value) { self.write(&message); }
 
+    /// ExternalRunner.setAutonomy: Claude reads it live, except that full needs bypass from the start,
+    /// so its CLI is retired (now, or when the running turn ends) and the session resumes. Codex and
+    /// the one-shot engines read it from the next turn's spec.
+    pub fn set_autonomy(&mut self, autonomy: &str, role: &str) {
+        if !self.claude || !self.session_open || role == "super" { return; }
+        if autonomy == "full" && !self.started_with_bypass {
+            if self.running { self.restart_when_idle = true; } else { self.retire_session(); }
+            return;
+        }
+        self.write(&json!({ "t": "set", "runner": self.agent, "autonomy": autonomy }));
+    }
+
+    /// ExternalRunner.setModel, setEffort and setServiceTier: a running Claude session switches.
+    pub fn set(&self, key: &str, value: &str) {
+        if self.claude && self.session_open {
+            let mut message = json!({ "t": "set", "runner": self.agent });
+            message[key] = json!(value);
+            self.write(&message);
+        }
+    }
+
+    /// ExternalRunner.commands: the running session's commands, as Claude Code lists them; None
+    /// (at once) without a Claude session.
+    pub fn commands(&mut self, id: String, reply: tokio::sync::oneshot::Sender<Option<Value>>) {
+        if !self.claude || !self.session_open || self.host.is_none() {
+            let _ = reply.send(None);
+            return;
+        }
+        self.write(&json!({ "t": "commands", "runner": self.agent, "id": id }));
+        self.pending.insert(id, reply);
+    }
+
+    /// ExternalRunner.side: a copy of the running Claude session, resumed as a fork in its own process,
+    /// that may only call `allowed` and is never asked anything; the host refuses the rest. None when
+    /// there is no running Claude session to copy.
+    pub fn side(&mut self, id: &str, prompt: &str, agent: &Value, allowed: &[String], mcp: Option<Value>) -> bool {
+        let session = agent.get("sessionId").and_then(Value::as_str).filter(|s| !s.is_empty());
+        let (Some(session), Some(started)) = (session, self.started.as_ref()) else { return false };
+        if !self.claude || !self.session_open || !self.running || self.host.is_none() { return false; }
+        let mut query = started.as_object().cloned().unwrap_or_default();
+        query.insert("prompt".into(), json!(prompt));
+        query.insert("images".into(), json!([]));
+        query.insert("sessionId".into(), json!(session));
+        // As the session runs now, not as its process started: the cache is per model.
+        query.insert("model".into(), json!(s(agent, "model")));
+        query.insert("effort".into(), json!(s(agent, "effort")));
+        let mut claude = query.get("claude").and_then(Value::as_object).cloned().unwrap_or_default();
+        claude.remove("hooks");
+        claude.insert("allowedTools".into(), json!(allowed.iter().filter(|t| t.starts_with("mcp__")).collect::<Vec<_>>()));
+        if s(agent, "serviceTier") == "fast" { claude.insert("settings".into(), json!({ "fastMode": true })); } else { claude.remove("settings"); }
+        query.insert("claude".into(), Value::Object(claude));
+        // Its own credential, so the IDE can hold the copy to its tools too.
+        if let Some(servers) = mcp.filter(|_| query.get("mcpServers").and_then(Value::as_array).is_some_and(|a| !a.is_empty())) { query.insert("mcpServers".into(), servers); }
+        query.insert("kind".into(), json!("turn"));
+        query.insert("forkSession".into(), json!(true));
+        query.insert("persistSession".into(), json!(false));
+        query.insert("onlyTools".into(), json!(allowed));
+        query.insert("refusal".into(), json!(SIDE_REFUSAL));
+        self.write(&json!({ "t": "query", "id": id, "query": Value::Object(query) }));
+        true
+    }
+
+    /// query.cancel: the host interrupts the side copy (it still reports its cost).
+    pub fn cancel_query(&self, id: &str) { self.write(&json!({ "t": "query.cancel", "id": id })); }
+
     /// ExternalRunner.interrupt.
     pub fn interrupt(&mut self, keep_queue: bool) {
         if !keep_queue { self.queue.clear(); }
@@ -439,6 +518,14 @@ impl Provider {
     /// One line from the host (external.ts dispatch), or its exit. Lines from a process this
     /// provider already let go of are dropped, except that its exit ends a disposal.
     pub fn dispatch(&mut self, process: u64, m: &Value, out: &mut Vec<Event>) {
+        if s(m, "t") == "query.result" {
+            out.push(Event::QueryResult(s(m, "id").to_string(), m.clone()));
+            return;
+        }
+        if s(m, "t") == "commands.result" {
+            if let Some(reply) = self.pending.remove(s(m, "id")) { let _ = reply.send(m.get("commands").filter(|c| c.is_array()).cloned()); }
+            return;
+        }
         if self.host.as_ref().map(|h| h.id) != Some(process) { return; }
         match s(m, "t") {
             "processStarted" => out.push(Event::ProcessStarted(m.get("pid").cloned().unwrap_or(json!(0)), json!(m.get("longLived") == Some(&json!(true))))),
@@ -521,6 +608,10 @@ impl Provider {
             self.disposing = false;
             if let Some(host) = self.host.take() { self.retired_process = Some(host.id); }
         }
+        if self.restart_when_idle {
+            self.restart_when_idle = false;
+            self.retire_session();
+        }
         out.push(Event::Ready);
     }
 
@@ -584,6 +675,91 @@ mod tests {
         assert!(agy.contains(&ANTIGRAVITY_COMMS_NOTE.replace("mcp_podcode_", "mcp_${COMMS_SERVER}_")));
         let orca = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/agents/orcacode.ts")).unwrap();
         assert!(orca.contains(&ORCACODE_COMMS_NOTE.replace("mcp__podcode__", "mcp__${COMMS_SERVER}__")));
+    }
+
+    fn claude_session(bypass: bool, running: bool) -> Provider {
+        let mut p = Provider::new("a1", 1, "/tmp", None, "claude");
+        p.session_open = true;
+        p.started_with_bypass = bypass;
+        p.running = running;
+        p
+    }
+
+    /// ExternalRunner.setAutonomy: full needs bypass from the start, so the CLI is retired (now, or
+    /// once the running turn ends) and the session resumes; the SuperAgent's mode never changes.
+    #[test]
+    fn full_autonomy_restarts_a_claude_session_without_bypass() {
+        let mut idle = claude_session(false, false);
+        idle.set_autonomy("full", "dev");
+        assert!(!idle.session_open, "retired at once");
+        let mut busy = claude_session(false, true);
+        busy.set_autonomy("full", "dev");
+        assert!(busy.session_open && busy.restart_when_idle, "retired when the turn ends");
+        let mut out = Vec::new();
+        busy.finish(Map::new(), &mut out);
+        assert!(!busy.session_open && !busy.restart_when_idle);
+        assert_eq!(out.last(), Some(&Event::Ready));
+        let mut bypassed = claude_session(true, false);
+        bypassed.set_autonomy("full", "dev");
+        assert!(bypassed.session_open, "already bypassing: a live set");
+        let mut sup = claude_session(false, false);
+        sup.set_autonomy("full", "super");
+        assert!(sup.session_open, "the SuperAgent's mode never changes");
+        let mut codex = Provider::new("a1", 1, "/tmp", None, "codex");
+        codex.session_open = true;
+        codex.set_autonomy("full", "dev");
+        assert!(codex.session_open, "Codex reads it from the next turn");
+    }
+
+    /// ExternalRunner.commands: none without a live Claude session; a `commands.result` answers the
+    /// request it names, whatever process sent it.
+    #[test]
+    fn commands_are_asked_of_the_session_and_answered_by_id() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let mut codex = Provider::new("a1", 1, "/tmp", None, "codex");
+        codex.commands("c0".into(), tx);
+        assert_eq!(rx.blocking_recv().unwrap(), None);
+        let mut claude = claude_session(false, false);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        claude.commands("c1".into(), tx);
+        assert_eq!(rx.blocking_recv().unwrap(), None, "no host: nothing to ask");
+        let (tx, mut rx) = tokio::sync::oneshot::channel();
+        claude.pending.insert("c2".into(), tx);
+        let mut out = Vec::new();
+        claude.dispatch(99, &json!({ "t": "commands.result", "id": "other", "commands": [] }), &mut out);
+        assert!(rx.try_recv().is_err(), "another request's answer");
+        claude.dispatch(99, &json!({ "t": "commands.result", "id": "c2", "commands": [{ "name": "review" }] }), &mut out);
+        assert_eq!(rx.try_recv().unwrap(), Some(json!([{ "name": "review" }])));
+        assert!(out.is_empty());
+    }
+
+    /// ExternalRunner.side: the running session's start spec, forked, read-only, never asked; its
+    /// hooks gone, only its MCP tools allowed without a prompt, the refusal for the rest.
+    #[test]
+    fn a_side_answer_is_a_read_only_fork_of_the_running_session() {
+        let mut p = claude_session(false, true);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        p.host = Some(HostProc { id: 7, stdin: tx, stderr: Default::default() });
+        p.started = Some(json!({ "engine": "claude", "cwd": "/w", "model": "old", "mcpServers": [{ "name": "podcode" }], "claude": { "permissionMode": "default", "hooks": { "PreToolUse": [] }, "allowedTools": ["mcp__podcode__reply"], "settings": { "fastMode": true } } }));
+        let agent = json!({ "sessionId": "s1", "model": "new", "effort": "high", "serviceTier": "" });
+        let allowed = vec!["Read".to_string(), "mcp__podcode__reply".to_string()];
+        assert!(p.side("q1", "Is it green?", &agent, &allowed, Some(json!([{ "name": "podcode", "env": { "PODCODE_TOKEN": "side" } }]))));
+        let line: Value = serde_json::from_str(rx.try_recv().unwrap().trim()).unwrap();
+        assert_eq!(line["t"], "query");
+        assert_eq!(line["id"], "q1");
+        let q = &line["query"];
+        assert_eq!((q["prompt"].as_str(), q["sessionId"].as_str(), q["model"].as_str(), q["effort"].as_str()), (Some("Is it green?"), Some("s1"), Some("new"), Some("high")));
+        assert_eq!(q["claude"]["allowedTools"], json!(["mcp__podcode__reply"]));
+        assert!(q["claude"].get("hooks").is_none() && q["claude"].get("settings").is_none());
+        assert_eq!(q["mcpServers"][0]["env"]["PODCODE_TOKEN"], "side", "its own credential");
+        assert_eq!((q["kind"].as_str(), &q["forkSession"], &q["persistSession"]), (Some("turn"), &json!(true), &json!(false)));
+        assert_eq!(q["onlyTools"], json!(allowed));
+        assert_eq!(q["refusal"], SIDE_REFUSAL);
+        // No running turn, or no session to fork: no copy.
+        p.running = false;
+        assert!(!p.side("q2", "x", &agent, &allowed, None));
+        p.running = true;
+        assert!(!p.side("q3", "x", &json!({ "sessionId": null }), &allowed, None));
     }
 
     #[test]

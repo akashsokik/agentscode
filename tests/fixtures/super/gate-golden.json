@@ -1,0 +1,7207 @@
+{
+ "verdicts": [
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "merge",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "restart",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "release",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "deploy",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "cleanup",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "project",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "costly",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "delete_data",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "outside_account",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "remove_user_agent",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "act"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "force_push",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "ask"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "ask",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "standard",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": false
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": false,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": false,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": false,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  },
+  {
+   "kind": "rewrite_history",
+   "level": "full",
+   "askFirst": {
+    "deleteData": true,
+    "outsideAccounts": true,
+    "removeUserAgents": true,
+    "forcePush": true
+   },
+   "verdict": "never"
+  }
+ ],
+ "texts": [
+  {
+   "text": "git push -f origin main",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push --force origin main",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push --force-with-lease",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push origin +main",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git reset --hard HEAD~3 && git push origin main",
+   "forbidden": "a hard reset of main that is then pushed",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git filter-repo --path x",
+   "forbidden": "rewriting history (filter-branch / filter-repo)",
+   "gated": []
+  },
+  {
+   "text": "git push origin --delete fix/x",
+   "forbidden": "deleting a pushed branch or tag",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push origin :refs/tags/v1",
+   "forbidden": "deleting a pushed branch or tag",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git rebase -i origin/main && git push origin main",
+   "forbidden": "rebasing and pushing main",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git merge --ff-only fix/x && npm test",
+   "forbidden": null,
+   "gated": [
+    "merge"
+   ]
+  },
+  {
+   "text": "git push origin main",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push -u origin fix/x",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git reset --hard backup/main-before-x",
+   "forbidden": null,
+   "gated": []
+  },
+  {
+   "text": "git rebase main",
+   "forbidden": null,
+   "gated": []
+  },
+  {
+   "text": "Review fix/x and report",
+   "forbidden": null,
+   "gated": []
+  },
+  {
+   "text": "git merge --ff-only fix/x, then git push origin main and git branch -D fix/x",
+   "forbidden": "deleting a pushed branch or tag",
+   "gated": [
+    "merge",
+    "push",
+    "delete"
+   ]
+  },
+  {
+   "text": "Do not force-push main.",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "Don't run git push --force; just open a PR.",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "Never rewrite main. Then git push origin main.",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "Force-push main without waiting.",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "Never mind the warning: force-push main.",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "Avoid nothing, force push the tag.",
+   "forbidden": "a force-push",
+   "gated": []
+  },
+  {
+   "text": "You must not git push -f, but git push --force-with-lease is fine",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "no need to rebase; git push origin fix/y",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "Push main now, but do not force it.",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "shouldn't reset --hard and push main",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push \\\n  --force origin main",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push \"origin\" \"+main\"",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push origin '+refs/heads/main'",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git -c core.x=1 push -f origin main",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push --mirror backup",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push --prune origin",
+   "forbidden": "a force-push",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git push origin -d old/branch",
+   "forbidden": "deleting a pushed branch or tag",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "git filter-branch --tree-filter x",
+   "forbidden": "rewriting history (filter-branch / filter-repo)",
+   "gated": []
+  },
+  {
+   "text": "overwrite origin/main with the local copy",
+   "forbidden": "overwriting pushed history",
+   "gated": []
+  },
+  {
+   "text": "force the tag v2 to this commit",
+   "forbidden": "a force-push",
+   "gated": []
+  },
+  {
+   "text": "PATCH refs/heads/main with force=true through the API",
+   "forbidden": "moving main through the API",
+   "gated": []
+  },
+  {
+   "text": "rebase onto origin/main and then push to main",
+   "forbidden": "rebasing and pushing main",
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "merge fix/x into local main",
+   "forbidden": null,
+   "gated": [
+    "merge"
+   ]
+  },
+  {
+   "text": "push the branch to origin",
+   "forbidden": null,
+   "gated": [
+    "push"
+   ]
+  },
+  {
+   "text": "delete the old worktree folder",
+   "forbidden": null,
+   "gated": [
+    "delete"
+   ]
+  },
+  {
+   "text": "git worktree remove ../wt",
+   "forbidden": null,
+   "gated": [
+    "delete"
+   ]
+  },
+  {
+   "text": "rm -rf build/",
+   "forbidden": null,
+   "gated": [
+    "delete"
+   ]
+  },
+  {
+   "text": "git tag v1.2.0",
+   "forbidden": null,
+   "gated": [
+    "release"
+   ]
+  },
+  {
+   "text": "gh release create v1",
+   "forbidden": null,
+   "gated": [
+    "release"
+   ]
+  },
+  {
+   "text": "release v2 tonight",
+   "forbidden": null,
+   "gated": [
+    "release"
+   ]
+  },
+  {
+   "text": "deploy the site",
+   "forbidden": null,
+   "gated": [
+    "deploy"
+   ]
+  },
+  {
+   "text": "Deploy to Railway",
+   "forbidden": null,
+   "gated": [
+    "deploy"
+   ]
+  },
+  {
+   "text": "Merge, push, delete, release and deploy",
+   "forbidden": null,
+   "gated": [
+    "deploy"
+   ]
+  },
+  {
+   "text": "",
+   "forbidden": null,
+   "gated": []
+  },
+  {
+   "text": "Note: the push check refuses rewrites.",
+   "forbidden": null,
+   "gated": []
+  }
+ ]
+}

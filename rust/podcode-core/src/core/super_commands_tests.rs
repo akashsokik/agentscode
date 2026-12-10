@@ -1,0 +1,259 @@
+//! The SuperAgent's commands replaying the TypeScript manager's trace (tests/coreSuperCommandsGolden.test.ts)
+//! through the core's /api/comms dispatch, answers and files byte for byte (ACH-411).
+
+use super::*;
+use crate::core_runtime::comms::{CommsTokens, TurnHost};
+use crate::state::jsjson;
+use podcode_core::superstore::Env;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+/// The trace's turns (busy, in a user turn), and a stand-in for the turn loop's Stop and NewSession:
+/// a stop ends the agent's collaborations in mail, as manager.ts stop does; the rest is the loop's.
+struct Turns(HashMap<String, (bool, bool)>, Arc<std::sync::OnceLock<(Arc<Runtime>, Arc<Comms>)>>);
+impl TurnHost for Turns {
+    fn busy(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.0) }
+    fn in_user_turn(&self, agent: &str) -> bool { self.0.get(agent).is_some_and(|t| t.1) }
+    fn user_turn(&self, agent: &str) -> bool { self.in_user_turn(agent) }
+    fn agent_command(&self, agent: &str, new_session: bool) -> Option<crate::core_runtime::comms::CommandDone> {
+        let (core, comms) = self.1.get()?.clone();
+        let agent = agent.to_string();
+        Some(Box::pin(async move {
+            if !new_session { comms.with_mail(&core, |m, cx| m.stop(cx, &agent)).await; }
+            Ok(())
+        }))
+    }
+}
+
+struct Tokens(HashMap<String, String>);
+impl CommsTokens for Tokens {
+    fn agent_for(&self, token: &str) -> Option<(String, bool)> { self.0.get(token).map(|id| (id.clone(), false)) }
+}
+
+/// The trace's clock (a test moves it) and one counter for every id, as its patched randomUUID.
+#[derive(Clone)]
+struct Clock(Arc<AtomicU64>);
+impl Clock {
+    fn now(&self) -> f64 { f64::from_bits(self.0.load(Ordering::SeqCst)) }
+    fn set(&self, at: f64) { self.0.store(at.to_bits(), Ordering::SeqCst) }
+}
+struct Ids { n: Arc<AtomicUsize>, clock: Clock }
+impl Env for Ids {
+    fn now_ms(&self) -> f64 { self.clock.now() }
+    fn uuid(&self) -> String { format!("u{}", self.n.fetch_add(1, Ordering::SeqCst) + 1) }
+}
+
+fn golden() -> Value {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/super/core-super-commands-golden.json");
+    serde_json::from_str(&std::fs::read_to_string(file).expect("the SuperAgent commands golden (tests/coreSuperCommandsGolden.test.ts writes it)")).unwrap()
+}
+
+fn json_path(root: &str) -> String {
+    let quoted = serde_json::to_string(root).unwrap();
+    quoted[1..quoted.len() - 1].to_string()
+}
+
+/// What the trace records after each step: super.json and issues.json as written, and from state.json
+/// the agents (who they are), the channels and the mail (tests/coreSuperCommandsGolden.test.ts stateView).
+fn files(data: &Path, root: &str) -> Value {
+    let read = |name: &str| std::fs::read_to_string(data.join(name)).ok().map(|t| Value::String(t.replace(&json_path(root), "<ROOT>"))).unwrap_or(Value::Null);
+    let state: Value = serde_json::from_str(&std::fs::read_to_string(data.join("state.json")).unwrap()).unwrap();
+    let pick = |o: &Value, keys: &[&str]| Value::Object(keys.iter().filter_map(|k| o.get(*k).filter(|v| !jsjson::is_undefined(v)).map(|v| (k.to_string(), v.clone()))).collect());
+    let list = |key: &str| state.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    json!({
+        "super.json": read("super.json"),
+        "issues.json": read("issues.json"),
+        "state": {
+            "agents": list("agents").iter().map(|a| pick(a, &["id", "name", "role", "engine", "projectIds", "autonomy", "model", "effort", "createdBy", "roleSetBy"])).collect::<Vec<_>>(),
+            "channels": list("channels"),
+            "messages": list("messages").iter().map(|m| pick(m, &["id", "fromAgentId", "toAgentId", "text", "delegation", "status"])).collect::<Vec<_>>(),
+        },
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_commands_replay_the_typescript_managers_trace() {
+    let golden = golden();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_str().unwrap().to_string();
+    std::fs::create_dir_all(Path::new(&root).join("app")).unwrap();
+    let data = Path::new(&root).join(".podcode");
+    for (name, text) in golden["start"].as_object().unwrap() {
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join(name), text.as_str().unwrap().replace("<ROOT>", &json_path(&root))).unwrap();
+    }
+    let core = Runtime::boot(&data, vec![]).unwrap();
+    let clock = Clock(Arc::new(AtomicU64::new(golden["now"].as_f64().unwrap().to_bits())));
+    let n = Arc::new(AtomicUsize::new(0));
+    let issues = Arc::new(Issues::with_env(&core, Arc::new(Ids { n: n.clone(), clock: clock.clone() })));
+    let (mail_clock, mail_ids) = (clock.clone(), n.clone());
+    let comms = Arc::new(Comms::with_clock(Box::new(move || mail_clock.now()), Box::new(move || format!("u{}", mail_ids.fetch_add(1, Ordering::SeqCst) + 1))));
+    comms.set_tokens(Arc::new(Tokens(golden["tokens"].as_object().unwrap().iter().map(|(id, t)| (t.as_str().unwrap().to_string(), id.clone())).collect())));
+    let loop_part = Arc::new(std::sync::OnceLock::new());
+    let _ = loop_part.set((core.clone(), comms.clone()));
+    comms.set_turn_host(Arc::new(Turns(golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect(), loop_part)));
+    let desk_clock = clock.clone();
+    let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(move || desk_clock.now()));
+    desk.attach(&core);
+    desk.register(&comms);
+    // The issue tools' desk: a handoff with an issue goes through it (ACH-363).
+    let tools_clock = clock.clone();
+    crate::core_runtime::issue_tools::IssueTools::with_clock(issues.clone(), comms.clone(), Box::new(move || tools_clock.now())).register();
+    // The trace's engines, every one installed (its stand-in ENGINE).
+    let engine = json!({ "available": true, "path": "/usr/bin/false", "version": "0.0.0" });
+    core.presentation.set_engines_for_test(json!({ "claude": engine, "codex": engine, "orcacode": engine, "antigravity": engine }));
+    // The core makes an agent's id at random: each made here is named by the trace's id from then on.
+    let mut ids: Vec<(String, String)> = Vec::new();
+    let mut parted = false;
+    let named = |text: String, ids: &[(String, String)]| ids.iter().fold(text, |t, (ours, theirs)| t.replace(ours, theirs));
+    for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
+        let (label, out) = if let Some(user) = step["user"].as_str() {
+            let out = if user == "answer" {
+                // The user's answer (manager.ts answerSuper, ACH-343's route) on the trace's clock. Its own
+                // answer is the user's view, whose version names the run: only the files are compared.
+                issues.store.answer(step["ask"].as_str().unwrap(), step["answer"].as_str(), clock.now()).unwrap();
+                issues.publish(&core).await.unwrap();
+                // answerSuper then sends the SuperAgent the answer as a user turn: its entry takes an id, and
+                // mail starts it a fresh budget (mailbox.userTask). In the core that is the turn loop's (the
+                // answered hook, ACH-405), so both are done here.
+                n.fetch_add(1, Ordering::SeqCst);
+                comms.mail_user_task("s9");
+                step["out"].clone()
+            } else if user == "clock" {
+                clock.set(clock.now() + step["advanceMs"].as_f64().unwrap());
+                json!({ "ok": { "now": clock.now() } })
+            } else if user == "stop" {
+                // The user's stop (manager.ts stop, the turn loop's in the core): mail ends its
+                // collaborations, and the agent waits for the user's yes.
+                let agent = step["agent"].as_str().unwrap();
+                comms.with_mail(&core, |m, cx| m.stop(cx, agent)).await;
+                // Its claims and reviews go back to the queue (manager.ts freeClaimsOf, ACH-131).
+                let by = podcode_core::superstore::Actor::Podcode;
+                let holds = |g: &podcode_core::superstore::Issue| g.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(agent);
+                issues.store.free_claims(&holds, "stopped", clock.now(), &by).unwrap();
+                issues.store.free_reviews(&|r, _| r.get("agentId").and_then(Value::as_str) == Some(agent), "review stopped", clock.now(), &by).unwrap();
+                issues.publish(&core).await.unwrap();
+                // The interrupted turn's entry takes an id; in the core that is the turn loop's (ACH-405).
+                n.fetch_add(1, Ordering::SeqCst);
+                let mut store = core.store.lock().await;
+                let stopped = store.agent_mut(agent).unwrap();
+                js::set(stopped, "stoppedByUser", json!(true));
+                // Its interrupted turn ends: the turn loop's status for it.
+                js::set(stopped, "status", json!("idle"));
+                js::set(stopped, "activity", json!(""));
+                store.save();
+                json!({ "ok": {} })
+            } else if user == "walkthrough" {
+                // A demo an agent published (create_walkthrough), in its home.
+                let dir = data.join("agents").join(step["agent"].as_str().unwrap()).join("walkthroughs").join(step["id"].as_str().unwrap());
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join("walkthrough.json"), jsjson::to_string(&step["walkthrough"])).unwrap();
+                json!({ "ok": {} })
+            } else if user == "entry" {
+                // A line the turn loop would write (store.appendEntry), for a transcript read to show.
+                let entry = &step["entry"];
+                std::fs::create_dir_all(data.join("transcripts")).unwrap();
+                let path = data.join("transcripts").join(format!("{}.jsonl", entry["agentId"].as_str().unwrap()));
+                let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+                text.push_str(&format!("{}\n", jsjson::to_string(entry)));
+                std::fs::write(&path, text).unwrap();
+                json!({ "ok": {} })
+            } else if user == "settings" {
+                core.update_settings(step["patch"].clone()).await.unwrap();
+                json!({ "ok": {} })
+            } else {
+                // The caller's turn as another source would start it (a wake-up): the trace's stand-in.
+                let mut store = core.store.lock().await;
+                let agent = store.agent_mut(step["agent"].as_str().unwrap()).unwrap();
+                js::set(agent.get_mut("currentTask").unwrap(), "source", step["source"].clone());
+                store.save();
+                json!({ "ok": {} })
+            };
+            (format!("step {i}: the user's {user}"), out)
+        } else {
+            // A transcript read: the transcripts as the trace's turn loop wrote them (ACH-405's part).
+            for (name, text) in step["transcripts"].as_object().into_iter().flatten() {
+                std::fs::create_dir_all(data.join("transcripts")).unwrap();
+                std::fs::write(data.join("transcripts").join(name), text.as_str().unwrap()).unwrap();
+            }
+            let out = match comms.comms_call(&core, Some(issues.clone()), step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
+                Ok(v) => {
+                    if let (Some(ours), Some(theirs)) = (v["created"]["id"].as_str(), step["out"]["ok"]["created"]["id"].as_str()) {
+                        ids.push((ours.to_string(), theirs.to_string()));
+                    }
+                    json!({ "ok": serde_json::from_str::<Value>(&named(jsjson::to_string(&v), &ids).replace(&json_path(&root), "<ROOT>")).unwrap() })
+                }
+                Err(e) => json!({ "status": e.status, "error": e.message }),
+            };
+            (format!("step {i}: {} {}", step["caller"], step["tool"]), out)
+        };
+        assert_eq!(jsjson::to_string(&out), jsjson::to_string(&step["out"]), "{label}: the answer");
+        core.flush().await.unwrap();
+        let (have, want) = (serde_json::from_str::<Value>(&named(jsjson::to_string(&files(&data, &root)), &ids)).unwrap(), &step["files"]);
+        parted |= step["tool"] == "create_agent";
+        if parted {
+            // Past the agents' random ids the counters part: the agents and the newest Decisions entry
+            // (but for its own id) are compared, not the files' ids.
+            assert_eq!(jsjson::to_string(&have["state"]["agents"]), jsjson::to_string(&want["state"]["agents"]), "{label}: the agents");
+            let newest = |files: &Value| {
+                let log: Value = serde_json::from_str(files["super.json"].as_str().unwrap_or("{}")).unwrap_or(Value::Null);
+                let mut entry = log["log"][0].clone();
+                if let Some(e) = entry.as_object_mut() { e.remove("id"); }
+                jsjson::to_string(&entry)
+            };
+            assert_eq!(newest(&have), newest(want), "{label}: the newest Decisions entry");
+            continue;
+        }
+        for part in ["super.json", "issues.json", "state"] {
+            let (a, b) = (jsjson::to_string(&have[part]), jsjson::to_string(&want[part]));
+            if a != b {
+                let at = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
+                let around = |s: &str| s.chars().skip(at.saturating_sub(200)).take(500).collect::<String>();
+                panic!("{label}: {part} differs at {at}\n rust: {}\n   ts: {}", around(&a), around(&b));
+            }
+        }
+    }
+}
+
+/// A user task the turn loop was asked to start: agent, text, prompt, task, channel.
+type UserTask = (String, String, String, Value, Value);
+/// What the answer hook asks of the turn loop.
+#[derive(Default)]
+struct UserTasks(std::sync::Mutex<Vec<UserTask>>);
+impl TurnHost for UserTasks {
+    fn start_user_task(&self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, _images: &[Value], _mentions: Option<&Value>) -> Result<(), String> {
+        self.0.lock().unwrap().push((agent.into(), text.into(), prompt.into(), task, channel));
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_users_answer_comes_back_to_the_super_agent_as_its_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join(".podcode");
+    std::fs::create_dir_all(&data).unwrap();
+    let agent = |id: &str, name: &str, role: &str| json!({ "id": id, "name": name, "role": role, "engine": "claude", "status": "idle", "autonomy": "full", "instructions": "" });
+    std::fs::write(data.join("state.json"), jsjson::to_string(&json!({ "agents": [agent("a1", "Ada", "dev"), agent("s9", "SuperAgent", "super")], "projects": [], "messages": [], "conversations": [] }))).unwrap();
+    let core = Runtime::boot(&data, vec![]).unwrap();
+    let comms = Arc::new(Comms::default());
+    let tasks = Arc::new(UserTasks::default());
+    comms.set_turn_host(tasks.clone());
+    let hooks = Answers { core: Arc::downgrade(&core), comms };
+    let ask = json!({ "id": "abc12345", "question": "Keep the fixture?" });
+    super::super::issues::IssueHooks::answered(&hooks, &ask, &format!("Keep it {}", "until the checks finish ".repeat(20)));
+    for _ in 0..100 {
+        if !tasks.0.lock().unwrap().is_empty() { break; }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let calls = tasks.0.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1, "one turn for the SuperAgent");
+    let (to, text, prompt, task, channel) = &calls[0];
+    let answer = format!("Keep it {}", "until the checks finish ".repeat(20));
+    assert_eq!(to, "s9");
+    assert_eq!(text, &answer, "the transcript keeps only the user's words");
+    assert_eq!(prompt, &format!("Answer to your question \"Keep the fixture?\" (question abc12345): {answer}\n\nIf this answer approves something or sets a rule worth keeping, record it with decision_add (decided_by \"You\", links [\"ask:abc12345\"]); otherwise do not."));
+    assert_eq!(task, &json!({ "summary": js::clip(&answer, 280), "source": "user" }));
+    assert!(js::len(task["summary"].as_str().unwrap()) <= 283 && task["summary"].as_str().unwrap().ends_with("..."), "a long answer's summary is clipped");
+    assert_eq!(channel, &Value::Null, "not from a channel");
+}

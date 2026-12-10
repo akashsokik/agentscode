@@ -1,4 +1,6 @@
 node_modules/
+# A worktree's node_modules may be a symlink to another checkout's: never committed.
+node_modules
 dist/
 *.log
 .DS_Store

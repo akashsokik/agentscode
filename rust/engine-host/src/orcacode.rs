@@ -105,47 +105,7 @@ fn s<'a>(input: &'a Input, key: &str) -> &'a str {
     input.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-fn obj(input: &mut Input, pairs: &[(&str, Value)]) {
-    for (k, v) in pairs { input.insert((*k).into(), v.clone()); }
-}
-
-/// orcacode.ts normalizeTool: OrcaCode's tools under Claude Code's names, inputs renamed to match.
-pub fn normalize_tool(name: &str, input: &Input) -> (String, Input) {
-    let mut out = Input::new();
-    let named = |n: &str| n.to_string();
-    match name {
-        "shell" => { obj(&mut out, &[("command", json!(s(input, "command")))]); (named("Bash"), out) }
-        "read_file" => { obj(&mut out, &[("file_path", json!(s(input, "path")))]); (named("Read"), out) }
-        "write_file" => { obj(&mut out, &[("file_path", json!(s(input, "path"))), ("content", json!(s(input, "content")))]); (named("Write"), out) }
-        "edit_file" | "multi_edit" | "apply_patch" => {
-            let edits: Vec<Input> = input.get("edits").and_then(Value::as_array).map(|a| a.iter().map(|e| e.as_object().cloned().unwrap_or_default()).collect()).unwrap_or_default();
-            if !edits.is_empty() {
-                let path = if !s(input, "path").is_empty() { s(input, "path").to_string() } else { s(&edits[0], "path").to_string() };
-                let mapped: Vec<Value> = edits.iter().map(|e| json!({ "old_string": s(e, "old"), "new_string": if !s(e, "new").is_empty() { s(e, "new") } else { s(e, "content") } })).collect();
-                obj(&mut out, &[("file_path", json!(path)), ("edits", json!(mapped))]);
-                return (named("MultiEdit"), out);
-            }
-            if name == "apply_patch" {
-                let patch = if !s(input, "patch").is_empty() { s(input, "patch") } else { s(input, "input") };
-                obj(&mut out, &[("file_path", json!(s(input, "path"))), ("old_string", json!("")), ("new_string", json!(patch))]);
-                return (named("Edit"), out);
-            }
-            obj(&mut out, &[("file_path", json!(s(input, "path"))), ("old_string", json!(s(input, "old"))), ("new_string", json!(s(input, "new")))]);
-            (named("Edit"), out)
-        }
-        "grep" => { obj(&mut out, &[("pattern", json!(s(input, "query")))]); if let Some(p) = input.get("path") { out.insert("path".into(), p.clone()); } (named("Grep"), out) }
-        "glob" => { obj(&mut out, &[("pattern", json!(s(input, "pattern")))]); if let Some(p) = input.get("path") { out.insert("path".into(), p.clone()); } (named("Glob"), out) }
-        "web_fetch" => { obj(&mut out, &[("url", json!(s(input, "url")))]); (named("WebFetch"), out) }
-        "web_search" => { obj(&mut out, &[("query", json!(s(input, "query")))]); (named("WebSearch"), out) }
-        "subagent" => {
-            let description = [s(input, "description"), s(input, "task"), s(input, "name")].into_iter().find(|v| !v.is_empty()).unwrap_or("");
-            let prompt = if !s(input, "prompt").is_empty() { s(input, "prompt") } else { s(input, "task") };
-            obj(&mut out, &[("description", json!(description)), ("prompt", json!(prompt))]);
-            (named("Agent"), out)
-        }
-        other => (other.to_string(), input.clone()),
-    }
-}
+pub use crate::describe::normalize_orcacode_tool as normalize_tool;
 
 /// orcacode.ts outputText: a string as is, anything else as 2-space JSON; 4000 UTF-16 units at most.
 pub fn output_text(output: Option<&Value>) -> String {

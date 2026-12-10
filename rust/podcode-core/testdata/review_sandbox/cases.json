@@ -1,0 +1,3140 @@
+{
+  "flags": [
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "init.defaultBranch=main",
+    "-c",
+    "core.autocrlf=false",
+    "-c",
+    "core.hooksPath=/dev/null"
+  ],
+  "env": {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_DATE": "2026-12-01T00:00:00Z",
+    "GIT_COMMITTER_DATE": "2026-12-01T00:00:00Z",
+    "PODCODE_PREV": "/the/real/previous.app",
+    "PODCODE_NEW_BUILD": "/the/real/build",
+    "NODE_TEST_CONTEXT": "child"
+  },
+  "scenarios": [
+    {
+      "name": "a clean merge: the merged tree's checks run, the summary read",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "typecheck",
+            "command": [
+              "sh",
+              "-c",
+              "echo typed"
+            ]
+          },
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "printf \"ok 1 - works\\n\\342\\204\\271 tests 3\\n\\342\\204\\271 pass 3\\n\\342\\204\\271 fail 0\\n\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "typecheck",
+            "command": [
+              "sh",
+              "-c",
+              "echo typed"
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/typecheck.log"
+          },
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "printf \"ok 1 - works\\n\\342\\204\\271 tests 3\\n\\342\\204\\271 pass 3\\n\\342\\204\\271 fail 0\\n\""
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/suite.log",
+            "counts": {
+              "tests": 3,
+              "pass": 3,
+              "fail": 0,
+              "skipped": 0
+            }
+          }
+        ],
+        "mutations": [],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/suite.log",
+          "text": "ok 1 - works\nℹ tests 3\nℹ pass 3\nℹ fail 0\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/typecheck.log",
+          "text": "typed\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "a short SHA is resolved to the full one",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "sha": "short",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/suite.log",
+            "counts": {
+              "tests": 1,
+              "pass": 1,
+              "fail": 0,
+              "skipped": 0
+            }
+          }
+        ],
+        "mutations": [],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/suite.log",
+          "text": "# tests 1\n# pass 1\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "a failing check: its exit and the last TAP summary; not ok",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "printf \"not ok 1 - a\\n# tests 2\\n# pass 1\\n# fail 1\\n# tests 4\\n# pass 3\\n# fail 1  \\n\"; exit 3"
+            ]
+          },
+          {
+            "name": "after",
+            "command": [
+              "sh",
+              "-c",
+              "echo still runs"
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "printf \"not ok 1 - a\\n# tests 2\\n# pass 1\\n# fail 1\\n# tests 4\\n# pass 3\\n# fail 1  \\n\"; exit 3"
+            ],
+            "exitCode": 3,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/suite.log",
+            "counts": {
+              "tests": 4,
+              "pass": 3,
+              "fail": 1,
+              "skipped": 0
+            }
+          },
+          {
+            "name": "after",
+            "command": [
+              "sh",
+              "-c",
+              "echo still runs"
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/after.log"
+          }
+        ],
+        "mutations": [],
+        "ok": false,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/after.log",
+          "text": "still runs\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/suite.log",
+          "text": "not ok 1 - a\n# tests 2\n# pass 1\n# fail 1\n# tests 4\n# pass 3\n# fail 1  \n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "the trial merge is by the sandbox, never the user",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "who",
+            "command": [
+              "git",
+              "log",
+              "-1",
+              "--format=%an <%ae> %cn <%ce> %s"
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "who",
+            "command": [
+              "git",
+              "log",
+              "-1",
+              "--format=%an <%ae> %cn <%ce> %s"
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/who.log"
+          }
+        ],
+        "mutations": [],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "log",
+            "-1",
+            "--format=%an <%ae> %cn <%ce> %s"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/who.log",
+          "text": "PodCode review sandbox <review-sandbox@podcode.invalid> PodCode review sandbox <review-sandbox@podcode.invalid> Merge commit 'a7f0c697e8ca2faa117de982b3d7f765144f3991' into HEAD\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "the checks see the extra environment, without a pending build's or a test runner's",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "env": {
+          "EXTRA": "yes"
+        },
+        "checks": [
+          {
+            "name": "env",
+            "command": [
+              "sh",
+              "-c",
+              "echo \"extra=$EXTRA prev=${PODCODE_PREV:-none} build=${PODCODE_NEW_BUILD:-none} ctx=${NODE_TEST_CONTEXT:-none}\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "env",
+            "command": [
+              "sh",
+              "-c",
+              "echo \"extra=$EXTRA prev=${PODCODE_PREV:-none} build=${PODCODE_NEW_BUILD:-none} ctx=${NODE_TEST_CONTEXT:-none}\""
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/env.log"
+          }
+        ],
+        "mutations": [],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/env.log",
+          "text": "extra=yes prev=none build=none ctx=none\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "a conflict with main: named, aborted, nothing run",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "write": "lib.txt",
+          "text": "theirs\n"
+        },
+        {
+          "write": "c2.txt",
+          "text": "theirs\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ours\n"
+        },
+        {
+          "write": "c2.txt",
+          "text": "ours\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "46598c49655686bf8f47b2f0a223d271377e1663",
+        "base": "main",
+        "baseSha": "68fab61ec7f1f7f4d3d49b502431064a62398f1b",
+        "merged": false,
+        "conflicts": [
+          "c2.txt",
+          "lib.txt"
+        ],
+        "tree": null,
+        "checks": [],
+        "mutations": [],
+        "ok": false,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "46598c49655686bf8f47b2f0a223d271377e1663^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "68fab61ec7f1f7f4d3d49b502431064a62398f1b"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "46598c49655686bf8f47b2f0a223d271377e1663"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "diff",
+            "--name-only",
+            "--diff-filter=U"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "merge",
+            "--abort"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "46598c49655686bf8f47b2f0a223d271377e1663",
+      "main": "68fab61ec7f1f7f4d3d49b502431064a62398f1b 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat 46598c49655686bf8f47b2f0a223d271377e1663",
+        "refs/heads/main 68fab61ec7f1f7f4d3d49b502431064a62398f1b"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "a SHA that is not a commit there",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "sha": "deadbeefdeadbeef",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "deadbeefdeadbeef",
+        "base": "main",
+        "baseSha": "",
+        "merged": false,
+        "conflicts": [],
+        "tree": null,
+        "checks": [],
+        "mutations": [],
+        "ok": false,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs",
+        "error": "deadbeefdeadbeef is not a commit in $BASE/repo."
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "deadbeefdeadbeef^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "deadbeefdeadbeef",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        }
+      ]
+    },
+    {
+      "name": "a base that is not a commit there",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "base": "nothing/here",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "nothing/here",
+        "baseSha": "",
+        "merged": false,
+        "conflicts": [],
+        "tree": null,
+        "checks": [],
+        "mutations": [],
+        "ok": false,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs",
+        "error": "nothing/here is not a commit in $BASE/repo."
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "nothing/here^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        }
+      ]
+    },
+    {
+      "name": "a SHA that is not one is refused before any git",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "sha": "--output=x",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "error": "The submitted SHA must be 7 to 40 hex characters."
+      },
+      "calls": [],
+      "sha": "--output=x",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": []
+    },
+    {
+      "name": "a base that reads as an option is refused before any git",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "base": "--upload-pack=x",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "error": "Not a branch or commit to merge onto: --upload-pack=x"
+      },
+      "calls": [],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": []
+    },
+    {
+      "name": "a check past its timeout is killed with its group",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "slow",
+            "command": [
+              "sh",
+              "-c",
+              "echo started; sleep 30"
+            ],
+            "timeoutMs": 1000
+          },
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "slow",
+            "command": [
+              "sh",
+              "-c",
+              "echo started; sleep 30"
+            ],
+            "exitCode": null,
+            "timedOut": true,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/slow.log",
+            "error": "Timed out after 1 s."
+          },
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/suite.log",
+            "counts": {
+              "tests": 1,
+              "pass": 1,
+              "fail": 0,
+              "skipped": 0
+            }
+          }
+        ],
+        "mutations": [],
+        "ok": false,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/slow.log",
+          "text": "started\n\n[sandbox] Timed out after 1 s.\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/suite.log",
+          "text": "# tests 1\n# pass 1\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "a command that is not there",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "missing/one",
+            "command": [
+              "no-such-command-ach407"
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "missing/one",
+            "command": [
+              "no-such-command-ach407"
+            ],
+            "exitCode": null,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/missing-one.log",
+            "error": "spawn no-such-command-ach407 ENOENT"
+          }
+        ],
+        "mutations": [],
+        "ok": false,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/missing-one.log",
+          "text": "\n[sandbox] spawn no-such-command-ach407 ENOENT\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "mutations: one caught, one that changes nothing, one the tests miss",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ]
+          }
+        ],
+        "mutations": [
+          {
+            "name": "break lib",
+            "apply": [
+              "sh",
+              "-c",
+              "echo bad > lib.txt"
+            ]
+          },
+          {
+            "name": "no change",
+            "apply": [
+              "sh",
+              "-c",
+              "true"
+            ]
+          },
+          {
+            "name": "a note only",
+            "apply": [
+              "sh",
+              "-c",
+              "echo other > note.txt"
+            ],
+            "test": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt"
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "suite",
+            "command": [
+              "sh",
+              "-c",
+              "grep -q ok lib.txt && echo \"# tests 1\" && echo \"# pass 1\""
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/suite.log",
+            "counts": {
+              "tests": 1,
+              "pass": 1,
+              "fail": 0,
+              "skipped": 0
+            }
+          }
+        ],
+        "mutations": [
+          {
+            "name": "break lib",
+            "applied": true,
+            "caught": true,
+            "exitCode": 1,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/mutation-break-lib.log"
+          },
+          {
+            "name": "no change",
+            "applied": false,
+            "caught": false,
+            "exitCode": null,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/mutation-no-change.log"
+          },
+          {
+            "name": "a note only",
+            "applied": true,
+            "caught": false,
+            "exitCode": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/mutation-a-note-only.log"
+          }
+        ],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "status",
+            "--porcelain",
+            "--untracked-files=no"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "reset",
+            "--hard",
+            "--quiet",
+            "HEAD"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "status",
+            "--porcelain",
+            "--untracked-files=no"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "reset",
+            "--hard",
+            "--quiet",
+            "HEAD"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "status",
+            "--porcelain",
+            "--untracked-files=no"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "reset",
+            "--hard",
+            "--quiet",
+            "HEAD"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/mutation-a-note-only.log",
+          "text": ""
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/mutation-break-lib.log",
+          "text": ""
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/mutation-no-change.log",
+          "text": "The mutation changed no tracked file.\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/suite.log",
+          "text": "# tests 1\n# pass 1\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "the repo's node_modules is linked when the tree has none",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        },
+        {
+          "mkdir": "repo/node_modules/x"
+        }
+      ],
+      "run": {
+        "nodeModules": "default",
+        "checks": [
+          {
+            "name": "deps",
+            "command": [
+              "sh",
+              "-c",
+              "[ -L node_modules ] && echo \"linked to $(readlink node_modules)\" && ls node_modules"
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "deps",
+            "command": [
+              "sh",
+              "-c",
+              "[ -L node_modules ] && echo \"linked to $(readlink node_modules)\" && ls node_modules"
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/deps.log"
+          }
+        ],
+        "mutations": [],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/deps.log",
+          "text": "linked to $BASE/repo/node_modules\nx\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    },
+    {
+      "name": "no node_modules given: none linked",
+      "steps": [
+        {
+          "git": [
+            "init",
+            "-q",
+            "-b",
+            "main"
+          ]
+        },
+        {
+          "write": "lib.txt",
+          "text": "ok\n"
+        },
+        {
+          "write": "note.txt",
+          "text": "a note\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "base"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-qb",
+            "feat"
+          ]
+        },
+        {
+          "write": "feature.txt",
+          "text": "feature\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "feature"
+          ]
+        },
+        {
+          "git": [
+            "checkout",
+            "-q",
+            "main"
+          ]
+        },
+        {
+          "write": "NOTES.md",
+          "text": "Main moved on.\n"
+        },
+        {
+          "git": [
+            "add",
+            "-A"
+          ]
+        },
+        {
+          "git": [
+            "commit",
+            "-qm",
+            "main moves"
+          ]
+        },
+        {
+          "mkdir": "repo/node_modules/x"
+        }
+      ],
+      "run": {
+        "checks": [
+          {
+            "name": "deps",
+            "command": [
+              "sh",
+              "-c",
+              "[ -e node_modules ] && echo linked || echo none"
+            ]
+          }
+        ]
+      },
+      "answer": {
+        "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "base": "main",
+        "baseSha": "b03984b3c1d6940633df549a4ef3e99b249eb048",
+        "merged": true,
+        "conflicts": [],
+        "tree": "5d678a3d3996f01b72213cbe97756520f24b50b8",
+        "checks": [
+          {
+            "name": "deps",
+            "command": [
+              "sh",
+              "-c",
+              "[ -e node_modules ] && echo linked || echo none"
+            ],
+            "exitCode": 0,
+            "timedOut": false,
+            "ms": 0,
+            "log": "$BASE/tmp/review-sandbox-<tmp>/logs/deps.log"
+          }
+        ],
+        "mutations": [],
+        "ok": true,
+        "logs": "$BASE/tmp/review-sandbox-<tmp>/logs"
+      },
+      "calls": [
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            "main^{commit}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "add",
+            "--detach",
+            "$BASE/tmp/review-sandbox-<tmp>/merged",
+            "b03984b3c1d6940633df549a4ef3e99b249eb048"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "-c",
+            "user.name=PodCode review sandbox",
+            "-c",
+            "user.email=review-sandbox@podcode.invalid",
+            "merge",
+            "--no-ff",
+            "--no-edit",
+            "a7f0c697e8ca2faa117de982b3d7f765144f3991"
+          ]
+        },
+        {
+          "cwd": "$BASE/tmp/review-sandbox-<tmp>/merged",
+          "args": [
+            "rev-parse",
+            "HEAD^{tree}"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "remove",
+            "--force",
+            "$BASE/tmp/review-sandbox-<tmp>/merged"
+          ]
+        },
+        {
+          "cwd": "$BASE/repo",
+          "args": [
+            "worktree",
+            "prune"
+          ]
+        }
+      ],
+      "sha": "a7f0c697e8ca2faa117de982b3d7f765144f3991",
+      "main": "b03984b3c1d6940633df549a4ef3e99b249eb048 33db6a851c31a77bf5f4bf7c9a67b97bc7437b2b main moves",
+      "refs": [
+        "refs/heads/feat a7f0c697e8ca2faa117de982b3d7f765144f3991",
+        "refs/heads/main b03984b3c1d6940633df549a4ef3e99b249eb048"
+      ],
+      "worktrees": [
+        "worktree $BASE/repo"
+      ],
+      "status": "",
+      "tmp": [
+        {
+          "name": "review-sandbox-<tmp>/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/deps.log",
+          "text": "none\n"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/merge.log"
+        },
+        {
+          "name": "review-sandbox-<tmp>/logs/worktree.log"
+        }
+      ]
+    }
+  ]
+}

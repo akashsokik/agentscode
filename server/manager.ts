@@ -98,7 +98,7 @@ import { podcodeHeld } from './wakeGate.ts';
 import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
-import { MergeOutcomeUnknown, mergeIssueInRust, processInRust, runCheckInRust } from './processCore.ts';
+import { MergeOutcomeUnknown, mergeIssueInRust, processInRust, reviewSandboxInRust, runCheckInRust } from './processCore.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
@@ -469,7 +469,8 @@ export class AgentManager {
       owners: new WorkOwners(path.join(store.dataDir, 'work')),
       // Through coreReads: under core=rust the Work bridge reads the core's (ACH-365).
       agents: () => this.coreReads.agents(),
-      messages: () => this.coreReads.messages(),
+      // The whole mail, which a tab's read without it never replaces (ACH-422).
+      messages: () => this.coreReads.mail(),
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
@@ -5629,7 +5630,9 @@ export class AgentManager {
     const key = `${issue.id}:${submitted.sha}`;
     if (this.sandboxesRunning.has(key)) throw new HttpError(409, `review_sandbox is already running for ${issue.key} at ${submitted.sha.slice(0, 7)}. Its result comes as a new turn.`);
     this.sandboxesRunning.add(key);
-    void this.sandboxRunner({ repo: project.path, sha: submitted.sha })
+    // podcode-core runs it when it owns the "process" family (ACH-407); never here as well.
+    const runner = processInRust() ? reviewSandboxInRust : this.sandboxRunner;
+    void runner({ repo: project.path, sha: submitted.sha })
       .catch((err: unknown): SandboxResult => ({ sha: submitted.sha, base: 'main', baseSha: '', merged: false, conflicts: [], tree: null, checks: [], mutations: [], ok: false, logs: '', error: (err as Error).message }))
       .then(result => this.sandboxDone(agent.id, issue, submitted, result))
       .finally(() => this.sandboxesRunning.delete(key));

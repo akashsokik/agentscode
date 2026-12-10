@@ -1,0 +1,360 @@
+{
+  "agent": [
+    {
+      "leading": [],
+      "others": [],
+      "text": ""
+    },
+    {
+      "leading": [
+        "web"
+      ],
+      "others": [],
+      "text": "The user picked you as the lead of web (ALL-D18). Split the work there into claimable issues with create_issues (needs for what waits on what); idle teammates claim them. Their claims, progress, submits, failures, results and batch_finished come to you as issue updates at your next turn. Send the SuperAgent a rollup with send_message when a batch is over or work is blocked. You do not merge: the SuperAgent merges after a reviewer's pass."
+    },
+    {
+      "leading": [
+        "web",
+        "api"
+      ],
+      "others": [],
+      "text": "The user picked you as the lead of web and api (ALL-D18). Split the work there into claimable issues with create_issues (needs for what waits on what); idle teammates claim them. Their claims, progress, submits, failures, results and batch_finished come to you as issue updates at your next turn. Send the SuperAgent a rollup with send_message when a batch is over or work is blocked. You do not merge: the SuperAgent merges after a reviewer's pass."
+    },
+    {
+      "leading": [
+        "web",
+        "api",
+        "docs"
+      ],
+      "others": [
+        {
+          "project": "site",
+          "lead": "Lux"
+        }
+      ],
+      "text": "The user picked you as the lead of web, api and docs (ALL-D18). Split the work there into claimable issues with create_issues (needs for what waits on what); idle teammates claim them. Their claims, progress, submits, failures, results and batch_finished come to you as issue updates at your next turn. Send the SuperAgent a rollup with send_message when a batch is over or work is blocked. You do not merge: the SuperAgent merges after a reviewer's pass.\nLux leads site (the user's pick, ALL-D18): it hears your claims, progress and results there. Bring blockers on that work to Lux with send_message; choices beyond your task still go to the SuperAgent."
+    },
+    {
+      "leading": [],
+      "others": [
+        {
+          "project": "web",
+          "lead": "Dee"
+        },
+        {
+          "project": "api",
+          "lead": "Hal"
+        }
+      ],
+      "text": "Dee leads web (the user's pick, ALL-D18): it hears your claims, progress and results there. Bring blockers on that work to Dee with send_message; choices beyond your task still go to the SuperAgent.\nHal leads api (the user's pick, ALL-D18): it hears your claims, progress and results there. Bring blockers on that work to Hal with send_message; choices beyond your task still go to the SuperAgent."
+    }
+  ],
+  "super": [
+    {
+      "led": [],
+      "text": ""
+    },
+    {
+      "led": [
+        {
+          "project": "web",
+          "lead": "Dee"
+        }
+      ],
+      "text": "Project leads, picked by the user (ALL-D18); you never pick or change one:\n- web: Dee\nA lead splits its project's work into issues and hears its workers' claims, progress, results and batch_finished; it sends you a rollup. You stand in as lead for every other project and for issues in no project: their updates come to you. Merging after a review passes, and watching for stalls, stay yours in every project."
+    },
+    {
+      "led": [
+        {
+          "project": "web",
+          "lead": "Dee",
+          "stopped": true
+        },
+        {
+          "project": "api",
+          "lead": "Hal",
+          "stopped": false
+        }
+      ],
+      "text": "Project leads, picked by the user (ALL-D18); you never pick or change one:\n- web: Dee (stopped: you stand in until the user restarts it)\n- api: Hal\nA lead splits its project's work into issues and hears its workers' claims, progress, results and batch_finished; it sends you a rollup. You stand in as lead for every other project and for issues in no project: their updates come to you. Merging after a review passes, and watching for stalls, stay yours in every project."
+    }
+  ],
+  "autonomy": [
+    {
+      "level": "ask",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true,
+        "forcePush": true
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Ask. It says which steps you take on your own and which you ask about first.\nAt this level every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action {kind, target, task}, then do it with take_action and the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); changing outside accounts (Railway, Vercel, GitHub settings, anything with billing or other people); removing agents the user made; force-pushing one feature branch, once (never main, the default branch or a tag). Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "ask",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true,
+        "forcePush": true
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Ask. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nAt this level every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action {kind, target, task}, then do it with take_action and the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); changing outside accounts (Railway, Vercel, GitHub settings, anything with billing or other people); removing agents the user made; force-pushing one feature branch, once (never main, the default branch or a tag). Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "ask",
+      "askFirst": {
+        "deleteData": false,
+        "outsideAccounts": false,
+        "removeUserAgents": false,
+        "forcePush": false
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Ask. It says which steps you take on your own and which you ask about first.\nAt this level every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action {kind, target, task}, then do it with take_action and the answered question id.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "ask",
+      "askFirst": {
+        "deleteData": false,
+        "outsideAccounts": false,
+        "removeUserAgents": false,
+        "forcePush": false
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Ask. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nAt this level every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action {kind, target, task}, then do it with take_action and the answered question id.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "ask",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": false,
+        "removeUserAgents": true,
+        "forcePush": false
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Ask. It says which steps you take on your own and which you ask about first.\nAt this level every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action {kind, target, task}, then do it with take_action and the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); removing agents the user made. Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "ask",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": false,
+        "removeUserAgents": true,
+        "forcePush": false
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Ask. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nAt this level every merge, restart, push, release, deploy, cleanup, new project and costly work is ask-first: ask with ask_user and for_action {kind, target, task}, then do it with take_action and the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); removing agents the user made. Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "standard",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true,
+        "forcePush": true
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Standard. It says which steps you take on your own and which you ask about first.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into local main; rebuild and restart PodCode; clean up merged branches.\nAnything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); changing outside accounts (Railway, Vercel, GitHub settings, anything with billing or other people); removing agents the user made; force-pushing one feature branch, once (never main, the default branch or a tag). Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "standard",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true,
+        "forcePush": true
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Standard. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into local main; rebuild and restart PodCode; clean up merged branches.\nAnything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); changing outside accounts (Railway, Vercel, GitHub settings, anything with billing or other people); removing agents the user made; force-pushing one feature branch, once (never main, the default branch or a tag). Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "standard",
+      "askFirst": {
+        "deleteData": false,
+        "outsideAccounts": false,
+        "removeUserAgents": false,
+        "forcePush": false
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Standard. It says which steps you take on your own and which you ask about first.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into local main; rebuild and restart PodCode; clean up merged branches.\nAnything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "standard",
+      "askFirst": {
+        "deleteData": false,
+        "outsideAccounts": false,
+        "removeUserAgents": false,
+        "forcePush": false
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Standard. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into local main; rebuild and restart PodCode; clean up merged branches.\nAnything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "standard",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": false,
+        "removeUserAgents": true,
+        "forcePush": false
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Standard. It says which steps you take on your own and which you ask about first.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into local main; rebuild and restart PodCode; clean up merged branches.\nAnything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); removing agents the user made. Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "standard",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": false,
+        "removeUserAgents": true,
+        "forcePush": false
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Standard. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into local main; rebuild and restart PodCode; clean up merged branches.\nAnything else of that kind (push, release, deploy, new projects, costly work) is ask-first at this level: ask with ask_user and for_action {kind, target, task}, then use take_action with the answered question id.\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); removing agents the user made. Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "full",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true,
+        "forcePush": true
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Full. It says which steps you take on your own and which you ask about first.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into main; rebuild and restart podcode; push main (fast-forward only); tag and publish a release; deploy; clean up merged branches and worktrees; add a project you named; start large or costly work (within your budget).\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); changing outside accounts (Railway, Vercel, GitHub settings, anything with billing or other people); removing agents the user made; force-pushing one feature branch, once (never main, the default branch or a tag). Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "full",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": true,
+        "removeUserAgents": true,
+        "forcePush": true
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Full. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into main; rebuild and restart podcode; push main (fast-forward only); tag and publish a release; deploy; clean up merged branches and worktrees; add a project you named; start large or costly work (within your budget).\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); changing outside accounts (Railway, Vercel, GitHub settings, anything with billing or other people); removing agents the user made; force-pushing one feature branch, once (never main, the default branch or a tag). Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "full",
+      "askFirst": {
+        "deleteData": false,
+        "outsideAccounts": false,
+        "removeUserAgents": false,
+        "forcePush": false
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Full. It says which steps you take on your own and which you ask about first.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into main; rebuild and restart podcode; push main (fast-forward only); tag and publish a release; deploy; clean up merged branches and worktrees; add a project you named; start large or costly work (within your budget).\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "full",
+      "askFirst": {
+        "deleteData": false,
+        "outsideAccounts": false,
+        "removeUserAgents": false,
+        "forcePush": false
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Full. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into main; rebuild and restart podcode; push main (fast-forward only); tag and publish a release; deploy; clean up merged branches and worktrees; add a project you named; start large or costly work (within your budget).\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "full",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": false,
+        "removeUserAgents": true,
+        "forcePush": false
+      },
+      "paused": false,
+      "text": "Autonomy (Settings, SuperAgent): Full. It says which steps you take on your own and which you ask about first.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into main; rebuild and restart podcode; push main (fast-forward only); tag and publish a release; deploy; clean up merged branches and worktrees; add a project you named; start large or costly work (within your budget).\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); removing agents the user made. Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    },
+    {
+      "level": "full",
+      "askFirst": {
+        "deleteData": true,
+        "outsideAccounts": false,
+        "removeUserAgents": true,
+        "forcePush": false
+      },
+      "paused": true,
+      "text": "Autonomy (Settings, SuperAgent): Full. It says which steps you take on your own and which you ask about first.\nThe user PAUSED you: start nothing on your own (no take_action, no new agents, no handing out issues) until they resume. Their own messages and the work they asked for still go.\nDo these yourself, without ask_user, through take_action (it hands the step to an agent, checks the rules and logs it in Decisions with how to undo it): merge approved branches into main; rebuild and restart podcode; push main (fast-forward only); tag and publish a release; deploy; clean up merged branches and worktrees; add a project you named; start large or costly work (within your budget).\nAlways ask first, before: deleting files or data (unmerged branches, folders with uncommitted work, an agent's files, a backup); removing agents the user made. Use ask_user with for_action {kind, target, task}; PodCode adds Yes and No and shows the task; the user's Yes is good for that one step and task text, once, within a day; then take_action with approved_ask_id and the same task.\nAt every level, never: rewrite or force-push main, the default branch or a tag. Every agent's git runs PodCode's push check, which refuses a push that overwrites or deletes what the remote has; the one exception is a force_push the user approved, for one named feature branch of one project, once (take_action gives the agent a one-time token). Tasks you send that ask for it are refused early too. Before cleanup or deletion, make a backup (a backup/… ref that holds the commit, or a copy in a backups folder) and name it; take_action checks it. A merge names its project, branch and the exact commit a reviewer the user made passed, in answer to a review request for that branch and commit; take_action checks the branch is still at that commit. Never restart an agent the user stopped without their yes (ask_user with stopped_agent); stay within the daily budget, which counts the work you start on your own. Push fast-forward only.\nLog nothing yourself: take_action records each step in Decisions, with why and how to undo it, and the user can undo it or pause you there."
+    }
+  ],
+  "cleaned": [
+    {
+      "raw": {},
+      "clean": {
+        "superAutonomy": "full",
+        "superAskFirst": {
+          "deleteData": true,
+          "outsideAccounts": true,
+          "removeUserAgents": true,
+          "forcePush": true
+        }
+      }
+    },
+    {
+      "raw": {
+        "superAutonomy": "standard"
+      },
+      "clean": {
+        "superAutonomy": "standard",
+        "superAskFirst": {
+          "deleteData": true,
+          "outsideAccounts": true,
+          "removeUserAgents": true,
+          "forcePush": true
+        }
+      }
+    },
+    {
+      "raw": {
+        "superAutonomy": "bogus",
+        "superAskFirst": {
+          "deleteData": false,
+          "forcePush": "yes"
+        }
+      },
+      "clean": {
+        "superAutonomy": "full",
+        "superAskFirst": {
+          "deleteData": false,
+          "outsideAccounts": true,
+          "removeUserAgents": true,
+          "forcePush": true
+        }
+      }
+    },
+    {
+      "raw": {
+        "superAutonomy": "ask",
+        "superAskFirst": null
+      },
+      "clean": {
+        "superAutonomy": "ask",
+        "superAskFirst": {
+          "deleteData": true,
+          "outsideAccounts": true,
+          "removeUserAgents": true,
+          "forcePush": true
+        }
+      }
+    },
+    {
+      "raw": {
+        "superAskFirst": {
+          "outsideAccounts": false,
+          "removeUserAgents": false
+        }
+      },
+      "clean": {
+        "superAutonomy": "full",
+        "superAskFirst": {
+          "deleteData": true,
+          "outsideAccounts": false,
+          "removeUserAgents": false,
+          "forcePush": true
+        }
+      }
+    }
+  ]
+}

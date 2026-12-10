@@ -37,7 +37,12 @@ impl Default for Presentation {
 }
 impl Presentation {
     pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None), refs:OnceLock::new(), comms:OnceLock::new() } }
+    /// The context windows OrcaCode's model listing gave (the turn spec's `orcacode.windows`).
+    pub fn orcacode_windows(&self) -> Value { Value::Object(self.windows.read().unwrap().entries()) }
     pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
+    /// The engines a test says are installed (ACH-411's replay), before anything reads them.
+    #[cfg(test)]
+    pub fn set_engines_for_test(&self, engines: Value) { let _ = self.engines.set(engines); }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
         if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
         self.parts.write().unwrap().insert(name.into(),get); Ok(())
@@ -134,6 +139,24 @@ impl Runtime {
         // A window of this Mac's: the paired machines' part too (ACH-389), in memory, no request.
         let events = self.hub.greet_local(events);
         self.hub.join_with_events(None,events)
+    }
+    /// A paired device's first frames (remoteServer.ts greet, ACH-427): its snapshot (the same one
+    /// GET /api/state answers, as the device sees it), this Mac's terminals and the agents' browser
+    /// tabs, never a paired machine's part (no greet_local). The view is made under the Store lock
+    /// from the agents that are not the SuperAgent then, and the client joins there, so no event
+    /// committed in between is lost.
+    pub async fn join_device(self: &Arc<Self>, device: &str, browser_tabs: Value, view: impl FnOnce(std::collections::HashSet<String>) -> podcode_core::core_routes::events::RemoteView) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+        self.presentation.engines().await;
+        let super_view = self.super_view().await;
+        let mut store = self.store.lock().await;
+        let snapshot = self.snapshot_locked(&mut store, super_view);
+        let not_super = store.agents().filter(|a| a["role"] != "super").filter_map(|a| a["id"].as_str().map(String::from)).collect();
+        let events = [
+            json!({"type":"snapshot","data":podcode_core::remote_routes::remote_snapshot(&snapshot, Some(device))}),
+            json!({"type":"terminals","terminals":self.presentation.part("terminals",||json!([]))}),
+            json!({"type":"browserTabs","tabs":browser_tabs}),
+        ].into_iter().filter_map(|e| ServerEvent::parse(e).ok()).collect();
+        self.hub.join_with_events(Some(view(not_super)), events)
     }
     pub async fn update_settings(&self, patch: Value) -> Result<Value,ApiError> {
         let mut store = self.store.lock().await;
@@ -304,7 +327,30 @@ impl Host for RouteHost {
                 if !root.is_dir() { return Err(ApiError{status:409,error:format!("The workspace folder is missing: {}.",root.display())}); }
                 let mut commands=serde_json::to_value(core_routes::skills::discover(a["engine"].as_str().unwrap_or("claude"),&root,&self.0.presentation.io.home)).unwrap();
                 if let Some(rows)=commands.as_array_mut() { for row in rows { row.as_object_mut().unwrap().remove("path"); } }
-                Ok(commands)
+                // manager.ts commands: the running session's own list, each matched to what was found
+                // on disk (ACH-416); without a session, what was found.
+                let live = match self.0.turns() { Some(turns) => turns.commands(a["id"].as_str().unwrap_or("")).await, None => None };
+                let Some(live) = live.filter(|l| !l.is_empty()) else { return Ok(commands) };
+                let found: Vec<Value> = commands.as_array().cloned().unwrap_or_default();
+                let engine = a["engine"].as_str().unwrap_or("claude").to_string();
+                Ok(Value::Array(live.into_iter().map(|c| {
+                    let name = c["name"].as_str().unwrap_or("").to_string();
+                    match found.iter().find(|f| f["name"].as_str() == Some(name.as_str())) {
+                        Some(known) => {
+                            let mut out = known.clone();
+                            if let Some(d) = c["description"].as_str().filter(|d| !d.is_empty()) { out["description"] = json!(d); }
+                            if let Some(h) = c.get("argumentHint") { out["argumentHint"] = h.clone(); }
+                            out
+                        }
+                        None => {
+                            let plugin = name.find(':').map(|i| name[..i].to_string());
+                            let mut out = c.clone();
+                            out["scope"] = json!(if plugin.is_some() { "plugin" } else { "user" });
+                            out["source"] = json!(plugin.unwrap_or(engine.clone()));
+                            out
+                        }
+                    }
+                }).collect()))
             },
             _=>Err(ApiError{status:503,error:"core route not ported".into()}),
         }

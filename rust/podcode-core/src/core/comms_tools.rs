@@ -405,7 +405,11 @@ impl Comms {
 
     async fn post_to_channel(&self, core: &Runtime, agent: &Value, is_super: bool, args: &Args) -> Result<Value, MailError> {
         let Ok(input) = post_input(args) else { return fail(400, "Provide a channel id or name, 1 to 10,000 characters of text, and member ids to mention.") };
-        if is_super { return not_live("The SuperAgent's channel posts", "its handoff gate, ACH-346"); }
+        // The SuperAgent's posts: the shared-history warning always; paused, no mentions that start agents (ACH-411).
+        if is_super {
+            let Some(desk) = self.super_desk() else { return not_live("The SuperAgent's channel posts", "its handoff gate, ACH-411") };
+            desk.handoff_gate(core, agent, &input.text, !input.mentions.is_empty()).await?;
+        }
         if js::is(agent, "autonomy", "readonly") && !input.mentions.is_empty() {
             return fail(403, "Plan-only agents can post findings, but need the user's approval before starting teammates. Post without mentions.");
         }
@@ -415,7 +419,11 @@ impl Comms {
 
     async fn delegate_task(&self, core: &Runtime, agent: &Value, is_super: bool, args: &Args) -> Result<Value, MailError> {
         let Ok(input) = delegation_input(args) else { return fail(400, "Provide a recipient, task kind, task and acceptance criteria within the tool limits.") };
-        if is_super { return not_live("The SuperAgent's handoffs", "its handoff gate, ACH-346"); }
+        let super_desk = if is_super { Some(self.super_desk().ok_or(MailError { status: 503, message: "The SuperAgent's handoffs are not live in the Rust core yet (its handoff gate, ACH-411).".into() })?) } else { None };
+        let gate = match &super_desk {
+            Some(d) => Some(d.handoff_gate(core, agent, &format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or("")), true).await?),
+            None => None,
+        };
         let hooks = self.hooks();
         let id = field(agent, "id");
         let project = match &input.project {
@@ -435,7 +443,13 @@ impl Comms {
             }
             None => None,
         };
+        // The SuperAgent hands out an issue only in an update turn (manager.ts issueHandOutGate).
+        if let (Some(d), Some(_), "implementation") = (&super_desk, &issue, input.kind.as_str()) {
+            d.hand_out_gate(core, agent, None, Some(&input.to)).await?;
+        }
         let kind = input.kind.clone();
+        let super_why = js::clip(input.context.as_deref().unwrap_or(&input.acceptance), 300);
+        let super_task = js::clip(&js::collapse_spaces(&input.task), 160);
         let mut delegation = json!({ "kind": input.kind, "task": input.task, "acceptanceCriteria": input.acceptance, "context": input.context.map(Value::String).unwrap_or_else(jsjson::undefined) });
         if let Some(project) = project { js::set(&mut delegation, "project", json!(project)); }
         if let Some(issue) = &issue {
@@ -451,9 +465,14 @@ impl Comms {
         };
         // The issue records the handoff, and the recipient holds it as a claim would (ACH-147).
         let issue_note = match (&issue, &desk) {
-            (Some(issue), Some(desk)) => desk.handed_out(core, &id, issue, &kind, &receipt).await,
+            (Some(issue), Some(desk)) => desk.handed_out(core, &id, is_super, issue, &kind, &receipt).await,
             _ => None,
         };
+        if let (Some(d), Some(gate)) = (&super_desk, &gate) {
+            let on = issue.as_ref().and_then(|i| i.get("key")).and_then(Value::as_str).map(|k| format!(" on {k}")).unwrap_or_default();
+            let summary = format!("Delegated {kind}{on} to {}: {super_task}", field(&receipt, "toName"));
+            d.record_handoff(core, "delegate_task", &summary, &super_why, gate).await?;
+        }
         let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
         let engine_note = hooks.engine_note(&input.to, &id);
         Ok(noted(receipt, &[("issueNote", issue_note), ("mailNote", mail_note), ("engineNote", engine_note)]))
@@ -507,13 +526,24 @@ impl Comms {
 
     async fn send_message(&self, core: &Runtime, agent: &Value, is_super: bool, issues: &[Map<String, Value>], args: &Args) -> Result<Value, MailError> {
         let Ok(input) = send_input(args) else { return fail(400, "Provide a recipient ID and 1 to 10,000 characters of text.") };
-        if is_super { return not_live("The SuperAgent's messages", "its handoff gate, ACH-346"); }
+        let super_desk = if is_super { Some(self.super_desk().ok_or(MailError { status: 503, message: "The SuperAgent's messages are not live in the Rust core yet (its handoff gate, ACH-411).".into() })?) } else { None };
+        let gate = match &super_desk { Some(d) => Some(d.handoff_gate(core, agent, &input.text, true).await?), None => None };
         let hooks = self.hooks();
         let turns = self.turns();
         let id = field(agent, "id");
         let remote = is_remote_id(&input.to);
         let target = if remote { None } else { core.store.lock().await.agent(&input.to).cloned() };
-        if input.approved_ask_id.is_some() { return fail(403, "Only the SuperAgent uses approved_ask_id."); }
+        // An agent the user stopped: the SuperAgent reaches it only with the user's yes (ACH-120).
+        let stopped = target.as_ref().is_some_and(|t| self.mail_stopped(&field(t, "id")));
+        match (&input.approved_ask_id, &super_desk) {
+            (Some(_), None) => return fail(403, "Only the SuperAgent uses approved_ask_id."),
+            (Some(ask), Some(d)) => {
+                let Some(target) = target.as_ref().filter(|_| stopped) else { return fail(409, "approved_ask_id is for an agent the user stopped, and this one is not stopped. Leave it out.") };
+                d.use_stopped_approval(core, ask, target, "send_message").await?;
+            }
+            (None, Some(_)) if stopped => return fail(409, super::super_commands::stopped_hint(&field(target.as_ref().unwrap(), "name"))),
+            _ => {}
+        }
         if input.stop { check_stop(&*core.store.lock().await, issues, agent, target.as_ref())?; }
         // In a turn the user gave it, the stop arrives as mid-turn mail instead (ACH-149).
         let user_turn = input.stop && target.as_ref().is_some_and(|t| turns.in_user_turn(&field(t, "id")));
@@ -529,13 +559,20 @@ impl Comms {
             self.with_mail(core, |m, cx| m.send(cx, &id, &input.to, &text, input.expects_reply, metadata)).await?
         };
         if stop_now { if let Some(target) = &target { self.redirect(core, target, agent).await; } }
+        if let (Some(d), Some(gate)) = (&super_desk, &gate) {
+            d.record_handoff(core, "send_message", &format!("Messaged {}: {}", field(&receipt, "toName"), js::clip(&js::collapse_spaces(&input.text), 160)), "", gate).await?;
+        }
         let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
         Ok(noted(receipt, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]))
     }
 
     async fn reply(&self, core: &Runtime, agent: &Value, is_super: bool, issues: &[Map<String, Value>], args: &Args) -> Result<Value, MailError> {
         let Ok(input) = reply_input(args) else { return fail(400, format!("Provide the message ID and 1 to 10,000 characters of text, and a lesson of up to {LESSON_LIMIT} if any.")) };
-        if is_super { return not_live("The SuperAgent's replies", "its handoff gate, ACH-346"); }
+        // The SuperAgent's replies: the shared-history warning always; paused, none that start a turn (ACH-411).
+        if is_super {
+            let Some(desk) = self.super_desk() else { return not_live("The SuperAgent's replies", "its handoff gate, ACH-411") };
+            desk.handoff_gate(core, agent, &input.text, input.expects_reply).await?;
+        }
         let id = field(agent, "id");
         let (original, asker, channel_known) = {
             let store = core.store.lock().await;

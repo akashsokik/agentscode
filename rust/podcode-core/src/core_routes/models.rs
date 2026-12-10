@@ -640,6 +640,12 @@ impl ContextWindows {
             }
         }
     }
+    /// orcacodeWindowEntries: every window by its key (`provider::model` or model), for the turn spec.
+    pub fn entries(&self) -> serde_json::Map<String, Value> {
+        let mut keys: Vec<&String> = self.0.keys().collect();
+        keys.sort();
+        keys.into_iter().map(|k| (k.clone(), self.0[k].clone())).collect()
+    }
     pub fn get(&self, model: &str, provider: Option<&str>) -> Option<&Value> {
         provider
             .filter(|p| !p.is_empty())
