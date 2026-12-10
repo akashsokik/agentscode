@@ -61,11 +61,14 @@ if (ownership.rust) {
 // it and main passes it on over this server's stdin with the browser bridge's token
 // (server/desktopChannel.ts); nothing here starts before that line, and stdin's end is main gone.
 // Never a file or the agents' env. Without the desktop app, a one-time sign-in link instead.
+// With it, the core's relay key (ACH-421), which the core's desktop relay asks this server for.
+let relayKey = '';
 const desktop = desktopMode()
-  ? await readDesktopLines(process.stdin, line => userKey.replace(line.userKey), () => void shutdown())
+  ? await readDesktopLines(process.stdin, line => { userKey.replace(line.userKey); relayKey = line.relayKey; }, () => void shutdown())
   : null;
 delete process.env[DESKTOP_STDIN_ENV];
 const userKey = new UserKey(contract?.key ?? desktop?.userKey);
+if (desktop) relayKey = desktop.relayKey;
 // rust.json's front door and "process" family on Rust, or the core on Rust (every family then,
 // ACH-381): podcode-core owns the push guard (ACH-268), asked at the public port with the user's key
 // (main gives the core the same key). Before the manager installs it. It runs run_check's commands
@@ -123,7 +126,7 @@ if (!remoteInRust) remoteAccess.load();
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
 // Helper this server runs in. Without the app, both stay in this process.
 // LAN relays and sealing ask the desktop app through podcode-core's channel (ACH-397), as they asked over parentPort.
-const relay = desktop ? coreRelayPort({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : null;
+const relay = desktop ? coreRelayPort({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token, relayKey: () => relayKey }) : null;
 const lan = relay ? parentPortLan(relay) : null;
 // Under "core": "rust" paired mail goes to the Rust core behind the front door (ACH-355, server/coreClient.ts).
 const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;

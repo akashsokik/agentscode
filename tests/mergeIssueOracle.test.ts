@@ -14,5 +14,5 @@ test('the merge_issue cases still match TypeScript', { skip: process.platform ==
     maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
   });
-  assert.match(stdout, /22 merges \(157 git commands\), 10 checks match cases\.json/);
+  assert.match(stdout, /24 merges \(181 git commands\), 10 checks match cases\.json/);
 });

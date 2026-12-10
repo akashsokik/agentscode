@@ -219,7 +219,7 @@ fn terminate(child: &mut dyn ChildWrapper) {
 }
 
 /// KILL to whatever is left in the group; nothing left is fine.
-fn kill_group(child: &mut dyn ChildWrapper) {
+pub(crate) fn kill_group(child: &mut dyn ChildWrapper) {
     #[cfg(unix)]
     let _ = child.signal(libc::SIGKILL);
     #[cfg(not(unix))]

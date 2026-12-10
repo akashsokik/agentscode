@@ -19,6 +19,8 @@ pub const CHECK_TIMEOUT_MS: u64 = 15 * 60_000;
 const GIT_TIMEOUT_MS: u64 = 60_000;
 pub const LOCK_FILE: &str = "podcode-merge.lock";
 pub const LOCKED: &str = "Another PodCode merge is holding the repository lock.";
+/// The checks a merged manifest may add, in mergeIssue.ts's order (OPTIONAL_CHECKS, ACH-423).
+pub const OPTIONAL_CHECKS: [&str; 3] = ["test:contract", "test:rust", "lint:rust"];
 
 /// What a git command gave: execFile's exit code (1 for a timeout or a failure to start).
 #[derive(Clone, Debug, Default)]
@@ -35,7 +37,7 @@ pub trait Runner {
 
 #[allow(async_fn_in_trait)]
 pub trait Checker {
-    /// One check (`typecheck`, `test`, `test:contract`) in the pinned worktree: its MergeCheck.
+    /// One check (`typecheck`, `test`, `test:contract`, `test:rust`, `lint:rust`) in the pinned worktree: its MergeCheck.
     async fn check(&self, name: &str, cwd: &Path, timeout_ms: u64) -> Value;
 }
 
@@ -313,13 +315,16 @@ async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, 
     }
     let merge_sha = js::trim(&git(runner, worktree, lock, &["rev-parse", "HEAD"]).await.stdout).to_string();
     let mut names = vec!["typecheck", "test"];
-    // Other projects need not have PodCode's contract suite; the merged manifest says (ACH-293).
+    // Other projects need not have PodCode's contract suite or a Rust workspace; the merged manifest
+    // says (ACH-293), so a branch whose Rust no longer builds against a newer main never merges (ACH-423).
     let manifest = worktree.join("package.json");
     if manifest.exists() {
         let text = std::fs::read_to_string(&manifest).map_err(|e| fs_error(&e, "open", &manifest))?;
         let parsed: Value = serde_json::from_str(&text).map_err(|e| format!("{e} in JSON"))?;
-        if parsed.get("scripts").and_then(|s| s.get("test:contract")).is_some_and(Value::is_string) {
-            names.push("test:contract");
+        for name in OPTIONAL_CHECKS {
+            if parsed.get("scripts").and_then(|s| s.get(name)).is_some_and(Value::is_string) {
+                names.push(name);
+            }
         }
     }
     let (mut checks, mut logs) = (Vec::new(), Vec::new());
@@ -346,7 +351,7 @@ async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, 
 }
 
 /// `fs.symlinkSync(target, link, 'dir')`.
-fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+pub(crate) fn link_dir(target: &Path, link: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(target, link)

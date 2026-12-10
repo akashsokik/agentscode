@@ -9,9 +9,11 @@ import { USER_HEADER, type UserAuth } from './userAuth.ts';
  * podcode-core over its desktop channel (electron/core-protocol.ts), and this server as a plain
  * child with a stdin pipe (PODCODE_DESKTOP_STDIN=1, which marks the mode and carries no secret):
  *
- * - Main writes one JSON line on stdin, `{"userKey","bridgeToken"}`: the key the core made and
- *   published, which this server accepts, and the token its browser bridge connects with. A later
- *   line (the core started again with a new key) replaces the key. Stdin's end means main is gone.
+ * - Main writes one JSON line on stdin, `{"userKey","bridgeToken","relayKey"}`: the key the core made
+ *   and published, which this server accepts, the token its browser bridge connects with, and the
+ *   core's relay key (ACH-421), which only this server holds: main adds the user's key to its windows'
+ *   requests, so the relay asks for this one too. A later line (the core started again with new keys)
+ *   replaces both keys. Stdin's end means main is gone.
  *   Only an inherited pipe can carry the key: the agents run as the same user, so they could read
  *   it from the environment (for this server's whole life), from a file, or race a loopback
  *   registration for it.
@@ -22,9 +24,11 @@ import { USER_HEADER, type UserAuth } from './userAuth.ts';
  */
 
 export const DESKTOP_STDIN_ENV = 'PODCODE_DESKTOP_STDIN';
+/** The header the core's desktop relay reads the relay key from (rust/podcode-core/src/desktop.rs). */
+export const RELAY_HEADER = 'x-podcode-relay';
 const HEX64 = /^[0-9a-f]{64}$/;
 
-export interface DesktopLine { userKey: string; bridgeToken: string }
+export interface DesktopLine { userKey: string; bridgeToken: string; relayKey: string }
 
 export function desktopMode(env: NodeJS.ProcessEnv = process.env): boolean {
   return env[DESKTOP_STDIN_ENV] === '1';
@@ -34,8 +38,9 @@ function lineOf(text: string): DesktopLine | null {
   let value: unknown;
   try { value = JSON.parse(text); } catch { return null; }
   const v = value as Partial<DesktopLine> | null;
-  return v && typeof v.userKey === 'string' && HEX64.test(v.userKey) && typeof v.bridgeToken === 'string' && HEX64.test(v.bridgeToken)
-    ? { userKey: v.userKey, bridgeToken: v.bridgeToken } : null;
+  const hex = (key: unknown): key is string => typeof key === 'string' && HEX64.test(key);
+  return v && hex(v.userKey) && hex(v.bridgeToken) && hex(v.relayKey)
+    ? { userKey: v.userKey, bridgeToken: v.bridgeToken, relayKey: v.relayKey } : null;
 }
 
 /**
@@ -56,10 +61,12 @@ export function readDesktopLines(stdin: Readable, onLine: (line: DesktopLine) =>
         const line = lineOf(text);
         if (first) {
           first = false;
-          if (!line) { reject(new Error('The desktop app\'s first line was not a key and a bridge token.')); return; }
+          if (!line) { reject(new Error('The desktop app\'s first line was not a key, a bridge token and a relay key.')); return; }
           resolve(line);
         } else if (line) {
-          onLine(line);
+          // After the awaited first line has been taken (ACH-421): main's lines may arrive in one read,
+          // before the code awaiting the first one has run (server/index.ts declares its key after it).
+          setImmediate(() => onLine(line));
         }
       }
       if (buffer.length > 4096) buffer = '';
@@ -78,14 +85,14 @@ type Listener = (event: { data?: unknown }) => void;
  * user's key; a request's reply comes back as a message, as parentPort delivered it. A message the
  * core cannot pass on is dropped, and the asker's own timeout answers, as before.
  */
-export function coreRelayPort(options: { base: string; key: () => string; fetch?: typeof fetch }) {
+export function coreRelayPort(options: { base: string; key: () => string; relayKey: () => string; fetch?: typeof fetch }) {
   const listeners: Listener[] = [];
   const send = options.fetch ?? fetch;
   return {
     postMessage(message: unknown): void {
       void (async () => {
         try {
-          const res = await send(`${options.base}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', [USER_HEADER]: options.key() }, body: JSON.stringify(message) });
+          const res = await send(`${options.base}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', [USER_HEADER]: options.key(), [RELAY_HEADER]: options.relayKey() }, body: JSON.stringify(message) });
           if (res.status !== 200) return;
           const reply: unknown = await res.json();
           if (reply && typeof reply === 'object') for (const listener of listeners) listener({ data: reply });
