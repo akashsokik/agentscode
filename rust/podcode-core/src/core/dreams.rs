@@ -43,8 +43,8 @@ const UPLOAD_LIMIT: usize = 4 * 1024 * 1024;
 /// express.json's limit in server/app.ts.
 const JSON_LIMIT: usize = 2 * 1024 * 1024;
 
-/// Date.now and randomUUID.
-struct SystemClock;
+/// Date.now and randomUUID (the comms service resolves channel images with it too, ACH-342).
+pub(crate) struct SystemClock;
 
 impl dreams::Runtime for SystemClock {
     fn now(&self) -> i64 {

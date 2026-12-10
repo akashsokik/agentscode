@@ -31,6 +31,9 @@ use crate::state::{js, jsjson};
 use crate::state::mailbox::{Ctx, Delivery, Mailbox};
 use crate::state::store::Store;
 use podcode_core::core_routes::events::{Audience, ServerEvent};
+use podcode_core::dreams::attachments::Attachments;
+use podcode_core::prompts::mentions::{align_hints, find_mentions, parse_hints, FindOptions, MentionAgent, MentionProject};
+use podcode_core::turns::sends::send_id;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
@@ -175,7 +178,7 @@ impl Comms {
     pub async fn with_mail<T>(&self, core: &Runtime, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns };
+        let mut host = CoreHost { core, turns, lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store: &mut store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
@@ -187,7 +190,8 @@ impl Comms {
     pub async fn with_channels<T>(&self, core: &Runtime, f: impl FnOnce(&mut Channels, &mut ChannelsCtx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns };
+        let lookup = Some(Lookup::of(&store));
+        let mut host = CoreHost { core, turns, lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -197,6 +201,44 @@ impl Comms {
         let mut cx = Ctx { store: &mut store, host: &mut host };
         mailbox.run_scheduled(&mut cx);
         out
+    }
+
+    /// The channels' images (manager.ts channelAttachments): the store ACH-347's attachment routes
+    /// save into, read here for a post and removed with its channel.
+    fn channel_images(core: &Runtime) -> Attachments {
+        Attachments { root: core.data_dir.join("channel-attachments"), runtime: Arc::new(super::dreams::SystemClock) }
+    }
+
+    /// manager.ts removeChannel: the channel (refused while members still work on its posts), then
+    /// its images.
+    pub async fn remove_channel(&self, core: &Runtime, id: &str) -> Result<(), MailError> {
+        let id = self.with_channels(core, |channels, cx| {
+            let id = js::string(Channels::get(cx.store, id)?.get("id"));
+            channels.remove(cx, &id).map(|()| id)
+        }).await?;
+        if let Err(err) = Self::channel_images(core).remove(&id) { eprintln!("podcode-core: could not remove channel {id}'s images: {err}"); }
+        Ok(())
+    }
+
+    /// manager.ts postToChannel: a send already made with this id (`sendId`, ACH-228) is answered
+    /// with its post, before the images are looked at (the first send used them); else the images
+    /// are resolved and the user posts, mentions found as TypeScript finds them.
+    pub async fn post_as_user(&self, core: &Runtime, id: &str, body: &Value) -> Result<Value, MailError> {
+        let given = send_id(body.get("sendId").unwrap_or(&Value::Null)).map(str::to_owned);
+        let channel = {
+            let store = core.store.lock().await;
+            let channel = js::string(Channels::get(&store, id)?.get("id"));
+            if let Some(taken) = given.as_deref().and_then(|g| Channels::user_post(&store, &channel, g)) { return Ok(taken); }
+            channel
+        };
+        let images = Self::channel_images(core)
+            .resolve(&channel, body.get("images").unwrap_or(&Value::Null))
+            .map_err(|e| MailError { status: e.status, message: e.message })?;
+        let images: Vec<Value> = images.into_iter().map(|i| json!({ "attachment": i.attachment, "path": i.path })).collect();
+        let hints = body.get("mentionHints").and_then(Value::as_array).cloned().unwrap_or_default();
+        self.with_channels(core, |channels, cx| {
+            channels.post_as_user(cx, &channel, body.get("text"), body.get("mentions"), body.get("threadId"), &images, &hints, given.as_deref())
+        }).await
     }
 
     /// manager.ts init(): the Mailbox recovers, then Channels, then queued mail goes (drainAll).
@@ -329,6 +371,20 @@ impl Comms {
 pub struct CoreHost<'a> {
     core: &'a Runtime,
     turns: Arc<dyn TurnHost>,
+    /// What a user's channel post can mention; set for Channels' commands only.
+    lookup: Option<Lookup>,
+}
+
+/// manager.ts mentionLookup's agents and projects, as the Store has them when the command runs.
+struct Lookup {
+    agents: Vec<MentionAgent>,
+    projects: Vec<MentionProject>,
+}
+
+impl Lookup {
+    fn of(store: &Store) -> Lookup {
+        Lookup { agents: store.agents().map(MentionAgent::from_record).collect(), projects: store.projects().map(MentionProject::from_record).collect() }
+    }
 }
 
 /// An event to every window, through the core hub.
@@ -399,6 +455,13 @@ impl ChannelHost for CoreHost<'_> {
     fn start_user_task(&mut self, agent: &str, text: &str, prompt: &str, task: Value, channel: Value, images: &[Value], mentions: Option<&Value>) -> Result<(), String> {
         self.turns.start_user_task(agent, text, prompt, task, channel, images, mentions)
     }
+    /// channels.ts postAsUser: findMentions in a channel over the mention lookup, with the
+    /// composer's hints (parseHints, as manager.ts takes them) aligned to the text.
+    fn find_mentions(&mut self, text: &str, hints: &[Value]) -> Vec<Value> {
+        let Some(lookup) = &self.lookup else { return Vec::new() };
+        let hints = align_hints(text, &parse_hints(&Value::Array(hints.to_vec())));
+        find_mentions(text, FindOptions { agents: &lookup.agents, projects: &lookup.projects, channel: true, hints: &hints }).iter().map(|m| m.to_json()).collect()
+    }
 }
 
 impl Host for CoreHost<'_> {
@@ -439,6 +502,26 @@ fn mail_answer(result: Result<Value, MailError>) -> Response<Body> {
     }
 }
 
+/// A 201 with the value, or the refusal.
+fn created(result: Result<Value, MailError>) -> Response<Body> {
+    match result {
+        Ok(value) => json_answer(StatusCode::CREATED, &value),
+        Err(e) => mail_answer(Err(e)),
+    }
+}
+
+/// Express's `res.status(204).end()`: no body and no content type.
+fn no_content() -> Response<Body> {
+    let empty = http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync();
+    Response::builder().status(StatusCode::NO_CONTENT).body(empty).expect("a 204")
+}
+
+/// The route's `:id`.
+fn id_param(req: &CoreRequest) -> String { req.params.get("id").cloned().unwrap_or_default() }
+
+/// channels.ts posts(id): the newest 300 posts, with the roots of their threads.
+const POSTS_SHOWN: usize = 300;
+
 /// A JSON body (2 MB at most, as Express's json limit), or {} when there is none.
 async fn body(req: hyper::Request<hyper::body::Incoming>) -> Result<Value, Response<Body>> {
     let bytes = match http_body_util::Limited::new(req.into_body(), 2 * 1024 * 1024).collect().await {
@@ -468,7 +551,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-type MailOp = fn(Arc<Runtime>, Arc<Comms>, Option<Arc<Issues>>, hyper::Request<hyper::body::Incoming>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response<Body>> + Send>>;
+type MailOp = fn(Arc<Runtime>, Arc<Comms>, Option<Arc<Issues>>, CoreRequest) -> std::pin::Pin<Box<dyn std::future::Future<Output = Response<Body>> + Send>>;
 
 impl CommsService {
     fn route(&self, router: &mut CoreRouter, method: Method, pattern: &str, op: MailOp) -> Result<(), String> {
@@ -478,7 +561,7 @@ impl CommsService {
             let (cell, issues) = (cell.clone(), issues.clone());
             Box::pin(async move {
                 let Some((core, comms)) = cell.get().cloned() else { return super::router::not_ported() };
-                op(core, comms, issues.issues(), r.req).await
+                op(core, comms, issues.issues(), r).await
             })
         });
         router.register(method, pattern, handler)
@@ -490,33 +573,62 @@ impl Service for CommsService {
 
     fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
         self.route(router, Method::POST, COMMS, |core, comms, issues, req| Box::pin(async move {
-            let token = req.headers().get(hyper::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|a| a.strip_prefix("Bearer ")).unwrap_or("").to_string();
-            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            let token = req.req.headers().get(hyper::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|a| a.strip_prefix("Bearer ")).unwrap_or("").to_string();
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             mail_answer(comms.comms_call(&core, issues, &token, &b["tool"], &b["args"]).await)
         }))?;
         self.route(router, Method::POST, PAIRED_RECEIVE, |core, comms, issues, req| Box::pin(async move {
-            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             match comms.paired_receive(&core, issues, &b["machine"], &b["message"]).await {
                 Ok(result) => json_answer(StatusCode::OK, &json!({ "result": result })),
                 Err(e) => mail_answer(Err(e)),
             }
         }))?;
         self.route(router, Method::POST, PAIRED_STATUS, |core, comms, _, req| Box::pin(async move {
-            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             comms.paired_status(&core, &b["machine"], &b["message"]).await;
             full(StatusCode::NO_CONTENT, "text/plain; charset=utf-8", "")
         }))?;
         self.route(router, Method::POST, PEER_MESSAGE, |core, comms, _, req| Box::pin(async move {
-            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             mail_answer(comms.peer_message(&core, &js::string(jsjson::get(&b, "deviceId")), &b["message"]).await)
         }))?;
         self.route(router, Method::GET, PEER_PENDING, |core, comms, _, req| Box::pin(async move {
-            let device = device_of(&req);
+            let device = device_of(&req.req);
             json_answer(StatusCode::OK, &Value::Array(comms.peer_pending(&core, &device).await))
         }))?;
         self.route(router, Method::POST, PEER_COLLECTED, |core, comms, _, req| Box::pin(async move {
-            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             mail_answer(comms.peer_collected(&core, &js::string(jsjson::get(&b, "deviceId")), &js::string(jsjson::get(&b, "id")), &js::string(jsjson::get(&b, "status"))).await)
+        }))?;
+        // The user's channel routes, as server/app.ts has them.
+        self.route(router, Method::POST, "/api/channels", |core, comms, _, req| Box::pin(async move {
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
+            created(comms.with_channels(&core, |channels, cx| channels.create(cx, &b)).await)
+        }))?;
+        self.route(router, Method::PATCH, "/api/channels/:id", |core, comms, _, req| Box::pin(async move {
+            let id = id_param(&req);
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
+            mail_answer(comms.with_channels(&core, |channels, cx| channels.update(cx, &id, &b)).await)
+        }))?;
+        self.route(router, Method::DELETE, "/api/channels/:id", |core, comms, _, req| Box::pin(async move {
+            match comms.remove_channel(&core, &id_param(&req)).await {
+                Ok(()) => no_content(),
+                Err(e) => mail_answer(Err(e)),
+            }
+        }))?;
+        self.route(router, Method::GET, "/api/channels/:id/posts", |core, _, _, req| Box::pin(async move {
+            let posts = Channels::posts(&*core.store.lock().await, &id_param(&req), POSTS_SHOWN);
+            mail_answer(posts.map(Value::Array))
+        }))?;
+        self.route(router, Method::POST, "/api/channels/:id/posts", |core, comms, _, req| Box::pin(async move {
+            let id = id_param(&req);
+            let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
+            created(comms.post_as_user(&core, &id, &b).await)
+        }))?;
+        self.route(router, Method::POST, "/api/channels/:id/seen", |core, comms, _, req| Box::pin(async move {
+            let id = id_param(&req);
+            mail_answer(comms.with_channels(&core, |channels, cx| channels.seen(cx, &id)).await.map(|()| json!({ "ok": true })))
         }))
     }
 

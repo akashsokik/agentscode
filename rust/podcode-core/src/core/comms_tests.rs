@@ -100,3 +100,39 @@ async fn paired_mail_replays_the_typescript_managers_trace_byte_for_byte() {
         }
     }
 }
+
+/// The user's channel routes (ACH-342), past what Channels' own golden covers: an @name in a post is
+/// found as TypeScript's findMentions finds it, a retried send gets its first post back before its
+/// images are looked at, an image that is gone is refused with nothing posted, and removing the
+/// channel removes its images.
+#[tokio::test]
+async fn a_users_post_finds_mentions_retries_by_send_id_and_a_removed_channel_takes_its_images() {
+    let dir = seeded(json!({
+        "agents": [{ "id": "a1", "name": "Ada", "role": "dev", "projectIds": null }],
+        "projects": [{ "id": "p1", "name": "Shop", "path": "/nowhere/shop" }],
+        "messages": [], "conversations": []
+    }));
+    let core = Runtime::boot(dir.path(), vec![]).unwrap();
+    let comms = Comms::default();
+    let channel = comms.with_channels(&core, |c, cx| c.create(cx, &json!({ "name": "general" }))).await.unwrap();
+    let id = js::string(channel.get("id"));
+    let send = "0f8fa1d2-3c4b-4d5e-8f90-123456789abc";
+    let post = comms.post_as_user(&core, &id, &json!({ "text": "ask @Ada about @Shop", "mentions": [], "sendId": send })).await.unwrap();
+    let named: Vec<Value> = post["mentions"].as_array().expect("the post's mentions").iter().map(|m| json!([m["kind"], m["id"]])).collect();
+    assert_eq!(named, vec![json!(["agent", "a1"]), json!(["project", "p1"])]);
+    assert_eq!(post["id"], send, "the composer's id is the post's");
+    let again = comms.post_as_user(&core, &id, &json!({ "text": "ask @Ada about @Shop", "sendId": send, "images": ["gone.png"] })).await.unwrap();
+    assert_eq!(again, post, "a retried send: its first post, before the images are looked at");
+    let before = Channels::posts(&*core.store.lock().await, &id, 300).unwrap().len();
+    let gone = comms.post_as_user(&core, &id, &json!({ "text": "look", "images": ["00000000-0000-4000-8000-000000000000.png"] })).await.unwrap_err();
+    assert_eq!((gone.status, gone.message.as_str()), (400, "An attached image is no longer available. Attach it again."));
+    assert_eq!(Channels::posts(&*core.store.lock().await, &id, 300).unwrap().len(), before, "nothing was posted for it");
+    let missing = comms.post_as_user(&core, "nope", &json!({ "text": "hi" })).await.unwrap_err();
+    assert_eq!((missing.status, missing.message.as_str()), (404, "That channel no longer exists."));
+    let images = dir.path().join("channel-attachments").join(&id);
+    std::fs::create_dir_all(&images).unwrap();
+    std::fs::write(images.join("x.png"), b"png").unwrap();
+    comms.remove_channel(&core, &id).await.unwrap();
+    assert!(core.store.lock().await.channel(&id).is_none(), "the channel is gone");
+    assert!(!images.exists(), "and its images with it");
+}
