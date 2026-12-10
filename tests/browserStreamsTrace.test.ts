@@ -37,7 +37,9 @@ const SCENARIOS: { name: string; events: Event[] }[] = [
       { e: 'attach', tab: 't1', device: laptop, socket: 1 }, { e: 'attach', tab: 't1', device: laptop, socket: 2 },
       { e: 'admit', tab: 't1', device: 'd1' }, { e: 'admit', tab: 't1', device: 'd2' },
       { e: 'attach', tab: 't2', device: laptop, socket: 3 }, { e: 'attach', tab: 't2', device: laptop, socket: 4 },
-      { e: 'admit', tab: 't2', device: 'd1' }, { e: 'dropped', tab: 't1' },
+      { e: 'admit', tab: 't2', device: 'd1' },
+      // Four views on this device already: a fifth tab is refused too, by the per-device cap alone.
+      { e: 'admit', tab: 't3', device: 'd1' }, { e: 'admit', tab: 't3', device: 'd2' }, { e: 'dropped', tab: 't1' },
     ],
   },
   {

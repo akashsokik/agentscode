@@ -21,6 +21,7 @@ pub mod runtime;
 pub mod comms;
 pub mod comms_tools;
 pub mod paired_mail;
+pub mod issue_tools;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;

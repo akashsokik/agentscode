@@ -236,6 +236,28 @@
    },
    {
     "event": {
+     "e": "admit",
+     "tab": "t3",
+     "device": "d1"
+    },
+    "effects": [],
+    "result": {
+     "status": 429,
+     "code": "too-many-views",
+     "error": "Too many views of that machine’s tabs are open here. Close one first."
+    }
+   },
+   {
+    "event": {
+     "e": "admit",
+     "tab": "t3",
+     "device": "d2"
+    },
+    "effects": [],
+    "result": null
+   },
+   {
+    "event": {
      "e": "dropped",
      "tab": "t1"
     },
