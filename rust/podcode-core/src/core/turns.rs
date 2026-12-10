@@ -853,7 +853,9 @@ impl Loop {
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
         view.approvals = self.glue.approvals();
-        view.claim_turns = self.st.claim_turns.len();
+        // ACH-440: a slot counts only while its agent has a turn running or waiting; one whose prompt
+        // never ran (dropped with its session) would otherwise hold it for good and stop every wake.
+        view.claim_turns = self.st.claim_turns.iter().filter(|id| self.rt.scoped.get(*id).is_some_and(ScopedRunner::busy)).count();
     }
 
     /// Runs `f` on the glue with the Store's agents and the host beside them.
