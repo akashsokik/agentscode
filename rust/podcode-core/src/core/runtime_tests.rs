@@ -78,17 +78,47 @@ fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/core-homes/saved.json")).expect("the core-homes golden (tests/coreHomesGolden.test.ts writes it)")).unwrap();
     let eras = golden.as_object().unwrap();
     assert!(eras.len() >= 4, "every era");
+    // shared/avatar.ts LEGACY_SHAPES, written out here so the check does not lean on the port.
+    let legacy = [("circle", "disc"), ("squircle", "tile"), ("triangle", "dome"), ("pebble", "bean"), ("capsule", "arch"), ("blob", "cloud"), ("diamond", "almond")];
     for (era, want) in eras {
+        let want = want.as_str().unwrap();
         let dir = temp("home");
         copy_dir(&homes.join(era), &dir);
         let before = std::fs::read_to_string(dir.join("state.json")).unwrap();
-        let core = Runtime::boot(&dir, vec![]).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: booting writes nothing");
-        let mut store = core.store.try_lock().unwrap();
-        assert_eq!(store.snapshot(), want.as_str().unwrap(), "{era}: what TypeScript writes back");
+        // The Store alone, as tests/coreHomesGolden.test.ts records TypeScript's: opening writes nothing.
+        let mut store = crate::state::store::Store::open(&dir).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: opening writes nothing");
+        assert_eq!(store.snapshot(), want, "{era}: what TypeScript writes back");
         store.flush().unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want.as_str().unwrap(), "{era}: saved back");
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want, "{era}: saved back");
         drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Booting also runs manager.ts's looks and project codes (ACH-380): first-set shape names
+        // move, a project without a valid code of its own gets one, and nothing else changes. A home
+        // that needs neither is not written at all.
+        let dir = temp("home");
+        copy_dir(&homes.join(era), &dir);
+        let moved = legacy.iter().fold(want.to_string(), |s, (old, new)| s.replace(&format!("\"shape\":\"{old}\""), &format!("\"shape\":\"{new}\"")));
+        let _core = Runtime::boot(&dir, vec![]).unwrap();
+        let written = std::fs::read_to_string(dir.join("state.json")).unwrap();
+        let without_codes = |text: &str| -> (Value, Vec<String>) {
+            let mut state: Value = serde_json::from_str(text).unwrap();
+            let codes = state["projects"].as_array_mut().unwrap().iter_mut().map(|p| p.as_object_mut().unwrap().remove("code").and_then(|c| c.as_str().map(String::from)).unwrap_or_default()).collect();
+            (state, codes)
+        };
+        let valid = |c: &str| podcode_core::refs::is_code(c) && c != "ALL";
+        let own = |codes: &[String]| codes.iter().all(|c| valid(c)) && codes.iter().collect::<std::collections::HashSet<_>>().len() == codes.len();
+        let (expected, had) = without_codes(&moved);
+        if written == before {
+            assert!(moved == want && own(&had), "{era}: not written, yet a look or a code needed changing");
+        } else {
+            let (have, codes) = without_codes(&written);
+            assert_eq!(have, expected, "{era}: booting moves only looks and project codes");
+            assert!(own(&codes), "{era}: every project has a code of its own: {codes:?}");
+            for (old, new) in had.iter().zip(&codes) {
+                if valid(old) { assert_eq!(old, new, "{era}: a valid code is kept"); }
+            }
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
     // The newest era is already in today's form: loaded and saved back, it is the file itself.

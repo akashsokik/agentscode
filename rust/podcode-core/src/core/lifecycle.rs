@@ -6,7 +6,8 @@ use super::runtime::Runtime;
 use podcode_core::core_routes::{events::{Audience, ServerEvent}, ApiError};
 use podcode_core::js::{js_string, trim};
 use podcode_core::prompts::send::clip;
-use podcode_core::refs::writer::derive_code;
+use podcode_core::refs::is_code;
+use podcode_core::refs::writer::{derive_code, RefFiles, ALL_CODE};
 use serde_json::{json, Map, Value};
 use std::{
     collections::HashSet,
@@ -77,7 +78,7 @@ pub fn inside_git_repo(dir: &Path) -> bool { dir.ancestors().any(|d| d.join(".gi
 
 fn event(value: Value) -> Option<ServerEvent> { ServerEvent::parse(value).ok() }
 
-/// store.save(): written now, as there is no flush loop yet; a failed write is logged, as TypeScript's is.
+/// store.save(), written now rather than on the flush loop's next tick; a failed write is logged, as TypeScript's is.
 pub fn persist(store: &mut crate::state::store::Store) {
     store.save();
     if let Err(e) = store.flush() {
@@ -212,6 +213,75 @@ pub async fn remove_project(core: &Arc<Runtime>, id: &str) -> Result<(), ApiErro
 // ---- agents ------------------------------------------------------------------------------------
 
 use podcode_core::agent_rules::{self as rules, Look};
+
+/// Math.random: [0, 1), from the system's random source.
+fn math_random() -> f64 {
+    let mut b = [0u8; 8];
+    let _ = getrandom::fill(&mut b);
+    (u64::from_le_bytes(b) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// What manager.ts's constructor and init do to the Store that the core does at boot, since
+/// TypeScript runs neither under core=rust (ACH-355): the looks and the project codes. Run before
+/// anything reads the Store (and before the issues service keys issues by code); state.json is
+/// written only when something changed (ACH-380).
+pub fn at_boot(store: &mut crate::state::store::Store, data_dir: &Path) {
+    let looks = settle_looks(store);
+    let codes = assign_project_codes(store, &RefFiles::new(data_dir.join("projects")));
+    if looks || codes {
+        persist(store);
+    }
+}
+
+/// init's looks: a look stored under a first-set shape name moves to its new name, colour and eyes
+/// kept (migrateLooks), then each agent made before avatars gets a free look once (assignLooks).
+/// Whether a look changed.
+fn settle_looks(store: &mut crate::state::store::Store) -> bool {
+    let agents: Vec<Value> = store.agents().cloned().collect();
+    let agents: Vec<&Value> = agents.iter().collect();
+    // assignLooks reads the agents after migrateLooks moved theirs; a moved look cleans to the same
+    // look, so reading them as they were gives the same picks.
+    let mut changes = rules::migrate_looks(&agents);
+    changes.extend(rules::assign_looks(&agents, &mut math_random));
+    let changed = !changes.is_empty();
+    for (id, look) in changes {
+        if let Some(Value::Object(agent)) = store.agent_mut(&id) {
+            agent.insert("avatar".into(), look.to_json());
+        }
+    }
+    changed
+}
+
+/// assignProjectCodes: a project keeps its code when it is a valid one, not ALL, and not one a
+/// project before it has; each other gets one (deriveCode, with the refs' codes.json and recorded
+/// folders). The refs service records each new code's folder when it starts. Whether a code changed.
+pub fn assign_project_codes(store: &mut crate::state::store::Store, files: &RefFiles) -> bool {
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut missing: Vec<(String, String, String)> = Vec::new();
+    for project in store.projects() {
+        let field = |k: &str| project.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
+        let code = field("code");
+        if !code.is_empty() && is_code(&code) && code != ALL_CODE && !taken.contains(&code) {
+            taken.insert(code);
+        } else {
+            missing.push((field("id"), field("name"), field("path")));
+        }
+    }
+    let mut changed = false;
+    for (id, name, path) in missing {
+        match derive_code(&name, &path, &taken, Some(files)) {
+            Ok(code) => {
+                taken.insert(code.clone());
+                if let Some(Value::Object(project)) = store.project_mut(&id) {
+                    project.insert("code".into(), json!(code));
+                    changed = true;
+                }
+            }
+            Err(e) => eprintln!("[refs] no code for {name}: {e}"),
+        }
+    }
+    changed
+}
 
 /// The clock and ids the agent homes need (dreams::Runtime).
 struct SystemClock;
@@ -361,8 +431,7 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
     let chosen = rules::clean_look(req.get("avatar")).filter(|l: &Look| !rules::is_super_pair(l.shape, l.color));
     let look = chosen.unwrap_or_else(|| {
         let taken: Vec<Look> = store.agents().map(rules::agent_look).collect();
-        let mut random = || { let mut b = [0u8; 8]; let _ = getrandom::fill(&mut b); (u64::from_le_bytes(b) >> 11) as f64 / (1u64 << 53) as f64 };
-        rules::fresh_look(&taken, &mut random)
+        rules::fresh_look(&taken, &mut math_random)
     });
     agent.insert("avatar".into(), look.to_json());
     agent.insert("projectIds".into(), json!(project_ids));

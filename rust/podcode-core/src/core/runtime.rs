@@ -41,7 +41,9 @@ pub trait Service: Send + Sync {
 pub fn services() -> Vec<Arc<dyn Service>> {
     let issues = Arc::new(super::issues::IssuesService::default());
     vec![
-        // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
+        // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
+        // it reads the project codes from the Store as it starts (try_lock), before a later service's
+        // start spawns a task that takes the Store (ACH-380).
         issues.clone(),
         // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
         Arc::new(super::comms::CommsService::new(issues)),
@@ -76,7 +78,9 @@ pub struct Runtime {
 impl Runtime {
     /// The core on `data_dir`, with `services` registered and started. The caller holds the lock.
     pub fn boot(data_dir: &Path, services: Vec<Arc<dyn Service>>) -> Result<Arc<Runtime>, String> {
-        let store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        let mut store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        // manager.ts init's looks and project codes, before anything reads the Store (ACH-380).
+        super::lifecycle::at_boot(&mut store, data_dir);
         let mut router = CoreRouter::default();
         // GET /api/health is the core's own from the start: scripts and the contract harness read it
         // to know the server (and the core) is up.
@@ -123,7 +127,9 @@ impl Runtime {
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         let weak = Arc::downgrade(core);
         handle.spawn(async move {
-            let mut tick = tokio::time::interval(FLUSH_EVERY);
+            // The first tick one period on, not at once: the services read the Store as they start
+            // (try_lock) and must find it free (ACH-380).
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + FLUSH_EVERY, FLUSH_EVERY);
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
