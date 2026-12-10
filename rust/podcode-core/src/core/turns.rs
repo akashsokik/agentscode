@@ -89,6 +89,8 @@ pub enum Cmd {
     SideSettled { agent: String, message: Value, reply: Option<Value> },
     /// A side answer ran SIDE_ANSWER_MS: it is cancelled.
     SideTimeout { agent: String, generation: u64, id: String },
+    /// manager.ts promptSentBack: a failed review's issue goes back to its developer as a turn.
+    SentBack { issue: Value, reviewer: String, findings: String },
     /// The issues changed (manager.ts publishSuper): settleClaims, then one claim-prompt pass.
     IssuesChanged,
     /// The minute's tick (ACH-344): warnLapsing, and promptIdleToClaim with its cap.
@@ -271,6 +273,10 @@ impl Service for TurnsService {
         let _ = self.handle.set(handle.clone());
         let comms = self.comms.comms();
         core.set_turns(Arc::new(Seams(handle.clone())));
+        // IssueTools' hooks that start turns (ACH-388): a failed review goes back to its developer.
+        if let Some(desk) = comms.as_ref().and_then(|c| c.issue_desk()) {
+            desk.set_hooks(Arc::new(SentBackHook(handle.tx.clone())));
+        }
         // manager.ts publishSuper: each change to the issues settles claims and prompts idle agents.
         if let Some(issues) = self.issues.issues() {
             let tx = handle.tx.clone();
@@ -308,6 +314,15 @@ impl Service for TurnsService {
 // ---- what mail asks (TurnHost, CommsTokens) ------------------------------------------------------
 
 struct Seams(Handle);
+
+/// IssueTools' ClaimHooks, as the turn loop answers them (ACH-388). A pass's note waits in
+/// superPending for the SuperAgent's watcher, which the minute's tick flushes.
+struct SentBackHook(mpsc::UnboundedSender<Cmd>);
+impl super::issue_tools::ClaimHooks for SentBackHook {
+    fn sent_back(&self, issue: &Value, reviewer: &str, findings: &str) {
+        let _ = self.0.send(Cmd::SentBack { issue: issue.clone(), reviewer: reviewer.into(), findings: findings.into() });
+    }
+}
 
 impl Seams {
     fn view(&self) -> std::sync::RwLockReadGuard<'_, View> { self.0.view.read().unwrap_or_else(|e| e.into_inner()) }
@@ -990,6 +1005,7 @@ impl Loop {
                 let _ = reply.send(result.map(|()| Value::Null));
             }
             Cmd::Side { agent, message, prompt } => self.side(store, &agent, &message, &prompt),
+            Cmd::SentBack { issue, reviewer, findings } => self.sent_back(store, &issue, &reviewer, &findings),
             Cmd::IssuesChanged => {
                 self.settle_claims(store);
                 self.prompt_idle_to_claim(store, usize::MAX);

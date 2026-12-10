@@ -394,6 +394,40 @@ impl Loop {
         }
     }
 
+    /// manager.ts promptSentBack: a failed review's issue goes back to its developer as a turn, even at
+    /// the in-flight cap (it answers the developer's own submit), but not while paused, in quiet hours,
+    /// or to a developer the user stopped. Mid-switch it waits for the switch.
+    pub(super) fn sent_back(&mut self, store: &mut Store, issue: &Value, reviewer: &str, findings: &str) {
+        let Some(dev_id) = issue.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str).map(str::to_string) else { return };
+        let Some(dev) = store.agent(&dev_id).cloned() else { return };
+        let stopped = self.comms.as_ref().is_some_and(|c| c.mail_stopped(&dev_id)) || dev.get("stoppedByUser") == Some(&json!(true));
+        if self.core.shutting_down() || stopped { return; }
+        if !self.can_start_turn(&dev_id) {
+            // afterSwitch: the switch's end retries it.
+            if self.st.switching.contains(&dev_id) {
+                let tx = self.back.clone();
+                let (issue, reviewer, findings) = (issue.clone(), reviewer.to_string(), findings.to_string());
+                if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                    rt.spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                        let _ = tx.send(Cmd::SentBack { issue, reviewer, findings });
+                    });
+                }
+            }
+            return;
+        }
+        let settings = GateSettings::from_json(&Value::Object(store.settings().clone()));
+        let minute = super::super::wakeups::minute_of_day(None, Self::claim_clock());
+        if settings.paused || crate::wakeups::in_quiet_hours(&settings.quiet_from, &settings.quiet_to, minute) { return; }
+        let key = s(issue, "key");
+        if let Some(a) = store.agent_mut(&dev_id) { js::set(a, "lastActiveAt", json!(now_ms())); }
+        if self.core.push_guard_dir().is_some() {
+            if let Err(err) = self.core.ensure_push_guard() { eprintln!("[push-guard] could not put the guard back: {err}"); }
+        }
+        self.claim_turn(store, &dev_id, format!("{key} failed review by {reviewer}; PodCode sent it back to {}.", s(&dev, "name")),
+            format!("PodCode (ACH-131): {reviewer} reviewed {key} \"{}\" and it failed. Their findings:\n{}\n\nIt is in progress with you again. Fix what they found on its branch, then submit_issue {key} for another review.", clip(s(issue, "title"), 100), clip(findings, 4000)));
+    }
+
     // ---- promptToClaim and promptIdleToClaim --------------------------------------------------------
 
     /// manager.ts claimsForItself: a developer, a tester, or a reviewer the user made.
