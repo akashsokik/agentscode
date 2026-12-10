@@ -15,8 +15,9 @@
 //! itself (`checks_caller`, ACH-312), with TypeScript's guards for these open routes, a local Host (the
 //! front door's `caller_gate`) and no Origin but the page's own. Anything it cannot prove goes back to
 //! TypeScript, which refuses it, or, without a core that has the key, passes the hooks' calls on here
-//! over the keyed /__core/ routes. merge_issue, run_check and review_sandbox stay TypeScript's: they
-//! arrive over /api/comms, which this family does not own before R6's routing (R9b).
+//! over the keyed /__core/ routes. run_check's executor is here too (R9b-1, ACH-310): TypeScript keeps
+//! the tool's entry point and asks POST /__core/process/run-check. merge_issue and review_sandbox stay
+//! TypeScript's for now (ACH-406, ACH-407).
 
 use crate::family::{Context, Family, Reply};
 use crate::proxy::{full, Body};
@@ -34,6 +35,8 @@ enum Route {
     Check,
     Redeem,
     Override,
+    /// run_check's executor (ACH-310): TypeScript keeps the tool's entry point and asks this.
+    RunCheck,
 }
 
 /// As Express routes them here: case-sensitive (server/app.ts sets it), one trailing slash allowed.
@@ -45,7 +48,29 @@ fn route(method: &Method, path: &str) -> Option<Route> {
         "/api/push-guard/check" | "/__core/push-guard/check" => Some(Route::Check),
         "/api/push-guard/redeem" | "/__core/push-guard/redeem" => Some(Route::Redeem),
         "/__core/push-guard/override" => Some(Route::Override),
+        "/__core/process/run-check" => Some(Route::RunCheck),
         _ => None,
+    }
+}
+
+/// POST /__core/process/run-check (ACH-310), keyed: `{cwd, command, ref?, count?, stat?, scripts}`,
+/// the folder and the options TypeScript's manager settled (the project, the caller's worktree, Full
+/// access for npm scripts). 200: runCheck's result; 403: its refusal (CheckError); 400: no folder.
+async fn run_check(body: &Value) -> Response<Body> {
+    let cwd = body.get("cwd").and_then(Value::as_str).map(std::path::Path::new).filter(|p| p.is_absolute() && p.is_dir());
+    let (Some(cwd), Some(command)) = (cwd, body.get("command").and_then(Value::as_str)) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the folder and the check." }));
+    };
+    let options = crate::run_check::Options {
+        r#ref: body.get("ref").and_then(Value::as_str).map(str::to_string),
+        count: body.get("count").and_then(Value::as_f64),
+        stat: body.get("stat") == Some(&Value::Bool(true)),
+        scripts: body.get("scripts") == Some(&Value::Bool(true)),
+    };
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    match crate::run_check::run_check(cwd, command, &options, &env, crate::run_check::HEAVY_QUEUE_MAX).await {
+        Ok(result) => json_response(StatusCode::OK, &result),
+        Err(crate::run_check::CheckError(message)) => json_response(StatusCode::FORBIDDEN, &json!({ "error": message })),
     }
 }
 
@@ -159,6 +184,8 @@ impl ProcessFamily {
             },
             Route::Redeem => self.redeem(body),
             Route::Override => self.issue(body),
+            // Asynchronous: handled before this (`handle`).
+            Route::RunCheck => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
         }
     }
 
@@ -229,6 +256,9 @@ impl Family for ProcessFamily {
             }
             let keyed = core_route(req.uri().path());
             let body = read_json(req).await;
+            if which == Route::RunCheck {
+                return Ok(run_check(&body).await);
+            }
             Ok(self.answer(which, keyed, &body, ctx))
         })
     }

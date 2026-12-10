@@ -25,6 +25,8 @@ mod family;
 #[allow(dead_code)] // R9b's tools (run_check, review_sandbox, merge_issue) and the restart worker run in it
 mod procgroup;
 mod proxy;
+// R9b-1 (ACH-310): run_check's executor, behind the process family.
+mod run_check;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
