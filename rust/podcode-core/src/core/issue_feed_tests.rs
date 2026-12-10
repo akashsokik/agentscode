@@ -92,3 +92,19 @@ fn the_seen_counts_start_from_what_is_there() {
     let seen = feed.seen.lock().unwrap();
     assert_eq!((seen.get("a"), seen.get("b")), (Some(&2), Some(&0)));
 }
+
+#[test]
+fn a_lead_keeps_its_last_30_lines_and_a_holder_its_last_20_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("state.json"), json!({ "agents": [{ "id": "d", "name": "Dee", "role": "lead" }] }).to_string()).unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    for n in 0..35 {
+        tell_lead(&mut store, "d", &format!("line {n}"), Some("p"));
+        push_last(store.agent_mut("d").unwrap(), "heldNotes", json!(format!("note {n}")), 20);
+    }
+    let agent = store.agent("d").unwrap();
+    let list = |f: &str| agent[f].as_array().unwrap().clone();
+    assert_eq!((list("issueUpdates").len(), list("ledUpdates").len(), list("heldNotes").len()), (30, 30, 20));
+    assert_eq!((list("issueUpdates")[0].clone(), list("heldNotes")[0].clone()), (json!("line 5"), json!("note 15")));
+    assert_eq!(list("ledUpdates")[29], json!({ "projectId": "p", "text": "line 34" }));
+}

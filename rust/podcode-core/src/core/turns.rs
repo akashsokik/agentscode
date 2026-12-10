@@ -116,7 +116,12 @@ pub enum Cmd {
     Wake { agent: String, prompt: String, entry: String, for_user: bool },
     /// manager.ts wakeSuper (ACH-344): the SuperAgent's update turn, if it can take one now.
     Update { agent: String, prompt: String, entry: String },
+    /// manager.ts wakeForBatch (ACH-425): an idle lead's one turn on its batch being over.
+    BatchOver { agent: String, text: String },
 }
+
+/// shared/roles.ts BATCH_OVER_PROMPT: a lead's turn on its batch being over (ACH-133).
+const BATCH_OVER_PROMPT: &str = "PodCode (ACH-133): a batch of issues you lead is over; its updates are above. Check the failed ones, if any, then send the SuperAgent a short rollup with send_message: what is done, what failed or was canceled, and what is left.";
 
 /// What mail reads of the turn loop, as of the last message the actor finished.
 #[derive(Default)]
@@ -360,6 +365,9 @@ impl super::wakeups::WakeTurns for Seams {
     }
     fn start_update(&self, agent: &str, prompt: String, entry: String) {
         let _ = self.0.tx.send(Cmd::Update { agent: agent.into(), prompt, entry });
+    }
+    fn start_batch_over(&self, agent: &str, text: String) {
+        let _ = self.0.tx.send(Cmd::BatchOver { agent: agent.into(), text });
     }
 }
 
@@ -1065,6 +1073,7 @@ impl Loop {
                 let ready = !self.st.switching.contains(&agent) && self.rt.scoped.get(&agent).is_none_or(ScopedRunner::accepting);
                 if ready { self.wake(store, &agent, prompt, &crate::wakeups::clip(&entry, 300), false, "Update from PodCode"); }
             }
+            Cmd::BatchOver { agent, text } => self.batch_over(store, &agent, &text),
             Cmd::Tick => {
                 let now = now_ms();
                 let due: Vec<String> = self.rt.scoped.keys().filter(|id| self.glue.idle_deadline(id).is_some_and(|at| at <= now)).cloned().collect();
@@ -1216,6 +1225,18 @@ impl Loop {
 
     /// manager.ts deliverWakes and wakeSuper (ACH-344): the system line, then the prompt as a PodCode
     /// task. A wake turn counts in flight and is the user's when `for_user`; an update turn is neither.
+    /// manager.ts wakeForBatch (ACH-425): the lead gets one turn to hear its batch is over, unless it is
+    /// stopped (by the user, or its mail), switching engines, busy, working or waiting: it then reads the
+    /// line at its next turn. (manager.ts asks again once a switch is over; here the line waits for the
+    /// next turn, which the switch's own end starts.)
+    fn batch_over(&mut self, store: &mut Store, id: &str, text: &str) {
+        let Some(agent) = store.agent(id) else { return };
+        if js::truthy(agent.get("stoppedByUser")) || self.comms.as_ref().is_some_and(|c| c.mail_stopped(id)) || self.st.switching.contains(id) { return; }
+        let status = str_of(agent, "status");
+        if self.rt.scoped.get(id).is_some_and(|r| !r.accepting() || r.busy()) || status == "working" || status == "waiting" { return; }
+        self.wake(store, id, BATCH_OVER_PROMPT.to_string(), &crate::wakeups::clip(text, 300), false, "Batch finished");
+    }
+
     fn wake(&mut self, store: &mut Store, id: &str, prompt: String, entry: &str, for_user: bool, summary: &str) {
         if !store.has_agent(id) { return; }
         let now = now_ms();
