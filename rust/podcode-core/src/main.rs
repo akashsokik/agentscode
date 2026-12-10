@@ -30,6 +30,8 @@ mod proxy;
 mod run_check;
 // merge_issue in Rust (ACH-406): the process family's merge routes.
 mod merge_issue;
+// review_sandbox in Rust (ACH-407): the process family's sandbox routes.
+mod review_sandbox;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
