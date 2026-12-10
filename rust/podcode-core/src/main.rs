@@ -29,6 +29,9 @@ mod proxy;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
+// The restart worker (ACH-408); dead until its entry and route are wired, later in the same issue.
+#[allow(dead_code)]
+mod restart_slot;
 #[allow(dead_code)] // written once the restart worker moves to Rust (R9b); its format is pinned now
 mod restart_state;
 mod switches;
