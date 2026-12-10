@@ -61,3 +61,12 @@ export function readRustSwitches(dataDir: string): RustSwitches {
 export function familyOwner(switches: RustSwitches, family: string): Owner {
   return switches.families[family] ?? 'ts';
 }
+
+/**
+ * Whether podcode-core owns remote access (ACH-373): rust.json gives it the "remote" family, and it is
+ * this server's front door (front on Rust, and a public port other than this server's own). Without a
+ * front door nothing in Rust would listen, so this server keeps remote access whatever the family says.
+ */
+export function remoteInRust(switches: RustSwitches, behindFrontDoor: boolean): boolean {
+  return behindFrontDoor && switches.front === 'rust' && familyOwner(switches, 'remote') === 'rust';
+}
