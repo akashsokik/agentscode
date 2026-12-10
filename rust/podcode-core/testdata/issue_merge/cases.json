@@ -1507,6 +1507,150 @@
       "decision": null
     },
     {
+      "name": "main had it already: \"already merged\", not a refusal (ACH-433)",
+      "git": [],
+      "input": {
+        "kind": "merge",
+        "summary": "Merge",
+        "why": "Passed.",
+        "agent": "Bo",
+        "project": "App",
+        "undo": "git reset --hard backup/main",
+        "branch": "feat/PRJ-1-login",
+        "commit": "44bfacf",
+        "issue": "PRJ-1"
+      },
+      "answer": {
+        "ok": {
+          "mergeSha": "ffffffffffffffffffffffffffffffffffffffff",
+          "treeSha": "",
+          "checks": [],
+          "logs": [],
+          "alreadyMerged": true
+        }
+      },
+      "release": null,
+      "result": {
+        "ok": {
+          "done": "merge",
+          "by": "Bo",
+          "verdict": "act",
+          "receipt": {
+            "merging": {
+              "issue": "PRJ-1",
+              "branch": "feat/PRJ-1-login",
+              "sha": "14239ec17f791c11743b86114f1e8e8d020cfda2"
+            },
+            "note": "PodCode merges feat/PRJ-1-login at 14239ec itself (merge_issue): locked, checked in a pinned worktree, then main is fast-forwarded. The result goes on PRJ-1 and comes to you as an update. Complete the issue after it merges."
+          }
+        }
+      },
+      "runs": [
+        {
+          "repo": "$ROOT/app",
+          "branch": "feat/PRJ-1-login",
+          "sha": "14239ec17f791c11743b86114f1e8e8d020cfda2",
+          "issueKey": "PRJ-1"
+        }
+      ],
+      "activity": {
+        "at": 1800000000000,
+        "by": {
+          "kind": "podcode"
+        },
+        "kind": "comment",
+        "text": "Already merged: feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 is in local main (at ffffffffffffffffffffffffffffffffffffffff), so merge_issue merged nothing again and ran no checks."
+      },
+      "pending": [
+        {
+          "agentId": "user",
+          "key": "issue:u2",
+          "text": "The user added an issue: \"Log in.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u4",
+          "text": "The user added an issue: \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u6",
+          "text": "The user added an issue: \"Rae's.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u8",
+          "text": "The user added an issue: \"Elsewhere.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "user",
+          "key": "issue:u10",
+          "text": "The user added an issue: \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u4:submit",
+          "text": "Bo submitted PRJ-2 \"A footer.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u4:claim",
+          "text": "Rex took the review of PRJ-2 \"A footer.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u4:1800000000000",
+          "text": "PRJ-2 \"A footer.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "b2",
+          "key": "issue-feed:u10:submit",
+          "text": "Bo submitted PRJ-4 \"Short.\" for review",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "issue-feed:u10:claim",
+          "text": "Rex took the review of PRJ-4 \"Short.\"",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "r5",
+          "key": "review-passed:u10:1800000000000",
+          "text": "PRJ-4 \"Short.\" passed review by Rex; merge it with take_action, then complete it",
+          "at": 1800000000000
+        },
+        {
+          "agentId": "merge_issue",
+          "key": "merge:u2",
+          "text": "PRJ-1: Already merged: feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 is in local main (at ffffffffffffffffffffffffffffffffffffffff), so merge_issue merged nothing again and ran no checks.",
+          "at": 1800000000000
+        }
+      ],
+      "decision": {
+        "id": "u55",
+        "at": 1800000000000,
+        "tool": "take_action",
+        "why": "Passed.",
+        "summary": "Merge",
+        "forUser": true,
+        "autonomy": "full",
+        "undo": {
+          "kind": "reverse",
+          "how": "git reset --hard backup/main",
+          "agentId": "b2"
+        }
+      }
+    },
+    {
       "name": "passed by the issue's review: a refusal comes back on the issue",
       "git": [],
       "input": {
@@ -1625,7 +1769,7 @@
         {
           "agentId": "merge_issue",
           "key": "merge:u2",
-          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
+          "text": "PRJ-1: Already merged: feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 is in local main (at ffffffffffffffffffffffffffffffffffffffff), so merge_issue merged nothing again and ran no checks.",
           "at": 1800000000000
         },
         {
@@ -1636,7 +1780,7 @@
         }
       ],
       "decision": {
-        "id": "u55",
+        "id": "u58",
         "at": 1800000000000,
         "tool": "take_action",
         "why": "Passed.",

@@ -42,18 +42,12 @@ type Stage = (typeof STAGES)[number];
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 /**
- * Under core=rust, the checks that still fail, each with the issues that own the gap:
- * - ACH-361: .dream.json's turnsSince is not counted when a turn ends (dreamer_turn_ended);
- * - ACH-417: the core has no /__contract/idle, so its debounced writes (queued-prompts.json, the
- *   state.json save) can land after t.idle().
- * (ACH-416 set workingIn under core=rust, so the reads match now.) The rollback carries the first
- * over: TypeScript counts on from Rust's turnsSince. These run as todo, so they still say what
- * differs. A check that starts to pass shows as a passing todo: then take its line out.
+ * Under core=rust, the checks that still fail, each with the issues that own the gap. None now: ACH-361
+ * counts .dream.json's turnsSince when a turn ends, and ACH-417 serves /__contract/idle in the core.
+ * A gap found later goes here and runs as todo, so it still says what differs; once it passes, take
+ * its line out.
  */
-const RUST_GAPS: Record<string, string> = {
-  'round: data folder bytes': 'ACH-361 (.dream.json turnsSince), ACH-417 (/__contract/idle in the core)',
-  'rollback: data folder bytes': 'ACH-361, carried through the rollback',
-};
+const RUST_GAPS: Record<string, string> = {};
 const gap = (check: string) => (CORE === 'rust' ? RUST_GAPS[check] : undefined);
 
 /** Under core=rust a turn runs in podcode-engines, beside podcode-core or under rust/target/release (turns_engine.rs engines_binary). */
