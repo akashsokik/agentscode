@@ -200,7 +200,7 @@ impl Provider {
 
     /// Claude: this turn starts the CLI (none is up, or the folders changed since it started).
     pub fn claude_needs_start(&self, directories: &[String]) -> bool {
-        self.claude && (!self.session_open || json!(directories).to_string() != self.started_dirs)
+        self.claude && (!self.session_open || serde_json::to_string(directories).unwrap_or_default() != self.started_dirs)
     }
 
     /// ExternalRunner.send: runs now, or after the running turn.
@@ -279,7 +279,7 @@ impl Provider {
     /// with the agent's settings, the instructions and PodCode's hooks.
     fn run_claude(&mut self, input: Input, cx: &TurnContext, back: &Back, out: &mut Vec<Event>) {
         let agent = &cx.agent;
-        let dirs = json!(cx.directories).to_string();
+        let dirs = serde_json::to_string(&cx.directories).unwrap_or_default();
         // A project added since the process started is not one of its folders yet: a fresh process
         // for this turn; the session resumes.
         if self.session_open && dirs != self.started_dirs { self.retire_session(); }
