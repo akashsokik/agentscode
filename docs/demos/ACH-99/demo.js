@@ -23,9 +23,9 @@
   ];
   // Friendly names: ".local" dropped, hyphens to spaces, the user's own rename when there is one (ACH-D135).
   const MACHINES = [
-    { name: 'Mac mini', from: 'Akashs-Mac-mini.local', state: 'connected', agents: [
+    { name: 'Mac mini', from: 'Office-Mac-mini.local', state: 'connected', agents: [
       { name: 'Dee', working: true }, { name: 'Hal', ago: '5m', unread: true }, { name: 'Kai', ago: '1h' }, { name: 'Ivy', ago: '2d' }] },
-    { name: 'Studio', from: 'Akashs-Mac-Studio.local', state: 'offline', agents: [{ name: 'Pip', ago: '3d' }, { name: 'Sam', ago: '5d' }] },
+    { name: 'Studio', from: 'Office-Mac-Studio.local', state: 'offline', agents: [{ name: 'Pip', ago: '3d' }, { name: 'Sam', ago: '5d' }] },
   ];
 
   // ---------------------------------------------------------------------------- primitives

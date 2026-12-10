@@ -27,7 +27,7 @@ pub struct Presentation {
     refs: OnceLock<podcode_core::refs::writer::RefsWriter>,
     /// The Mailbox and Channels (ACH-342): the comms service hands them over at start, for a family
     /// that sets their hooks (the machines family's paired-mail bridge, ACH-375).
-    comms: OnceLock<Arc<super::comms::Comms>>,
+    comms: OnceLock<(Arc<super::comms::Comms>, Arc<super::issues::IssuesService>)>,
 }
 impl Default for Presentation {
     #[cfg(not(test))]
@@ -48,8 +48,9 @@ impl Presentation {
     pub fn models(&self) -> Value { self.catalogs.read().unwrap().models.clone() }
     pub fn set_refs_writer(&self, writer: podcode_core::refs::writer::RefsWriter) { let _ = self.refs.set(writer); }
     pub fn refs_writer(&self) -> Option<podcode_core::refs::writer::RefsWriter> { self.refs.get().cloned() }
-    pub fn set_comms(&self, comms: Arc<super::comms::Comms>) { let _ = self.comms.set(comms); }
-    pub fn comms(&self) -> Option<Arc<super::comms::Comms>> { self.comms.get().cloned() }
+    pub fn set_comms(&self, comms: Arc<super::comms::Comms>, issues: Arc<super::issues::IssuesService>) { let _ = self.comms.set((comms, issues)); }
+    /// The Mailbox and Channels, and the issues service mail records reports on.
+    pub fn comms(&self) -> Option<(Arc<super::comms::Comms>, Arc<super::issues::IssuesService>)> { self.comms.get().cloned() }
     fn part(&self, name: &str, fallback: impl FnOnce()->Value) -> Value {
         let get = self.parts.read().unwrap().get(name).cloned();
         get.map(|get|get()).unwrap_or_else(fallback)
@@ -130,6 +131,8 @@ impl Runtime {
             json!({"type":"terminals","terminals":self.presentation.part("terminals",||json!([]))}),
             json!({"type":"build","id":self.presentation.part("build",||build_id(dist.as_deref()))}),
         ].into_iter().filter_map(|e| ServerEvent::parse(e).ok()).collect();
+        // A window of this Mac's: the paired machines' part too (ACH-389), in memory, no request.
+        let events = self.hub.greet_local(events);
         self.hub.join_with_events(None,events)
     }
     pub async fn update_settings(&self, patch: Value) -> Result<Value,ApiError> {
