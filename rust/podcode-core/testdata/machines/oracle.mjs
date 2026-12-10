@@ -10,7 +10,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
+import http from 'node:http';
+import os from 'node:os';
+import express from 'express';
 import { parentPortLan } from '../../../../server/lanClient.ts';
+import { Machines, DEFAULT_TIMINGS } from '../../../../server/machines.ts';
+import { MachineStore, plainSealer } from '../../../../server/machineStore.ts';
+import { deviceProof, tokenSecretHash } from '../../../../server/remoteAccess.ts';
+import { hostFor } from '../../../../server/remoteAddress.ts';
+import { SCENARIOS } from './scenarios.mjs';
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 // lanClient's timers are unref'd: hold the loop open until every case has settled.
@@ -92,9 +100,186 @@ const lanEvents = eventsPort.sent;
 
 const lan = { relays: relayCases, probes: probeCases, events: lanEvents };
 
+// ---- server/machines.ts: the Machines scenarios (scenarios.mjs) ----------------------------------
+
+/** Retries scheduled here never fire while the oracle runs (and stay under setTimeout's 2^31 ms). */
+const BACKOFF = { base: 1_000_000_000, step: 1000 };
+const backoff = attempt => BACKOFF.base + attempt * BACKOFF.step;
+const START = 1_796_000_000_000;
+const LOCAL_SNAPSHOT = {
+  agents: [{ id: 'a-local', name: 'Ada', engine: 'claude' }],
+  projects: [{ id: 'p-local', name: 'harness' }],
+  approvals: [{ id: 'ap-local', agentId: 'a-local' }],
+  messages: [{ id: 'm-local', fromAgentId: 'a-local', toAgentId: 'a-local2', text: 'hi' }],
+  conversations: [{ id: 'c-local', startedBy: 'a-local' }],
+  channels: [],
+  profile: { name: 'me' },
+  machines: [],
+  settings: { theme: 'light' },
+};
+const LOCAL_TERMINALS = [{ id: 't-local', title: 'zsh' }];
+const KNOWN_IDS = new Set(SCENARIOS.flatMap(s => s.stored.map(m => m.id)).concat('mach_ffffffff'));
+
+// The feed's WebSocket is never opened here: each scenario drives its events. Connection is not
+// exported, so its prototype comes from a throwaway Machines.
+let feeds = [];
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach374-oracle-'));
+  fs.writeFileSync(path.join(dir, 'machines.json'), JSON.stringify({ version: 1, machines: [SCENARIOS[0].stored[0]] }));
+  const store = new MachineStore(dir, plainSealer);
+  store.load();
+  const probe = new Machines({ store, hub: { broadcastLocal() {} }, local: { snapshot: () => LOCAL_SNAPSHOT, terminals: () => [], busy: () => ({}) } });
+  const proto = Object.getPrototypeOf(probe.conns.values().next().value);
+  proto.openFeed = function (token, target) { feeds.push({ id: this.id, token, target: { host: target.host, port: target.port } }); };
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
+const errorOut = err => ({ error: err.message, status: err.status ?? null, code: err.code ?? null });
+
+async function runScenario(def) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ach374-oracle-'));
+  const file = path.join(dir, 'machines.json');
+  const seed = JSON.stringify({ version: 1, machines: def.stored }, null, 2);
+  fs.writeFileSync(file, seed, { mode: 0o600 });
+  const store = new MachineStore(dir, plainSealer);
+  store.load();
+  let clock = START;
+  let probe = def.localNetwork;
+  let calls = [], events = [], mail = [];
+  const queues = new Map();
+  const mailQueue = [...(def.mail ?? [])];
+  const m = new Machines({
+    store,
+    hub: { broadcastLocal: event => events.push(JSON.parse(JSON.stringify(event))) },
+    local: { snapshot: () => structuredClone(LOCAL_SNAPSHOT), terminals: () => structuredClone(LOCAL_TERMINALS), busy: ids => Object.fromEntries(ids.map(id => [id, 'zsh'])) },
+    ...(probe === undefined ? {} : { localNetwork: async () => { if (probe === 'throws') throw new Error('The check failed.'); return probe; } }),
+    timings: { backoff },
+    deviceName: () => 'Laptop',
+    now: () => clock,
+  });
+  m.call = async (machine, o) => {
+    const address = hostFor(machine.host, machine.port);
+    let body = o.body ? o.body.toString('utf8') : null;
+    if (o.path === '/api/remote/prove') body = JSON.stringify({ ...JSON.parse(body), nonce: '<nonce>' });
+    calls.push({ machine: { id: machine.id ?? null, host: machine.host, port: machine.port }, method: o.method, path: o.path, token: o.token ?? null, body, contentType: o.contentType ?? null, fileName: o.fileName ?? null, timeoutMs: o.timeoutMs, keepAlive: Boolean(o.agent) });
+    const next = queues.get(address)?.shift();
+    if (!next) throw new Error(`${def.name}: no answer scripted for ${o.method} ${o.path} at ${address}`);
+    if ('error' in next) throw Object.assign(new Error(next.error), next.code ? { code: next.code } : {});
+    if ('prove' in next) {
+      const { nonce } = JSON.parse(o.body.toString('utf8'));
+      return { status: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify({ proof: deviceProof(tokenSecretHash(next.prove), address, nonce) })) };
+    }
+    if ('json' in next) return { status: next.status, headers: { 'content-type': 'application/json; charset=utf-8' }, body: Buffer.from(JSON.stringify(next.json)) };
+    return { status: next.status, headers: { ...(next.type ? { 'content-type': next.type } : {}), ...next.headers }, body: Buffer.from(next.text) };
+  };
+  const sink = {
+    receive(machine, message) {
+      mail.push({ receive: { machine, message } });
+      const next = mailQueue.shift();
+      if (typeof next === 'string') return next;
+      throw Object.assign(new Error(next.throw), next.retryLater ? { retryLater: true } : {});
+    },
+    status(machine, message) { mail.push({ status: { machine, message } }); },
+  };
+
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+  app.use(m.router());
+  m.registerRoutes(app);
+  app.use((_req, res) => { res.status(299).json({ next: true }); });
+  app.use((err, _req, res, _next) => { res.status(298).json({ thrown: err.message }); });
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const send = s => new Promise((resolve, reject) => {
+    const body = s.raw ? Buffer.from(s.raw.text) : s.body !== undefined ? Buffer.from(JSON.stringify(s.body)) : null;
+    const headers = {};
+    if (s.raw?.type) headers['content-type'] = s.raw.type;
+    if (s.raw?.fileName) headers['x-file-name'] = s.raw.fileName;
+    if (!s.raw && body) headers['content-type'] = 'application/json';
+    if (body) headers['content-length'] = body.length;
+    const req = http.request({ host: '127.0.0.1', port, method: s.method, path: s.url, headers, agent: false }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => {
+        if (res.statusCode === 299) return resolve({ next: true });
+        const out = { status: res.statusCode, type: res.headers['content-type'] ?? null, body: Buffer.concat(chunks).toString('utf8') };
+        for (const name of ['cache-control', 'x-content-type-options']) if (res.headers[name]) out[name] = res.headers[name];
+        resolve(out);
+      });
+    });
+    req.on('error', reject);
+    req.end(body ?? undefined);
+  });
+
+  const conn = id => m.conns.get(id);
+  const ops = {
+    start: () => m.start(),
+    open: s => conn(s.id).heard(),
+    event: s => { const c = conn(s.id); c.heard(); c.onEvent(structuredClone(s.event)); },
+    lost: s => conn(s.id).feedLost(s.code ? Object.assign(new Error(s.message ?? s.code), { code: s.code }) : null),
+    retry: s => conn(s.id).connect(),
+    reconnect: s => m.reconnect(s.id),
+    clock: s => { clock += s.ms; },
+    probe: s => { probe = s.value; },
+    request: s => send(s),
+    list: () => m.list(),
+    snapshot: () => m.snapshot(structuredClone(LOCAL_SNAPSHOT)),
+    terminals: () => m.terminals(structuredClone(LOCAL_TERMINALS)),
+    paired: () => m.paired(),
+    usageMachines: () => m.usageMachines(),
+    canMessage: s => m.canMessage(s.id),
+    browserTabEvents: () => m.browserTabEvents(),
+    setMail: () => m.setMail(sink),
+    sendMail: s => m.sendMail(s.id, s.body),
+    entries: s => m.entries(s.id, s.agentId),
+    usage: s => m.usage(s.id, s.engine),
+  };
+
+  const results = [];
+  for (const step of def.steps) {
+    for (const [address, list] of Object.entries(step.answers ?? {})) queues.set(address, [...(queues.get(address) ?? []), ...list]);
+    calls = []; events = []; mail = []; feeds = [];
+    const before = fs.readFileSync(file, 'utf8');
+    let out;
+    try {
+      out = await ops[step.op](step);
+    } catch (err) {
+      out = errorOut(err);
+    }
+    await settle();
+    const after = fs.readFileSync(file, 'utf8');
+    results.push({ out: out === undefined ? null : JSON.parse(JSON.stringify(out)), calls, events, feeds, mail, ...(after !== before ? { file: after } : {}) });
+  }
+  for (const [address, list] of queues) if (list.length) throw new Error(`${def.name}: ${list.length} scripted answers left for ${address}`);
+  m.close();
+  await new Promise(resolve => server.close(resolve));
+  fs.rmSync(dir, { recursive: true, force: true });
+  // A new pairing's machine id is random: named mach_0000000<n> in the order they first appear.
+  let text = JSON.stringify({ name: def.name, seed, localNetwork: def.localNetwork ?? null, mail: def.mail ?? [], steps: def.steps, results });
+  const fresh = [];
+  text = text.replace(/mach_[0-9a-f]{8}/g, id => {
+    if (KNOWN_IDS.has(id)) return id;
+    if (!fresh.includes(id)) fresh.push(id);
+    return `mach_${(fresh.indexOf(id) + 1).toString(16).padStart(8, '0')}`;
+  });
+  return JSON.parse(text);
+}
+
+const scenarios = [];
+for (const def of SCENARIOS) scenarios.push(await runScenario(def));
+const machines = {
+  start: START,
+  backoff: BACKOFF,
+  defaultBackoff: [1, 2, 3, 4, 5, 6, 7, 8].map(attempt => DEFAULT_TIMINGS.backoff(attempt)),
+  local: { snapshot: LOCAL_SNAPSHOT, terminals: LOCAL_TERMINALS },
+  scenarios,
+};
+
 clearInterval(keepAlive);
 
-const cases = { lan };
+const cases = { lan, machines };
 const text = `${JSON.stringify(cases, null, 1)}\n`;
 if (process.argv.includes('--check')) {
   if (fs.readFileSync(path.join(here, 'cases.json'), 'utf8') !== text) {
@@ -104,4 +289,4 @@ if (process.argv.includes('--check')) {
   process.exit(0);
 }
 fs.writeFileSync(path.join(here, 'cases.json'), text);
-console.log(`wrote ${relayCases.length} relay, ${probeCases.length} probe, ${lanEvents.length} LAN event cases`);
+console.log(`wrote ${relayCases.length} relay, ${probeCases.length} probe, ${lanEvents.length} LAN event cases, ${scenarios.length} Machines scenarios (${scenarios.reduce((n, s) => n + s.steps.length, 0)} steps)`);
