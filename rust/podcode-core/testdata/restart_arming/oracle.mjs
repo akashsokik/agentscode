@@ -128,14 +128,21 @@ try {
     const read = file => fs.existsSync(path.join(data, file)) ? JSON.parse(fs.readFileSync(path.join(data, file), 'utf8')) : {};
     const sup = read('super.json');
     const st = JSON.parse(fs.readFileSync(path.join(data, 'state.json'), 'utf8'));
-    out.steps.push({
+    const entries = (sup.log ?? []).filter(a => a.restartSlot);
+    const asks = (sup.asks ?? []).filter(a => a.forAction?.kind === 'restart');
+    const record = {
       name, act: act === 'sync' ? 'sync' : act ? 'take_action' : 'set', input: mask(input),
       set: mask(set),
       result: mask(result), starts: starts.slice(before),
-      entries: mask((sup.log ?? []).filter(a => a.restartSlot)),
+      entries: mask(entries),
       pending: mask(st.superPending ?? []),
-      asks: mask((sup.asks ?? []).filter(a => a.forAction?.kind === 'restart').map(a => ({ id: a.id, answer: a.answer ?? null, consumedAt: a.consumedAt ?? null, consumedBy: a.consumedBy ?? null }))),
-    });
+      asks: mask(asks.map(a => ({ id: a.id, answer: a.answer ?? null, consumedAt: a.consumedAt ?? null, consumedBy: a.consumedBy ?? null }))),
+    };
+    // Ids are random on either side: an entry as its slot run's (entry:s1), an ask by its place (ask:1).
+    let text = JSON.stringify(record);
+    for (const e of entries) text = text.split(JSON.stringify(e.id)).join(JSON.stringify(`entry:${e.restartSlot.id}`));
+    asks.forEach((a, i) => { text = text.split(JSON.stringify(a.id)).join(JSON.stringify(`ask:${i + 1}`)); });
+    out.steps.push(JSON.parse(text));
   };
 
   const waiting = { checks: { window_before: { status: 'waiting', detail: 'Current window not signed in.', at } } };

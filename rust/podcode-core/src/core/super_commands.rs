@@ -84,17 +84,24 @@ pub struct SuperDesk {
     reserved: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The runtime, for the agent lifecycle's writes (attach).
     core: std::sync::OnceLock<std::sync::Weak<Runtime>>,
+    /// take_action restart's slot (ACH-430): restart_arming.rs's desk, once the service gives it.
+    restart: std::sync::OnceLock<Arc<super::restart_arming::RestartDesk>>,
 }
 
 /// The service: once the issues and mail are up, the commands are on the dispatch.
 pub struct SuperCommandsService {
     issues: Arc<IssuesService>,
     comms: Arc<CommsService>,
+    restart: std::sync::OnceLock<Arc<super::restart_arming::RestartDesk>>,
 }
 
 impl SuperCommandsService {
     pub fn new(issues: Arc<IssuesService>, comms: Arc<CommsService>) -> SuperCommandsService {
-        SuperCommandsService { issues, comms }
+        SuperCommandsService { issues, comms, restart: std::sync::OnceLock::new() }
+    }
+    /// The restart slot's desk take_action restart arms through (ACH-430).
+    pub fn set_restart(&self, desk: Arc<super::restart_arming::RestartDesk>) {
+        let _ = self.restart.set(desk);
     }
 }
 
@@ -108,6 +115,9 @@ impl Service for SuperCommandsService {
         // which a desk call inside with_mail already holds).
         let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(wall_ms));
         desk.attach(&core);
+        if let Some(restart) = self.restart.get() {
+            desk.set_restart(restart.clone());
+        }
         desk.register(&comms);
         // The user's answer to an ask comes back to the SuperAgent as a turn of theirs.
         issues.set_hooks(Arc::new(Answers { core: Arc::downgrade(&core), comms }));
@@ -157,7 +167,22 @@ impl CommsTool for Tool {
 
 impl SuperDesk {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>, clock: Arc<dyn Fn() -> f64 + Send + Sync>) -> Arc<SuperDesk> {
-        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new() })
+        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new(), restart: std::sync::OnceLock::new() })
+    }
+
+    /// take_action restart's slot (ACH-430).
+    pub fn set_restart(&self, desk: Arc<super::restart_arming::RestartDesk>) {
+        let _ = self.restart.set(desk);
+    }
+
+    /// recordSuper for another slice's take_action entry (the restart's, ACH-430).
+    pub(super) async fn record_entry(&self, core: &Runtime, action: Args) -> Result<Value, MailError> {
+        self.record(core, action).await
+    }
+
+    /// superStore.consumeAsk: an approval used, by the entry (or action) it was used for.
+    pub(super) fn consume_ask(&self, ask_id: &str, by: &str) -> Result<(), MailError> {
+        self.store()?.store.consume_ask(ask_id, by, self.now()).map_err(store_error)
     }
 
     /// The runtime the agent commands create and change agents in.
@@ -181,7 +206,7 @@ impl SuperDesk {
         Ok(self.issues.clone())
     }
 
-    async fn call(&self, core: &Runtime, caller: &Value, tool: &str, args: &Args) -> Result<Value, MailError> {
+    pub(super) async fn call(&self, core: &Runtime, caller: &Value, tool: &str, args: &Args) -> Result<Value, MailError> {
         match tool {
             "ask_user" => self.ask_user(core, caller, args).await,
             "list_routines" => Ok(json!({ "routines": self.store()?.store.routines().map_err(store_error)? })),
@@ -461,10 +486,9 @@ impl SuperDesk {
             }
             None => None,
         };
-        // The merge gate, the restart worker and the push-override token run outside this slice.
+        // The merge gate and the push-override token run outside this slice; the restart slot is armed below.
         match kind {
             "merge" => return fail(503, "take_action merge is not live in the Rust core yet: calling ACH-409's issue_merge from it is a follow-up."),
-            "restart" => return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-426's."),
             "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
             _ => {}
         }
@@ -497,6 +521,12 @@ impl SuperDesk {
         }
         if verdict == "act" && FULL_ACTIONS.contains(&kind) && input.undo.is_none() && input.no_undo.is_none() {
             return fail(400, "Say how to undo it (undo), or why it cannot be undone (no_undo).");
+        }
+        // PodCode's own restart goes through the restart slot (ACH-215, ACH-430), not an agent's hand-made verifier.
+        if kind == "restart" {
+            let Some(restart) = self.restart.get().cloned() else { return fail(409, "The restart slot runs only in the PodCode app; it is not set up here.") };
+            let how = super::restart_arming::How { why: &input.why, undo: input.undo.as_deref(), no_undo: input.no_undo.as_deref(), for_user, verdict, level, approval };
+            return restart.arm(self, core, project.as_ref(), target, how).await;
         }
         let target_id = js::string(target.get("id"));
         let receipt = if kind == "remove_user_agent" {
