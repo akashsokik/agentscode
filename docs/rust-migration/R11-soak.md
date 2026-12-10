@@ -131,4 +131,64 @@ One driver gap showed up: `issue` hit the 50-open-issue cap (409, "50 issues are
 
 ### Baseline: core=ts, 4 hours
 
-Running since 2026-12-10 12:42 UTC (pid file /tmp/ach367-baseline/soak.pid; it stops itself by 16:58 UTC). The numbers go here when it ends.
+2026-12-10 12:42 to 16:42 UTC, `--minutes 240 --detach`, on the harness at de440dc (handed-in soak issues closed), target rust with core ts, full-scale home (sha256 627777bd…, 150 MB, 51 files), seed 367, pace 1 s.
+It ran to the end with no failed probe: 14,241 health probes and 22,505 operations, every one answered with its expected status (the 409s of the dry run are gone).
+
+239.9 minutes; load average (1 min) 3.74 to 112.39, median 18.52.
+
+| Measure | Value |
+| --- | --- |
+| Server RSS: peak / steady / start / end | 400.2 / 268.3 / 217 / 264.3 MB |
+| Server RSS peak by process | podcode-core 10.6 MB, ts-server 389.5 MB |
+| Server CPU, mean (one core = 100%) | 3.7%; by hour 3.9, 3.8, 3.3, 3.6 |
+| Stand-in engines: RSS peak / CPU mean | 353.6 MB / 0% |
+| Helpers the server runs (ps, git): RSS peak | 77.1 MB |
+| /api/health probes: p50 / p95 / p99 / max | 2.6 / 10 / 33.7 / 1102.2 ms (14241 probes, 0 failed) |
+| Stalls: probes over 200 ms / TS stalls.log lines | 11 / 12 |
+| Socket events: count / total | 146265 / 205.4 MB |
+
+| Event | Count | p50 size | Max size | Total |
+| --- | --- | --- | --- | --- |
+| agent | 59772 | 1624 B | 2262 B | 96344 KB |
+| entry | 66433 | 580 B | 3964 B | 76419 KB |
+| superPatch | 7780 | 1777 B | 7797 B | 24383 KB |
+| message | 7887 | 1311 B | 2082 B | 10067 KB |
+| snapshot | 1 | 1697621 B | 1697621 B | 1658 KB |
+| conversation | 2629 | 214 B | 214 B | 549 KB |
+| post | 856 | 606 B | 922 B | 509 KB |
+| channel | 856 | 480 B | 482 B | 402 KB |
+| dream | 49 | 382 B | 481 B | 20 KB |
+| terminals | 1 | 35 B | 35 B | 0 KB |
+| build | 1 | 26 B | 26 B | 0 KB |
+
+| Operation | Count | Statuses | p50 / p95 |
+| --- | --- | --- | --- |
+| claim | 1946 | 200: 1946 | 6.9 / 25.1 ms |
+| close | 1942 | 200: 1942 | 0 / 0 ms |
+| issue | 1946 | 202: 1946 | 25.9 / 118.2 ms |
+| mail | 2629 | 200: 2629 | 3.7 / 16.7 ms |
+| mail-prompt | 2629 | 202: 2629 | 10.2 / 68.3 ms |
+| post | 856 | 201: 856 | 3.5 / 15.9 ms |
+| reconnect | 1095 | 200: 1095 | 11.1 / 33 ms |
+| state | 794 | 200: 794 | 6.5 / 16.1 ms |
+| submit | 1946 | 200: 1946 | 18.2 / 67.5 ms |
+| tick | 1432 | 200: 1432 | 5.4 / 18.7 ms |
+| transcript | 1404 | 200: 1404 | 4.3 / 11.3 ms |
+| turn | 3886 | 202: 3886 | 10.1 / 66.7 ms |
+
+**Memory over time.** The server's RSS settles after the first hour and then stays flat: no growth that a leak would show.
+
+| Hour | Server RSS median / max | ts-server median | Load median |
+| --- | --- | --- | --- |
+| 1 | 308.8 / 400.2 MB | 298.6 MB | 24.5 |
+| 2 | 276.0 / 361.0 MB | 267.1 MB | 17.8 |
+| 3 | 265.2 / 362.9 MB | 256.0 MB | 6.8 |
+| 4 | 268.3 / 305.9 MB | 259.2 MB | 32.7 |
+
+**Stalls.** The 11 probes over 200 ms all came at loads of 19 to 63 in the first two hours, in clusters (13:41, 13:46, 14:05, 14:10, 14:48 to 14:51). The two longest, 1102 ms and 954 ms, were at loads 36 and 22. None came in the third hour, at a median load of 7. The machine runs many agents at once, so read the stall count against the load column, and compare ACH-349's at a similar load.
+
+**What ACH-349 compares against.**
+- Steady server RSS 268 MB (podcode-core 10.6 MB of it at peak; the TypeScript server the rest).
+- Mean CPU 3.7% of a core, flat by hour.
+- Health probes p50 2.6 ms, p99 33.7 ms.
+- About 146,000 socket events, 205 MB, in four hours. agent events are the largest share (96 MB), then entry events (76 MB).
