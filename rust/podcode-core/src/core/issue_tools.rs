@@ -215,8 +215,34 @@ impl IssueTools {
         self.state.lock().unwrap().touches.entry(agent_id.to_string()).or_default().insert(issue_id.to_string());
     }
 
+    /// manager.ts publishSuper after a change: the other slices' part and the view out, then
+    /// settleClaims' part that changes the issues (H3, ACH-147): an issue in review with no review
+    /// under way, whose review a named reviewer was handed and has not reported, takes that reviewer's
+    /// review, so it is never offered to someone else too. settleClaims' notices are the claim upkeep's
+    /// (ACH-388).
     async fn publish(&self, core: &Runtime) {
         let _ = self.issues.publish(core).await;
+        let now = self.now();
+        let taken = {
+            let store = core.store.lock().await;
+            let mut taken = false;
+            for issue in self.issues.store.issues().unwrap_or_default() {
+                if issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
+                    continue;
+                }
+                let Some((_, reviewer)) = Self::open_review_handoff(&store, &issue) else { continue };
+                if store.agent(&reviewer).is_none() {
+                    continue;
+                }
+                if let Ok(Some(_)) = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now) {
+                    taken = true;
+                }
+            }
+            taken
+        };
+        if taken {
+            let _ = self.issues.publish(core).await;
+        }
     }
 
     fn issue_now(&self, id: &str) -> Option<Issue> {
@@ -318,6 +344,44 @@ impl IssueTools {
             return (!reported).then(|| (message_id.to_string(), to));
         }
         None
+    }
+
+    /// manager.ts reserveNamedReview (ACH-175): the SuperAgent or the issue's project lead names a
+    /// reviewer in a message ("Rex, please review ACH-12"): that review is kept from other reviewers
+    /// for REVIEW_RESERVE_MS. Narrow on purpose: the key and the word review in one line, an issue in
+    /// review with no review under way, and a recipient that may review it.
+    pub fn reserve_named_review(&self, store: &Store, message: &Value) {
+        if js::truthy(jsjson::get(message, "delegation")) || js::truthy(jsjson::get(message, "report")) || js::truthy(jsjson::get(message, "side")) {
+            return;
+        }
+        let (Some(to), Some(from)) = (store.agent(&field(message, "toAgentId")), store.agent(&field(message, "fromAgentId"))) else { return };
+        let mut codes = vec![texts::NO_PROJECT_CODE.to_string()];
+        codes.extend(store.projects().filter_map(|p| jsjson::get(p, "code").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_owned)));
+        let text = field(message, "text");
+        let mut keys: HashSet<String> = HashSet::new();
+        for line in texts::without_decision_hint(&text).split('\n') {
+            if names_review(line) {
+                keys.extend(texts::issue_keys_in(line, Some(&codes)));
+            }
+        }
+        if keys.is_empty() {
+            return;
+        }
+        let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| field(a, "id"));
+        let (to_id, from_id) = (field(to, "id"), field(from, "id"));
+        for issue in self.issues.store.issues().unwrap_or_default() {
+            if !keys.contains(issue_field(&issue, "key").unwrap_or("")) || issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
+                continue;
+            }
+            let lead = issue_field(&issue, "projectId").and_then(|p| store.project(p)).map(|p| field(p, "leadId"));
+            if Some(&from_id) != super_id.as_ref() && Some(&from_id) != lead.as_ref() {
+                continue;
+            }
+            if Self::review_barred(store, &issue, &to_id).is_some() {
+                continue;
+            }
+            self.state.lock().unwrap().reservations.insert(issue_field(&issue, "id").unwrap_or("").to_string(), (to_id.clone(), self.now() + REVIEW_RESERVE_MS));
+        }
     }
 
     /// manager.ts reviewReservedElsewhere.
@@ -763,6 +827,16 @@ impl IssueTools {
         }
         claim_note
     }
+}
+
+/// staleMail.ts REVIEW_RESERVE_MS.
+const REVIEW_RESERVE_MS: f64 = 15.0 * 60_000.0;
+
+/// `/\breview/i`: the word review starts somewhere in the line (review, reviewer, Reviewing).
+fn names_review(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    let bytes = lower.as_bytes();
+    lower.match_indices("review").any(|(at, _)| at == 0 || !(bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_'))
 }
 
 /// manager.ts STUCK_WORKING_MS: a turn waiting on the user keeps its claims this long.

@@ -188,12 +188,23 @@ impl Comms {
     pub async fn with_mail<T>(&self, core: &Runtime, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns, lookup: None };
+        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store: &mut store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
         mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(&store, &mut host);
         out
+    }
+
+    /// manager.ts's Mailbox `queued` hook: each queued message may name a reviewer for a review (ACH-175).
+    fn reserve_reviews(&self, store: &Store, host: &mut CoreHost) {
+        let queued = std::mem::take(&mut host.queued);
+        if let Some(desk) = self.issue_desk() {
+            for message in &queued {
+                desk.reserve_named_review(store, message);
+            }
+        }
     }
 
     /// Runs `f` on Channels (and the Mailbox they post through), under the Store lock.
@@ -201,7 +212,7 @@ impl Comms {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
         let lookup = Some(Lookup::of(&store));
-        let mut host = CoreHost { core, turns, lookup };
+        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -210,6 +221,7 @@ impl Comms {
         };
         let mut cx = Ctx { store: &mut store, host: &mut host };
         mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(&store, &mut host);
         out
     }
 
@@ -381,6 +393,9 @@ impl Comms {
 pub struct CoreHost<'a> {
     core: &'a Runtime,
     turns: Arc<dyn TurnHost>,
+    /// Messages queued under this command, for the issue tools' named-review reservations (ACH-363):
+    /// handed to them once the Mailbox lets go of the Store.
+    queued: Vec<Value>,
     /// What a user's channel post can mention; set for Channels' commands only.
     lookup: Option<Lookup>,
 }
@@ -458,6 +473,7 @@ impl Delivery for CoreHost<'_> {
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }
     fn side_settled(&mut self, agent: &str, message: &Value, reply: Option<&Value>, reason: Option<&str>) { self.turns.side_settled(agent, message, reply, reason) }
     fn urgent(&mut self, agent: &str, message: &Value) -> bool { self.turns.urgent(agent, &js::string(jsjson::get(message, "fromAgentId"))) }
+    fn queued(&mut self, message: &Value) { self.queued.push(message.clone()); }
 }
 
 impl ChannelHost for CoreHost<'_> {
