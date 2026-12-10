@@ -98,6 +98,9 @@ export async function mergeIssue(options: MergeIssueOptions): Promise<MergeIssue
     if (base.code !== 0 || !/^[0-9a-f]{40}$/i.test(base.stdout.trim())) fail('Could not resolve the current main commit.');
     const tip = await command(run, repo, lock.token, 'rev-parse', '--verify', `refs/heads/${branch}^{commit}`);
     if (tip.code !== 0 || tip.stdout.trim().toLowerCase() !== options.sha.toLowerCase()) fail(`${branch} no longer points at the reviewed SHA.`);
+    // Already in main (merged before a restart, or by hand): nothing to merge, so no checks run (ACH-419).
+    const merged = await command(run, repo, lock.token, 'merge-base', '--is-ancestor', options.sha, base.stdout.trim());
+    if (merged.code === 0) fail(`${branch} at ${options.sha} is already merged into main (at ${base.stdout.trim()}); nothing was merged again and no checks ran.`);
     const preview = await command(run, repo, lock.token, 'merge-tree', '--write-tree', base.stdout.trim(), options.sha);
     // Exit 1 is a conflict: git lists each in its messages ("CONFLICT (content): Merge conflict in a.txt").
     if (preview.code === 1) {

@@ -264,6 +264,10 @@ async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, 
     if tip.code != 0 || js::trim(&tip.stdout).to_lowercase() != options.sha.to_lowercase() {
         return Err(format!("{branch} no longer points at the reviewed SHA."));
     }
+    // Already in main (merged before a restart, or by hand): nothing to merge, so no checks run (ACH-419).
+    if git(runner, repo, lock, &["merge-base", "--is-ancestor", &options.sha, &base_sha]).await.code == 0 {
+        return Err(format!("{branch} at {} is already merged into main (at {base_sha}); nothing was merged again and no checks ran.", options.sha));
+    }
     let preview = git(runner, repo, lock, &["merge-tree", "--write-tree", &base_sha, &options.sha]).await;
     // Exit 1 is a conflict: git names each in its messages ("CONFLICT (content): Merge conflict in a.txt").
     if preview.code == 1 {
