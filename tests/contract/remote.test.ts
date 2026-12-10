@@ -16,6 +16,7 @@ import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
 import { coreKind, freePort, start, targetKind, type Target } from './target.ts';
+import { seedHome } from './homes/homes.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const STANDS_FOR = '100.64.0.7';
@@ -259,6 +260,136 @@ test('on Rust: a TypeScript PodCode pairs with podcode-core\'s listener as with 
     terminals.closeAll();
     await new Promise<void>(resolve => { laptop.close(() => resolve()); laptop.closeAllConnections(); });
     fs.rmSync(dir, { recursive: true, force: true });
+    await t.stop();
+  }
+});
+
+// ACH-420: under core=rust podcode-core serves a device's requests itself (families/remote_device.rs);
+// under core=ts TypeScript's listener app does. Both are held to the same answers here, so
+// TypeScript's app is the oracle for the core's.
+test('on Rust: a device\'s writes land in this PodCode, and its refusals are the listener app\'s own', rustOnly, async () => {
+  const t = await startRemote();
+  try {
+    const lan = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const paired = await device(lan, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } });
+    assert.equal(paired.status, 201, paired.text);
+    const { token } = paired.json;
+    const as = (method: string, route: string, body?: unknown) => device(lan, method, route, { token, ...(body === undefined ? {} : { body }) });
+    const answers = async (method: string, route: string, body: unknown, status: number, want: unknown) => {
+      const answer = await as(method, route, body);
+      assert.equal(answer.status, status, `${method} ${route}: ${answer.text}`);
+      assert.deepEqual(answer.json, want, `${method} ${route}`);
+      assert.equal(answer.headers['cache-control'], 'no-store', `${method} ${route}: never stored`);
+      assert.equal(answer.headers.etag, undefined, `${method} ${route}: no ETag`);
+    };
+
+    // A project and an agent made from the device are this PodCode's own, as a local window's are.
+    const folder = path.join(t.run, 'home', 'Code', 'web');
+    fs.mkdirSync(folder, { recursive: true });
+    const real = fs.realpathSync(folder);
+    const project = await as('POST', '/api/projects', { path: folder, name: 'Web' });
+    assert.equal(project.status, 201, project.text);
+    assert.equal(project.json.path, real);
+    const agent = await as('POST', '/api/agents', { name: 'Mo', projectId: project.json.id, engine: 'codex', worktree: false });
+    assert.equal(agent.status, 201, agent.text);
+    const here = (await t.http('GET', '/api/state')).json;
+    assert.ok(here.projects.some((p: { id: string; path: string }) => p.id === project.json.id && p.path === real), 'the project is this PodCode\'s');
+    assert.ok(here.agents.some((a: { id: string; name: string }) => a.id === agent.json.id && a.name === 'Mo'), 'the agent is this PodCode\'s');
+    const seen = await as('GET', '/api/state');
+    assert.ok(seen.json.agents.some((a: { id: string }) => a.id === agent.json.id), 'and the device sees it');
+    assert.equal(seen.json.profile, undefined, 'the remote snapshot');
+    const folders = await as('GET', '/api/remote/folders');
+    assert.equal(folders.status, 200, folders.text);
+    assert.deepEqual(folders.json.dirs.map((d: { name: string }) => d.name), ['Code']);
+
+    // What the listener app refuses, word for word.
+    const fieldRefused = (fields: string) => ({ error: `Not accepted from a paired machine: ${fields}.`, code: 'field-not-allowed' });
+    await answers('POST', '/api/agents', { name: 'X', bogus: 1, 2: 0 }, 403, fieldRefused('2, bogus'));
+    await answers('POST', '/api/agents', [], 400, { error: 'Send the new agent as a JSON object.' });
+    await answers('PATCH', `/api/agents/${agent.json.id}`, { name: 'Mo', worktree: true }, 403, fieldRefused('worktree'));
+    await answers('PATCH', `/api/agents/${agent.json.id}`, undefined, 400, { error: 'Send the change as a JSON object.' });
+    await answers('DELETE', `/api/agents/${agent.json.id}?worktree=bogus`, undefined, 400, { error: 'Unknown worktree option.' });
+    await answers('DELETE', `/api/agents/${agent.json.id}?worktree=keep&worktree=remove`, undefined, 400, { error: 'Unknown worktree option.' });
+    await answers('POST', '/api/projects', { path: folder, create: true }, 403, fieldRefused('create'));
+    await answers('POST', '/api/projects', { path: 'Code/web' }, 400, { error: 'Give a folder’s full path, starting with /.', code: 'path-not-absolute' });
+    await answers('POST', '/api/projects', { path: folder, name: 5 }, 400, { error: 'A project’s name is text.' });
+    await answers('PATCH', `/api/projects/${project.json.id}`, { path: '/elsewhere' }, 403, fieldRefused('path'));
+    await answers('GET', '/api/remote/folders?path=/a&path=/b', undefined, 400, { error: 'Give one folder’s full path.', code: 'path-not-absolute' });
+    await answers('POST', '/api/remote/messages', {}, 400, { error: 'Send a message id, the sending and receiving agents, 1 to 10,000 characters of text and whether it expects a reply, within the tool limits.' });
+    await answers('POST', '/api/remote/messages/m1/collected', { status: 'lost' }, 400, { error: 'Say delivered or cancelled.' });
+    await answers('GET', '/api/remote/messages/pending', undefined, 200, []);
+    await answers('GET', '/api/github/prs/detail?repo=okik/elsewhere&number=1', undefined, 403, { error: 'Only the pull requests of the projects’ own repositories can be read from a paired machine.', code: 'repo-not-allowed' });
+
+    // The device's agent is removed with its worktree kept, and it is gone here too.
+    assert.equal((await as('DELETE', `/api/agents/${agent.json.id}`)).status, 204);
+    assert.ok(!(await t.http('GET', '/api/state')).json.agents.some((a: { id: string }) => a.id === agent.json.id));
+
+    // Under core=rust nothing a device reaches is TypeScript's boot copy: every remote route is
+    // answered by the core (its x-podcode-core mark), even one it has not ported (a 503).
+    if (coreKind() === 'rust') {
+      const { REMOTE_ROUTES } = await import('../../server/remoteRoutes.ts');
+      for (const key of REMOTE_ROUTES) {
+        // Its folder checks come first; the project above reached the core.
+        if (key === 'POST /api/projects') continue;
+        const [method, route] = key.split(' ');
+        const answer = await as(method, route.replace(/:\w+/g, 'none'), method === 'GET' || method === 'DELETE' ? undefined : {});
+        assert.equal(answer.headers['x-podcode-core'], 'rust', `${key}: the core's answer (${answer.status} ${answer.text.slice(0, 120)})`);
+      }
+    }
+
+    // A terminal the device opened is its own: revoking the device ends it, and the device is out.
+    const opened = await as('POST', '/api/terminals', { projectId: project.json.id, cols: 80, rows: 24 });
+    assert.equal(opened.status, 201, opened.text);
+    assert.ok((await t.http('GET', '/api/terminals')).json.some((x: { id: string }) => x.id === opened.json.id));
+    const id = paired.json.device.id as string;
+    assert.equal((await t.http('DELETE', `/api/remote/devices/${id}`)).status, 204);
+    await waitFor('the device\'s terminal to end', async () => !(await t.http('GET', '/api/terminals')).json.some((x: { id: string }) => x.id === opened.json.id));
+    assert.equal((await as('GET', '/api/state')).status, 401, 'revoked');
+  } finally {
+    await t.stop();
+  }
+});
+
+// ACH-420: the SuperAgent's settings, removal, memory and mail stay on its own Mac, from either core.
+test('on Rust: a device never changes, removes, reads or messages the SuperAgent', rustOnly, async () => {
+  const t = await start({
+    seed: (data, run) => {
+      seedHome('2026-12-05')(data, run);
+      const file = path.join(data, 'state.json');
+      const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const bo = state.agents.find((a: { name: string }) => a.name === 'Bo');
+      bo.role = 'super';
+      fs.writeFileSync(file, JSON.stringify(state, null, 2));
+      fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: { remote: 'rust' } })}\n`);
+    },
+    env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: STANDS_FOR },
+  });
+  try {
+    const bo = ((await t.http('GET', '/api/state')).json.agents as { id: string; name: string; role: string }[]).find(a => a.name === 'Bo');
+    assert.equal(bo?.role, 'super', 'Bo is this PodCode\'s SuperAgent');
+    const lan = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const { token } = (await device(lan, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } })).json;
+    const as = (method: string, route: string, body?: unknown) => device(lan, method, route, { token, ...(body === undefined ? {} : { body }) });
+    const refused = async (method: string, route: string, body: unknown, error: string) => {
+      const answer = await as(method, route, body);
+      assert.equal(answer.status, 403, `${method} ${route}: ${answer.text}`);
+      assert.deepEqual(answer.json, { error, code: 'super-not-allowed' }, `${method} ${route}`);
+    };
+    await refused('PATCH', `/api/agents/${bo!.id}`, { model: 'x', name: 'Boss', instructions: 'y' }, 'The SuperAgent\'s name, instructions can only be changed on its own machine.');
+    await refused('DELETE', `/api/agents/${bo!.id}`, undefined, 'The SuperAgent can only be removed on its own machine.');
+    for (const [method, route] of [['GET', 'memory'], ['PATCH', 'memory/e1'], ['DELETE', 'memory/e1'], ['GET', 'dreams'], ['POST', 'dream'], ['POST', 'dreams/d1/undo'], ['POST', 'soul-proposal']]) {
+      await refused(method, `/api/agents/${bo!.id}/${route}`, method === 'GET' || method === 'DELETE' ? undefined : {}, 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
+    }
+    await refused('POST', '/api/remote/messages', { id: 'm1', fromAgentId: 'a1', fromName: 'Laptop dev', toAgentId: bo!.id, text: 'Hello', expectsReply: false }, 'The SuperAgent takes messages only from agents on its own machine.');
+    // The picker's own fields go through to the route, which checks them as locally.
+    const picked = await as('PATCH', `/api/agents/${bo!.id}`, { effort: 'high' });
+    assert.notEqual(picked.json?.code, 'super-not-allowed', picked.text);
+    // Still there, unchanged.
+    const after = ((await t.http('GET', '/api/state')).json.agents as { id: string; name: string }[]).find(a => a.id === bo!.id);
+    assert.equal(after?.name, 'Bo');
+  } finally {
     await t.stop();
   }
 });

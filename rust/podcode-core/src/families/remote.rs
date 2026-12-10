@@ -158,6 +158,8 @@ pub struct Remote {
     identity: tokio::sync::OnceCell<Identity>,
     conns: Mutex<Conns>,
     retry: Mutex<Option<tokio::task::AbortHandle>>,
+    /// Under core=rust: what a device's request reaches instead of TypeScript (ACH-420).
+    devices: super::remote_device::DeviceApp,
 }
 
 struct Inner {
@@ -180,6 +182,7 @@ impl Remote {
             identity: tokio::sync::OnceCell::new(),
             conns: Mutex::new(Conns::default()),
             retry: Mutex::new(None),
+            devices: super::remote_device::DeviceApp::default(),
         })
     }
 
@@ -277,9 +280,27 @@ impl Remote {
     /// it is logged; the revoke stands (TypeScript's gate reads remote.json on every request).
     fn revoked(&self, id: &str) {
         self.conns.lock().unwrap().close_device(id);
+        let terminals = self.devices.revoked(id);
+        let core = self.front.upgrade().and_then(|front| front.context.core().cloned());
         let (upstream, key, id) = (self.upstream, self.key(), id.to_string());
         tokio::spawn(async move {
             let Some(key) = key else { return };
+            // Under core=rust the core holds what the device had here (ACH-420): its terminals end, and
+            // what still waits for its agents is cancelled.
+            if let Some(core) = core {
+                use super::remote_device::call;
+                for terminal in terminals {
+                    let closed = call(&core, &key, &id, hyper::Method::DELETE, &format!("/api/terminals/{terminal}"), None).await;
+                    if !closed.status().is_success() && closed.status() != StatusCode::NOT_FOUND {
+                        eprintln!("[remote] a revoked device's terminal did not close: {}", closed.status());
+                    }
+                }
+                let body = Bytes::from(json!({ "deviceId": id }).to_string());
+                let cancelled = call(&core, &key, &id, hyper::Method::POST, "/api/core/peer-revoked", Some((Some(header::HeaderValue::from_static("application/json")), body))).await;
+                if cancelled.status() != StatusCode::NO_CONTENT {
+                    eprintln!("[remote] the core did not cancel a revoked device's mail: {}", cancelled.status());
+                }
+            }
             if let Err(why) = typescript(upstream, &key, hyper::Method::POST, &format!("{INTERNAL_PREFIX}/revoked/{id}")).await.and_then(|(status, _)| if status == StatusCode::NO_CONTENT { Ok(()) } else { Err(format!("answered {status}")) }) {
                 eprintln!("[remote] TypeScript did not take the revoke of a device: {why}");
             }
@@ -342,6 +363,13 @@ impl Remote {
         // The edge forwards nothing whose body it read (pairing and the proof are answered there).
         let Some(mut req) = req else { return Ok(json_response(StatusCode::INTERNAL_SERVER_ERROR, true, &json!({ "error": "Server error." }), false)) };
         self.conns.lock().unwrap().attach(lan.id, &device.id);
+        // Under core=rust the core serves the device itself; TypeScript holds only a boot copy (ACH-420).
+        if let Some(front) = self.front.upgrade() {
+            if let Some(core) = front.context.core().cloned() {
+                let caller = super::remote_device::Caller { core: &core, front: &front, key: &key, device: &device };
+                return Ok(self.devices.serve(caller, req).await);
+            }
+        }
         if rewrite_headers(req.headers_mut(), &key, &device.id, self.upstream).is_err() {
             return Ok(starting());
         }
