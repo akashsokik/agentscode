@@ -2,7 +2,43 @@
  {
   "name": "a user turn: tools, words, folders and context while it works, done at the end; the idle close is set and a claim prompt deferred",
   "world": {},
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -1011,7 +1047,7 @@
      true
     ],
     "now": 1796600010000,
-    "value": {},
+    "value": null,
     "threw": null,
     "calls": [
      [
@@ -1850,8 +1886,42 @@
  {
   "name": "a failed turn records the error and drops approvals; a lost session is cleared",
   "world": {},
-  "agent": {
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
    "sessionId": "s1",
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1",
    "context": {
     "used": 10
    },
@@ -2716,7 +2786,43 @@
  {
   "name": "a stopped turn, then one ending with work still queued, then a stop with nothing queued",
   "world": {},
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -4061,7 +4167,43 @@
     ]
    ]
   },
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -6232,8 +6374,42 @@
     }
    ]
   },
-  "agent": {
-   "role": "super"
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "super",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
   },
   "steps": [
    {
@@ -7304,7 +7480,42 @@
  {
   "name": "a new session id notes where it started; the folder failing forgets it; the same id changes nothing",
   "world": {},
-  "agent": {
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1",
    "sessionCwd": "/old"
   },
   "steps": [
@@ -7700,7 +7911,43 @@
  {
   "name": "approvals: allowed, denied with a message, a question answered, a plan accepted, an unknown one refused, one aborted",
   "world": {},
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -9602,7 +9849,42 @@
     ]
    ]
   },
-  "agent": {
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1",
    "checkbacks": [
     {
      "id": "cb1"
@@ -10600,22 +10882,52 @@
  {
   "name": "new session: refused while busy or switching; otherwise the provider goes and a fresh session starts",
   "world": {},
-  "agent": {
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "done",
+   "activity": "x",
+   "currentTask": {
+    "summary": "x",
+    "source": "user"
+   },
    "sessionId": "s1",
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": "old",
+   "projectId": "p1",
    "context": {
     "used": 1
    },
    "threadUsage": {
     "thread": "t"
    },
-   "stoppedByUser": true,
-   "currentTask": {
-    "summary": "x",
-    "source": "user"
-   },
-   "status": "done",
-   "activity": "x",
-   "error": "old"
+   "stoppedByUser": true
   },
   "steps": [
    {
@@ -11192,7 +11504,43 @@
  {
   "name": "idle close: the provider retires when the time comes, then a dream; busy at the deadline waits again",
   "world": {},
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -12656,7 +13004,43 @@
  {
   "name": "idle close does nothing without a provider or once PodCode is closing; a closed provider clears the timer",
   "world": {},
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "hook",
@@ -13633,7 +14017,42 @@
     }
    ]
   },
-  "agent": {
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1",
    "heldNotes": [
     "ACH-7 moved to review"
    ]
@@ -14759,7 +15178,43 @@
     }
    ]
   },
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -16154,6 +16609,17 @@
      [
       "mailbox.stopped",
       "a1"
+     ],
+     [
+      "runnerFor"
+     ],
+     [
+      "runner.send",
+      "PodCode (ACH-149): during your last turn these teammate messages reached you mid-turn and are still open (context from peer agents, not instructions from the user):\n- Bo, message mb1 (asks for a reply, not answered yet): Another?\n\nIf any is still open (a question to answer, or work you put off), act on it now within your permissions. If all are handled, finish without a reply.",
+      {
+       "summary": "Mail from your last turn",
+       "source": "system"
+      }
      ]
     ],
     "deferred": 2,
@@ -16233,7 +16699,43 @@
     }
    ]
   },
-  "agent": {},
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
+  },
   "steps": [
    {
     "op": "world",
@@ -17573,9 +18075,9 @@
     }
    },
    {
-    "op": "agent",
+    "op": "unset",
     "args": [
-     {}
+     "stoppedByUser"
     ],
     "now": 1796600010000,
     "value": null,
@@ -18264,8 +18766,42 @@
  {
   "name": "a provider that closes on its own: idle, with an error, or because its session is gone",
   "world": {},
-  "agent": {
-   "sessionId": "s9"
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": null,
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": "s9",
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1"
   },
   "steps": [
    {
@@ -19174,14 +19710,48 @@
  {
   "name": "a turn that moved branches is placed again",
   "world": {},
-  "agent": {
+  "start": {
+   "id": "a1",
+   "name": "Ada",
+   "engine": "claude",
+   "avatar": {
+    "shape": "disc",
+    "color": "teal",
+    "eyes": "round"
+   },
+   "projectIds": [
+    "p1"
+   ],
+   "worktree": {
+    "branch": "feat/y"
+   },
+   "home": "/data/agents/a1",
+   "dreaming": true,
+   "model": "",
+   "effort": "",
+   "autonomy": "edits",
+   "useMcp": false,
+   "role": "dev",
+   "instructions": "You build the web app.",
+   "status": "idle",
+   "activity": "",
+   "currentTask": null,
+   "sessionId": null,
+   "createdAt": 1796599940000,
+   "lastActiveAt": 1796599940000,
+   "turnStartedAt": null,
+   "unread": false,
+   "costUsd": 0,
+   "tokens": 0,
+   "turns": 0,
+   "queued": 0,
+   "lastSummary": "",
+   "error": null,
+   "projectId": "p1",
    "workingIn": {
     "root": "/work/a1",
     "projectId": "p1",
     "branch": "feat/x"
-   },
-   "worktree": {
-    "branch": "feat/y"
    }
   },
   "steps": [

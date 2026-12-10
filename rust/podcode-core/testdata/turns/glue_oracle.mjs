@@ -79,7 +79,10 @@ function manager(world) {
     turnActivityAt: shared('turnActivityAt'), pairedTurn: shared('pairedTurn', Set), tokens: shared('tokens'), sideTokens: shared('sideTokens', Map, world.sideTokens ?? []),
     engineSwitching: shared('engineSwitching', Set, world.switching ? [A] : []), runners: shared('runners'),
     store: {
-      dataDir: '/data', agents: new Map([[A, world.agent]]), messages: world.messages, conversations: world.conversations,
+      dataDir: '/data', agents: new Map([[A, world.agent]]),
+      // Read live, so a `world` step that replaces them reaches the glue.
+      get messages() { return world.messages; },
+      get conversations() { return world.conversations; },
       save: () => note('store.save'),
       appendEntry: entry => note('store.appendEntry', entry),
     },
@@ -172,6 +175,7 @@ async function run(c) {
     cwdFails: false, hasRunner: true, waits: {}, messages: [], conversations: [], ...structuredClone(c.world ?? {}),
   };
   world.agent = agentFixture(c.agent);
+  const start = structuredClone(world.agent);
   world.runner = fakeRunner(world);
   const m = manager(world);
   const hooks = m.hooksFor(A);
@@ -195,7 +199,11 @@ async function run(c) {
             const controller = new AbortController();
             aborts.push(controller);
             track('approval', hooks.approval(a[1], controller.signal));
-          } else value = hooks[a[0]](...a.slice(1)) ?? null;
+          } else {
+            // A hook's own answer; the tracker's promise (processStarted) is not one.
+            const answer = hooks[a[0]](...a.slice(1));
+            value = answer instanceof Promise ? null : answer ?? null;
+          }
           break;
         }
         case 'abort': aborts[a[0]].abort(); break;
@@ -223,6 +231,7 @@ async function run(c) {
         case 'runAfterSwitch': { const fn = world.afterSwitch; world.afterSwitch = null; Set.prototype.delete.call(m.engineSwitching, A); fn(); break; }
         case 'dropRunner': Map.prototype.delete.call(m.runners, A); break;
         case 'agent': Object.assign(world.agent, structuredClone(a[0])); break;
+        case 'unset': delete world.agent[a[0]]; break;
         default: throw new Error(`unknown op ${op}`);
       }
     } catch (error) {
@@ -231,7 +240,7 @@ async function run(c) {
     await settle();
     steps.push({ op, args: a, now: NOW, value, threw, calls, deferred: deferred.length, agent: structuredClone(world.agent), glue: glueState(m) });
   }
-  return { name: c.name, world: c.world ?? {}, agent: c.agent ?? {}, steps };
+  return { name: c.name, world: c.world ?? {}, start, steps };
 }
 
 const user = (summary, extra = {}) => ({ summary, source: 'user', entryId: `e-${summary}`, ...extra });
@@ -455,7 +464,7 @@ const CASES = [
       ['midTurnMail'],
       ['agent', { stoppedByUser: true }],
       ['hook', 'turnEnd', ok('Peer 2 done.')],
-      ['agent', { stoppedByUser: undefined }],
+      ['unset', 'stoppedByUser'],
       ['world', { mailStopped: true, urgent: [mail('mc2', 'Bo', 'Help again?', { expectsReply: true })] }],
       ['hook', 'turnStart', { summary: 'Peer 3', source: 'agent', fromAgentId: 'bo', messageId: 'z3' }],
       ['midTurnMail'],
