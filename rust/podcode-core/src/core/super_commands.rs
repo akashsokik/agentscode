@@ -84,17 +84,25 @@ pub struct SuperDesk {
     reserved: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The runtime, for the agent lifecycle's writes (attach).
     core: std::sync::OnceLock<std::sync::Weak<Runtime>>,
+    /// take_action merge's gate and start (ACH-409's issue_merge), once set (ACH-429).
+    merge: std::sync::OnceLock<Arc<super::issue_merge::IssueMerge>>,
 }
 
 /// The service: once the issues and mail are up, the commands are on the dispatch.
 pub struct SuperCommandsService {
     issues: Arc<IssuesService>,
     comms: Arc<CommsService>,
+    merge: Option<Arc<super::issue_merge::IssueMergeService>>,
 }
 
 impl SuperCommandsService {
     pub fn new(issues: Arc<IssuesService>, comms: Arc<CommsService>) -> SuperCommandsService {
-        SuperCommandsService { issues, comms }
+        SuperCommandsService { issues, comms, merge: None }
+    }
+    /// take_action merge goes through this service's gate and start (ACH-429).
+    pub fn with_merge(mut self, merge: Arc<super::issue_merge::IssueMergeService>) -> SuperCommandsService {
+        self.merge = Some(merge);
+        self
     }
 }
 
@@ -107,6 +115,9 @@ impl Service for SuperCommandsService {
         // The wall clock, as mail's and the issue tools' (not Comms::now: that takes the mailbox lock,
         // which a desk call inside with_mail already holds).
         let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(wall_ms));
+        if let Some(merge) = &self.merge {
+            desk.set_merge(merge.desk());
+        }
         desk.attach(&core);
         desk.register(&comms);
         // The user's answer to an ask comes back to the SuperAgent as a turn of theirs.
@@ -157,7 +168,12 @@ impl CommsTool for Tool {
 
 impl SuperDesk {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>, clock: Arc<dyn Fn() -> f64 + Send + Sync>) -> Arc<SuperDesk> {
-        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new() })
+        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new(), merge: std::sync::OnceLock::new() })
+    }
+
+    /// take_action merge's own part: ACH-409's gate and start (ACH-429).
+    pub fn set_merge(&self, merge: Arc<super::issue_merge::IssueMerge>) {
+        let _ = self.merge.set(merge);
     }
 
     /// The runtime the agent commands create and change agents in.
@@ -461,9 +477,15 @@ impl SuperDesk {
             }
             None => None,
         };
-        // The merge gate, the restart worker and the push-override token run outside this slice.
+        // merge's gate (ACH-409's issue_merge, ACH-429), before the step's other checks: the branch and the
+        // exact commit a reviewer the user made passed; the tip the branch is at now is what is merged.
+        let merge_tip = match (kind, self.merge.get()) {
+            ("merge", Some(merge)) => Some(merge.gate(core, project.as_ref(), input.branch.as_deref(), input.commit.as_deref()).await?),
+            ("merge", None) => return fail(503, "take_action merge is not live in the Rust core yet: the issue_merge service is not up."),
+            _ => None,
+        };
+        // The restart worker and the push-override token run outside this slice.
         match kind {
-            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: calling ACH-409's issue_merge from it is a follow-up."),
             "restart" => return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-426's."),
             "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
             _ => {}
@@ -499,7 +521,11 @@ impl SuperDesk {
             return fail(400, "Say how to undo it (undo), or why it cannot be undone (no_undo).");
         }
         let target_id = js::string(target.get("id"));
-        let receipt = if kind == "remove_user_agent" {
+        let receipt = if let (Some(tip), Some(issue), Some(project), Some(merge)) = (&merge_tip, &input.issue, &project, self.merge.get()) {
+            // Named by its issue (ACH-213): PodCode merges it itself (merge_issue), locked, at exactly that
+            // commit, checked in a pinned worktree before main moves; the result comes back as an update.
+            merge.start(&self.runtime()?, caller, issue, project, input.branch.as_deref().unwrap_or(""), tip).await?
+        } else if kind == "remove_user_agent" {
             return fail(503, "take_action remove_user_agent is not live in the Rust core yet: removing an agent through the turn loop is ACH-411's follow-up.");
         } else {
             let Some(task) = input.task.as_deref() else { return fail(400, "Give the task: what the agent should do, step by step.") };
@@ -1350,7 +1376,6 @@ struct Action {
     undo: Option<String>,
     target: Option<String>,
     branch: Option<String>,
-    #[allow(dead_code)] // merge's: ACH-409's issue_merge takes it, once take_action calls it
     issue: Option<String>,
     commit: Option<String>,
     project: Option<String>,
