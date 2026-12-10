@@ -50,11 +50,14 @@ pub struct IssueLinks {
     commit_cache: HashMap<String, Rows>,
     /// How many `git log` runs indexing has made (tests).
     pub git_logs: usize,
+    /// Work's verified merge records by project, as localMerges keeps them: each merge's own commits
+    /// are read for the decisions index too (ACH-386).
+    records: HashMap<String, Vec<Value>>,
 }
 
 impl IssueLinks {
     pub fn new(transcripts: std::path::PathBuf) -> IssueLinks {
-        IssueLinks { mentions: RefMentions::new(transcripts.clone()), transcripts, commit_cache: HashMap::new(), git_logs: 0 }
+        IssueLinks { mentions: RefMentions::new(transcripts.clone()), transcripts, commit_cache: HashMap::new(), git_logs: 0, records: HashMap::new() }
     }
 
     /// Runs `f` on the mentions off the core's one runtime thread (main.rs runs tokio current_thread):
@@ -67,6 +70,9 @@ impl IssueLinks {
             Err(_) => None,
         }
     }
+
+    /// localMerges' `this.records.set(project.id, records)`.
+    pub fn set_records(&mut self, project_id: &str, records: Vec<Value>) { self.records.insert(project_id.to_string(), records); }
 
     /// codes(): ALL, the projects' codes and the codes of the issues' keys.
     fn codes(projects: &[LinkProject], issues: &[Value]) -> Vec<String> {
@@ -112,15 +118,31 @@ impl IssueLinks {
         let mut commits: indexmap::IndexMap<String, RefCommit> = indexmap::IndexMap::new();
         let prefix = format!("{}\u{1f}{}\u{1f}", project.id, project.path);
         let mut used: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for branch in selected {
-            let named = keys_of(&branch);
-            let keys: Vec<String> = issues
+        let keys_for = |branch: &str| -> Vec<String> {
+            let named = keys_of(branch);
+            issues
                 .iter()
-                .filter(|i| s(i, "branch") == Some(branch.as_str()) || s(i, "key").is_some_and(|k| named.iter().any(|b| b == k)))
+                .filter(|i| s(i, "branch") == Some(branch) || s(i, "key").is_some_and(|k| named.iter().any(|b| b == k)))
                 .filter_map(|i| s(i, "key").map(str::to_string))
-                .collect();
+                .collect()
+        };
+        // Each keyed branch past the default branch, then each of Work's merge records, tip past its
+        // parent, in that order (indexCommits' two loops).
+        let mut ranges: Vec<(String, String, String, Vec<String>)> = Vec::new();
+        for branch in selected {
+            let keys = keys_for(&branch);
             let (Some(tip), Some(base)) = (tips.get(&branch), tips.get(default_branch)) else { continue };
             if keys.is_empty() { continue; }
+            ranges.push((branch, tip.clone(), base.clone(), keys));
+        }
+        for record in self.records.get(&project.id).cloned().unwrap_or_default() {
+            let branch = s(&record, "branch").unwrap_or("").to_string();
+            let keys = keys_for(&branch);
+            let (tip, parent) = (s(&record, "tip").unwrap_or("").to_string(), s(&record, "parent").unwrap_or("").to_string());
+            if !keys.is_empty() && hex40(&tip) && hex40(&parent) { ranges.push((branch, tip, parent, keys)); }
+        }
+        for (branch, tip, base, keys) in ranges {
+            let (tip, base) = (tip.as_str(), base.as_str());
             // Both ends are hashes read together: a range never changes, so its rows are read once.
             let range = format!("{prefix}{tip}\u{1f}{base}");
             used.insert(range.clone());
@@ -290,6 +312,63 @@ impl IssueLinksService {
     }
 }
 
+/// Where Work's verified merge records reach the core under core=rust: TypeScript, which writes them,
+/// sends them from its onMerges (ACH-386).
+pub const ISSUE_MERGES: &str = "/api/core/issue-merges";
+
+fn now_ms() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0) }
+
+/// The projects' codes, from the core's Store.
+async fn project_codes(core: &Runtime) -> Vec<String> {
+    core.store.lock().await.projects().filter_map(|p| s(p, "code").map(str::to_string)).collect()
+}
+
+impl IssueLinksService {
+    /// githubMerges(prs): merged pull requests close the issues they name; for the PR reads under
+    /// core=rust (ACH-402). Publishes the issues when it logged a merge. None before the core started.
+    pub async fn github_merges(&self, prs: &[Value]) -> Option<Result<super::merge_closes::Merged, podcode_core::superstore::StoreError>> {
+        let (core, issues) = (self.core.get().cloned()?, self.issues.issues()?);
+        let codes = project_codes(&core).await;
+        let merged = super::merge_closes::github_merges(&issues.store, prs, &codes, now_ms());
+        if merged.as_ref().is_ok_and(|m| m.observed > 0) { let _ = issues.publish(&core).await; }
+        Some(merged)
+    }
+
+    /// POST /api/core/issue-merges: { projectId, records } from TypeScript's onMerges. The records go
+    /// to the decisions index, and each merge closes the issues it names (localMerges); the answer is
+    /// how many it closed.
+    fn merges_route(&self, router: &mut CoreRouter) -> Result<(), String> {
+        let (core, issues, links) = (self.core.clone(), self.issues.clone(), self.links.clone());
+        let handler: Handler = Arc::new(move |r: CoreRequest| {
+            let (core, issues, links) = (core.clone(), issues.clone(), links.clone());
+            Box::pin(async move {
+                let (Some(core), Some(store)) = (core.get().cloned(), issues.issues()) else { return super::router::not_ported() };
+                use http_body_util::BodyExt;
+                let Ok(bytes) = http_body_util::Limited::new(r.req.into_body(), 32 * 1024 * 1024).collect().await.map(|c| c.to_bytes()) else {
+                    return json_answer(Err((413, "That upload is too large.".into())));
+                };
+                let body: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+                let (Some(project_id), Some(records)) = (s(&body, "projectId").filter(|p| !p.is_empty()), body.get("records").and_then(Value::as_array)) else {
+                    return json_answer(Err((400, "Give a project id and its merge records.".into())));
+                };
+                {
+                    let mut guard = links.lock().await;
+                    guard.get_or_insert_with(|| IssueLinks::new(core.data_dir.join("transcripts"))).set_records(project_id, records.clone());
+                }
+                let codes = project_codes(&core).await;
+                match super::merge_closes::local_merges(&store.store, project_id, records, &codes, now_ms()) {
+                    Ok(merged) => {
+                        if merged.observed > 0 { let _ = store.publish(&core).await; }
+                        json_answer(Ok(json!({ "changed": merged.changed })))
+                    }
+                    Err(e) => json_answer(Err((e.status, e.message))),
+                }
+            })
+        });
+        router.register(Method::POST, ISSUE_MERGES, handler)
+    }
+}
+
 /// The notes and decisions' kinds, by id, as ProjectRefs.get gives them.
 fn kinds(core: &Runtime, live: &[Value]) -> HashMap<String, char> {
     podcode_core::refs::Reader::load(&core.data_dir.join("projects"), live)
@@ -301,6 +380,7 @@ impl Service for IssueLinksService {
     fn name(&self) -> &'static str { "issue-links" }
 
     fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+        self.merges_route(router)?;
         self.route(router, "/api/issues/:issueId/decisions", "issueId", |links, core, issues, id| {
             Box::pin(async move {
                 let (src, projects, live) = gather(&core).await;

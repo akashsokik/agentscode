@@ -112,7 +112,7 @@ import { locate, type Place } from './whereabouts.ts';
 import { openuiGuide } from './openuiGuide.ts';
 import { ALL_CODE, ALL_INDEXES_LIMIT, decisionHint, deriveCode, isActive, isCode, isCurrent, matchDecisions, ProjectRefs, type RefEntry } from './projectRefs.ts';
 import { NotesApi } from './notesApi.ts';
-import { MergeRecords, WorkService } from './work.ts';
+import { MergeRecords, WorkService, type MergeRecord } from './work.ts';
 import { PullRequests } from './githubPrs.ts';
 import { RefMentions } from './refMentions.ts';
 import { IssueLinks } from './issueLinks.ts';
@@ -472,8 +472,11 @@ export class AgentManager {
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
-      // Under core=rust the Rust core owns the issues: closing one on a merge is the core's (ACH-386).
-      onMerges: (project, records) => { if (!this.coreIsRust) this.issueLinks.localMerges(project, records); },
+      // Under core=rust the Rust core owns the issues: the records go to it, and it closes them (ACH-386).
+      onMerges: (project, records) => {
+        if (!this.coreIsRust) this.issueLinks.localMerges(project, records);
+        else if (this.coreMerges) this.mergeCloses.push(this.coreMerges(project, records).catch(err => console.error('[issue-links] the core did not take the merges:', (err as Error).message)));
+      },
     });
     this.prs = new PullRequests({
       projects: () => this.store.projects.values(),
@@ -601,6 +604,20 @@ export class AgentManager {
     issues: () => this.superStore.issues(),
     messages: () => this.store.messages,
   });
+
+  /** Under "core": "rust": where onMerges sends Work's merge records, and the sends not yet answered (ACH-386). */
+  private coreMerges: ((project: Project, records: MergeRecord[]) => Promise<unknown>) | null = null;
+  private mergeCloses: Promise<unknown>[] = [];
+
+  /** Under "core": "rust": the core closes issues on merges (index.ts, ACH-386). */
+  useCoreMerges(send: (project: Project, records: MergeRecord[]) => Promise<unknown>): void {
+    this.coreMerges = send;
+  }
+
+  /** Waits for the merges sent to the core, so a Work answer comes after the issues it closed, as under core=ts. */
+  async settleMergeCloses(): Promise<void> {
+    while (this.mergeCloses.length) await Promise.all(this.mergeCloses.splice(0));
+  }
 
   /** Under "core": "rust": read the core state through the core (index.ts, ACH-365). */
   useCoreReads(reads: CoreReads): void {

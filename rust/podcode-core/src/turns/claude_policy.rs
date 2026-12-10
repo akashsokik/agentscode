@@ -303,15 +303,6 @@ pub fn own_file_problem(home: Option<&str>, cwd: &str, tool: &str, input: &Value
     own.then(|| "That file is in your PodCode home, which only PodCode and the user edit: soul.md is the user's standing instructions, and memory changes go through the remember and forget tools. If soul.md should change, suggest the change to the user in one line; do not ask with AskUserQuestion.".into())
 }
 
-/// JavaScript's `\s` as a class (js::is_space's set).
-const JS_SPACE: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
-
-/// A JavaScript regular expression (no u flag) in Rust's syntax: `\s` is JavaScript's set and `\b`
-/// and `\w` are ASCII, as they are there.
-fn js_regex(pattern: &str) -> Regex {
-    Regex::new(&pattern.replace(r"\s", JS_SPACE).replace(r"\b", r"(?-u:\b)").replace(r"\w", "[A-Za-z0-9_]")).expect("a valid pattern")
-}
-
 /// One way to turn the push check off: every pattern in `all` matches, and `unless` does not.
 struct PushCheck {
     all: Vec<Regex>,
@@ -320,7 +311,7 @@ struct PushCheck {
 }
 
 static PUSH_CHECKS: LazyLock<Vec<PushCheck>> = LazyLock::new(|| {
-    let r = js_regex;
+    let r = crate::js::js_regex;
     vec![
         PushCheck { all: vec![r(r"\bpush\b[^\n;|&]*\s--no-v|\s--no-v[a-z]*\b[^\n;|&]*\bpush\b")], unless: None, why: "git push --no-verify skips the push check" },
         // /core\.hooksPath/i: ASCII case only, as JavaScript's /i without u.

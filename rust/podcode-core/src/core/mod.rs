@@ -32,6 +32,7 @@ pub mod lifecycle;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
 pub mod ref_mentions;
 pub mod issue_links;
+pub mod merge_closes;
 
 pub use runtime::{services, Runtime};
 

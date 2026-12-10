@@ -156,3 +156,32 @@ async fn a_branch_range_is_read_once_until_its_tip_moves() {
     assert_eq!(ids(links.decisions(&src, &projects, &issues, &kinds, "i1").await), ["ACH-D1", "ACH-D2"]);
     assert_eq!(links.git_logs, 2, "the tip moved: read again");
 }
+
+/// Work's merge records feed the decisions index (ACH-386): once a keyed branch is merged and deleted,
+/// its commits are found only through the merge record, tip past its parent, as indexCommits reads them.
+#[tokio::test]
+async fn a_merged_branchs_commits_are_found_through_its_merge_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let commit = |message: &str| git(&["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", "commit", "-q", "--allow-empty", "-m", message], &repo);
+    let rev = |what: &str| String::from_utf8(Command::new("git").args(["rev-parse", what]).current_dir(&repo).output().unwrap().stdout).unwrap().trim().to_string();
+    git(&["init", "-q", "-b", "main"], &repo);
+    commit("Start");
+    let parent = rev("main");
+    git(&["checkout", "-q", "-b", "feat/ACH-1-login"], &repo);
+    commit("ACH-1: per ACH-D1");
+    let tip = rev("HEAD");
+    git(&["checkout", "-q", "main"], &repo);
+    git(&["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", "merge", "-q", "--no-ff", "-m", "Merge feat/ACH-1-login", "feat/ACH-1-login"], &repo);
+    git(&["branch", "-q", "-D", "feat/ACH-1-login"], &repo);
+    let issues = vec![json!({ "id": "i1", "key": "ACH-1", "title": "Login", "projectId": "p1", "status": "todo", "activity": [], "createdAt": 1 })];
+    let projects = vec![LinkProject { id: "p1".into(), path: repo.to_string_lossy().into_owned(), code: Some("ACH".into()) }];
+    let kinds: HashMap<String, char> = [("ACH-D1".to_string(), 'D')].into_iter().collect();
+    let src = Sources { project_codes: vec!["ACH".into()], ..Sources::default() };
+    let mut links = IssueLinks::new(dir.path().join("transcripts"));
+    let ids = |answer: Answer| answer.unwrap()["decisions"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert!(ids(links.decisions(&src, &projects, &issues, &kinds, "i1").await).is_empty(), "the branch is gone");
+    links.set_records("p1", vec![json!({ "hash": rev("main"), "branch": "feat/ACH-1-login", "subject": "Merge feat/ACH-1-login", "at": 1, "tip": tip, "parent": parent })]);
+    assert_eq!(ids(links.decisions(&src, &projects, &issues, &kinds, "i1").await), ["ACH-D1"]);
+}

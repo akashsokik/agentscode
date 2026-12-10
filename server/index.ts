@@ -25,7 +25,7 @@ import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
 import { coreIsRust, coreOwnership, enterCoreRustMode, guardCoreWrites } from './coreMode.ts';
-import { coreMail } from './coreClient.ts';
+import { callCore, coreMail } from './coreClient.ts';
 import { rustReads as rustCoreReads } from './coreReads.ts';
 import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
@@ -126,6 +126,8 @@ const lan = parentPort ? parentPortLan(parentPort) : null;
 const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
 // ...and the core state this server reads (agents, projects, issues, mail) is read through the core too (ACH-365).
 if (coreIsRust(DATA_DIR)) manager.useCoreReads(rustCoreReads({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }));
+// ...and Work's merge records go to the core, which closes the issues they name (ACH-386).
+if (coreIsRust(DATA_DIR)) manager.useCoreMerges((project, records) => callCore({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }, 'POST', '/api/core/issue-merges', { projectId: project.id, records }));
 const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the

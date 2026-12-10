@@ -22,9 +22,15 @@ fn alnum(c: Option<char>) -> bool { c.map(|c| c.is_ascii_alphanumeric()).unwrap_
 /// issueKeysIn: every key (`CODE-123`, normalised: ACH-012 is ACH-12) once, in order; with `codes`,
 /// only keys with one of them. The ISSUE_KEY pattern, as a scan.
 pub fn issue_keys_in(text: &str, codes: Option<&[String]>) -> Vec<String> {
+    find_issue_keys_at(text, codes).into_iter().map(|(key, _)| key).collect()
+}
+
+/// findIssueKeys: each key once with where it starts (a char index: findIssueKeys' `index` is 0 at
+/// the same place), in order; with `codes`, only keys with one of them.
+pub fn find_issue_keys_at(text: &str, codes: Option<&[String]>) -> Vec<(String, usize)> {
     let known: Option<Vec<String>> = codes.map(|c| c.iter().map(|c| c.to_uppercase()).collect());
     let chars: Vec<char> = text.chars().collect();
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<(String, usize)> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         if i > 0 && alnum(Some(chars[i - 1])) || !chars[i].is_ascii_uppercase() { i += 1; continue; }
@@ -36,10 +42,11 @@ pub fn issue_keys_in(text: &str, codes: Option<&[String]>) -> Vec<String> {
         if !(1..=6).contains(&(num_end - num_start)) || alnum(chars.get(num_end).copied()) { i += 1; continue; }
         let code: String = chars[i..code_end].iter().collect();
         let num: u64 = chars[num_start..num_end].iter().collect::<String>().parse().unwrap_or(0);
+        let start = i;
         i = num_end;
         if known.as_ref().map(|k| !k.contains(&code)).unwrap_or(false) || num == 0 { continue; }
         let key = format!("{code}-{num}");
-        if !out.contains(&key) { out.push(key); }
+        if !out.iter().any(|(k, _)| *k == key) { out.push((key, start)); }
     }
     out
 }

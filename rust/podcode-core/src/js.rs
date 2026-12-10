@@ -271,3 +271,12 @@ pub fn cmp(diff: f64) -> std::cmp::Ordering {
         std::cmp::Ordering::Equal
     }
 }
+
+/// JavaScript's `\s` as a class (is_space's set).
+const JS_SPACE: &str = r"[\t\n\x0B\x0C\r \x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}]";
+
+/// A JavaScript regular expression (no u flag) in Rust's syntax: `\s` is JavaScript's set, and `\b`
+/// and `\w` are ASCII, as they are there.
+pub fn js_regex(pattern: &str) -> regex::Regex {
+    regex::Regex::new(&pattern.replace(r"\s", JS_SPACE).replace(r"\b", r"(?-u:\b)").replace(r"\w", "[A-Za-z0-9_]")).expect("a valid pattern")
+}
