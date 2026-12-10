@@ -104,7 +104,8 @@ impl Service for SuperCommandsService {
     }
     fn start(&self, core: Arc<Runtime>) {
         let (Some(issues), Some(comms)) = (self.issues.issues(), self.comms.comms()) else { return };
-        // manager.ts's clock: the contract clock in a contract run (ACH-344's), the wall clock otherwise.
+        // The wall clock, as mail's and the issue tools' (not Comms::now: that takes the mailbox lock,
+        // which a desk call inside with_mail already holds).
         let desk = SuperDesk::new(issues, comms.clone(), Arc::new(wall_ms));
         desk.attach(&core);
         desk.register(&comms);
@@ -136,11 +137,12 @@ impl SuperDesk {
         let _ = self.core.set(Arc::downgrade(core));
     }
 
-    /// The commands on the dispatch, once mail is up.
+    /// The commands on the dispatch, once mail is up; the SuperAgent's handoffs go through this desk too.
     pub fn register(self: &Arc<Self>, comms: &Comms) {
         for name in SUPER_COMMANDS {
             comms.register_tool(name, Arc::new(Tool { name, desk: self.clone() }));
         }
+        comms.set_super_desk(self.clone());
     }
 
     fn now(&self) -> f64 {
@@ -583,7 +585,7 @@ impl SuperDesk {
 
     /// manager.ts issueHandOutGate: handing out an issue (to an agent, or into progress) waits while the
     /// user paused it, and never happens while it handles a report on the user's own work.
-    async fn hand_out_gate(&self, core: &Runtime, caller: &Value, status: Option<&str>, agent_id: Option<&str>) -> Result<(), MailError> {
+    pub(super) async fn hand_out_gate(&self, core: &Runtime, caller: &Value, status: Option<&str>, agent_id: Option<&str>) -> Result<(), MailError> {
         if status != Some("in_progress") && agent_id.is_none_or(str::is_empty) {
             return Ok(());
         }
@@ -858,6 +860,54 @@ impl SuperDesk {
         let store = core.store.lock().await;
         let names: Vec<String> = ids.iter().map(|id| store.agent(id).map(|a| js::string(a.get("name"))).unwrap_or_else(|| "a removed agent".into())).collect();
         if names.is_empty() { "no members".into() } else { names.join(", ") }
+    }
+
+    /// A hand-off in Decisions (manager.ts recordSuper with gatedMark): the gated steps it mentions,
+    /// marked with the Autonomy level when it went on its own.
+    pub async fn record_handoff(&self, core: &Runtime, tool: &str, summary: &str, why: &str, gate: &(Vec<&'static str>, bool)) -> Result<(), MailError> {
+        let mut action = Map::new();
+        action.insert("tool".into(), json!(tool));
+        action.insert("summary".into(), json!(summary));
+        action.insert("why".into(), json!(why));
+        if !gate.0.is_empty() {
+            action.insert("gated".into(), json!(gate.0));
+            if !gate.1 {
+                action.insert("autonomy".into(), json!(js::string(core.store.lock().await.settings().get("superAutonomy"))));
+            }
+        }
+        self.record(core, action).await.map(|_| ())
+    }
+
+    /// manager.ts useStoppedApproval: the user's yes to restarting an agent they stopped, used once.
+    pub async fn use_stopped_approval(&self, core: &Runtime, ask_id: &str, agent: &Value, tool: &str) -> Result<(), MailError> {
+        let (id, name) = (js::string(agent.get("id")), js::string(agent.get("name")));
+        let issues = self.store()?;
+        let view = issues.store.view(None).map_err(store_error)?;
+        let ask = view.get("asks").and_then(Value::as_array).and_then(|asks| asks.iter().find(|a| js::is(a, "id", ask_id))).cloned();
+        let why = match &ask {
+            None => Some("there is no such question".to_string()),
+            Some(a) if a.get("stoppedAgent").is_none_or(|s| !js::is(s, "agentId", &id)) => Some(format!("that question was not about restarting {name}")),
+            Some(a) if a.get("answeredAt").is_none() => Some("the user has not answered it yet".into()),
+            Some(a) if js::truthy(a.get("dismissed")) || a.get("answer") != a.get("options").and_then(Value::as_array).and_then(|o| o.first()) => Some("the user did not choose Yes".into()),
+            Some(a) if a.get("consumedAt").is_some() => Some("that yes was used already".into()),
+            Some(a) if self.now() - a.get("answeredAt").and_then(Value::as_f64).unwrap_or(0.0) > ASK_TTL_MS => Some("that yes is over a day old".into()),
+            _ => None,
+        };
+        if let Some(why) = why {
+            return fail(409, format!("Restarting {name}, whom the user stopped, needs their yes: {why}. {STOPPED_ASK}"));
+        }
+        issues.store.consume_ask(ask_id, &format!("{tool}:{id}"), self.now()).map_err(store_error)?;
+        self.comms.mail_user_task(&id);
+        {
+            let mut store = core.store.lock().await;
+            if let Some(Value::Object(a)) = store.agent_mut(&id) { a.shift_remove("stoppedByUser"); }
+            store.save();
+        }
+        let mut action = Map::new();
+        action.insert("tool".into(), json!(tool));
+        action.insert("summary".into(), json!(format!("Restarted {name}, whom the user had stopped, with their yes (question {ask_id})")));
+        action.insert("why".into(), json!("The user answered Yes to restarting it."));
+        self.record(core, action).await.map(|_| ())
     }
 
     // ---- agents ------------------------------------------------------------------------------
@@ -1157,6 +1207,13 @@ struct Action {
     backup: Option<String>,
     no_undo: Option<String>,
     approved: Option<String>,
+}
+
+const STOPPED_ASK: &str = "If the work needs it, ask once with ask_user and stopped_agent {agent_id}, then call new_session or send_message again with approved_ask_id; otherwise mention it in one line (ALL-D15).";
+
+/// manager.ts stoppedHint: the refusal when the SuperAgent reaches for an agent the user stopped without their yes.
+pub fn stopped_hint(name: &str) -> String {
+    format!("The user stopped {name}, so restarting it needs their yes. {STOPPED_ASK}")
 }
 
 /// manager.ts taskHash: the first 16 hex digits of the trimmed task's SHA-256, or '' for none.

@@ -85,6 +85,9 @@ async fn the_commands_replay_the_typescript_managers_trace() {
     let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(move || desk_clock.now()));
     desk.attach(&core);
     desk.register(&comms);
+    // The issue tools' desk: a handoff with an issue goes through it (ACH-363).
+    let tools_clock = clock.clone();
+    crate::core_runtime::issue_tools::IssueTools::with_clock(issues.clone(), comms.clone(), Box::new(move || tools_clock.now())).register();
     // The trace's engines, every one installed (its stand-in ENGINE).
     let engine = json!({ "available": true, "path": "/usr/bin/false", "version": "0.0.0" });
     core.presentation.set_engines_for_test(json!({ "claude": engine, "codex": engine, "orcacode": engine, "antigravity": engine }));
@@ -98,13 +101,42 @@ async fn the_commands_replay_the_typescript_managers_trace() {
                 // answer is the user's view, whose version names the run: only the files are compared.
                 issues.store.answer(step["ask"].as_str().unwrap(), step["answer"].as_str(), clock.now()).unwrap();
                 issues.publish(&core).await.unwrap();
-                // answerSuper then sends the SuperAgent the answer as a turn, whose entry takes an id; in the
-                // core that is the turn loop's (the answered hook, ACH-405), so the id is taken here.
+                // answerSuper then sends the SuperAgent the answer as a user turn: its entry takes an id, and
+                // mail starts it a fresh budget (mailbox.userTask). In the core that is the turn loop's (the
+                // answered hook, ACH-405), so both are done here.
                 n.fetch_add(1, Ordering::SeqCst);
+                comms.mail_user_task("s9");
                 step["out"].clone()
-            } else {
+            } else if user == "clock" {
                 clock.set(clock.now() + step["advanceMs"].as_f64().unwrap());
                 json!({ "ok": { "now": clock.now() } })
+            } else if user == "stop" {
+                // The user's stop (manager.ts stop, the turn loop's in the core): mail ends its
+                // collaborations, and the agent waits for the user's yes.
+                let agent = step["agent"].as_str().unwrap();
+                comms.with_mail(&core, |m, cx| m.stop(cx, agent)).await;
+                // Its claims and reviews go back to the queue (manager.ts freeClaimsOf, ACH-131).
+                let by = podcode_core::superstore::Actor::Podcode;
+                let holds = |g: &podcode_core::superstore::Issue| g.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(agent);
+                issues.store.free_claims(&holds, "stopped", clock.now(), &by).unwrap();
+                issues.store.free_reviews(&|r, _| r.get("agentId").and_then(Value::as_str) == Some(agent), "review stopped", clock.now(), &by).unwrap();
+                issues.publish(&core).await.unwrap();
+                // The interrupted turn's entry takes an id; in the core that is the turn loop's (ACH-405).
+                n.fetch_add(1, Ordering::SeqCst);
+                let mut store = core.store.lock().await;
+                js::set(store.agent_mut(agent).unwrap(), "stoppedByUser", json!(true));
+                store.save();
+                json!({ "ok": {} })
+            } else if user == "settings" {
+                core.update_settings(step["patch"].clone()).await.unwrap();
+                json!({ "ok": {} })
+            } else {
+                // The caller's turn as another source would start it (a wake-up): the trace's stand-in.
+                let mut store = core.store.lock().await;
+                let agent = store.agent_mut(step["agent"].as_str().unwrap()).unwrap();
+                js::set(agent.get_mut("currentTask").unwrap(), "source", step["source"].clone());
+                store.save();
+                json!({ "ok": {} })
             };
             (format!("step {i}: the user's {user}"), out)
         } else {

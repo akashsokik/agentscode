@@ -32,8 +32,13 @@ type Out = unknown[];
 type Step =
   | { caller: string; tool: string; args: (out: Out) => Record<string, unknown> }
   | { user: 'answer'; ask: (out: Out) => string; answer: string }
-  | { user: 'clock'; advanceMs: number };
+  | { user: 'clock'; advanceMs: number }
+  | { user: 'stop'; agent: string }
+  | { user: 'settings'; patch: Record<string, unknown> }
+  | { user: 'turn'; agent: string; source: string };
 const askedId = (out: Out, i: number) => (out[i] as { ok: { asked: { id: string } } }).ok.asked.id;
+/** The newest question asked so far. */
+const lastAsked = (out: Out) => (out.findLast(o => (o as { ok?: { asked?: unknown } }).ok?.asked) as { ok: { asked: { id: string } } }).ok.asked.id;
 const outside = { kind: 'outside_account', target: 'fixture.invalid', task: 'Record a simulated account step in the fixture report' };
 const step = { kind: 'outside_account', summary: 'Fixture approval', why: 'Test exact approval binding', agent: 'Ada', target: 'fixture.invalid', task: outside.task };
 
@@ -77,8 +82,41 @@ const STEPS: Step[] = [
   { caller: 's9', tool: 'ask_user', args: () => ({ question: 'May I delete the scratch data?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: '/tmp/scratch' } }) },
   { user: 'clock', advanceMs: DAY + 60_000 },
   { caller: 's9', tool: 'ask_user', args: () => ({ question: 'May I delete the old scratch data?', options: ['Yes', 'No'], for_action: { kind: 'delete_data', target: '/tmp/old' } }) },
+  // The SuperAgent's hand-offs (superHandoffGate): the gated steps they mention go into Decisions; a
+  // shared-history rewrite is refused; a stopped agent needs the user's yes; paused, nothing starts.
+  /* 39 */ { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'a1', text: 'Please git merge fix/x into local main,\n then   git push origin main.' }) },
+  { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'a1', text: 'Then git push --force origin main.' }) },
+  { caller: 's9', tool: 'delegate_task', args: () => ({ to_agent_id: 'a1', kind: 'implementation', issue: 'APP-3', task: 'Build the sessions API\nand deploy it.', acceptance_criteria: 'The tests pass.' }) },
+  { caller: 's9', tool: 'delegate_task', args: () => ({ to_agent_id: 'a1', kind: 'review', task: 'Review the footer copy.', acceptance_criteria: 'A verdict.', context: 'Only the copy.' }) },
+  { caller: 's9', tool: 'delegate_task', args: () => ({ to_agent_id: 'a1', kind: 'implementation', task: 'Clean up.', acceptance_criteria: 'Done.', context: 'Then force-push main.' }) },
+  { caller: 's9', tool: 'update_channel', args: () => ({ channel: 'release', add_member_ids: ['s9'], why: 'To post the plan.' }) },
+  /* 45 */ { caller: 's9', tool: 'post_to_channel', args: () => ({ channel: 'release', text: 'Plan: merge fix/x into local main tomorrow.' }) },
+  { caller: 's9', tool: 'post_to_channel', args: () => ({ channel: 'release', text: 'git filter-repo --path secrets' }) },
+  { caller: 's9', tool: 'reply', args: () => ({ message_id: 'nope', text: 'Force-push the tag.' }) },
+  { caller: 's9', tool: 'reply', args: () => ({ message_id: 'nope', text: 'Thanks.' }) },
+  { user: 'stop', agent: 'b2' },
+  /* 50 */ { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'b2', text: 'Please review APP-1.' }) },
+  { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'a1', text: 'Carry on.', approved_ask_id: 'no-such-ask' }) },
+  { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'b2', text: 'Hi.', approved_ask_id: 'no-such-ask' }) },
+  { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'b2', text: 'Please review APP-1.', approved_ask_id: 'no-such-ask' }) },
+  { user: 'answer', ask: out => lastAsked(out), answer: 'No' },
+  /* 55 */ { caller: 's9', tool: 'ask_user', args: () => ({ question: 'Restart Bo?', options: ['Yes', 'No'], stopped_agent: { agent_id: 'b2' } }) },
+  { caller: 's9', tool: 'send_message', args: out => ({ to_agent_id: 'b2', text: 'Please review APP-1.', approved_ask_id: lastAsked(out) }) },
+  { user: 'answer', ask: out => lastAsked(out), answer: 'Yes, restart Bo' },
+  { caller: 's9', tool: 'send_message', args: out => ({ to_agent_id: 'b2', text: 'Please review APP-1.', approved_ask_id: lastAsked(out) }) },
+  { caller: 's9', tool: 'send_message', args: out => ({ to_agent_id: 'b2', text: 'And the footer.', approved_ask_id: lastAsked(out) }) },
+  /* 60 */ { user: 'turn', agent: 's9', source: 'wake' }, { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'a1', text: 'Deploy the site when the tests pass.' }) },
+  { user: 'settings', patch: { superPaused: true } },
+  { caller: 's9', tool: 'send_message', args: () => ({ to_agent_id: 'a1', text: 'Anything new?' }) },
+  { caller: 's9', tool: 'delegate_task', args: () => ({ to_agent_id: 'a1', kind: 'testing', task: 'Test it.', acceptance_criteria: 'Green.' }) },
+  { caller: 's9', tool: 'reply', args: () => ({ message_id: 'nope', text: 'Over to you.', expects_reply: true }) },
+  /* 64 */ { caller: 's9', tool: 'reply', args: () => ({ message_id: 'nope', text: 'Noted.' }) },
+  { caller: 's9', tool: 'post_to_channel', args: () => ({ channel: 'release', text: 'Ada, over to you.', mention_agent_ids: ['a1'] }) },
+  { caller: 's9', tool: 'post_to_channel', args: () => ({ channel: 'release', text: 'Paused for now.' }) },
+  { user: 'settings', patch: { superPaused: false } },
+  { user: 'turn', agent: 's9', source: 'user' },
   // Last: the agents. The core makes an agent's id at random, so these are compared apart from their ids.
-  /* 39 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
+  /* 71 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
   { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Di', project: 'App', projects: ['App'], why: 'Both.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Cy', name: 'Cyd', role: 'reviewer', why: 'Cy reviews now.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Nobody', name: 'x', why: 'y' }) },
@@ -159,10 +197,24 @@ async function run() {
           const ask = s.ask(out);
           try { answer = { ok: manager.answerSuper(ask, { answer: s.answer }) }; } catch (err) { answer = { status: (err as { status?: number }).status ?? 500, error: (err as Error).message }; }
           record = { user: 'answer', ask, answer: s.answer };
-        } else {
+        } else if (s.user === 'clock') {
           now += s.advanceMs;
           answer = { ok: { now } };
           record = { user: 'clock', advanceMs: s.advanceMs };
+        } else if (s.user === 'stop') {
+          await manager.stop(s.agent);
+          answer = { ok: {} };
+          record = { user: 'stop', agent: s.agent };
+        } else if (s.user === 'settings') {
+          manager.updateSettings(s.patch);
+          answer = { ok: {} };
+          record = { user: 'settings', patch: s.patch };
+        } else {
+          // The caller's turn as another source would start it (a wake-up): a test's stand-in.
+          const a = store.agents.get(s.agent)!;
+          a.currentTask = { ...a.currentTask!, source: s.source as 'user' };
+          answer = { ok: {} };
+          record = { user: 'turn', agent: s.agent, source: s.source };
         }
       } else {
         const args = s.args(out);
