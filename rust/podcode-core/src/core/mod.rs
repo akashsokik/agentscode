@@ -17,6 +17,8 @@ pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
+// R11g (ACH-309): the notes and decisions writer.
+pub mod refs;
 
 pub use runtime::{services, Runtime};
 
