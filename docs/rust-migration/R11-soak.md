@@ -1,17 +1,21 @@
 # R11 long run: the soak harness and the core=ts baseline (ACH-367)
 
-The flip to `"core": "rust"` (ACH-350) needs a long run on a copy of a real-shaped home, with memory and CPU measured against the TypeScript baseline (PLAN.md R11; ACH-276). This document covers the harness, how to run it, and the baseline. ACH-349 runs the same harness with core=rust and adds its numbers beside these.
+The flip to `"core": "rust"` (ACH-350) needs a long run on a copy of a real-shaped home, with memory and CPU measured against the TypeScript baseline (PLAN.md R11; ACH-276). This document covers the harness, how to run it, the core=ts baseline (ACH-367), and core=rust against core=ts on the same home (ACH-349, [below](#core-rust-against-core-ts-4-hours-ach-349)).
 
 ## How to run it
 
 ```sh
-(cd rust && cargo build --release -p podcode-core)
+(cd rust && cargo build --release --workspace --bins)    # podcode-core, and podcode-engines beside it for core=rust (ACH-N270)
 node --import ./tests/isolate.ts scripts/rust-soak/run.ts --minutes 10                 # the dry run, about 11 minutes
 node --import ./tests/isolate.ts scripts/rust-soak/run.ts --minutes 240 --detach       # the long run; returns at once
+node --import ./tests/isolate.ts scripts/rust-soak/run.ts --minutes 240 --core rust --detach   # the same under core=rust
+node --import ./tests/isolate.ts scripts/rust-soak/compare.ts <core=rust out> <core=ts out>    # the two side by side
 ```
 
+Run the core=rust and core=ts soaks at the same time, from one build, and from a copy of the checkout (`git archive`, then the built binaries and node_modules), so the two see the same machine load and nothing you edit or rebuild reaches a running soak. A detached run lives for hours: under PodCode, a turn is not woken when it ends (ALL-N51), so wait in a turn or have someone wake you.
+
 Options:
-- `--core ts|rust`, `--target rust|ts`: the default is target rust, core ts (podcode-core as the front door, the TypeScript server behind it, as a build ships). ACH-349 adds `--core rust`.
+- `--core ts|rust`, `--target rust|ts`: the default is target rust, core ts (podcode-core as the front door, the TypeScript server behind it, as a build ships). `--core rust` switches the core to Rust in the run's rust.json; podcode-core then takes `rust-core.lock` with `"core"` in its `owns`, and the TypeScript server reads the lock and runs in its core=rust mode (ACH-355).
 - `--scale` (0 to 1, default 1), `--seed` (default 367), `--pace-ms` (mean gap between operations, default 1000), `--sample-ms` (default 5000), `--out <dir>`.
 
 Output goes to `--out` (default a new folder under the system temp dir): `samples.jsonl`, `probes.jsonl`, `events.jsonl`, `ops.jsonl`, `run.json`, `summary.json` and `summary.md`. With `--detach` also `soak.pid` and `soak.log`.
@@ -66,6 +70,7 @@ Every turn that reaches a stand-in engine, whatever started it (a prompt, mail, 
 `scripts/rust-soak/sampler.ts`, from outside the server:
 - **Memory and CPU:**
   - The process listening on the run's port and its descendants are found with `lsof` and `ps` every 5 s. The stand-in engines are counted apart.
+  - The server is podcode-core, the TypeScript server, and under core=rust the engine host: one `podcode-engines` process per agent runner, which runs the engine adapters that live inside the TypeScript server under core=ts (ACH-349).
   - RSS: the peak; the steady value (the median over the last hour, or the last third of a shorter run); start and end; and per process (podcode-core and the TS server).
   - CPU as the mean of cumulative CPU time over wall time (one core is 100%), and by hour.
 - **Stalls:**
@@ -192,3 +197,46 @@ It ran to the end with no failed probe: 14,241 health probes and 22,505 operatio
 - Mean CPU 3.7% of a core, flat by hour.
 - Health probes p50 2.6 ms, p99 33.7 ms.
 - About 146,000 socket events, 205 MB, in four hours. agent events are the largest share (96 MB), then entry events (76 MB).
+
+## core=rust against core=ts, 4 hours (ACH-349)
+
+The two runs went side by side on one machine. Each ran 240 minutes with seed 367 and pace 1 s, on the full-scale home: sha256 16d8f511…, 150 MB, 51 files, rebuilt from the same generator as ACH-367's 627777bd… home. Its agent ids are random, so a rebuilt home hashes differently, and the core=ts baseline was run again on this one rather than reused. The harness was branch feat/ACH-349-rust-soak at 09d3be28 (main 165eb23f merged), built once with `cargo build --release --workspace --bins` and run from a frozen copy.
+- **Locks in place.**
+  - core=rust: podcode-core held `rust-core.lock` with `owns` ending in `"core"`, and the TypeScript server logged `"core": "rust" … the Rust core owns state.json, super.json, issues.json and the agents; this server only reads them`.
+  - core=ts: the lock's `owns` was empty (the front door only).
+- **Scratch only.** Temp run folders, stand-in engines and contract mode, and no window (ALL-D20). The live `~/.podcode` was never read or written.
+
+RESULTS-PENDING
+
+### Why core=rust uses more memory
+
+Three things add up, and only the first is a defect.
+
+1. **Each state.json write keeps a large freed buffer resident (ACH-437).**
+   - `Store::flush` (rust/podcode-core/src/state/store.rs, `snapshot` and `flush`) runs up to every 150 ms while the Store is dirty.
+   - It deep-copies the agents, projects, channels and 2,000 messages into a `json!` value, then serialises that into a new ~5.7 MB String, writes it and drops it.
+   - macOS's allocator keeps those freed large blocks resident. vmmap reports them as `MALLOC_LARGE (empty)`.
+   - Measured on a server of its own on this home: 60 channel posts, 400 ms apart, each forcing one flush, with `vmmap --summary` after every 20.
+
+   | After | core=rust podcode-core: footprint / MALLOC_LARGE (empty) / live heap | core=ts ts-server: footprint |
+   | --- | --- | --- |
+   | settled | 44.0 / 10.9 / 11.8 MB | 166.2 MB |
+   | 20 posts | 147.8 / 114.5 / 11.9 MB | 186.9 MB |
+   | 40 posts | 242.7 / 207.2 / 11.9 MB | 145.9 MB |
+   | 60 posts | 352.1 / 316.3 / 12.0 MB | 129.2 MB |
+
+   - Inside a soak at about 10 minutes, podcode-core's footprint was 391 MB. Of that, 337 MB was `MALLOC_LARGE (empty)` and 24.5 MB was live allocations.
+   - Reads cost almost nothing. Five each of GET /api/state, a socket snapshot, and the 65 MB transcript's entries moved podcode-core by 2 MB at most, from 76 MB settled. The transcript reads took 5 to 10 ms once warm (the R4 cache).
+   - So this is not a leak, but RSS counts it. Linux's glibc allocator handles large blocks differently, and that was not measured here.
+2. **The TypeScript server is still there.** Under core=rust it keeps the auth and remote lanes (R12 and R13), with none of the core state, at about 135 to 210 MB. It goes when the TypeScript server is retired (R14, ACH-279).
+3. **One engine host per agent runner.** podcode-engines runs one process per agent that has had a turn, about 4 MB each: 55 to 80 MB for this home's 18 agents. Under core=ts the same adapters live inside the TypeScript server.
+
+### Run 1, stopped: OrcaCode turns hung under core=rust (fixed by ACH-416)
+
+The first pair started at 20:03 UTC on c3a31f9f, which predates ACH-416, and was stopped at 86.7 minutes.
+- **What hung.** Under core=rust all four OrcaCode agents (Agents 2, 6, 10 and 14) went to `working` in the first 3 minutes and never finished.
+  - No OrcaCode turn reached the engine: the stand-ins logged only OrcaCode's start-up probes.
+  - Every later prompt queued behind them: 932 prompts in queued-prompts.json by 1 h 25 m, against none under core=ts.
+- **What that did to the numbers.** core=rust did about a third less work: 34.4k socket events against 50.7k, and the mail and claim tool calls came from 64 to 67% of their prompts against 100%. So its lower CPU (3.4% against 4.3%) was not a like-for-like result.
+- **The fix.** A 4-minute core=rust check on 09d3be28 answered every prompt: mail 49 of 49, claim 30 of 30. The pair was then restarted there.
+- **What still held.** The memory picture: steady server RSS 380.8 MB against 272.5 MB, podcode-core 190.9 MB steady and 427.4 MB at peak.
