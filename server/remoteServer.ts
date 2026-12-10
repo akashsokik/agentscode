@@ -423,7 +423,7 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
   });
   // An agent's settings: every field a local PATCH takes, checked by the shared route as locally
   // (ACH-93, ACH-D129); on the SuperAgent only what the composer's picker changes.
-  app.patch('/api/agents/:id', (req: Request, res: Response, next: NextFunction) => {
+  app.patch('/api/agents/:id', async (req: Request, res: Response, next: NextFunction) => {
     const body: unknown = req.body;
     const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
     if (!fields) {
@@ -435,7 +435,7 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
       res.status(403).json({ error: `Not accepted from a paired machine: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
       return;
     }
-    const isSuper = manager.coreReads.agents().some(agent => agent.id === req.params.id && agent.role === 'super');
+    const isSuper = (await manager.coreReads.load()).agents().some(agent => agent.id === req.params.id && agent.role === 'super');
     const beyond = fields.filter(field => !(REMOTE_SUPER_FIELDS as readonly string[]).includes(field));
     if (isSuper && beyond.length) {
       res.status(403).json({ error: `The SuperAgent's ${beyond.slice(0, 5).join(', ')} can only be changed on its own machine.`, code: 'super-not-allowed' });
@@ -507,7 +507,7 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     const raw = req.query.worktree;
     const cleanup = raw === undefined || raw === '' ? 'keep' : raw;
     if (cleanup !== 'keep' && cleanup !== 'remove' && cleanup !== 'discard') throw new HttpError(400, 'Unknown worktree option.');
-    if (manager.coreReads.agents().some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
+    if ((await manager.coreReads.load()).agents().some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
     await manager.remove(id, cleanup);
     res.status(204).end();
   });
@@ -534,9 +534,14 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
     res.json(listing);
   });
   // The SuperAgent's memory, dreams and soul stay on this Mac: 403 for each of these routes, as its removal is.
-  const isSuper = (id: unknown) => typeof id === 'string' && manager.coreReads.agents().some(agent => agent.id === id && agent.role === 'super');
-  const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
-    if (isSuper(req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
+  const superIn = (agents: { id: string; role: string }[], id: unknown) => typeof id === 'string' && agents.some(agent => agent.id === id && agent.role === 'super');
+  // For each event, as last read (an event can't wait for a read): when nothing could be read yet,
+  // every agent counts as the SuperAgent, so its local events never leak (ACH-365).
+  const isSuper = (id: unknown) => {
+    try { return superIn(manager.coreReads.agents(), id); } catch { return true; }
+  };
+  const notTheSuper = async (req: Request, res: Response, next: NextFunction) => {
+    if (superIn((await manager.coreReads.load()).agents(), req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
     next();
   };
   for (const [method, route] of SUPER_LOCAL_ROUTES) app[method](route, notTheSuper);
@@ -576,7 +581,7 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
         return refuse(res, 429, 'too-many-conversations', capped.message);
       }
     }
-    const framed = frameRemoteMessage(input, manager.coreReads.agents(), device.name);
+    const framed = frameRemoteMessage(input, (await manager.coreReads.load()).agents(), device.name);
     if (!framed.ok) return refuse(res, framed.status, framed.code, framed.message);
     const message = framed.message;
     const sent = deps.core ? await deps.core.peerMessage(device.id, message) : manager.peerMessage(device.id, message);
