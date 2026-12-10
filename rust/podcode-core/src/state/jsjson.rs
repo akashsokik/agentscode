@@ -34,6 +34,23 @@ pub fn to_string(value: &Value) -> String {
     out
 }
 
+/// `JSON.stringify(value)` appended to `out`, so a caller can write a document from borrowed parts
+/// into one buffer it keeps (the Store's flush, ACH-437).
+pub fn write_into(value: &Value, out: &mut String) { write(value, out); }
+
+/// `JSON.stringify(items)` for borrowed items, appended to `out`: an array as [`write_into`] writes one.
+pub fn write_list<'a>(items: impl IntoIterator<Item = &'a Value>, out: &mut String) {
+    out.push('[');
+    for (i, item) in items.into_iter().enumerate() {
+        if i > 0 { out.push(','); }
+        write(item, out);
+    }
+    out.push(']');
+}
+
+/// A JSON string for `s`, appended to `out`, as `JSON.stringify(s)`.
+pub fn write_str(s: &str, out: &mut String) { string(s, out); }
+
 fn write(value: &Value, out: &mut String) {
     match value {
         Value::Null => out.push_str("null"),
