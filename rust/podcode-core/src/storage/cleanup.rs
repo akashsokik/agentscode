@@ -83,19 +83,26 @@ fn is_backup_name(name: &str) -> bool {
 
 // ---- paths, as Node's path module and fs read them ------------------------------------------------
 
-/// path.resolve for an absolute path: `.` and `..` folded, no filesystem access.
+/// path.resolve for an absolute path: `.` and `..` folded, no filesystem access. On Windows the drive
+/// or share stays (`C:\`, `\\?\C:\`), as Node's win32 resolve keeps it: without it a data dir on C:
+/// named a folder on the current drive instead (ACH-414). A path with no root is taken from `/`, as before.
 fn resolve(p: &Path) -> PathBuf {
-    let mut out = PathBuf::from("/");
+    let mut out = PathBuf::new();
     for part in p.components() {
         match part {
-            Component::RootDir | Component::Prefix(_) | Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir => out.push(part.as_os_str()),
+            Component::CurDir => {}
             Component::ParentDir => {
                 out.pop();
             }
             Component::Normal(n) => out.push(n),
         }
     }
-    out
+    if out.has_root() {
+        out
+    } else {
+        Path::new("/").join(out)
+    }
 }
 
 /// path.relative(root, file) for resolved paths, with `/` between parts.
