@@ -52,6 +52,8 @@ pub trait DreamsControl: Send + Sync {
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
 pub type OnPrsRead = Arc<dyn Fn(&Value) + Send + Sync>;
+/// Machines.paired (R12): the paired machines' agents and projects, ids namespaced, as `{agents, projects}`.
+pub type PairedMentions = Arc<dyn Fn() -> Value + Send + Sync>;
 
 /// What /api/health reports beyond the agents' statuses: (askingUser, queued, held, window,
 /// rendererError). The turn-loop and desktop slices set it; until then 0, 0, 0, false, null.
@@ -126,6 +128,9 @@ pub struct Runtime {
     /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
     /// sets it). None until then: a merged PR closes nothing under core=rust.
     github_merges: RwLock<Option<OnPrsRead>>,
+    /// manager.ts pairedMentions (ACH-428): what a local send may mention of the paired machines; the
+    /// machines family sets it. None until then: no paired machine is named.
+    paired_mentions: RwLock<Option<PairedMentions>>,
     /// The turn loop's control (ACH-416); None until the turns service starts.
     turns: std::sync::OnceLock<Arc<dyn TurnsControl>>,
     /// The dreams service's part for the turn loop (ACH-361); None until it starts.
@@ -166,7 +171,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), turns: Default::default(), dreams: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -222,6 +227,14 @@ impl Runtime {
     pub fn github_merges(&self, pull_requests: &Value) {
         let on_read = self.github_merges.read().unwrap().clone();
         if let Some(on_read) = on_read { on_read(pull_requests); }
+    }
+
+    /// The machines family's Machines.paired (ACH-428).
+    pub fn set_paired_mentions(&self, paired: PairedMentions) { *self.paired_mentions.write().unwrap() = Some(paired); }
+    /// The paired machines' agents and projects a local send may mention; None without machines.
+    pub fn paired_mentions(&self) -> Option<Value> {
+        let paired = self.paired_mentions.read().unwrap().clone();
+        paired.map(|paired| paired())
     }
 
     /// PodCode is closing: from now on nothing new starts, and each service's shutdown step runs once.

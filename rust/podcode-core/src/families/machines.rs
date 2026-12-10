@@ -344,7 +344,12 @@ impl Family for MachinesFamily {
         }
         if self.shared.machines.set(machines.clone()).is_ok() {
             // Once the machines are set, so the hub's subscription reaches their events.
-            if let Some((core, _)) = &core { core.hub.set_hooks(self.shared.clone()); }
+            if let Some((core, _)) = &core {
+                core.hub.set_hooks(self.shared.clone());
+                // What a local send may mention of the machines (pairedMail.ts pairedMentions, ACH-428).
+                let paired = Arc::downgrade(&machines);
+                core.set_paired_mentions(Arc::new(move || paired.upgrade().map_or_else(|| json!({ "agents": [], "projects": [] }), |m| m.paired())));
+            }
             machines.start();
             tokio::spawn(push_mirror(Arc::downgrade(&machines), bridge, mirror.clone()));
             mirror.notify_one();
