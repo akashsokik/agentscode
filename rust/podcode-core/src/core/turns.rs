@@ -865,7 +865,15 @@ impl Loop {
                 ClaimOp::TouchByBranch(id, paths) => self.touch_claims_by_branch(&id, &paths),
                 ClaimOp::Renew(id, force) => self.renew_claims(store, &id, force),
                 ClaimOp::Free(id, why) => self.free_claims_of(store, &id, &why),
-                ClaimOp::Prompt(id) => { self.prompt_to_claim(store, &id); }
+                // manager.ts turnEnded: setImmediate(() => promptToClaim(id)). An Antigravity runner is still
+                // closing its agy process then (antigravity.ts ends the turn, then waits for the child's exit
+                // before ready), so promptToClaim finds it busy and the prompt waits for the next pass (the
+                // tick, after its lapse warnings, or the next issue change); every other engine's runner is
+                // idle by then. The core's providers report ready with the turn's end, so it holds an
+                // Antigravity agent here, or its prompt would take a claim slot ahead of the warnings (ACH-434).
+                ClaimOp::Prompt(id) => {
+                    if store.agent(&id).map(|a| str_of(a, "engine")) != Some("antigravity") { self.prompt_to_claim(store, &id); }
+                }
             },
             Work::RunnerSend { agent, text, task } => {
                 self.runner_for(&agent);
