@@ -7,3 +7,5 @@ pub mod transcripts;
 pub mod refs;
 pub mod usage;
 pub mod work;
+// R11-16 (ACH-378): the browser bridge's reads under core=rust.
+pub mod browser;

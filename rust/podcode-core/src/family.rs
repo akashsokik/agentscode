@@ -136,6 +136,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::work::WorkFamily::default()),
         // R9a (ACH-268): the force-push guard's files and tokens.
         Arc::new(crate::families::process::ProcessFamily::default()),
+        // R11-16 (ACH-378): screenshots and the browser tabs under core=rust (TypeScript's otherwise).
+        Arc::new(crate::families::browser::Browser),
     ]
 }
 

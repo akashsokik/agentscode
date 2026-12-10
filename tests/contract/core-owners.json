@@ -17,8 +17,8 @@
     "GET /api/channels/:id/posts": "ACH-342 (channels)",
     "POST /api/channels/:id/posts": "ACH-342 (channels)",
     "POST /api/channels/:id/seen": "ACH-342 (channels)",
-    "GET /api/agents/:id/browser-shots/:file": "unassigned (the browser bridge)",
-    "GET /api/browser/tabs": "unassigned (the browser bridge)",
+    "GET /api/agents/:id/browser-shots/:file": "family browser under core=rust (ACH-378)",
+    "GET /api/browser/tabs": "family browser under core=rust (ACH-378): main's tabs from TypeScript's run-key bridge until R13",
     "GET /api/files/list": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
     "GET /api/files/read": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
     "GET /api/files/tree": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
@@ -52,6 +52,7 @@
     "GET /api/work/diff": "family work",
     "POST /api/internal/refs/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
     "GET /api/internal/storage/source": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
-    "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)"
+    "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
+    "GET /api/internal/browser/tabs": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-378)"
   }
 }
