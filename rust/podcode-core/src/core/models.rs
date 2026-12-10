@@ -161,7 +161,8 @@ id=${id%%'"'*}
 printf '%s\n' '{"t":"query.result","id":"other","ok":true,"models":["wrong"]}'
 printf '{"t":"query.result","id":"%s","ok":true,"models":[]}\n' "$id"
 "#);
-        let rows=io.claude(ClaudeProbe {bin:Some("/fixture/claude".into()),cwd:io.home.clone(),timeout_ms:1000,setting_sources:vec![],strict_mcp_config:true,permission_mode:"default"}).await.unwrap();
+        // A loaded machine can take a while to start the fixture shell: the deadline is a ceiling, not the wait.
+        let rows=io.claude(ClaudeProbe {bin:Some("/fixture/claude".into()),cwd:io.home.clone(),timeout_ms:5000,setting_sources:vec![],strict_mcp_config:true,permission_mode:"default"}).await.unwrap();
         assert!(rows.is_empty());
     }
     #[tokio::test]

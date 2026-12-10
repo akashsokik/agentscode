@@ -43,6 +43,9 @@ regex-lite = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Claude's usage read (usage_read.rs): HTTPS as Node's fetch does it, Mozilla roots, no proxy from the environment.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# Paired machines (machines/, ACH-374): URLs, pairing links and query strings as WHATWG URL and
+# URLSearchParams read and write them (already in the lock through reqwest).
+url = "2"
 # Claude Code's Keychain item name: the first 8 hex digits of sha256(NFC(CLAUDE_CONFIG_DIR)) (sha2 above).
 unicode-normalization = "0.1"
 # Local time as JavaScript's Date reads it (localtime.rs, ACH-341): named zones on every platform

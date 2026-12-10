@@ -1246,6 +1246,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower",
  "unicode-normalization",
+ "url",
 ]
 
 [[package]]
