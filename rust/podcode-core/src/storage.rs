@@ -3,6 +3,9 @@
 //! identities only for directories and multiply-linked files. No cleanup or filesystem writes.
 #[path = "storage/cache.rs"]
 pub mod cache;
+// ACH-385: storage cleanup under core=rust (storageCleanup.ts, storageAppProtection.ts).
+pub mod cleanup;
+pub mod protection;
 
 use serde::{Deserialize, Serialize};
 #[cfg(unix)]

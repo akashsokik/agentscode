@@ -260,7 +260,8 @@ function effects(base, scenario) {
       else if (stat.isDirectory()) {
         entries.push(`d ${rel}`);
         if (name !== '.git') walk(file);
-      } else entries.push(name === '.git' ? `f ${rel}` : `f ${rel} ${stat.size}`);
+      // A worktree's .git file and a manifest hold absolute paths: their sizes vary with the root.
+      } else entries.push(name === '.git' || name === 'manifest.json' ? `f ${rel}` : `f ${rel} ${stat.size}`);
     }
   };
   walk(base);
