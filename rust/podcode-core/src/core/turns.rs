@@ -561,6 +561,9 @@ struct Shared {
     claim_turns: HashSet<String>,
     /// manager.ts userWakesSent: whose running wake turn is a wake-up the user asked for.
     user_wakes_sent: HashSet<String>,
+    /// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead's batch-over line, held while it
+    /// switches engines; the first one waits, as TypeScript's first waiter wakes it and the rest find it busy.
+    batch_waits: HashMap<String, String>,
 }
 
 impl Shared {
@@ -568,6 +571,16 @@ impl Shared {
         self.next += 1;
         self.waiters.insert(self.next, waiter);
         self.next
+    }
+
+    /// manager.ts finishSwitch: the switch is over; its mail drains, then what waited for it runs,
+    /// each re-checking the gate (the glue's afterSwitch, then a held batch wake).
+    fn switch_over(&mut self, id: &str) -> Vec<Work> {
+        self.switching.remove(id);
+        let mut out = vec![Work::Mail(Mail::Drain(id.into()))];
+        if self.after_switch.remove(id) { out.push(Work::AfterSwitch(id.into())); }
+        if let Some(text) = self.batch_waits.remove(id) { out.push(Work::Cmd(Cmd::BatchOver { agent: id.into(), text })); }
+        out
     }
 }
 
@@ -687,7 +700,7 @@ impl Loop {
             view,
             glue: Glue::new(idle_process_ms()),
             rt: Runners { scoped: HashMap::new(), providers: HashMap::new() },
-            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new() },
+            st: Shared { work: VecDeque::new(), waiters: HashMap::new(), next: 0, tokens: HashMap::new(), side_tokens: Vec::new(), switching: HashSet::new(), after_switch: HashSet::new(), queues, taken: Taken::default(), runner_ids: HashMap::new(), approval_of: HashMap::new(), sides: HashMap::new(), urgent: None, claim_turns: HashSet::new(), user_wakes_sent: HashSet::new(), batch_waits: HashMap::new() },
             engines: None,
             mcp: None,
             host_binary: engine::engines_binary(),
@@ -1133,6 +1146,7 @@ impl Loop {
         self.st.runner_ids.remove(agent);
         let Some(record) = store.agent(agent).cloned() else {
             self.st.switching.remove(agent);
+            self.st.batch_waits.remove(agent);
             let _ = reply.send(Err((404, "No agent with that id.".into())));
             return;
         };
@@ -1172,9 +1186,8 @@ impl Loop {
         store.save();
         if let Some(a) = store.agent(agent) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
         // finishSwitch.
-        self.st.switching.remove(agent);
-        self.st.work.push_back(Work::Mail(Mail::Drain(agent.into())));
-        if self.st.after_switch.remove(agent) { self.st.work.push_back(Work::AfterSwitch(agent.into())); }
+        let next = self.st.switch_over(agent);
+        self.st.work.extend(next);
         let _ = reply.send(Ok(()));
     }
 
@@ -1239,12 +1252,17 @@ impl Loop {
     /// manager.ts deliverWakes and wakeSuper (ACH-344): the system line, then the prompt as a PodCode
     /// task. A wake turn counts in flight and is the user's when `for_user`; an update turn is neither.
     /// manager.ts wakeForBatch (ACH-425): the lead gets one turn to hear its batch is over, unless it is
-    /// stopped (by the user, or its mail), switching engines, busy, working or waiting: it then reads the
-    /// line at its next turn. (manager.ts asks again once a switch is over; here the line waits for the
-    /// next turn, which the switch's own end starts.)
+    /// stopped (by the user, or its mail), busy, working or waiting: it then reads the line at its next
+    /// turn. While it switches engines the wake waits and is asked again once the switch is over
+    /// (afterSwitch, ACH-431); a runner closed for another reason drops it, as TypeScript's afterSwitch does.
     fn batch_over(&mut self, store: &mut Store, id: &str, text: &str) {
         let Some(agent) = store.agent(id) else { return };
-        if js::truthy(agent.get("stoppedByUser")) || self.comms.as_ref().is_some_and(|c| c.mail_stopped(id)) || self.st.switching.contains(id) { return; }
+        if js::truthy(agent.get("stoppedByUser")) || self.comms.as_ref().is_some_and(|c| c.mail_stopped(id)) { return; }
+        if self.core.shutting_down() { return; }
+        if self.st.switching.contains(id) {
+            self.st.batch_waits.entry(id.to_string()).or_insert_with(|| text.to_string());
+            return;
+        }
         let status = str_of(agent, "status");
         if self.rt.scoped.get(id).is_some_and(|r| !r.accepting() || r.busy()) || status == "working" || status == "waiting" { return; }
         self.wake(store, id, BATCH_OVER_PROMPT.to_string(), &crate::wakeups::clip(text, 300), false, "Batch finished");
@@ -1688,9 +1706,8 @@ impl GlueHost for GHost<'_> {
     fn paired_turn(&mut self, _id: &str, _paired: bool) {}
     fn switching_add(&mut self, id: &str) { self.st.switching.insert(id.into()); }
     fn finish_switch(&mut self, id: &str) {
-        self.st.switching.remove(id);
-        self.push(Work::Mail(Mail::Drain(id.into())));
-        if self.st.after_switch.remove(id) { self.push(Work::AfterSwitch(id.into())); }
+        let next = self.st.switch_over(id);
+        for work in next { self.push(work); }
     }
     fn after_switch(&mut self, id: &str) { self.st.after_switch.insert(id.into()); }
 
