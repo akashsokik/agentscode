@@ -59,6 +59,42 @@ pub trait TurnHost: Send + Sync {
     fn start_user_task(&self, _agent: &str, _text: &str, _prompt: &str, _task: Value, _channel: Value, _images: &[Value], _mentions: Option<&Value>) -> Result<(), String> {
         Err("no turn loop under core=rust yet (ACH-346)".into())
     }
+    /// `runners.get(id)?.busy`: the agent is in a turn. Outside one, /api/comms only takes answers to
+    /// open requests (manager.ts commsTool's gate), and a stop has no turn to end.
+    fn busy(&self, _agent: &str) -> bool { false }
+    /// manager.ts `inUserTurn`: the running turn is the user's own task, which a teammate's stop never cuts.
+    fn in_user_turn(&self, _agent: &str) -> bool { false }
+    /// manager.ts `stopForRedirect(target, sender)`: a stop from the SuperAgent or a lead ends the
+    /// target's running turn (nothing to do when it is not busy).
+    fn stop_for_redirect(&self, _target: &str, _sender: &str) {}
+    /// manager.ts `midTurnMail(id)`: urgent mail for the caller's running turn, given with a tool's
+    /// answer. Only ever asked for a busy agent; none without a turn loop.
+    fn mid_turn_mail(&self, _agent: &str) -> Option<String> { None }
+}
+
+/// What the comms tools need from outside mail itself. Each default is what the TypeScript does
+/// without that part, or fails closed: nothing is sent that the TypeScript would have checked or
+/// recorded differently.
+pub trait CommsHooks: Send + Sync {
+    /// pairedMail.paired(): the paired machines' agents and projects (their reads stay in the
+    /// TypeScript lane, R12). None paired by default.
+    fn paired(&self) -> (Vec<Value>, Vec<Value>) { (Vec::new(), Vec::new()) }
+    /// pairedMail.canMessage(machineId): that machine is connected and takes mail.
+    fn can_message(&self, _machine: &str) -> bool { false }
+    /// manager.ts sendPaired: a message or handoff to a paired Mac's agent. Refused until the
+    /// paired-mail client runs in the core: nothing goes out.
+    fn send_paired(&self, _from: &Value, _to: &str, _message: &Value) -> Result<Value, MailError> {
+        Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() })
+    }
+    /// listAgents' `usage` (ACH-203): None while no engine usage is read in the core (the
+    /// TypeScript then writes no `usage` key either).
+    fn usage(&self, _engine: &str, _machine: Option<&str>) -> Option<Value> { None }
+    /// manager.ts recipientEngineNote (ACH-204): the recipient's engine is at its limit.
+    fn engine_note(&self, _to: &str, _from: &str) -> Option<String> { None }
+    /// manager.ts decisionHintFor: the decisions in force the recipient should check, as a last line.
+    fn decision_hint(&self, _to: &str, _text: &str, _project: Option<&str>) -> String { String::new() }
+    /// projectRefs codes(): project codes with a notes folder (one may outlive its project).
+    fn ref_codes(&self) -> Vec<String> { Vec::new() }
 }
 
 /// Which agent a comms bearer token belongs to (the turn loop mints them at a turn's start).
@@ -71,6 +107,14 @@ struct NoTurns;
 impl TurnHost for NoTurns {}
 struct NoTokens;
 impl CommsTokens for NoTokens {}
+struct NoHooks;
+impl CommsHooks for NoHooks {}
+
+/// A tool another slice answers over /api/comms (ACH-363's issue tools, say): the caller's agent
+/// record (after the token, side-answer, role and turn checks) and the tool's arguments.
+pub trait CommsTool: Send + Sync {
+    fn call<'a>(&'a self, core: &'a Runtime, caller: &'a Value, args: &'a Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, MailError>> + Send + 'a>>;
+}
 
 /// The Mailbox and Channels, beside the core's Store.
 pub struct Comms {
@@ -78,6 +122,8 @@ pub struct Comms {
     channels: Mutex<Channels>,
     turns: RwLock<Arc<dyn TurnHost>>,
     tokens: RwLock<Arc<dyn CommsTokens>>,
+    hooks: RwLock<Arc<dyn CommsHooks>>,
+    tools: RwLock<std::collections::HashMap<String, Arc<dyn CommsTool>>>,
 }
 
 impl Default for Comms {
@@ -100,15 +146,29 @@ fn uuid() -> String {
 impl Comms {
     /// With its clock (Date.now) and ids (randomUUID), set: tests replay TypeScript's traces with them.
     pub fn with_clock(now: Box<dyn Fn() -> f64 + Send>, new_id: Box<dyn FnMut() -> String + Send>) -> Comms {
-        Comms { mailbox: Mutex::new(Mailbox::new(now, new_id)), channels: Mutex::new(Channels::new()), turns: RwLock::new(Arc::new(NoTurns)), tokens: RwLock::new(Arc::new(NoTokens)) }
+        Comms {
+            mailbox: Mutex::new(Mailbox::new(now, new_id)),
+            channels: Mutex::new(Channels::new()),
+            turns: RwLock::new(Arc::new(NoTurns)),
+            tokens: RwLock::new(Arc::new(NoTokens)),
+            hooks: RwLock::new(Arc::new(NoHooks)),
+            tools: RwLock::new(Default::default()),
+        }
     }
 
-    fn now(&self) -> f64 { self.mailbox.lock().unwrap().now() }
+    pub(super) fn now(&self) -> f64 { self.mailbox.lock().unwrap().now() }
+    pub(super) fn new_id(&self) -> String { self.mailbox.lock().unwrap().new_id() }
 
     /// The turn loop's part (ACH-346/357).
     pub fn set_turn_host(&self, turns: Arc<dyn TurnHost>) { *self.turns.write().unwrap() = turns; }
     pub fn set_tokens(&self, tokens: Arc<dyn CommsTokens>) { *self.tokens.write().unwrap() = tokens; }
     pub fn tokens(&self) -> Arc<dyn CommsTokens> { self.tokens.read().unwrap().clone() }
+    pub fn turns(&self) -> Arc<dyn TurnHost> { self.turns.read().unwrap().clone() }
+    pub fn set_hooks(&self, hooks: Arc<dyn CommsHooks>) { *self.hooks.write().unwrap() = hooks; }
+    pub fn hooks(&self) -> Arc<dyn CommsHooks> { self.hooks.read().unwrap().clone() }
+    /// Another slice's tool over /api/comms; until one is set, the tool answers 503.
+    pub fn register_tool(&self, name: &str, tool: Arc<dyn CommsTool>) { self.tools.write().unwrap().insert(name.to_string(), tool); }
+    pub(super) fn tool(&self, name: &str) -> Option<Arc<dyn CommsTool>> { self.tools.read().unwrap().get(name).cloned() }
 
     /// Runs `f` on the Mailbox with the core as its host, under the Store lock, then the drains it
     /// scheduled (the TypeScript's setImmediate drains), still under it.
@@ -211,7 +271,7 @@ impl Comms {
     /// on its activity, and the SuperAgent's view goes out. The verdict part never applies: the
     /// reporter is a paired Mac's agent, never this Mac's reviewer (ACH-D145, limit 3).
     #[allow(clippy::too_many_arguments)]
-    async fn log_report(&self, core: &Runtime, issues: Option<Arc<Issues>>, reporter: &str, request: &str, report: &Value, sent: &Value, now: f64) -> Result<(), MailError> {
+    pub(super) async fn log_report(&self, core: &Runtime, issues: Option<Arc<Issues>>, reporter: &str, request: &str, report: &Value, sent: &Value, now: f64) -> Result<(), MailError> {
         let issue = {
             let store = core.store.lock().await;
             store.message_index(request).and_then(|i| store.messages()[i].get("delegation").and_then(|d| d.get("issue")).and_then(|i| i.get("id")).cloned())
@@ -263,13 +323,29 @@ pub struct CoreHost<'a> {
     turns: Arc<dyn TurnHost>,
 }
 
-impl CoreHost<'_> {
-    fn emit(&self, value: Value) {
-        match ServerEvent::parse(value) {
-            Ok(event) => self.core.hub.broadcast(&event, None, Audience::All),
-            Err(why) => eprintln!("podcode-core: comms event not sent: {why}"),
-        }
+/// An event to every window, through the core hub.
+pub fn emit(core: &Runtime, value: Value) {
+    match ServerEvent::parse(value) {
+        Ok(event) => core.hub.broadcast(&event, None, Audience::All),
+        Err(why) => eprintln!("podcode-core: comms event not sent: {why}"),
     }
+}
+
+/// manager.ts addEntry: a transcript entry (`agentId` and, unless given, `ts` set as
+/// `{ ...draft, agentId, ts: draft.ts ?? Date.now() }` sets them), written to the agent's
+/// transcript and sent as the `entry` event. Called under the Store lock, as every core write is.
+pub fn add_entry(store: &mut Store, core: &Runtime, agent_id: &str, draft: Value, now: f64) -> std::io::Result<Value> {
+    let mut entry = draft;
+    js::set(&mut entry, "agentId", json!(agent_id));
+    let ts = jsjson::get(&entry, "ts").filter(|t| !t.is_null()).cloned().unwrap_or_else(|| crate::wakeups::js_number(now));
+    js::set(&mut entry, "ts", ts);
+    store.append_entry(&entry)?;
+    emit(core, json!({ "type": "entry", "entry": entry }));
+    Ok(entry)
+}
+
+impl CoreHost<'_> {
+    fn emit(&self, value: Value) { emit(self.core, value) }
 
     /// manager.ts publishMessage: the message on its channel post, a `peer` entry for each party (only
     /// the recipient for channel mail), their queued counts and the recipient's unread mark, then the
@@ -340,6 +416,8 @@ pub const PAIRED_STATUS: &str = "/api/core/paired-mail/status";
 pub const PEER_MESSAGE: &str = "/api/core/peer-message";
 pub const PEER_PENDING: &str = "/api/core/peer-pending";
 pub const PEER_COLLECTED: &str = "/api/core/peer-collected";
+/// The agents' tool calls (comms_tools.rs); an open route: the bearer token says who calls.
+pub const COMMS: &str = "/api/comms";
 
 /// An answer as Express's res.json sends it: JSON.stringify's bytes (a whole-number f64 is `1`, not `1.0`).
 fn json_answer(status: StatusCode, body: &Value) -> Response<Body> {
@@ -403,6 +481,11 @@ impl Service for CommsService {
     fn name(&self) -> &'static str { "comms" }
 
     fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+        self.route(router, Method::POST, COMMS, |core, comms, issues, req| Box::pin(async move {
+            let token = req.headers().get(hyper::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|a| a.strip_prefix("Bearer ")).unwrap_or("").to_string();
+            let b = match body(req).await { Ok(b) => b, Err(r) => return r };
+            mail_answer(comms.comms_call(&core, issues, &token, &b["tool"], &b["args"]).await)
+        }))?;
         self.route(router, Method::POST, PAIRED_RECEIVE, |core, comms, issues, req| Box::pin(async move {
             let b = match body(req).await { Ok(b) => b, Err(r) => return r };
             match comms.paired_receive(&core, issues, &b["machine"], &b["message"]).await {
