@@ -5,6 +5,9 @@
 //! the manifests. Ids, the backup folder's time and hex, a backup ref's random suffix and a linked
 //! worktree's bytes are masked and named on both sides alike.
 
+// The replay builds symlinks and reads inodes: Unix only. Its helpers are unused elsewhere.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
+
 use super::*;
 use std::sync::Mutex as StdMutex;
 

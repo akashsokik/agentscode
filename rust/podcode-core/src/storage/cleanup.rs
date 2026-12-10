@@ -324,6 +324,7 @@ fn check_before_removal(item: &Item, deps: &Deps, protection: &Protection) -> Re
 
 /// The candidate's id: the sha256 of JSON.stringify([kind, agentId, relPath, dev, ino]), the device
 /// and inode as JavaScript numbers.
+#[cfg_attr(not(unix), allow(dead_code))] // no inode off Unix: nothing is a candidate there
 pub fn identity_of(kind: &str, agent_id: &str, rel_path: &str, dev: f64, ino: f64) -> String {
     let text = serde_json::to_string(&json!([kind, agent_id, rel_path, js_num(dev), js_num(ino)])).unwrap_or_default();
     Sha256::digest(text.as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
