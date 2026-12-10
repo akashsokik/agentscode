@@ -1,7 +1,7 @@
 {
   "about": "ACH-345: under \"core\": \"rust\", who answers each /api route of routes.json that no core service registers (rust/podcode-core/src/core). A Rust family answers its own (every family is on under core=rust); a route an unfinished slice owns answers 503 \"core route not ported\" until that slice lands. Checked by rust/podcode-core/src/core/routes_tests.rs; scripts/contract-core-report.mjs names the owner of each 503 it meets.",
   "owners": {
-    "POST /api/super": "ACH-346 (createSuper)",
+    "POST /api/super": "ACH-405 (createSuper)",
     "POST /api/agents/:id/dream": "ACH-361 (dreams)",
     "GET /api/archive/agents": "ACH-347 (the archive)",
     "POST /api/super/log/:actionId/undo": "ACH-388 (the SuperAgent's log: undo)",
@@ -14,8 +14,8 @@
     "POST /api/fs/mkdir": "family files (R3)",
     "GET /api/git/status": "family files (R3)",
     "GET /api/git/diff": "family files (R3)",
-    "GET /api/github/prs": "family prs",
-    "GET /api/github/prs/detail": "family prs",
+    "GET /api/github/prs": "family prs under core=rust (ACH-402): projects from the core Store; a merged PR closes its issue through githubMerges (ACH-386)",
+    "GET /api/github/prs/detail": "family prs under core=rust (ACH-402)",
     "GET /api/refs": "family refs (R6)",
     "GET /api/refs/:id": "family refs (R6)",
     "GET /api/refs/search": "family refs (R6)",
@@ -29,8 +29,6 @@
     "POST /api/terminals": "family terminals (R7); a paired machine's project: family machines (ACH-389)",
     "DELETE /api/terminals/:id": "family terminals (R7); a paired machine's terminal: family machines (ACH-389)",
     "GET /api/terminals/busy": "family terminals (R7); a paired machine's: family machines (ACH-389)",
-    "GET /api/usage/:engine": "family usage",
-    "POST /api/usage/:engine/refresh": "family usage",
     "GET /api/work": "family work",
     "GET /api/work/changes": "family work",
     "POST /api/work/cleanup": "family work",

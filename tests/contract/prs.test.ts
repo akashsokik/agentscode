@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { start, targetKind, type HttpResult, type Target } from './target.ts';
+import { coreKind, start, targetKind, type HttpResult, type Target } from './target.ts';
 
 const REPO = 'contract/prs';
 const LIST_FIELDS = 'number,title,author,headRefName,isDraft,state,reviewDecision,updatedAt,mergedAt,mergeCommit,url,statusCheckRollup,reviews,body';
@@ -84,6 +84,16 @@ async function project(t: Target, name: string) {
     assert.equal(result.status, 0, `fixture git ${args.join(' ')}: ${result.stderr}`);
   }
   return t.api.addProject({ path: folder, name });
+}
+
+/** Under core=rust there is no TypeScript to hand a list to: what it would take, the core answers (ACH-402). */
+const coreRust = coreKind() === 'rust';
+
+/** Answered by TypeScript under core=ts (its ETag); by the core under core=rust. */
+function delegatedWhenRust(t: Target, response: HttpResult, what: string) {
+  if (t.kind !== 'rust') return;
+  if (coreRust) assert.equal(response.headers.get('etag'), null, `${what}: the core answered, under core=rust`);
+  else assert.ok(response.headers.get('etag'), what);
 }
 
 function nativeWhenRust(t: Target, response: HttpResult) {
@@ -203,7 +213,8 @@ test('a listed PR detail command failure is an error, not a lost-list 404', asyn
   } finally { await f.stop(); }
 });
 
-test('merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes', async () => {
+// Under core=rust, closing the issue is githubMerges', which ACH-386 ports; until then this case is ACH-386's.
+test('merged PRs retain TypeScript githubMerges issue closure until R11 owns those writes', { skip: coreRust ? 'core=rust: githubMerges is ACH-386\'s' : false }, async () => {
   const f = await fixture();
   try {
     await f.t.api.settings({ superPaused: true });
@@ -215,7 +226,7 @@ test('merged PRs retain TypeScript githubMerges issue closure until R11 owns tho
     const response = await f.t.http('GET', '/api/github/prs');
     assert.equal(response.status, 200);
     assert.equal(response.json.pullRequests[0].state, 'merged');
-    if (f.t.kind === 'rust') assert.ok(response.headers.get('etag'), 'issue-sensitive list was delegated to TS');
+    delegatedWhenRust(f.t, response, 'issue-sensitive list was delegated to TS');
     await f.t.idle();
     const closed = (await f.t.api.superView()).issues.find((i: { id: string }) => i.id === issue.id);
     assert.equal(closed.status, 'done');
@@ -223,7 +234,7 @@ test('merged PRs retain TypeScript githubMerges issue closure until R11 owns tho
     assert.ok(f.calls().every(c => c.args[0] === 'pr' && c.args[1] === 'list'), 'only read-only GitHub commands');
     const detail = await f.t.http('GET', `/api/github/prs/detail?repo=${encodeURIComponent(REPO)}&number=57`);
     assert.equal(detail.status, 200, 'the TS-owned list also authorizes its detail');
-    if (f.t.kind === 'rust') assert.ok(detail.headers.get('etag'), 'the TS cache owner answered');
+    delegatedWhenRust(f.t, detail, 'the TS cache owner answered');
   } finally { await f.stop(); }
 });
 
@@ -264,9 +275,7 @@ test('a forwarded merged list transfers detail ownership back to TypeScript', as
     const detail = await f.t.http('GET', `/api/github/prs/detail?repo=${encodeURIComponent(REPO)}&number=57`);
     assert.equal(detail.status, 200);
     assert.equal(detail.json.id, `${REPO}#57`);
-    if (f.t.kind === 'rust') {
-      assert.ok(second.headers.get('etag'), 'the merged list went to TS');
-      assert.ok(detail.headers.get('etag'), 'the newest list owner answered its detail');
-    }
+    delegatedWhenRust(f.t, second, 'the merged list went to TS');
+    delegatedWhenRust(f.t, detail, 'the newest list owner answered its detail');
   } finally { await f.stop(); }
 });

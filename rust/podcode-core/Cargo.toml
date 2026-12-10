@@ -53,6 +53,8 @@ unicode-normalization = "0.1"
 # the lock through chrono).
 chrono-tz = { version = "0.10", default-features = false }
 iana-time-zone = "0.1"
+icu_collator = "2"
+icu_locale_core = "2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }

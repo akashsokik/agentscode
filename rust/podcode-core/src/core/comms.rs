@@ -165,7 +165,7 @@ impl Default for Comms {
 }
 
 /// A random UUID (crypto.randomUUID's form), from the OS's random bytes.
-fn uuid() -> String {
+pub(crate) fn uuid() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("OS random bytes");
     b[6] = (b[6] & 0x0f) | 0x40;
@@ -221,6 +221,16 @@ impl Comms {
     /// The SuperAgent's command desk, once registered (ACH-411).
     pub fn set_super_desk(&self, desk: Arc<super::super_commands::SuperDesk>) { let _ = self.super_desk.set(desk); }
     pub(super) fn super_desk(&self) -> Option<Arc<super::super_commands::SuperDesk>> { self.super_desk.get().cloned() }
+    /// manager.ts servesUser (ACH-344): the agent's turn is the user's task, or it handles mail in a
+    /// conversation the user started (inUserWorkMail).
+    pub(super) fn serves_user(&self, store: &Store, agent: &Value) -> bool {
+        if agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") { return true; }
+        let Some(active) = self.mailbox.lock().unwrap().active_id(&js::string(agent.get("id"))) else { return false };
+        let Some(conversation) = store.message_index(&active).and_then(|i| store.messages()[i].get("conversationId").and_then(Value::as_str).map(str::to_owned)) else { return false };
+        store.conversations().iter().any(|c| js::is(c, "id", &conversation) && js::truthy(c.get("userStarted")))
+    }
+    /// mailbox.stopped(id): the user stopped the agent (manager.ts podcodeTurnHeld reads it, ACH-344).
+    pub(super) fn stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
     /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).
     pub(super) fn pending(&self, store: &Store, id: &str) -> usize {
         store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count()
@@ -613,6 +623,9 @@ pub const PAIRED_STATUS: &str = "/api/core/paired-mail/status";
 pub const PEER_MESSAGE: &str = "/api/core/peer-message";
 pub const PEER_PENDING: &str = "/api/core/peer-pending";
 pub const PEER_COLLECTED: &str = "/api/core/peer-collected";
+/// Every message the Store holds, for TypeScript's reads under core=rust (server/coreReads.ts, ACH-410):
+/// the snapshot carries only the last 500, and the Work rows look through all of them.
+pub const MESSAGES: &str = "/api/core/messages";
 /// The agents' tool calls (comms_tools.rs); an open route: the bearer token says who calls.
 pub const COMMS: &str = "/api/comms";
 
@@ -718,6 +731,10 @@ impl Service for CommsService {
         self.route(router, Method::POST, PEER_MESSAGE, |core, comms, _, req| Box::pin(async move {
             let b = match body(req.req).await { Ok(b) => b, Err(r) => return r };
             mail_answer(comms.peer_message(&core, &js::string(jsjson::get(&b, "deviceId")), &b["message"]).await)
+        }))?;
+        self.route(router, Method::GET, MESSAGES, |core, _, _, _req| Box::pin(async move {
+            let messages = core.store.lock().await.messages().to_vec();
+            json_answer(StatusCode::OK, &Value::Array(messages))
         }))?;
         self.route(router, Method::GET, PEER_PENDING, |core, comms, _, req| Box::pin(async move {
             let device = device_of(&req.req);

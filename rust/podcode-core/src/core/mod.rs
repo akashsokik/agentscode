@@ -32,11 +32,15 @@ pub mod lifecycle;
 // R11-7d (ACH-411): the SuperAgent's commands, and what its Autonomy and hand-offs allow.
 pub mod super_gate;
 pub mod super_commands;
+// R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
+pub mod wakeups;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
 pub mod ref_mentions;
 pub mod issue_links;
 pub mod turns;
 pub mod turns_engine;
+// ACH-396: the engine usage tracker and its routes.
+pub mod usage_tracker;
 
 pub use runtime::{services, Runtime};
 

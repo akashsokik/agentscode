@@ -105,8 +105,13 @@ pub fn lane(req: &Request<Incoming>) -> Lane {
     lane_for(req.uri().path(), crate::proxy::is_upgrade(req))
 }
 
+/// A contract run's clock and tick (ACH-344): the core's, as the clock its wake-ups, leases and quiet
+/// hours read is. Outside a contract run they are not the core's, and TypeScript's 404 stands.
+pub const CONTRACT_CORE: &[&str] = &["/__contract/clock", "/__contract/tick"];
+
 pub fn lane_for(path: &str, upgrade: bool) -> Lane {
     if path == "/ws" && upgrade { return Lane::Hub; }
+    if CONTRACT_CORE.contains(&path) && super::wakeups::contract_run() { return Lane::Core; }
     if is_typescript(path) { return Lane::Typescript; }
     let lower = path.to_ascii_lowercase();
     if lower == "/api" || lower.starts_with("/api/") { return Lane::Core; }
@@ -184,7 +189,7 @@ impl CoreRouter {
     /// Registers `method pattern` (`/api/agents/:id/stop`). Only `/api` paths outside TYPESCRIPT
     /// are core routes; anything else is refused, so a slice cannot take a route from another lane.
     pub fn register(&mut self, method: Method, pattern: &str, handler: Handler) -> Result<(), String> {
-        if lane_for(pattern, false) != Lane::Core { return Err(format!("{pattern} is not a core route")); }
+        if lane_for(pattern, false) != Lane::Core && !CONTRACT_CORE.contains(&pattern) { return Err(format!("{pattern} is not a core route")); }
         if self.routes.iter().any(|(m, p, _, _)| *m == method && p == pattern) { return Err(format!("{method} {pattern} is registered twice")); }
         self.routes.push((method, pattern.to_string(), segments(pattern), handler));
         Ok(())

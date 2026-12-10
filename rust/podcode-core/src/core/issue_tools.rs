@@ -181,7 +181,8 @@ fn args_of(args: &Value) -> Args {
 
 impl IssueTools {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>) -> Arc<IssueTools> {
-        let clock = Box::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0));
+        // manager.ts claimClock: the contract clock in a contract run (ACH-344), the wall clock otherwise.
+        let clock = Box::new(super::wakeups::now_ms);
         Self::with_clock(issues, comms, clock)
     }
 
@@ -302,7 +303,7 @@ impl IssueTools {
     }
 
     /// manager.ts expireClaims: claims past their lease whose agent is not working on them go back.
-    async fn expire_claims(&self, core: &Runtime, now: f64) {
+    pub(crate) async fn expire_claims(&self, core: &Runtime, now: f64) {
         let expired = {
             let store = core.store.lock().await;
             let working = |agent: &str, issue: &str| self.claim_working(&store, agent) && self.claim_touched(&store, agent, issue);
