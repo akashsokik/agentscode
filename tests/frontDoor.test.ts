@@ -92,9 +92,11 @@ test('Electron: the front door always, over the desktop channel, before the serv
   assert.match(main, /await startCore\(\);/);
   assert.match(main, /fatal\('PodCode could not start', `podcode-core, the front door, did not start/);
   // The core makes the key and publishes it over the channel; main installs it, and gives it to the server over its stdin, again after a restart.
-  assert.match(main, /useUserKey\(payload\.token\);\n      reply\(\{ type: USER_TOKEN_MESSAGE, ok: true \}\);/);
+  assert.match(main, /relayKey = payload\.relayKey;\n      useUserKey\(payload\.token\);\n      reply\(\{ type: USER_TOKEN_MESSAGE, ok: true \}\);/);
   assert.match(main, /function useUserKey\(token: string\): void \{\n  userKey = token;\n  \/\/ [^\n]*\n  tellServer\(\);/);
-  assert.match(main, /server\.stdin\?\.write\(`\$\{JSON\.stringify\(\{ userKey, bridgeToken \}\)\}\\n`\)/);
+  assert.match(main, /server\.stdin\?\.write\(`\$\{JSON\.stringify\(\{ userKey, bridgeToken, relayKey \}\)\}\\n`\)/);
+  // The relay key (ACH-421) goes to the server alone: never into a window's request headers.
+  assert.doesNotMatch(main.slice(main.indexOf('function useUserKey')), /relayKey\]|\[RELAY|x-podcode-relay/);
   assert.match(main, /watchFrontDoor\(core, \{\n    start, publicPort: PORT, upstreamPort: upstream,/);
   assert.doesNotMatch(main, /utilityProcess|\.postMessage\(|process\.parentPort/, 'no parentPort left');
   assert.doesNotMatch(read('electron/coreSidecar.ts'), /userKey.*args|PODCODE_USER_KEY/, 'never argv or env');

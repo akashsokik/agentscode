@@ -383,25 +383,33 @@ impl Client {
     }
     /// Future R13 startup must await this successfully before binding/answering the HTTP listener.
     pub async fn publish_user_key(&self, token: &str) -> Result<(), Error> {
-        if token.len() != 64
-            || !token
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        {
+        if !hex64(token) {
             return Err(Error::InvalidFrame);
         }
-        let reply = self
-            .request(
-                json!({"type": USER_TOKEN_MESSAGE, "token": token}),
-                SEAL_TIMEOUT,
-            )
-            .await?;
+        self.publish(json!({"type": USER_TOKEN_MESSAGE, "token": token})).await
+    }
+    /// The user's key with the relay's own key (ACH-421): main passes the relay key to the server it
+    /// starts, over that server's stdin, and never adds it to its windows' requests, so only that
+    /// server can ask main, through the core's relay, to seal or open secrets.
+    pub async fn publish_keys(&self, token: &str, relay_key: &str) -> Result<(), Error> {
+        if !hex64(token) || !hex64(relay_key) || token == relay_key {
+            return Err(Error::InvalidFrame);
+        }
+        self.publish(json!({"type": USER_TOKEN_MESSAGE, "token": token, "relayKey": relay_key})).await
+    }
+    async fn publish(&self, payload: Value) -> Result<(), Error> {
+        let reply = self.request(payload, SEAL_TIMEOUT).await?;
         if reply.get("ok") == Some(&Value::Bool(true)) {
             Ok(())
         } else {
             Err(Error::Refused)
         }
     }
+}
+
+/// 64 lowercase hex digits: a key's shape.
+fn hex64(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 // ACH-328 owns the sealing contract; re-export it for existing channel consumers.
