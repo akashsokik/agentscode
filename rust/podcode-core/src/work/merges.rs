@@ -377,3 +377,61 @@ pub(super) fn merged_list(records: &[Record], mapped: &HashMap<String, Option<St
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The TS context's agents (a reviewer, a lead, a developer) and the given messages.
+    fn live(messages: Value) -> Live {
+        serde_json::from_value(json!({
+            "agentsDir": "/nonexistent", "now": 0, "messages": messages,
+            "agents": [
+                { "id": "r", "name": "Rhea", "role": "reviewer", "status": "done" },
+                { "id": "lead", "name": "Lead", "role": "lead", "status": "done" },
+                { "id": "dev", "name": "Dev", "role": "dev", "status": "done" },
+            ],
+        }))
+        .unwrap()
+    }
+
+    fn message(id: &str, from: (&str, &str), to: (&str, &str), text: &str, extra: Value) -> Value {
+        let mut m = json!({ "id": id, "fromAgentId": from.0, "fromName": from.1, "toAgentId": to.0, "toName": to.1, "text": text, "delegation": false, "report": false, "refs": [] });
+        m.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        m
+    }
+
+    /// ACH-371 (Ivy's ACH-354 M1): MergeRecords.merge fills in a known record's reviewer, conversation
+    /// or refs found later, and writes merges.json; Rust must hand that build to TypeScript.
+    #[tokio::test]
+    async fn a_known_record_the_messages_would_fill_in_is_declined() {
+        let hash = "a".repeat(40);
+        let reflog = GitResult { ok: true, out: format!("{hash}\x1fmain@{{1700000000}}\x1fmerge feat/fill: Merge made by the 'ort' strategy.\n") };
+        let record = |extra: Value| {
+            let mut r = json!({ "hash": hash, "tree": "t", "tip": "b".repeat(40), "branch": "feat/fill", "at": 1_700_000_000_000u64, "subject": "Merge branch 'feat/fill'", "names": [], "refs": [] });
+            r.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            r
+        };
+        let passed = message("p", ("r", "Rhea"), ("dev", "Dev"), "feat/fill passed", json!({ "report": true, "outcome": "passed" }));
+        let task = |refs: Value| message("t", ("lead", "Lead"), ("dev", "Dev"), "Finish feat/fill", json!({ "delegation": true, "conversationId": "c1", "refs": refs }));
+        let empty = json!({});
+        for (what, stored, messages, declined) in [
+            ("nothing new", record(json!({})), json!([]), false),
+            ("a reviewer's pass", record(json!({})), json!([passed.clone()]), true),
+            ("the reviewer already recorded", record(json!({ "reviewer": "Rhea" })), json!([passed]), false),
+            ("a task's conversation", record(json!({})), json!([task(json!([]))]), true),
+            ("a task's refs", record(json!({ "conversationId": "c1" })), json!([task(json!(["PRO-1"]))]), true),
+            ("conversation and refs recorded", record(json!({ "conversationId": "c1", "refs": ["PRO-1"] })), json!([task(json!(["PRO-1"]))]), false),
+            ("a message about another branch", record(json!({})), json!([message("o", ("r", "Rhea"), ("dev", "Dev"), "feat/other passed", json!({ "report": true, "outcome": "passed" }))]), false),
+        ] {
+            let merges = json!({ "/repo": [stored] });
+            let facts = Facts { agents: &[], merges: &merges, forwards: &empty, owners: &empty };
+            let result = capture(&reflog, &facts, "/repo", "main", Path::new("/"), Some(&live(messages))).await;
+            match (declined, result) {
+                (true, Err(Declined(why))) => assert_eq!(why, "captureMerges would fill in a merge record", "{what}"),
+                (false, Ok(records)) => assert_eq!(records.len(), 1, "{what}"),
+                (want, got) => panic!("{what}: wanted declined={want}, got {:?}", got.map(|r| r.len())),
+            }
+        }
+    }
+}
