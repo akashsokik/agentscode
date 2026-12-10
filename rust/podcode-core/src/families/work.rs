@@ -219,6 +219,29 @@ fn json_response(body: Vec<u8>) -> Response<Body> {
 mod tests {
     use super::*;
 
+    /// The view TypeScript built through the bridge goes out as GET /api/work sends it: its ETag, and a
+    /// 304 when the client holds that one already, as Express's fresh check answers (ACH-403).
+    #[test]
+    fn typescripts_view_keeps_its_etag_and_answers_a_held_one_with_304() {
+        let etag = header::HeaderValue::from_static("W/\"2-l9Fw4VUO7kr8CvBlt4zaMCqXZ0w\"");
+        let asked = |held: Option<&str>| {
+            let mut headers = hyper::HeaderMap::new();
+            if let Some(h) = held { headers.insert(header::IF_NONE_MATCH, h.parse().unwrap()); }
+            headers
+        };
+        let fresh = typescript_response(&asked(None), Some(etag.clone()), b"{}".to_vec());
+        assert_eq!(fresh.status(), StatusCode::OK);
+        assert_eq!(fresh.headers().get(header::ETAG), Some(&etag));
+        for held in ["W/\"2-l9Fw4VUO7kr8CvBlt4zaMCqXZ0w\"", "\"2-l9Fw4VUO7kr8CvBlt4zaMCqXZ0w\"", "\"x\", W/\"2-l9Fw4VUO7kr8CvBlt4zaMCqXZ0w\"", "*"] {
+            let held_one = typescript_response(&asked(Some(held)), Some(etag.clone()), b"{}".to_vec());
+            assert_eq!(held_one.status(), StatusCode::NOT_MODIFIED, "{held}");
+            assert_eq!(held_one.headers().get(header::ETAG), Some(&etag));
+        }
+        assert_eq!(typescript_response(&asked(Some("W/\"3-other\"")), Some(etag.clone()), b"{}".to_vec()).status(), StatusCode::OK);
+        let untagged = typescript_response(&asked(Some("*")), None, b"{}".to_vec());
+        assert_eq!((untagged.status(), untagged.headers().get(header::ETAG)), (StatusCode::OK, None), "no ETag from TypeScript: a plain 200");
+    }
+
     #[test]
     fn reads_only_queries_express_would_read_the_same_way() {
         assert_eq!(ask(None), Some(Ask { project: None, fresh: false }));
