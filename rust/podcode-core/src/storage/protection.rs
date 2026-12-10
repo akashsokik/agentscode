@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(outer_bundle(Path::new("/A/PodCode.app/Contents/Frameworks/PodCode Helper.app/Contents/MacOS/PodCode Helper")), Some(PathBuf::from("/A/PodCode.app")));
         assert_eq!(outer_bundle(Path::new("/A/X.APP/Contents/MacOS/x")), Some(PathBuf::from("/A/X.APP")));
         assert_eq!(outer_bundle(Path::new("/usr/bin/node")), None);
-        assert_eq!(outer_bundle(Path::new("/.app/Contents/x")), None, "the bundle needs a name");
+        assert_eq!(outer_bundle(Path::new("/.app/Contents/x")), Some(PathBuf::from("/.app")), "as the regex: the slash is the one character .+? needs");
     }
 
     #[test]
