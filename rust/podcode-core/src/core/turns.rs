@@ -18,10 +18,11 @@
 //! ([`View`]) and never wait on the actor; a peer turn they start is queued to it, and the agent
 //! counts as busy at once, so a second delivery cannot slip in before it runs.
 //!
-//! Not live yet, by slice: Claude's permission policy (ACH-392; a Claude turn refuses), the
-//! instructions and context sections (ACH-391; a stand-in names the agent), claims (ACH-363), the
-//! channels' turn hooks, side answers and mid-turn mail, the idle close, engine switches and the
-//! process tracker's turn bookkeeping. Each is a named no-op below.
+//! Not live yet, each with its issue: OrcaCode's control policy, engine switches, the leads line and
+//! the SuperAgent's autonomy text in the instructions, side answers and the idle close's test
+//! (ACH-405); the SuperAgent's own comms commands (ACH-411); claims and their upkeep (ACH-363,
+//! ACH-388); the process tracker's turn bookkeeping, which runs in the engine host (ACH-284). Each is
+//! a named no-op or refusal below.
 
 use super::comms::{emit, Comms, CommsService, CommsTokens, TurnHost};
 use super::router::{CoreRequest, CoreRouter, Handler};
@@ -717,6 +718,15 @@ impl Loop {
         Ok(())
     }
 
+    /// manager.ts addEntry, through the core's one writer (core::entries, ACH-384). A failed write is
+    /// logged and sends no event, as TypeScript's appendEntry throws before its broadcast; the turn
+    /// goes on.
+    fn add_entry(&self, store: &Store, agent: &str, draft: Value) {
+        if let Err(err) = super::entries::add_entry(&self.core, store, agent, draft, super::entries::now()) {
+            eprintln!("podcode-core: could not write {agent}'s transcript: {err}");
+        }
+    }
+
     /// manager.ts startUserTask: the transcript shows `text`, the engine gets `prompt`.
     #[allow(clippy::too_many_arguments)]
     fn start_user_task(&mut self, store: &mut Store, id: &str, text: &str, prompt: &str, task: Value, channel: Option<Value>, images: Vec<Value>, mentions: Vec<Value>, given: Option<String>) -> Result<(), TurnError> {
@@ -733,11 +743,7 @@ impl Loop {
         if !attachments.is_empty() { entry.insert("images".into(), json!(attachments)); }
         if !mentions.is_empty() { entry.insert("mentions".into(), json!(mentions)); }
         let now = now_ms();
-        entry.insert("agentId".into(), json!(id));
-        entry.insert("ts".into(), json!(now));
-        let entry = Value::Object(entry);
-        if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
-        emit(&self.core, json!({ "type": "entry", "entry": entry }));
+        self.add_entry(store, id, Value::Object(entry));
         if let Some(comms) = self.comms.clone() { comms.with_mail_in(&self.core.clone(), store, |mb, _| mb.user_task(id)); }
         if let Some(agent) = store.agent_mut(id) { if let Some(m) = agent.as_object_mut() { m.remove("stoppedByUser"); } }
         self.runner_for(id);
@@ -771,9 +777,7 @@ impl Loop {
             let Some(agent) = store.agent(&id) else { continue };
             if matches!(str_of(agent, "status"), "working" | "waiting") || waiting.iter().any(|p| str_of(p, "state") == "running") {
                 let next = if waiting.iter().any(|p| str_of(p, "state") == "queued") { " The messages queued behind it run next." } else { " Send a message to pick it back up." };
-                let entry = json!({ "id": uuid(), "kind": "system", "text": format!("PodCode restarted; this turn was cut.{next}"), "agentId": id, "ts": now_ms() });
-                if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
-                emit(&self.core, json!({ "type": "entry", "entry": entry }));
+                self.add_entry(store, &id, json!({ "id": uuid(), "kind": "system", "text": format!("PodCode restarted; this turn was cut.{next}") }));
                 if let Some(agent) = store.agent_mut(&id) { js::set(agent, "status", json!("idle")); }
             }
             if let Some(agent) = store.agent_mut(&id) {
@@ -987,9 +991,7 @@ impl Loop {
                 let entry_id = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str);
                 if self.core.shutting_down() && self.st.queues.has(agent, entry_id) { return; }
                 if let Some(entry) = task.as_ref().and_then(|t| t.get("entryId")).and_then(Value::as_str) { self.st.queues.cancelled(agent, entry); }
-                let entry = json!({ "id": uuid(), "kind": "system", "text": format!("Queued message cancelled: {reason}"), "agentId": agent, "ts": now_ms() });
-                if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {agent}'s transcript: {err}"); }
-                emit(&self.core, json!({ "type": "entry", "entry": entry }));
+                self.add_entry(store, agent, json!({ "id": uuid(), "kind": "system", "text": format!("Queued message cancelled: {reason}") }));
                 self.st.work.push_back(Work::Channels(Chan::Cancelled(agent.into(), task, reason)));
             }
             Hook::Retired => {
@@ -1078,6 +1080,10 @@ impl GlueHost for GHost<'_> {
     fn side_tokens(&self) -> Vec<(String, String)> { self.st.side_tokens.clone() }
 
     fn save(&mut self) { *self.dirty = true; }
+    /// Glue::add_entry has already made the entry (agentId, ts) and broadcasts it after this; the
+    /// line goes through the same writer as Store::append_entry (core::entries needs the whole Store,
+    /// which the glue's agents hold). A failed write is only logged, as manager.ts's would be thrown
+    /// past by nothing here: the turn goes on.
     fn append_entry(&mut self, entry: &Value) {
         if let Err(err) = append_entry_in(self.data_dir, entry) { eprintln!("podcode-core: could not write a transcript: {err}"); }
     }
