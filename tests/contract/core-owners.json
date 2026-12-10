@@ -51,6 +51,7 @@
     "POST /api/work/cleanup": "family work",
     "GET /api/work/diff": "family work",
     "POST /api/internal/refs/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
+    "POST /api/internal/machines/:operation": "TypeScript on its own port (podcode-core's paired-machines bridge, ACH-376; used under core=ts only)",
     "GET /api/internal/storage/source": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
     "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)"
   }
