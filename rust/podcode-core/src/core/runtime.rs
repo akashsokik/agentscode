@@ -28,6 +28,9 @@ use std::{
 /// An engine switch's outcome: done, or the status and words the route answers with.
 pub type Switching = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), (u16, String)>> + Send>>;
 
+/// The running session's own commands (runner.commands()), or None when there is none to ask.
+pub type LiveCommands = std::pin::Pin<Box<dyn std::future::Future<Output = Option<Vec<Value>>> + Send>>;
+
 pub trait TurnsControl: Send + Sync {
     fn busy(&self, agent: &str) -> bool;
     /// manager.ts switchEngine: `change` is `{to, model, effort, tier}`; Err is the status and words.
@@ -35,6 +38,8 @@ pub trait TurnsControl: Send + Sync {
     /// runner.setAutonomy, setModel, setEffort and setServiceTier: a live change for the running
     /// session (`key` is autonomy, model, effort or serviceTier); nothing when the agent has none.
     fn set_live(&self, agent: &str, key: &str, value: &str);
+    /// runner.commands(): what the running Claude session can run, without its built-ins.
+    fn commands(&self, agent: &str) -> LiveCommands;
 }
 
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).

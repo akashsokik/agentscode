@@ -74,6 +74,8 @@ pub enum Cmd {
     Approval { id: String, decision: Value, reply: Answer },
     /// A folder's branch, as git answered it (manager.ts branchOf), for the agent working there.
     Branch { agent: String, root: String, branch: Option<String> },
+    /// runner.commands() for GET /api/agents/:id/commands.
+    Commands { agent: String, reply: oneshot::Sender<Option<Value>> },
     /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
     SetLive { agent: String, key: String, value: String },
     /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
@@ -344,6 +346,22 @@ impl super::runtime::TurnsControl for Seams {
     fn set_live(&self, agent: &str, key: &str, value: &str) {
         let _ = self.0.tx.send(Cmd::SetLive { agent: agent.into(), key: key.into(), value: value.into() });
     }
+    fn commands(&self, agent: &str) -> super::runtime::LiveCommands {
+        let (tx, rx) = oneshot::channel();
+        let sent = self.0.tx.send(Cmd::Commands { agent: agent.into(), reply: tx }).is_ok();
+        Box::pin(async move {
+            if !sent { return None; }
+            // ExternalRunner.commands waits 3 s for the host.
+            let listed = tokio::time::timeout(std::time::Duration::from_secs(3), rx).await.ok()?.ok()??;
+            Some(listed.as_array()?.iter().filter(|c| c.get("builtin") != Some(&json!(true))).map(|c| {
+                let mut out = Map::new();
+                out.insert("name".into(), c.get("name").cloned().unwrap_or(Value::Null));
+                out.insert("description".into(), c.get("description").cloned().unwrap_or(Value::Null));
+                if let Some(hint) = c.get("argumentHint").and_then(Value::as_str).filter(|h| !h.is_empty()) { out.insert("argumentHint".into(), json!(hint)); }
+                Value::Object(out)
+            }).collect())
+        })
+    }
     fn switch_engine(&self, agent: &str, change: Value) -> super::runtime::Switching {
         let (tx, rx) = oneshot::channel();
         let sent = self.0.tx.send(Cmd::SwitchEngine { agent: agent.into(), change, reply: tx }).is_ok();
@@ -515,6 +533,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
         Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
         Work::Cmd(Cmd::Branch { agent, .. }) => format!("branch {agent}"),
+        Work::Cmd(Cmd::Commands { agent, .. }) => format!("commands {agent}"),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
@@ -598,6 +617,7 @@ impl Loop {
                 match cmd {
                     Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } | Cmd::StopConversation { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
                     Cmd::MidTurnMail { reply, .. } => { let _ = reply.send(None); }
+                    Cmd::Commands { reply, .. } => { let _ = reply.send(None); }
                     Cmd::SwitchEngine { reply, .. } => { let _ = reply.send(Err((503, "PodCode is closing.".into()))); }
                     _ => {}
                 }
@@ -833,6 +853,13 @@ impl Loop {
             Cmd::Approval { id, decision, reply } => {
                 let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
                 let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::Commands { agent, reply } => {
+                let child = self.rt.scoped.get(&agent).and_then(ScopedRunner::child);
+                match child.and_then(|g| self.rt.providers.get_mut(&(agent.clone(), g))) {
+                    Some(provider) => provider.commands(uuid(), reply),
+                    None => { let _ = reply.send(None); }
+                }
             }
             Cmd::Branch { agent, root, branch } => {
                 self.branches.insert(root.clone(), branch.clone());

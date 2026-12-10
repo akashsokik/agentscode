@@ -306,7 +306,30 @@ impl Host for RouteHost {
                 if !root.is_dir() { return Err(ApiError{status:409,error:format!("The workspace folder is missing: {}.",root.display())}); }
                 let mut commands=serde_json::to_value(core_routes::skills::discover(a["engine"].as_str().unwrap_or("claude"),&root,&self.0.presentation.io.home)).unwrap();
                 if let Some(rows)=commands.as_array_mut() { for row in rows { row.as_object_mut().unwrap().remove("path"); } }
-                Ok(commands)
+                // manager.ts commands: the running session's own list, each matched to what was found
+                // on disk (ACH-416); without a session, what was found.
+                let live = match self.0.turns() { Some(turns) => turns.commands(a["id"].as_str().unwrap_or("")).await, None => None };
+                let Some(live) = live.filter(|l| !l.is_empty()) else { return Ok(commands) };
+                let found: Vec<Value> = commands.as_array().cloned().unwrap_or_default();
+                let engine = a["engine"].as_str().unwrap_or("claude").to_string();
+                Ok(Value::Array(live.into_iter().map(|c| {
+                    let name = c["name"].as_str().unwrap_or("").to_string();
+                    match found.iter().find(|f| f["name"].as_str() == Some(name.as_str())) {
+                        Some(known) => {
+                            let mut out = known.clone();
+                            if let Some(d) = c["description"].as_str().filter(|d| !d.is_empty()) { out["description"] = json!(d); }
+                            if let Some(h) = c.get("argumentHint") { out["argumentHint"] = h.clone(); }
+                            out
+                        }
+                        None => {
+                            let plugin = name.find(':').map(|i| name[..i].to_string());
+                            let mut out = c.clone();
+                            out["scope"] = json!(if plugin.is_some() { "plugin" } else { "user" });
+                            out["source"] = json!(plugin.unwrap_or(engine.clone()));
+                            out
+                        }
+                    }
+                }).collect()))
             },
             _=>Err(ApiError{status:503,error:"core route not ported".into()}),
         }

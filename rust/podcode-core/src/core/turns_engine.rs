@@ -176,6 +176,8 @@ pub struct Provider {
     started_with_bypass: bool,
     /// Claude: retire the CLI once the running turn ends (autonomy went to full mid-turn).
     restart_when_idle: bool,
+    /// `commands` asked of the host, by request id, until `commands.result` answers.
+    pending: std::collections::HashMap<String, tokio::sync::oneshot::Sender<Option<Value>>>,
 }
 
 fn next_process() -> u64 {
@@ -199,7 +201,7 @@ fn s<'a>(v: &'a Value, key: &str) -> &'a str { v.get(key).and_then(Value::as_str
 
 impl Provider {
     pub fn new(agent: &str, generation: u64, cwd: &str, binary: Option<PathBuf>, engine: &str) -> Provider {
-        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false }
+        Provider { agent: agent.into(), generation, cwd: cwd.into(), binary, host: None, running: false, queue: VecDeque::new(), claude: engine == "claude", disposing: false, retired_process: None, session_open: false, started_dirs: String::new(), started: None, started_with_bypass: false, restart_when_idle: false, pending: Default::default() }
     }
 
     pub fn busy(&self) -> bool { self.running }
@@ -430,6 +432,17 @@ impl Provider {
         }
     }
 
+    /// ExternalRunner.commands: the running session's commands, as Claude Code lists them; None
+    /// (at once) without a Claude session.
+    pub fn commands(&mut self, id: String, reply: tokio::sync::oneshot::Sender<Option<Value>>) {
+        if !self.claude || !self.session_open || self.host.is_none() {
+            let _ = reply.send(None);
+            return;
+        }
+        self.write(&json!({ "t": "commands", "runner": self.agent, "id": id }));
+        self.pending.insert(id, reply);
+    }
+
     /// ExternalRunner.interrupt.
     pub fn interrupt(&mut self, keep_queue: bool) {
         if !keep_queue { self.queue.clear(); }
@@ -467,6 +480,10 @@ impl Provider {
     /// One line from the host (external.ts dispatch), or its exit. Lines from a process this
     /// provider already let go of are dropped, except that its exit ends a disposal.
     pub fn dispatch(&mut self, process: u64, m: &Value, out: &mut Vec<Event>) {
+        if s(m, "t") == "commands.result" {
+            if let Some(reply) = self.pending.remove(s(m, "id")) { let _ = reply.send(m.get("commands").filter(|c| c.is_array()).cloned()); }
+            return;
+        }
         if self.host.as_ref().map(|h| h.id) != Some(process) { return; }
         match s(m, "t") {
             "processStarted" => out.push(Event::ProcessStarted(m.get("pid").cloned().unwrap_or(json!(0)), json!(m.get("longLived") == Some(&json!(true))))),
@@ -650,6 +667,28 @@ mod tests {
         codex.session_open = true;
         codex.set_autonomy("full", "dev");
         assert!(codex.session_open, "Codex reads it from the next turn");
+    }
+
+    /// ExternalRunner.commands: none without a live Claude session; a `commands.result` answers the
+    /// request it names, whatever process sent it.
+    #[test]
+    fn commands_are_asked_of_the_session_and_answered_by_id() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let mut codex = Provider::new("a1", 1, "/tmp", None, "codex");
+        codex.commands("c0".into(), tx);
+        assert_eq!(rx.blocking_recv().unwrap(), None);
+        let mut claude = claude_session(false, false);
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        claude.commands("c1".into(), tx);
+        assert_eq!(rx.blocking_recv().unwrap(), None, "no host: nothing to ask");
+        let (tx, mut rx) = tokio::sync::oneshot::channel();
+        claude.pending.insert("c2".into(), tx);
+        let mut out = Vec::new();
+        claude.dispatch(99, &json!({ "t": "commands.result", "id": "other", "commands": [] }), &mut out);
+        assert!(rx.try_recv().is_err(), "another request's answer");
+        claude.dispatch(99, &json!({ "t": "commands.result", "id": "c2", "commands": [{ "name": "review" }] }), &mut out);
+        assert_eq!(rx.try_recv().unwrap(), Some(json!([{ "name": "review" }])));
+        assert!(out.is_empty());
     }
 
     #[test]
