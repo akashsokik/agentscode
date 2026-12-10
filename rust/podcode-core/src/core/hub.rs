@@ -32,6 +32,9 @@ pub struct CoreHub {
     senders: Mutex<HashMap<String, mpsc::UnboundedSender<String>>>,
     next: AtomicU64,
     greeting: RwLock<Option<Greeting>>,
+    /// A family's frames for this Mac's own windows (ACH-389: the paired machines' view merged into
+    /// the snapshot and the terminals, their tabs after the first snapshot). Never a device's feed.
+    hooks: RwLock<Option<Arc<dyn crate::events::EventHooks>>>,
 }
 
 impl CoreHub {
@@ -41,6 +44,13 @@ impl CoreHub {
     /// Sends an event to every client that sees it (server/hub.ts broadcast, broadcastLocal and
     /// broadcastRemote by `audience`); `for_local`: what this Mac's own windows get instead.
     pub fn broadcast(&self, event: &ServerEvent, for_local: Option<&ServerEvent>, audience: Audience) {
+        // A family's patch (a `snapshot` or `terminals` with the paired machines' merged in) is what
+        // this Mac's own windows get; a device sees the event as it was.
+        let patched = self.hooks().and_then(|hooks| {
+            let mut frame: serde_json::Value = serde_json::from_str(&for_local.unwrap_or(event).json()).ok()?;
+            hooks.patch_event(&mut frame).then(|| ServerEvent::parse(frame).ok()).flatten()
+        });
+        let for_local = patched.as_ref().or(for_local);
         let frames = self.hub.lock().unwrap().broadcast(event, for_local, audience);
         let senders = self.senders.lock().unwrap();
         for (id, frame) in frames {
@@ -50,6 +60,51 @@ impl CoreHub {
 
     /// Every client now joined.
     pub fn clients(&self) -> usize { self.senders.lock().unwrap().len() }
+
+    /// Sets a family's frames for this Mac's own windows, and passes its own events to them.
+    pub fn set_hooks(self: &Arc<Self>, hooks: Arc<dyn crate::events::EventHooks>) {
+        let events = hooks.subscribe();
+        *self.hooks.write().unwrap() = Some(hooks);
+        let Some(mut events) = events else { return };
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let hub = Arc::downgrade(self);
+        runtime.spawn(async move {
+            loop {
+                let text = match events.recv().await {
+                    Ok(text) => text,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => return,
+                };
+                let Some(hub) = hub.upgrade() else { return };
+                let Some(event) = serde_json::from_str(&text).ok().and_then(|v| ServerEvent::parse(v).ok()) else { continue };
+                // Its own events as they are: never patched again, and only for this Mac's windows.
+                let frames = hub.hub.lock().unwrap().broadcast(&event, None, Audience::Local);
+                let senders = hub.senders.lock().unwrap();
+                for (id, frame) in frames {
+                    if let Some(tx) = senders.get(&id) { let _ = tx.send(frame); }
+                }
+            }
+        });
+    }
+
+    pub fn hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> { self.hooks.read().unwrap().clone() }
+
+    /// A local window's first frames with the family's part: the snapshot patched, then its frames
+    /// for after the first snapshot.
+    pub fn greet_local(&self, mut events: Vec<ServerEvent>) -> Vec<ServerEvent> {
+        let Some(hooks) = self.hooks() else { return events };
+        let is_snapshot = |e: &ServerEvent| serde_json::from_str::<serde_json::Value>(&e.json()).ok().is_some_and(|v| v["type"] == "snapshot");
+        if let Some(at) = events.iter().position(is_snapshot) {
+            if let Ok(mut frame) = serde_json::from_str::<serde_json::Value>(&events[at].json()) {
+                if hooks.patch_snapshot(&mut frame) {
+                    if let Ok(patched) = ServerEvent::parse(frame) { events[at] = patched; }
+                }
+            }
+            let after: Vec<ServerEvent> = hooks.after_snapshot().iter().filter_map(|t| serde_json::from_str(t).ok().and_then(|v| ServerEvent::parse(v).ok())).collect();
+            events.splice(at + 1..at + 1, after);
+        }
+        events
+    }
 
     /// Adds a client and returns its id and the frames to write: the greeting first, then each
     /// broadcast it sees. `view`: a paired device's projection; None for this Mac's own windows.
