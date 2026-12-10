@@ -66,10 +66,10 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
         // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
-        Arc::new(super::issue_links::IssueLinksService::new(issues)),
+        Arc::new(super::issue_links::IssueLinksService::new(issues.clone())),
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
-        Arc::new(super::turns::TurnsService::with_wakeups(comms, wakeups_turns)),
+        Arc::new(super::turns::TurnsService::with_wakeups(comms, issues.clone(), wakeups_turns)),
         // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
         Arc::new(super::usage_tracker::UsageService::default()),
     ]

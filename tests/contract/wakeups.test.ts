@@ -3,11 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Agent } from '../../shared/types.ts';
-import { coreKind, start, type EventStream, type Target } from './target.ts';
+import { start, type EventStream, type Target } from './target.ts';
 
 const MINUTE = 60_000;
-/** Under core=rust the SuperAgent is made by createSuper (POST /api/super), which is ACH-405's. */
-const noCreateSuper = coreKind() === 'rust' ? 'core=rust: createSuper (POST /api/super) is ACH-405\'s' : false;
 type Turn = Awaited<ReturnType<Target['engines']['nextTurn']>>;
 
 async function tick(t: Target): Promise<number> {
@@ -132,7 +130,7 @@ test('a watched issue wakes its agent with the event and holds later hits until 
   } finally { await events.close(); await t.stop(); }
 });
 
-test('quiet hours hold an automatic SuperAgent check-back; Off releases it with caps still off', { skip: noCreateSuper }, async () => {
+test('quiet hours hold an automatic SuperAgent check-back; Off releases it with caps still off', async () => {
   const t = await start();
   const events = await t.ws();
   try {

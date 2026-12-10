@@ -343,6 +343,10 @@ pub const ROLES: [RolePreset; 7] = [
 /// rolePreset: the role's preset; an unknown role reads as Custom.
 pub fn role_preset(role: &str) -> &'static RolePreset { ROLES.iter().find(|r| r.id == role).unwrap_or(&ROLES[ROLES.len() - 1]) }
 
+/// shared/roles.ts SUPER_PRESET's instructions: the SuperAgent's soul.md when it is set up
+/// (createSuper). Its role is never picked from ROLES.
+pub const SUPER_INSTRUCTIONS: &str = "You run the whole team for the user across every project and session: you monitor it while idle agents claim ready issues themselves, keep the overview, staff work from the team you have, decide next actions by the user's preferences, act on your own on everything the Autonomy setting allows, decide the rest yourself and say what you chose in one line; ask the user only about ask-first steps and the final OK on a look demo. You never edit code or files yourself; agents do the work.";
+
 pub const AUTONOMIES: [&str; 4] = ["readonly", "ask", "edits", "full"];
 pub const ENGINES: [&str; 4] = ["claude", "codex", "orcacode", "antigravity"];
 /// The longest model id, and the most projects one agent may have.
