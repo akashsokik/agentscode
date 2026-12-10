@@ -779,6 +779,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn publish_keys_sends_the_relay_key_with_the_user_key_and_refuses_a_bad_or_shared_one() {
+        let (client, _incoming, _connection, mut peer) = pair(4096);
+        let (key, relay) = ("a".repeat(64), "b".repeat(64));
+        for (token, relay_key) in [(key.as_str(), "short"), (key.as_str(), key.as_str()), ("short", relay.as_str()), (key.as_str(), &"B".repeat(64)[..])] {
+            assert_eq!(client.publish_keys(token, relay_key).await.unwrap_err(), Error::InvalidFrame, "{token} {relay_key}");
+        }
+        let c = client.clone();
+        let (k, r) = (key.clone(), relay.clone());
+        let task = tokio::spawn(async move { c.publish_keys(&k, &r).await });
+        let sent = receive(&mut peer).await;
+        assert_eq!(sent.payload_value().unwrap(), json!({"type": USER_TOKEN_MESSAGE, "token": key, "relayKey": relay}));
+        assert!(!task.is_finished(), "not ready until main took them");
+        answer(&mut peer, &sent, json!({"type": USER_TOKEN_MESSAGE, "ok": true})).await;
+        task.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
     async fn sealer_refuses_oversized_utf16_input_and_debug_does_not_expose_payloads() {
         let (client, _inbox, _connection, _peer) = pair(4096);
         let sealer = ChannelSealer::new(client);
