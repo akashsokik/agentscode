@@ -19,7 +19,7 @@ import { Machines } from './machines.ts';
 import { linkMachines } from './pairedMail.ts';
 import { parentPortLan } from './lanClient.ts';
 import { RemoteControl } from './remoteControl.ts';
-import { createRemoteServer } from './remoteServer.ts';
+import { createInternalRemote, createRemoteServer } from './remoteServer.ts';
 import { AgentManager } from './manager.ts';
 import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
@@ -108,13 +108,20 @@ manager.buildInfo = () => readBuildInfo(DIST_DIR);
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
-remoteAccess.load();
+// ACH-373: with rust.json's "remote" family on Rust, podcode-core owns the LAN listener, pairing and
+// remote.json; this server only answers what it forwards, at INTERNAL_REMOTE_PREFIX, and never binds,
+// pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). It decides
+// as family.rs enabled() does: under core=rust every family is the core's, remote access too. Off by
+// default: then nothing here changes.
+const remoteInRust = familyInRust(switches, 'remote', PUBLIC_PORT !== PORT);
+if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
 // Helper this server runs in. Without the app, both stay in this process.
 const lan = parentPort ? parentPortLan(parentPort) : null;
 // Under "core": "rust" paired mail goes to the Rust core behind the front door (ACH-355, server/coreClient.ts).
 const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
+const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
 // desktop app's safeStorage when the app started this server, else kept in a 0600 file.
@@ -140,7 +147,7 @@ manager.engineUsage = new EngineUsageBoard({
   readPaired: (machineId, engine) => machines.usage(machineId, engine),
 });
 const server = createServer(manager, hub, {
-  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, remote, machines, rendererError: () => rendererError,
+  distDir: contract?.assets?.dist ?? DIST_DIR, terminals, usage, bridgeToken, auth: userKey, ...(remoteInRust ? { internalRemote } : { remote }), machines, rendererError: () => rendererError,
   assetRoots: contract?.assets,
   ...(contract ? { contract: { clock: contract.clock, tick: () => manager.superTick(), idle: () => manager.idle(), pending: () => manager.pendingWork() } } : {}),
 });
@@ -163,7 +170,7 @@ server.listen(PORT, HOST, () => {
   // The address clients use: the front door's when it runs (ACH-258). Electron waits for this line.
   console.log(`PodCode is open at http://localhost:${PUBLIC_PORT}  (${engines})${PUBLIC_PORT === PORT ? '' : `, served on internal port ${PORT}`}`);
   if (contract) console.log('[contract] contract mode: fixed user key, /__contract routes, usage read from stand-ins only.');
-  void remote.start();
+  if (!remoteInRust) void remote.start();
   machines.start();
   if (!parentPort) {
     // No desktop app to hold the key: a browser signs in with a one-time link only this terminal
@@ -178,8 +185,11 @@ server.listen(PORT, HOST, () => {
 async function shutdown(): Promise<void> {
   watchdog.stop();
   machines.close();
-  await remote.stop();
-  remoteAccess.flush();
+  if (internalRemote) await internalRemote.close();
+  else {
+    await remote.stop();
+    remoteAccess.flush();
+  }
   terminals.closeAll();
   await manager.shutdown();
   process.exit(0);
