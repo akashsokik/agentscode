@@ -144,6 +144,12 @@ async fn the_commands_replay_the_typescript_managers_trace() {
                 js::set(stopped, "activity", json!(""));
                 store.save();
                 json!({ "ok": {} })
+            } else if user == "walkthrough" {
+                // A demo an agent published (create_walkthrough), in its home.
+                let dir = data.join("agents").join(step["agent"].as_str().unwrap()).join("walkthroughs").join(step["id"].as_str().unwrap());
+                std::fs::create_dir_all(&dir).unwrap();
+                std::fs::write(dir.join("walkthrough.json"), jsjson::to_string(&step["walkthrough"])).unwrap();
+                json!({ "ok": {} })
             } else if user == "entry" {
                 // A line the turn loop would write (store.appendEntry), for a transcript read to show.
                 let entry = &step["entry"];

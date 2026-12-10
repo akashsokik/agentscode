@@ -255,11 +255,23 @@ impl SuperDesk {
         if let Some(waiting) = issues.store.open_asks().map_err(store_error)?.first() {
             return fail(400, format!("ALL-D15: one question at a time. \"{}\" is still waiting for the user; put what else they must decide into one ask after it is answered, and decide the rest yourself.", js::clip(&js::string(waiting.get("question")), 120)));
         }
-        if look_ok.is_some() {
-            return fail(503, "A look OK (ask_user look_ok) is not live in the Rust core yet: its walkthroughs are read by ACH-411's follow-up.");
-        }
         let mut input = Map::new();
         input.insert("question".into(), json!(question));
+        // The one final OK on a finished look demo: its walkthrough, with the screens, named in the ask.
+        if let Some(walkthrough_id) = look_ok {
+            let (agent_id, agent_name, title) = look_demo(core, &walkthrough_id).await?;
+            let demo = format!("The look demo: walkthrough \"{}\" by {agent_name} ({walkthrough_id}).", js::string(title.as_ref()));
+            input.insert("detail".into(), json!([detail.unwrap_or_default(), demo].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n\n")));
+            input.insert("options".into(), json!(options));
+            let mut look = Map::new();
+            look.insert("walkthroughId".into(), json!(walkthrough_id));
+            look.insert("agentId".into(), json!(agent_id));
+            if let Some(title) = title { look.insert("title".into(), title); }
+            input.insert("lookOk".into(), Value::Object(look));
+            let ask = issues.store.ask(&input, now).map_err(store_error)?;
+            self.publish(core).await;
+            return Ok(json!({ "asked": ask, "note": "The user sees it in PodCode; their answer arrives as a later turn. Do not wait or ask again." }));
+        }
         if let Some(agent_ref) = stopped {
             let stopped = {
                 let store = core.store.lock().await;
@@ -1213,6 +1225,23 @@ impl SuperDesk {
         self.record(core, action).await?;
         Ok(json!({ "proposed": routine, "note": "It waits for the user to confirm it in the Routines tab; it never runs before that." }))
     }
+}
+
+/// manager.ts lookDemo: the walkthrough with this id, in whichever agent's home holds it (agents in
+/// their order), as (agent id, agent name, title). A look OK needs the finished demo's screens.
+async fn look_demo(core: &Runtime, id: &str) -> Result<(String, String, Option<Value>), MailError> {
+    let agents: Vec<(String, String)> = core.store.lock().await.agents().map(|a| (js::string(a.get("id")), js::string(a.get("name")))).collect();
+    let homes = podcode_core::dreams::homes::AgentHomes::new(core.data_dir.join("agents"), Arc::new(super::dreams::SystemClock));
+    for (agent_id, agent_name) in agents {
+        let Ok(home) = homes.path(&agent_id) else { continue };
+        let Ok(found) = podcode_core::dreams::walkthroughs::read_walkthrough(&home.join("walkthroughs"), id) else { continue };
+        let screens = found.get("steps").and_then(Value::as_array).is_some_and(|steps| steps.iter().any(|s| js::is(s, "kind", "image") && js::truthy(s.get("image"))));
+        if !screens {
+            return fail(400, format!("ALL-D15: a look OK needs the finished demo's screens; walkthrough {id} has no image step. Add the screens, then ask once."));
+        }
+        return Ok((agent_id, agent_name, found.get("title").cloned()));
+    }
+    fail(404, format!("No walkthrough {id}. Publish the finished look demo with create_walkthrough (image steps), then ask with its id."))
 }
 
 /// The caller's turn is the user's task.
