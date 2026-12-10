@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { remoteBrowserTabs } from '../shared/remoteBrowser.ts';
-import type { BrowserTabState } from '../shared/types.ts';
+import type { BrowserTabState } from '../shared/browser.ts';
 
 // ACH-378: which of main's browser tabs a paired machine sees, and as what (shared/remoteBrowser.ts),
 // for the Rust browser family (core_routes::routes::remote_browser_tabs, replayed in
@@ -22,7 +22,7 @@ const tabs = [
 ] as unknown as BrowserTabState[];
 
 test('the browser-tabs golden matches remoteBrowserTabs', () => {
-  const now = `${JSON.stringify({ agents, tabs, visible: remoteBrowserTabs(tabs, agents) }, null, 2)}\n`;
+  const now = `${JSON.stringify({ agents, tabs, visible: remoteBrowserTabs(tabs, agents as unknown as Parameters<typeof remoteBrowserTabs>[1]) }, null, 2)}\n`;
   if (process.env.PODCODE_WRITE_GOLDEN === '1') {
     fs.mkdirSync(path.dirname(GOLDEN), { recursive: true });
     fs.writeFileSync(GOLDEN, now);
