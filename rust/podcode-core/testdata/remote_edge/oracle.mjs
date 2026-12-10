@@ -44,7 +44,10 @@ const KEEP = ['cache-control', 'content-type', 'retry-after', 'www-authenticate'
 const VERSION = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 
 /** The package version is masked: a release must not make the fixture stale. */
-const mask = value => JSON.parse(JSON.stringify(value).split(`"${VERSION}"`).join('"$VERSION"'));
+// The machine's home folder is masked too (ACH-394): the remote snapshot carries it, and it names the
+// user and differs on every machine.
+const HOME = os.homedir();
+const mask = value => JSON.parse(JSON.stringify(value).split(`"${VERSION}"`).join('"$VERSION"').split(JSON.stringify(HOME).slice(1, -1)).join('$HOME'));
 
 function request(port, { method, target, host = HOST, headers = {}, body }) {
   return new Promise((resolve, reject) => {
