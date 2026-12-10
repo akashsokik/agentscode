@@ -7,7 +7,9 @@
 // unrelated entities differently and still be right. The agents here run on agy (ACP), the stub's
 // general engine; nothing below depends on which engine it is.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { start, type EventStream, type Target } from './target.ts';
@@ -210,6 +212,32 @@ test('an engine switch ends the session; the next turn starts fresh on the new e
     const again = await t.engines.nextTurn({ engine: 'codex', text: 'Again on codex' });
     assert.doesNotMatch(again.prompt, /your engine was switched/);
     await again.complete('Again.');
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
+test('a turn on a project sets where the agent works: the project, its folder and its branch', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    const folder = t.dir('site');
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/.test(key)));
+    Object.assign(env, { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' });
+    const init = spawnSync('git', ['init', '-q', '-b', 'trunk'], { cwd: folder, env, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(init.status, 0, init.stderr);
+    const project = await t.api.addProject({ path: folder, name: 'site' });
+    const ada = await t.api.createAgent({ name: 'Ada', engine: 'antigravity', projectId: project.id, autonomy: 'full' });
+    await t.api.send(ada.id, 'Work on the site');
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: 'Work on the site' });
+    // seedWhereabouts at the turn's start, then the branch once git answers (manager.ts moveTo).
+    type Where = { projectId: string; root: string; branch: string | null };
+    const placed = await s.next(m => m?.type === 'agent' && m.agent.id === ada.id && (m.agent.workingIn as Where | undefined)?.branch === 'trunk', 'workingIn with its branch');
+    const where = placed.agent.workingIn as Where;
+    assert.equal(where.projectId, project.id);
+    assert.equal(where.root, fs.realpathSync(folder));
+    await turn.complete('Done.');
   } finally {
     await s.close();
     await t.stop();

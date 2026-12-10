@@ -72,6 +72,8 @@ pub enum Cmd {
     NewSession { agent: String, reply: Answer },
     /// POST /api/approvals/:id.
     Approval { id: String, decision: Value, reply: Answer },
+    /// A folder's branch, as git answered it (manager.ts branchOf), for the agent working there.
+    Branch { agent: String, root: String, branch: Option<String> },
     /// A live setting for the agent's running session (lifecycle.rs, PATCH /api/agents/:id).
     SetLive { agent: String, key: String, value: String },
     /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
@@ -369,6 +371,7 @@ enum Work {
     Settled { handle: u64, outcome: Result<Value, TurnError> },
     Mail(Mail),
     Channels(Chan),
+    Where(Where),
     RunnerSend { agent: String, text: String, task: Value },
     Interrupt(String),
     Dispose(String),
@@ -383,6 +386,13 @@ enum Mail {
     Finish(String, bool, Option<String>),
     Stop(String),
     UserTask(String),
+}
+
+/// Where the agent works (manager.ts noteWhereabouts, seedWhereabouts, moveTo): its `workingIn`.
+enum Where {
+    Note(String, Value),
+    Seed(String),
+    MoveTo(String, Value, bool),
 }
 
 /// The channels' turn hooks (manager.ts channels.turnStarted and the rest): a channel post's turn
@@ -468,6 +478,8 @@ struct Runners {
 
 pub struct Loop {
     core: Arc<Runtime>,
+    /// manager.ts branches: each folder's branch as git last answered it.
+    branches: HashMap<String, Option<String>>,
     /// The issues an engine switch's handoff names (the ones the agent holds).
     issues: Arc<super::issues::IssuesService>,
     comms: Option<Arc<Comms>>,
@@ -502,12 +514,14 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
         Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
         Work::Cmd(Cmd::SetLive { agent, key, .. }) => format!("setLive {agent} {key}"),
+        Work::Cmd(Cmd::Branch { agent, .. }) => format!("branch {agent}"),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
         Work::Settled { handle, .. } => format!("settled {handle}"),
         Work::Mail(_) => "mail".into(),
         Work::Channels(_) => "channels".into(),
+        Work::Where(_) => "whereabouts".into(),
         Work::RunnerSend { agent, .. } => format!("runnerSend {agent}"),
         Work::Interrupt(a) => format!("interrupt {a}"),
         Work::Dispose(a) => format!("dispose {a}"),
@@ -516,6 +530,38 @@ fn trace(work: &Work) -> String {
         Work::RunnerFor(a) => format!("runnerFor {a}"),
         Work::AfterSwitch(a) => format!("afterSwitch {a}"),
     }
+}
+
+/// manager.ts canonicalPath: a path made canonical as far as it exists, so /tmp and /private/tmp
+/// match; a new file resolves through its folder.
+fn canonical_path(target: &str) -> String {
+    let target = std::path::Path::new(target);
+    let mut dir = target;
+    for _ in 0..64 {
+        if let Ok(real) = std::fs::canonicalize(dir) {
+            let rest = target.strip_prefix(dir).unwrap_or(std::path::Path::new(""));
+            let joined = if rest.as_os_str().is_empty() { real } else { real.join(rest) };
+            return joined.to_string_lossy().into_owned();
+        }
+        let Some(parent) = dir.parent() else { break };
+        dir = parent;
+    }
+    target.to_string_lossy().into_owned()
+}
+
+/// manager.ts branchOf: the folder's branch, or its short HEAD when detached; None outside git.
+async fn branch_of(root: &str) -> Option<String> {
+    let git = |args: &'static [&'static str]| {
+        let root = root.to_string();
+        async move {
+            let run = tokio::process::Command::new("git").args(args).current_dir(&root).stdin(std::process::Stdio::null()).output();
+            let out = tokio::time::timeout(std::time::Duration::from_secs(5), run).await.ok()?.ok()?;
+            out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        }
+    };
+    let named = git(&["branch", "--show-current"]).await?;
+    if !named.is_empty() { return Some(named); }
+    git(&["rev-parse", "--short", "HEAD"]).await.filter(|h| !h.is_empty())
 }
 
 /// The Store's agents, for the glue.
@@ -531,6 +577,7 @@ impl Loop {
         let queues = PromptQueues::new(core.data_dir.join("queued-prompts.json"), log, std::time::Duration::from_millis(250), now);
         Loop {
             core,
+            branches: HashMap::new(),
             issues,
             comms,
             back,
@@ -641,6 +688,7 @@ impl Loop {
             Work::Settled { handle, outcome } => self.settled(store, handle, outcome),
             Work::Mail(op) => self.mail(store, op),
             Work::Channels(op) => self.channels(store, op),
+            Work::Where(op) => self.whereabouts(store, op),
             Work::RunnerSend { agent, text, task } => {
                 self.runner_for(&agent);
                 let input = Input { text, task: Some(task), images: None };
@@ -678,6 +726,68 @@ impl Loop {
             Mail::Stop(id) => mb.stop(cx, &id),
             Mail::UserTask(id) => mb.user_task(&id),
         });
+    }
+
+    fn whereabouts(&mut self, store: &mut Store, op: Where) {
+        use podcode_core::turns::whereabouts::{locate, Place};
+        let real = |dir: &str| std::fs::canonicalize(dir).ok().map(|p| p.to_string_lossy().into_owned());
+        match op {
+            // noteWhereabouts: the last path inside a project says where the agent is.
+            Where::Note(id, paths) => {
+                let paths: Vec<String> = paths.as_array().map(|p| p.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+                if paths.is_empty() || !store.has_agent(&id) { return; }
+                let mut places: Vec<Place> = store.projects().filter_map(|p| Some(Place { root: real(str_of(p, "path"))?, project_id: str_of(p, "id").into(), branch: None, agent_id: None })).collect();
+                for a in store.agents() {
+                    let (Some(start), Some(wt)) = (super::lifecycle::start_project_id(a), a.get("worktree").filter(|w| w.is_object())) else { continue };
+                    if let Some(root) = real(str_of(wt, "path")) { places.push(Place { root, project_id: start.into(), branch: wt.get("branch").and_then(Value::as_str).map(str::to_string), agent_id: Some(str_of(a, "id").into()) }); }
+                }
+                if let Some(place) = paths.iter().rev().find_map(|p| locate(&canonical_path(p), &places).cloned()) {
+                    self.move_to(store, &id, &place.root, &place.project_id, place.branch.as_deref(), false);
+                }
+            }
+            // seedWhereabouts: a project agent starts each turn in its start folder.
+            Where::Seed(id) => {
+                let Some(agent) = store.agent(&id).cloned() else { return };
+                let Some(start) = super::lifecycle::start_project_id(&agent).map(str::to_string) else { return };
+                let wt = agent.get("worktree").filter(|w| w.is_object());
+                let dir = wt.map(|w| str_of(w, "path").to_string()).or_else(|| store.project(&start).map(|p| str_of(p, "path").to_string()));
+                let Some(root) = dir.and_then(|d| real(&d)) else { return };
+                let branch = wt.and_then(|w| w.get("branch")).and_then(Value::as_str).map(str::to_string);
+                self.move_to(store, &id, &root, &start, branch.as_deref(), false);
+            }
+            Where::MoveTo(id, place, fresh) => self.move_to(store, &id, str_of(&place, "root"), str_of(&place, "projectId"), place.get("branch").and_then(Value::as_str), fresh),
+        }
+    }
+
+    /// manager.ts moveTo: the agent's workingIn, then its branch once git answers (Cmd::Branch).
+    fn move_to(&mut self, store: &mut Store, id: &str, root: &str, project_id: &str, branch: Option<&str>, fresh: bool) {
+        let Some(agent) = store.agent_mut(id) else { return };
+        let now = now_ms();
+        let working = agent.get("workingIn").filter(|w| w.is_object()).cloned();
+        let same = working.as_ref().is_some_and(|w| str_of(w, "root") == root && str_of(w, "projectId") == project_id);
+        if same && !fresh {
+            agent["workingIn"]["at"] = json!(now);
+            store.save();
+            return;
+        }
+        let kept = if same { working.as_ref().and_then(|w| w.get("branch")).and_then(Value::as_str).map(str::to_string) } else { None };
+        let branch = branch.map(str::to_string).or(kept);
+        js::set(agent, "workingIn", json!({ "projectId": project_id, "root": root, "branch": branch, "at": now }));
+        store.save();
+        if !same { if let Some(a) = store.agent(id) { emit(&self.core, json!({ "type": "agent", "agent": a })); } }
+        // work.noteBranch is the Work slice's (ACH-403).
+        if branch.is_some() { return; }
+        if let (false, Some(found)) = (fresh, self.branches.get(root).cloned()) {
+            let _ = self.back.send(Cmd::Branch { agent: id.into(), root: root.into(), branch: found });
+            return;
+        }
+        let (back, agent, root) = (self.back.clone(), id.to_string(), root.to_string());
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                let branch = branch_of(&root).await;
+                let _ = back.send(Cmd::Branch { agent, root, branch });
+            });
+        }
     }
 
     fn channels(&mut self, store: &mut Store, op: Chan) {
@@ -723,6 +833,18 @@ impl Loop {
             Cmd::Approval { id, decision, reply } => {
                 let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
                 let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::Branch { agent, root, branch } => {
+                self.branches.insert(root.clone(), branch.clone());
+                let changed = store.agent_mut(&agent).and_then(|a| {
+                    let working = a.get_mut("workingIn").filter(|w| w.get("root").and_then(Value::as_str) == Some(root.as_str()))?;
+                    let now = working.get("branch").and_then(Value::as_str).map(str::to_string);
+                    (now != branch).then(|| { working["branch"] = json!(branch); })
+                });
+                if changed.is_some() {
+                    store.save();
+                    if let Some(a) = store.agent(&agent) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+                }
             }
             Cmd::SetLive { agent, key, value } => {
                 // ScopedRunner.setAutonomy: full needs a new provider, so it retires before the next
@@ -1341,12 +1463,12 @@ impl GlueHost for GHost<'_> {
     fn leads_stopped(&mut self, _id: &str) {}
     fn leads_hand_over(&mut self, _id: &str) {}
 
-    fn whereabouts_note(&mut self, _id: &str, _paths: &Value) {}
-    fn whereabouts_seed(&mut self, _id: &str) {}
+    fn whereabouts_note(&mut self, id: &str, paths: &Value) { self.push(Work::Where(Where::Note(id.into(), paths.clone()))); }
+    fn whereabouts_seed(&mut self, id: &str) { self.push(Work::Where(Where::Seed(id.into()))); }
     fn whereabouts_cwd_of(&mut self, id: &str) -> Result<String, String> {
         self.rt.providers.iter().filter(|((agent, _), _)| agent == id).max_by_key(|((_, g), _)| *g).map(|(_, p)| p.cwd.clone()).ok_or_else(|| "no folder".to_string())
     }
-    fn whereabouts_move_to(&mut self, _id: &str, _place: &Value, _refresh: bool) {}
+    fn whereabouts_move_to(&mut self, id: &str, place: &Value, refresh: bool) { self.push(Work::Where(Where::MoveTo(id.into(), place.clone(), refresh))); }
 
     fn runner_send(&mut self, id: &str, text: &str, task: &Value) { self.push(Work::RunnerSend { agent: id.into(), text: text.into(), task: task.clone() }); }
     fn runner_interrupt(&mut self, id: &str) { self.push(Work::Interrupt(id.into())); }
