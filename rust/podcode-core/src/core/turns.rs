@@ -72,6 +72,8 @@ pub enum Cmd {
     NewSession { agent: String, reply: Answer },
     /// POST /api/approvals/:id.
     Approval { id: String, decision: Value, reply: Answer },
+    /// PATCH /api/agents/:id with a new engine (manager.ts switchEngine), from lifecycle.rs.
+    SwitchEngine { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     /// POST /api/conversations/:id/stop (manager.ts stopConversation).
     StopConversation { id: String, reply: Answer },
     /// A line an engine host wrote.
@@ -143,7 +145,7 @@ impl TurnsService {
 
 /// SUPER_NAME (server/superAgent.ts) and ANTIGRAVITY_NO_SUPER (antigravity.ts).
 const SUPER_NAME: &str = "SuperAgent";
-const ANTIGRAVITY_NO_SUPER: &str = "The SuperAgent cannot run on Antigravity: a permission rule saved in agy can let a tool run without PodCode seeing it, and the SuperAgent must never edit. Pick Claude Code, Codex or OrcaCode for it.";
+pub const ANTIGRAVITY_NO_SUPER: &str = "The SuperAgent cannot run on Antigravity: a permission rule saved in agy can let a tool run without PodCode seeing it, and the SuperAgent must never edit. Pick Claude Code, Codex or OrcaCode for it.";
 
 /// manager.ts createSuper: the one SuperAgent, on Claude unless an engine is named (never agy), with
 /// its preset; then the issues view goes out (publishSuper).
@@ -239,6 +241,7 @@ impl Service for TurnsService {
         let handle = Handle { tx: tx.clone(), view: view.clone() };
         let _ = self.handle.set(handle.clone());
         let comms = self.comms.comms();
+        core.set_turns(Arc::new(Seams(handle.clone())));
         if let Some(comms) = &comms {
             let seams = Arc::new(Seams(handle.clone()));
             if let Some(wakeups) = &self.wakeups { wakeups.set_turns(seams.clone()); }
@@ -250,7 +253,7 @@ impl Service for TurnsService {
             eprintln!("podcode-core: {err}");
         }
         let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
-        let actor = Loop::new(core.clone(), comms, tx.clone(), view);
+        let actor = Loop::new(core.clone(), comms, self.issues.clone(), tx.clone(), view);
         // manager.ts shutdown: what waits and what runs now is what the next start replays and marks cut.
         let queues = actor.st.queues.clone();
         core.on_shutdown(Box::new(move || queues.freeze()));
@@ -332,6 +335,18 @@ impl TurnHost for Seams {
     }
 }
 
+impl super::runtime::TurnsControl for Seams {
+    fn busy(&self, agent: &str) -> bool { self.view().agents.get(agent).is_some_and(|a| a.busy) }
+    fn switch_engine(&self, agent: &str, change: Value) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), (u16, String)>> + Send>> {
+        let (tx, rx) = oneshot::channel();
+        let sent = self.0.tx.send(Cmd::SwitchEngine { agent: agent.into(), change, reply: tx }).is_ok();
+        Box::pin(async move {
+            if !sent { return Err((503, "The turn loop stopped.".to_string())); }
+            rx.await.unwrap_or_else(|_| Err((503, "The turn loop stopped.".to_string())))
+        })
+    }
+}
+
 impl CommsTokens for Seams {
     fn agent_for(&self, token: &str) -> Option<(String, bool)> { self.view().tokens.get(token).cloned() }
 }
@@ -401,6 +416,8 @@ enum Waiter {
     HostApproval { agent: String, generation: u64, id: String },
     /// agy's session/request_permission, as `control`: answered with control.result `{kind}`.
     AgyControl { agent: String, generation: u64, id: String, readonly: bool },
+    /// runner.dispose() in an engine switch: then the rest of the switch, and the route's answer.
+    Switched { agent: String, change: Value, reply: oneshot::Sender<Result<(), (u16, String)>> },
     /// OrcaCode's approval_request, as `control`: answered with control.result `{decision}`.
     OrcaControl { agent: String, generation: u64, id: String, read_only_shell: bool },
     /// A Claude control request ClaudePolicy asks the user about: `finish` gives the control.result.
@@ -446,6 +463,8 @@ struct Runners {
 
 pub struct Loop {
     core: Arc<Runtime>,
+    /// The issues an engine switch's handoff names (the ones the agent holds).
+    issues: Arc<super::issues::IssuesService>,
     comms: Option<Arc<Comms>>,
     back: engine::Back,
     view: Arc<RwLock<View>>,
@@ -476,6 +495,7 @@ fn trace(work: &Work) -> String {
         Work::Cmd(Cmd::Exited { agent, generation, code, .. }) => format!("exited {agent} g{generation} {code:?}"),
         Work::Cmd(Cmd::Tick) => "tick".into(),
         Work::Cmd(Cmd::MidTurnMail { agent, .. }) => format!("midTurnMail {agent}"),
+        Work::Cmd(Cmd::SwitchEngine { agent, .. }) => format!("switchEngine {agent}"),
         Work::Cmd(_) => "cmd".into(),
         Work::Event { agent, generation, event } => format!("event {agent} g{generation} {}", format!("{event:?}").chars().take(160).collect::<String>()),
         Work::Hook { agent, hook } => format!("hook {agent} {}", match hook { Hook::TurnStart(_) => "turnStart", Hook::TurnEnd(_) => "turnEnd", Hook::Ready => "ready", Hook::ErrorEntry(_) => "error", Hook::Closed(_) => "closed", Hook::Cancelled(..) => "cancelled", Hook::Retired => "retired" }),
@@ -499,12 +519,13 @@ impl Agents for StoreAgents<'_> {
 }
 
 impl Loop {
-    fn new(core: Arc<Runtime>, comms: Option<Arc<Comms>>, back: engine::Back, view: Arc<RwLock<View>>) -> Loop {
+    fn new(core: Arc<Runtime>, comms: Option<Arc<Comms>>, issues: Arc<super::issues::IssuesService>, back: engine::Back, view: Arc<RwLock<View>>) -> Loop {
         let log: podcode_core::turns::queues::Log = Arc::new(|line: &str| eprintln!("{line}"));
         let now: Arc<dyn Fn() -> f64 + Send + Sync> = Arc::new(|| now_ms() as f64);
         let queues = PromptQueues::new(core.data_dir.join("queued-prompts.json"), log, std::time::Duration::from_millis(250), now);
         Loop {
             core,
+            issues,
             comms,
             back,
             view,
@@ -524,6 +545,7 @@ impl Loop {
                 match cmd {
                     Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } | Cmd::StopConversation { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
                     Cmd::MidTurnMail { reply, .. } => { let _ = reply.send(None); }
+                    Cmd::SwitchEngine { reply, .. } => { let _ = reply.send(Err((503, "PodCode is closing.".into()))); }
                     _ => {}
                 }
                 continue;
@@ -696,6 +718,24 @@ impl Loop {
                 let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
                 let _ = reply.send(result.map(|()| Value::Null));
             }
+            Cmd::SwitchEngine { agent, change, reply } => {
+                // manager.ts update: the switch is reserved before anything waits, so a new task cannot
+                // slip in; the runner goes, then the agent moves to the new engine.
+                let name = store.agent(&agent).map(|a| str_of(a, "name").to_string());
+                let Some(name) = name else { let _ = reply.send(Err((404, "No agent with that id.".into()))); return };
+                if self.st.switching.contains(&agent) { let _ = reply.send(Err((409, format!("{name}'s engine is already being switched.")))); return; }
+                if self.rt.scoped.get(&agent).is_some_and(ScopedRunner::busy) {
+                    let _ = reply.send(Err((409, format!("{name} is in the middle of a turn. Switching its engine begins a fresh session, so wait until it finishes, or stop it."))));
+                    return;
+                }
+                self.st.switching.insert(agent.clone());
+                if self.rt.scoped.contains_key(&agent) {
+                    let handle = self.st.handle(Waiter::Switched { agent: agent.clone(), change, reply });
+                    self.scoped_call(store, &agent, |r, h| r.dispose(h, handle));
+                } else {
+                    self.switch_rest(store, &agent, &change, reply);
+                }
+            }
             Cmd::StopConversation { id, reply } => {
                 let result = match self.comms.clone() {
                     Some(comms) => comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.stop_conversation(cx, &id)).map_err(|e| TurnError::new(e.status, e.message)),
@@ -760,6 +800,72 @@ impl Loop {
         self.start_user_task(store, id, &prepared.text, &prepared.prompt, prepared.task.clone(), None, images, prepared.mentions_json(), entry_id.clone())?;
         if let Some(entry) = entry_id { self.st.taken.note(&entry); }
         Ok(())
+    }
+
+    /// manager.ts switchEngine after the runner is gone: the agent on its new engine with a fresh
+    /// session, the handoff its next turn opens with (homes.setHandoff), the transcript's line, and the
+    /// switch's end (finishSwitch: the mail that waited drains).
+    fn switch_rest(&mut self, store: &mut Store, agent: &str, change: &Value, reply: oneshot::Sender<Result<(), (u16, String)>>) {
+        use podcode_core::turns::handoff::{handoff_body, switched_text, Held};
+        self.st.tokens.remove(agent);
+        self.rt.scoped.remove(agent);
+        self.st.runner_ids.remove(agent);
+        let Some(record) = store.agent(agent).cloned() else {
+            self.st.switching.remove(agent);
+            let _ = reply.send(Err((404, "No agent with that id.".into())));
+            return;
+        };
+        let from = str_of(&record, "engine").to_string();
+        let to = str_of(change, "to").to_string();
+        // handoffFor: a handoff still waiting (a second switch before any turn) keeps its summary.
+        let homes = podcode_core::dreams::homes::AgentHomes::new(self.core.data_dir.join("agents"), Arc::new(super::dreams::SystemClock));
+        let who = podcode_core::dreams::Agent { id: agent.into(), name: str_of(&record, "name").into(), instructions: str_of(&record, "instructions").into() };
+        let handoff = match homes.handoff(&who).ok().flatten() {
+            Some(mut pending) => { pending["to"] = json!(to); pending }
+            None => {
+                let held: Vec<Held> = self.issues.issues().and_then(|i| i.store.issues().ok()).unwrap_or_default().iter()
+                    .filter_map(|i| serde_json::to_value(i).ok())
+                    .filter(|i| !matches!(str_of(i, "status"), "done" | "canceled"))
+                    .filter(|i| i.get("claim").and_then(|c| c.get("agentId")).or_else(|| i.get("agentId")).and_then(Value::as_str) == Some(agent))
+                    .map(|i| Held { key: str_of(&i, "key").into(), title: str_of(&i, "title").into(), status: str_of(&i, "status").into() }).collect();
+                let entries = self.recent_entries(agent, 400);
+                let branch = record.get("worktree").and_then(|w| w.get("branch")).and_then(Value::as_str);
+                json!({ "from": from, "to": to, "body": handoff_body(&entries, record.get("lastSummary").and_then(Value::as_str), &held, branch) })
+            }
+        };
+        if let Some(a) = store.agent_mut(agent) {
+            js::set(a, "engine", json!(to));
+            js::set(a, "model", change.get("model").cloned().unwrap_or(json!("")));
+            js::set(a, "effort", change.get("effort").cloned().unwrap_or(json!("")));
+            match change.get("tier").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+                Some(t) => js::set(a, "serviceTier", json!(t)),
+                None => { if let Some(m) = a.as_object_mut() { m.shift_remove("serviceTier"); } }
+            }
+            js::set(a, "sessionId", Value::Null);
+            if let Some(m) = a.as_object_mut() { for key in ["sessionCwd", "context", "threadUsage"] { m.shift_remove(key); } }
+            if str_of(a, "status") == "error" { js::set(a, "status", json!("idle")); }
+            js::set(a, "error", Value::Null);
+        }
+        if let Err(err) = homes.set_handoff(&who, Some(&handoff)) { eprintln!("podcode-core: the handoff for {} was not kept: {}", who.name, err.message); }
+        self.add_entry(store, agent, json!({ "id": uuid(), "kind": "system", "text": switched_text(&to), "sessionStart": true, "engineSwitch": { "from": from, "to": to } }));
+        store.save();
+        if let Some(a) = store.agent(agent) { emit(&self.core, json!({ "type": "agent", "agent": a })); }
+        // finishSwitch.
+        self.st.switching.remove(agent);
+        self.st.work.push_back(Work::Mail(Mail::Drain(agent.into())));
+        if self.st.after_switch.remove(agent) { self.st.work.push_back(Work::AfterSwitch(agent.into())); }
+        let _ = reply.send(Ok(()));
+    }
+
+    /// store.readEntries(id, limit): the transcript's last entries, merged by id as the app reads them.
+    fn recent_entries(&self, agent: &str, limit: usize) -> Vec<Value> {
+        let path = self.core.data_dir.join("transcripts").join(format!("{agent}.jsonl"));
+        let mut transcript = crate::transcripts::Transcript::new();
+        let _ = transcript.sync(&path);
+        let mut out = Vec::new();
+        transcript.write_entries(None, &mut out);
+        let all: Vec<Value> = serde_json::from_slice(&out).unwrap_or_default();
+        all[all.len().saturating_sub(limit)..].to_vec()
     }
 
     /// manager.ts addEntry, through the core's one writer (core::entries, ACH-384). A failed write is
@@ -1113,6 +1219,7 @@ impl Loop {
                 let kind = if !allow { "reject_once" } else if always && !readonly { "allow_always" } else { "allow_once" };
                 self.answer(&agent, generation, json!({ "t": "control.result", "runner": agent, "id": id, "response": { "kind": kind } }));
             }
+            Waiter::Switched { agent, change, reply } => self.switch_rest(store, &agent, &change, reply),
             Waiter::OrcaControl { agent, generation, id, read_only_shell } => {
                 let decision = outcome.unwrap_or_else(|_| json!({ "allow": false }));
                 let allow = decision.get("allow") == Some(&json!(true));
@@ -1445,7 +1552,15 @@ impl ScopedHost for SHost<'_> {
                 Some(comms) => comms.with_mail_in(core, self.store, |mb, cx| mb.prepare_prompt(cx, self.agent, &input.text)).unwrap_or_else(|_| input.text.clone()),
                 None => input.text.clone(),
             };
-            built.refreshed(&mailed)
+            // withHandoff: an engine switch's summary opens the new session's first turn, once.
+            let handed = match built.homes.handoff(&built.who).ok().flatten() {
+                Some(handoff) => {
+                    let _ = built.homes.set_handoff(&built.who, None);
+                    format!("{}{mailed}", podcode_core::turns::handoff::handoff_note(str_of(&handoff, "from"), str_of(&handoff, "to"), str_of(&handoff, "body")))
+                }
+                None => mailed,
+            };
+            built.refreshed(&handed)
         };
         let fresh = if claude { starts_claude } else { engine == "antigravity" || agent.get("sessionId").and_then(Value::as_str).is_none_or(str::is_empty) };
         let instructions = if fresh { built.whole() } else { String::new() };

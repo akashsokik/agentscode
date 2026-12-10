@@ -170,6 +170,52 @@ test('stop ends the running turn; a new session starts the next turn fresh', asy
   }
 });
 
+test('an engine switch ends the session; the next turn starts fresh on the new engine with the handoff', async () => {
+  const t = await start();
+  const s = await t.ws();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    await t.api.send(ada.id, 'Work on agy');
+    const first = await t.engines.nextTurn({ engine: 'agy', text: 'Work on agy' });
+    const ending = mark(s);
+    await first.complete('Done on agy.');
+    await agentWhen(s, ada.id, settled, 'the agy turn ended', ending);
+
+    // manager.ts switchEngine (ACH-154): the runner goes, the session is dropped, the line is written.
+    const switching = mark(s);
+    // The runner frees itself just after the turn's last event, so a switch at once may still find
+    // it in the turn (409): try again for a moment.
+    let patched = await t.http('PATCH', `/api/agents/${ada.id}`, { engine: 'codex' });
+    for (let i = 0; i < 40 && patched.status === 409 && /middle of a turn/.test(patched.text); i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      patched = await t.http('PATCH', `/api/agents/${ada.id}`, { engine: 'codex' });
+    }
+    assert.equal(patched.status, 200, patched.text);
+    assert.equal(patched.json.engine, 'codex');
+    assert.equal(patched.json.sessionId, null);
+    await agentWhen(s, ada.id, a => (a as Agent & { engine?: string }).engine === 'codex', 'Ada on codex', switching);
+    const line = await entryWhen(s, ada.id, e => e.kind === 'system' && e.text === 'Switched to Codex, new session.', 'the switch line');
+    assert.ok(line);
+
+    await t.api.send(ada.id, 'Work on codex');
+    const next = await t.engines.nextTurn({ engine: 'codex', text: 'Work on codex' });
+    assert.equal(next.fresh, true, 'a new session on the new engine');
+    assert.match(next.prompt, /your engine was switched/, 'the first turn opens with the handoff');
+    const done = mark(s);
+    await next.complete('Done on codex.');
+    await agentWhen(s, ada.id, settled, 'the codex turn ended', done);
+
+    // The handoff is given once: the turn after it has none.
+    await t.api.send(ada.id, 'Again on codex');
+    const again = await t.engines.nextTurn({ engine: 'codex', text: 'Again on codex' });
+    assert.doesNotMatch(again.prompt, /your engine was switched/);
+    await again.complete('Again.');
+  } finally {
+    await s.close();
+    await t.stop();
+  }
+});
+
 test('a prompt queued behind a turn survives a restart; the cut turn is not run again', async () => {
   const t = await start();
   try {
