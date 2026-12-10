@@ -126,7 +126,7 @@ import { WorkOwners } from './workOwners.ts';
 import { listArchive, type ArchivedAgent } from './agentArchive.ts';
 import { mentionsBranch } from '../shared/work.ts';
 import { forbiddenGit, gatedVerbs } from '../shared/gitGuard.ts';
-import { ensurePushGuard, installPushGuard, issueOverride, mainLines, pushRemotes } from './pushGuard.ts';
+import { ensurePushGuard, installPushGuard, issuePushOverride, mainLines, pushRemotes } from './pushGuard.ts';
 import { readGit } from './work.ts';
 import { reviewSandbox, type SandboxOptions, type SandboxResult } from './reviewSandbox.ts';
 import { mergeIssue, type MergeIssueOptions, type MergeIssueResult } from './mergeIssue.ts';
@@ -2692,7 +2692,7 @@ export class AgentManager {
       // A force-push the user approved: one token, good for one push, which PodCode's push check accepts.
       // Only from your yes to this exact push: with the switch off it acts without a token, so the
       // push check still refuses overwriting anything already pushed (a new branch needs none).
-      const override = kind === 'force_push' && verdict === 'ask' && approval && forcePush ? issueOverride(forcePush) : null;
+      const override = kind === 'force_push' && verdict === 'ask' && approval && forcePush ? await issuePushOverride(forcePush) : null;
       const criteria = override
         ? `Do exactly this push, once, with PODCODE_PUSH_OVERRIDE=${override} in its environment (it works for one push only), and report_result with evidence (commands and their output).`
         : `Do exactly this ${kind.replace('_', ' ')} step and report_result with evidence (commands and their output).${input.backup ? ` Backup: ${input.backup}.` : ''} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.`;

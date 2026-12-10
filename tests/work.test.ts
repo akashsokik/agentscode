@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { createApp } from '../server/app.ts';
 import { countChanges, isReadOnlyGit, MergeRecords, parseWorktrees, readGit, taskRefs, WorkService, type GitRunner } from '../server/work.ts';
-import { mentionsBranch, namesInMergeSubject, parseDecorations } from '../shared/work.ts';
+import { mentionsBranch, namesInMergeSubject, parseDecorations, codePointCompare } from '../shared/work.ts';
 import { edgePath, layoutGraph } from '../shared/graph.ts';
 import type { Agent, PeerMessage, Project } from '../shared/types.ts';
 import { harness, tempDir } from './helpers.ts';
@@ -840,4 +840,30 @@ test('sparse graph retains Git ancestry order across omitted commits in stacked 
   assert.ok(index(tips[1]) >= 0 && index(tips[0]) > index(tips[1]), 'descendant B appears before ancestor A even with a gap');
   const onMain = new Set(git(repo, 'rev-list', '--first-parent', 'main').split('\n'));
   for (const c of view.graph) if (onMain.has(c.hash)) assert.equal(c.lane, 0);
+});
+
+test('cleanup branches come in code-point order, the same on every machine and in Rust, not the locale\'s (ACH-354)', async () => {
+  const { dir, repo, project } = setup();
+  // Where ICU and code points disagree: case (Z before a; ICU puts it last) and punctuation ('-' before
+  // '_'; ICU the other way). Not feat/B beside feat/b: a case-insensitive disk cannot hold both refs.
+  for (const branch of ['feat/Zed', 'feat/a-x', 'feat/a_x']) {
+    git(repo, 'checkout', '-q', '-b', branch, 'main');
+    commit(repo, `${branch.replace('/', '-')}.txt`, branch, `work on ${branch}`);
+    git(repo, 'checkout', '-q', 'main');
+    merge(repo, branch, `Merge ${branch}`);
+  }
+  const view = await service(dir).project(project, true);
+  const names = view.cleanup.branches.map(b => b.name);
+  assert.deepEqual(names, ['feat/Zed', 'feat/a', 'feat/a-x', 'feat/a_x', 'feat/b', 'feat/c']);
+  assert.notDeepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')), 'the locale would order these otherwise');
+});
+
+test('codePointCompare orders by code point: case, punctuation and characters past U+FFFF as Rust does', () => {
+  const names = ['z', 'feat/a_x', 'é', '￿', '😀', 'feat/B', 'feat/a-x', 'feat/a', 'feat/a'];
+  assert.deepEqual([...names].sort(codePointCompare), ['feat/B', 'feat/a', 'feat/a', 'feat/a-x', 'feat/a_x', 'z', 'é', '￿', '😀']);
+  assert.equal(codePointCompare('a', 'ab'), -1);
+  assert.equal(codePointCompare('ab', 'a'), 1);
+  assert.equal(codePointCompare('', ''), 0);
+  // Plain sort() compares UTF-16 units: it puts the emoji (D83D DE00) before U+FFFF; Rust does not.
+  assert.deepEqual(['￿', '😀'].sort(), ['😀', '￿']);
 });

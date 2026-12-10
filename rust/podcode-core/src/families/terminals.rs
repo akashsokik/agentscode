@@ -79,12 +79,18 @@ fn decode(segment: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Which of this family's routes a request is, as Express matches them: fixed segments in any case,
-/// one trailing slash allowed.
+/// Which of this family's routes a request is, as TypeScript matches them. The HTTP routes as Express
+/// does here: case-sensitive (server/app.ts sets case sensitive routing), one trailing slash allowed,
+/// the id decoded. The socket as app.ts's upgrade handler does: /^\/ws\/terminal\/([\w-]{1,64})$/ on
+/// the raw path.
 fn route(method: &Method, path: &str, upgrade: bool) -> Option<Route> {
+    if let Some(id) = path.strip_prefix("/ws/terminal/") {
+        let ok = (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+        return (ok && *method == Method::GET && upgrade && !is_remote(id)).then(|| Route::Socket(id.to_string()));
+    }
     let path = path.strip_suffix('/').filter(|p| !p.is_empty()).unwrap_or(path);
     let parts: Vec<&str> = path.split('/').skip(1).collect();
-    let fixed = |i: usize, want: &str| parts.get(i).is_some_and(|p| p.eq_ignore_ascii_case(want));
+    let fixed = |i: usize, want: &str| parts.get(i).is_some_and(|p| *p == want);
     match parts.len() {
         2 if fixed(0, "api") && fixed(1, "terminals") => match *method {
             Method::GET => Some(Route::List),
@@ -97,10 +103,6 @@ fn route(method: &Method, path: &str, upgrade: bool) -> Option<Route> {
             (!is_remote(&id)).then_some(Route::Close(id))
         }
         3 if fixed(0, "api") && fixed(1, "projects") && *method == Method::DELETE => Some(Route::RemoveProject(decode(parts[2]))),
-        3 if fixed(0, "ws") && fixed(1, "terminal") && *method == Method::GET && upgrade => {
-            let id = decode(parts[2]);
-            (!is_remote(&id)).then_some(Route::Socket(id))
-        }
         _ => None,
     }
 }
@@ -435,7 +437,12 @@ mod tests {
     #[test]
     fn routes_as_express_matches_them_and_paired_machines_stay_typescript() {
         assert_eq!(route(&Method::GET, "/api/terminals", false), Some(Route::List));
-        assert_eq!(route(&Method::GET, "/API/Terminals/", false), Some(Route::List));
+        assert_eq!(route(&Method::GET, "/api/terminals/", false), Some(Route::List), "one trailing slash, as Express allows");
+        // Case-sensitive, as Express is here: another casing is no route, so TypeScript answers it (404).
+        assert_eq!(route(&Method::GET, "/API/Terminals/", false), None);
+        assert_eq!(route(&Method::GET, "/api/Terminals", false), None);
+        assert_eq!(route(&Method::GET, "/api/terminals/BUSY", false), None);
+        assert_eq!(route(&Method::DELETE, "/Api/projects/p1", false), None);
         assert_eq!(route(&Method::POST, "/api/terminals", false), Some(Route::Create));
         assert_eq!(route(&Method::GET, "/api/terminals/busy", false), Some(Route::Busy));
         assert_eq!(route(&Method::DELETE, "/api/terminals/term_0123456789ab", false), Some(Route::Close("term_0123456789ab".into())));
@@ -443,6 +450,15 @@ mod tests {
         assert_eq!(route(&Method::GET, "/ws/terminal/term_1", true), Some(Route::Socket("term_1".into())));
         assert_eq!(route(&Method::GET, "/ws/terminal/term_1", false), None, "a socket only as an upgrade");
         assert_eq!(route(&Method::GET, "/ws/terminal/mach_0123abcd--term_1", true), None);
+        // The socket exactly as the upgrade handler's pattern: no other casing, no trailing slash, no
+        // encoded or other characters, at most 64 of them.
+        assert_eq!(route(&Method::GET, "/WS/terminal/term_1", true), None);
+        assert_eq!(route(&Method::GET, "/ws/Terminal/term_1", true), None);
+        assert_eq!(route(&Method::GET, "/ws/terminal/term_1/", true), None);
+        assert_eq!(route(&Method::GET, "/ws/terminal/term%5F1", true), None);
+        assert_eq!(route(&Method::GET, "/ws/terminal/", true), None);
+        assert_eq!(route(&Method::GET, &format!("/ws/terminal/{}", "a".repeat(64)), true), Some(Route::Socket("a".repeat(64))));
+        assert_eq!(route(&Method::GET, &format!("/ws/terminal/{}", "a".repeat(65)), true), None);
         assert_eq!(route(&Method::DELETE, "/api/projects/p1", false), Some(Route::RemoveProject("p1".into())));
         assert_eq!(route(&Method::PATCH, "/api/projects/p1", false), None);
         assert_eq!(route(&Method::GET, "/api/terminals/a/b", false), None);

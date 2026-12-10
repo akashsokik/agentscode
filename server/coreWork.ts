@@ -7,13 +7,13 @@ import { HttpError } from './errors.ts';
 export function mountCoreWork(app: Express, manager: AgentManager, auth: UserAuth): void {
   app.post('/api/internal/work/:operation', (req, res) => {
     if (!auth.allowsCore?.(req.headers)) throw new HttpError(403, 'The core bridge requires the run key.');
-    const { project, fresh, version, rows } = req.body ?? {};
+    const { project, fresh, version, rows, merges } = req.body ?? {};
     if ((project !== null && project !== undefined && typeof project !== 'string') || typeof fresh !== 'boolean') throw new HttpError(400, 'Invalid core Work request.');
     const projects = project ? [manager.project(project)] : manager.snapshot().projects;
     res.setHeader('Cache-Control', 'no-store');
     if (req.params.operation === 'context') res.json(manager.work.coreContext(projects, fresh));
     else if (req.params.operation === 'result' && typeof version === 'string' && Array.isArray(rows)) {
-      res.json({ accepted: manager.work.coreResult(projects, fresh, version, rows) });
+      res.json({ accepted: manager.work.coreResult(projects, fresh, version, rows, Array.isArray(merges) ? merges : undefined) });
     } else throw new HttpError(400, 'Unknown core Work operation.');
   });
 }

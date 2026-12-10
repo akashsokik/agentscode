@@ -124,11 +124,19 @@ async fn answer(ctx: &Context, headers: &hyper::HeaderMap, ask: &Ask) -> Option<
     let cache = source.get("cache")?.as_array()?;
     if cache.len() != projects.len() { return None; }
     let facts = Facts { agents: &agents, merges: source.get("merges")?, forwards: source.get("forwards")?, owners: source.get("owners")? };
-    let mut rows = Vec::new();
+    let (mut rows, mut merges) = (Vec::new(), Vec::new());
     for (project, hit) in projects.iter().zip(cache) {
-        rows.push(if hit.is_null() { work::project_view_live(project, &facts, Some(&live)).await.ok()? } else { hit.get("view")?.clone() });
+        if hit.is_null() {
+            let built = work::project_view_live(project, &facts, Some(&live)).await.ok()?;
+            rows.push(built.row);
+            // What TS's build hands onMerges (issue auto-close): TS calls it with its own records (ACH-354).
+            merges.push(built.merges.map(|(root, hashes)| json!({ "root": root, "hashes": hashes })).unwrap_or(Value::Null));
+        } else {
+            rows.push(hit.get("view")?.clone());
+            merges.push(Value::Null);
+        }
     }
-    let result = bridge(ctx, headers, "result", json!({"project":ask.project,"fresh":ask.fresh,"version":version,"rows":rows})).await?;
+    let result = bridge(ctx, headers, "result", json!({"project":ask.project,"fresh":ask.fresh,"version":version,"rows":rows,"merges":merges})).await?;
     if !result.get("accepted")?.as_bool()? { return None; }
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
     serde_json::to_vec(&json!({"projects":rows,"at":now})).ok()

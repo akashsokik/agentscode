@@ -53,16 +53,28 @@ export const probeProcess: ProcessProbe = pid => {
       const name = /^"([^"]+)","(\d+)"/m.exec(out);
       return name && Number(name[2]) === pid ? { name: name[1].replace(/\.exe$/i, '') } : null;
     }
-    const out = execFileSync('ps', ['-o', 'lstart=,comm=', '-p', String(pid)], { encoding: 'utf8', timeout: 5_000, env: { ...process.env, LC_ALL: 'C', LANG: 'C' } }).trim();
+    const ps = (field: string) => execFileSync('ps', ['-o', field, '-p', String(pid)], { encoding: 'utf8', timeout: 5_000, env: { ...process.env, LC_ALL: 'C', LANG: 'C' } }).trim();
     // "Fri Dec  4 22:29:03 2026 /path/to/podcode-core": five fields of start time, then the command.
-    const match = /^(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.+)$/.exec(out);
+    const match = /^(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.+)$/.exec(ps('lstart=,comm='));
     if (!match) return null;
     const started = Date.parse(match[1]);
-    return { name: path.basename(match[2].trim()), ...(Number.isFinite(started) ? { startedAt: started } : {}) };
+    // On Linux comm is the main thread's name, which Node sets to "MainThread": argv[0] says what ran.
+    return { name: programName(match[2].trim(), ps('args=')), ...(Number.isFinite(started) ? { startedAt: started } : {}) };
   } catch {
     return null; // ps exits 1 when there is no such process
   }
 };
+
+/**
+ * The program's name (ACH-359): podcode-core when ps's comm is podcode-core (macOS gives its path, a
+ * Rust binary on Linux its name) or argv[0] is podcode-core or a path to it; else comm's last part.
+ * argv[0] is read up to its first space, so another program's argument never counts.
+ */
+export function programName(comm: string, args = ''): string {
+  const name = path.basename(comm);
+  const argv0 = args.split(/\s+/)[0] ?? '';
+  return name === 'podcode-core' || /(^|\/)podcode-core$/.test(argv0) ? 'podcode-core' : name;
+}
 
 /** ps gives the start time to the second, and the core takes the lock just after it starts. */
 const START_SLACK_MS = 2_000;

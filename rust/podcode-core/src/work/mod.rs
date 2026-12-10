@@ -13,11 +13,12 @@
 //! The graph reserves active branch tips within its 20 rows and retains TS's owner attribution.
 //! Git status disables filter drivers; filesystem and owner writes remain solely in TS.
 //!
-//! Two or more cleanup branches decline: TypeScript sorts them with `localeCompare`, whose order
-//! depends on the machine's ICU locale.
+//! Cleanup branches come in code-point order, as TypeScript sorts them since ACH-354 (it used
+//! localeCompare, the machine's ICU locale, and this slice forwarded two or more).
 
 pub mod git;
 pub mod graph;
+pub mod merges;
 pub mod text;
 pub mod worktrees;
 
@@ -125,29 +126,6 @@ fn truthy(value: &Value) -> bool {
     }
 }
 
-/// The records MergeRecords lists for this repository: none, or the slice declines.
-fn no_records(file: &Value, root: &str, which: &str) -> Result<(), Declined> {
-    match file.get(root) {
-        None | Some(Value::Null) => Ok(()),
-        Some(Value::Array(list)) if list.is_empty() => Ok(()),
-        _ => decline(format!("{which} has records for this repository")),
-    }
-}
-
-/// Whether `captureMerges` would read this reflog line (`%H %gd %gs`) as a merge into `default_branch`.
-pub fn merge_entry(line: &str, default_branch: &str) -> bool {
-    let mut parts = line.split('\x1f');
-    let hash = parts.next().unwrap_or("");
-    let what = parts.nth(1).unwrap_or("");
-    let Some(rest) = what.strip_prefix("merge ") else { return false };
-    let name_len = rest.find(|c: char| c == ':' || js_space(c)).unwrap_or(rest.len());
-    if name_len == 0 || !rest[name_len..].starts_with(':') {
-        return false;
-    }
-    let branch = &rest[..name_len];
-    !hash.is_empty() && branch != default_branch && !["origin/", "upstream/", "refs/remotes/"].iter().any(|p| branch.starts_with(p))
-}
-
 /// `neverUsed`: a branch whose reflog has only "branch: Created from ..." entries.
 fn never_used(log: &GitResult) -> bool {
     if !log.ok {
@@ -197,25 +175,53 @@ async fn facts(project: &Project) -> Result<Option<(Repo, Vec<text::Worktree>)>,
 /// One project's row of the Work view, or why TypeScript must answer it.
 #[cfg(test)]
 pub async fn project_view(project: &Project, facts_in: &Facts<'_>) -> Result<Value, Declined> {
-    project_view_live(project, facts_in, None).await
+    project_view_live(project, facts_in, None).await.map(|built| built.row)
+}
+
+/// A row Rust built, and what TypeScript's build would have handed `onMerges`: the repository and the
+/// hashes of its verified records (None for a folder that is no git repository: TS returns early).
+pub struct Built {
+    pub row: Value,
+    pub merges: Option<(String, Vec<String>)>,
 }
 
 /// With a current TS bridge snapshot this slice also proves open worktree rows.
-pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Option<&worktrees::Live>) -> Result<Value, Declined> {
-    let Some((repo, worktrees)) = facts(project).await? else { return Ok(empty(project)) };
+pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Option<&worktrees::Live>) -> Result<Built, Declined> {
+    let Some((repo, worktrees)) = facts(project).await? else { return Ok(Built { row: empty(project), merges: None }) };
     let Repo { root, default_branch: db, remote } = repo.clone();
     let cwd = PathBuf::from(&root);
 
-    // captureMerges: nothing recorded, nothing new to record.
-    no_records(facts_in.merges, &root, "work/merges.json")?;
-    no_records(facts_in.forwards, &root, "issue-links/fast-forwards.json")?;
+    // captureMerges and captureOwners: what is recorded, unless TypeScript would write first.
     let reflog = run(&["reflog", "show", "--date=unix", "--format=%H%x1f%gd%x1f%gs", &format!("refs/heads/{db}")], &cwd).await?;
-    if reflog.out.split('\n').any(|line| merge_entry(line, &db)) {
-        return decline("the default branch's reflog has a merge");
-    }
+    let all_records = merges::capture(&reflog, facts_in, &root, &db, &cwd, live).await?;
+    merges::owners_unchanged(&reflog, &facts_in.owners[&project.id], &db)?;
 
-    let in_progress = if let Some(live) = live {
-        worktrees::rows(project, &repo, &worktrees, facts_in, live).await?
+    // The default branch's recent first-parent history; what local main has that origin's does not.
+    let log = run(&["log", "--first-parent", "-200", "--format=%H%x1f%T%x1f%P%x1f%s%x1f%ct", &db], &cwd).await?;
+    let main_commits: Vec<merges::MainCommit> = log.out.split('\n').filter(|l| !l.is_empty()).map(|l| {
+        let mut f = l.split('\x1f');
+        merges::MainCommit { hash: f.next().unwrap_or("").to_string(), tree: f.next().unwrap_or("").to_string() }
+    }).collect();
+    let history: Vec<&str> = main_commits.iter().map(|c| c.hash.as_str()).collect();
+    let mut local: HashSet<String> = HashSet::new();
+    if let Some(remote) = &remote {
+        let ahead = run(&["rev-list", "--first-parent", &format!("{remote}..{db}")], &cwd).await?;
+        local = ahead.out.split('\n').filter(|h| !h.is_empty()).map(str::to_string).collect();
+    }
+    let not_pushed = local.len();
+
+    // Where each record is on main now, its evidence, and the branches each verified merge holds.
+    let mapped = merges::mapped(&all_records, &main_commits, &db, &cwd).await?;
+    let evidence = merges::evidence(&all_records, &mapped, &db, &cwd).await?;
+    let verified: Vec<merges::Record> = all_records.into_iter().filter(|r| evidence.contains_key(&r.hash)).collect();
+    let verified_hashes: Vec<String> = verified.iter().map(|r| r.hash.clone()).collect();
+    let records: Vec<merges::Record> = verified.into_iter().filter(|r| !r.fast_forward).collect();
+    let by_record = merges::merged_branches(&records, &cwd).await?;
+    let record_of = |name: &str| by_record.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+    let merged = merges::merged_list(&records, &mapped, &evidence, remote.is_some(), &local, facts_in.agents)?;
+
+    let (in_progress, folders) = if let Some(live) = live {
+        worktrees::rows(project, &repo, &worktrees, facts_in, live, &|name| record_of(name).is_some()).await?
     } else {
         let real_root = real_or_self(Path::new(&root));
         for wt in &worktrees {
@@ -224,38 +230,52 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
                 return decline("an open worktree needs live TS context");
             }
         }
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
 
-    // The default branch's recent first-parent history; what local main has that origin's does not.
-    let log = run(&["log", "--first-parent", "-200", "--format=%H%x1f%T%x1f%P%x1f%s%x1f%ct", &db], &cwd).await?;
-    let history: Vec<&str> = log.out.split('\n').filter(|l| !l.is_empty()).map(|l| l.split('\x1f').next().unwrap_or("")).collect();
-    let mut not_pushed = 0;
-    if let Some(remote) = &remote {
-        let ahead = run(&["rev-list", "--first-parent", &format!("{remote}..{db}")], &cwd).await?;
-        not_pushed = ahead.out.split('\n').filter(|h| !h.is_empty()).collect::<HashSet<_>>().len();
-    }
 
-    // Branches whose work is on main by git (no records here); never main itself or backup/*.
+    // Branches whose work is on main, by a record or by git; never main itself or backup/*.
     let heads = run(&["for-each-ref", "--format=%(refname:short)%1f%(objectname)", "refs/heads"], &cwd).await?;
     worktrees::unchanged_owners(project, &repo, &in_progress, &heads.out, facts_in).await?;
     let mut branches = Vec::new();
     for line in heads.out.split('\n').filter(|l| !l.is_empty()) {
         let mut parts = line.split('\x1f');
         let (name, tip) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        if name.is_empty() || tip.is_empty() || name == db || name.starts_with("backup/") || worktrees.iter().any(|w| w.branch.as_deref() == Some(name)) {
+        if name.is_empty() || tip.is_empty() || name == db || name.starts_with("backup/") {
+            continue;
+        }
+        // Checked out somewhere: offered only when that folder is on the cleanup list (removed with it).
+        let at = worktrees.iter().find(|w| w.branch.as_deref() == Some(name)).map(|w| w.path.clone());
+        if at.as_ref().is_some_and(|at| !folders.iter().any(|f| f["path"].as_str() == Some(at))) {
             continue;
         }
         if never_used(&run(&["reflog", "show", "--format=%gs", &format!("refs/heads/{name}")], &cwd).await?) {
             continue;
         }
-        if run(&["merge-base", "--is-ancestor", tip, &db], &cwd).await?.ok {
-            branches.push(json!({ "name": name, "by": "git" }));
+        let record = record_of(name);
+        if record.is_none() && !run(&["merge-base", "--is-ancestor", tip, &db], &cwd).await?.ok {
+            continue;
         }
+        // { name, by, evidence?, backup?, inFolder?, agentName? } in TypeScript's key order.
+        let mut b = Map::new();
+        b.insert("name".into(), json!(name));
+        b.insert("by".into(), json!(if record.is_some() { "record" } else { "git" }));
+        if let Some(proof) = record.and_then(|r| evidence.get(&r.hash)) {
+            b.insert("evidence".into(), json!(proof.kind()));
+            if let merges::Evidence::Backup(backup) = proof {
+                b.insert("backup".into(), json!(backup));
+            }
+        }
+        if let Some(at) = &at {
+            b.insert("inFolder".into(), json!(at));
+        }
+        if let Some(first) = record.and_then(|r| r.names.first()).filter(|n| !n.is_empty()) {
+            b.insert("agentName".into(), json!(first));
+        }
+        branches.push(Value::Object(b));
     }
-    if branches.len() > 1 {
-        return decline("two or more cleanup branches: localeCompare's order is the machine's locale");
-    }
+    // Code-point order (ACH-354): `str`'s own order, as TypeScript's codePointCompare.
+    branches.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
 
     let tips: Vec<&Value> = in_progress.iter().filter(|r| !worktrees::stale(r, live.map(|l| l.now).unwrap_or(0))).collect();
     let format = "--format=%H%x1f%P%x1f%T%x1f%s%x1f%ct%x1f%D";
@@ -288,7 +308,14 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
         let field = |i: usize| fields.get(i).copied();
         let hash = field(0).unwrap_or("");
         let subject = field(3).unwrap_or("");
-        let named = names_in_merge_subject(subject);
+        let tree = field(2).unwrap_or("");
+        // The record of this commit, or of the commit with its tree (a rewritten merge).
+        let record = records.iter().find(|r| r.hash == hash).or_else(|| records.iter().find(|r| r.tree.as_deref() == Some(tree)));
+        let named = match record.filter(|r| !r.names.is_empty()) {
+            Some(r) => r.names.clone(),
+            None => names_in_merge_subject(subject),
+        };
+        let reviewer = record.and_then(|r| r.value.get("reviewer")).filter(|v| truthy(v)).cloned();
         let recorded = if named.is_empty() { owners.and_then(|c| c.get(hash)).filter(|o| truthy(o)) } else { None };
         let (names, agent_ids): (Vec<Value>, Vec<Value>) = match recorded {
             Some(owner) => (vec![owner.get("name").cloned().unwrap_or(Value::Null)], vec![owner.get("agentId").cloned().unwrap_or(Value::Null)]),
@@ -307,16 +334,26 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
             Some(_) => return decline("an owner record whose name is not a string"),
         };
         inputs.push(graph::Input { hash: hash.to_string(), parents: parents.clone(), key: key.clone(), merge_key });
-        commits.push((hash.to_string(), parents, subject.to_string(), at, names, agent_ids, refs, is_head));
+        commits.push((hash.to_string(), parents, subject.to_string(), at, names, agent_ids, reviewer, refs, is_head));
     }
     let layout = graph::layout(&inputs, Some("main"));
     let mut graph_rows = Vec::new();
-    for (i, (hash, parents, subject, at, names, agent_ids, refs, is_head)) in commits.into_iter().enumerate() {
+    for (i, (hash, parents, subject, at, names, agent_ids, reviewer, refs, is_head)) in commits.into_iter().enumerate() {
         let merge = parents.len() > 1;
         let row = &layout.rows[i];
-        // { hash, parents, subject, at, merge, names, agentIds, refs, head, key, lane }: `key` keeps its
-        // place and `lane` comes last, as `{ ...c, lane, key }` writes it.
-        graph_rows.push(json!({ "hash": hash, "parents": parents, "subject": subject, "at": at, "merge": merge, "names": names, "agentIds": agent_ids, "refs": refs, "head": is_head, "key": row.key, "lane": row.lane }));
+        // { hash, parents, subject, at, merge, names, agentIds, reviewer?, refs, head, key, lane }: `key`
+        // keeps its place and `lane` comes last, as `{ ...c, lane, key }` writes it.
+        let mut c = Map::new();
+        for (k, v) in [("hash", json!(hash)), ("parents", json!(parents)), ("subject", json!(subject)), ("at", json!(at)), ("merge", json!(merge)), ("names", json!(names)), ("agentIds", json!(agent_ids))] {
+            c.insert(k.into(), v);
+        }
+        if let Some(reviewer) = reviewer {
+            c.insert("reviewer".into(), reviewer);
+        }
+        for (k, v) in [("refs", json!(refs)), ("head", json!(is_head)), ("key", json!(row.key)), ("lane", json!(row.lane))] {
+            c.insert(k.into(), v);
+        }
+        graph_rows.push(Value::Object(c));
     }
     let mut keys: Vec<String> = Vec::new();
     for key in layout.rows.iter().map(|r| &r.key).chain(layout.edges.iter().map(|e| &e.key)).flatten() {
@@ -335,13 +372,13 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     row.insert("fetchedAt".into(), fetched_at);
     row.insert("notPushed".into(), json!(not_pushed));
     row.insert("inProgress".into(), json!(in_progress));
-    row.insert("merged".into(), json!([]));
+    row.insert("merged".into(), Value::Array(merged));
     row.insert("graph".into(), Value::Array(graph_rows));
     row.insert("graphEdges".into(), Value::Array(layout.edges.iter().map(graph::Edge::to_json).collect()));
     row.insert("graphLanes".into(), json!(layout.lanes));
     row.insert("laneOwners".into(), Value::Object(lane_owners));
-    row.insert("cleanup".into(), json!({ "folders": [], "branches": branches }));
-    Ok(Value::Object(row))
+    row.insert("cleanup".into(), json!({ "folders": folders, "branches": branches }));
+    Ok(Built { row: Value::Object(row), merges: Some((root, verified_hashes)) })
 }
 
 /// Node's `mtimeMs`: seconds times 1e3 plus nanoseconds over 1e6, in doubles, as libuv's stat gives them.
