@@ -30,10 +30,11 @@ const CHECK_TIMEOUT_MS = 15 * 60_000;
  * A check's clocks (ACH-395). `timeoutMs` runs from when the check gets its heavy-job slot, and
  * `queueMaxMs` while scripts/heavy.mjs says it waits for one, as run_check's do (ACH-166). A timer that
  * fires more than `lateMs` past its deadline means PodCode itself was stalled, so the check may well
- * have finished unseen: it gets `graceMs` more to be seen exiting before it is stopped.
+ * have finished unseen: it gets `graceMs` more to be seen exiting before it is stopped. Once npm
+ * exits, what it left running and still holding the output has `drainMs` before it is stopped too.
  */
-export interface MergeCheckTiming { timeoutMs: number; queueMaxMs: number; lateMs: number; graceMs: number }
-const CHECK_TIMING: MergeCheckTiming = { timeoutMs: CHECK_TIMEOUT_MS, queueMaxMs: HEAVY_QUEUE_MAX_MS, lateMs: 5_000, graceMs: 60_000 };
+export interface MergeCheckTiming { timeoutMs: number; queueMaxMs: number; lateMs: number; graceMs: number; drainMs: number }
+const CHECK_TIMING: MergeCheckTiming = { timeoutMs: CHECK_TIMEOUT_MS, queueMaxMs: HEAVY_QUEUE_MAX_MS, lateMs: 5_000, graceMs: 60_000, drainMs: 10_000 };
 
 const exec = (command: string, args: string[], cwd: string, timeoutMs: number, extraEnv: NodeJS.ProcessEnv = {}) => new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
   execFile(command, args, { cwd, timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: gitEnv({ GIT_TERMINAL_PROMPT: '0', ...extraEnv }) }, (error, stdout, stderr) => {
@@ -183,10 +184,20 @@ export async function runMergeCheck(name: MergeCheckName, cwd: string, timing: M
   let graced = false;
   let deadline = 0;
   let timer: NodeJS.Timeout | undefined;
+  let leftover = false;
+  /** Stops npm's process group: npm and whatever it started that is still there. */
+  const killGroup = () => {
+    try { process.kill(-child.pid!, 'SIGTERM'); } catch { /* none left */ }
+    setTimeout(() => {
+      try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* none left */ }
+      // A process that left the group can still hold the output: stop reading it, so the check ends.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    }, 5_000).unref();
+  };
   const stop = () => {
     stopped = waiting ? 'queued' : 'running';
-    try { process.kill(-child.pid!, 'SIGTERM'); } catch { /* exited */ }
-    setTimeout(() => { if (!exited) { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* exited */ } } }, 5_000).unref();
+    killGroup();
   };
   const fire = () => {
     const late = Date.now() - deadline;
@@ -210,13 +221,20 @@ export async function runMergeCheck(name: MergeCheckName, cwd: string, timing: M
     const seen = stderr.slice(-200) + chunk;
     stderr = seen.slice(-400);
     const at = Math.max(seen.lastIndexOf(HEAVY_WAITING), seen.lastIndexOf(HEAVY_STARTED));
-    if (at === -1 || seen.startsWith(HEAVY_WAITING, at) === waiting) return;
+    // Read after npm exited, a slot line changes nothing: the drain's clock runs then (B1).
+    if (exited || at === -1 || seen.startsWith(HEAVY_WAITING, at) === waiting) return;
     waiting = !waiting;
     if (waiting) waitedSince = Date.now(); else waitedMs += Date.now() - waitedSince;
     graced = false;
     arm(waiting ? timing.queueMaxMs : timing.timeoutMs);
   });
-  child.once('exit', () => { exited = true; });
+  child.once('exit', () => {
+    exited = true;
+    // npm is done; its output ends once everything holding it is. Whatever it left running gets
+    // `drainMs`, then is stopped, and the check keeps npm's own exit code (ACH-395, Ivy's B1).
+    clearTimeout(timer);
+    timer = setTimeout(() => { leftover = true; killGroup(); }, timing.drainMs);
+  });
   const end = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: string }>(resolve => {
     child.once('error', err => resolve({ code: null, signal: null, error: err.message }));
     child.once('close', (code, signal) => resolve({ code, signal }));
@@ -233,6 +251,7 @@ export async function runMergeCheck(name: MergeCheckName, cwd: string, timing: M
     `started ${new Date(started).toISOString()}, ended ${new Date(ended).toISOString()}`,
     ...(waitedMs ? [`waited ${span(waitedMs)} for a heavy-job slot`] : []),
     ...(lateMs ? [`a timer fired ${span(lateMs)} late (PodCode was stalled), so the check had ${span(timing.graceMs)} more`] : []),
+    ...(leftover ? [`what it left running still held its output ${span(timing.drainMs)} after it exited, and was stopped`] : []),
   ];
   const text = Buffer.concat(output).toString('utf8');
   fs.writeFileSync(log, `${text}${text && !text.endsWith('\n') ? '\n' : ''}[merge gate] ${name}: ${saw.join('; ')}.\n`);

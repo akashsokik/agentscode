@@ -301,3 +301,24 @@ test('ACH-395: a check that exits non-zero without naming a failing test says wh
   assert.equal(result.failure, 'test failed in the pinned merge worktree: it exited with code 3 and named no failing test.');
   assert.match(trailer(result.log), /^\[merge gate\] test: exit code 3; started /);
 });
+
+// Ivy's B1 on ACH-395: npm exits, but something it started still holds the output. The check ends
+// `drainMs` later with npm's own exit code, and what was left is stopped.
+for (const [what, options] of [['stays in npm\'s process group', '{ stdio: \'inherit\' }'], ['leaves npm\'s process group', '{ stdio: \'inherit\', detached: true }']] as const) {
+  test(`ACH-395: a check whose leftover ${what} and holds the output still ends, with npm's exit code`, async t => {
+    const dir = scripted(t, `import { spawn } from 'node:child_process'; import fs from 'node:fs'; const left = spawn('sleep', ['25'], ${options}); fs.writeFileSync('left.pid', String(left.pid)); left.unref(); process.exit(0);`);
+    const startedAt = Date.now();
+    const result = await runMergeCheck('test', dir, { ...TIMING, drainMs: 500 });
+    const tookMs = Date.now() - startedAt;
+    const pid = Number(fs.readFileSync(path.join(dir, 'left.pid'), 'utf8'));
+    t.after(() => { fs.rmSync(result.log, { force: true }); try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } });
+    assert.equal(result.exitCode, 0, `${result.failure ?? ''} ${trailer(result.log)}`);
+    assert.ok(tookMs < 20_000, `it ended long before the leftover would have (${tookMs} ms)`);
+    assert.match(trailer(result.log), /; what it left running still held its output 0\.5 s after it exited, and was stopped\.$/);
+    if (what === 'stays in npm\'s process group') {
+      let gone = false;
+      for (let i = 0; i < 100 && !gone; i++) { try { process.kill(pid, 0); await new Promise(resolve => setTimeout(resolve, 20)); } catch { gone = true; } }
+      assert.ok(gone, 'the leftover in npm\'s group was stopped');
+    }
+  });
+}
