@@ -79,15 +79,15 @@ pub trait TurnHost: Send + Sync {
 /// without that part, or fails closed: nothing is sent that the TypeScript would have checked or
 /// recorded differently.
 pub trait CommsHooks: Send + Sync {
-    /// pairedMail.paired(): the paired machines' agents and projects (their reads stay in the
-    /// TypeScript lane, R12). None paired by default.
-    fn paired(&self) -> (Vec<Value>, Vec<Value>) { (Vec::new(), Vec::new()) }
-    /// pairedMail.canMessage(machineId): that machine is connected and takes mail.
-    fn can_message(&self, _machine: &str) -> bool { false }
-    /// manager.ts sendPaired: a message or handoff to a paired Mac's agent. Refused until the
-    /// paired-mail client runs in the core: nothing goes out.
-    fn send_paired(&self, _from: &Value, _to: &str, _message: &Value) -> Result<Value, MailError> {
-        Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() })
+    /// pairedMail.paired() and canMessage(): the paired machines' agents and projects, and which
+    /// machines take mail now (the machines stay TypeScript's until R13; ACH-375 reads them over its
+    /// run-key bridge). None paired by default.
+    fn pairing(&self) -> HookFuture<'_, Pairing> { Box::pin(async { Pairing::default() }) }
+    /// pairedMail.send(machineId, body): that machine's record of the message (its ids), or its
+    /// refusal as manager.ts pairedError gives it. Everything around it (the checks, the conversation,
+    /// this Mac's copy) is [`Comms::send_paired`]'s. Refused without a bridge: nothing goes out.
+    fn send_paired<'a>(&'a self, _machine: &'a str, _body: &'a Value) -> HookFuture<'a, Result<Value, MailError>> {
+        Box::pin(async { Err(MailError { status: 503, message: "Messages to a paired Mac's agents are not live in the Rust core yet: send it once PodCode is back on the TypeScript core.".into() }) })
     }
     /// listAgents' `usage` (ACH-203): None while no engine usage is read in the core (the
     /// TypeScript then writes no `usage` key either).
@@ -98,6 +98,22 @@ pub trait CommsHooks: Send + Sync {
     fn decision_hint(&self, _to: &str, _text: &str, _project: Option<&str>) -> String { String::new() }
     /// projectRefs codes(): project codes with a notes folder (one may outlive its project).
     fn ref_codes(&self) -> Vec<String> { Vec::new() }
+}
+
+/// A hook's answer, which may take a request to TypeScript.
+pub type HookFuture<'a, T> = std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>;
+
+/// The paired machines as mail sees them: their agents and projects (namespaced ids, tagged with
+/// their machine), and the machines that take mail now.
+#[derive(Clone, Debug, Default)]
+pub struct Pairing {
+    pub agents: Vec<Value>,
+    pub projects: Vec<Value>,
+    pub can_message: Vec<String>,
+}
+
+impl Pairing {
+    pub fn can_message(&self, machine: &str) -> bool { self.can_message.iter().any(|m| m == machine) }
 }
 
 /// Which agent a comms bearer token belongs to (the turn loop mints them at a turn's start).
@@ -127,6 +143,8 @@ pub struct Comms {
     tokens: RwLock<Arc<dyn CommsTokens>>,
     hooks: RwLock<Arc<dyn CommsHooks>>,
     tools: RwLock<std::collections::HashMap<String, Arc<dyn CommsTool>>>,
+    /// The issue tools' desk (ACH-363): a handoff with an issue and a delegated review's verdict go through it.
+    issue_desk: OnceLock<Arc<super::issue_tools::IssueTools>>,
 }
 
 impl Default for Comms {
@@ -156,6 +174,7 @@ impl Comms {
             tokens: RwLock::new(Arc::new(NoTokens)),
             hooks: RwLock::new(Arc::new(NoHooks)),
             tools: RwLock::new(Default::default()),
+            issue_desk: OnceLock::new(),
         }
     }
 
@@ -172,18 +191,36 @@ impl Comms {
     /// Another slice's tool over /api/comms; until one is set, the tool answers 503.
     pub fn register_tool(&self, name: &str, tool: Arc<dyn CommsTool>) { self.tools.write().unwrap().insert(name.to_string(), tool); }
     pub(super) fn tool(&self, name: &str) -> Option<Arc<dyn CommsTool>> { self.tools.read().unwrap().get(name).cloned() }
+    /// The issue tools' desk, once they are registered (ACH-363).
+    pub fn set_issue_desk(&self, desk: Arc<super::issue_tools::IssueTools>) { let _ = self.issue_desk.set(desk); }
+    pub(super) fn issue_desk(&self) -> Option<Arc<super::issue_tools::IssueTools>> { self.issue_desk.get().cloned() }
+    /// mailbox.pending(id): mail queued for the agent (manager.ts claimWorking reads it).
+    pub(super) fn pending(&self, store: &Store, id: &str) -> usize {
+        store.messages().iter().filter(|m| js::is(m, "toAgentId", id) && js::is(m, "status", "queued")).count()
+    }
 
     /// Runs `f` on the Mailbox with the core as its host, under the Store lock, then the drains it
     /// scheduled (the TypeScript's setImmediate drains), still under it.
     pub async fn with_mail<T>(&self, core: &Runtime, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns, lookup: None };
+        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store: &mut store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
         mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(&store, &mut host);
         out
+    }
+
+    /// manager.ts's Mailbox `queued` hook: each queued message may name a reviewer for a review (ACH-175).
+    fn reserve_reviews(&self, store: &Store, host: &mut CoreHost) {
+        let queued = std::mem::take(&mut host.queued);
+        if let Some(desk) = self.issue_desk() {
+            for message in &queued {
+                desk.reserve_named_review(store, message);
+            }
+        }
     }
 
     /// Runs `f` on Channels (and the Mailbox they post through), under the Store lock.
@@ -191,7 +228,7 @@ impl Comms {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
         let lookup = Some(Lookup::of(&store));
-        let mut host = CoreHost { core, turns, lookup };
+        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -200,6 +237,7 @@ impl Comms {
         };
         let mut cx = Ctx { store: &mut store, host: &mut host };
         mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(&store, &mut host);
         out
     }
 
@@ -371,6 +409,9 @@ impl Comms {
 pub struct CoreHost<'a> {
     core: &'a Runtime,
     turns: Arc<dyn TurnHost>,
+    /// Messages queued under this command, for the issue tools' named-review reservations (ACH-363):
+    /// handed to them once the Mailbox lets go of the Store.
+    queued: Vec<Value>,
     /// What a user's channel post can mention; set for Channels' commands only.
     lookup: Option<Lookup>,
 }
@@ -395,19 +436,6 @@ pub fn emit(core: &Runtime, value: Value) {
     }
 }
 
-/// manager.ts addEntry: a transcript entry (`agentId` and, unless given, `ts` set as
-/// `{ ...draft, agentId, ts: draft.ts ?? Date.now() }` sets them), written to the agent's
-/// transcript and sent as the `entry` event. Called under the Store lock, as every core write is.
-pub fn add_entry(store: &mut Store, core: &Runtime, agent_id: &str, draft: Value, now: f64) -> std::io::Result<Value> {
-    let mut entry = draft;
-    js::set(&mut entry, "agentId", json!(agent_id));
-    let ts = jsjson::get(&entry, "ts").filter(|t| !t.is_null()).cloned().unwrap_or_else(|| crate::wakeups::js_number(now));
-    js::set(&mut entry, "ts", ts);
-    store.append_entry(&entry)?;
-    emit(core, json!({ "type": "entry", "entry": entry }));
-    Ok(entry)
-}
-
 impl CoreHost<'_> {
     fn emit(&self, value: Value) { emit(self.core, value) }
 
@@ -420,9 +448,8 @@ impl CoreHost<'_> {
         let parties: Vec<String> = if js::has(message, "channelId") { vec![to.clone()] } else { vec![js::string(jsjson::get(message, "fromAgentId")), to.clone()] };
         for id in parties {
             if store.agent(&id).is_none() { continue; }
-            let entry = json!({ "id": format!("peer:{}", js::string(jsjson::get(message, "id"))), "kind": "peer", "text": message.get("text").cloned().unwrap_or(Value::Null), "peer": message, "ts": message.get("ts").cloned().unwrap_or(Value::Null), "agentId": id });
-            if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
-            self.emit(json!({ "type": "entry", "entry": entry }));
+            let draft = json!({ "id": format!("peer:{}", js::string(jsjson::get(message, "id"))), "kind": "peer", "text": message.get("text").cloned().unwrap_or(Value::Null), "peer": message, "ts": message.get("ts").cloned().unwrap_or(Value::Null) });
+            if let Err(err) = super::entries::add_entry(self.core, store, &id, draft, super::entries::now()) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
             let queued = self.turns.queued_user_tasks(&id) + store.messages().iter().filter(|m| js::is(m, "toAgentId", &id) && js::is(m, "status", "queued")).count();
             let unread = id == to && js::is(message, "status", "queued");
             if let Some(agent) = store.agent_mut(&id) {
@@ -448,6 +475,7 @@ impl Delivery for CoreHost<'_> {
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }
     fn side_settled(&mut self, agent: &str, message: &Value, reply: Option<&Value>, reason: Option<&str>) { self.turns.side_settled(agent, message, reply, reason) }
     fn urgent(&mut self, agent: &str, message: &Value) -> bool { self.turns.urgent(agent, &js::string(jsjson::get(message, "fromAgentId"))) }
+    fn queued(&mut self, message: &Value) { self.queued.push(message.clone()); }
 }
 
 impl ChannelHost for CoreHost<'_> {
@@ -635,6 +663,7 @@ impl Service for CommsService {
     fn start(&self, core: Arc<Runtime>) {
         let comms = Arc::new(Comms::default());
         let _ = self.comms.set((core.clone(), comms.clone()));
+        core.presentation.set_comms(comms.clone());
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         handle.spawn(async move { comms.recover(&core).await });
     }

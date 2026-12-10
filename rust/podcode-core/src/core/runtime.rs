@@ -40,19 +40,24 @@ pub trait Service: Send + Sync {
 /// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
 pub fn services() -> Vec<Arc<dyn Service>> {
     let issues = Arc::new(super::issues::IssuesService::default());
+    let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
         // start spawns a task that takes the Store (ACH-380).
         issues.clone(),
         // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
-        Arc::new(super::comms::CommsService::new(issues)),
+        comms.clone(),
+        // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
+        Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms)),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
+        Arc::new(super::issue_links::IssueLinksService::new(issues)),
     ]
 }
 

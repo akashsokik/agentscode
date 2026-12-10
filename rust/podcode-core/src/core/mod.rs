@@ -13,12 +13,15 @@
 #![allow(dead_code)] // the wiring slices use what is not yet used here
 
 pub mod dreams;
+pub mod entries;
 pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
 pub mod comms;
 pub mod comms_tools;
+pub mod paired_mail;
+pub mod issue_tools;
 // R11g (ACH-309): the notes and decisions writer.
 pub mod refs;
 pub mod refs_tools;
@@ -26,6 +29,9 @@ pub mod refs_tools;
 pub mod models;
 pub mod routes;
 pub mod lifecycle;
+// R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
+pub mod ref_mentions;
+pub mod issue_links;
 
 pub use runtime::{services, Runtime};
 

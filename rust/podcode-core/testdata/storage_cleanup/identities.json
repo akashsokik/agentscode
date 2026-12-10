@@ -1,0 +1,114 @@
+[
+  {
+    "id": "9c94b6e2888f3b42e343bedf95c35f69a810050a66f1b69f04dd3867d864eac2",
+    "kind": "build-output",
+    "agentId": "a1",
+    "relPath": "agents/a1/workspace/app/dist",
+    "dev": 16777231,
+    "ino": 362154925
+  },
+  {
+    "id": "0177e47f99d55aeed824ec58ab9ac2b22da771416752442ea89f0cb830f4ea3c",
+    "kind": "build-output",
+    "agentId": "a1",
+    "relPath": "agents/a1/workspace/app/node_modules",
+    "dev": 16777231,
+    "ino": 362154922
+  },
+  {
+    "id": "27cf9e446ade1cec6226714e40131f88feb3fdcbfe51462cc58ed53b0a621e5c",
+    "kind": "build-output",
+    "agentId": "a1",
+    "relPath": "agents/a1/workspace/repo/build-web",
+    "dev": 16777231,
+    "ino": 362155016
+  },
+  {
+    "id": "ca476bf34f89c8ed12df693c5d1aae34139b7095dce033b21d03ced89f2b6735",
+    "kind": "build-output",
+    "agentId": "a1",
+    "relPath": "agents/a1/workspace/repo/dist",
+    "dev": 16777231,
+    "ino": 362155014
+  },
+  {
+    "id": "0177e47f99d55aeed824ec58ab9ac2b22da771416752442ea89f0cb830f4ea3c",
+    "kind": "build-output",
+    "agentId": "a1",
+    "relPath": "agents/a1/workspace/app/node_modules",
+    "dev": 16777231,
+    "ino": 362154922
+  },
+  {
+    "id": "27cf9e446ade1cec6226714e40131f88feb3fdcbfe51462cc58ed53b0a621e5c",
+    "kind": "build-output",
+    "agentId": "a1",
+    "relPath": "agents/a1/workspace/repo/build-web",
+    "dev": 16777231,
+    "ino": 362155016
+  },
+  {
+    "id": "06b240addca60f6bf6e6cc29fb3ca4cffd6295af0f02b5e28fa7595141560bbd",
+    "kind": "worktree",
+    "agentId": "b1",
+    "relPath": "worktrees/b1/feat-merged",
+    "dev": 16777231,
+    "ino": 362156415
+  },
+  {
+    "id": "f2abd5b00d9964e3a0071ec3a4ea15a3f3375b91d3eb1c35013c44bb4ce2a563",
+    "kind": "worktree",
+    "agentId": "c1",
+    "relPath": "worktrees/c1/feat-c",
+    "dev": 16777231,
+    "ino": 362157712
+  },
+  {
+    "id": "e59c3bc21362f95820b7cd8278b42189ced83720ccbf30e417c5698b2788ef46",
+    "kind": "build-output",
+    "agentId": "d1",
+    "relPath": "agents/d1/workspace/app/dist",
+    "dev": 16777231,
+    "ino": 362160575
+  },
+  {
+    "id": "27b5f93e19b462895f405d731fd7d01e69ab2820f0eb557ae3e6756104cb54fb",
+    "kind": "worktree",
+    "agentId": "d1",
+    "relPath": "worktrees/d1/feat-d",
+    "dev": 16777231,
+    "ino": 362160553
+  },
+  {
+    "id": "053dabedee42dafbbbc802b74725d85465c31934243bc2c625d6e70521e98c95",
+    "kind": "worktree",
+    "agentId": "e1",
+    "relPath": "worktrees/e1/feat-e",
+    "dev": 16777231,
+    "ino": 362160710
+  },
+  {
+    "id": "2c80a3713a3a54da8b7aa26bbd975db7c575d81e4658958e4663cd35bdc70b92",
+    "kind": "build-output",
+    "agentId": "f1",
+    "relPath": "agents/f1/workspace/app/dist",
+    "dev": 16777231,
+    "ino": 362160794
+  },
+  {
+    "id": "522b2199fdd0d1bfbc2fd6ee6b386801beeb115a5b8131d2c1f9aaf89cdf99c5",
+    "kind": "build-output",
+    "agentId": "g2",
+    "relPath": "agents/g2/workspace/site/out",
+    "dev": 16777231,
+    "ino": 362160822
+  },
+  {
+    "id": "2f4083011afbc021b24a1184cc2bff40b3c80efe2835d70a518f4cfae5621024",
+    "kind": "build-output",
+    "agentId": "h1",
+    "relPath": "agents/h1/workspace/other/dist",
+    "dev": 16777231,
+    "ino": 362160858
+  }
+]

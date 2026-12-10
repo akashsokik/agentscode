@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { InFlight, StallWatchdog, inspectorProfile, type MemoryReading } from '../server/stallLog.ts';
+import { InFlight, PROFILE_INTERVAL_US, StallWatchdog, inspectorProfile, type MemoryReading, type ProfilerSession } from '../server/stallLog.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-257 (R2): stalls.log counts stalls from 200 ms, not only over 1 s, and logs the memory hourly;
@@ -109,19 +109,24 @@ test('the default memory reading has RSS, its peak and the heap from this proces
 });
 
 test('the stall profiler sets its sampling interval: 1 ms by default', async () => {
-  const median = async (intervalUs?: number) => {
-    const profile = await inspectorProfile(300, intervalUs) as { samples: number[]; timeDeltas: number[] };
-    const deltas = [...profile.timeDeltas].slice(1).sort((a, b) => a - b);
-    return { samples: profile.samples.length, median: deltas[Math.floor(deltas.length / 2)] };
-  };
-  const byDefault = await median();
-  const coarse = await median(10_000);
-  const seen = `default: ${byDefault.samples} samples, median ${byDefault.median} us; 10 ms: ${coarse.samples} samples, median ${coarse.median} us`;
-  // A longer interval shows the setting is applied, not left to the runtime's own default. Load only
+  // What it asks the inspector for, in order. Asserted on the calls, not on a measured median, which a
+  // loaded machine stretches: a merge gate saw the default's median at 5.8 ms and half its samples (ACH-395).
+  const calls: [string, object][] = [];
+  const session = async (): Promise<ProfilerSession> => ({
+    connect() {},
+    disconnect() {},
+    post(method, params, done) { calls.push([method, params]); done(null, method === 'Profiler.stop' ? { profile: {} } : {}); },
+  });
+  await inspectorProfile(0, undefined, session);
+  await inspectorProfile(0, 10_000, session);
+  const once = ['Profiler.enable', 'Profiler.setSamplingInterval', 'Profiler.start', 'Profiler.stop'];
+  assert.deepEqual(calls.map(([method]) => method), [...once, ...once], 'the interval is set before the profiler starts');
+  assert.deepEqual(calls.filter(([method]) => method === 'Profiler.setSamplingInterval').map(([, params]) => params), [{ interval: PROFILE_INTERVAL_US }, { interval: 10_000 }]);
+  assert.equal(PROFILE_INTERVAL_US, 1000);
+  // And the runtime takes the setting: a 10 ms profile has about 10 ms between samples. Load only
   // stretches intervals, so a busy machine cannot fail this.
-  assert.ok(coarse.median >= 8000 && coarse.samples <= 60, seen);
-  // The default is the fine one: judged against the 10 ms profile, taken on the same machine moments
-  // apart, not against a fixed 1 ms. A loaded merge gate stretched the default's median to 2.7 ms
-  // (ACH-311), still far below 10 ms; a default of 10 ms would make the two alike and fail.
-  assert.ok(byDefault.median * 2 <= coarse.median && byDefault.samples >= 2 * coarse.samples, seen);
+  const profile = await inspectorProfile(300, 10_000) as { samples: number[]; timeDeltas: number[] };
+  const deltas = [...profile.timeDeltas].slice(1).sort((a, b) => a - b);
+  const median = deltas[Math.floor(deltas.length / 2)];
+  assert.ok(median >= 8000 && profile.samples.length <= 60, `10 ms: ${profile.samples.length} samples, median ${median} us`);
 });

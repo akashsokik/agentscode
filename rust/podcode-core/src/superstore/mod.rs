@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-pub use issues::{Actor, BatchItem, ClaimCheck, NewIssue, Patch, Who, CLAIM_LEASE_MS, MAX_OPEN_ISSUES};
+pub use issues::{built_by, Actor, BatchItem, ClaimCheck, NewIssue, Patch, Who, CLAIM_LEASE_MS, MAX_OPEN_ISSUES};
 pub use issues_model::Issue;
 pub use routines::{local_day, routine_due, MAX_OPEN_ASKS, MAX_ROUTINES};
 

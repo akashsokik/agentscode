@@ -84,6 +84,9 @@ test('Electron: the front door when rust.json says so and the binary is there, e
   const main = read('electron/main.ts');
   assert.match(main, /if \(switches\.front !== 'rust'\) return;/);
   assert.match(main, /startFrontDoor\(\{ binary, publicPort: PORT, upstreamPort: upstream, dataDir,/);
+  // Its own executable, as the server's PODCODE_NODE: the core's storage cleanup protects the running app from it (ACH-385).
+  assert.match(main, /startFrontDoor\(\{[^\n]*desktopRuntime: process\.execPath,/);
+  assert.match(main, /PODCODE_NODE: process\.execPath,/);
   assert.match(main, /\.\.\.\(upstreamPort \? \{ PORT: String\(upstreamPort\), PODCODE_PUBLIC_PORT: String\(PORT\) \} : \{\}\),/);
   assert.match(main, /await prepareFront\(\);\n      startServer\(\);/);
   // The user's key goes to the front door over stdin as soon as the server sends it, and again after a restart (ACH-N198).
@@ -133,7 +136,8 @@ test('the real TypeScript server behind podcode-core: guards, tickets, /ws and h
     assert.equal(ts.info.publicPort, pub);
     assert.equal(ts.info.toolsUrl, `http://127.0.0.1:${pub}/api/comms`, 'agents\' MCP tool calls pass the front door');
     if (ts.info.guardUrls.length) assert.deepEqual(ts.info.guardUrls, [`http://127.0.0.1:${pub}`], 'push-guard hooks too');
-    front = await startFrontDoor({ binary: BINARY, publicPort: pub, upstreamPort: upstream, dataDir: home });
+    // As Electron starts it, naming its runtime (ACH-385): the real binary takes the argument.
+    front = await startFrontDoor({ binary: BINARY, publicPort: pub, upstreamPort: upstream, dataDir: home, desktopRuntime: process.execPath });
     assert.ok(fs.existsSync(path.join(home, 'rust-core.lock')), 'it holds the data dir\'s lock');
     const base = `http://127.0.0.1:${pub}`;
     const health = await (await fetch(`${base}/api/health`)).json() as { ok: boolean };

@@ -7076,6 +7076,122 @@
   }
  },
  {
+  "method": "GET",
+  "url": "/api/internal/paired-mail",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail/",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail//",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail?q=1&bad=%zz",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/API/INTERNAL/PAIRED-MAIL",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/Paired-mail",
+  "result": null
+ },
+ {
+  "method": "get",
+  "url": "/api/internal/paired-mail",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "HEAD",
+  "url": "/api/internal/paired-mail",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send/",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send//",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send?q=1&bad=%zz",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/API/INTERNAL/PAIRED-MAIL/SEND",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/Send",
+  "result": null
+ },
+ {
+  "method": "post",
+  "url": "/api/internal/paired-mail/send",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "PUT",
+  "url": "/api/internal/paired-mail/send",
+  "result": null
+ },
+ {
   "method": "POST",
   "url": "/api/internal/work/p-1",
   "result": {

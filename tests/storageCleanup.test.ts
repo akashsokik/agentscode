@@ -374,6 +374,23 @@ test('backup refs and worktree removal never execute repository hooks', async t 
   assert.equal(fs.existsSync(marker), false);
 });
 
+// ACH-385: `git worktree remove` checks the files for changes, which runs a clean filter. It must not.
+test('worktree removal never executes clean or process filters from config and attributes', async t => {
+  const f = fixture(t), agent = f.owner(), { original, target } = f.worktree(agent);
+  const selected = (await listStorageCleanupCandidates(f.deps))[0];
+  assert.ok(selected, 'the merged clean worktree is listed');
+  const marker = path.join(f.base, 'filter-ran');
+  git(original, 'config', 'filter.trap.clean', program(path.join(f.base, 'clean-filter'), marker, 'cat'));
+  git(original, 'config', 'filter.trap.process', program(path.join(f.base, 'process-filter'), marker, 'exit 1'));
+  // Attributes come from the worktree's own checkout, as a branch could carry them.
+  write(path.join(original, '.git', 'info', 'attributes'), '* filter=trap\n');
+  const result = await cleanupStorage([selected.id], f.deps);
+  assert.equal(fs.existsSync(marker), false, 'no repository program ran');
+  // With the drivers blanked, an unchanged file still reads as unchanged: the removal goes ahead.
+  assert.equal(result.removed.length, 1, JSON.stringify(result.skipped));
+  assert.equal(fs.existsSync(target), false);
+});
+
 test('a configured symlink data root works but links below it remain excluded', async t => {
   const f = fixture(t), agent = f.owner(), output = f.output(f.workspace(agent));
   const alias = path.join(f.base, 'data-alias'); fs.symlinkSync(f.dataDir, alias, 'dir');
