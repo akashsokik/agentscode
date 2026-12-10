@@ -78,6 +78,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
         Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
+        Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
         Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.

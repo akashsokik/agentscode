@@ -484,11 +484,36 @@ impl SuperDesk {
             ("merge", None) => return fail(503, "take_action merge is not live in the Rust core yet: the issue_merge service is not up."),
             _ => None,
         };
-        // The restart worker and the push-override token run outside this slice.
-        match kind {
-            "restart" => return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-426's."),
-            "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
-            _ => {}
+        // A force-push the user approves is for one feature branch of one project: never main, master,
+        // the remote's default branch or a tag (ALL-D9: shared history is never rewritten), and its
+        // token works only for that branch on that project's remotes (ACH-429, pushGuard.ts's).
+        let force_push = if kind == "force_push" {
+            let given = js::trim(input.branch.as_deref().unwrap_or(""));
+            let raw = given.strip_prefix("refs/heads/").unwrap_or(given).to_string();
+            let Some(project) = project.as_ref().filter(|_| !raw.is_empty()) else {
+                return fail(400, "A force-push names its project and the branch (never main, a tag or the default branch).");
+            };
+            if raw.starts_with("refs/") || raw.starts_with("tags/") {
+                return fail(403, "Tags are shared history: they are never force-pushed.");
+            }
+            let (dir, name) = (std::path::PathBuf::from(js::string(project.get("path"))), js::string(project.get("name")));
+            if main_lines(&dir).await.contains(&raw) {
+                return fail(403, format!("{raw} is a shared main line of {name}: it is never force-pushed, at any level. Push a revert instead."));
+            }
+            if git_out(&["rev-parse", "--verify", "--quiet", &format!("refs/tags/{raw}")], &dir).await.is_some() {
+                return fail(403, format!("{raw} is a tag in {name}: tags are never force-pushed."));
+            }
+            let remotes = push_remotes(&dir).await;
+            if remotes.is_empty() {
+                return fail(400, format!("{name} has no remote to push to."));
+            }
+            Some((raw, remotes))
+        } else {
+            None
+        };
+        // The restart worker runs outside this slice.
+        if kind == "restart" {
+            return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-426's.");
         }
         if NEEDS_BACKUP.contains(&kind) {
             let Some(backup) = input.backup.as_deref() else { return fail(400, "Name the backup (a ref in the project, or an existing path) before anything is removed.") };
@@ -529,8 +554,18 @@ impl SuperDesk {
             return fail(503, "take_action remove_user_agent is not live in the Rust core yet: removing an agent through the turn loop is ACH-411's follow-up.");
         } else {
             let Some(task) = input.task.as_deref() else { return fail(400, "Give the task: what the agent should do, step by step.") };
+            // A force-push the user approved: one token, good for one push, which PodCode's push check
+            // accepts. Only from their yes to this exact push: with the switch off it acts without a
+            // token, so the push check still refuses overwriting anything already pushed.
+            let token = match (&force_push, verdict, approval) {
+                (Some((branch, remotes)), "ask", Some(_)) => Some(crate::pushguard::shared().issue(branch, remotes).map_err(|e| MailError { status: 400, message: e })?),
+                _ => None,
+            };
             let backup = input.backup.as_ref().map(|b| format!(" Backup: {b}.")).unwrap_or_default();
-            let criteria = format!("Do exactly this {} step and report_result with evidence (commands and their output).{backup} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.", kind.replacen('_', " ", 1));
+            let criteria = match token {
+                Some(token) => one_push_criteria(&token),
+                None => format!("Do exactly this {} step and report_result with evidence (commands and their output).{backup} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.", kind.replacen('_', " ", 1)),
+            };
             let delegation = json!({ "kind": "implementation", "task": task, "acceptanceCriteria": criteria, "context": input.why });
             let from = js::string(caller.get("id"));
             self.comms.with_mail(core, |mailbox, cx| mailbox.delegate(cx, &from, &target_id, delegation, "")).await?
@@ -1296,6 +1331,60 @@ async fn look_demo(core: &Runtime, id: &str) -> Result<(String, String, Option<V
         return Ok((agent_id, agent_name, found.get("title").cloned()));
     }
     fail(404, format!("No walkthrough {id}. Publish the finished look demo with create_walkthrough (image steps), then ask with its id."))
+}
+
+/// manager.ts takeApprovedAction's acceptance criteria for an approved force-push: the one-use token
+/// the push check redeems, in the worker's environment for that one push (ACH-429).
+fn one_push_criteria(token: &str) -> String {
+    format!("Do exactly this push, once, with PODCODE_PUSH_OVERRIDE={token} in its environment (it works for one push only), and report_result with evidence (commands and their output).")
+}
+
+/// pushGuard.ts gitOut: a fixed read-only git call's output, or None when it fails (10 s at most).
+async fn git_out(args: &[&str], cwd: &std::path::Path) -> Option<String> {
+    let run = tokio::process::Command::new("git").args(args).current_dir(cwd).stdin(std::process::Stdio::null()).output();
+    match tokio::time::timeout(std::time::Duration::from_secs(10), run).await {
+        Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).into_owned()),
+        _ => None,
+    }
+}
+
+/// pushGuard.ts mainLines: the branches that are a project's shared main line.
+async fn main_lines(cwd: &std::path::Path) -> std::collections::HashSet<String> {
+    let mut lines: std::collections::HashSet<String> = ["main", "master", "develop", "trunk"].iter().map(|s| s.to_string()).collect();
+    if let Some(head) = git_out(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd).await.map(|h| h.trim().to_string()).filter(|h| !h.is_empty()) {
+        lines.insert(head.split_once('/').map_or(head.clone(), |(_, rest)| rest.to_string()));
+    }
+    if let Some(configured) = git_out(&["config", "--get", "init.defaultBranch"], cwd).await.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) {
+        lines.insert(configured);
+    }
+    lines
+}
+
+/// pushGuard.ts pushRemotes: where a push from the project goes, each remote's push URLs as git
+/// resolves them (pushurl, insteadOf and pushInsteadOf applied), then the raw config values; once each.
+async fn push_remotes(cwd: &std::path::Path) -> Vec<String> {
+    let Some(config) = git_out(&["config", "--get-regexp", r"^remote\..*\.(url|pushurl)$"], cwd).await else { return Vec::new() };
+    let lines: Vec<&str> = config.split('\n').filter(|l| !l.is_empty()).collect();
+    let raw: Vec<String> = lines.iter().map(|l| l.split(' ').skip(1).collect::<Vec<_>>().join(" ").trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let mut names: Vec<String> = Vec::new();
+    for line in &lines {
+        let key = line.split(' ').next().unwrap_or("");
+        let name = key.strip_prefix("remote.").and_then(|k| k.strip_suffix(".pushurl").or_else(|| k.strip_suffix(".url")));
+        if let Some(name) = name.filter(|n| !n.is_empty()) {
+            if !names.iter().any(|n| n == name) { names.push(name.to_string()); }
+        }
+    }
+    let mut resolved: Vec<String> = Vec::new();
+    for name in &names {
+        if let Some(urls) = git_out(&["remote", "get-url", "--push", "--all", name], cwd).await {
+            resolved.extend(urls.split('\n').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for url in resolved.into_iter().chain(raw) {
+        if !out.contains(&url) { out.push(url); }
+    }
+    out
 }
 
 /// The caller's turn is the user's task.
