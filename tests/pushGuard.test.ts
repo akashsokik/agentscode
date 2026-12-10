@@ -247,20 +247,20 @@ test('PodCode\'s git stays first in login shells (bash -l, zsh -l, which Claude 
 
 test('commits cost under three times a plain commit: only a push runs PodCode\'s hooks', () => {
   const s = setup();
-  const median = (env: NodeJS.ProcessEnv) => {
-    const times: number[] = [];
-    for (let i = 0; i < 15; i++) {
-      const t0 = performance.now();
-      const r = spawnSync('sh', ['-c', `echo ${i} >> a && git commit -qam c${i}`], { cwd: s.app, env, encoding: 'utf8' });
-      times.push(performance.now() - t0);
-      assert.equal(r.status, 0, r.stderr);
-    }
-    return times.sort((a, b) => a - b)[7];
+  let n = 0;
+  const commit = (env: NodeJS.ProcessEnv) => {
+    const t0 = performance.now();
+    const r = spawnSync('sh', ['-c', `echo ${n} >> a && git commit -qam c${n++}`], { cwd: s.app, env, encoding: 'utf8' });
+    const ms = performance.now() - t0;
+    assert.equal(r.status, 0, r.stderr);
+    return ms;
   };
-  median(BASE); median(s.agentEnv); // warm up
-  const plain = median(BASE);
-  const guarded = median(s.agentEnv);
-  assert.ok(guarded < plain * 3, `guarded median ${guarded.toFixed(1)} ms vs plain median ${plain.toFixed(1)} ms (limit 3x)`);
+  for (let i = 0; i < 3; i++) { commit(BASE); commit(s.agentEnv); } // warm up
+  // A plain and a guarded commit side by side, 15 times: each pair sees the same load, so a busy spell
+  // cannot fall on one side only, as it did when all the plain ones ran first (ACH-395).
+  const pairs = Array.from({ length: 15 }, () => { const plain = commit(BASE); return { plain, guarded: commit(s.agentEnv) }; });
+  const ratio = pairs.map(p => p.guarded / p.plain).sort((a, b) => a - b)[7];
+  assert.ok(ratio < 3, `median guarded/plain ${ratio.toFixed(2)} (limit 3x): ${pairs.map(p => `${p.guarded.toFixed(0)}/${p.plain.toFixed(0)}`).join(' ')} ms`);
 });
 
 test('the text check (Claude\'s Bash) catches the ways around it, and not everyday commands', () => {
