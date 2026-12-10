@@ -21,7 +21,10 @@ use std::sync::Arc;
 const ASK_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The commands this slice answers (manager.ts SUPER_TOOLS, as they are ported).
-pub const SUPER_COMMANDS: [&str; 5] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues"];
+pub const SUPER_COMMANDS: [&str; 8] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue"];
+/// shared/issues.ts ISSUE_TEXT_MAX and ISSUE_TITLE_MAX.
+const ISSUE_TEXT_MAX: usize = 4000;
+const ISSUE_TITLE_MAX: usize = 120;
 
 /// The issue statuses, current and old (shared/issues.ts ISSUE_STATUSES and its legacy names).
 const STATUSES: [&str; 10] = ["needs_you", "in_review", "in_progress", "waiting", "todo", "backlog", "done", "canceled", "queued", "blocked"];
@@ -143,6 +146,8 @@ impl SuperDesk {
             "propose_routine" => self.propose_routine(core, args).await,
             "take_action" => self.take_action(core, caller, args).await,
             "list_issues" => self.list_issues(core, args).await,
+            "add_issue" => self.add_issue(core, caller, args).await,
+            "update_issue" | "complete_issue" => self.update_issue(core, caller, tool, args).await,
             _ => fail(503, format!("{tool} is not live in the Rust core yet.")),
         }
     }
@@ -273,9 +278,11 @@ impl SuperDesk {
     /// manager.ts servesUser: the caller's turn is the user's task, or it handles mail in a
     /// conversation the user started (inUserWorkMail).
     async fn serves_user(&self, core: &Runtime, caller: &Value) -> bool {
-        if caller.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") {
-            return true;
-        }
+        user_task(caller) || self.in_user_work_mail(core, caller).await
+    }
+
+    /// manager.ts inUserWorkMail: the agent is handling mail in a conversation the user started.
+    async fn in_user_work_mail(&self, core: &Runtime, caller: &Value) -> bool {
         let id = js::string(caller.get("id"));
         self.comms
             .with_mail(core, |mailbox, cx| {
@@ -558,6 +565,194 @@ impl SuperDesk {
         Ok(json!({ "issues": shown }))
     }
 
+    /// manager.ts issueHandOutGate: handing out an issue (to an agent, or into progress) waits while the
+    /// user paused it, and never happens while it handles a report on the user's own work.
+    async fn hand_out_gate(&self, core: &Runtime, caller: &Value, status: Option<&str>, agent_id: Option<&str>) -> Result<(), MailError> {
+        if status != Some("in_progress") && agent_id.is_none_or(str::is_empty) {
+            return Ok(());
+        }
+        let paused = js::truthy(core.store.lock().await.settings().get("superPaused"));
+        let in_mail = self.in_user_work_mail(core, caller).await;
+        if paused && !user_task(caller) && !in_mail {
+            return fail(409, "The user paused you. Hand out no issues until they resume.");
+        }
+        if in_mail {
+            return fail(409, "Hand out issues only in update turns, not while handling a report or reply on work the user asked for. Finish this turn; the next update lists the queued issues.");
+        }
+        Ok(())
+    }
+
+    /// manager.ts superCommand add_issue.
+    async fn add_issue(&self, core: &Runtime, caller: &Value, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            Ok((need(text(args, "text", 1, ISSUE_TEXT_MAX))?, text(args, "title", 1, ISSUE_TITLE_MAX)?, text(args, "project", 1, 200)?, status(args)?, priority(args)?, due(args)?, labels(args)?, text(args, "parent", 1, 40)?, text(args, "assignee", 0, 100)?, need(text(args, "why", 1, 500))?))
+        })();
+        let Ok((body, title, project, status, priority, due_date, labels, parent, assignee, why)) = parsed else {
+            return fail(400, "Give the issue's description (text), and optionally a title, project, status, priority, due_date, labels, parent and assignee, and a why.");
+        };
+        let assignee = match &assignee { Some(a) => Some(self.assignee(core, a).await?), None => None };
+        self.hand_out_gate(core, caller, status.as_deref(), assignee.as_ref().and_then(|a| a.0.as_deref())).await?;
+        let project_id = match &project { Some(p) => Some(project_ref(&*core.store.lock().await, p)?), None => None };
+        let issues = self.store()?;
+        let parent_id = match &parent { Some(p) => Some(issue_field(&Value::Object(issues.store.issue_by_ref(p).map_err(store_error)?), "id")), None => None };
+        let input = podcode_core::superstore::NewIssue {
+            text: json!(body),
+            project_id,
+            by_user: false,
+            title: title.map(Value::String),
+            status: status.map(Value::String),
+            priority: priority.map(Value::String),
+            due_date: due_date.filter(|d| !d.is_empty()).map(Value::String),
+            labels,
+            parent_id,
+        };
+        let now = self.now();
+        // A key with the project's current code (manager.ts's SuperStore reads it live).
+        issues.refresh_codes(core).await;
+        let mut issue = issues.store.add_issue(&input, now).map_err(store_error)?;
+        if let Some((agent_id, for_user)) = &assignee {
+            if agent_id.as_deref().is_some_and(|a| !a.is_empty()) || *for_user {
+                let patch = podcode_core::superstore::Patch { agent_id: agent_id.clone().map(Value::String), for_user: Some(*for_user), ..Default::default() };
+                issue = issues.store.update_issue(&issue_field(&Value::Object(issue.clone()), "id"), &patch, now, &podcode_core::superstore::Actor::Super).map_err(store_error)?;
+            }
+        }
+        let issue = Value::Object(issue);
+        let mut action = Map::new();
+        action.insert("tool".into(), json!("add_issue"));
+        action.insert("why".into(), json!(why));
+        action.insert("undo".into(), json!({ "kind": "issue", "issueId": issue_field(&issue, "id"), "before": null }));
+        action.insert("summary".into(), json!(format!("Added the issue {} \"{}\"", issue_field(&issue, "key"), js::clip(&issue_field(&issue, "title"), 120))));
+        self.record(core, action).await?;
+        Ok(json!({ "added": issue }))
+    }
+
+    /// manager.ts issueToolAssignee: '' or none for nobody, user for the user, else an agent.
+    async fn assignee(&self, core: &Runtime, raw: &str) -> Result<(Option<String>, bool), MailError> {
+        if raw.is_empty() || raw.to_lowercase() == "none" {
+            return Ok((Some(String::new()), false));
+        }
+        if raw.to_lowercase() == "user" {
+            return Ok((None, true));
+        }
+        let agent = teammate(&*core.store.lock().await, raw)?;
+        Ok((Some(js::string(agent.get("id"))), false))
+    }
+
+    /// manager.ts superCommand update_issue and complete_issue.
+    async fn update_issue(&self, core: &Runtime, caller: &Value, tool: &str, args: &Args) -> Result<Value, MailError> {
+        let complete = tool == "complete_issue";
+        let parsed = (|| -> Result<_, ()> {
+            let issue_id = need(text(args, "issue_id", 1, 40))?;
+            let why = need(text(args, "why", 1, 500))?;
+            let notes = text(args, "notes", 0, 1000)?;
+            if complete {
+                return Ok(Update { issue_id, why, notes, ..Default::default() });
+            }
+            let parent = match args.get("parent") {
+                Some(Value::String(p)) if js::trim(p).is_empty() && p.is_empty() => Some(String::new()),
+                _ => text(args, "parent", 1, 40)?,
+            };
+            let relations = match args.get("relations") {
+                None => None,
+                Some(Value::Array(items)) if items.len() <= 50 => Some(items.iter().map(|r| {
+                    let r = r.as_object().ok_or(())?;
+                    let kind = need(text(r, "type", 0, usize::MAX))?;
+                    if !["blocks", "related", "duplicate_of"].contains(&kind.as_str()) { return Err(()); }
+                    Ok((kind, need(text(r, "issue", 1, 40))?))
+                }).collect::<Result<Vec<_>, ()>>()?),
+                Some(_) => return Err(()),
+            };
+            Ok(Update {
+                issue_id, why, notes,
+                status: status(args)?, text: text(args, "text", 1, ISSUE_TEXT_MAX)?, title: text(args, "title", 1, ISSUE_TITLE_MAX)?,
+                priority: priority(args)?, due_date: due(args)?, labels: labels(args)?, parent, relations,
+                assignee: text(args, "assignee", 0, 100)?, agent_id: text(args, "agent_id", 0, 100)?, delegation_id: text(args, "delegation_id", 0, 100)?,
+                comment: text(args, "comment", 1, ISSUE_TEXT_MAX)?,
+            })
+        })();
+        let Ok(input) = parsed else {
+            return fail(400, "Give the issue id or key, what to change (status, text, title, priority, due_date, labels, parent, relations, assignee, agent_id, delegation_id, notes or comment), and a why.");
+        };
+        if !complete && input.status.is_none() && input.text.is_none() && input.title.is_none() && input.priority.is_none() && input.due_date.is_none() && input.labels.is_none() && input.parent.is_none() && input.relations.is_none() && input.assignee.is_none() && input.agent_id.is_none() && input.delegation_id.is_none() && input.notes.is_none() && input.comment.is_none() {
+            return fail(400, "Say what to change: status, text, title, priority, due_date, labels, parent, relations, assignee, agent_id, delegation_id, notes or comment.");
+        }
+        // assignee is the new name for agent_id, and can also be the user.
+        let assignee: Option<(Option<String>, bool)> = match (&input.assignee, &input.agent_id) {
+            (Some(a), _) => Some(self.assignee(core, a).await?),
+            (None, Some(a)) if a.is_empty() => Some((Some(String::new()), false)),
+            (None, Some(a)) => Some((Some(js::string(teammate(&*core.store.lock().await, a)?.get("id"))), false)),
+            _ => None,
+        };
+        if !complete {
+            self.hand_out_gate(core, caller, input.status.as_deref(), assignee.as_ref().and_then(|a| a.0.as_deref())).await?;
+        }
+        let issues = self.store()?;
+        let before = Value::Object(issues.store.issue_by_ref(&input.issue_id).map_err(store_error)?);
+        // Into review only with someone holding it (ACH-147, M1).
+        if !complete && input.status.as_deref() == Some("in_review") && issue_field(&before, "status") != "in_review" && !js::truthy(before.get("claim")) && assignee.as_ref().and_then(|a| a.0.as_deref()).is_none_or(str::is_empty) {
+            return fail(409, format!("{} has no one holding it, so it cannot go into review: give it to its developer (assignee), or let them submit_issue.", issue_field(&before, "key")));
+        }
+        let relations = match &input.relations {
+            Some(list) => {
+                let had: Vec<String> = before.get("relations").and_then(Value::as_array).map(|r| r.iter().map(|x| issue_field(x, "issueId")).collect()).unwrap_or_default();
+                let mut out = Vec::new();
+                for (kind, issue) in list {
+                    let id = if had.contains(issue) { issue.clone() } else { issue_field(&Value::Object(issues.store.issue_by_ref(issue).map_err(store_error)?), "id") };
+                    out.push(json!({ "type": kind, "issueId": id }));
+                }
+                Some(Value::Array(out))
+            }
+            None => None,
+        };
+        let parent_id = match &input.parent {
+            Some(p) if p.is_empty() => Some(Value::Null),
+            Some(p) => Some(json!(issue_field(&Value::Object(issues.store.issue_by_ref(p).map_err(store_error)?), "id"))),
+            None => None,
+        };
+        let patch = podcode_core::superstore::Patch {
+            status: if complete { Some(json!("done")) } else { input.status.clone().map(Value::String) },
+            text: input.text.clone().map(Value::String),
+            title: input.title.clone().map(Value::String),
+            priority: input.priority.clone().map(Value::String),
+            due_date: input.due_date.clone().map(Value::String),
+            labels: input.labels.clone(),
+            parent_id,
+            relations,
+            agent_id: assignee.as_ref().and_then(|a| a.0.clone()).map(Value::String),
+            for_user: assignee.as_ref().map(|a| a.1),
+            delegation_id: input.delegation_id.clone().map(Value::String),
+            notes: input.notes.clone().map(Value::String),
+            comment: input.comment.clone().map(Value::String),
+            ..Default::default()
+        };
+        let issue = Value::Object(issues.store.update_issue(&issue_field(&before, "id"), &patch, self.now(), &podcode_core::superstore::Actor::Super).map_err(store_error)?);
+        let who = if !issue_field(&issue, "agentId").is_empty() {
+            core.store.lock().await.agent(&issue_field(&issue, "agentId")).map(|a| js::string(a.get("name")))
+        } else if js::truthy(issue.get("forUser")) { Some("you".to_string()) } else { None };
+        let summary = if complete {
+            format!("Completed the issue {} \"{}\"", issue_field(&issue, "key"), js::clip(&issue_field(&issue, "title"), 120))
+        } else {
+            let mut changed: Vec<String> = Vec::new();
+            if issue_field(&issue, "status") != issue_field(&before, "status") { changed.push(issue_field(&issue, "status").replacen('_', " ", 1)); }
+            if let Some(who) = &who {
+                if issue.get("agentId") != before.get("agentId") || js::truthy(issue.get("forUser")) != js::truthy(before.get("forUser")) { changed.push(format!("given to {who}")); }
+            }
+            if issue_field(&issue, "priority") != issue_field(&before, "priority") { changed.push(format!("priority {}", issue_field(&issue, "priority"))); }
+            for (given, word) in [(input.text.is_some(), "reworded"), (input.title.is_some(), "retitled"), (input.notes.is_some(), "notes"), (input.comment.is_some(), "comment"), (input.labels.is_some(), "labels"), (input.relations.is_some(), "relations"), (input.parent.is_some(), "parent"), (input.due_date.is_some(), "due date")] {
+                if given { changed.push(word.into()); }
+            }
+            let changed = if changed.is_empty() { "updated".to_string() } else { changed.join(", ") };
+            format!("Issue {} \"{}\": {changed}", issue_field(&issue, "key"), js::clip(&issue_field(&issue, "title"), 100))
+        };
+        let mut action = Map::new();
+        action.insert("tool".into(), json!(tool));
+        action.insert("why".into(), json!(input.why));
+        action.insert("undo".into(), json!({ "kind": "issue", "issueId": issue_field(&issue, "id"), "before": before }));
+        action.insert("summary".into(), json!(summary));
+        self.record(core, action).await?;
+        Ok(json!({ "updated": issue }))
+    }
+
     // ---- routines ----------------------------------------------------------------------------
 
     /// manager.ts superCommand propose_routine: it waits for the user to confirm it.
@@ -601,6 +796,74 @@ impl SuperDesk {
         self.record(core, action).await?;
         Ok(json!({ "proposed": routine, "note": "It waits for the user to confirm it in the Routines tab; it never runs before that." }))
     }
+}
+
+/// The caller's turn is the user's task.
+fn user_task(caller: &Value) -> bool {
+    caller.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user")
+}
+
+/// An issue status (current or old name), as zod's enum reads it.
+fn status(args: &Args) -> Result<Option<String>, ()> {
+    match text(args, "status", 0, usize::MAX)? {
+        Some(s) if STATUSES.contains(&s.as_str()) => Ok(Some(s)),
+        Some(_) => Err(()),
+        None => Ok(None),
+    }
+}
+
+fn priority(args: &Args) -> Result<Option<String>, ()> {
+    match text(args, "priority", 0, usize::MAX)? {
+        Some(p) if PRIORITIES.contains(&p.as_str()) => Ok(Some(p)),
+        Some(_) => Err(()),
+        None => Ok(None),
+    }
+}
+
+/// A calendar day "2026-11-20", or '' to clear it.
+fn due(args: &Args) -> Result<Option<String>, ()> {
+    match args.get("due_date") {
+        None => Ok(None),
+        Some(Value::String(d)) if d.is_empty() => Ok(Some(String::new())),
+        Some(Value::String(d)) => {
+            let t = js::trim(d);
+            let shaped = t.len() == 10 && t.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
+            if shaped { Ok(Some(t.to_string())) } else { Err(()) }
+        }
+        Some(_) => Err(()),
+    }
+}
+
+/// Up to 10 labels, each at most 30 characters.
+fn labels(args: &Args) -> Result<Option<Value>, ()> {
+    match args.get("labels") {
+        None => Ok(None),
+        Some(Value::Array(items)) if items.len() <= 10 => items.iter().map(|l| match l {
+            Value::String(s) if (1..=30).contains(&js::len(js::trim(s))) => Ok(json!(js::trim(s))),
+            _ => Err(()),
+        }).collect::<Result<Vec<_>, ()>>().map(|v| Some(Value::Array(v))),
+        Some(_) => Err(()),
+    }
+}
+
+/// update_issue's input, as updateIssueInput reads it.
+#[derive(Default)]
+struct Update {
+    issue_id: String,
+    why: String,
+    notes: Option<String>,
+    status: Option<String>,
+    text: Option<String>,
+    title: Option<String>,
+    priority: Option<String>,
+    due_date: Option<String>,
+    labels: Option<Value>,
+    parent: Option<String>,
+    relations: Option<Vec<(String, String)>>,
+    assignee: Option<String>,
+    agent_id: Option<String>,
+    delegation_id: Option<String>,
+    comment: Option<String>,
 }
 
 /// take_action's input, as takeActionInput reads it.
