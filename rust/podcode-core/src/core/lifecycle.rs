@@ -78,7 +78,7 @@ pub fn inside_git_repo(dir: &Path) -> bool { dir.ancestors().any(|d| d.join(".gi
 
 fn event(value: Value) -> Option<ServerEvent> { ServerEvent::parse(value).ok() }
 
-/// store.save(): written now, as there is no flush loop yet; a failed write is logged, as TypeScript's is.
+/// store.save(), written now rather than on the flush loop's next tick; a failed write is logged, as TypeScript's is.
 pub fn persist(store: &mut crate::state::store::Store) {
     store.save();
     if let Err(e) = store.flush() {

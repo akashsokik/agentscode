@@ -41,7 +41,9 @@ pub trait Service: Send + Sync {
 pub fn services() -> Vec<Arc<dyn Service>> {
     let issues = Arc::new(super::issues::IssuesService::default());
     vec![
-        // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
+        // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
+        // it reads the project codes from the Store as it starts (try_lock), before a later service's
+        // start spawns a task that takes the Store (ACH-380).
         issues.clone(),
         // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
         Arc::new(super::comms::CommsService::new(issues)),
