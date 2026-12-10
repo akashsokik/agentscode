@@ -76,6 +76,9 @@ pub struct Runtime {
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
     /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
     window: std::sync::atomic::AtomicBool,
+    /// manager.ts prs onRead's githubMerges: a fresh PR list's merged PRs close their issues (ACH-386
+    /// sets it). None until then: a merged PR closes nothing under core=rust.
+    github_merges: RwLock<Option<Arc<dyn Fn(&Value) + Send + Sync>>>,
 }
 
 impl Runtime {
@@ -102,7 +105,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), github_merges: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -144,6 +147,14 @@ impl Runtime {
                 }
             }
         });
+    }
+
+    /// The PR list's onRead (ACH-386 registers githubMerges).
+    pub fn set_github_merges(&self, on_read: Arc<dyn Fn(&Value) + Send + Sync>) { *self.github_merges.write().unwrap() = Some(on_read); }
+    /// A fresh PR list was read (no error): its pull requests go to githubMerges, if it is set.
+    pub fn github_merges(&self, pull_requests: &Value) {
+        let on_read = self.github_merges.read().unwrap().clone();
+        if let Some(on_read) = on_read { on_read(pull_requests); }
     }
 
     /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).

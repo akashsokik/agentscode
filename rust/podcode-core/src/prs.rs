@@ -130,6 +130,18 @@ fn now() -> u64 {
 /// the complete current project inventory. This uses the caller's already-verified local key and
 /// only loopback ctx.upstream. No new TS endpoint or notification bridge is introduced.
 async fn snapshot(ctx: &Context, req: &Request<Incoming>) -> Option<Value> {
+    // Under core=rust the core holds the projects and the agents; TypeScript's state is not theirs.
+    // `exists` is refreshProjects' reading, taken now.
+    if let Some(core) = ctx.core() {
+        let store = core.store.lock().await;
+        let projects: Vec<Value> = store.projects().map(|p| {
+            let mut p = p.clone();
+            let exists = p["path"].as_str().is_some_and(|path| Path::new(path).is_dir());
+            p["exists"] = json!(exists);
+            p
+        }).collect();
+        return Some(json!({ "projects": projects, "agents": store.agents().cloned().collect::<Vec<_>>() }));
+    }
     let key = req.headers().get("x-podcode-user")?.clone();
     tokio::time::timeout(Duration::from_secs(5), async {
         let stream = TcpStream::connect(("127.0.0.1", ctx.upstream)).await.ok()?;
@@ -165,7 +177,13 @@ async fn snapshot(ctx: &Context, req: &Request<Incoming>) -> Option<Value> {
 }
 
 impl Prs {
+    /// The list, as githubPrs.ts read() makes it. `native` (core=rust): nothing can be handed to
+    /// TypeScript, so what is declined otherwise is answered here: merged PRs, two failures that
+    /// differ (open's is taken, as its read starts first), a long non-ASCII reason (cut at 300 UTF-16
+    /// units), and the skipped list sorted by localeCompare (ICU, collate.rs). A PR gh gives in a
+    /// shape TypeScript alone would map (a non-integer number) is left out and logged.
     async fn read_list(&self, ctx: &Context, req: &Request<Incoming>) -> Option<Value> {
+        let native = ctx.core().is_some();
         let state = snapshot(ctx, req).await?;
         // Paired-machine routing remains TS's responsibility. Never interpret a remote path as a
         // local folder, or expose its agents as the author of a local PR.
@@ -220,8 +238,8 @@ impl Prs {
             let (open, merged) = (open?, merged?);
             if let (Err(a), Err(b)) = (&open, &merged) {
                 // TS Promise.all reports whichever failure arrives first. Do not invent an order
-                // when the two commands fail differently.
-                if a.message != b.message || a.fatal != b.fatal {
+                // when the two commands fail differently (unless there is no one to hand it to).
+                if !native && (a.message != b.message || a.fatal != b.fatal) {
                     return None;
                 }
             }
@@ -242,8 +260,14 @@ impl Prs {
                             serde_json::from_str(if out.is_empty() { "[]" } else { &out }).ok()?;
                         let Some(list) = raw.as_array() else { continue };
                         for raw in list {
-                            let mut pr = normalize::pr(raw, &repo, &codes, &agents)?;
-                            if pr["state"] == "merged" {
+                            let Some(mut pr) = normalize::pr(raw, &repo, &codes, &agents) else {
+                                if native {
+                                    eprintln!("podcode-core: a pull request of {repo} was left out: gh gave it in a shape the core does not map");
+                                    continue;
+                                }
+                                return None;
+                            };
+                            if pr["state"] == "merged" && !native {
                                 return None;
                             }
                             pr["projects"] = json!(owners);
@@ -255,10 +279,12 @@ impl Prs {
                     if error.fatal {
                         fatal = Some(error.message);
                     } else {
-                        if !error.message.is_ascii() && error.message.encode_utf16().count() > 300 {
+                        if !native && !error.message.is_ascii() && error.message.encode_utf16().count() > 300 {
                             return None;
                         }
-                        let reason: String = error.message.chars().take(300).collect();
+                        // message.slice(0, 300): UTF-16 units; half a surrogate pair is replaced.
+                        let units: Vec<u16> = error.message.encode_utf16().take(300).collect();
+                        let reason = String::from_utf16_lossy(&units);
                         for project in owners {
                             skipped.push(json!({"project": project["name"], "reason": reason}));
                         }
@@ -269,7 +295,10 @@ impl Prs {
         // TS sorts skipped names with localeCompare. Without its ICU collation, only a zero/one
         // element result has provably identical ordering; larger skipped lists stay with TS.
         if skipped.len() > 1 {
-            return None;
+            if !native {
+                return None;
+            }
+            skipped.sort_by(|a, b| podcode_core::collate::locale_compare(a["project"].as_str().unwrap_or(""), b["project"].as_str().unwrap_or("")));
         }
         let mut result = json!({"pullRequests": if fatal.is_some() { vec![] } else { pull_requests }, "skipped": skipped});
         if let Some(error) = fatal {
@@ -290,16 +319,21 @@ impl Prs {
                 400,
                 json!({"error": "Give a repo (owner/name) and a pull request number."}),
             )),
-            Ask::Unlisted => self.list.peek("list").await.map(|_| {
-                (
-                    404,
-                    json!({"error": "No such pull request in your projects."}),
-                )
-            }),
+            Ask::Unlisted => match self.list.peek("list").await {
+                Some(_) => Some((404, json!({"error": "No such pull request in your projects."}))),
+                // Under core=rust no TypeScript list exists to own it: unlisted.
+                None if ctx.core().is_some() => Some((404, json!({"error": "No such pull request in your projects."}))),
+                None => None,
+            },
             Ask::List { refresh } => self
                 .list
                 .read("list", refresh, now(), 1, || async {
-                    self.read_list(ctx, req).await.ok_or(cache::Error::Forward)
+                    let value = self.read_list(ctx, req).await.ok_or(cache::Error::Forward)?;
+                    // manager.ts onRead: a list read without an error feeds githubMerges (ACH-386).
+                    if let Some(core) = ctx.core().filter(|_| value.get("error").is_none()) {
+                        core.github_merges(&value["pullRequests"]);
+                    }
+                    Ok(value)
                 })
                 .await
                 .ok()
@@ -310,7 +344,11 @@ impl Prs {
                 refresh,
             } => {
                 let id = format!("{repo}#{number}");
-                let list = self.list.peek("list").await?;
+                let not_listed = || Some((404, json!({"error": "No such pull request in your projects."})));
+                let Some(list) = self.list.peek("list").await else {
+                    // detail(): with no list read yet, nothing is listed (core=rust: nothing to hand on).
+                    return if ctx.core().is_some() { not_listed() } else { None };
+                };
                 if !list["pullRequests"]
                     .as_array()?
                     .iter()
