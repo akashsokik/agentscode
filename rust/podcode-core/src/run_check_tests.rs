@@ -3,16 +3,21 @@
 //! first on PATH), and run_check must give each check the same answer, or the same refusal.
 
 use super::*;
+#[cfg(unix)]
 use std::process::Command;
 
+// The replay runs on unix only (a shell stand-in for npm).
+#[cfg(unix)]
 fn cases() -> Value {
     serde_json::from_str(include_str!("../testdata/run_check/cases.json")).expect("run_check/cases.json")
 }
 
+#[cfg(unix)]
 fn pairs(value: &Value) -> Vec<(String, String)> {
     value.as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string())).collect()).unwrap_or_default()
 }
 
+#[cfg(unix)]
 fn build(base: &Path, cases: &Value) {
     let env = pairs(&cases["fixtureEnv"]);
     let flags: Vec<String> = cases["fixtureFlags"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect();
