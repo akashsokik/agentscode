@@ -190,6 +190,12 @@ async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
     assert_eq!(response.headers().get("x-podcode-core").map(|v| v.to_str().unwrap()), Some("rust"), "the core serves /ws");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "TypeScript saw the handshake (its guard decides)");
     waiting_for("the client to join the hub", || door.core.hub.clients() == 1).await;
+    // The greeting first, as server/app.ts sends it on connect (ACH-345).
+    for kind in ["snapshot", "terminals", "build"] {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a greeting frame in time").unwrap().unwrap();
+        let frame: Value = serde_json::from_str(frame.into_text().unwrap().as_str()).unwrap();
+        assert_eq!(frame["type"], kind);
+    }
     let event = ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
     door.core.hub.broadcast(&event, None, Audience::All);
     let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap();

@@ -8,6 +8,8 @@ pub struct ModelIo {
     pub home: PathBuf,
     pub env: HashMap<String, String>,
     pub host: Option<PathBuf>,
+    /// Finds no engine and runs nothing: unit tests never probe this machine's CLIs.
+    pub inert: bool,
 }
 impl ModelIo {
     pub fn ambient() -> Self {
@@ -18,7 +20,11 @@ impl ModelIo {
         let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|p|p.join(host_name)));
         let release = Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/release").join(host_name);
         let host = beside.into_iter().chain([release]).find(|p| p.is_file());
-        Self { home, env, host }
+        Self { home, env, host, inert: false }
+    }
+    /// No engine installed, nothing run (unit tests).
+    pub fn inert() -> Self {
+        Self { home: std::env::temp_dir(), env: HashMap::new(), host: None, inert: true }
     }
     fn command(&self, bin: &Path) -> Command {
         let mut command = Command::new(bin);
@@ -39,6 +45,10 @@ impl ModelIo {
         })
     }
     pub async fn engines(&self) -> Value {
+        if self.inert {
+            let none = json!({"available":false,"path":null,"version":null});
+            return json!({"claude":none,"codex":none,"orcacode":none,"antigravity":none});
+        }
         let jobs = [("claude","claude"),("codex","codex"),("orcacode","orcacode"),("antigravity","agy")].into_iter().map(|(engine,name)|async move {
             let Some(bin) = self.find_binary(name) else { return (engine.into(), json!({"available":false,"path":null,"version":null})); };
             let probe = |args: &[&str]| Probe { bin:bin.to_string_lossy().into(), args:args.iter().map(|s|s.to_string()).collect(), timeout_ms:15_000, max_stdout_bytes:1024*1024, stdin_null:true };
@@ -100,7 +110,8 @@ impl DiscoveryIo for ModelIo {
             let stderr = child.stderr.take().unwrap();
             let work = async {
                 let mut out = Vec::new(); let mut err = Vec::new();
-                let (out_read,err_read) = tokio::join!(stdout.take(probe.max_stdout_bytes as u64+1).read_to_end(&mut out), stderr.take(1024*1024+1).read_to_end(&mut err));
+                let (mut out_pipe, mut err_pipe) = (stdout.take(probe.max_stdout_bytes as u64+1), stderr.take(1024*1024+1));
+                let (out_read,err_read) = tokio::join!(out_pipe.read_to_end(&mut out), err_pipe.read_to_end(&mut err));
                 if out_read.is_err() || err_read.is_err() || out.len()>probe.max_stdout_bytes || err.len()>1024*1024 { return None; }
                 let ok = child.wait().await.ok()?.success();
                 Some(ProbeReply { stdout:ok.then(||String::from_utf8_lossy(&out).into()), stderr:String::from_utf8_lossy(&err).into() })
@@ -127,7 +138,7 @@ mod tests {
         let dir=tempfile::tempdir().unwrap(); let bin=dir.path().join("probe");
         std::fs::write(&bin,format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&bin,std::fs::Permissions::from_mode(0o700)).unwrap();
-        let io=ModelIo {home:dir.path().into(),env:HashMap::new(),host:Some(bin.clone())};
+        let io=ModelIo {home:dir.path().into(),env:HashMap::new(),host:Some(bin.clone()),inert:false};
         (dir,io,bin)
     }
     #[tokio::test]

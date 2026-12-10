@@ -1,5 +1,5 @@
 use super::*;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::StreamExt;
 use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
 
 fn runtime(dir: &Path) -> Arc<Runtime> {

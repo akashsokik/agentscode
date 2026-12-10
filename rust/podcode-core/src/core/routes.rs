@@ -10,6 +10,9 @@ use std::{collections::HashMap, path::{Path, PathBuf}, sync::{Arc, OnceLock, RwL
 
 pub type SnapshotPart = Arc<dyn Fn() -> Value + Send + Sync>;
 pub type DrainSuper = Arc<dyn Fn(String) + Send + Sync>;
+/// manager.ts flushSuper for the snapshot: sends what changed to the windows already open, and
+/// returns the view with its version, which the next superPatch builds on (ACH-257).
+pub type SuperView = Arc<dyn Fn(Arc<Runtime>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Value> + Send>> + Send + Sync>;
 /// Presentation state has no second copy of agents, projects, messages, or settings.
 pub struct Presentation {
     io: ModelIo,
@@ -19,15 +22,19 @@ pub struct Presentation {
     parts: RwLock<HashMap<String, SnapshotPart>>,
     drain: RwLock<Option<DrainSuper>>,
     refresh: tokio::sync::Mutex<()>,
+    super_view: RwLock<Option<SuperView>>,
 }
 impl Default for Presentation {
+    #[cfg(not(test))]
     fn default() -> Self { Self::new(ModelIo::ambient()) }
+    #[cfg(test)]
+    fn default() -> Self { Self::new(ModelIo::inert()) }
 }
 impl Presentation {
-    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()) } }
+    pub fn new(io: ModelIo) -> Self { Self { io, engines:tokio::sync::OnceCell::new(), catalogs:RwLock::new(Catalogs::default()), windows:RwLock::new(ContextWindows::default()), parts:RwLock::new(HashMap::new()), drain:RwLock::new(None), refresh:tokio::sync::Mutex::new(()), super_view:RwLock::new(None) } }
     pub async fn engines(&self) -> &Value { self.engines.get_or_init(||self.io.engines()).await }
     pub fn set_part(&self, name: &str, get: SnapshotPart) -> Result<(), String> {
-        if !["approvals","profile","super","terminals","build"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
+        if !["approvals","profile","terminals","build","machines"].contains(&name) { return Err(format!("Not a snapshot extension: {name}")); }
         self.parts.write().unwrap().insert(name.into(),get); Ok(())
     }
     fn part(&self, name: &str, fallback: impl FnOnce()->Value) -> Value {
@@ -60,34 +67,53 @@ impl Runtime {
     /// current view, not a second Store or a boot-time copy. Registration is additive by name.
     pub fn set_snapshot_part(&self, name: &str, get: SnapshotPart) -> Result<(),String> { self.presentation.set_part(name,get) }
     pub fn set_settings_drain(&self, drain: DrainSuper) { *self.presentation.drain.write().unwrap()=Some(drain); }
-    pub async fn snapshot(&self) -> Value {
-        self.presentation.engines().await;
-        let store = self.store.lock().await;
-        self.snapshot_locked(&store)
+    /// The SuperAgent's view in the snapshot: the issues slice (ACH-343) installs it at start.
+    pub fn set_super_view(&self, view: SuperView) { *self.presentation.super_view.write().unwrap()=Some(view); }
+    /// flushSuper, then the view with its version; the empty view while no slice supplies one.
+    async fn super_view(self: &Arc<Self>) -> Value {
+        let view = self.presentation.super_view.read().unwrap().clone();
+        match view {
+            Some(view) => view(self.clone()).await,
+            None => json!({"agentId":null,"asks":[],"log":[],"issues":[],"routines":[]}),
+        }
     }
-    fn snapshot_locked(&self, store: &Store) -> Value {
+    /// GET /api/state: view.snapshot() (server/app.ts), paired machines merged by R12.
+    pub async fn snapshot(self: &Arc<Self>) -> Value {
+        self.presentation.engines().await;
+        let super_view = self.super_view().await;
+        let mut store = self.store.lock().await;
+        self.snapshot_locked(&mut store, super_view)
+    }
+    fn snapshot_locked(&self, store: &mut Store, super_view: Value) -> Value {
+        refresh_projects(store);
         let p = &self.presentation;
-        core_routes::snapshot::assemble(SnapshotParts {
+        let mut snapshot = core_routes::snapshot::assemble(SnapshotParts {
             agents:store.agents().cloned().collect(), projects:store.projects().cloned().collect(),
             approvals:p.part("approvals",||json!([])).as_array().cloned().unwrap_or_default(),
             messages:store.messages().to_vec(), conversations:store.conversations().to_vec(), channels:store.channels().cloned().collect(),
             settings:json!(store.settings()), engines:p.engines.get().cloned().unwrap_or_else(||json!({})), models:p.catalogs.read().unwrap().models.clone(),
             home:p.io.home.to_string_lossy().into(), platform:platform().into(),
             profile:p.part("profile",||read_profile(&self.data_dir)),
-            // R11-7 owns the versioned SuperAgent view. It installs its provider before serving.
-            super_view:p.part("super",||json!({"agentId":null,"asks":[],"log":[],"issues":[],"routines":[]})),
-        })
+            super_view,
+        });
+        // Machines.snapshot adds the paired machines' list last; R12 (ACH-277) supplies it.
+        if let Some(map) = snapshot.as_object_mut() { map.insert("machines".into(), p.part("machines",||json!([]))); }
+        snapshot
     }
-    /// Snapshot and registration share the Store lock. A committed Store event cannot disappear
-    /// in the interval between reading the snapshot and subscribing to the event stream.
-    pub async fn join_events(&self, dist: Option<PathBuf>) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+    /// A window's first frames, as server/app.ts sends them on connect: the SuperAgent's view
+    /// flushed to the windows already open, then snapshot, terminals and build. The client joins
+    /// while the Store is held, so an event committed under it is never lost between the snapshot
+    /// and the stream (one sent after the snapshot may come twice, which applies cleanly).
+    pub async fn join_events(self: &Arc<Self>, dist: Option<PathBuf>) -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
         self.presentation.engines().await;
-        let store = self.store.lock().await;
-        let events = vec![
-            ServerEvent::parse(json!({"type":"snapshot","data":self.snapshot_locked(&store)})).unwrap(),
-            ServerEvent::parse(json!({"type":"terminals","terminals":self.presentation.part("terminals",||json!([]))})).unwrap(),
-            ServerEvent::parse(json!({"type":"build","id":self.presentation.part("build",||build_id(dist.as_deref()))})).unwrap(),
-        ];
+        let super_view = self.super_view().await;
+        let mut store = self.store.lock().await;
+        let snapshot = self.snapshot_locked(&mut store, super_view);
+        let events = [
+            json!({"type":"snapshot","data":snapshot}),
+            json!({"type":"terminals","terminals":self.presentation.part("terminals",||json!([]))}),
+            json!({"type":"build","id":self.presentation.part("build",||build_id(dist.as_deref()))}),
+        ].into_iter().filter_map(|e| ServerEvent::parse(e).ok()).collect();
         self.hub.join_with_events(None,events)
     }
     pub async fn update_settings(&self, patch: Value) -> Result<Value,ApiError> {
@@ -117,6 +143,22 @@ impl Runtime {
         futures_util::future::join_all(jobs).await;
         p.catalogs.read().unwrap().models.clone()
     }
+}
+/// manager.ts refreshProjects: whether each project's folder is there, and inside a git repository.
+fn refresh_projects(store: &mut Store) {
+    let ids: Vec<String> = store.projects().filter_map(|p| p["id"].as_str().map(String::from)).collect();
+    for id in ids {
+        let Some(project) = store.project_mut(&id) else { continue };
+        let path = project["path"].as_str().map(PathBuf::from).unwrap_or_default();
+        let exists = path.is_dir();
+        project["exists"] = json!(exists);
+        project["isGit"] = json!(exists && inside_git_repo(&path));
+    }
+}
+/// projects.ts isInsideGitRepo: a .git in the folder or any folder above it.
+fn inside_git_repo(dir: &Path) -> bool {
+    let start = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    start.ancestors().any(|d| d.join(".git").exists())
 }
 fn platform() -> &'static str { if cfg!(target_os="macos") { "darwin" } else if cfg!(windows) { "win32" } else { std::env::consts::OS } }
 // ProfileStore's view is read-through, with no second cached writer. ACH-347 installs its live view.

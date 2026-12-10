@@ -46,6 +46,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
         Arc::new(super::refs::RefsService::default()),
+        // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
+        Arc::new(super::routes::RoutesService::default()),
     ]
 }
 
@@ -56,6 +58,8 @@ pub struct Runtime {
     pub hub: Arc<CoreHub>,
     pub router: CoreRouter,
     health: RwLock<Option<HealthCounts>>,
+    /// What the snapshot shows beyond the Store: engines, models, the other slices' views (ACH-345).
+    pub presentation: super::routes::Presentation,
 }
 
 impl Runtime {
@@ -80,7 +84,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None) });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         for service in &services { service.start(core.clone()); }
         Ok(core)
@@ -103,7 +107,7 @@ impl Runtime {
     #[allow(clippy::result_large_err)]
     pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
         let mut response = match super::router::lane(&req) {
-            Lane::Hub => self.socket(req, ctx.upstream).await,
+            Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
@@ -133,7 +137,7 @@ impl Runtime {
     /// socket ticket it issued, the origin), as for /ws/terminal (R7); on its 101 the page's socket
     /// is served by the core hub and TypeScript's side is dropped, so its stale snapshot never reaches
     /// the page.
-    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16) -> Response<Body> {
+    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16, dist: Option<PathBuf>) -> Response<Body> {
         let client_side = hyper::upgrade::on(&mut req);
         let mut sender = match proxy::connect::<Incoming>(upstream).await {
             Ok(sender) => sender,
@@ -147,12 +151,14 @@ impl Runtime {
             return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
         }
         let upstream_side = hyper::upgrade::on(&mut response);
-        let hub = self.hub.clone();
+        let core = self.clone();
         tokio::spawn(async move {
             let (client, upstream) = tokio::join!(client_side, upstream_side);
             drop(upstream);
             if let Ok(client) = client {
-                hub.serve(TokioIo::new(client), None).await;
+                // The first frames, as server/app.ts sends them on connect (ACH-345).
+                let (id, rx) = core.join_events(dist).await;
+                core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
             }
         });
         // TypeScript's 101 (its accept value fits the page's key), without an extension: the core
