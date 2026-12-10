@@ -136,9 +136,9 @@ async function run() {
       agent('b2', 'Bo', 'dev', ['p1'], ['disc', 'coral', 'round']),
       agent('c3', 'Cy', 'dev', null, ['slice', 'violet', 'wide']),
       agent('p4', 'Pat', 'dev', ['p1'], ['bean', 'teal', 'round'], { autonomy: 'readonly' }),
-      agent('r5', 'Rex', 'reviewer', null, ['drop', 'amber', 'tall']),
-      agent('r6', 'Rae', 'reviewer', null, ['pebble', 'sage', 'wide'], { createdBy: 'super' }),
-      agent('s9', 'SuperAgent', 'super', null, ['star', 'gold', 'round']),
+      agent('r5', 'Rex', 'reviewer', null, ['pick', 'amber', 'tall']),
+      agent('r6', 'Rae', 'reviewer', null, ['tile', 'green', 'wide'], { createdBy: 'super' }),
+      agent('s9', 'SuperAgent', 'super', null, ['cloud', 'indigo', 'round']),
     ],
     projects: [{ id: 'p1', name: 'App', path: app, code: 'PRJ', leadId: 'a1' }, { id: 'p2', name: 'Other', path: other, code: 'OTH' }],
     messages: [],
@@ -179,6 +179,10 @@ async function run() {
     manager.updateIssue(prj5, { status: 'done' });
     // Each agent in a turn the user gave it, so each has a token; then no turn starts.
     for (const who of ['a1', 'b2', 'c3', 'p4', 'r5', 'r6', 's9']) await manager.send(who, `Task for ${who}`);
+    await settle();
+    // Each turn's folder branch is read from git in the background (manager.ts whereabouts): let every
+    // read land before the trace starts, so none lands in the middle of it.
+    await new Promise(resolve => setTimeout(resolve, 1500));
     await settle();
     (manager as unknown as { canStartTurn: () => boolean }).canStartTurn = () => false;
     store.flush();
