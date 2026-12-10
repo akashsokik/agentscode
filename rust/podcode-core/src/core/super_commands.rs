@@ -464,7 +464,7 @@ impl SuperDesk {
         // The merge gate, the restart worker and the push-override token run outside this slice.
         match kind {
             "merge" => return fail(503, "take_action merge is not live in the Rust core yet: the passed-review gate and starting the merge (issue_merge) are ACH-409's."),
-            "restart" => return fail(503, "take_action restart is not live in the Rust core yet: the restart worker is ACH-408's."),
+            "restart" => return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-409's."),
             "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
             _ => {}
         }
