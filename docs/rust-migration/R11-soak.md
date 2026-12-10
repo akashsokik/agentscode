@@ -83,8 +83,52 @@ Limits:
 
 ### Dry run (10 minutes)
 
-(filled in from the dry run)
+2026-12-10 12:00 UTC, `--detach`, on main 0367f4c's harness, target rust with core ts, full-scale home (sha256 627777bd…).
+The run went end to end with no failed probe and no stall over 200 ms.
+One driver gap showed up: `issue` hit the 50-open-issue cap (409, "50 issues are open already"), because the soak never closed what it handed in. de440dc closes handed-in soak issues, and the baseline below runs with it.
+
+
+9.9 minutes; load average (1 min) 5.53 to 51.41, median 10.56.
+
+| Measure | Value |
+| --- | --- |
+| Server RSS: peak / steady / start / end | 363.1 / 291 / 216.6 / 291.7 MB |
+| Server RSS peak by process | podcode-core 11.2 MB, ts-server 351.9 MB |
+| Server CPU, mean (one core = 100%) | 3.4% |
+| Stand-in engines: RSS peak / CPU mean | 342.5 MB / 0% |
+| Helpers the server runs (ps, git): RSS peak | 64.3 MB |
+| /api/health probes: p50 / p95 / p99 / max | 2.9 / 7.2 / 17.2 / 69.7 ms (595 probes, 0 failed) |
+| Stalls: probes over 200 ms / TS stalls.log lines | 0 / 2 |
+| Socket events: count / total | 5101 / 8.2 MB |
+
+| Event | Count | p50 size | Max size | Total |
+| --- | --- | --- | --- | --- |
+| agent | 2185 | 1623 B | 2058 B | 3506 KB |
+| entry | 2404 | 593 B | 3934 B | 2779 KB |
+| snapshot | 1 | 1697621 B | 1697621 B | 1658 KB |
+| message | 297 | 1329 B | 2067 B | 374 KB |
+| superPatch | 36 | 1749 B | 1869 B | 58 KB |
+| post | 34 | 650 B | 912 B | 22 KB |
+| conversation | 99 | 214 B | 214 B | 21 KB |
+| channel | 34 | 480 B | 482 B | 16 KB |
+| dream | 9 | 382 B | 480 B | 4 KB |
+| terminals | 1 | 35 B | 35 B | 0 KB |
+| build | 1 | 26 B | 26 B | 0 KB |
+
+| Operation | Count | Statuses | p50 / p95 |
+| --- | --- | --- | --- |
+| claim | 12 | 200: 12 | 9.8 / 65.1 ms |
+| issue | 84 | 202: 12, 409: 72 | 3.7 / 46.8 ms |
+| mail | 99 | 200: 99 | 3.5 / 11.5 ms |
+| mail-prompt | 99 | 202: 99 | 12.8 / 36.3 ms |
+| post | 34 | 201: 34 | 4.2 / 13.3 ms |
+| reconnect | 49 | 200: 49 | 17.6 / 31 ms |
+| state | 40 | 200: 40 | 8.6 / 16.4 ms |
+| submit | 12 | 200: 12 | 18.3 / 67.9 ms |
+| tick | 64 | 200: 64 | 6.1 / 16.7 ms |
+| transcript | 60 | 200: 60 | 5.2 / 13.5 ms |
+| turn | 182 | 202: 182 | 11.4 / 35.7 ms |
 
 ### Baseline: core=ts, 4 hours
 
-(filled in from the long run)
+Running since 2026-12-10 12:42 UTC (pid file /tmp/ach367-baseline/soak.pid; it stops itself by 16:58 UTC). The numbers go here when it ends.
