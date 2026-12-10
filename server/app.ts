@@ -823,14 +823,19 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
       return;
     }
     if (remoteTab) {
-      browserWss.handleUpgrade(req, socket, head, ws => { if (options.machines) void options.machines.attachBrowser(remoteTab, ws); });
+      browserWss.handleUpgrade(req, socket, head, ws => {
+        if (options.machines) void options.machines.attachBrowser(remoteTab, ws);
+        // podcode-core relays the page's socket after this handshake and drops this side (ACH-376).
+        else ws.close(4404, 'That machine is not reachable.');
+      });
       return;
     }
     if (terminalId) {
       // A machine's terminal (ACH-88) is relayed to that machine; this Mac's are attached here.
       terminalWss.handleUpgrade(req, socket, head, ws => {
         if (options.machines && isRemoteId(terminalId)) void options.machines.attachTerminal(terminalId, ws);
-        else if (options.rustMachines && isRemoteId(terminalId)) return; // podcode-core relays it (ACH-376)
+        // podcode-core relays the page's socket after this handshake and drops this side (ACH-376).
+        else if (options.rustMachines && isRemoteId(terminalId)) ws.close(4404, 'That terminal is not reachable.');
         else terminals.attach(terminalId, ws);
       });
       return;

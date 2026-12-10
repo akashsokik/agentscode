@@ -17,7 +17,7 @@ import { rendererErrorFrom, type RendererError } from '../shared/rendererErrors.
 import { parentPortSealer } from './machineSecrets.ts';
 import { Machines } from './machines.ts';
 import { linkMachines } from './pairedMail.ts';
-import { RustMachines } from './rustMachines.ts';
+import { contractMachinesDial, RustMachines } from './rustMachines.ts';
 import { parentPortLan } from './lanClient.ts';
 import { RemoteControl } from './remoteControl.ts';
 import { createInternalRemote, createRemoteServer } from './remoteServer.ts';
@@ -130,6 +130,8 @@ const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ m
 const machinesInRust = switches.front === 'rust' && remoteInRust && !coreIsRust(DATA_DIR) && PUBLIC_PORT !== PORT;
 const sealer = parentPort ? parentPortSealer(parentPort) : plainSealer;
 const rustMachines = machinesInRust ? new RustMachines({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
+// A contract run only: a mini on loopback stands in for a paired machine's address (ACH-376).
+const contractDial = contract ? contractMachinesDial(process.env.PODCODE_CONTRACT_MACHINES_DIAL) : undefined;
 let machines: Machines | undefined;
 if (!rustMachines) {
   const machineStore = new MachineStore(store.dataDir, sealer);
@@ -140,6 +142,7 @@ if (!rustMachines) {
     local: { snapshot: () => manager.snapshot(), terminals: () => terminals.list(), busy: ids => terminals.busy(ids) },
     localNetwork: async () => (await remote.localNetwork.check()).state,
     ...(lan ? { route: lan } : {}),
+    ...(contractDial ? { dial: contractDial } : {}),
   });
 }
 const paired = rustMachines ?? machines!;

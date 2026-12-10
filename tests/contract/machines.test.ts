@@ -1,0 +1,173 @@
+// ACH-376 (R12e2): paired machines, the laptop's side. The target is the laptop under test; the "Mac
+// mini" it pairs with is a whole TypeScript PodCode built in this process, its remote listener on
+// loopback standing in for a Tailscale address. The laptop dials that address on loopback
+// (PODCODE_CONTRACT_MACHINES_DIAL, a contract run's only), so nothing touches a real network or
+// shows a dialog (ALL-D20).
+//
+// The same steps run against TypeScript's Machines (target=ts, or target=rust with the family off)
+// and against podcode-core's (target=rust, rust.json's "remote" family on): pairing, the mini's
+// agents merged into this machine's state and a window's feed, a request on one of them passed on, a
+// local-only route refusing one, a transcript read there, a terminal relayed byte for byte, and the
+// machine renamed and removed.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import test from 'node:test';
+import { coreKind, start, targetKind, type Target } from './target.ts';
+
+process.env.SHELL = '/bin/sh';
+
+const STANDS_FOR = '100.64.0.7';
+/** The port the mini's listener answers as (its Host check); the laptop dials its real loopback port. */
+const LISTENS_AS = 4330;
+const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(name => name.trim());
+const child = targetKind() === 'ts' || targetKind() === 'rust';
+const underCoreRust = coreKind() === 'rust' ? 'core=rust: the core hub does not merge paired machines yet, and the family stands aside there' : false;
+const typescriptMachines = { skip: underCoreRust || (!child ? 'needs a child server the harness starts' : families.includes('remote') ? 'this run switches the remote family on for every test' : false) };
+const rustMachines = { skip: underCoreRust || (targetKind() === 'rust' ? false : 'podcode-core holds the machines with target=rust only') };
+
+async function waitFor<T>(what: string, check: () => T | Promise<T>, ms = 15_000): Promise<NonNullable<T>> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = await check();
+    if (value) return value as NonNullable<T>;
+    if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+/** The Mac mini: a TypeScript PodCode with one project and one agent, its remote listener on loopback. */
+async function startMini() {
+  // The app first: its import order is the one the server modules' cycles expect.
+  await import('../../server/app.ts');
+  const [{ Store }, { Hub }, { AgentManager }, { Terminals }, { RemoteAccess }, { createRemoteServer }, { pairingLink }, helpers] = await Promise.all([
+    import('../../server/store.ts'), import('../../server/hub.ts'), import('../../server/manager.ts'), import('../../server/terminals.ts'),
+    import('../../server/remoteAccess.ts'), import('../../server/remoteServer.ts'), import('../../shared/remote.ts'), import('../helpers.ts'),
+  ]);
+  const dir = helpers.tempDir('contract-mini');
+  const store = new Store(path.join(dir, '.podcode'));
+  store.load();
+  const hub = new Hub();
+  const engine = { available: true, path: '/usr/bin/false', version: '0.0.0' };
+  const dreams = new helpers.FakeDreamEngine();
+  const manager = new AgentManager(store, hub, { claude: engine, codex: engine, orcacode: engine, antigravity: engine }, {
+    createRunner: ctx => new helpers.FakeRunner(ctx),
+    worktreesRoot: path.join(dir, 'worktrees'),
+    dreamEngine: dreams.engine,
+  });
+  manager.init();
+  const repo = helpers.projectDir(dir, 'app');
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'init', '-q', '-b', 'main'], { cwd: repo, env: helpers.gitEnv(), stdio: 'ignore' });
+  const project = manager.addProject({ path: repo });
+  const agent = await manager.create({ name: 'Mo', engine: 'claude', projectId: project.id });
+  const terminals = new Terminals(id => manager.project(id));
+  terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }));
+  const access = new RemoteAccess(path.join(dir, '.podcode'));
+  access.load();
+  const remote = createRemoteServer({ manager, hub, terminals, access, folders: { home: dir, dataDir: path.join(dir, '.podcode') } }, { address: STANDS_FOR, port: LISTENS_AS });
+  remote.http.listen(0, '127.0.0.1');
+  await new Promise(resolve => remote.http.once('listening', resolve));
+  const port = (remote.http.address() as AddressInfo).port;
+  return {
+    manager, project, agent, access, port,
+    link: () => pairingLink(STANDS_FOR, LISTENS_AS, access.createPairing().code),
+    close: async () => { await remote.close(); terminals.closeAll(); fs.rmSync(dir, { recursive: true, force: true }); },
+  };
+}
+
+type Mini = Awaited<ReturnType<typeof startMini>>;
+
+async function startLaptop(mini: Mini, rust: boolean): Promise<Target> {
+  return start({
+    ...(rust ? {
+      seed: (data: string) => {
+        fs.mkdirSync(data, { recursive: true });
+        fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: { remote: 'rust' } })}\n`);
+      },
+    } : {}),
+    env: { PODCODE_CONTRACT_MACHINES_DIAL: `${STANDS_FOR}=${mini.port}` },
+  });
+}
+
+async function pairAndWork(t: Target, mini: Mini): Promise<void> {
+  const added = await t.http('POST', '/api/machines', { link: mini.link(), name: 'Mac mini' });
+  assert.equal(added.status, 201, added.text);
+  const id = added.json.id as string;
+  assert.match(id, /^mach_[0-9a-f]{8}$/);
+  await waitFor('the machine connected', async () => (await t.http('GET', '/api/machines')).json?.find((m: any) => m.id === id)?.state === 'connected');
+  const ns = `${id}--${mini.agent.id}`;
+
+  // Its agents and projects in this machine's state, namespaced and tagged with the machine.
+  const state = (await t.http('GET', '/api/state')).json;
+  const theirs = state.agents.find((a: any) => a.id === ns);
+  assert.ok(theirs, 'the mini\'s agent shows here, namespaced');
+  assert.equal(theirs.machine?.id, id);
+  assert.ok(state.projects.some((p: any) => p.id === `${id}--${mini.project.id}`));
+  assert.ok(state.machines.some((m: any) => m.id === id && m.state === 'connected'));
+
+  // A window: its first snapshot has them; a change made there comes as an event.
+  const window = await t.ws();
+  const snapshot = await window.next(m => m?.type === 'snapshot', 'the first snapshot');
+  assert.ok(snapshot.data.agents.some((a: any) => a.id === ns), 'the first snapshot is merged');
+  const patched = await t.http('PATCH', `/api/agents/${ns}`, { name: 'Mo two' });
+  assert.equal(patched.status, 200, patched.text);
+  assert.equal(patched.json.id, ns, 'the answer is namespaced');
+  assert.equal(mini.manager.agent(mini.agent.id)?.name, 'Mo two', 'the change happened on the mini');
+  await window.next(m => m?.type === 'agent' && m.agent?.id === ns && m.agent?.name === 'Mo two', 'the change as an event');
+
+  // A transcript is read there; what stays on this machine refuses the mini's objects.
+  const entries = await t.http('GET', `/api/agents/${ns}/entries`);
+  assert.equal(entries.status, 200, entries.text);
+  assert.ok(Array.isArray(entries.json));
+  const refused = await t.http('GET', `/api/storage?agent=${ns}`);
+  assert.equal(refused.status, 403, refused.text);
+  assert.equal(refused.json.code, 'remote-not-allowed');
+
+  // A terminal on the mini's project, opened from here and relayed byte for byte.
+  const opened = await t.http('POST', '/api/terminals', { projectId: `${id}--${mini.project.id}` });
+  assert.equal(opened.status, 201, opened.text);
+  assert.ok(String(opened.json.id).startsWith(`${id}--`), 'a terminal of the mini, namespaced');
+  const listed = (await t.http('GET', '/api/terminals')).json;
+  assert.ok(listed.some((x: any) => x.id === opened.json.id), 'listed with this machine\'s own');
+  const terminal = await t.ws(`/ws/terminal/${opened.json.id}`);
+  terminal.socket.send(Buffer.from('echo relayed-$((40+2))\r'));
+  await waitFor('the shell\'s answer through the relay', () => terminal.messages.map(String).join('').includes('relayed-42'));
+  await terminal.close();
+
+  // Renamed, then removed: its objects leave this machine's state; it stays paired on the mini.
+  const renamed = await t.http('PATCH', `/api/machines/${id}`, { name: 'Mini' });
+  assert.equal(renamed.json.name, 'Mini', renamed.text);
+  assert.equal((await t.http('DELETE', `/api/machines/${id}`)).status, 204);
+  const after = (await t.http('GET', '/api/state')).json;
+  assert.ok(!after.agents.some((a: any) => String(a.id).startsWith(`${id}--`)), 'its agents are gone from here');
+  assert.deepEqual((await t.http('GET', '/api/machines')).json, []);
+  await window.close();
+}
+
+test('TypeScript\'s Machines: pair with a machine and work with its agents', typescriptMachines, async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(mini, false);
+  try {
+    await pairAndWork(laptop, mini);
+  } finally {
+    await laptop.stop();
+    await mini.close();
+  }
+});
+
+test('podcode-core\'s machines (the "remote" family on Rust): the same, through the front door', rustMachines, async () => {
+  const mini = await startMini();
+  const laptop = await startLaptop(mini, true);
+  try {
+    await pairAndWork(laptop, mini);
+    // podcode-core answered all of it: marked so the family declines, /api/machines reaches TypeScript,
+    // which holds no Machines and has no such route.
+    const typescript = await laptop.http('GET', '/api/machines', undefined, { 'x-podcode-machines-local': '1' });
+    assert.equal(typescript.status, 404, typescript.text);
+  } finally {
+    await laptop.stop();
+    await mini.close();
+  }
+});

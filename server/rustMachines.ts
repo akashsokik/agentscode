@@ -112,6 +112,22 @@ export class RustMachines {
   }
 }
 
+/**
+ * A contract run's dial for paired machines (PODCODE_CONTRACT_MACHINES_DIAL, `<address>=<port>` pairs,
+ * comma separated): each address is reached on 127.0.0.1 at that port, as tests/machines.test.ts's
+ * `dial` does, so a contract laptop pairs with a mini on loopback. podcode-core reads the same
+ * variable (families/machines.rs). Undefined without one; server/index.ts asks only in a contract run.
+ */
+export function contractMachinesDial(value: string | undefined): ((host: string, port: number) => { host: string; port: number }) | undefined {
+  if (!value) return undefined;
+  const map = new Map<string, number>();
+  for (const pair of value.split(',')) {
+    const [address, port] = pair.split('=').map(part => part.trim());
+    if (address && /^\d+$/.test(port ?? '')) map.set(address, Number(port));
+  }
+  return (host, port) => (map.has(host) ? { host: '127.0.0.1', port: map.get(host)! } : { host, port });
+}
+
 /** What the internal route reaches: the desktop app's seams, and the machines (none unless podcode-core holds them). */
 export interface RustMachinesBridge {
   machines: RustMachines;

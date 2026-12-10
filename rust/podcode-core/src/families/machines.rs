@@ -258,6 +258,13 @@ impl Family for MachinesFamily {
         })
     }
 
+    /// A page's socket to a machine's terminal or tab, signed in with a socket ticket rather than the
+    /// key: TypeScript checks its handshake (the ticket, the key, the origin) before anything is
+    /// relayed, and its refusal goes back to the page as it came (`socket`).
+    fn checks_caller(&self, req: &Request<Incoming>) -> bool {
+        self.shared.machines.get().is_some() && !req.headers().contains_key(MARKER) && proxy::is_upgrade(req) && remote_socket(req.uri().path()).is_some()
+    }
+
     fn event_hooks(&self) -> Option<Arc<dyn EventHooks>> {
         Some(self.shared.clone())
     }
