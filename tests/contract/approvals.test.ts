@@ -5,8 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { Entry, ServerEvent, SuperAsk } from '../../shared/types.ts';
-import { start, type EventStream, type Target } from './target.ts';
+import { coreKind, start, type EventStream, type Target } from './target.ts';
 import type { StubTurn } from './engine/hub.ts';
+
+/**
+ * Under core=rust the SuperAgent is made by createSuper (POST /api/super), which is ACH-405's. Its
+ * commands are the core's (ACH-411) and held to the TypeScript by tests/coreSuperCommandsGolden.test.ts.
+ */
+const noCreateSuper = coreKind() === 'rust' ? 'core=rust: createSuper (POST /api/super) is ACH-405\'s' : false;
 
 type Event<K extends ServerEvent['type']> = Extract<ServerEvent, { type: K }>;
 async function next<K extends ServerEvent['type']>(stream: EventStream, type: K,
@@ -112,7 +118,7 @@ test('stopping an agent clears its pending approval and refuses a late allow', a
   }
 });
 
-test('SuperAgent answers are validated, delivered as user text, and cannot be answered twice; dismiss sends no prompt', async () => {
+test('SuperAgent answers are validated, delivered as user text, and cannot be answered twice; dismiss sends no prompt', { skip: noCreateSuper }, async () => {
   const t = await start();
   try {
     const { agent, events, turn, call } = await superTurn(t);
@@ -160,7 +166,7 @@ test('SuperAgent answers are validated, delivered as user text, and cannot be an
   }
 });
 
-test('an unanswered question expires after a day, while a younger question still blocks the next ask', async () => {
+test('an unanswered question expires after a day, while a younger question still blocks the next ask', { skip: noCreateSuper }, async () => {
   // Tool approvals have no timer. The actual timeout is ask_user's 24h expiry, read from Date.now.
   // Seed public persisted records rather than sleeping a day or changing the server's clock internals.
   const now = Date.now();
@@ -194,7 +200,7 @@ test('an unanswered question expires after a day, while a younger question still
   }
 });
 
-test('undo restores an edited channel, removes a created one, and persists single-use undo records', async () => {
+test('undo restores an edited channel, removes a created one, and persists single-use undo records', { skip: coreKind() === 'rust' ? 'core=rust: createSuper (POST /api/super) is ACH-405\'s, and the undo route ACH-388\'s' : false }, async () => {
   const t = await start();
   try {
     const { agent, events, turn, call } = await superTurn(t);
