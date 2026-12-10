@@ -24,3 +24,5 @@ pub mod turns;
 pub mod localtime;
 // R11c2 (ACH-335): a user message prepared for its turn (mentions, skills, images).
 pub mod prompts;
+// R12e (ACH-374): the paired machines' client side and the LAN relays, library-first until the "remote" family.
+pub mod machines;

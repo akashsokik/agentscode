@@ -1,0 +1,466 @@
+{
+ "lan": {
+  "relays": [
+   {
+    "name": "relay",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "0707070707070707070707070707070707070707070707070707070707070707"
+     }
+    }
+   },
+   {
+    "name": "padded secret",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "0707070707070707070707070707070707070707070707070707070707070707"
+     }
+    }
+   },
+   {
+    "name": "standard alphabet",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/v7+/s="
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "fbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfb"
+     }
+    }
+   },
+   {
+    "name": "url alphabet",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_v7-_s"
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "fbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfbfb"
+     }
+    }
+   },
+   {
+    "name": "secret with a space",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": " BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "0707070707070707070707070707070707070707070707070707070707070707"
+     }
+    }
+   },
+   {
+    "name": "secret with an invalid character",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcH!BwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "0707070707070707070707070707070707070707070707070707070707070707"
+     }
+    }
+   },
+   {
+    "name": "secret too short",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+    },
+    "result": {
+     "error": "No relay port.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "secret too long",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH"
+    },
+    "result": {
+     "error": "No relay port.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "empty secret",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": ""
+    },
+    "result": {
+     "error": "No relay port.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "secret not a string",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": 43210,
+     "secret": 7
+    },
+    "result": {
+     "error": "No relay port.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "no port",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "error": "No relay port.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "port a string",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": true,
+     "port": "43210",
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "error": "No relay port.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "refused with a code",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": false,
+     "error": "Refused",
+     "code": "ECONNREFUSED"
+    },
+    "result": {
+     "error": "Refused",
+     "code": "ECONNREFUSED"
+    }
+   },
+   {
+    "name": "refused without a code",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": null,
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": false,
+     "error": "Not a paired machine."
+    },
+    "result": {
+     "error": "Not a paired machine.",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "refused without an error",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": false
+    },
+    "result": {
+     "error": "",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "ok missing",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "error": "",
+     "code": "ERELAYREFUSED"
+    }
+   },
+   {
+    "name": "ok a truthy number",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": {
+     "ok": 1,
+     "port": 43210,
+     "secret": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "result": {
+     "ok": {
+      "host": "127.0.0.1",
+      "port": 43210,
+      "prefix": "0707070707070707070707070707070707070707070707070707070707070707"
+     }
+    }
+   },
+   {
+    "name": "no answer",
+    "request": {
+     "type": "podcode:lan",
+     "op": "relay",
+     "machineId": "mach_01234567",
+     "host": "192.168.0.2",
+     "port": 4330
+    },
+    "reply": null,
+    "result": {
+     "error": "The PodCode app did not answer in time.",
+     "code": "ETIMEDOUT"
+    }
+   }
+  ],
+  "probes": [
+   {
+    "name": "granted",
+    "request": {
+     "type": "podcode:lan",
+     "op": "probe",
+     "fresh": true
+    },
+    "reply": {
+     "ok": true,
+     "status": {
+      "state": "granted",
+      "reason": "connected",
+      "message": "ok",
+      "checkedAt": 123
+     }
+    },
+    "status": {
+     "state": "granted",
+     "reason": "connected",
+     "message": "ok",
+     "checkedAt": 123
+    }
+   },
+   {
+    "name": "ok without a status",
+    "request": {
+     "type": "podcode:lan",
+     "op": "probe",
+     "fresh": false
+    },
+    "reply": {
+     "ok": true
+    },
+    "status": {
+     "state": "unknown",
+     "reason": "ambiguous",
+     "message": "The check could not tell whether PodCode may reach the local network.",
+     "checkedAt": "now"
+    }
+   },
+   {
+    "name": "refused",
+    "request": {
+     "type": "podcode:lan",
+     "op": "probe",
+     "fresh": false
+    },
+    "reply": {
+     "ok": false,
+     "error": "No check."
+    },
+    "status": {
+     "state": "unknown",
+     "reason": "ambiguous",
+     "message": "The check could not tell whether PodCode may reach the local network.",
+     "checkedAt": "now"
+    }
+   },
+   {
+    "name": "no answer",
+    "request": {
+     "type": "podcode:lan",
+     "op": "probe",
+     "fresh": false
+    },
+    "reply": null,
+    "status": {
+     "state": "unknown",
+     "reason": "ambiguous",
+     "message": "The check could not tell whether PodCode may reach the local network.",
+     "checkedAt": "now"
+    }
+   }
+  ],
+  "events": [
+   {
+    "type": "podcode:lan",
+    "op": "machines",
+    "machines": [
+     {
+      "id": "mach_01234567",
+      "host": "192.168.0.2",
+      "port": 4330,
+      "active": true
+     },
+     {
+      "id": "mach_89abcdef",
+      "host": "100.64.0.2",
+      "port": 4331,
+      "active": false
+     }
+    ]
+   },
+   {
+    "type": "podcode:lan",
+    "op": "machines",
+    "machines": []
+   },
+   {
+    "type": "podcode:lan",
+    "op": "done",
+    "host": "192.168.0.2",
+    "port": 4330
+   }
+  ]
+ }
+}
