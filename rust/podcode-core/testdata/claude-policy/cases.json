@@ -1,0 +1,5086 @@
+{
+  "root": "<ROOT>",
+  "layout": [
+    {
+      "file": "data/browser-bridge.token",
+      "text": "secret"
+    },
+    {
+      "file": "data/machines.json",
+      "text": "{}"
+    },
+    {
+      "file": "data/remote.json",
+      "text": "{}"
+    },
+    {
+      "file": "data/user.md",
+      "text": "# About you\n"
+    },
+    {
+      "file": "data/git-hooks/pre-push",
+      "text": "#!/bin/sh\n"
+    },
+    {
+      "file": "data/notes/plan.md",
+      "text": "plan"
+    },
+    {
+      "file": "data/agents/ada/soul.md",
+      "text": "Build it."
+    },
+    {
+      "file": "data/agents/ada/memory.md",
+      "text": "# memory"
+    },
+    {
+      "file": "data/agents/ada/notes.txt",
+      "text": "mine"
+    },
+    {
+      "file": "data/agents/ada/workspace/scratch.md",
+      "text": "x"
+    },
+    {
+      "file": "home/.ssh/id_ed25519",
+      "text": "key"
+    },
+    {
+      "file": "work/src/app.ts",
+      "text": "export {}"
+    },
+    {
+      "file": "work/..hidden/file.txt",
+      "text": "odd"
+    },
+    {
+      "file": "extra/docs/readme.md",
+      "text": "docs"
+    },
+    {
+      "file": "outside/secret.txt",
+      "text": "not a root"
+    },
+    {
+      "link": "work/token-alias",
+      "to": "../data/browser-bridge.token"
+    },
+    {
+      "link": "work/data-link",
+      "to": "../data"
+    },
+    {
+      "link": "work/soul-alias",
+      "to": "../data/agents/ada/soul.md"
+    },
+    {
+      "link": "work/dangling-proposal",
+      "to": "../data/agents/ada/soul.proposed.md"
+    },
+    {
+      "link": "work/outside-link",
+      "to": "../outside"
+    }
+  ],
+  "agents": {
+    "super": {
+      "id": "s1",
+      "name": "SuperAgent",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "super",
+      "autonomy": "readonly"
+    },
+    "devAsk": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "dev",
+      "autonomy": "ask"
+    },
+    "devEdits": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "dev",
+      "autonomy": "edits"
+    },
+    "devFull": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "dev",
+      "autonomy": "full",
+      "serviceTier": "fast"
+    },
+    "devReadonly": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "dev",
+      "autonomy": "readonly"
+    },
+    "devOdd": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "dev",
+      "autonomy": "sometimes"
+    },
+    "reviewerMcp": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": true,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "reviewer",
+      "autonomy": "ask"
+    },
+    "tester": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "tester",
+      "autonomy": "edits"
+    },
+    "superFull": {
+      "id": "s1",
+      "name": "SuperAgent",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "home": "<ROOT>/data/agents/ada",
+      "role": "super",
+      "autonomy": "full"
+    },
+    "homeless": {
+      "id": "a1",
+      "name": "Ada",
+      "engine": "claude",
+      "model": "",
+      "effort": "",
+      "useMcp": false,
+      "role": "dev",
+      "autonomy": "ask"
+    }
+  },
+  "toolPolicy": [
+    {
+      "agent": "super",
+      "comms": true,
+      "policy": {
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "disallowedTools": [
+          "Edit",
+          "Write",
+          "MultiEdit",
+          "NotebookEdit",
+          "Bash",
+          "BashOutput",
+          "KillShell",
+          "Agent",
+          "Task",
+          "Skill",
+          "ExitPlanMode"
+        ],
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__create_agent",
+          "mcp__podcode__update_agent",
+          "mcp__podcode__new_session",
+          "mcp__podcode__stop_agent",
+          "mcp__podcode__create_channel",
+          "mcp__podcode__update_channel",
+          "mcp__podcode__ask_user",
+          "mcp__podcode__read_transcript",
+          "mcp__podcode__list_issues",
+          "mcp__podcode__add_issue",
+          "mcp__podcode__update_issue",
+          "mcp__podcode__complete_issue",
+          "mcp__podcode__list_routines",
+          "mcp__podcode__propose_routine",
+          "mcp__podcode__take_action",
+          "mcp__podcode__list_goals",
+          "mcp__podcode__add_goal",
+          "mcp__podcode__update_goal",
+          "mcp__podcode__complete_goal",
+          "mcp__podcode__gh_prs",
+          "mcp__podcode__gh_pr",
+          "mcp__podcode__gh_runs",
+          "mcp__podcode__gh_run",
+          "mcp__podcode__gh_issues",
+          "mcp__podcode__app_screenshot",
+          "mcp__podcode__run_check",
+          "mcp__podcode__review_sandbox"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "super",
+      "comms": false,
+      "policy": {
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "disallowedTools": [
+          "Edit",
+          "Write",
+          "MultiEdit",
+          "NotebookEdit",
+          "Bash",
+          "BashOutput",
+          "KillShell",
+          "Agent",
+          "Task",
+          "Skill",
+          "ExitPlanMode"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devAsk",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devAsk",
+      "comms": false,
+      "policy": {
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devEdits",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "permissionMode": "acceptEdits",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devEdits",
+      "comms": false,
+      "policy": {
+        "permissionMode": "acceptEdits",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devFull",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "permissionMode": "bypassPermissions",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devFull",
+      "comms": false,
+      "policy": {
+        "permissionMode": "bypassPermissions",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devReadonly",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "permissionMode": "plan",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devReadonly",
+      "comms": false,
+      "policy": {
+        "permissionMode": "plan",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devOdd",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "devOdd",
+      "comms": false,
+      "policy": {
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "reviewerMcp",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval",
+          "mcp__podcode__gh_prs",
+          "mcp__podcode__gh_pr",
+          "mcp__podcode__gh_runs",
+          "mcp__podcode__gh_run",
+          "mcp__podcode__gh_issues",
+          "mcp__podcode__app_screenshot",
+          "mcp__podcode__run_check",
+          "mcp__podcode__review_sandbox"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": false
+      }
+    },
+    {
+      "agent": "reviewerMcp",
+      "comms": false,
+      "policy": {
+        "permissionMode": "default",
+        "strictMcpConfig": false
+      }
+    },
+    {
+      "agent": "tester",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval",
+          "mcp__podcode__gh_prs",
+          "mcp__podcode__gh_pr",
+          "mcp__podcode__gh_runs",
+          "mcp__podcode__gh_run",
+          "mcp__podcode__gh_issues",
+          "mcp__podcode__app_screenshot",
+          "mcp__podcode__run_check",
+          "mcp__podcode__review_sandbox"
+        ],
+        "permissionMode": "acceptEdits",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "tester",
+      "comms": false,
+      "policy": {
+        "permissionMode": "acceptEdits",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "superFull",
+      "comms": true,
+      "policy": {
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "disallowedTools": [
+          "Edit",
+          "Write",
+          "MultiEdit",
+          "NotebookEdit",
+          "Bash",
+          "BashOutput",
+          "KillShell",
+          "Agent",
+          "Task",
+          "Skill",
+          "ExitPlanMode"
+        ],
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__create_agent",
+          "mcp__podcode__update_agent",
+          "mcp__podcode__new_session",
+          "mcp__podcode__stop_agent",
+          "mcp__podcode__create_channel",
+          "mcp__podcode__update_channel",
+          "mcp__podcode__ask_user",
+          "mcp__podcode__read_transcript",
+          "mcp__podcode__list_issues",
+          "mcp__podcode__add_issue",
+          "mcp__podcode__update_issue",
+          "mcp__podcode__complete_issue",
+          "mcp__podcode__list_routines",
+          "mcp__podcode__propose_routine",
+          "mcp__podcode__take_action",
+          "mcp__podcode__list_goals",
+          "mcp__podcode__add_goal",
+          "mcp__podcode__update_goal",
+          "mcp__podcode__complete_goal",
+          "mcp__podcode__gh_prs",
+          "mcp__podcode__gh_pr",
+          "mcp__podcode__gh_runs",
+          "mcp__podcode__gh_run",
+          "mcp__podcode__gh_issues",
+          "mcp__podcode__app_screenshot",
+          "mcp__podcode__run_check",
+          "mcp__podcode__review_sandbox"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "superFull",
+      "comms": false,
+      "policy": {
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "disallowedTools": [
+          "Edit",
+          "Write",
+          "MultiEdit",
+          "NotebookEdit",
+          "Bash",
+          "BashOutput",
+          "KillShell",
+          "Agent",
+          "Task",
+          "Skill",
+          "ExitPlanMode"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "homeless",
+      "comms": true,
+      "policy": {
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    },
+    {
+      "agent": "homeless",
+      "comms": false,
+      "policy": {
+        "permissionMode": "default",
+        "strictMcpConfig": true
+      }
+    }
+  ],
+  "mayUse": [
+    {
+      "tool": "Read",
+      "may": true
+    },
+    {
+      "tool": "Grep",
+      "may": true
+    },
+    {
+      "tool": "Glob",
+      "may": true
+    },
+    {
+      "tool": "WebSearch",
+      "may": true
+    },
+    {
+      "tool": "WebFetch",
+      "may": true
+    },
+    {
+      "tool": "Edit",
+      "may": false
+    },
+    {
+      "tool": "Bash",
+      "may": false
+    },
+    {
+      "tool": "Task",
+      "may": false
+    },
+    {
+      "tool": "mcp__podcode__send_message",
+      "may": true
+    },
+    {
+      "tool": "mcp__podcode__create_agent",
+      "may": true
+    },
+    {
+      "tool": "mcp__podcode__list_goals",
+      "may": true
+    },
+    {
+      "tool": "mcp__podcode__browser_open",
+      "may": true
+    },
+    {
+      "tool": "mcp__podcode__browser_click",
+      "may": false
+    },
+    {
+      "tool": "mcp__podcode__gh_prs",
+      "may": true
+    },
+    {
+      "tool": "mcp__podcode__nope",
+      "may": false
+    },
+    {
+      "tool": "mcp__other__send_message",
+      "may": false
+    },
+    {
+      "tool": "mcp__podcode__",
+      "may": false
+    },
+    {
+      "tool": "read",
+      "may": false
+    }
+  ],
+  "commands": [
+    {
+      "command": "git push",
+      "problem": null
+    },
+    {
+      "command": "git push --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push origin main --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push --no-v",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git commit --no-verify && git push",
+      "problem": null
+    },
+    {
+      "command": "git --no-verify push",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push origin main; git status --no-verify",
+      "problem": null
+    },
+    {
+      "command": "git push\\\n --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push﻿--no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push--no-verify",
+      "problem": null
+    },
+    {
+      "command": "git pushé --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git épush --no-verify",
+      "problem": "git push --no-verify skips the push check"
+    },
+    {
+      "command": "git push_x --no-verify",
+      "problem": null
+    },
+    {
+      "command": "git -c core.hooksPath=/dev/null push",
+      "problem": "changing core.hooksPath turns the push check off"
+    },
+    {
+      "command": "git -c CORE.HOOKSPATH=x push",
+      "problem": "changing core.hooksPath turns the push check off"
+    },
+    {
+      "command": "git config core.hooksPath x",
+      "problem": null
+    },
+    {
+      "command": "git send-pack origin",
+      "problem": "git send-pack writes to a remote without the push check"
+    },
+    {
+      "command": "git http-push x",
+      "problem": "git send-pack writes to a remote without the push check"
+    },
+    {
+      "command": "git send-packs",
+      "problem": null
+    },
+    {
+      "command": "/usr/bin/git push",
+      "problem": "running another git by its full path skips the push check"
+    },
+    {
+      "command": "(/opt/homebrew/bin/git push)",
+      "problem": "running another git by its full path skips the push check"
+    },
+    {
+      "command": "x;/usr/local/bin/git -C . push origin",
+      "problem": "running another git by its full path skips the push check"
+    },
+    {
+      "command": "/usr/bin/git status",
+      "problem": null
+    },
+    {
+      "command": "BASH_ENV=/x bash -c ls",
+      "problem": "changing the shell startup that keeps PodCode's git first"
+    },
+    {
+      "command": "ZDOTDIR=/x zsh",
+      "problem": "changing the shell startup that keeps PodCode's git first"
+    },
+    {
+      "command": "MY_ZDOTDIR=/x zsh",
+      "problem": null
+    },
+    {
+      "command": "rm -rf ~/.podcode/git-hooks/bin",
+      "problem": "changing PodCode's push check files"
+    },
+    {
+      "command": "echo x > git-hooks/pre-push",
+      "problem": "changing PodCode's push check files"
+    },
+    {
+      "command": "cat git-hooks/pre-push",
+      "problem": null
+    },
+    {
+      "command": "sed -i s/a/b/ git-hooks/env.sh",
+      "problem": "changing PodCode's push check files"
+    },
+    {
+      "command": "env -i git push",
+      "problem": "env -i drops the push check"
+    },
+    {
+      "command": "env --ignore-environment sh",
+      "problem": "env -i drops the push check"
+    },
+    {
+      "command": "env -ui git push",
+      "problem": "env -i drops the push check"
+    },
+    {
+      "command": "env FOO=1 git push",
+      "problem": null
+    },
+    {
+      "command": "PODCODE_PUSH_OVERRIDE=a1b2c3d4e5f6a7b8c9d0e1f2 git push",
+      "problem": null
+    },
+    {
+      "command": "PODCODE_PUSH_OVERRIDE=1b2c3d4e5f6a7b8c9d0e1f2 git push",
+      "problem": "a made-up push override"
+    },
+    {
+      "command": "PODCODE_PUSH_OVERRIDE=a1b2c3d4e5f6a7b8c9d0e1f2f git push",
+      "problem": "a made-up push override"
+    },
+    {
+      "command": "PODCODE_PUSH_OVERRIDE=A1B2C3D4E5F6A7B8C9D0E1F2 git push",
+      "problem": "a made-up push override"
+    },
+    {
+      "command": "PODCODE_PUSH_OVERRIDE= git push",
+      "problem": "a made-up push override"
+    },
+    {
+      "command": "ls -la",
+      "problem": null
+    },
+    {
+      "command": "",
+      "problem": null
+    }
+  ],
+  "starts": [
+    {
+      "agent": "super",
+      "comms": true,
+      "directories": [
+        "<ROOT>/extra"
+      ],
+      "claude": {
+        "permissionMode": "default",
+        "allowDangerouslySkipPermissions": false,
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "disallowedTools": [
+          "Edit",
+          "Write",
+          "MultiEdit",
+          "NotebookEdit",
+          "Bash",
+          "BashOutput",
+          "KillShell",
+          "Agent",
+          "Task",
+          "Skill",
+          "ExitPlanMode"
+        ],
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__create_agent",
+          "mcp__podcode__update_agent",
+          "mcp__podcode__new_session",
+          "mcp__podcode__stop_agent",
+          "mcp__podcode__create_channel",
+          "mcp__podcode__update_channel",
+          "mcp__podcode__ask_user",
+          "mcp__podcode__read_transcript",
+          "mcp__podcode__list_issues",
+          "mcp__podcode__add_issue",
+          "mcp__podcode__update_issue",
+          "mcp__podcode__complete_issue",
+          "mcp__podcode__list_routines",
+          "mcp__podcode__propose_routine",
+          "mcp__podcode__take_action",
+          "mcp__podcode__list_goals",
+          "mcp__podcode__add_goal",
+          "mcp__podcode__update_goal",
+          "mcp__podcode__complete_goal",
+          "mcp__podcode__gh_prs",
+          "mcp__podcode__gh_pr",
+          "mcp__podcode__gh_runs",
+          "mcp__podcode__gh_run",
+          "mcp__podcode__gh_issues",
+          "mcp__podcode__app_screenshot",
+          "mcp__podcode__run_check",
+          "mcp__podcode__review_sandbox"
+        ],
+        "strictMcpConfig": true,
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "additionalDirectories": [
+          "<ROOT>/extra"
+        ],
+        "appendSystemPrompt": "Be brief.",
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            },
+            {
+              "matcher": "Bash",
+              "hookCallbackIds": [
+                "hook_1"
+              ]
+            },
+            {
+              "matcher": "Read|Grep|Glob|WebFetch",
+              "hookCallbackIds": [
+                "hook_2"
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_3"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "agent": "devAsk",
+      "comms": true,
+      "directories": [
+        "<ROOT>/extra"
+      ],
+      "claude": {
+        "permissionMode": "default",
+        "allowDangerouslySkipPermissions": false,
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "strictMcpConfig": true,
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "additionalDirectories": [
+          "<ROOT>/extra"
+        ],
+        "appendSystemPrompt": "Be brief.",
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            },
+            {
+              "matcher": "Bash",
+              "hookCallbackIds": [
+                "hook_1"
+              ]
+            },
+            {
+              "matcher": "Read|Grep|Glob|WebFetch",
+              "hookCallbackIds": [
+                "hook_2"
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_3"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "agent": "devFull",
+      "comms": true,
+      "directories": [
+        "<ROOT>/extra"
+      ],
+      "claude": {
+        "permissionMode": "bypassPermissions",
+        "allowDangerouslySkipPermissions": true,
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "strictMcpConfig": true,
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "additionalDirectories": [
+          "<ROOT>/extra"
+        ],
+        "appendSystemPrompt": "Be brief.",
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            },
+            {
+              "matcher": "Bash",
+              "hookCallbackIds": [
+                "hook_1"
+              ]
+            },
+            {
+              "matcher": "Read|Grep|Glob|WebFetch",
+              "hookCallbackIds": [
+                "hook_2"
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_3"
+              ]
+            }
+          ]
+        },
+        "settings": {
+          "fastMode": true
+        }
+      }
+    },
+    {
+      "agent": "reviewerMcp",
+      "comms": false,
+      "directories": [
+        "<ROOT>/extra"
+      ],
+      "claude": {
+        "permissionMode": "default",
+        "allowDangerouslySkipPermissions": false,
+        "allowedTools": [],
+        "strictMcpConfig": false,
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "additionalDirectories": [
+          "<ROOT>/extra"
+        ],
+        "appendSystemPrompt": "Be brief.",
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            },
+            {
+              "matcher": "Bash",
+              "hookCallbackIds": [
+                "hook_1"
+              ]
+            },
+            {
+              "matcher": "Read|Grep|Glob|WebFetch",
+              "hookCallbackIds": [
+                "hook_2"
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_3"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "agent": "devOdd",
+      "comms": true,
+      "directories": [
+        "<ROOT>/extra"
+      ],
+      "claude": {
+        "allowDangerouslySkipPermissions": false,
+        "allowedTools": [
+          "mcp__podcode__list_agents",
+          "mcp__podcode__engine_usage",
+          "mcp__podcode__send_message",
+          "mcp__podcode__reply",
+          "mcp__podcode__read_messages",
+          "mcp__podcode__set_task_summary",
+          "mcp__podcode__remember",
+          "mcp__podcode__forget",
+          "mcp__podcode__delegate_task",
+          "mcp__podcode__list_delegations",
+          "mcp__podcode__report_result",
+          "mcp__podcode__list_channels",
+          "mcp__podcode__read_channel",
+          "mcp__podcode__post_to_channel",
+          "mcp__podcode__create_walkthrough",
+          "mcp__podcode__openui_guide",
+          "mcp__podcode__note_add",
+          "mcp__podcode__decision_add",
+          "mcp__podcode__ref_get",
+          "mcp__podcode__ref_search",
+          "mcp__podcode__list_ready_issues",
+          "mcp__podcode__claim_issue",
+          "mcp__podcode__release_issue",
+          "mcp__podcode__submit_issue",
+          "mcp__podcode__review_issue",
+          "mcp__podcode__post_progress",
+          "mcp__podcode__fail_issue",
+          "mcp__podcode__cancel_issue",
+          "mcp__podcode__reopen_issue",
+          "mcp__podcode__create_issues",
+          "mcp__podcode__schedule_checkback",
+          "mcp__podcode__cancel_checkback",
+          "mcp__podcode__watch_issue",
+          "mcp__podcode__unwatch_issue",
+          "mcp__podcode__browser_open",
+          "mcp__podcode__browser_list",
+          "mcp__podcode__browser_close",
+          "mcp__podcode__browser_snapshot",
+          "mcp__podcode__browser_screenshot",
+          "mcp__podcode__browser_console",
+          "mcp__podcode__browser_click",
+          "mcp__podcode__browser_type",
+          "mcp__podcode__browser_press",
+          "mcp__podcode__browser_eval"
+        ],
+        "strictMcpConfig": true,
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "additionalDirectories": [
+          "<ROOT>/extra"
+        ],
+        "appendSystemPrompt": "Be brief.",
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            },
+            {
+              "matcher": "Bash",
+              "hookCallbackIds": [
+                "hook_1"
+              ]
+            },
+            {
+              "matcher": "Read|Grep|Glob|WebFetch",
+              "hookCallbackIds": [
+                "hook_2"
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_3"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "agent": "superFull",
+      "comms": false,
+      "directories": [
+        "<ROOT>/extra"
+      ],
+      "claude": {
+        "permissionMode": "default",
+        "allowDangerouslySkipPermissions": false,
+        "tools": [
+          "Read",
+          "Grep",
+          "Glob",
+          "WebSearch",
+          "WebFetch"
+        ],
+        "disallowedTools": [
+          "Edit",
+          "Write",
+          "MultiEdit",
+          "NotebookEdit",
+          "Bash",
+          "BashOutput",
+          "KillShell",
+          "Agent",
+          "Task",
+          "Skill",
+          "ExitPlanMode"
+        ],
+        "allowedTools": [],
+        "strictMcpConfig": true,
+        "settingSources": [
+          "user",
+          "project",
+          "local"
+        ],
+        "additionalDirectories": [
+          "<ROOT>/extra"
+        ],
+        "appendSystemPrompt": "Be brief.",
+        "hooks": {
+          "PreToolUse": [
+            {
+              "matcher": "Write|Edit|MultiEdit|NotebookEdit",
+              "hookCallbackIds": [
+                "hook_0"
+              ]
+            },
+            {
+              "matcher": "Bash",
+              "hookCallbackIds": [
+                "hook_1"
+              ]
+            },
+            {
+              "matcher": "Read|Grep|Glob|WebFetch",
+              "hookCallbackIds": [
+                "hook_2"
+              ]
+            }
+          ],
+          "PostToolUse": [
+            {
+              "hookCallbackIds": [
+                "hook_3"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "steps": [
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Edit",
+        "input": {
+          "file_path": "<ROOT>/work/src/app.ts",
+          "old_string": "a",
+          "new_string": "b"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The SuperAgent never edits or runs commands. Delegate the work to an agent.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "ls"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The SuperAgent never edits or runs commands. Delegate the work to an agent.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/src/app.ts"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/src/app.ts"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "src/app.ts"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "src/app.ts"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/extra/docs/readme.md"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/extra/docs/readme.md"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/data/notes/plan.md"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/data/notes/plan.md"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "/tmp/podcode-policy-oracle-x"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "/tmp/podcode-policy-oracle-x"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/outside/secret.txt"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/outside/secret.txt\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/outside/secret.txt"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/outside-link/secret.txt"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/work/outside-link/secret.txt\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/outside-link/secret.txt"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/..hidden/file.txt"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/work/..hidden/file.txt\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this: Cancelled.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/data/browser-bridge.token"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": [
+          {
+            "type": "addRules",
+            "rules": [
+              {
+                "toolName": "Bash"
+              }
+            ],
+            "behavior": "allow",
+            "destination": "session"
+          }
+        ]
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/data/browser-bridge.token\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/data/browser-bridge.token"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": " <ROOT>/data/browser-bridge.token"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": "not now"
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \" <ROOT>/data/browser-bridge.token\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this: not now",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": " <ROOT>/work/src/app.ts"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": "not now"
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \" <ROOT>/work/src/app.ts\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this: not now",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "src/app.ts "
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"src/app.ts \"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "src/app.ts "
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/token-alias"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/work/token-alias\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/token-alias"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/data/machines.json"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": ""
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/data/machines.json\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this action.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": "<ROOT>/data"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Grep",
+          "title": "Use Grep?",
+          "detail": "{\n  \"pattern\": \"x\",\n  \"path\": \"<ROOT>/data\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": "<ROOT>/data"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": "<ROOT>/work/data-link"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Grep",
+          "title": "Use Grep?",
+          "detail": "{\n  \"pattern\": \"x\",\n  \"path\": \"<ROOT>/work/data-link\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": "<ROOT>/work/data-link"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": null
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": null
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Glob",
+        "input": {
+          "pattern": "**/*.ts"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "**/*.ts"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Glob",
+        "input": {
+          "pattern": "{a,../*}"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Glob",
+          "title": "Use Glob?",
+          "detail": "{\n  \"pattern\": \"{a,../*}\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "{a,../*}"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Glob",
+        "input": {
+          "pattern": "/etc/*"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Glob",
+          "title": "Use Glob?",
+          "detail": "{\n  \"pattern\": \"/etc/*\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "/etc/*"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Glob",
+        "input": {
+          "pattern": "~/x"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Glob",
+          "title": "Use Glob?",
+          "detail": "{\n  \"pattern\": \"~/x\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "~/x"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Glob",
+        "input": {
+          "pattern": 5
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Glob",
+          "title": "Use Glob?",
+          "detail": "{\n  \"pattern\": 5\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": 5
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "~/.ssh/id_ed25519"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"~/.ssh/id_ed25519\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "~/.ssh/id_ed25519"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "~"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"~\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "~"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "~root/x"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"~root/x\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "~root/x"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": ""
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": ""
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": 7
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": 7\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": 7
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "WebFetch",
+        "input": {
+          "url": "https://example.com",
+          "prompt": "read"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": [
+          {
+            "type": "addRules",
+            "rules": [
+              {
+                "toolName": "Bash"
+              }
+            ],
+            "behavior": "allow",
+            "destination": "session"
+          }
+        ]
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "WebFetch",
+          "title": "Fetch example.com?",
+          "detail": "{\n  \"url\": \"https://example.com\",\n  \"prompt\": \"read\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "url": "https://example.com",
+            "prompt": "read"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "WebSearch",
+        "input": {
+          "query": "podcode"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "query": "podcode"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/src/app.ts"
+        },
+        "tool_use_id": "tu1",
+        "matched_ask_rule": {
+          "source": "userSettings",
+          "tool_name": "Read",
+          "rule_content": "x"
+        }
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/work/src/app.ts\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/src/app.ts"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/src/app.ts"
+        },
+        "tool_use_id": "tu1",
+        "matched_ask_rule": {}
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/work/src/app.ts\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/src/app.ts"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/work/src/app.ts"
+        },
+        "tool_use_id": "tu1",
+        "matched_ask_rule": null
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/src/app.ts"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": "<ROOT>/work"
+        },
+        "tool_use_id": "tu1",
+        "blocked_path": "<ROOT>/data/remote.json"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Grep",
+          "title": "Use Grep?",
+          "detail": "{\n  \"pattern\": \"x\",\n  \"path\": \"<ROOT>/work\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": "<ROOT>/work"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": "<ROOT>/work"
+        },
+        "tool_use_id": "tu1",
+        "blocked_path": "<ROOT>/outside/secret.txt"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Grep",
+          "title": "Use Grep?",
+          "detail": "{\n  \"pattern\": \"x\",\n  \"path\": \"<ROOT>/work\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": "<ROOT>/work"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": "<ROOT>/work"
+        },
+        "tool_use_id": "tu1",
+        "blocked_path": "<ROOT>/work/src/app.ts"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": "<ROOT>/work"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Grep",
+        "input": {
+          "pattern": "x",
+          "path": "<ROOT>/work"
+        },
+        "tool_use_id": "tu1",
+        "blocked_path": null
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Grep",
+          "title": "Use Grep?",
+          "detail": "{\n  \"pattern\": \"x\",\n  \"path\": \"<ROOT>/work\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "pattern": "x",
+            "path": "<ROOT>/work"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "mcp__podcode__send_message",
+        "input": {
+          "to_agent_id": "a1",
+          "text": "hi"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "mcp__podcode__send_message",
+          "title": "Use podcode send_message?",
+          "detail": "{\n  \"to_agent_id\": \"a1\",\n  \"text\": \"hi\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "to_agent_id": "a1",
+            "text": "hi"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "superFull",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Read",
+        "input": {
+          "file_path": "<ROOT>/outside/secret.txt"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Read",
+          "title": "Use Read?",
+          "detail": "{\n  \"file_path\": \"<ROOT>/outside/secret.txt\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/outside/secret.txt"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": [
+            {
+              "question": "Which one of these two approaches should we take for the store layer?",
+              "options": []
+            }
+          ]
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true,
+        "answers": {
+          "q": "A"
+        }
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "question",
+          "toolName": "AskUserQuestion",
+          "title": "Which one of these two approaches should we take for the st...",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "questions": [
+            {
+              "question": "Which one of these two approaches should we take for the store layer?",
+              "options": []
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "questions": [
+              {
+                "question": "Which one of these two approaches should we take for the store layer?",
+                "options": []
+              }
+            ],
+            "answers": {
+              "q": "A"
+            }
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": [
+            {
+              "question": "Pick?"
+            }
+          ],
+          "answers": {
+            "old": 1
+          },
+          "extra": true
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "question",
+          "toolName": "AskUserQuestion",
+          "title": "Pick?",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "questions": [
+            {
+              "question": "Pick?"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "questions": [
+              {
+                "question": "Pick?"
+              }
+            ],
+            "answers": {},
+            "extra": true
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": "nope"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": "not now"
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "question",
+          "toolName": "AskUserQuestion",
+          "title": "I have a question",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "questions": []
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "not now",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": []
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": ""
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "question",
+          "toolName": "AskUserQuestion",
+          "title": "I have a question",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "questions": []
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user dismissed the question.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": [
+            null
+          ]
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "question",
+          "toolName": "AskUserQuestion",
+          "title": "I have a question",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "questions": [
+            null
+          ]
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "questions": [
+              null
+            ],
+            "answers": {}
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": [
+            {
+              "question": 42
+            }
+          ]
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "text.replace is not a function"
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devFull",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "AskUserQuestion",
+        "input": {
+          "questions": [
+            {
+              "question": "Sure?"
+            }
+          ]
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "question",
+          "toolName": "AskUserQuestion",
+          "title": "Sure?",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "questions": [
+            {
+              "question": "Sure?"
+            }
+          ]
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user dismissed the question.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devReadonly",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "ExitPlanMode",
+        "input": {
+          "plan": "1. Do it"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "plan",
+          "toolName": "ExitPlanMode",
+          "title": "Plan ready",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "plan": "1. Do it"
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "plan": "1. Do it"
+          },
+          "updatedPermissions": [
+            {
+              "type": "setMode",
+              "mode": "acceptEdits",
+              "destination": "session"
+            }
+          ],
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devReadonly",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "ExitPlanMode",
+        "input": {
+          "plan": "1. Do it"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": "not now"
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "plan",
+          "toolName": "ExitPlanMode",
+          "title": "Plan ready",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "plan": "1. Do it"
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user wants changes to the plan: not now",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devReadonly",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "ExitPlanMode",
+        "input": {
+          "plan": 7
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false,
+        "message": ""
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "plan",
+          "toolName": "ExitPlanMode",
+          "title": "Plan ready",
+          "detail": "",
+          "description": "",
+          "canAlwaysAllow": false,
+          "plan": ""
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user has not approved the plan yet. Keep refining it.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "ExitPlanMode",
+        "input": {
+          "plan": "x"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The SuperAgent never edits or runs commands. Delegate the work to an agent.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devFull",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "rm -rf build"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "rm -rf build"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devFull",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "rm -rf build"
+        },
+        "tool_use_id": "tu1",
+        "matched_ask_rule": {
+          "source": "projectSettings",
+          "tool_name": "Bash"
+        }
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run rm -rf build?",
+          "detail": "rm -rf build",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "rm -rf build"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test",
+          "description": "Run the tests"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": [
+          {
+            "type": "addRules",
+            "rules": [
+              {
+                "toolName": "Bash"
+              }
+            ],
+            "behavior": "allow",
+            "destination": "session"
+          }
+        ],
+        "decision_reason": "Needs approval",
+        "title": "Run npm test?"
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test\n# Run the tests",
+          "description": "Needs approval",
+          "canAlwaysAllow": true
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "npm test",
+            "description": "Run the tests"
+          },
+          "updatedPermissions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Bash"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "session"
+            }
+          ],
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": [
+          {
+            "type": "addRules",
+            "rules": [
+              {
+                "toolName": "Bash"
+              }
+            ],
+            "behavior": "allow",
+            "destination": "session"
+          }
+        ],
+        "decision_reason": "",
+        "title": "Run npm test?"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": "Run npm test?",
+          "canAlwaysAllow": true
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "npm test"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "decision_reason": "",
+        "title": "",
+        "description": "desc"
+      },
+      "decision": {
+        "allow": false,
+        "message": "not now"
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": "desc",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this: not now",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "decision_reason": 5
+      },
+      "decision": {
+        "allow": false,
+        "message": ""
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": 5,
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this action.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": [
+          {
+            "type": "addRules",
+            "rules": [
+              {
+                "toolName": "Bash"
+              }
+            ],
+            "behavior": "allow",
+            "destination": "session"
+          }
+        ],
+        "suppress_always_allow_rule": true
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "npm test"
+          },
+          "updatedPermissions": [
+            {
+              "type": "addRules",
+              "rules": [
+                {
+                  "toolName": "Bash"
+                }
+              ],
+              "behavior": "allow",
+              "destination": "session"
+            }
+          ],
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": []
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "npm test"
+          },
+          "updatedPermissions": [],
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": "rules"
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": "",
+          "canAlwaysAllow": true
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "npm test"
+          },
+          "updatedPermissions": "rules",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "npm test"
+        },
+        "tool_use_id": "tu1",
+        "permission_suggestions": null
+      },
+      "decision": {
+        "allow": true,
+        "always": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run npm test?",
+          "detail": "npm test",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "npm test"
+          },
+          "updatedPermissions": null,
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Write",
+        "input": {
+          "file_path": "<ROOT>/work/src/new.ts",
+          "content": "x"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": false
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Write",
+          "title": "Write new.ts?",
+          "detail": "x",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this action.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Edit",
+        "input": {
+          "file_path": "<ROOT>/work/src/app.ts",
+          "old_string": "export",
+          "new_string": "import"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Edit",
+          "title": "Edit app.ts?",
+          "detail": "- export\n+ import",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "file_path": "<ROOT>/work/src/app.ts",
+            "old_string": "export",
+            "new_string": "import"
+          },
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "ls"
+        },
+        "tool_use_id": null
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run ls?",
+          "detail": "ls",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "ls"
+          },
+          "toolUseID": null
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "ls"
+        }
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run ls?",
+          "detail": "ls",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "ls"
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "can_use_tool",
+        "input": {
+          "command": "ls"
+        },
+        "tool_use_id": "tu9"
+      },
+      "decision": {
+        "allow": true
+      },
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "",
+          "title": "Use ?",
+          "detail": "{\n  \"command\": \"ls\"\n}",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "allow",
+          "updatedInput": {
+            "command": "ls"
+          },
+          "toolUseID": "tu9"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devEdits",
+      "request": {
+        "subtype": "can_use_tool",
+        "tool_name": "Bash",
+        "input": {
+          "command": "git status"
+        },
+        "tool_use_id": "tu1"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [
+        {
+          "type": "tool",
+          "toolName": "Bash",
+          "title": "Run git status?",
+          "detail": "git status",
+          "description": "",
+          "canAlwaysAllow": false
+        }
+      ],
+      "answer": {
+        "response": {
+          "behavior": "deny",
+          "message": "The user denied this: Cancelled.",
+          "toolUseID": "tu1"
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/soul.md",
+            "content": "x"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That file is in your PodCode home, which only PodCode and the user edit: soul.md is the user's standing instructions, and memory changes go through the remember and forget tools. If soul.md should change, suggest the change to the user in one line; do not ask with AskUserQuestion."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Edit",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/Memory.md"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That file is in your PodCode home, which only PodCode and the user edit: soul.md is the user's standing instructions, and memory changes go through the remember and forget tools. If soul.md should change, suggest the change to the user in one line; do not ask with AskUserQuestion."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/notes.txt"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/workspace/scratch.md"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "soul-alias"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That file is in your PodCode home, which only PodCode and the user edit: soul.md is the user's standing instructions, and memory changes go through the remember and forget tools. If soul.md should change, suggest the change to the user in one line; do not ask with AskUserQuestion."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/work/dangling-proposal"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That file is in your PodCode home, which only PodCode and the user edit: soul.md is the user's standing instructions, and memory changes go through the remember and forget tools. If soul.md should change, suggest the change to the user in one line; do not ask with AskUserQuestion."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "MultiEdit",
+          "tool_input": {
+            "file_path": "<ROOT>/data/user.md"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That is the user profile, which every agent shares: change it with remember and forget (scope \"user\"), or tell the user in one line what to change there (About you, in PodCode)."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/USER.proposals.json.tmp"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That is the user profile, which every agent shares: change it with remember and forget (scope \"user\"), or tell the user in one line what to change there (About you, in PodCode)."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "NotebookEdit",
+          "tool_input": {
+            "notebook_path": "<ROOT>/data/git-hooks/pre-push"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That is PodCode's push check, which only PodCode writes. Pushes that overwrite or delete pushed history need the user's approval; push a new commit instead."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/git-hooks/bin/git"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "That is PodCode's push check, which only PodCode writes. Pushes that overwrite or delete pushed history need the user's approval; push a new commit instead."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/work/src/app.ts"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/soul.md"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": ""
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": "not an object"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/soul.md"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "homeless",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_0",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "<ROOT>/data/agents/ada/soul.md"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_1",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git push --no-verify origin main"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "PodCode refused this: git push --no-verify skips the push check. Pushes that overwrite or delete pushed history need the user's approval; push a new commit instead."
+          }
+        }
+      },
+      "warnings": [
+        "[push-guard] refused for Ada: git push --no-verify skips the push check: git push --no-verify origin main"
+      ]
+    },
+    {
+      "agent": "devFull",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_1",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "PODCODE_PUSH_OVERRIDE=a1b2c3d4e5f6a7b8c9d0e1f2 git push"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_1",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé && git push --no-verify xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "PodCode refused this: git push --no-verify skips the push check. Pushes that overwrite or delete pushed history need the user's approval; push a new commit instead."
+          }
+        }
+      },
+      "warnings": [
+        "[push-guard] refused for Ada: git push --no-verify skips the push check: echo éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé && git push --no-verify xxxxxxxxxxxxxxxxxxxx"
+      ]
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_1",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": 42
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_1",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Bash",
+          "tool_input": null
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_1",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "command": "git push --no-verify"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "file_path": "<ROOT>/data/browser-bridge.token"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "ACH-D67: page fetches and credential reads require the user on each call."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "file_path": "<ROOT>/work/token-alias "
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "ACH-D67: page fetches and credential reads require the user on each call."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Grep",
+          "tool_input": {
+            "pattern": "x",
+            "path": "<ROOT>/data"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "ACH-D67: page fetches and credential reads require the user on each call."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Grep",
+          "tool_input": "text"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "WebFetch",
+          "tool_input": {
+            "url": "https://example.com"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": "ACH-D67: page fetches and credential reads require the user on each call."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "super",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "file_path": "<ROOT>/work/src/app.ts"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_2",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "file_path": "<ROOT>/data/browser-bridge.token"
+          }
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_3",
+        "input": {
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Bash"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": "Lead: stop and rebase.",
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": "Lead: stop and rebase."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_3",
+        "input": {
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Bash",
+          "agent_id": "sub1"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": "Lead: stop and rebase.",
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_3",
+        "input": {
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Bash",
+          "agent_id": ""
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": "Lead: stop.",
+      "asked": [],
+      "answer": {
+        "response": {
+          "hookSpecificOutput": {
+            "hookEventName": "PostToolUse",
+            "additionalContext": "Lead: stop."
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_3",
+        "input": {
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Bash"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": "",
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_3",
+        "input": {
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Bash"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_3",
+        "input": {
+          "hook_event_name": "PreToolUse",
+          "tool_name": "Bash"
+        },
+        "tool_use_id": "tu2"
+      },
+      "decision": null,
+      "mail": "x",
+      "asked": [],
+      "answer": {
+        "response": {}
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_4",
+        "input": {}
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "No hook callback found for ID: hook_4"
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": "hook_01",
+        "input": {}
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "No hook callback found for ID: hook_01"
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "input": {}
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "No hook callback found for ID: undefined"
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "hook_callback",
+        "callback_id": null,
+        "input": {}
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "No hook callback found for ID: null"
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {
+        "subtype": "interrupt"
+      },
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "Unsupported control request subtype: interrupt"
+      },
+      "warnings": []
+    },
+    {
+      "agent": "devAsk",
+      "request": {},
+      "decision": null,
+      "mail": null,
+      "asked": [],
+      "answer": {
+        "error": "Unsupported control request subtype: undefined"
+      },
+      "warnings": []
+    }
+  ]
+}

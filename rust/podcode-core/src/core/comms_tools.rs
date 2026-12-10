@@ -32,18 +32,7 @@ use std::sync::Arc;
 
 // ---- the tool lists (server/comms/tools.ts, server/agents/claude.ts) ------------------------------
 
-const REF_TOOLS: &[&str] = &["note_add", "decision_add", "ref_get", "ref_search"];
-const CLAIM_TOOLS: &[&str] = &["list_ready_issues", "claim_issue", "release_issue", "submit_issue", "review_issue", "post_progress", "fail_issue", "cancel_issue", "reopen_issue", "create_issues"];
-const WAKE_TOOLS: &[&str] = &["schedule_checkback", "cancel_checkback", "watch_issue", "unwatch_issue"];
-const BROWSER_TOOLS: &[&str] = &["browser_open", "browser_list", "browser_close", "browser_snapshot", "browser_screenshot", "browser_console", "browser_click", "browser_type", "browser_press", "browser_eval"];
-const SUPER_BROWSER_TOOLS: &[&str] = &["browser_open", "browser_list", "browser_close", "browser_snapshot", "browser_screenshot", "browser_console"];
-const COMMS_ONLY: &[&str] = &["list_agents", "engine_usage", "send_message", "reply", "read_messages", "set_task_summary", "remember", "forget", "delegate_task", "list_delegations", "report_result", "list_channels", "read_channel", "post_to_channel", "create_walkthrough", "openui_guide"];
-const SUPER_TOOLS: &[&str] = &["create_agent", "update_agent", "new_session", "stop_agent", "create_channel", "update_channel", "ask_user", "read_transcript", "list_issues", "add_issue", "update_issue", "complete_issue", "list_routines", "propose_routine", "take_action"];
-const EYES_TOOLS: &[&str] = &["gh_prs", "gh_pr", "gh_runs", "gh_run", "gh_issues", "app_screenshot", "run_check", "review_sandbox"];
-/// The tools a side answer may use: reads only.
-const SUPER_SIDE_COMMS: &[&str] = &["list_agents", "read_messages", "list_delegations", "list_channels", "read_channel", "ref_get", "ref_search", "read_transcript", "list_issues", "list_routines", "gh_prs", "gh_pr", "gh_runs", "gh_run", "gh_issues"];
-/// shared/issues.ts ISSUE_TOOL_ALIASES: the old goal commands (ACH-D38).
-const ISSUE_TOOL_ALIASES: &[(&str, &str)] = &[("list_goals", "list_issues"), ("add_goal", "add_issue"), ("update_goal", "update_issue"), ("complete_goal", "complete_issue")];
+use podcode_core::tool_names::{has_eyes, BROWSER_TOOLS, CLAIM_TOOLS, COMMS_ONLY, EYES_TOOLS, ISSUE_TOOL_ALIASES, REF_TOOLS, SUPER_BROWSER_TOOLS, SUPER_SIDE_COMMS, SUPER_TOOLS, WAKE_TOOLS};
 
 /// The key /api/comms answers under when urgent mail waits for the caller's turn (MID_TURN_MAIL_KEY).
 pub const MID_TURN_MAIL_KEY: &str = "podcodeMidTurnMail";
@@ -57,7 +46,6 @@ fn known_tool(tool: &str) -> bool {
     COMMS_ONLY.contains(&tool) || REF_TOOLS.contains(&tool) || CLAIM_TOOLS.contains(&tool) || WAKE_TOOLS.contains(&tool) || BROWSER_TOOLS.contains(&tool) || SUPER_TOOLS.contains(&tool) || EYES_TOOLS.contains(&tool)
 }
 
-fn has_eyes(role: &str) -> bool { matches!(role, "super" | "reviewer" | "tester") }
 
 fn fail<T>(status: u16, message: impl Into<String>) -> Result<T, MailError> { Err(MailError { status, message: message.into() }) }
 
