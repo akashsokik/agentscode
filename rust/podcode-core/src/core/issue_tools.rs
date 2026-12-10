@@ -181,7 +181,8 @@ fn args_of(args: &Value) -> Args {
 
 impl IssueTools {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>) -> Arc<IssueTools> {
-        let clock = Box::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0));
+        // manager.ts claimClock: the contract clock in a contract run (ACH-344), the wall clock otherwise.
+        let clock = Box::new(super::wakeups::now_ms);
         Self::with_clock(issues, comms, clock)
     }
 

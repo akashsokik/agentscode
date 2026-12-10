@@ -309,6 +309,11 @@ impl Ticker {
         if let Some((super_id, prompt, entry)) = update {
             turns.start_update(&super_id, prompt, entry);
         }
+        // publishSuper, the tick's last step: the SuperAgent's view out (what the tick took from its
+        // routines and updates), once the Store is let go.
+        if let Some(issues) = self.issues.issues() {
+            let _ = issues.publish(core).await;
+        }
     }
 }
 
@@ -468,8 +473,10 @@ impl TickHost for Host<'_> {
         went
     }
 
+    /// The held mail's drain starts the SuperAgent's turn: the turn loop's (ACH-346), with WakeTurns.
     fn drain_mail(&mut self, _super_id: &str) {}
 
+    /// Runs after the tick, once the Store is let go (Ticker::tick).
     fn publish_super(&mut self) {}
 
     fn now(&mut self) -> f64 {
