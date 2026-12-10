@@ -100,6 +100,8 @@ struct View {
 
 #[derive(Default, Clone)]
 struct AgentView {
+    /// Its engine's turns run in the core (Claude's wait on ACH-392): mail to it waits, queued.
+    live: bool,
     runner: bool,
     busy: bool,
     accepting: bool,
@@ -235,7 +237,8 @@ impl TurnHost for Seams {
     fn ready(&self, agent: &str) -> bool {
         let view = self.view();
         if view.switching.contains(agent) { return false; }
-        view.agents.get(agent).is_none_or(|a| !a.runner || (a.accepting && !a.busy))
+        // An agent made since the last snapshot (within a second: the tick publishes) has no runner yet.
+        view.agents.get(agent).is_none_or(|a| a.live && (!a.runner || (a.accepting && !a.busy)))
     }
     fn send(&self, agent: &str, text: &str, task: Value) -> Result<(), String> {
         self.mark_busy(agent);
@@ -454,21 +457,29 @@ impl Loop {
                 self.glue_call(&mut store, |glue, host, agents| glue.tick(host, agents));
                 if self.st.work.is_empty() { break; }
             }
+            self.publish(&store);
             drop(store);
-            self.publish();
         }
     }
 
-    /// The snapshot mail reads (see the module notes).
-    fn publish(&self) {
+    /// The snapshot mail reads (see the module notes), as the Store and the runners are now.
+    fn publish(&self, store: &Store) {
         let mut view = self.view.write().unwrap_or_else(|e| e.into_inner());
-        view.agents = self.rt.scoped.iter().map(|(id, r)| (id.clone(), AgentView {
-            runner: true,
-            busy: r.busy(),
-            accepting: r.accepting(),
-            queued_user: r.queued_user_tasks(),
-            user_turn: r.busy() && self.glue.podcode_turn(id).is_none_or(|p| p == "user-wake"),
-        })).collect();
+        view.agents = store.agents().map(|agent| {
+            let id = str_of(agent, "id");
+            let runner = self.rt.scoped.get(id);
+            let busy = runner.is_some_and(ScopedRunner::busy);
+            // manager.ts inUserTurn: the running turn is the user's task, or a wake-up the user asked for.
+            let user_turn = busy && (agent.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user") || self.glue.podcode_turn(id) == Some("user-wake"));
+            (id.to_string(), AgentView {
+                live: str_of(agent, "engine") != "claude",
+                runner: runner.is_some(),
+                busy,
+                accepting: runner.is_none_or(ScopedRunner::accepting),
+                queued_user: runner.map(ScopedRunner::queued_user_tasks).unwrap_or(0),
+                user_turn,
+            })
+        }).collect();
         view.tokens = self.st.tokens.iter().map(|(agent, token)| (token.clone(), (agent.clone(), false)))
             .chain(self.st.side_tokens.iter().map(|(token, agent)| (token.clone(), (agent.clone(), true)))).collect();
         view.switching = self.st.switching.clone();
@@ -539,7 +550,7 @@ impl Loop {
     fn mail(&mut self, store: &mut Store, op: Mail) {
         let Some(comms) = self.comms.clone() else { return };
         // Mail asks whether agents are ready: it sees the runners as they are now.
-        self.publish();
+        self.publish(store);
         let core = self.core.clone();
         comms.with_mail_in(&core, store, |mb, cx| match op {
             Mail::Drain(id) => mb.drain(cx, &id),
@@ -653,7 +664,8 @@ impl Loop {
     /// manager.ts startUserTask: the transcript shows `text`, the engine gets `prompt`.
     #[allow(clippy::too_many_arguments)]
     fn start_user_task(&mut self, store: &mut Store, id: &str, text: &str, prompt: &str, task: Value, channel: Option<Value>, images: Vec<Value>, mentions: Vec<Value>, given: Option<String>) -> Result<(), TurnError> {
-        if !store.has_agent(id) { return Err(TurnError::new(404, "No agent with that id.")); }
+        let Some(engine) = store.agent(id).map(|a| str_of(a, "engine").to_string()) else { return Err(TurnError::new(404, "No agent with that id.")) };
+        if engine == "claude" { return Err(TurnError::new(503, engine::CLAUDE_NOT_LIVE)); }
         if self.st.switching.contains(id) { return Err(TurnError::new(409, "The agent engine is switching. Try again in a moment.")); }
         if self.rt.scoped.get(id).is_some_and(|r| !r.accepting()) { return Err(TurnError::new(409, "The agent session is closing. Try again in a moment.")); }
         let entry_id = given.unwrap_or_else(uuid);
