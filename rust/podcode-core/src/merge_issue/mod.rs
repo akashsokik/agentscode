@@ -8,6 +8,7 @@
 //! ones, the replay of TypeScript's own runs (testdata/merge_issue) gives recording ones.
 
 pub mod check;
+pub mod jobs;
 
 use podcode_core::js;
 use serde_json::{json, Value};
@@ -215,9 +216,9 @@ pub async fn merge_issue(options: &Options, runner: &impl Runner, checker: &impl
     let common = common_dir(&repo)?;
     let lock = acquire(options.lock_dir.as_deref().unwrap_or(&common))?;
     let worktree = options.temp_root.clone().unwrap_or_else(std::env::temp_dir).join(format!("podcode-merge-{}", uuid()));
-    let added = std::cell::Cell::new(false);
+    let added = std::sync::atomic::AtomicBool::new(false);
     let result = steps(options, runner, checker, &repo, &common, &lock, &worktree, &added).await;
-    if added.get() {
+    if added.load(std::sync::atomic::Ordering::SeqCst) {
         git(runner, &repo, &lock, &["worktree", "remove", "--force", &worktree.to_string_lossy()]).await;
     }
     lock.release();
@@ -231,7 +232,7 @@ async fn git(runner: &impl Runner, cwd: &Path, lock: &Lock, args: &[&str]) -> Ou
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, repo: &Path, common: &Path, lock: &Lock, worktree: &Path, added: &std::cell::Cell<bool>) -> Result<Value, String> {
+async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, repo: &Path, common: &Path, lock: &Lock, worktree: &Path, added: &std::sync::atomic::AtomicBool) -> Result<Value, String> {
     if !is_full_sha(&options.sha) {
         return Err("The reviewed SHA must be a full 40-character commit id.".into());
     }
@@ -291,7 +292,7 @@ async fn steps(options: &Options, runner: &impl Runner, checker: &impl Checker, 
     if add.code != 0 {
         return Err(format!("Could not create the pinned verification worktree: {}", js::trim(&add.stderr)));
     }
-    added.set(true);
+    added.store(true, std::sync::atomic::Ordering::SeqCst);
     let dependencies = worktree.join("node_modules");
     let shared = repo.join("node_modules");
     if !dependencies.exists() && shared.exists() {

@@ -98,7 +98,7 @@ import { podcodeHeld } from './wakeGate.ts';
 import { CLAIM_PROMPTS_PER_TICK, runIdleTick, runTick, type TickHost } from './superTick.ts';
 import { capJson, GH_UNTRUSTED, GhError, ghArgs, logTail, repoFromRemote, runGh, type Exec } from './github.ts';
 import { CHECK_UNTRUSTED, CheckError, runCheck, type CheckExec } from './checks.ts';
-import { processInRust, runCheckInRust } from './processCore.ts';
+import { MergeOutcomeUnknown, mergeIssueInRust, processInRust, runCheckInRust } from './processCore.ts';
 import { IDLE_PROCESS_MS, PORT, PUBLIC_PORT, DATA_DIR, ROOT_DIR } from './config.ts';
 import { defaultDreamEngine, Dreamer, type DreamEngine } from './dream.ts';
 import { capProfile, findPromotions, ProfileStore } from './userProfile.ts';
@@ -5667,9 +5667,13 @@ export class AgentManager {
     if (issue.projectId && issue.projectId !== project.id) throw new HttpError(409, `${issue.key} is not about ${project.name}.`);
     if (this.mergesRunning.has(issue.id)) throw new HttpError(409, `${issue.key} is already being merged. Its result comes as an update.`);
     this.mergesRunning.add(issue.id);
-    void this.mergeRunner({ repo: project.path, branch, sha, issueKey: issue.key })
+    // podcode-core merges when it owns the "process" family (ACH-406); never here as well.
+    const runner = processInRust() ? mergeIssueInRust : this.mergeRunner;
+    void runner({ repo: project.path, branch, sha, issueKey: issue.key })
       .then(result => `Merged ${branch} at ${sha} into local main as ${result.mergeSha} (merge_issue, ACH-213): ${result.checks.map(c => `${c.name} ${c.exitCode}`).join(', ')} in the pinned worktree. Not pushed.`,
-        (err: unknown) => `merge_issue did not merge ${branch} at ${sha.slice(0, 7)}: ${(err as Error).message} Main was not changed.`)
+        (err: unknown) => err instanceof MergeOutcomeUnknown
+          ? `merge_issue lost track of ${branch} at ${sha.slice(0, 7)}: ${err.message}`
+          : `merge_issue did not merge ${branch} at ${sha.slice(0, 7)}: ${(err as Error).message} Main was not changed.`)
       .then(line => {
         if (this.shuttingDown) return;
         try {

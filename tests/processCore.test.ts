@@ -9,7 +9,7 @@ import { CORE_BINARY } from '../electron/coreSidecar.ts';
 import { withoutScriptOverrides } from '../server/envHygiene.ts';
 import type { CheckExec } from '../server/checks.ts';
 import { HttpError } from '../server/errors.ts';
-import { handProcessToRust, processInRust, runCheckInRust } from '../server/processCore.ts';
+import { handProcessToRust, MergeOutcomeUnknown, mergeIssueInRust, processInRust, runCheckInRust } from '../server/processCore.ts';
 import { harness, projectDir, settle } from './helpers.ts';
 
 // ACH-310 (R9b-1): with the "process" family on Rust, podcode-core runs run_check's commands. This
@@ -111,4 +111,93 @@ test('podcode-core drops the scripts\' path overrides before it starts anything,
   const run = spawnSync(BINARY, ['--version'], { env: { ...withoutScriptOverrides(process.env), PODCODE_PREV: '/the/real/previous.app', AGENTSCODE_NEW_BUILD: '/the/real/build' }, encoding: 'utf8', timeout: 10_000 });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stderr, /^\[env\] not passing PODCODE_PREV, AGENTSCODE_NEW_BUILD on to agents and terminals\.$/m);
+});
+
+// ---- merge_issue (ACH-406) ---------------------------------------------------------------------------------
+
+/** A stand-in core for merges: each request recorded, each answered by `answer`; `lost` drops a reply. */
+async function mergeCore(answer: (path: string, body: Record<string, unknown>, n: number) => { status: number; json: unknown } | 'lost') {
+  const seen: { path: string; body: Record<string, unknown> }[] = [];
+  const server = http.createServer((req, res) => {
+    let text = '';
+    req.on('data', chunk => { text += chunk; });
+    req.on('end', () => {
+      const body = JSON.parse(text || '{}');
+      seen.push({ path: req.url ?? '', body });
+      const out = answer(req.url ?? '', body, seen.length);
+      if (out === 'lost') { res.socket?.destroy(); return; }
+      res.writeHead(out.status, { 'content-type': 'application/json' }).end(JSON.stringify(out.json));
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise(resolve => server.once('listening', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return { url, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
+}
+
+const RESULT = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: '/tmp/a.log' }], logs: ['/tmp/a.log'] };
+const OPTIONS = { repo: '/repo', branch: 'feat/ACH-406-x', sha: 'a'.repeat(40), issueKey: 'ACH-406' };
+const FAST = { pollMs: 5, lostMs: 300 };
+
+test('merges in the core: started once, then asked about until merged; never merged here', async () => {
+  let asked = 0;
+  const core = await mergeCore(path => path.endsWith('/start') ? { status: 200, json: { id: 'j1', state: 'running' } }
+    : { status: 200, json: ++asked < 3 ? { id: 'j1', state: 'running' } : { id: 'j1', state: 'merged', result: RESULT } });
+  handProcessToRust({ url: core.url, key: 'the-key' });
+  try {
+    assert.deepEqual(await mergeIssueInRust(OPTIONS, FAST), RESULT);
+    assert.deepEqual(core.seen[0], { path: '/__core/process/merge/start', body: { repo: '/repo', sha: 'a'.repeat(40), issueKey: 'ACH-406', branch: 'feat/ACH-406-x' } });
+    assert.deepEqual(core.seen.slice(1).map(s => s.path), Array(3).fill('/__core/process/merge/status'));
+    assert.deepEqual(core.seen[1].body, { repo: '/repo', sha: 'a'.repeat(40), issueKey: 'ACH-406' });
+  } finally {
+    handProcessToRust(null);
+    await core.close();
+  }
+});
+
+test('an answer lost on the way is followed by a status query, never a second start; unknown there starts it again', async () => {
+  const lost = await mergeCore((path, _body, n) => n === 1 ? 'lost' : path.endsWith('/status') ? { status: 200, json: { id: 'j1', state: 'merged', result: RESULT } } : assert.fail('no second start'));
+  handProcessToRust({ url: lost.url, key: 'k' });
+  try {
+    assert.deepEqual(await mergeIssueInRust(OPTIONS, FAST), RESULT);
+    assert.deepEqual(lost.seen.map(s => s.path), ['/__core/process/merge/start', '/__core/process/merge/status']);
+  } finally {
+    await lost.close();
+  }
+  // The core never heard of it (the start never arrived, or it started afresh): start again; it is idempotent there.
+  let starts = 0;
+  const unknown = await mergeCore(path => path.endsWith('/start') ? { status: 200, json: ++starts === 1 ? { state: 'unknown' } : { id: 'j2', state: 'merged', result: RESULT } } : assert.fail('asked again instead'));
+  handProcessToRust({ url: unknown.url, key: 'k' });
+  try {
+    assert.deepEqual(await mergeIssueInRust(OPTIONS, FAST), RESULT);
+    assert.equal(starts, 2);
+  } finally {
+    handProcessToRust(null);
+    await unknown.close();
+  }
+});
+
+test('a refusal comes back word for word; a core that stops answering leaves the outcome unknown, not "unchanged"', async () => {
+  const refused = await mergeCore(() => ({ status: 200, json: { id: 'j', state: 'failed', error: 'The shared checkout must be clean.' } }));
+  handProcessToRust({ url: refused.url, key: 'k' });
+  try {
+    await assert.rejects(mergeIssueInRust(OPTIONS, FAST), (e: unknown) => e instanceof Error && !(e instanceof MergeOutcomeUnknown) && e.message === 'The shared checkout must be clean.');
+  } finally {
+    await refused.close();
+  }
+  const keyless = await mergeCore(() => ({ status: 403, json: { error: 'This needs PodCode\'s user key.' } }));
+  handProcessToRust({ url: keyless.url, key: 'wrong' });
+  try {
+    await assert.rejects(mergeIssueInRust(OPTIONS, FAST), /user key/);
+  } finally {
+    await keyless.close();
+  }
+  const gone = await mergeCore(() => ({ status: 200, json: { id: 'j', state: 'running' } }));
+  handProcessToRust({ url: gone.url, key: 'k' });
+  await gone.close();
+  try {
+    await assert.rejects(mergeIssueInRust(OPTIONS, FAST), (e: unknown) => e instanceof MergeOutcomeUnknown && /whether feat\/ACH-406-x merged is unknown/.test(e.message));
+  } finally {
+    handProcessToRust(null);
+  }
 });
