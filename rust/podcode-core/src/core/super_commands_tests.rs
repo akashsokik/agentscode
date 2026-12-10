@@ -137,8 +137,21 @@ async fn the_commands_replay_the_typescript_managers_trace() {
                 // The interrupted turn's entry takes an id; in the core that is the turn loop's (ACH-405).
                 n.fetch_add(1, Ordering::SeqCst);
                 let mut store = core.store.lock().await;
-                js::set(store.agent_mut(agent).unwrap(), "stoppedByUser", json!(true));
+                let stopped = store.agent_mut(agent).unwrap();
+                js::set(stopped, "stoppedByUser", json!(true));
+                // Its interrupted turn ends: the turn loop's status for it.
+                js::set(stopped, "status", json!("idle"));
+                js::set(stopped, "activity", json!(""));
                 store.save();
+                json!({ "ok": {} })
+            } else if user == "entry" {
+                // A line the turn loop would write (store.appendEntry), for a transcript read to show.
+                let entry = &step["entry"];
+                std::fs::create_dir_all(data.join("transcripts")).unwrap();
+                let path = data.join("transcripts").join(format!("{}.jsonl", entry["agentId"].as_str().unwrap()));
+                let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+                text.push_str(&format!("{}\n", jsjson::to_string(entry)));
+                std::fs::write(&path, text).unwrap();
                 json!({ "ok": {} })
             } else if user == "settings" {
                 core.update_settings(step["patch"].clone()).await.unwrap();

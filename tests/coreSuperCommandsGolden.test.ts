@@ -35,7 +35,8 @@ type Step =
   | { user: 'clock'; advanceMs: number }
   | { user: 'stop'; agent: string }
   | { user: 'settings'; patch: Record<string, unknown> }
-  | { user: 'turn'; agent: string; source: string };
+  | { user: 'turn'; agent: string; source: string }
+  | { user: 'entry'; entry: Record<string, unknown> };
 const askedId = (out: Out, i: number) => (out[i] as { ok: { asked: { id: string } } }).ok.asked.id;
 /** The newest question asked so far. */
 const lastAsked = (out: Out) => (out.findLast(o => (o as { ok?: { asked?: unknown } }).ok?.asked) as { ok: { asked: { id: string } } }).ok.asked.id;
@@ -119,23 +120,25 @@ const STEPS: Step[] = [
   /* 71 */ { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'Ada', limit: 2 }) },
   { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'Ada', limit: 0 }) },
   { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'Nobody' }) },
+  { user: 'entry', entry: { id: 'tool-1', agentId: 'b2', ts: NOW + DAY + 60_000, kind: 'tool', text: '', tool: { name: 'Bash', summary: `Run   the\n checks ${'and more '.repeat(30)}`, detail: 'npm test', status: 'ok' } } },
+  /* 75 */ { caller: 's9', tool: 'read_transcript', args: () => ({ agent_id: 'bo' }) },
   // Last: the agents. The core makes an agent's id at random, so from here on the agents and the newest
   // Decisions entry are compared, apart from their ids. A session's start and stop are the turn loop's.
-  /* 74 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
+  /* 76 */ { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Cy', role: 'tester', project: 'App', why: 'Someone to test the release.' }) },
   { caller: 's9', tool: 'create_agent', args: () => ({ name: 'Di', project: 'App', projects: ['App'], why: 'Both.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Cy', name: 'Cyd', role: 'reviewer', why: 'Cy reviews now.' }) },
   { caller: 's9', tool: 'update_agent', args: () => ({ agent_id: 'Nobody', name: 'x', why: 'y' }) },
-  /* 78 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Cyd', why: 'Its turn went astray.' }) },
+  /* 80 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Cyd', why: 'Its turn went astray.' }) },
   { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Cyd', why: 'A clean start.' }) },
   { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Cyd', why: 'A clean start.', approved_ask_id: 'no-such-ask' }) },
   { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'SuperAgent', why: 'Me.' }) },
   { caller: 's9', tool: 'new_session', args: () => ({ why: 'Nobody named.' }) },
-  /* 83 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Nobody', why: 'y' }) },
+  /* 85 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Nobody', why: 'y' }) },
   { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Bo', why: 'A fresh context for the review.' }) },
   { user: 'settings', patch: { superPaused: true } },
   { user: 'turn', agent: 's9', source: 'wake' },
   { caller: 's9', tool: 'new_session', args: () => ({ agent_id: 'Bo', why: 'Again.' }) },
-  /* 88 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Bo', why: 'Paused, but a stop is not a start.' }) },
+  /* 90 */ { caller: 's9', tool: 'stop_agent', args: () => ({ agent_id: 'Bo', why: 'Paused, but a stop is not a start.' }) },
 ];
 
 /** What the commands change in state.json: the agents (who they are), the channels, and the mail. */
@@ -225,6 +228,11 @@ async function run() {
           manager.updateSettings(s.patch);
           answer = { ok: {} };
           record = { user: 'settings', patch: s.patch };
+        } else if (s.user === 'entry') {
+          // A line the turn loop would write (a tool call), for a transcript read to show.
+          store.appendEntry(s.entry as unknown as Parameters<Store['appendEntry']>[0]);
+          answer = { ok: {} };
+          record = { user: 'entry', entry: s.entry };
         } else {
           // The caller's turn as another source would start it (a wake-up): a test's stand-in.
           const a = store.agents.get(s.agent)!;
