@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { drive, pick, type OpRecord } from '../scripts/rust-soak/driver.ts';
 import { assertScratch, buildTemplate, hashDir, prose, rng, seedSoakHome } from '../scripts/rust-soak/home.ts';
-import { hourly, renderComparison, stalls, steadyByName, type Loaded } from '../scripts/rust-soak/compare.ts';
+import { hourly, ownStalls, renderComparison, stalls, steadyByName, type Loaded } from '../scripts/rust-soak/compare.ts';
 import { parseArgs } from '../scripts/rust-soak/run.ts';
 import { cpuSeconds, quantile, renderSummary, sample, summarise, tree, type Sample } from '../scripts/rust-soak/sampler.ts';
 import { tempDir } from './helpers.ts';
@@ -135,4 +135,8 @@ test('soak comparison: steady by process, hours, stalls with their load, both ru
   assert.match(md, /\| Stalls over 200 ms: all \/ after the first 10 min \| 2 \/ 1 \| 0 \/ 0 \|/);
   assert.match(md, /\| podcode-core: steady \/ peak \| 150 \/ 200 MB \| - \|/);
   assert.match(md, /core=ts: probes over 200 ms\*\* \(0\): none\./);
+  assert.match(md, /the other run did not have \(within 5 s\): all \/ after the first 10 min \| 2 \/ 1 \| 0 \/ 0 \|/);
+  // A pause both runs saw within 5 s is the machine's: it is marked shared, and not counted as the run's own.
+  const mine = [{ at: 10_000, ms: 300, load: 1, minute: 0 }, { at: 100_000, ms: 300, load: 1, minute: 1 }];
+  assert.deepEqual(ownStalls(mine, [{ at: 14_000, ms: 250, load: 1, minute: 0 }]).map(s => s.at), [100_000]);
 });

@@ -12,6 +12,10 @@
  * Stalls are counted twice: over the whole run, and after --warmup-minutes. The second leaves out
  * the start, when the servers boot and parse the home (at the same time, in a paired run), and
  * anything else that ran then. Both counts are always shown.
+ *
+ * In a paired run, a stall within SHARED_MS of a stall in the other run is marked as shared. The two
+ * servers, and their probes, are separate processes, so a pause that both see at once came from the
+ * machine (load), not from either core. What only one run saw is counted apart.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -90,6 +94,14 @@ export function stalls(probes: Probe[], samples: Sample[]): Stall[] {
   });
 }
 
+/** How close two stalls in the two runs must be to count as one pause of the machine. */
+export const SHARED_MS = 5_000;
+
+/** The stalls of `list` with no stall of `other` within SHARED_MS. */
+export function ownStalls(list: Stall[], other: Stall[]): Stall[] {
+  return list.filter(s => !other.some(o => Math.abs(o.at - s.at) <= SHARED_MS));
+}
+
 const ratio = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : 'n/a');
 const time = (at: number) => new Date(at).toISOString().slice(11, 19);
 
@@ -116,6 +128,7 @@ export function renderComparison(a: Loaded, b: Loaded, options: { warmupMinutes?
     row('/api/health p50 / p95 / p99 / max', `${sa.probes.p50} / ${sa.probes.p95} / ${sa.probes.p99} / ${sa.probes.max} ms`, `${sb.probes.p50} / ${sb.probes.p95} / ${sb.probes.p99} / ${sb.probes.max} ms`),
     row('Probes; failed', `${sa.probes.count}; ${sa.probes.failed}`, `${sb.probes.count}; ${sb.probes.failed}`),
     row('Stalls over 200 ms: all / after the first ' + warmup + ' min', `${stA.length} / ${after(stA)}`, `${stB.length} / ${after(stB)}`),
+    row(`Stalls over 200 ms the other run did not have (within ${SHARED_MS / 1000} s): all / after the first ${warmup} min`, `${ownStalls(stA, stB).length} / ${after(ownStalls(stA, stB))}`, `${ownStalls(stB, stA).length} / ${after(ownStalls(stB, stA))}`),
     row('Socket events: count / total', `${sa.events.count} / ${sa.events.totalMb} MB`, `${sb.events.count} / ${sb.events.totalMb} MB`),
     '',
     `| Event | ${a.label}: count, p50, max, total | ${b.label}: count, p50, max, total |`,
@@ -140,11 +153,12 @@ export function renderComparison(a: Loaded, b: Loaded, options: { warmupMinutes?
     for (const h of hours) lines.push(`| ${h.hour} | ${h.rssMedian} / ${h.rssMax} MB | ${procs.map(p => `${h.byName[p] ?? '-'} MB`).join(' | ')} | ${h.cpuPercent}% | ${h.load} |`);
     lines.push('');
   }
-  for (const [run, list] of [[a, stA], [b, stB]] as const) {
+  for (const [run, list, other, otherLabel] of [[a, stA, stB, b.label], [b, stB, stA, a.label]] as const) {
     lines.push(`**${run.label}: probes over 200 ms** (${list.length})${list.length ? '' : ': none.'}`, '');
     if (list.length) {
-      lines.push('| Time (UTC) | Minute | Probe | Load |', '| --- | --- | --- | --- |');
-      for (const s of list) lines.push(`| ${time(s.at)} | ${s.minute} | ${s.ms} ms | ${s.load} |`);
+      const own = new Set(ownStalls(list, other));
+      lines.push(`| Time (UTC) | Minute | Probe | Load | ${otherLabel} too |`, '| --- | --- | --- | --- | --- |');
+      for (const s of list) lines.push(`| ${time(s.at)} | ${s.minute} | ${s.ms} ms | ${s.load} | ${own.has(s) ? 'no' : 'yes'} |`);
     }
     lines.push('');
   }
