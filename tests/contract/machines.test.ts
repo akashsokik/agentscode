@@ -15,13 +15,16 @@ import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
-import { coreKind, start, targetKind, type Target } from './target.ts';
+import http from 'node:http';
+import { coreKind, freePort, start, targetKind, type Target } from './target.ts';
 
 process.env.SHELL = '/bin/sh';
 
 const STANDS_FOR = '100.64.0.7';
 /** The port the mini's listener answers as (its Host check); the laptop dials its real loopback port. */
 const LISTENS_AS = 4330;
+/** The address the laptop's own remote listener answers as, for a device paired with it (ACH-420). */
+const LAPTOP_AS = '100.64.0.9';
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(name => name.trim());
 const child = targetKind() === 'ts' || targetKind() === 'rust';
 const underCoreRust = coreKind() === 'rust' ? 'core=rust: podcode-core holds the machines there (ACH-389)' : false;
@@ -91,11 +94,61 @@ async function startLaptop(mini: Mini, rust: boolean): Promise<Target> {
         fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: on })}\n`);
       },
     } : {}),
-    env: { PODCODE_CONTRACT_MACHINES_DIAL: `${STANDS_FOR}=${mini.port}` },
+    env: { PODCODE_CONTRACT_MACHINES_DIAL: `${STANDS_FOR}=${mini.port}`, ...(rust ? { PODCODE_CONTRACT_REMOTE_LOOPBACK: LAPTOP_AS } : {}) },
   });
 }
 
-async function pairAndWork(t: Target, mini: Mini): Promise<void> {
+/** One request to the laptop's remote listener as a device sends it: its Host is the listener's address. */
+function asDevice(port: number, method: string, route: string, body?: unknown, token?: string): Promise<{ status: number; json: any; text: string }> {
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      host: '127.0.0.1', port, method, path: route, agent: false,
+      headers: { Host: `${LAPTOP_AS}:${port}`, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(payload ? { 'Content-Type': 'application/json' } : {}) },
+    }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', c => chunks.push(c));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json: unknown;
+        try { json = JSON.parse(text); } catch { json = undefined; }
+        resolve({ status: res.statusCode ?? 0, json, text });
+      });
+    });
+    req.on('error', reject);
+    req.end(payload);
+  });
+}
+
+/**
+ * ACH-420: a device paired with this machine reaches this machine only, never a machine paired with
+ * it (TypeScript's listener app mounts this Mac's routes alone: no chaining), under either core.
+ */
+async function aDeviceReachesThisMachineOnly(t: Target, mini: Mini, id: string, ns: string): Promise<void> {
+  const lan = await freePort();
+  const on = await t.http('PATCH', '/api/remote', { enabled: true, port: lan });
+  assert.equal(on.status, 200, on.text);
+  const made = await t.http('POST', '/api/remote/pairing');
+  assert.equal(made.status, 201, made.text);
+  const paired = await asDevice(lan, 'POST', '/api/remote/pair', { code: String(made.json.link).split('#')[1], name: 'Phone' });
+  assert.equal(paired.status, 201, paired.text);
+  const token = paired.json.token as string;
+  const state = await asDevice(lan, 'GET', '/api/state', undefined, token);
+  assert.equal(state.status, 200, state.text);
+  assert.ok(state.json.agents.length === 0 || !state.json.agents.some((a: any) => String(a.id).startsWith(`${id}--`)), 'none of the mini\'s agents');
+  assert.ok(!state.json.projects.some((p: any) => String(p.id).startsWith(`${id}--`)), 'none of its projects');
+  const terminals = await asDevice(lan, 'GET', '/api/terminals', undefined, token);
+  assert.equal(terminals.status, 200, terminals.text);
+  assert.ok(!terminals.json.some((x: any) => String(x.id).startsWith(`${id}--`)), 'none of its terminals');
+  const opened = await asDevice(lan, 'POST', '/api/terminals', { projectId: `${id}--${mini.project.id}` }, token);
+  assert.notEqual(opened.status, 201, `no terminal on the mini through this machine: ${opened.text}`);
+  const patched = await asDevice(lan, 'PATCH', `/api/agents/${ns}`, { name: 'Via the phone' }, token);
+  assert.notEqual(patched.status, 200, `no change on the mini through this machine: ${patched.text}`);
+  assert.notEqual(mini.manager.snapshot().agents.find(a => a.id === mini.agent.id)?.name, 'Via the phone', 'nothing reached the mini');
+  assert.equal((await t.http('PATCH', '/api/remote', { enabled: false })).status, 200);
+}
+
+async function pairAndWork(t: Target, mini: Mini, device = false): Promise<void> {
   const added = await t.http('POST', '/api/machines', { link: mini.link(), name: 'Mac mini' });
   assert.equal(added.status, 201, added.text);
   const id = added.json.id as string;
@@ -143,6 +196,8 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   terminal.socket.send(Buffer.from('echo relayed-$((40+2))\r'));
   await waitFor('the shell\'s answer through the relay', () => terminal.messages.map(String).join('').includes('relayed-42'));
   await terminal.close();
+
+  if (device) await aDeviceReachesThisMachineOnly(t, mini, id, ns);
 
   // Renamed, then removed: its objects leave this machine's state; it stays paired on the mini.
   const renamed = await t.http('PATCH', `/api/machines/${id}`, { name: 'Mini' });
@@ -198,7 +253,7 @@ test('podcode-core\'s machines (the "remote" family on Rust): the same, through 
   const mini = await startMini();
   const laptop = await startLaptop(mini, true);
   try {
-    await pairAndWork(laptop, mini);
+    await pairAndWork(laptop, mini, true);
     // podcode-core answered all of it: marked so the family declines, /api/machines reaches TypeScript,
     // which holds no Machines and has no such route.
     const typescript = await laptop.http('GET', '/api/machines', undefined, { 'x-podcode-machines-local': '1' });

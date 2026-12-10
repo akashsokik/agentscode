@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { Entry, ServerEvent, SuperAsk } from '../../shared/types.ts';
-import { start, type EventStream, type Target } from './target.ts';
+import { coreKind, start, type EventStream, type Target } from './target.ts';
 import type { StubTurn } from './engine/hub.ts';
 
 type Event<K extends ServerEvent['type']> = Extract<ServerEvent, { type: K }>;
@@ -194,7 +194,7 @@ test('an unanswered question expires after a day, while a younger question still
   }
 });
 
-test('undo restores an edited channel, removes a created one, and persists single-use undo records', async () => {
+test('undo restores an edited channel, removes a created one, and persists single-use undo records', { skip: coreKind() === 'rust' ? 'core=rust: the undo route is ACH-388\'s' : false }, async () => {
   const t = await start();
   try {
     const { agent, events, turn, call } = await superTurn(t);

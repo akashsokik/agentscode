@@ -407,6 +407,19 @@ impl TurnHost for Seams {
         self.0.tx.send(Cmd::MidTurnMail { agent: agent.into(), reply: tx }).ok()?;
         Some(Box::pin(async move { rx.await.ok().flatten() }))
     }
+    /// The SuperAgent's stop_agent and new_session (ACH-411): the routes' own commands.
+    fn agent_command(&self, agent: &str, new_session: bool) -> Option<super::comms::CommandDone> {
+        let (tx, rx) = oneshot::channel();
+        let agent = agent.to_string();
+        self.0.tx.send(if new_session { Cmd::NewSession { agent, reply: tx } } else { Cmd::Stop { agent, reply: tx } }).ok()?;
+        Some(Box::pin(async move {
+            match rx.await {
+                Ok(Ok(_)) => Ok(()),
+                Ok(Err(e)) => Err(crate::state::mailbox::MailError { status: e.status, message: e.message }),
+                Err(_) => Err(crate::state::mailbox::MailError { status: 503, message: "The turn loop stopped.".into() }),
+            }
+        }))
+    }
 }
 
 impl super::runtime::TurnsControl for Seams {
