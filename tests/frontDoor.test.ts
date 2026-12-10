@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
-import { DEFAULT_SWITCHES, familyOwner, readRustSwitches, RUST_SWITCHES_FILE } from '../server/rustSwitches.ts';
+import { DEFAULT_SWITCHES, familyInRust, familyOwner, readRustSwitches, RUST_SWITCHES_FILE } from '../server/rustSwitches.ts';
 import { CORE_BINARY, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { tempDir } from './helpers.ts';
 
@@ -33,6 +33,17 @@ test('rust.json: missing means everything on TypeScript; the plan\'s example par
   const bad = readRustSwitches(dir);
   assert.equal(bad.front, 'ts');
   assert.match(bad.warning ?? '', /is not valid/);
+});
+
+test('a family is podcode-core\'s as family.rs enabled() says: its front door, and core=rust or the family switched on (ACH-381)', () => {
+  const switches = (front: 'ts' | 'rust', core: 'ts' | 'rust', families: Record<string, 'ts' | 'rust'> = {}) => ({ front, core, families, engines: {} });
+  assert.equal(familyInRust(switches('rust', 'ts', { process: 'rust' }), 'process', true), true);
+  assert.equal(familyInRust(switches('rust', 'rust'), 'process', true), true, 'core=rust: every family is the core\'s, listed or not');
+  assert.equal(familyInRust(switches('rust', 'rust', { process: 'ts' }), 'process', true), true, 'even one listed as TypeScript\'s');
+  assert.equal(familyInRust(switches('rust', 'ts'), 'process', true), false, 'off by default');
+  assert.equal(familyInRust(switches('rust', 'ts', { process: 'ts' }), 'process', true), false);
+  assert.equal(familyInRust(switches('ts', 'rust', { process: 'rust' }), 'process', true), false, 'no front door on Rust');
+  assert.equal(familyInRust(switches('rust', 'rust', { process: 'rust' }), 'process', false), false, 'not behind it: nothing in Rust serves it');
 });
 
 test('every URL a client is handed uses PUBLIC_PORT, and the allowed origins include it', () => {

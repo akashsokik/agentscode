@@ -26,6 +26,7 @@ import { UsageTracker } from './usage.ts';
 import { gitDiff, gitStatus, listTree, readFile } from './workspace.ts';
 import { readBuildId } from './buildStamp.ts';
 import { registerRemoteAdminRoutes, type RemoteControl } from './remoteControl.ts';
+import { INTERNAL_REMOTE_PREFIX, type InternalRemote } from './remoteServer.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import type { LocalView, Machines } from './machines.ts';
 import { trackRequests } from './stallLog.ts';
@@ -163,6 +164,8 @@ export function createApp(
   // The desktop window's current page's last uncaught renderer error (ACH-201), for /api/health.
   rendererError: () => RendererError | null = () => null,
   assets?: AssetRoots,
+  // ACH-373: the remote app behind podcode-core's LAN listener, when the "remote" family is Rust's.
+  internalRemote?: InternalRemote,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -170,6 +173,8 @@ export function createApp(
   // below lower-cases the path too, so no casing reaches a route without it.
   app.set('case sensitive routing', true);
   app.use(localOnly);
+  // Before every other route: it checks the user key and the device itself (userOnly covers /api only).
+  if (internalRemote) app.use(INTERNAL_REMOTE_PREFIX, internalRemote.app);
   app.use(userOnly(auth));
   app.use(express.json({ limit: '2mb' }));
   // Under "core": "rust" the Rust core answers every /api route outside this server's lane (ACH-355).
@@ -736,13 +741,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks; internalRemote?: InternalRemote } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote);
   // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
   if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame
@@ -775,6 +780,12 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
   const bridgeWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    // A paired device's socket forwarded by podcode-core (ACH-373): the internal remote app checks it.
+    if (options.internalRemote && pathname.startsWith(`${INTERNAL_REMOTE_PREFIX}/`)) {
+      req.url = (req.url ?? '/').slice(INTERNAL_REMOTE_PREFIX.length);
+      options.internalRemote.upgrade(req, socket, head);
+      return;
+    }
     if (pathname === '/browser-bridge') {
       // Main sends no Origin; a web page always does, so one with an Origin is never the bridge.
       if (!options.bridgeToken || !isLocalHost(req.headers.host) || req.headers.origin !== undefined || !bridgeTokenMatches(options.bridgeToken, req.headers[BRIDGE_HEADER])) {
