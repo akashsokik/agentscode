@@ -58,16 +58,26 @@ function agentFixture(extra = {}) {
   };
 }
 
+/** A map or set another part of the manager owns (claims, wake-ups, tokens): its changes are calls. */
+function shared(name, Base = Map, entries = []) {
+  return new (class extends Base {
+    set(k, v) { note(`${name}.set`, k, v); return super.set(k, v); }
+    add(k) { note(`${name}.add`, k); return super.add(k); }
+    delete(k) { note(`${name}.delete`, k); return super.delete(k); }
+  })(entries);
+}
+
 /** A bare AgentManager: the glue's own methods from the prototype, the rest recorded fakes. */
 function manager(world) {
   const m = Object.create(AgentManager.prototype);
   const runner = world.runner;
   Object.assign(m, {
     shuttingDown: false, idleProcessMs: 300_000, engineLimitNoted: null,
-    approvals: new Map(), idleTimers: new Map(), podcodeTurns: new Map(), claimTurns: new Map(), claimSuggested: new Map(),
-    claimTouches: new Map(), lapseWarnTurns: new Map(), claimPromptedFor: new Map(), userWakesSent: new Set(), toolsInFlight: new Map(),
-    turnActivityAt: new Map(), processCost: new Map(), midTurnHints: new Map(), pairedTurn: new Set(), tokens: new Map(), sideTokens: new Map(),
-    engineSwitching: new Set(), switchWaiters: new Map(), runners: new Map(),
+    approvals: new Map(), idleTimers: new Map(), podcodeTurns: new Map(), processCost: new Map(world.processCost ?? []), midTurnHints: new Map(), toolsInFlight: new Map(),
+    claimTurns: shared('claimTurns'), claimSuggested: shared('claimSuggested', Map, world.claimSuggested ?? []), claimTouches: shared('claimTouches'),
+    lapseWarnTurns: shared('lapseWarnTurns'), claimPromptedFor: shared('claimPromptedFor'), userWakesSent: shared('userWakesSent', Set, world.userWakesSent ?? []),
+    turnActivityAt: shared('turnActivityAt'), pairedTurn: shared('pairedTurn', Set), tokens: shared('tokens'), sideTokens: shared('sideTokens', Map, world.sideTokens ?? []),
+    engineSwitching: shared('engineSwitching', Set, world.switching ? [A] : []), runners: shared('runners'),
     store: {
       dataDir: '/data', agents: new Map([[A, world.agent]]), messages: world.messages, conversations: world.conversations,
       save: () => note('store.save'),
@@ -112,7 +122,10 @@ function manager(world) {
   m.superId = () => world.superId;
   m.userWork = messageId => { note('userWork', messageId ?? null); return world.userWork; };
   m.runnerFor = () => { note('runnerFor'); return runner; };
-  if (world.hasRunner) m.runners.set(A, runner);
+  m.finishSwitch = id => { note('switch.finish', id); m.engineSwitching.delete(id); };
+  m.afterSwitch = (id, fn) => { note('switch.after', id); world.afterSwitch = fn; };
+  if (world.hasRunner) Map.prototype.set.call(m.runners, A, runner);
+  if (world.engineLimit) m.engineLimitNoted = (engine, window) => note('engineLimitNoted', engine, window);
   return m;
 }
 
@@ -205,7 +218,10 @@ async function run(c) {
           NOW = to;
           break;
         }
-        case 'world': Object.assign(world, structuredClone(a[0])); break;
+        case 'world': Object.assign(world, structuredClone(a[0])); if ('switching' in a[0]) { if (a[0].switching) Set.prototype.add.call(m.engineSwitching, A); else Set.prototype.delete.call(m.engineSwitching, A); } break;
+        case 'shutdown': m.shuttingDown = true; break;
+        case 'runAfterSwitch': { const fn = world.afterSwitch; world.afterSwitch = null; Set.prototype.delete.call(m.engineSwitching, A); fn(); break; }
+        case 'dropRunner': Map.prototype.delete.call(m.runners, A); break;
         case 'agent': Object.assign(world.agent, structuredClone(a[0])); break;
         default: throw new Error(`unknown op ${op}`);
       }
@@ -220,34 +236,255 @@ async function run(c) {
 
 const user = (summary, extra = {}) => ({ summary, source: 'user', entryId: `e-${summary}`, ...extra });
 const ok = (summary, extra = {}) => ({ ok: true, summary, ...extra });
+const tool = (id, status, extra = {}) => ({ id, kind: 'tool', text: '', tool: { name: 'Bash', status, summary: 'npm test', detail: 'npm test in ACH-7', ...extra } });
+const mail = (id, from, text, extra = {}) => ({ id, fromAgentId: from.toLowerCase(), fromName: from, toAgentId: A, text, expectsReply: false, status: 'delivered', conversationId: 'c1', ...extra });
+const HINT = '\n\nDecisions in force that may apply (check with ref_get): ACH-D7 Keep it short; ALL-D3 Research first.';
 const CASES = [
   {
-    name: 'a user turn starts, works and ends done; the idle close is set and a claim prompt deferred',
+    name: 'a user turn: tools, words, folders and context while it works, done at the end; the idle close is set and a claim prompt deferred',
     steps: [
       ['world', { busy: true }],
       ['hook', 'turnStart', user('Fix the header')],
       ['hook', 'activity', 'Reading files'],
       ['hook', 'activity', 'Reading files'],
-      ['hook', 'turnEnd', ok('Done.\n\nThe header fits on one line now.', { costUsd: 0.25, tokens: 1200 })],
+      ['hook', 'entry', tool('t1', 'running')],
+      ['hook', 'entry', tool('t1', 'done')],
+      ['hook', 'entry', tool('t2', 'running', { name: 'claim_issue' })],
+      ['hook', 'entry', { id: 'm1', kind: 'agent', text: 'Working on ACH-7 now.' }],
+      ['hook', 'touched', ['/work/a1/src/header.ts']],
+      ['hook', 'processStarted', 4242, true],
+      ['hook', 'context', { used: 1000, window: 200000 }],
+      ['hook', 'context', { used: 1000, window: 200000 }],
+      ['hook', 'context', { used: 5000 }],
+      ['hook', 'turnEnd', ok('Done.\n\n```\ncode\n```\n\n## The header fits on *one* line now.', { costUsd: 0.25, tokens: 1200, usage: { input: 10, output: 20 } })],
+      ['tick'],
+      ['hook', 'ready'],
       ['tick'],
     ],
   },
   {
-    name: 'a failed turn records the error, and a lost session is cleared',
-    agent: { sessionId: 's1', context: { used: 10 } },
+    name: 'a failed turn records the error and drops approvals; a lost session is cleared',
+    agent: { sessionId: 's1', context: { used: 10 }, threadUsage: { thread: 't', usage: {} } },
     steps: [
       ['world', { busy: true }],
       ['hook', 'turnStart', user('Build')],
-      ['hook', 'turnEnd', { ok: false, summary: '', error: 'No conversation found with session ID s1' }],
+      ['hook', 'approval', { type: 'tool', toolName: 'Bash', title: 'Run rm', detail: '', description: '', canAlwaysAllow: false }],
+      ['hook', 'turnEnd', { ok: false, summary: '', error: '  No conversation found with session ID s1  ' }],
+      ['hook', 'turnEnd', { ok: false, summary: '', error: '' }],
     ],
   },
   {
-    name: 'the provider closes on its own mid-turn',
+    name: 'a stopped turn, then one ending with work still queued, then a stop with nothing queued',
     steps: [
+      ['world', { busy: true, mailPending: 1 }],
+      ['hook', 'turnStart', user('One')],
+      ['hook', 'turnEnd', { ok: false, stopped: true, summary: '', error: 'Stopped by the user.', pending: 2 }],
+      ['hook', 'turnStart', user('Two')],
+      ['hook', 'turnEnd', ok('Two done.', { pending: 1 })],
+      ['world', { mailPending: 0 }],
+      ['hook', 'turnStart', user('Three')],
+      ['hook', 'turnEnd', { ok: false, stopped: true, summary: '' }],
+    ],
+  },
+  {
+    name: 'what turns cost: a new process counts from zero; PodCode\'s own turns and the SuperAgent\'s count against the budget, the user\'s never',
+    world: { superId: 'boss', userWakesSent: [A], claimSuggested: [['i1', { agentId: A }], ['i2', { agentId: 'b2' }]] },
+    steps: [
+      ['world', { busy: true }],
+      ['hook', 'turnStart', { summary: 'Wake-up from PodCode', source: 'system' }],
+      ['hook', 'turnEnd', ok('Woke.', { costUsd: 0.5 })],
+      ['hook', 'turnStart', { summary: 'Ready issues from PodCode', source: 'system' }],
+      ['hook', 'turnEnd', ok('Claimed.', { costUsd: 0.75 })],
+      ['hook', 'turnStart', { summary: 'From the SuperAgent', source: 'agent', fromAgentId: 'boss', messageId: 'mm1' }],
+      ['hook', 'turnEnd', ok('Did it.', { costUsd: 0.25 })],
+      ['world', { userWork: true }],
+      ['hook', 'turnStart', { summary: 'From the SuperAgent again', source: 'agent', fromAgentId: 'boss', messageId: 'mm2' }],
+      ['hook', 'turnEnd', ok('Did it too.', { costUsd: 1 })],
+      ['hook', 'turnStart', { summary: 'Mail from your last turn', source: 'system' }],
+      ['hook', 'turnEnd', ok('Followed up.', { tokens: 5, threadUsage: { thread: 'th', usage: { input: 1 } } })],
+    ],
+  },
+  {
+    name: 'the SuperAgent\'s own turns count against its budget; peer work from a remote Mac marks the turn paired',
+    agent: { role: 'super' },
+    world: { messages: [{ id: 'mr', remote: true, conversationId: 'c1' }] },
+    steps: [
+      ['world', { busy: true }],
+      ['hook', 'turnStart', { summary: 'Update', source: 'system' }],
+      ['hook', 'turnEnd', ok('Updated.', { costUsd: 2 })],
+      ['hook', 'turnStart', { summary: 'Remote mail', source: 'agent', fromAgentId: 'x', messageId: 'mr' }],
+      ['hook', 'turnEnd', ok('Answered.', { costUsd: 2.5 })],
+      ['hook', 'turnStart', { summary: 'Plain', source: 'agent', fromAgentId: 'x', messageId: 'none' }],
+    ],
+  },
+  {
+    name: 'a new session id notes where it started; the folder failing forgets it; the same id changes nothing',
+    agent: { sessionCwd: '/old' },
+    steps: [
+      ['hook', 'session', 's1'],
+      ['hook', 'session', 's1'],
+      ['world', { cwdFails: true }],
+      ['hook', 'session', 's2'],
+    ],
+  },
+  {
+    name: 'approvals: allowed, denied with a message, a question answered, a plan accepted, an unknown one refused, one aborted',
+    steps: [
+      ['world', { busy: true }],
+      ['hook', 'turnStart', user('Deploy')],
+      ['hook', 'approval', { type: 'tool', toolName: 'Bash', title: 'Run deploy', detail: 'deploy.sh', description: '', canAlwaysAllow: true }],
+      ['hook', 'approval', { type: 'tool', toolName: 'Bash', title: 'Run rm', detail: '', description: '', canAlwaysAllow: false }],
+      ['resolve', 0, { allow: true, always: true }],
+      ['resolve', 0, { allow: false, message: `No, ${'x'.repeat(250)}` }],
+      ['hook', 'approval', { type: 'question', title: 'Which port?', detail: '', description: '', questions: [] }],
+      ['resolve', 0, { allow: true, answers: { port: '4320', host: 'localhost' } }],
+      ['hook', 'approval', { type: 'plan', title: 'The plan', detail: 'steps', description: '' }],
+      ['resolve', 0, { allow: true }],
+      ['resolve', '?', { allow: true }],
+      ['world', { busy: false }],
+      ['hook', 'approval', { type: 'tool', toolName: 'Edit', title: 'Edit file', detail: '', description: '', canAlwaysAllow: false }],
+      ['abort', 4],
+    ],
+  },
+  {
+    name: 'stop: approvals cancelled, claims freed, check-backs and watches ended, then the provider stops',
+    agent: { checkbacks: [{ id: 'cb1' }], watches: [{ issue: 'i1' }] },
+    world: { sideTokens: [['tok1', A], ['tok2', 'b2']] },
+    steps: [
+      ['world', { busy: true, mailPending: 2 }],
+      ['hook', 'turnStart', user('Long job')],
+      ['hook', 'approval', { type: 'tool', toolName: 'Bash', title: 'Run it', detail: '', description: '', canAlwaysAllow: false }],
+      ['stop'],
+      ['settle', 'interrupt'],
+      ['stop'],
+      ['settle', 'interrupt'],
+    ],
+  },
+  {
+    name: 'new session: refused while busy or switching; otherwise the provider goes and a fresh session starts',
+    agent: { sessionId: 's1', context: { used: 1 }, threadUsage: { thread: 't' }, stoppedByUser: true, currentTask: { summary: 'x', source: 'user' }, status: 'done', activity: 'x', error: 'old' },
+    steps: [
+      ['world', { busy: true }],
+      ['newSession'],
+      ['world', { busy: false }],
+      ['newSession'],
+      ['settle', 'dispose'],
+      ['world', { switching: true }],
+      ['newSession'],
+    ],
+  },
+  {
+    name: 'idle close: the provider retires when the time comes, then a dream; busy at the deadline waits again',
+    steps: [
+      ['world', { busy: true }],
+      ['hook', 'turnStart', user('Work')],
+      ['hook', 'turnEnd', ok('Worked.')],
+      ['world', { busy: false }],
+      ['advance', 300_000],
+      ['settle', 'retireIfIdle', true],
+      ['world', { busy: true }],
+      ['hook', 'turnStart', user('More')],
+      ['world', { busy: false }],
+      ['hook', 'turnEnd', ok('More worked.')],
+      ['world', { busy: true }],
+      ['advance', 300_000],
+      ['world', { busy: false }],
+      ['advance', 300_000],
+      ['settle', 'retireIfIdle', false],
+    ],
+  },
+  {
+    name: 'idle close does nothing without a provider or once PodCode is closing; a closed provider clears the timer',
+    steps: [
+      ['hook', 'turnEnd', ok('Ended.')],
+      ['dropRunner'],
+      ['advance', 300_000],
+      ['hook', 'turnEnd', ok('Ended again.')],
+      ['hook', 'closed'],
+      ['advance', 300_000],
+      ['shutdown'],
+      ['hook', 'turnEnd', ok('Ended while closing.')],
+    ],
+  },
+  {
+    name: 'mid-turn mail: taken once while a turn runs, deferred in the user\'s turn, decisions told once; the follow-up lists what is still open',
+    agent: { heldNotes: ['ACH-7 moved to review'] },
+    world: {
+      urgent: [mail('mq1', 'Bo', `Can you check the build?${HINT}`, { expectsReply: true }), mail('mq2', 'Cy', 'FYI: main moved.')],
+      messages: [mail('mq1', 'Bo', 'Can you check the build?', { expectsReply: true }), mail('mq2', 'Cy', 'FYI: main moved.'), mail('mq3', 'Dee', 'Then do this.')],
+    },
+    steps: [
+      ['midTurnMail'],
+      ['world', { busy: true }],
+      ['hook', 'turnStart', user('Feature')],
+      ['midTurnMail'],
+      ['midTurnMail'],
+      ['world', { urgent: [mail('mq3', 'Dee', `Then do this.${HINT}`)] }],
+      ['midTurnMail'],
+      ['hook', 'turnEnd', ok('Feature done.')],
+    ],
+  },
+  {
+    name: 'the follow-up: nothing when every message was answered or wanted no reply outside a user\'s turn; after a switch, once it ends',
+    world: {
+      messages: [mail('ma1', 'Bo', 'Done?', { expectsReply: true }), { id: 'r1', fromAgentId: A, replyTo: 'ma1', conversationId: 'c1' }, mail('ma2', 'Cy', 'Note.')],
+    },
+    steps: [
+      ['world', { busy: true, urgent: [mail('ma1', 'Bo', 'Done?', { expectsReply: true }), mail('ma2', 'Cy', 'Note.')] }],
+      ['hook', 'turnStart', { summary: 'Peer work', source: 'agent', fromAgentId: 'bo', messageId: 'x' }],
+      ['midTurnMail'],
+      ['hook', 'turnEnd', ok('Peer work done.')],
+      ['world', { urgent: [mail('mb1', 'Bo', 'Another?', { expectsReply: true })], messages: [mail('mb1', 'Bo', 'Another?', { expectsReply: true })] }],
+      ['hook', 'turnStart', { summary: 'Peer work 2', source: 'agent', fromAgentId: 'bo', messageId: 'y' }],
+      ['midTurnMail'],
+      ['world', { switching: true }],
+      ['hook', 'turnEnd', ok('Peer work 2 done.')],
+      ['runAfterSwitch'],
+    ],
+  },
+  {
+    name: 'the follow-up is skipped when a stop is queued, after the user\'s stop, or when the mailbox stopped',
+    world: { messages: [mail('mc1', 'Bo', 'Help?', { expectsReply: true }), mail('stopmsg', 'Dee', 'stop', { status: 'queued', stop: true })] },
+    steps: [
+      ['world', { busy: true, urgent: [mail('mc1', 'Bo', 'Help?', { expectsReply: true })] }],
+      ['hook', 'turnStart', { summary: 'Peer', source: 'agent', fromAgentId: 'bo', messageId: 'z' }],
+      ['midTurnMail'],
+      ['hook', 'turnEnd', ok('Peer done.')],
+      ['world', { messages: [mail('mc2', 'Bo', 'Help again?', { expectsReply: true })], urgent: [mail('mc2', 'Bo', 'Help again?', { expectsReply: true })] }],
+      ['hook', 'turnStart', { summary: 'Peer 2', source: 'agent', fromAgentId: 'bo', messageId: 'z2' }],
+      ['midTurnMail'],
+      ['agent', { stoppedByUser: true }],
+      ['hook', 'turnEnd', ok('Peer 2 done.')],
+      ['agent', { stoppedByUser: undefined }],
+      ['world', { mailStopped: true, urgent: [mail('mc2', 'Bo', 'Help again?', { expectsReply: true })] }],
+      ['hook', 'turnStart', { summary: 'Peer 3', source: 'agent', fromAgentId: 'bo', messageId: 'z3' }],
+      ['midTurnMail'],
+      ['hook', 'turnEnd', ok('Peer 3 done.')],
+    ],
+  },
+  {
+    name: 'a provider that closes on its own: idle, with an error, or because its session is gone',
+    agent: { sessionId: 's9' },
+    steps: [
+      ['hook', 'closed'],
       ['world', { busy: true }],
       ['hook', 'turnStart', user('Build')],
       ['hook', 'closed', 'The engine exited.'],
       ['tick'],
+      ['hook', 'turnStart', user('Again')],
+      ['hook', 'closed', 'Error: session abc not found'],
+    ],
+  },
+  {
+    name: 'a turn that moved branches is placed again',
+    agent: { workingIn: { root: '/work/a1', projectId: 'p1', branch: 'feat/x' }, worktree: { branch: 'feat/y' } },
+    steps: [
+      ['world', { busy: true }],
+      ['hook', 'turnStart', user('Branchy')],
+      ['hook', 'turnEnd', ok('Moved.')],
+      ['agent', { worktree: { branch: 'feat/x' } }],
+      ['hook', 'turnStart', user('Same')],
+      ['hook', 'turnEnd', ok('Stayed.')],
     ],
   },
 ];
