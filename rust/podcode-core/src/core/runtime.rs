@@ -40,17 +40,21 @@ pub trait Service: Send + Sync {
 /// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
 pub fn services() -> Vec<Arc<dyn Service>> {
     let issues = Arc::new(super::issues::IssuesService::default());
+    let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
         issues.clone(),
         // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
-        Arc::new(super::comms::CommsService::new(issues)),
+        comms.clone(),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
+        // podcode-engines; it sets mail's TurnHost and CommsTokens.
+        Arc::new(super::turns::TurnsService::new(comms)),
     ]
 }
 
@@ -71,6 +75,11 @@ pub struct Runtime {
     /// A window has used the user's key (or a browser session) this run: /api/health's `window`
     /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
     window: std::sync::atomic::AtomicBool,
+    /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
+    public_port: std::sync::OnceLock<u16>,
+    /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
+    /// back before each turn (ACH-346), as TypeScript's ensurePushGuard. None until described.
+    push_guard: std::sync::Mutex<Option<crate::pushguard::Guard>>,
 }
 
 impl Runtime {
@@ -95,7 +104,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -135,6 +144,23 @@ impl Runtime {
                 }
             }
         });
+    }
+
+    /// Records the front door's port, once.
+    pub fn set_public_port(&self, port: u16) { let _ = self.public_port.set(port); }
+    /// The front door's port, once it listens.
+    pub fn public_port(&self) -> Option<u16> { self.public_port.get().copied().filter(|p| *p != 0) }
+    /// The push guard as described (families/process.rs under core=rust).
+    pub fn set_push_guard(&self, guard: crate::pushguard::Guard) { *self.push_guard.lock().unwrap() = Some(guard); }
+    /// The guard's folder, when it is described: the turn spec's environment points git there.
+    pub fn push_guard_dir(&self) -> Option<PathBuf> { self.push_guard.lock().unwrap().as_ref().map(|g| g.dir.clone()) }
+    /// ensurePushGuard: puts back a guard file an agent changed (and logs it); Err when the guard
+    /// was never described or cannot be checked. Called before every turn starts.
+    pub fn ensure_push_guard(&self) -> std::io::Result<Vec<String>> {
+        match self.push_guard.lock().unwrap().as_ref() {
+            Some(guard) => guard.ensure(),
+            None => Err(std::io::Error::other("PodCode's push guard is not set up yet.")),
+        }
     }
 
     /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).

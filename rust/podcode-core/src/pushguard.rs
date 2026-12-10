@@ -196,6 +196,43 @@ impl Guard {
     }
 }
 
+/// pushGuard.ts pushGuardEnv: the environment an agent's engine runs with, so git in its shells is
+/// the guard's (ACH-346 builds each turn spec's `env` with it). `env` is the core's own; without a
+/// guard folder it is as given. The user's own BASH_ENV and ZDOTDIR are kept to run first, unless
+/// they are already a guard's (another PodCode's agent shell), as TypeScript keeps them.
+pub fn guard_env(env: &[(String, String)], dir: Option<&Path>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = env.to_vec();
+    let Some(dir) = dir else { return out };
+    let get = |key: &str| env.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+    let bin = dir.join("bin");
+    let zdot = dir.join("zsh");
+    let env_sh = dir.join("env.sh");
+    let delimiter = if cfg!(windows) { ';' } else { ':' };
+    let bin_s = bin.to_string_lossy().into_owned();
+    let rest: Vec<String> = get("PATH").unwrap_or_default().split(delimiter).filter(|p| !p.is_empty() && *p != bin_s).map(str::to_string).collect();
+    let path = std::iter::once(bin_s.clone()).chain(rest).collect::<Vec<_>>().join(&delimiter.to_string());
+    let env_sh_s = env_sh.to_string_lossy().into_owned();
+    let zdot_s = zdot.to_string_lossy().into_owned();
+    let user_bash = get("BASH_ENV").filter(|b| !b.is_empty() && *b != env_sh_s && !is_guard_file(Path::new(b))).or_else(|| get("PODCODE_USER_BASH_ENV"));
+    let user_zdot = get("ZDOTDIR").filter(|z| !z.is_empty() && *z != zdot_s && !is_guard_file(&Path::new(z).join(".zshenv"))).or_else(|| get("PODCODE_USER_ZDOTDIR"));
+    let mut set = |key: &str, value: Option<String>| {
+        let at = out.iter().position(|(k, _)| k == key);
+        match (at, value) {
+            (Some(i), Some(v)) => out[i].1 = v,
+            (None, Some(v)) => out.push((key.to_string(), v)),
+            (Some(i), None) => { out.remove(i); }
+            (None, None) => {}
+        }
+    };
+    set("PATH", Some(path));
+    set("BASH_ENV", Some(env_sh_s));
+    set("ZDOTDIR", Some(zdot_s));
+    set("PODCODE_MERGE_HOOK", Some(bin.join("podcode-merge-lock").to_string_lossy().into_owned()));
+    set("PODCODE_USER_BASH_ENV", user_bash.filter(|v| !v.is_empty()));
+    set("PODCODE_USER_ZDOTDIR", user_zdot.filter(|v| !v.is_empty()));
+    out
+}
+
 /// A remote URL fit to show: any user name, password or token in it removed.
 pub fn safe_remote(url: &str) -> String {
     // ^([a-z][a-z0-9+.-]*://)[^/@]*@ (case-insensitive)

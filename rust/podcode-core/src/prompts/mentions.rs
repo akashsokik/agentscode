@@ -160,6 +160,20 @@ impl MentionRef {
         }
         Value::Object(m)
     }
+
+    /// A mention as a post or an entry stores it (`to_json`'s form); None for one that is not.
+    pub fn from_json(v: &Value) -> Option<MentionRef> {
+        let n = |k: &str| v.get(k).and_then(Value::as_u64).map(|x| x as usize);
+        let t = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+        let (start, end, name) = (n("start")?, n("end")?, t("name")?);
+        match v.get("kind")?.as_str()? {
+            "agent" => Some(MentionRef::Named { kind: Kind::Agent, start, end, id: t("id")?, name }),
+            "project" => Some(MentionRef::Named { kind: Kind::Project, start, end, id: t("id")?, name }),
+            "file" => Some(MentionRef::File { start, end, name, path: t("path")?, project_id: t("projectId") }),
+            "everyone" => Some(MentionRef::Everyone { start, end, name }),
+            _ => None,
+        }
+    }
 }
 
 // ---- UTF-16 helpers ------------------------------------------------------------------------------

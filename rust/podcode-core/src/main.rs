@@ -226,6 +226,7 @@ async fn main() {
     // core=rust the process family describes the push guard itself, before anything is served).
     if let Some(front) = &front {
         front.context.set_public_port(bound);
+        if let Some(core) = front.context.core() { core.set_public_port(bound); }
         for family in &front.families {
             family.boot(front);
         }
