@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, PUBLIC_PORT, detectEngine } from './config.ts';
 import { handPushGuardToRust } from './pushGuard.ts';
-import { familyOwner, readRustSwitches, remoteInRust as remoteOwnedByRust } from './rustSwitches.ts';
+import { familyInRust, familyOwner, readRustSwitches } from './rustSwitches.ts';
 import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
@@ -109,9 +109,10 @@ manager.buildInfo = () => readBuildInfo(DIST_DIR);
 const remoteAccess = new RemoteAccess(store.dataDir);
 // ACH-373: with rust.json's "remote" family on Rust, podcode-core owns the LAN listener, pairing and
 // remote.json; this server only answers what it forwards, at INTERNAL_REMOTE_PREFIX, and never binds,
-// pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). Off by
+// pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). It decides
+// as family.rs enabled() does: under core=rust every family is the core's, remote access too. Off by
 // default: then nothing here changes.
-const remoteInRust = remoteOwnedByRust(switches, PUBLIC_PORT !== PORT);
+const remoteInRust = familyInRust(switches, 'remote', PUBLIC_PORT !== PORT);
 if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode

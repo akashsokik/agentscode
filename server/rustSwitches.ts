@@ -63,10 +63,11 @@ export function familyOwner(switches: RustSwitches, family: string): Owner {
 }
 
 /**
- * Whether podcode-core owns remote access (ACH-373): rust.json gives it the "remote" family, and it is
- * this server's front door (front on Rust, and a public port other than this server's own). Without a
- * front door nothing in Rust would listen, so this server keeps remote access whatever the family says.
+ * Whether podcode-core serves a route family now, as its family.rs `enabled()` decides: it is this
+ * server's front door (front on Rust, and a public port other than this server's own), and either
+ * the core is Rust's (then every family is, ACH-345) or rust.json switches that family to Rust.
+ * Without a front door nothing in Rust serves it, whatever rust.json says.
  */
-export function remoteInRust(switches: RustSwitches, behindFrontDoor: boolean): boolean {
-  return behindFrontDoor && switches.front === 'rust' && familyOwner(switches, 'remote') === 'rust';
+export function familyInRust(switches: RustSwitches, family: string, behindFrontDoor: boolean): boolean {
+  return behindFrontDoor && switches.front === 'rust' && (switches.core === 'rust' || familyOwner(switches, family) === 'rust');
 }
