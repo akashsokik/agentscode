@@ -1,0 +1,8 @@
+# What podcode-core embeds with include_str!, and the fixtures its tests compare byte for byte, keep
+# LF on every checkout (ACH-372). With core.autocrlf (the Windows runners' default) a checkout would
+# otherwise bake CRLF into the dream prompt rules, the word list, the push guard's shell scripts and
+# the files TypeScript writes with LF. rustc already reads .rs sources with CRLF as LF.
+rust/podcode-core/src/** text=auto eol=lf
+rust/podcode-core/testdata/** text=auto eol=lf
+scripts/hooks/** text=auto eol=lf
+tests/fixtures/** text=auto eol=lf
