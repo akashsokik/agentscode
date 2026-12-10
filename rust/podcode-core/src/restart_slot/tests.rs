@@ -568,3 +568,105 @@ fn the_worker_gets_none_of_the_apps_settings() {
     assert_eq!((get("PODCODE_HOME"), get("PODCODE_NODE"), get("AGENTSCODE_PREV"), get("GIT_DIR"), get("ELECTRON_RUN_AS_NODE"), get("NODE_OPTIONS")), (Some("/scratch/data"), None, None, None, None, None));
     assert_eq!((get("HOME"), get("LC_ALL"), get("PATH")), (Some("/h"), Some("C"), Some("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")));
 }
+
+/// A scripted executor that also does what the tools would to the scratch tree: git makes the build's
+/// worktree (with the restart script), npm the built app and its stamp, ditto the backup, and the restart
+/// script writes its hooks' receipts. Every command is recorded.
+struct Acting {
+    target: String,
+    calls: RefCell<Vec<(String, Vec<String>, String)>>,
+}
+
+impl native::Execute for Acting {
+    async fn run(&self, bin: &str, args: &[String], cwd: &Path, _timeout_ms: u64, _extra: &[(String, String)], _cap: usize) -> Result<native::CommandOut, String> {
+        self.calls.borrow_mut().push((bin.to_string(), args.to_vec(), cwd.to_string_lossy().into_owned()));
+        let ok = |stdout: &str| Ok(native::CommandOut { code: 0, stdout: stdout.into(), stderr: String::new() });
+        let name = bin.rsplit('/').next().unwrap_or(bin);
+        match (name, args.first().map(String::as_str)) {
+            ("git", Some("-c")) => ok(&format!("{}\n", self.target)),
+            ("git", Some("worktree")) if args.get(1).map(String::as_str) == Some("add") => {
+                let source = PathBuf::from(&args[3]);
+                std::fs::create_dir_all(source.join("scripts")).unwrap();
+                std::fs::write(source.join("scripts/restart-desktop.sh"), "slot_hook --before-quit\nslot_hook --after-start\n").unwrap();
+                ok("")
+            }
+            ("git", _) => ok(""),
+            ("npm", _) => {
+                let dist = Path::new(cwd).join("release/mac-arm64/PodCode.app/Contents/Resources/app/out/dist");
+                std::fs::create_dir_all(&dist).unwrap();
+                std::fs::write(dist.join("build.json"), json!({ "commit": self.target }).to_string()).unwrap();
+                ok("")
+            }
+            ("codesign", Some("-dvv")) => Ok(native::CommandOut { code: 0, stdout: String::new(), stderr: "Authority=PodCode Dev\n".into() }),
+            ("codesign", Some("-d")) => ok("designated => identifier \"com.agentscode.app\"\n"),
+            ("ditto", _) => {
+                std::fs::create_dir_all(&args[1]).unwrap();
+                ok("")
+            }
+            ("ioreg", _) => ok("<key>IOConsoleLocked</key><false/><key>kCGSSessionOnConsoleKey</key><true/>"),
+            ("ps", _) => ok("/bin/zsh\n"),
+            ("sh", _) => {
+                // The restart script: its hooks leave their receipts, as the real ones do.
+                let attempt = files::read_json(Path::new(args.last().unwrap())).unwrap();
+                let plan = &attempt["plan"];
+                let mail = json!({ "at": 1, "open": [], "live": {} });
+                write(Path::new(plan["beforePath"].as_str().unwrap()), &json!({ "ok": true, "at": 1_796_000_000_000_i64, "target": self.target, "mail": mail, "detail": "Idle." }));
+                write(Path::new(plan["afterPath"].as_str().unwrap()), &json!({ "ok": true, "detail": "0 missing.", "at": 1_796_000_000_001_i64, "target": self.target }));
+                ok("Restarted.\n")
+            }
+            ("Chrome", _) => ok("<body><div id=\"root\"><p>PodCode</p></div></body>"),
+            ("log", _) => ok(""),
+            _ => ok(""),
+        }
+    }
+}
+
+/// ACH-408: given its locations, a whole run (build, wait, backup, restart, every check) names nothing
+/// but them and the system's own tools: never the installed app, never the real data folder.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_touches_only_the_locations_it_is_given() {
+    let (_dir, base) = scratch();
+    let target = "c".repeat(40);
+    let (url, _seen) = origin(&json!({
+        "/api/health": [{ "status": 200, "body": json!({ "ok": true, "busyAgents": 0, "queued": 0, "window": true, "askingUser": 0, "held": 0 }).to_string() }],
+        "/build.json": [{ "status": 200, "body": json!({ "commit": target }).to_string() }],
+    }));
+    let app = base.join("Applications/PodCode.app");
+    std::fs::create_dir_all(&app).unwrap();
+    let raw = json!({
+        "repo": base.join("repo"), "dataDir": base.join("data"), "appPath": app, "runtime": base.join("node/bin/node"),
+        "origin": url, "chrome": base.join("Chrome.app/Contents/MacOS/Chrome"), "pollMs": 10, "stableMs": 0, "waitMs": 60_000, "grantsWaitMs": 0,
+    });
+    let options = Options::from_value(&raw).unwrap();
+    std::fs::create_dir_all(base.join("repo")).unwrap();
+    let deps = native::Native { options: options.clone(), execute: Acting { target: target.clone(), calls: RefCell::new(Vec::new()) }, worker: base.join("data/restart-slot/worker"), zone: chrono_tz::UTC };
+    // Requested now, on the clock the run keeps.
+    let requester = native::Native { options: options.clone(), execute: Acting { target: target.clone(), calls: RefCell::new(Vec::new()) }, worker: PathBuf::new(), zone: chrono_tz::UTC };
+    RestartSlot::new(options.clone(), requester).request().unwrap();
+    let slot = RestartSlot::new(options, deps);
+    let state = slot.run().await.unwrap();
+    assert_eq!(state.phase(), "complete", "{}", js::stringify(&state.value()));
+
+    let root = base.to_string_lossy().into_owned();
+    let tools = ["/usr/bin/codesign", "/usr/sbin/ioreg", "/bin/ps", "/usr/bin/ditto", "/usr/bin/log", "/bin/sh"];
+    let temp = std::env::temp_dir().to_string_lossy().trim_end_matches('/').to_string();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let named: Vec<String> = slot.deps.execute.calls.borrow().iter().flat_map(|(bin, args, cwd)| std::iter::once(bin.clone()).chain(args.iter().cloned()).chain(std::iter::once(cwd.clone()))).collect();
+    let paths = regex::Regex::new(r"(^|=)(/[^\s\x22]*)").unwrap();
+    for text in named.iter().chain(std::iter::once(&js::stringify(&state.value()))) {
+        for found in paths.captures_iter(text) {
+            let path = &found[2];
+            let ours = path.starts_with(&root) || tools.contains(&path) || path.starts_with(&format!("{temp}/podcode-restart-render-")) || path == "/dev/null";
+            assert!(ours, "named a location it was not given: {path}");
+        }
+        assert!(!text.contains("/Applications/PodCode.app") || text.contains(&root), "the installed app: {text}");
+        assert!(home.is_empty() || !text.contains(&format!("{home}/.podcode")), "the real data folder: {text}");
+    }
+    // What it made is in the scratch tree: the build, its backup, the receipts and the state.
+    let left = tree(&base, &base);
+    for made in ["data/restart-slot/state.json", "Applications/PodCode.app/"] {
+        assert!(left.iter().any(|e| e == made), "{made} in {left:?}");
+    }
+    assert!(left.iter().any(|e| e.ends_with("/previous.app/")), "the backup: {left:?}");
+}
