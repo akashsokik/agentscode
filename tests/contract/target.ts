@@ -617,6 +617,23 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
   }
 }
 
+/**
+ * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
+ * be listening yet. Whatever stays in its lane (socket tickets, the remote listener) waits for its
+ * answer. The probe asks for a socket ticket without the key: only TypeScript serves /api/auth (the
+ * core router's TYPESCRIPT lane), it refuses with 401 and changes nothing, and until it listens the
+ * front door says 502 (ACH-347).
+ */
+async function typescriptAnswers(base: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${base}/api/auth/socket-ticket`, { method: 'POST', signal: AbortSignal.timeout(2_000) });
+    await response.arrayBuffer();
+    return response.status !== 502;
+  } catch {
+    return false;
+  }
+}
+
 async function healthy(base: string): Promise<boolean> {
   try {
     const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
@@ -667,6 +684,11 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
         if (core === 'rust' && !(await rustCoreAnswers(url))) {
           kill(started);
           throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
+        }
+        while (core === 'rust' && exited === null && Date.now() < until && !(await typescriptAnswers(url))) await new Promise(resolve => setTimeout(resolve, 100));
+        if (core === 'rust' && (exited !== null || Date.now() >= until)) {
+          kill(started);
+          throw new Error(`The TypeScript server behind the Rust core did not answer within ${START_BUDGET_MS / 1000} s. Its output:\n${fs.readFileSync(log, 'utf8').slice(-3000)}`);
         }
         child = started;
         base = url;

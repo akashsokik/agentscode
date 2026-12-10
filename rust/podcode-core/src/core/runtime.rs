@@ -42,6 +42,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
         Arc::new(super::issues::IssuesService::default()),
+        // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
+        Arc::new(super::dreams::DreamsService::default()),
     ]
 }
 
