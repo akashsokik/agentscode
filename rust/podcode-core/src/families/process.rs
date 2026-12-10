@@ -39,6 +39,9 @@ enum Route {
     RunCheck,
     /// The restart worker's start (ACH-408): launchRestartWorker.
     RestartStart,
+    /// merge_issue's executor (ACH-406): start a merge, and how one stands.
+    MergeStart,
+    MergeStatus,
 }
 
 /// As Express routes them here: case-sensitive (server/app.ts sets it), one trailing slash allowed.
@@ -52,6 +55,8 @@ fn route(method: &Method, path: &str) -> Option<Route> {
         "/__core/push-guard/override" => Some(Route::Override),
         "/__core/process/run-check" => Some(Route::RunCheck),
         "/__core/process/restart-slot/start" => Some(Route::RestartStart),
+        "/__core/process/merge/start" => Some(Route::MergeStart),
+        "/__core/process/merge/status" => Some(Route::MergeStatus),
         _ => None,
     }
 }
@@ -94,6 +99,50 @@ fn restart_start(body: &Value) -> Response<Body> {
         Ok(started) => json_response(StatusCode::OK, &crate::restart_slot::worker::started_json(&started)),
         Err(error) => json_response(StatusCode::CONFLICT, &json!({ "error": error })),
     }
+}
+
+/// The merge a body names: `{repo, branch?, sha, issueKey?}`, with repo absolute; None for anything else.
+fn merge_named(body: &Value, branch: bool) -> Option<crate::merge_issue::Options> {
+    let text = |k: &str| body.get(k).and_then(Value::as_str);
+    let repo = text("repo").filter(|r| std::path::Path::new(r).is_absolute())?;
+    let issue_key = match body.get("issueKey") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(k)) => Some(k.clone()),
+        Some(_) => return None,
+    };
+    Some(crate::merge_issue::Options {
+        repo: repo.into(),
+        branch: if branch { text("branch")?.to_string() } else { String::new() },
+        sha: text("sha")?.to_string(),
+        issue_key,
+        temp_root: None,
+        lock_dir: None,
+    })
+}
+
+/// POST /__core/process/merge/start (ACH-406), keyed: starts mergeIssue for `{repo, branch, sha,
+/// issueKey}` in the background, once per issue and SHA (merge_issue/jobs.rs), and says how it stands.
+/// Its refusals are mergeIssue's, in the status; 400 only for a body that names no merge.
+fn merge_start(body: &Value) -> Response<Body> {
+    let Some(options) = merge_named(body, true) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository, the branch and the reviewed SHA." }));
+    };
+    let key = crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha);
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    json_response(StatusCode::OK, &crate::merge_issue::jobs::start(key, move || async move {
+        let git = crate::merge_issue::Git { base_env: env.clone() };
+        let npm = crate::merge_issue::check::Npm { base_env: env, timing: crate::merge_issue::check::TIMING, log_dir: std::env::temp_dir() };
+        crate::merge_issue::merge_issue(&options, &git, &npm).await
+    }))
+}
+
+/// POST /__core/process/merge/status (ACH-406), keyed: `{repo, sha, issueKey}`: running, merged with
+/// mergeIssue's result, failed with its refusal, or unknown.
+fn merge_status(body: &Value) -> Response<Body> {
+    let Some(options) = merge_named(body, false) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository and the reviewed SHA." }));
+    };
+    json_response(StatusCode::OK, &crate::merge_issue::jobs::status(&crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha)))
 }
 
 fn json_response(status: StatusCode, body: &Value) -> Response<Body> {
@@ -207,7 +256,7 @@ impl ProcessFamily {
             Route::Redeem => self.redeem(body),
             Route::Override => self.issue(body),
             // Asynchronous: handled before this (`handle`).
-            Route::RunCheck | Route::RestartStart => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
+            Route::RunCheck | Route::RestartStart | Route::MergeStart | Route::MergeStatus => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
         }
     }
 
@@ -285,6 +334,12 @@ impl Family for ProcessFamily {
             }
             if which == Route::RestartStart {
                 return Ok(restart_start(&body));
+            }
+            if which == Route::MergeStart {
+                return Ok(merge_start(&body));
+            }
+            if which == Route::MergeStatus {
+                return Ok(merge_status(&body));
             }
             Ok(self.answer(which, keyed, &body, ctx))
         })
@@ -541,6 +596,46 @@ mod tests {
         assert_eq!(refused.status(), StatusCode::FORBIDDEN, "only with the user's key");
         assert_eq!(restart_start(&json!({ "repo": "/r", "dataDir": "/d", "appPath": "/a", "runtime": "/n" })).status(), StatusCode::BAD_REQUEST, "no origin: nothing defaults to the live app");
         assert_eq!(restart_start(&json!({ "repo": "relative", "dataDir": "/d", "appPath": "/a", "runtime": "/n", "origin": "http://127.0.0.1:1" })).status(), StatusCode::CONFLICT, "launchRestartWorker's refusal");
+    }
+
+    /// ACH-406: the merge routes are keyed; a body that names no merge is a 400; a merge started here
+    /// runs mergeIssue in the background and its refusal comes back in the status, word for word.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn merge_start_and_status_are_keyed_and_run_merge_issue_once() {
+        let family = ProcessFamily::default();
+        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        for path in ["/__core/process/merge/start", "/__core/process/merge/status"] {
+            let keyless = request(path, &[("Host", "127.0.0.1:4320")]).await;
+            let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
+            assert_eq!(refused.status(), StatusCode::FORBIDDEN, "{path}: only with the user's key");
+        }
+        let body = |r: Response<Body>| async move { serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap() };
+        assert_eq!(merge_start(&json!({ "repo": "relative", "branch": "b", "sha": "a" })).status(), StatusCode::BAD_REQUEST);
+        assert_eq!(merge_start(&json!({ "repo": "/r", "sha": "a" })).status(), StatusCode::BAD_REQUEST, "no branch");
+        assert_eq!(merge_start(&json!({ "repo": "/r", "branch": "b", "sha": "a", "issueKey": 7 })).status(), StatusCode::BAD_REQUEST);
+        assert_eq!(merge_status(&json!({ "sha": "a" })).status(), StatusCode::BAD_REQUEST);
+        // A repository off main: mergeIssue refuses it, and nothing else happens.
+        let dir = tempfile::tempdir().unwrap();
+        let repo = std::fs::canonicalize(dir.path()).unwrap();
+        let git = |args: &[&str]| assert!(std::process::Command::new("git").args(["-c", "init.defaultBranch=main"]).args(args).current_dir(&repo).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap().status.success(), "{args:?}");
+        git(&["init", "-q"]);
+        git(&["-c", "user.name=F", "-c", "user.email=f@example.invalid", "commit", "-q", "--allow-empty", "-m", "first"]);
+        git(&["checkout", "-q", "-b", "feature"]);
+        let named = json!({ "repo": repo, "branch": "feature", "sha": "a".repeat(40), "issueKey": "ACH-406" });
+        assert_eq!(body(merge_status(&named)).await, json!({ "state": "unknown" }));
+        let started = body(merge_start(&named)).await;
+        assert_eq!(started["state"], "running");
+        let mut now = json!(null);
+        for _ in 0..400 {
+            now = body(merge_status(&named)).await;
+            if now["state"] != "running" {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(now, json!({ "id": started["id"], "state": "failed", "error": "The shared checkout must be on main." }));
+        assert!(!repo.join(".git").join(crate::merge_issue::LOCK_FILE).exists(), "the lock is released");
     }
 
     #[test]

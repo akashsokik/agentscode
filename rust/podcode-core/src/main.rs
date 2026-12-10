@@ -28,6 +28,8 @@ mod procgroup;
 mod proxy;
 // R9b-1 (ACH-310): run_check's executor, behind the process family.
 mod run_check;
+// merge_issue in Rust (ACH-406): the process family's merge routes.
+mod merge_issue;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
