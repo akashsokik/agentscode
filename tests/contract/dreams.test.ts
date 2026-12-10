@@ -2,7 +2,7 @@
 // stats and the waiting soul proposal, the stats for every agent, deciding the proposal and undoing a
 // dream. The dream itself is TypeScript's own: its Dreamer dreams once on the recorded home (2026-12-05),
 // with a model that answers a fixed reply, so the records, memory.md and the proposal on disk are what a
-// real dream leaves. Running a dream through the server is ACH-361.
+// real dream leaves. Running a dream through the server is tests/contract/dreamRuns.test.ts (ACH-361).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
