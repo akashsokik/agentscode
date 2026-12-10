@@ -66,6 +66,9 @@ test('soak sampler: ps times, the process tree, quantiles', () => {
   // A ps the server runs is a helper, never the server's memory; a stand-in engine is counted apart.
   const s = sample(10, [...rows, { pid: 13, ppid: 11, rssKb: 70, cpuSec: 0, command: '(ps)' }]);
   assert.deepEqual([s.server.pids, s.server.byName, s.engines.count, s.helpers], [[10, 11], { 'podcode-core': 100, 'ts-server': 200 }, 1, { count: 1, rssKb: 70 }]);
+  // Under core=rust the engine host is the server's, and the stand-ins it starts are still engines (ACH-349).
+  const host = sample(10, [...rows, { pid: 14, ppid: 10, rssKb: 30, cpuSec: 1, command: '/x/rust/target/release/podcode-engines' }, { pid: 15, ppid: 14, rssKb: 40, cpuSec: 0, command: '/run/bin/agy acp' }]);
+  assert.deepEqual([host.server.pids, host.server.byName, host.engines.count], [[10, 11, 14], { 'podcode-core': 100, 'ts-server': 200, 'podcode-engines': 30 }, 2]);
   assert.equal(quantile([5, 1, 3, 2, 4], 0.5), 3);
   assert.equal(quantile([], 0.5), 0);
 });
