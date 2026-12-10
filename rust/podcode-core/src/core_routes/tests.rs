@@ -470,3 +470,21 @@ fn route_matching_follows_the_configured_express_router() {
         assert_eq!(actual, case["expected"], "request {}", case["request"]);
     }
 }
+
+#[test]
+fn claude_host_requests_and_replies_match_typescript() {
+    use models::*;
+    for case in cases()["claudeHost"].as_array().unwrap() {
+        let probe = ClaudeProbe { bin: Some("/bin/claude".into()), cwd: "/fixture".into(),
+            timeout_ms: 45_000, setting_sources: vec![], strict_mcp_config: true, permission_mode: "default" };
+        let env = serde_json::from_value(case["env"].clone()).unwrap();
+        assert_eq!(claude_host_query(&probe, &env), case["requests"][0]["query"]);
+        assert_eq!(case["deadlines"], json!([probe.timeout_ms]));
+        let actual = match claude_host_models(&case["answer"]) {
+            Ok(rows) => json!({"catalog":claude(&rows, &json!({}))}),
+            Err(error) => json!({"error":error}),
+        };
+        assert_eq!(actual, case["expected"]);
+    }
+    assert_eq!(claude(&[], &json!({})), cases()["claudeHostFallback"]);
+}

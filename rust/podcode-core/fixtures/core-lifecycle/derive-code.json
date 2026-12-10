@@ -1,0 +1,177 @@
+[
+  {
+    "name": "web",
+    "path": "/p/web",
+    "taken": [],
+    "files": {},
+    "code": "WEB"
+  },
+  {
+    "name": "agent-comms-harness",
+    "path": "/p/ach",
+    "taken": [],
+    "files": {},
+    "code": "ACH"
+  },
+  {
+    "name": "agentCommsHarness",
+    "path": "/p/ach2",
+    "taken": [],
+    "files": {},
+    "code": "ACH"
+  },
+  {
+    "name": "brain dump",
+    "path": "/p/bd",
+    "taken": [],
+    "files": {},
+    "code": "BDU"
+  },
+  {
+    "name": "Orca Site",
+    "path": "/p/os",
+    "taken": [
+      "OSI"
+    ],
+    "files": {},
+    "code": "ORC"
+  },
+  {
+    "name": "ab",
+    "path": "/p/ab",
+    "taken": [],
+    "files": {},
+    "code": "ABX"
+  },
+  {
+    "name": "x",
+    "path": "/p/x",
+    "taken": [],
+    "files": {},
+    "code": "XXX"
+  },
+  {
+    "name": "123 numbers first",
+    "path": "/p/n",
+    "taken": [],
+    "files": {},
+    "code": "NFI"
+  },
+  {
+    "name": "日本語",
+    "path": "/p/jp",
+    "taken": [],
+    "files": {},
+    "code": "PRJ"
+  },
+  {
+    "name": "straße",
+    "path": "/p/st",
+    "taken": [],
+    "files": {},
+    "code": "STR"
+  },
+  {
+    "name": "all",
+    "path": "/p/all",
+    "taken": [],
+    "files": {},
+    "code": "ALL2"
+  },
+  {
+    "name": "webapp",
+    "path": "/p/webapp",
+    "taken": [
+      "WEB",
+      "WEA",
+      "WEP",
+      "WEP2"
+    ],
+    "files": {},
+    "code": "WEB2"
+  },
+  {
+    "name": "web",
+    "path": "/p/web3",
+    "taken": [
+      "WEB",
+      "WEB2"
+    ],
+    "files": {},
+    "code": "WEB3"
+  },
+  {
+    "name": "Web",
+    "path": "/p/web4",
+    "taken": [],
+    "files": {
+      "WEB/project.json": "{\"name\":\"other\",\"path\":\"/p/elsewhere\"}"
+    },
+    "code": "WEB2"
+  },
+  {
+    "name": "Web",
+    "path": "/p/web5",
+    "taken": [],
+    "files": {
+      "WEB/project.json": "{\"name\":\"web\",\"path\":\"/p/web5\"}"
+    },
+    "code": "WEB"
+  },
+  {
+    "name": "Mine",
+    "path": "/p/mine",
+    "taken": [],
+    "files": {
+      "ZZZ/project.json": "{\"path\":\"/p/mine\"}"
+    },
+    "code": "ZZZ"
+  },
+  {
+    "name": "Acme Web",
+    "path": "/Users/me/acme-web",
+    "taken": [],
+    "files": {
+      "codes.json": "{\"acme-web\":\"acm\",\"Other\":\"OTH\",\"bad\":\"a-b\",\"num\":7}"
+    },
+    "code": "ACM"
+  },
+  {
+    "name": "Other",
+    "path": "/Users/me/whatever",
+    "taken": [],
+    "files": {
+      "codes.json": "{\"other\":\"oth\"}"
+    },
+    "code": "OTH"
+  },
+  {
+    "name": "Acme Web",
+    "path": "/Users/me/acme-web",
+    "taken": [
+      "ACM"
+    ],
+    "files": {
+      "codes.json": "{\"acme-web\":\"ACM\"}"
+    },
+    "code": "AWE"
+  },
+  {
+    "name": "Acme Web",
+    "path": "/Users/me/acme-web",
+    "taken": [],
+    "files": {
+      "codes.json": "{\"acme-web\":\"ALL\"}"
+    },
+    "code": "AWE"
+  },
+  {
+    "name": "Acme Web",
+    "path": "/Users/me/acme-web",
+    "taken": [],
+    "files": {
+      "codes.json": "{not json"
+    },
+    "code": "AWE"
+  }
+]

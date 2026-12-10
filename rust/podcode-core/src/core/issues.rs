@@ -419,6 +419,13 @@ impl Service for IssuesService {
 
     fn start(&self, core: Arc<Runtime>) {
         let issues = Arc::new(Issues::new(&core));
+        // The snapshot's `super`: flushSuper, then the view sent (ACH-345). An unreadable store
+        // shows the empty view rather than failing the window's first frame.
+        let for_snapshot = issues.clone();
+        core.set_super_view(Arc::new(move |core: Arc<Runtime>| {
+            let issues = for_snapshot.clone();
+            Box::pin(async move { issues.flush(&core).await.unwrap_or_else(|_| json!({"agentId":null,"asks":[],"log":[],"issues":[],"routines":[]})) })
+        }));
         let _ = self.issues.set((core, issues));
     }
 }

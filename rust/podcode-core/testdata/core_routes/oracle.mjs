@@ -48,8 +48,8 @@ const snapshotMethod=method('snapshot',{os:{homedir:()=>parts.home},process:{pla
 const snapshot=snapshotMethod.call({refreshProjects(){},store:{agents:new Map(parts.agents.map(a=>[a.id,a])),projects:new Map(parts.projects.map(a=>[a.id,a])),messages:parts.messages,conversations:parts.conversations,settings:parts.settings},approvals:new Map(parts.approvals.map(a=>[a.id,{approval:a}])),channels:{list:()=>parts.channels},engines:parts.engines,models:parts.models,profileView:()=>parts.profile,sentSuper:()=>parts.super});
 
 const modelSource=stripTypeScriptTypes(source('server/models.ts')).replace(/^import .*;\s*$/gm,'').replace(/^export /gm,'');
-function modelFunctions(data={}) {
-  const api=vm.runInNewContext(`(()=>{${modelSource}\n codexCatalog=async()=>data.catalog??[];codexConfigValue=k=>data.config?.[k]??null;readJson=()=>data.settings??{};runWithoutStdin=async()=>data.listed??null;run=async(_,args)=>args[0]==='--list-providers'?data.providers??null:data.lines??null;runErr=async(_,args)=>args[0]==='--list-providers'?{stdout:data.providers??null,stderr:''}:args[0]==='--provider'?data.catalogs?.[args[1]]??{stdout:null,stderr:''}:{stdout:data.lines??null,stderr:''};return {emptyModels,codexTiers,parseOrcacodeModels,parseAntigravityModels,parseOrcacodeProviders,parseOrcacodeModelList,listingProblem,discoverCodexModels,discoverClaudeModels,discoverAntigravityModels,discoverOrcacodeModels};})()`,{data,orcacodeModelValue:(p,m)=>`${p}::${m}`,query:()=>({supportedModels:()=>Promise.resolve(data.list??[]),close(){}}),os:{homedir:()=>'/fixture'},path,process:{env:{}},setTimeout:()=>0,clearTimeout:()=>{}});
+function modelFunctions(data={}, hooks={}) {
+  const api=vm.runInNewContext(`(()=>{${modelSource}\n codexCatalog=async()=>data.catalog??[];codexConfigValue=k=>data.config?.[k]??null;readJson=()=>data.settings??{};runWithoutStdin=async()=>data.listed??null;run=async(_,args)=>args[0]==='--list-providers'?data.providers??null:data.lines??null;runErr=async(_,args)=>args[0]==='--list-providers'?{stdout:data.providers??null,stderr:''}:args[0]==='--provider'?data.catalogs?.[args[1]]??{stdout:null,stderr:''}:{stdout:data.lines??null,stderr:''};return {emptyModels,codexTiers,parseOrcacodeModels,parseAntigravityModels,parseOrcacodeProviders,parseOrcacodeModelList,listingProblem,discoverCodexModels,discoverClaudeModels,discoverAntigravityModels,discoverOrcacodeModels};})()`,{data,hostQuery:hooks.hostQuery,orcacodeModelValue:(p,m)=>`${p}::${m}`,query:()=>({supportedModels:()=>Promise.resolve(data.list??[]),close(){}}),os:{homedir:()=>'/fixture'},path,process:{env:hooks.env??{}},setTimeout:(_,ms)=>{hooks.deadlines?.push(ms);return 0;},clearTimeout:()=>{}});
   return api;
 }
 const models=[];
@@ -76,6 +76,30 @@ for(const data of [
   {providers:JSON.stringify({active:'missing',providers:[{label:'a',configured:true}]}),catalogs:{a:{stdout:'invalid',stderr:'DNS failure'}}},
 ])await model('orca',['fake'],data,'discoverOrcacodeModels');
 
+// ACH-345: the real discoverClaudeModels host branch, including its exact query and failures.
+const claudeHost=[];
+for(const answer of [
+  {ok:true,models:[{value:'sonnet',displayName:'Sonnet',description:'host model'}]},
+  {ok:true,models:[]}, {ok:false,error:'Host refused.'}, {ok:true,models:{}},
+  {models:[]}, {ok:false,error:17}, {ok:false,error:{message:'opaque'}},
+  {ok:false,error:['one',null,'two']}, {ok:false,error:null},
+]) {
+  const requests=[],deadlines=[],env={HOME:'/fixture',KEEP:'yes'};
+  const fn=modelFunctions({settings:{}},{env,deadlines,hostQuery:async(bin,query)=>{
+    requests.push({bin,query});return answer;
+  }}).discoverClaudeModels;
+  let expected;
+  try { expected={catalog:clone(await fn('/bin/claude','/bin/podcode-engines'))}; }
+  catch(e) { expected={error:e.message}; }
+  claudeHost.push({answer,env,requests,deadlines,expected});
+}
+// No CLI path takes the SDK fallback even if a host exists. Do not send bin:null to the host.
+const fallbackCalls=[];
+const claudeHostFallback=clone(await modelFunctions({list:[],settings:{}},{hostQuery:async()=>{
+  fallbackCalls.push('unexpected');throw Error('host must not run');
+}}).discoverClaudeModels(null,'/bin/podcode-engines'));
+if(fallbackCalls.length)throw Error('Claude host ran without a CLI path');
+
 const types=source('shared/types.ts').split('export type ServerEvent =')[1].split('// ---- requests')[0];
 const eventShapes=[...types.matchAll(/\|\s*\{ type: '([^']+)';?([^}]*)\}/g)].map(([,type,body])=>({type,required:[...body.matchAll(/\b(\w+)(\?)?:/g)].filter(m=>!m[2]).map(m=>m[1])}));
 const events=eventShapes.map(({type,required})=>({type,...Object.fromEntries(required.map(k=>[k,k==='id'||k==='agentId'||k==='from'||k==='to'?`${k}-fixture`:k==='entries'||k==='tabs'||k==='terminals'||k==='machines'?[]:{future:'retained'}]))}));
@@ -98,7 +122,7 @@ for(const input of [{agents:[],asking:[],queued:0,held:0,window:false,rendererEr
   vm.runInNewContext(healthText,{app:{get:(_,handler)=>handler({}, {json:v=>{expected=clone(v);}})},manager:{snapshot:()=>({agents:input.agents}),queueCounts:()=>input,onlyAskingUser:()=>input.asking},auth:{windowSignedIn:()=>input.window},rendererError:()=>input.rendererError});
   health.push({input,expected});
 }
-const result={health,routes:await routeCases(),skills:skillCases(),settingsCurrent:current,settings,snapshot:{parts,expected:snapshot},models,eventShapes,events,hub:{original,local,frames},frontmatter:frontmatter.map(input=>({input,expected:parseFrontmatter(input)})),boot:{env,expected:withoutScriptOverrides(env)}};
+const result={claudeHost,claudeHostFallback,health,routes:await routeCases(),skills:skillCases(),settingsCurrent:current,settings,snapshot:{parts,expected:snapshot},models,eventShapes,events,hub:{original,local,frames},frontmatter:frontmatter.map(input=>({input,expected:parseFrontmatter(input)})),boot:{env,expected:withoutScriptOverrides(env)}};
 const output=JSON.stringify(result,null,2)+'\n';
 const guide=openuiGuide();
 if(process.argv.includes('--check')){

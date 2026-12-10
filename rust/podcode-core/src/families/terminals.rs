@@ -419,11 +419,17 @@ impl Family for TerminalsFamily {
                 // key, or none at all): TypeScript answers, its 404 and its 4404 included.
                 Some(Route::Close(id)) | Some(Route::Socket(id)) if self.terminals.get(&id).is_none() => return Err(req),
                 Some(Route::Close(id)) => self.close(req, upstream, &id).await,
+                // Under core=rust the core removes the project and then tells this family
+                // (project_removed): TypeScript no longer writes projects (ACH-345).
+                Some(Route::RemoveProject(_)) if ctx.core().is_some() => return Err(req),
                 Some(Route::RemoveProject(id)) => self.remove_project(req, upstream, id).await,
                 Some(Route::Socket(id)) => self.socket(req, upstream, id).await,
                 None => return Err(req),
             })
         })
+    }
+    fn project_removed(&self, id: &str) {
+        self.terminals.close_project(id);
     }
     fn event_hooks(&self) -> Option<Arc<dyn EventHooks>> {
         Some(self.events.clone())

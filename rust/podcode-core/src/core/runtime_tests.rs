@@ -41,7 +41,12 @@ fn the_lock_names_the_core_only_under_core_rust() {
     switches.families.insert("files".into(), "rust".into());
     assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files"]);
     switches.core = "rust".into();
-    assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files", "core"]);
+    let owns = crate::core_runtime::lock_owns(&switches);
+    assert_eq!(owns.last().map(String::as_str), Some("core"));
+    let mut families: Vec<String> = crate::family::all().iter().map(|f| f.name().to_string()).collect();
+    families.sort();
+    families.dedup();
+    assert_eq!(owns[..owns.len() - 1], families[..], "under core=rust every family is Rust's (ACH-345)");
 }
 
 #[cfg(unix)]
@@ -190,6 +195,12 @@ async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
     assert_eq!(response.headers().get("x-podcode-core").map(|v| v.to_str().unwrap()), Some("rust"), "the core serves /ws");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "TypeScript saw the handshake (its guard decides)");
     waiting_for("the client to join the hub", || door.core.hub.clients() == 1).await;
+    // The greeting first, as server/app.ts sends it on connect (ACH-345).
+    for kind in ["snapshot", "terminals", "build"] {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a greeting frame in time").unwrap().unwrap();
+        let frame: Value = serde_json::from_str(frame.into_text().unwrap().as_str()).unwrap();
+        assert_eq!(frame["type"], kind);
+    }
     let event = ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
     door.core.hub.broadcast(&event, None, Audience::All);
     let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap();
@@ -213,23 +224,48 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     let core = Some("rust".to_string());
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[key()]).await, (200, core.clone(), r#"{"user":true,"id":"a1"}"#.into()), "a registered core route");
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory/", &[key()]).await.0, 200, "one trailing slash, as Express allows");
-    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()), "case-sensitive like server/app.ts, and never TypeScript's");
+    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "case-sensitive like server/app.ts: its own 404, from the core, never TypeScript's");
     let (status, marker, body) = send(door.port, "GET", "/api/agents/a1/memory", &[]).await;
     assert_eq!((status, marker), (401, core.clone()), "no key: TypeScript's 401, from the core");
     assert!(body.contains("not signed in"), "{body}");
     assert_eq!(send(door.port, "GET", "/api/state", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()));
-    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await.0, 503, "never TypeScript's stale Store, whatever the case");
-    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await.0, 503, "an unknown /api path fails closed");
+    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "never TypeScript's stale Store, whatever the case");
+    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "an unknown /api path: server/app.ts's 404, answered by the core");
     assert_eq!(send(door.port, "GET", "/api/state", &[key(), ("Host", "evil.example".into())]).await.0, 403, "only localhost");
     assert_eq!(send(door.port, "POST", "/api/state", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "a foreign origin");
     let (status, marker, body) = send(door.port, "GET", "/api/health", &[]).await;
     assert_eq!((status, marker), (200, core.clone()), "/api/health is open and the core's from the start");
     let health: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": false, "rendererError": null }));
+    assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": true, "rendererError": null }), "the key was used: a window is signed in (UserKey.windowSignedIn)");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
     assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
     assert_eq!(send(door.port, "GET", "/login", &[]).await, (200, None, "ts /login".into()), "the web app stays TypeScript's");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 2);
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+/// A browser's sign-in session is TypeScript's: the core asks /api/front/check, whose guards pass
+/// only a caller UserKey.allows, and takes the session as the user's; the window counts as signed in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_session_typescript_vouches_for_is_the_users() {
+    struct Memory;
+    impl Service for Memory {
+        fn name(&self) -> &'static str { "test" }
+        fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+            let handler: Handler = Arc::new(|r: CoreRequest| Box::pin(async move { crate::proxy::full(hyper::StatusCode::OK, "application/json", format!(r#"{{"user":{}}}"#, r.user)) }));
+            router.register(Method::GET, "/api/agents/:id/memory", handler)
+        }
+    }
+    let door = door(vec![Arc::new(Memory)]).await;
+    let health = |body: String| serde_json::from_str::<Value>(&body).unwrap()["window"].clone();
+    assert_eq!(health(send(door.port, "GET", "/api/health", &[]).await.2), json!(false), "no window yet");
+    // The test's TypeScript answers every request 200: it vouches for this session.
+    let (status, _, body) = send(door.port, "GET", "/api/agents/a1/memory", &[("x-podcode-user", "a-browser-session".into())]).await;
+    assert_eq!((status, body.as_str()), (200, r#"{"user":true}"#), "a session TypeScript vouches for");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "the core asked TypeScript once, and served the route itself");
+    assert_eq!(health(send(door.port, "GET", "/api/health", &[]).await.2), json!(true), "a window is signed in");
+    assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[]).await.0, 401, "no header: no question to TypeScript, and the key's refusal");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
