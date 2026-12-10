@@ -214,13 +214,16 @@ impl Family for MachinesFamily {
             return false;
         }
         let path = req.uri().path();
-        if path.starts_with(INTERNAL) {
-            return true;
-        }
         if proxy::is_upgrade(req) {
             return remote_socket(path).is_some();
         }
-        if machine_route(path) || view_route(req.method(), path).is_some() {
+        // The front door tries only the first family that owns a request: one without the user's key
+        // (an agent's Bearer call to /api/comms, the push guard's) is never claimed here, so a family
+        // that proves its own caller still sees it, and TypeScript answers the rest as before.
+        if !req.headers().contains_key("x-podcode-user") || crate::core_runtime::router::is_open_route(req.method(), path) {
+            return false;
+        }
+        if path.starts_with(INTERNAL) || machine_route(path) || view_route(req.method(), path).is_some() {
             return true;
         }
         let target = req.uri().path_and_query().map(|p| p.as_str()).unwrap_or(path);
@@ -274,7 +277,8 @@ impl Family for MachinesFamily {
         if front.context.core().is_some() {
             return;
         }
-        let bridge = Bridge { front: Arc::downgrade(front), upstream: front.upstream };
+        let door = Arc::downgrade(front);
+        let bridge = Bridge { key: Arc::new(move || door.upgrade()?.context.bridge_key()), upstream: front.upstream };
         let mut store = MachineStore::new(&front.context.data_dir, Box::new(BridgeSealer(bridge.clone())), system_clock());
         store.load();
         let (lan_tx, lan_rx) = mpsc::unbounded_channel();
@@ -444,13 +448,14 @@ async fn internal(machines: &Machines, operation: String, req: Request<Incoming>
 
 #[derive(Clone)]
 struct Bridge {
-    front: Weak<Front>,
+    /// The run key (the user's), once podcode-core has it.
+    key: Arc<dyn Fn() -> Option<String> + Send + Sync>,
     upstream: u16,
 }
 
 impl Bridge {
     fn key(&self) -> Option<String> {
-        self.front.upgrade()?.context.bridge_key()
+        (self.key)()
     }
 
     /// POST /api/internal/machines/<operation> on TypeScript: its status and JSON (Null for none).
@@ -641,18 +646,25 @@ impl MailSink for BridgeMail {
     }
 }
 
-/// What the manager reads synchronously, pushed to TypeScript after each change (coalesced), and
-/// again until it takes it.
+/// How often the mirror goes to TypeScript unchanged too: a TypeScript server that restarted alone
+/// has an empty one until then.
+const MIRROR_REFRESH: Duration = Duration::from_secs(30);
+
+/// What the manager reads synchronously, pushed to TypeScript after each change (coalesced), again
+/// until it takes it, and now and then unchanged (MIRROR_REFRESH).
 async fn push_mirror(machines: Weak<Machines>, bridge: Bridge, changed: Arc<Notify>) {
     let mut last: Option<Value> = None;
     loop {
-        changed.notified().await;
+        let refresh = tokio::select! {
+            _ = changed.notified() => false,
+            _ = tokio::time::sleep(MIRROR_REFRESH) => true,
+        };
         tokio::time::sleep(Duration::from_millis(50)).await;
         let Some(m) = machines.upgrade() else { return };
         let messageable: Vec<Value> = m.list().iter().filter_map(|v| v["id"].as_str()).filter(|id| m.can_message(id)).map(|id| json!(id)).collect();
         let mirror = json!({ "paired": m.paired(), "messageable": messageable, "usage": m.usage_machines() });
         drop(m);
-        if last.as_ref() == Some(&mirror) {
+        if !refresh && last.as_ref() == Some(&mirror) {
             continue;
         }
         if matches!(bridge.call("mirror", json!({ "mirror": mirror })).await, Some((StatusCode::NO_CONTENT, _))) {
