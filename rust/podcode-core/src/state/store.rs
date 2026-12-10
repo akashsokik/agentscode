@@ -98,6 +98,9 @@ pub struct Store {
     dirty: bool,
     /// How many times state.json was written, for tests of who flushes when.
     flushes: u64,
+    /// The buffer state.json is written from, kept across flushes (ACH-437): a fresh multi-MB String
+    /// each flush (every 150 ms while dirty) left its freed block resident on macOS.
+    flush_buf: String,
 }
 
 fn id_of(v: &Value) -> Option<String> {
@@ -116,7 +119,7 @@ impl Store {
         let mut store = Store {
             data_dir: data_dir.to_path_buf(), agents: IndexMap::new(), projects: IndexMap::new(), settings: default_settings(),
             messages: Vec::new(), conversations: Vec::new(), super_pending: Vec::new(), channels: IndexMap::new(), posts: IndexMap::new(),
-            dirty: false, flushes: 0,
+            dirty: false, flushes: 0, flush_buf: String::new(),
         };
         fs::create_dir_all(data_dir.join("transcripts"))?;
         fs::create_dir_all(store.channels_dir())?;
@@ -187,6 +190,14 @@ impl Store {
     /// The state as written to state.json, compact: messages past the newest MAX_MESSAGES go, with
     /// the conversations left empty by that (not one newer than the oldest kept message).
     pub fn snapshot(&mut self) -> String {
+        self.trim_messages();
+        let mut out = String::new();
+        self.write_snapshot(&mut out);
+        out
+    }
+
+    /// Drops the messages past the newest MAX_MESSAGES, with the conversations that leaves empty.
+    fn trim_messages(&mut self) {
         if self.messages.len() > MAX_MESSAGES {
             self.messages = self.messages.split_off(self.messages.len() - MAX_MESSAGES);
             let live: HashSet<String> = self.messages.iter().filter_map(|m| m.get("conversationId").and_then(Value::as_str).map(String::from)).collect();
@@ -196,36 +207,57 @@ impl Store {
                     || c.get("createdAt").and_then(Value::as_f64).map(|t| t >= oldest).unwrap_or(false)
             });
         }
-        let agents: Vec<Value> = self.agents.values().map(|a| {
-            let mut a = a.clone();
-            if let Some(map) = a.as_object_mut() {
-                let legacy = legacy_project_id(map.get("projectIds"));
-                map.insert("projectId".into(), legacy);
+    }
+
+    /// state.json's bytes appended to `out`, written from the Store's own data (ACH-437: no copy of
+    /// it is built first). The same bytes as `jsjson::to_string` of the whole object, key for key:
+    /// version, agents (each with its legacy projectId), projects, settings, messages, conversations,
+    /// superPending, channels.
+    fn write_snapshot(&self, out: &mut String) {
+        out.push_str("{\"version\":1,\"agents\":[");
+        for (i, a) in self.agents.values().enumerate() {
+            if i > 0 { out.push(','); }
+            match a.as_object() {
+                Some(map) => {
+                    // An agent is small: its own copy carries the legacy projectId where the TS Store puts it.
+                    let mut copy = map.clone();
+                    copy.insert("projectId".into(), legacy_project_id(map.get("projectIds")));
+                    jsjson::write_into(&Value::Object(copy), out);
+                }
+                None => jsjson::write_into(a, out),
             }
-            a
-        }).collect();
-        let state = json!({
-            "version": 1,
-            "agents": agents,
-            "projects": self.projects.values().cloned().collect::<Vec<_>>(),
-            "settings": Value::Object(self.settings.clone()),
-            "messages": self.messages,
-            "conversations": self.conversations,
-            "superPending": self.super_pending,
-            "channels": self.channels.values().cloned().collect::<Vec<_>>(),
-        });
-        jsjson::to_string(&state)
+        }
+        out.push_str("],\"projects\":");
+        jsjson::write_list(self.projects.values(), out);
+        out.push_str(",\"settings\":");
+        jsjson::write_into(&Value::Object(self.settings.clone()), out);
+        out.push_str(",\"messages\":");
+        jsjson::write_list(&self.messages, out);
+        out.push_str(",\"conversations\":");
+        jsjson::write_list(&self.conversations, out);
+        out.push_str(",\"superPending\":");
+        jsjson::write_list(&self.super_pending, out);
+        out.push_str(",\"channels\":");
+        jsjson::write_list(self.channels.values(), out);
+        out.push('}');
     }
 
     /// Writes state.json now (to a temporary file, then renamed over it).
     pub fn flush(&mut self) -> io::Result<()> {
         self.dirty = false;
         self.flushes += 1;
-        let body = self.snapshot();
-        fs::create_dir_all(&self.data_dir)?;
-        let tmp = self.state_file().with_extension("json.tmp");
-        fs::write(&tmp, body)?;
-        fs::rename(tmp, self.state_file())
+        self.trim_messages();
+        // One buffer, kept: cleared, not freed, so each flush reuses the same block (ACH-437).
+        let mut body = std::mem::take(&mut self.flush_buf);
+        body.clear();
+        self.write_snapshot(&mut body);
+        let written = fs::create_dir_all(&self.data_dir).and_then(|()| {
+            let tmp = self.state_file().with_extension("json.tmp");
+            fs::write(&tmp, body.as_bytes())?;
+            fs::rename(tmp, self.state_file())
+        });
+        self.flush_buf = body;
+        written
     }
 
     /// A change to save (`save()`: the TypeScript Store writes 150 ms after the last one). The host

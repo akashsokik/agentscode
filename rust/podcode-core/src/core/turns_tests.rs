@@ -302,3 +302,38 @@ async fn a_gone_reviewers_sandbox_results_are_dropped() {
     assert!(actor.st.upkeep.sandbox_pending.is_empty(), "the reviewer went: dropped");
     assert!(!actor.rt.scoped.contains_key("r"));
 }
+
+/// ACH-444 (Kai's ACH-440 note): PodCode's turns in flight (podcode_in_flight, what the wake-ups hold
+/// against CLAIM_PROMPTS_IN_FLIGHT) count a claim slot only while its agent has a turn running or
+/// waiting. Slots left by prompts that never ran, for agents now idle, do not fill the cap, so another
+/// agent's due wake still starts.
+#[tokio::test(flavor = "multi_thread")]
+async fn stale_claim_slots_of_idle_agents_do_not_count_as_turns_in_flight() {
+    use super::super::wakeups::WakeTurns;
+    let dir = std::env::temp_dir().join(format!("turns-inflight-{}-{}", std::process::id(), uuid()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), serde_json::to_string(&json!({
+        "agents": [
+            { "id": "a", "name": "Ada", "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
+            { "id": "b", "name": "Bo", "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
+            { "id": "c", "name": "Cy", "engine": "antigravity", "role": "dev", "autonomy": "full", "projectIds": null, "status": "done" },
+        ],
+    })).unwrap()).unwrap();
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let core = Runtime::boot(&dir, vec![issues.clone()]).unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let view = Arc::new(RwLock::new(View::default()));
+    let mut actor = Loop::new(core.clone(), None, issues, tx.clone(), view.clone());
+    let store = core.store.lock().await;
+    // Two slots whose prompts never ran: Ada and Bo are idle, with no runner busy.
+    actor.st.claim_turns.insert("a".into());
+    actor.st.claim_turns.insert("b".into());
+    assert!(!actor.rt.scoped.values().any(ScopedRunner::busy));
+    actor.publish(&store);
+    let seams = Seams(Handle { tx, view });
+    assert_eq!(seams.podcode_in_flight(), 0, "stale slots of idle agents are not turns in flight");
+    // wakeups.rs PODCODE_TURNS_IN_FLIGHT (manager.ts CLAIM_PROMPTS_IN_FLIGHT) is 2: room for Cy's wake.
+    assert!(seams.podcode_in_flight() < 2, "so Cy's due wake may start");
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
+}

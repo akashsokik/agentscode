@@ -605,7 +605,10 @@ pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Resul
         if let Some(text) = instructions { a["instructions"] = json!(text); }
         if let Some(r) = role { a["role"] = r.clone(); }
         if let Some(look) = avatar { a["avatar"] = look.to_json(); }
+        // manager.ts: a change of dreaming is noted (dreaming.jsonl), and off stops a dream running now.
+        let toggled = given("dreaming").filter(|d| *d != a.get("dreaming").unwrap_or(&Value::Null)).and_then(Value::as_bool);
         if let Some(d) = given("dreaming") { a["dreaming"] = d.clone(); }
+        if let (Some(on), Some(dreams)) = (toggled, core.dreams()) { dreams.toggled(a, on); }
         if let Some(au) = given("autonomy") { a["autonomy"] = au.clone(); }
         // A switch sets the model, effort and tier itself, on the new engine (switchEngine below).
         if switching {} else if let Some(m) = model.filter(|m| Some(m.as_str()) != a["model"].as_str()) {
@@ -727,13 +730,15 @@ impl podcode_core::dreams::archive::Git for SystemGit {
 }
 
 /// manager.ts remove (DELETE /api/agents/:id): its worktree as asked, its home and transcript to
-/// the archive (never deleted), the projects it led without a lead, then `agentRemoved`. Its queue,
-/// mail, approvals, dreams and claims are the other slices' and do not run in the core yet.
+/// the archive (never deleted), the projects it led without a lead, then `agentRemoved`. A dream it
+/// has running stops first (ACH-361). Its queue, mail, approvals and claims are the other slices'.
 pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Result<(), ApiError> {
     if !["keep", "remove", "discard"].contains(&cleanup) {
         return Err(bad("Unknown worktree option."));
     }
     let agent = core.store.lock().await.agent(id).cloned().ok_or_else(|| err(404, "No agent with that id."))?;
+    // manager.ts removeUnlocked: a dream it has running stops before its home is archived (ACH-361).
+    if let Some(dreams) = core.dreams() { dreams.removed(id); }
     // If removing the worktree fails (uncommitted changes without "discard"), the agent stays.
     if cleanup != "keep" {
         if let Ok(worktree) = serde_json::from_value::<WorktreeRecord>(agent["worktree"].clone()) {
