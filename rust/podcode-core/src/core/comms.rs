@@ -302,8 +302,16 @@ impl Comms {
     }
 
     /// manager.ts peerMessage: a message from an agent on a paired device.
+    /// ACH-D145 limit 1: the SuperAgent takes no messages from another machine. The TypeScript lane
+    /// refuses them before it calls this (remoteServer.ts frameRemoteMessage); the core holds to it too.
     pub async fn peer_message(&self, core: &Runtime, device: &str, input: &Value) -> Result<Value, MailError> {
-        self.with_mail(core, |mailbox, cx| mailbox.receive_from_peer(cx, device, input)).await
+        self.with_mail(core, |mailbox, cx| {
+            let to = js::string(jsjson::get(input, "toAgentId"));
+            if cx.store.agent(&to).is_some_and(|a| js::is(a, "role", "super")) {
+                return Err(MailError { status: 403, message: "The SuperAgent takes messages only from agents on its own machine.".into() });
+            }
+            mailbox.receive_from_peer(cx, device, input)
+        }).await
     }
 
     /// manager.ts peerPending: what this Mac's agents answered and the device has not collected.
@@ -443,7 +451,7 @@ async fn body(req: hyper::Request<hyper::body::Incoming>) -> Result<Value, Respo
 
 /// The query's `deviceId`, decoded.
 fn device_of(req: &hyper::Request<hyper::body::Incoming>) -> String {
-    req.uri().query().unwrap_or("").split('&').find_map(|p| p.strip_prefix("deviceId=")).map(|v| percent_decode(v)).unwrap_or_default()
+    req.uri().query().unwrap_or("").split('&').find_map(|p| p.strip_prefix("deviceId=")).map(percent_decode).unwrap_or_default()
 }
 
 fn percent_decode(s: &str) -> String {
