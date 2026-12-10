@@ -283,6 +283,11 @@ function restartReport(summary: string, link: RestartSlotLink): string {
 }
 /** The task of a follow-up turn on mail an agent got mid-turn (ACH-149). */
 export const MIDTURN_FOLLOWUP_SUMMARY = 'Mail from your last turn';
+
+/** A prompt PodCode sent of its own (a claim prompt, a wake-up, a mid-turn follow-up): its turn holds an in-flight slot. */
+function isPodcodeTask(task: AgentTask | undefined): boolean {
+  return task?.source === 'system' && (task.summary === CLAIM_PROMPT_SUMMARY || task.summary === WAKE_SUMMARY || task.summary === MIDTURN_FOLLOWUP_SUMMARY);
+}
 /** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
 const CLAIM_SUGGEST_MS = 5 * 60_000;
 /**
@@ -2224,6 +2229,9 @@ export class AgentManager {
       cancelled: (task, reason) => {
         // Closing for a restart: a prompt the next start runs is waiting, not cancelled (ACH-106).
         if (this.shuttingDown && this.queues.has(id, task?.entryId)) return;
+        // A PodCode prompt dropped before it ran gives its in-flight slot back (ACH-440); one of its own
+        // PodCode turns still running keeps the slot until that turn ends.
+        if (isPodcodeTask(task) && !this.podcodeTurns.has(id)) this.claimTurns.delete(id);
         if (task?.entryId) this.queues.cancelled(id, task.entryId);
         this.addEntry(id, { id: randomUUID(), kind: 'system', text: `Queued message cancelled: ${reason}` });
         this.channels.cancelled(id, task, reason);
@@ -3602,7 +3610,7 @@ export class AgentManager {
    * notice waits; settleClaims sends it on a later pass (a change or the idle tick).
    */
   private noticeHeld(dev: Agent): boolean {
-    return this.shuttingDown || !this.canStartTurn(dev.id) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
+    return this.shuttingDown || !this.canStartTurn(dev.id) || this.claimTurnsInFlight() >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
   }
 
   /** Agents whose next turn PodCode started to warn of a lapsing claim (ACH-150, M2); see claimTouched. */
@@ -4546,6 +4554,17 @@ export class AgentManager {
    * the user's own work (`userWork`: wake-ups set in it, ALL-D2), within the user's pause, quiet
    * hours and daily budget.
    */
+  /**
+   * PodCode's own turns in flight (claimTurns, CLAIM_PROMPTS_IN_FLIGHT), counted only for agents that
+   * still have a turn running or waiting (ACH-440): a slot whose prompt never ran (dropped with its
+   * session, by a stop) would otherwise be held for good, and with two such no agent's check-back or
+   * claim prompt started again until PodCode restarted.
+   */
+  private claimTurnsInFlight(): number {
+    for (const id of [...this.claimTurns]) if (!this.runners.get(id)?.busy) this.claimTurns.delete(id);
+    return this.claimTurns.size;
+  }
+
   private podcodeTurnHeld(agent: Agent, userWork = false): string | null {
     return podcodeHeld({
       stoppedByUser: this.mailbox.stopped(agent.id) || Boolean(agent.stoppedByUser),
@@ -4587,7 +4606,7 @@ export class AgentManager {
    */
   private promptToClaim(agentId: string): boolean {
     const agent = this.store.agents.get(agentId);
-    if (!agent || this.shuttingDown || !this.canStartTurn(agentId) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
+    if (!agent || this.shuttingDown || !this.canStartTurn(agentId) || this.claimTurnsInFlight() >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
     // Its engine at a usage limit (ACH-204, ACH-D185): no prompt; the first pass after the reset prompts
     // it, since nothing was recorded as offered. Unknown usage has room (rule 4).
     if (this.engineAtLimit(agent.engine, agent.machine?.id)) return false;
@@ -4638,7 +4657,7 @@ export class AgentManager {
     this.rereadAtLimit();
     let started = 0;
     for (const agent of [...this.store.agents.values()]) {
-      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;
+      if (started >= max || this.claimTurnsInFlight() >= CLAIM_PROMPTS_IN_FLIGHT) return;
       try { if (this.promptToClaim(agent.id)) started++; } catch (err) { console.error('[issues] could not prompt an idle agent:', (err as Error).message); }
     }
   }
@@ -4841,12 +4860,13 @@ export class AgentManager {
     if (this.shuttingDown) return 0;
     const now = this.claimClock();
     const agents = [...this.store.agents.values()];
+    const inFlight = this.claimTurnsInFlight();
     const plan = planWakes(agents, now, max, {
       issue: id => { const issue = this.issueNow(id); return issue ? { key: issue.key, open: isOpenIssue(issue) } : undefined; },
       // claimTurns grows by each turn this pass starts, as it did when the loop added them one by one.
       mayStart: (id, forUser, started) => {
         const agent = this.store.agents.get(id);
-        return Boolean(agent) && this.canStartTurn(id) && this.claimTurns.size + started < CLAIM_PROMPTS_IN_FLIGHT && !this.podcodeTurnHeld(agent!, forUser);
+        return Boolean(agent) && this.canStartTurn(id) && inFlight + started < CLAIM_PROMPTS_IN_FLIGHT && !this.podcodeTurnHeld(agent!, forUser);
       },
       timeOf: clockTime,
     });
