@@ -1,8 +1,15 @@
 //! Read-only allocated-byte scan (ACH-305, ACH-D205/206). Mirrors server/storage.ts: resolve the
 //! configured root once, never follow a child symlink, stream directory entries, and retain inode
-//! identities only for directories and multiply-linked files. No cleanup or filesystem writes.
+//! identities only for directories and multiply-linked files. The scan writes nothing; the cleanup
+//! (cleanup.rs, ACH-385) is separate.
 #[path = "storage/cache.rs"]
 pub mod cache;
+// ACH-385: storage cleanup under core=rust (storageCleanup.ts, storageAppProtection.ts). By path,
+// as cache: examples/storage_scan.rs includes this file from elsewhere.
+#[path = "storage/cleanup.rs"]
+pub mod cleanup;
+#[path = "storage/protection.rs"]
+pub mod protection;
 
 use serde::{Deserialize, Serialize};
 #[cfg(unix)]

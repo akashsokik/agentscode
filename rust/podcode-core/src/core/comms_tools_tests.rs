@@ -20,6 +20,23 @@ impl CommsTokens for Tokens {
     fn agent_for(&self, token: &str) -> Option<(String, bool)> { self.0.get(token).map(|id| (id.clone(), false)) }
 }
 
+/// Mini, the paired Mac of the golden (ACH-375): its agents, and each send the TypeScript made with
+/// what Mini answered, served in order, each body checked byte for byte against the trace.
+struct Recorded { pairing: crate::core_runtime::comms::Pairing, sends: std::sync::Mutex<std::collections::VecDeque<Value>> }
+impl CommsHooks for Recorded {
+    fn pairing(&self) -> crate::core_runtime::comms::HookFuture<'_, crate::core_runtime::comms::Pairing> { Box::pin(async { self.pairing.clone() }) }
+    fn send_paired<'a>(&'a self, machine: &'a str, body: &'a Value) -> crate::core_runtime::comms::HookFuture<'a, Result<Value, MailError>> {
+        let next = self.sends.lock().unwrap().pop_front().expect("a send the TypeScript made");
+        assert_eq!(machine, next["machine"].as_str().unwrap(), "the machine");
+        assert_eq!(jsjson::to_string(body), jsjson::to_string(&next["body"]), "what went to the machine");
+        let answer = match next.get("error") {
+            Some(e) => Err(MailError { status: e["status"].as_u64().unwrap() as u16, message: e["message"].as_str().unwrap().into() }),
+            None => Ok(next["answer"].clone()),
+        };
+        Box::pin(async move { answer })
+    }
+}
+
 /// The folder as it appears inside a JSON string: a Windows path's backslashes are escaped there.
 fn json_path(root: &str) -> String {
     let quoted = serde_json::to_string(root).unwrap();
@@ -101,10 +118,20 @@ async fn the_comms_tools_replay_the_typescript_managers_trace_byte_for_byte() {
     comms.set_tokens(Arc::new(Tokens(tokens)));
     let turns = golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect();
     comms.set_turn_host(Arc::new(Turns(turns)));
+    // Mini: the one machine that takes mail, as the TypeScript's canMessage had it.
+    let paired = &golden["paired"];
+    let pairing = crate::core_runtime::comms::Pairing { agents: paired["agents"].as_array().unwrap().clone(), projects: paired["projects"].as_array().unwrap().clone(), can_message: vec!["mach_0a1b2c3d".into()] };
+    let recorded = Arc::new(Recorded { pairing, sends: std::sync::Mutex::new(golden["pairedSends"].as_array().unwrap().iter().cloned().collect()) });
+    comms.set_hooks(recorded.clone());
     // The refs service's writer, as the core's start hands it over (ACH-383).
     core.presentation.set_refs_writer(podcode_core::refs::writer::RefsWriter::new(Path::new(&root).join(".podcode").join("projects")));
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
-        let out = match comms.comms_call(&core, None, step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
+        let answer = if step["tool"] == "@receive" {
+            comms.paired_receive(&core, None, &step["args"]["machine"], &step["args"]["message"]).await.map(|r| json!(r))
+        } else {
+            comms.comms_call(&core, None, step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await
+        };
+        let out = match answer {
             Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&unix_paths(&jsjson::to_string(&v), &root)).unwrap() }),
             Err(e) => json!({ "status": e.status, "error": e.message }),
         };
@@ -125,6 +152,7 @@ async fn the_comms_tools_replay_the_typescript_managers_trace_byte_for_byte() {
         names.sort();
         assert_eq!(have.keys().collect::<Vec<_>>(), names, "{label}: the same files");
     }
+    assert!(recorded.sends.lock().unwrap().is_empty(), "every send the TypeScript made was made");
 }
 
 // ---- ACH-D145's six limits, and what this slice refuses before sending --------------------------
@@ -134,8 +162,11 @@ const T: f64 = 1_800_000_000_000.0;
 /// The paired machines as the TypeScript lane reads them, and which take mail.
 struct Paired { agents: Vec<Value>, projects: Vec<Value>, connected: bool }
 impl CommsHooks for Paired {
-    fn paired(&self) -> (Vec<Value>, Vec<Value>) { (self.agents.clone(), self.projects.clone()) }
-    fn can_message(&self, _machine: &str) -> bool { self.connected }
+    fn pairing(&self) -> crate::core_runtime::comms::HookFuture<'_, crate::core_runtime::comms::Pairing> {
+        let machines = if self.connected { self.agents.iter().filter_map(|a| split_remote_id(a["id"].as_str().unwrap_or("")).map(|(m, _)| m)).collect() } else { vec![] };
+        let pairing = crate::core_runtime::comms::Pairing { agents: self.agents.clone(), projects: self.projects.clone(), can_message: machines };
+        Box::pin(async move { pairing })
+    }
 }
 
 /// A home with Ada (lead, every project), Bo (dev on p1), Rex (reviewer) and the SuperAgent, each
@@ -266,14 +297,58 @@ async fn limit_5_paired_agents_are_listed_unless_awareness_is_off() {
     assert!(names(call(&comms, &core, None, "a1", "list_agents", json!({})).await.unwrap()).contains(&"mach_aaaaaaaa--r1".to_string()), "an agent on every project still sees them");
 }
 
-/// Limit 6: a delegation's project code and issue stay tracked on the sending machine. Sending to a
-/// paired Mac is not live in the core yet, so a delegation there is refused and nothing is written.
+/// The machines' bridge as a test sees it: what went out, to which machine, and that machine's answer.
+struct Bridge { pairing: crate::core_runtime::comms::Pairing, sent: std::sync::Mutex<Vec<(String, Value)>>, answer: Result<Value, (u16, String)> }
+impl CommsHooks for Bridge {
+    fn pairing(&self) -> crate::core_runtime::comms::HookFuture<'_, crate::core_runtime::comms::Pairing> { Box::pin(async { self.pairing.clone() }) }
+    fn send_paired<'a>(&'a self, machine: &'a str, body: &'a Value) -> crate::core_runtime::comms::HookFuture<'a, Result<Value, MailError>> {
+        self.sent.lock().unwrap().push((machine.to_string(), body.clone()));
+        Box::pin(async { self.answer.clone().map_err(|(status, message)| MailError { status, message }) })
+    }
+}
+
+fn bridge(answer: Result<Value, (u16, String)>) -> Arc<Bridge> {
+    let agents = vec![
+        json!({ "id": "mach_aaaaaaaa--r1", "name": "Rae", "role": "dev", "projectIds": null, "machine": { "id": "mach_aaaaaaaa", "name": "Mini" } }),
+        json!({ "id": "mach_aaaaaaaa--s1", "name": "Their Super", "role": "super", "projectIds": null, "machine": { "id": "mach_aaaaaaaa", "name": "Mini" } }),
+    ];
+    Arc::new(Bridge { pairing: crate::core_runtime::comms::Pairing { agents, projects: vec![], can_message: vec!["mach_aaaaaaaa".into()] }, sent: Default::default(), answer })
+}
+
+/// Limit 6: a delegation's project code and issue stay tracked on the sending machine. A delegation
+/// to a paired Mac's agent goes out with its project, and this Mac keeps its own copy with it (the
+/// receipt, its id namespaced). One that hands out an issue is refused before anything is sent until
+/// the claim upkeep runs in the core (ACH-363); so is one to that Mac's SuperAgent, and a refusal
+/// from there keeps nothing here.
 #[tokio::test]
-async fn limit_6_a_delegation_to_a_paired_mac_is_refused_until_it_can_be_tracked() {
+async fn limit_6_a_delegation_to_a_paired_mac_keeps_its_project_here() {
     let (_dir, core, comms) = home(json!({}), json!([]), json!([]));
+    let ok = bridge(Ok(json!({ "id": "their-1", "status": "delivered" })));
+    comms.set_hooks(ok.clone());
     let before = core.store.lock().await.snapshot();
-    refused(call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "kind": "review", "task": "Review it", "acceptance_criteria": "Tests pass", "project": "PRJ" })).await, 503, "paired Mac");
+    refused(call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "kind": "review", "task": "Review it", "acceptance_criteria": "Tests pass", "project": "PRJ", "issue": "PRJ-1" })).await, 503, "ACH-363");
+    refused(call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "mach_aaaaaaaa--s1", "kind": "review", "task": "Review it", "acceptance_criteria": "Tests pass" })).await, 403, "Mini's SuperAgent");
+    refused(call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "mach_aaaaaaaa--gone", "kind": "review", "task": "Review it", "acceptance_criteria": "Tests pass" })).await, 404, "No agent with that id.");
+    assert!(ok.sent.lock().unwrap().is_empty(), "nothing went out");
     assert_eq!(core.store.lock().await.snapshot(), before, "nothing written");
+    let receipt = call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "kind": "review", "task": "Review it", "acceptance_criteria": "Tests pass", "project": "prj" })).await.unwrap();
+    let sent = ok.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "mach_aaaaaaaa");
+    assert_eq!(sent[0].1["toAgentId"], "r1", "that machine's own id");
+    assert_eq!(sent[0].1["delegation"]["project"], "PRJ");
+    assert_eq!(receipt["id"], "mach_aaaaaaaa--their-1", "this Mac's copy, namespaced");
+    assert_eq!(receipt["toAgentId"], "mach_aaaaaaaa--r1");
+    assert_eq!(receipt["status"], "delivered");
+    assert_eq!(receipt["delegation"]["project"], "PRJ", "the project stays tracked here");
+    let kept = core.store.lock().await.messages().iter().find(|m| m["id"] == "mach_aaaaaaaa--their-1").cloned().expect("kept here");
+    assert_eq!(kept["delegation"]["project"], "PRJ");
+    // A refusal from the other machine comes back as it is, and nothing is kept.
+    let (_dir2, core2, comms2) = home(json!({}), json!([]), json!([]));
+    comms2.set_hooks(bridge(Err((409, "Mini is not connected.".into()))));
+    let before = core2.store.lock().await.snapshot();
+    refused(call(&comms2, &core2, None, "a1", "send_message", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "text": "Hi" })).await, 409, "Mini is not connected.");
+    assert_eq!(core2.store.lock().await.snapshot(), before, "nothing kept");
 }
 
 /// What other slices own is refused before anything is sent, and a tool another slice registers
@@ -285,7 +360,7 @@ async fn what_this_slice_does_not_own_fails_closed_and_registered_tools_are_call
     refused(call(&comms, &core, None, "s9", "send_message", json!({ "to_agent_id": "b2", "text": "Please merge" })).await, 503, "SuperAgent's messages");
     refused(call(&comms, &core, None, "s9", "delegate_task", json!({ "to_agent_id": "b2", "kind": "implementation", "task": "x", "acceptance_criteria": "y" })).await, 503, "SuperAgent's handoffs");
     refused(call(&comms, &core, None, "a1", "delegate_task", json!({ "to_agent_id": "b2", "kind": "implementation", "task": "x", "acceptance_criteria": "y", "issue": "PRJ-1" })).await, 503, "ACH-363");
-    refused(call(&comms, &core, None, "a1", "send_message", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "text": "Hi" })).await, 503, "paired Mac");
+    refused(call(&comms, &core, None, "a1", "send_message", json!({ "to_agent_id": "mach_aaaaaaaa--r1", "text": "Hi" })).await, 404, "No agent with that id.");
     refused(call(&comms, &core, None, "a1", "remember", json!({ "text": "x" })).await, 503, "remember is not live");
     assert_eq!(core.store.lock().await.snapshot(), before, "nothing written");
     // A report with a lesson while the notes have not started: checked, then refused before the report goes out.

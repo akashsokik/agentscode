@@ -13,8 +13,8 @@
 //! - the SuperAgent's sends and posts (its handoff gate and log, ACH-346);
 //! - a delegation that hands out an issue, and a delegated review's verdict (the claim upkeep,
 //!   ACH-363);
-//! - anything to a paired Mac's agent ([`CommsHooks::send_paired`], until the paired-mail client
-//!   runs in the core).
+//! - anything to a paired Mac's agent while no bridge to the machines is set
+//!   ([`CommsHooks::send_paired`]; ACH-375's is TypeScript's run-key bridge, core/paired_mail.rs).
 //!
 //! Turns and tokens come from the turn loop ([`TurnHost`], [`CommsTokens`]): without it no token is
 //! known, so every call is 401.
@@ -22,6 +22,7 @@
 use super::comms::{emit, Comms};
 use super::entries::add_entry;
 use super::issues::Issues;
+use super::paired_mail::PairedSend;
 use super::refs_tools;
 use super::runtime::Runtime;
 use podcode_core::remote_view::split_remote_id;
@@ -331,7 +332,8 @@ impl Comms {
     /// SuperAgent), with whether it may message them.
     async fn list_agents(&self, core: &Runtime, id: &str) -> Result<Value, MailError> {
         let hooks = self.hooks();
-        let (paired, projects) = hooks.paired();
+        let pairing = hooks.pairing().await;
+        let (paired, projects) = (&pairing.agents, &pairing.projects);
         self.with_mail(core, |mailbox, cx| {
             let usage = |a: &mut Value, machine: Option<&str>| {
                 if let Some(u) = hooks.usage(&field(a, "engine"), machine) { js::set(a, "usage", u); }
@@ -341,7 +343,7 @@ impl Comms {
             let source = agent_of(cx.store, id)?;
             let share = js::truthy(cx.store.settings().get("shareActivity"));
             let may = (js::is(&source, "role", "super") || !js::is(&source, "autonomy", "readonly")) && !mailbox.stopped(id);
-            for a in &paired {
+            for a in paired {
                 if !mailbox.sees(cx, id, a)? { continue; }
                 let machine_id = split_remote_id(&field(a, "id")).map(|(m, _)| m).unwrap_or_default();
                 let start = match jsjson::get(a, "projectIds") { Some(Value::Array(ids)) => ids.first().and_then(Value::as_str).map(str::to_string), _ => None };
@@ -353,7 +355,7 @@ impl Comms {
                 view.insert("project".into(), project.map(|p| json!({ "name": or_undefined(p, "name"), "path": or_undefined(p, "path") })).unwrap_or(Value::Null));
                 view.insert("allProjects".into(), if matches!(a.get("projectIds"), Some(Value::Null)) { json!(true) } else { jsjson::undefined() });
                 view.insert("branch".into(), jsjson::get(a, "worktree").and_then(|w| jsjson::get(w, "branch")).cloned().unwrap_or(Value::Null));
-                view.insert("canMessage".into(), json!(may && !js::is(a, "role", "super") && hooks.can_message(&machine_id)));
+                view.insert("canMessage".into(), json!(may && !js::is(a, "role", "super") && pairing.can_message(&machine_id)));
                 view.insert("currentTask".into(), if share { jsjson::get(a, "currentTask").and_then(|t| jsjson::get(t, "summary")).cloned().unwrap_or(Value::Null) } else { jsjson::undefined() });
                 view.insert("activity".into(), if share { or_undefined(a, "activity") } else { jsjson::undefined() });
                 view.insert("queued".into(), or_undefined(a, "queued"));
@@ -421,19 +423,40 @@ impl Comms {
             None => None,
         };
         let hint = hooks.decision_hint(&input.to, &format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or("")), project.as_deref());
-        // The issue's assignee, claim and review are the claim upkeep's (ACH-363): refused before sending.
-        if input.issue.is_some() { return not_live("Handing out an issue with delegate_task", "the claim upkeep, ACH-363"); }
+        // The issue the work is for (ACH-D41), checked before sending as the issue tools check it (ACH-363):
+        // scope, a claimed issue only its claimant's, one review thread.
+        let desk = self.issue_desk();
+        let issue = match &input.issue {
+            Some(reference) => {
+                let Some(desk) = &desk else { return not_live("Handing out an issue with delegate_task", "the issue tools, ACH-363") };
+                let store = core.store.lock().await;
+                let text = format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or(""));
+                Some(desk.check_hand_out(&store, agent, reference, &input.kind, &input.to, &text)?)
+            }
+            None => None,
+        };
+        let kind = input.kind.clone();
         let mut delegation = json!({ "kind": input.kind, "task": input.task, "acceptanceCriteria": input.acceptance, "context": input.context.map(Value::String).unwrap_or_else(jsjson::undefined) });
         if let Some(project) = project { js::set(&mut delegation, "project", json!(project)); }
+        if let Some(issue) = &issue {
+            let at = |k: &str| issue.get(k).cloned().unwrap_or(Value::Null);
+            js::set(&mut delegation, "issue", json!({ "id": at("id"), "key": at("key"), "title": at("title") }));
+        }
         let receipt = if is_remote_id(&input.to) {
             self.with_mail(core, |_, cx| Mailbox::check_delegate(cx, &id)).await?;
-            hooks.send_paired(agent, &input.to, &json!({ "text": crate::state::texts::delegation_text(&delegation, ""), "expectsReply": true, "delegation": delegation }))?
+            let text = crate::state::texts::delegation_text(&delegation, "");
+            self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: true, reply_to: None, delegation: Some(delegation) }).await?
         } else {
             self.with_mail(core, |m, cx| m.delegate(cx, &id, &input.to, delegation, &hint)).await?
         };
+        // The issue records the handoff, and the recipient holds it as a claim would (ACH-147).
+        let issue_note = match (&issue, &desk) {
+            (Some(issue), Some(desk)) => desk.handed_out(core, &id, issue, &kind, &receipt).await,
+            _ => None,
+        };
         let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
         let engine_note = hooks.engine_note(&input.to, &id);
-        Ok(noted(receipt, &[("mailNote", mail_note), ("engineNote", engine_note)]))
+        Ok(noted(receipt, &[("issueNote", issue_note), ("mailNote", mail_note), ("engineNote", engine_note)]))
     }
 
     async fn report_result(&self, core: &Runtime, issues: Option<Arc<Issues>>, id: &str, args: &Args) -> Result<Value, MailError> {
@@ -450,29 +473,34 @@ impl Comms {
         } else {
             None
         };
-        // logReportOnIssue's part that needs the claim upkeep is refused before the report goes out.
         let delegation = {
             let store = core.store.lock().await;
             store.message_index(&input.message_id).and_then(|i| jsjson::get(&store.messages()[i], "delegation").cloned())
         };
         let issue_id = delegation.as_ref().and_then(|d| jsjson::get(d, "issue")).map(|i| field(i, "id"));
-        if let Some(issue_id) = &issue_id {
-            let Some(live) = &issues else { return not_live("Reporting on a delegation with an issue", "the issues, ACH-343") };
-            let outcome = field(&input.report, "outcome");
-            let verdict = delegation.as_ref().is_some_and(|d| js::is(d, "kind", "review")) && (outcome == "passed" || outcome == "failed")
-                && live.store.issue(issue_id).ok().is_some_and(|now| {
-                    let review = now.get("review");
-                    now.get("status").and_then(Value::as_str) == Some("in_review")
-                        && review.and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(id)
-                        && !review.and_then(|r| r.get("verdict")).is_some_and(|v| js::truthy(Some(v)))
-                });
-            if verdict { return not_live("A delegated review's verdict", "the claim upkeep, ACH-363"); }
-        }
+        if issue_id.is_some() && issues.is_none() { return not_live("Reporting on a delegation with an issue", "the issues, ACH-343"); }
         let now = self.now();
         let mut report = input.report.clone();
         if let Some((note, text)) = &lesson { js::set(&mut report, "lesson", json!({ "id": note.id, "text": text })); }
         let sent = self.with_mail(core, |m, cx| m.report(cx, id, &input.message_id, report)).await?;
-        if issue_id.is_some() { self.log_report(core, issues, id, &input.message_id, &input.report, &sent, now).await?; }
+        if let Some(issue_id) = &issue_id {
+            self.log_report(core, issues.clone(), id, &input.message_id, &input.report, &sent, now).await?;
+            // manager.ts logReportOnIssue: a delegated review that holds the issue's review gives its verdict
+            // with its report (ACH-147), as review_issue would: passed waits for the merge, failed goes back.
+            let outcome = field(&input.report, "outcome");
+            let reviewer = core.store.lock().await.agent(id).cloned();
+            let holds = issues.as_ref().and_then(|live| live.store.issue(issue_id).ok()).is_some_and(|now| {
+                let review = now.get("review");
+                now.get("status").and_then(Value::as_str) == Some("in_review")
+                    && review.and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(id)
+                    && !review.and_then(|r| r.get("verdict")).is_some_and(|v| js::truthy(Some(v)))
+            });
+            let is_review = delegation.as_ref().is_some_and(|d| js::is(d, "kind", "review"));
+            if let (Some(reviewer), Some(desk), true, true, true) = (reviewer, self.issue_desk(), is_review, outcome == "passed" || outcome == "failed", holds) {
+                desk.reviewed(core, issue_id, &reviewer, outcome == "passed", &field(&input.report, "summary"), now).await?;
+            }
+        }
+        // As manager.ts: the lesson is written after the report and its issue's log.
         let Some((note, _)) = lesson else { return Ok(sent) };
         Ok(noted(sent, &[("lessonError", note.commit(core))]))
     }
@@ -494,7 +522,7 @@ impl Comms {
         // The hint is extra: a message near the length limit goes without it.
         let text = if !hint.is_empty() && js::len(&input.text) + js::len(&hint) + 2 <= 10_000 { format!("{}\n\n{hint}", input.text) } else { input.text.clone() };
         let receipt = if remote {
-            hooks.send_paired(agent, &input.to, &json!({ "text": text, "expectsReply": input.expects_reply }))?
+            self.send_paired(core, agent, &input.to, PairedSend { text, expects_reply: input.expects_reply, reply_to: None, delegation: None }).await?
         } else {
             let mut metadata = Metadata::new();
             if stop_now { metadata.insert("stop".into(), json!(true)); }
@@ -543,7 +571,7 @@ impl Comms {
             Some(o) if to_me && channel_known => self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &text, input.expects_reply)).await?,
             // An answer from a paired Mac's agent is answered there (ACH-112).
             Some(o) if to_me && is_remote_id(&field(o, "fromAgentId")) => {
-                self.hooks().send_paired(agent, &field(o, "fromAgentId"), &json!({ "text": text, "expectsReply": input.expects_reply, "replyTo": o }))?
+                self.send_paired(core, agent, &field(o, "fromAgentId"), PairedSend { text: text.clone(), expects_reply: input.expects_reply, reply_to: Some(o.clone()), delegation: None }).await?
             }
             _ => {
                 let mut metadata = Metadata::new();
