@@ -33,6 +33,8 @@ pub mod lifecycle;
 pub mod ref_mentions;
 pub mod issue_links;
 pub mod merge_closes;
+pub mod turns;
+pub mod turns_engine;
 
 pub use runtime::{services, Runtime};
 

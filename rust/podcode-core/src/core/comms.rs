@@ -73,6 +73,9 @@ pub trait TurnHost: Send + Sync {
     /// manager.ts `midTurnMail(id)`: urgent mail for the caller's running turn, given with a tool's
     /// answer. Only ever asked for a busy agent; none without a turn loop.
     fn mid_turn_mail(&self, _agent: &str) -> Option<String> { None }
+    /// [`TurnHost::mid_turn_mail`] where the answer comes from the turn loop's own task (ACH-346): a
+    /// future for it, or None to ask synchronously.
+    fn mid_turn_mail_later(&self, _agent: &str) -> Option<std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send>>> { None }
 }
 
 /// What the comms tools need from outside mail itself. Each default is what the TypeScript does
@@ -143,6 +146,8 @@ pub struct Comms {
     tokens: RwLock<Arc<dyn CommsTokens>>,
     hooks: RwLock<Arc<dyn CommsHooks>>,
     tools: RwLock<std::collections::HashMap<String, Arc<dyn CommsTool>>>,
+    /// The issues service, for the issue keys a channel post's mention note explains (ACH-346).
+    issues: RwLock<Option<Arc<IssuesService>>>,
     /// The issue tools' desk (ACH-363): a handoff with an issue and a delegated review's verdict go through it.
     issue_desk: OnceLock<Arc<super::issue_tools::IssueTools>>,
 }
@@ -174,12 +179,24 @@ impl Comms {
             tokens: RwLock::new(Arc::new(NoTokens)),
             hooks: RwLock::new(Arc::new(NoHooks)),
             tools: RwLock::new(Default::default()),
+            issues: RwLock::new(None),
             issue_desk: OnceLock::new(),
         }
     }
 
     pub(super) fn now(&self) -> f64 { self.mailbox.lock().unwrap().now() }
     pub(super) fn new_id(&self) -> String { self.mailbox.lock().unwrap().new_id() }
+
+    /// The issues a mention note can explain (the SuperStore's), once the issues service is up.
+    pub fn set_issues(&self, issues: Arc<IssuesService>) { *self.issues.write().unwrap() = Some(issues); }
+    fn issues_now(&self) -> Option<Arc<Issues>> { self.issues.read().unwrap().as_ref().and_then(|s| s.issues()) }
+    /// The issues a mention can name (mentionLookup's issues), for the turn loop's sends (ACH-346).
+    pub fn mention_issues(&self) -> Vec<podcode_core::prompts::mentions::MentionIssue> {
+        let Some(issues) = self.issues_now() else { return Vec::new() };
+        issues.store.issues().map(|list| list.iter().filter_map(|i| serde_json::to_value(i).ok()).map(|v| podcode_core::prompts::mentions::MentionIssue::from_record(&v)).collect()).unwrap_or_default()
+    }
+    /// mailbox.stopped(id), for the turn loop's glue.
+    pub fn mail_stopped(&self, id: &str) -> bool { self.mailbox.lock().unwrap().stopped(id) }
 
     /// The turn loop's part (ACH-346/357).
     pub fn set_turn_host(&self, turns: Arc<dyn TurnHost>) { *self.turns.write().unwrap() = turns; }
@@ -204,12 +221,41 @@ impl Comms {
     pub async fn with_mail<T>(&self, core: &Runtime, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
-        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup: None };
+        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup: None };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut cx = Ctx { store: &mut store, host: &mut host };
         let out = f(&mut mailbox, &mut cx);
         mailbox.run_scheduled(&mut cx);
         self.reserve_reviews(&store, &mut host);
+        out
+    }
+
+    /// [`Comms::with_mail`] for a caller that already holds the Store (the turn loop, ACH-346).
+    pub fn with_mail_in<T>(&self, core: &Runtime, store: &mut Store, f: impl FnOnce(&mut Mailbox, &mut Ctx) -> T) -> T {
+        let turns = self.turns.read().unwrap().clone();
+        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup: None };
+        let mut mailbox = self.mailbox.lock().unwrap();
+        let mut cx = Ctx { store, host: &mut host };
+        let out = f(&mut mailbox, &mut cx);
+        mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(store, &mut host);
+        out
+    }
+
+    /// [`Comms::with_channels`] for a caller that already holds the Store (the turn loop, ACH-346).
+    pub fn with_channels_in<T>(&self, core: &Runtime, store: &mut Store, f: impl FnOnce(&mut Channels, &mut ChannelsCtx) -> T) -> T {
+        let turns = self.turns.read().unwrap().clone();
+        let lookup = Some(Lookup::of(store));
+        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup };
+        let mut mailbox = self.mailbox.lock().unwrap();
+        let mut channels = self.channels.lock().unwrap();
+        let out = {
+            let mut cx = ChannelsCtx { store, mailbox: &mut mailbox, host: &mut host };
+            f(&mut channels, &mut cx)
+        };
+        let mut cx = Ctx { store, host: &mut host };
+        mailbox.run_scheduled(&mut cx);
+        self.reserve_reviews(store, &mut host);
         out
     }
 
@@ -228,7 +274,7 @@ impl Comms {
         let mut store = core.store.lock().await;
         let turns = self.turns.read().unwrap().clone();
         let lookup = Some(Lookup::of(&store));
-        let mut host = CoreHost { core, turns, queued: Vec::new(), lookup };
+        let mut host = CoreHost { core, turns, issues: self.issues_now(), queued: Vec::new(), lookup };
         let mut mailbox = self.mailbox.lock().unwrap();
         let mut channels = self.channels.lock().unwrap();
         let out = {
@@ -409,6 +455,7 @@ impl Comms {
 pub struct CoreHost<'a> {
     core: &'a Runtime,
     turns: Arc<dyn TurnHost>,
+    issues: Option<Arc<Issues>>,
     /// Messages queued under this command, for the issue tools' named-review reservations (ACH-363):
     /// handed to them once the Mailbox lets go of the Store.
     queued: Vec<Value>,
@@ -475,6 +522,30 @@ impl Delivery for CoreHost<'_> {
     fn side(&mut self, agent: &str, message: &Value, prompt: &str) -> bool { self.turns.side(agent, message, prompt) }
     fn side_settled(&mut self, agent: &str, message: &Value, reply: Option<&Value>, reason: Option<&str>) { self.turns.side_settled(agent, message, reply, reason) }
     fn urgent(&mut self, agent: &str, message: &Value) -> bool { self.turns.urgent(agent, &js::string(jsjson::get(message, "fromAgentId"))) }
+    /// manager.ts urgentFrom (ACH-149): mail from the SuperAgent, from a lead of one of the agent's
+    /// projects, or from the lead of an issue it holds or reviews, reaches it inside its turn.
+    fn urgent_in(&mut self, store: &Store, agent: &str, message: &Value) -> bool {
+        let from = js::string(jsjson::get(message, "fromAgentId"));
+        let Some(record) = store.agent(agent) else { return false };
+        if js::is(record, "role", "super") || from == agent { return false; }
+        let super_id = store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(jsjson::get(a, "id")));
+        if super_id.as_deref() == Some(from.as_str()) { return true; }
+        let Some(sender) = store.agent(&from) else { return false };
+        if js::has(sender, "stoppedByUser") { return false; }
+        let ids: Vec<String> = record.get("projectIds").and_then(Value::as_array).map(|ids| ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
+        if ids.iter().filter_map(|p| store.project(p)).any(|p| js::is(p, "leadId", &from)) { return true; }
+        let lead_for = |issue: &Value| -> Option<String> {
+            let project = issue.get("projectId").and_then(Value::as_str).and_then(|p| store.project(p))?;
+            let lead = project.get("leadId").and_then(Value::as_str).and_then(|l| store.agent(l))?;
+            (!js::has(lead, "stoppedByUser")).then(|| js::string(jsjson::get(lead, "id")))
+        };
+        let Some(issues) = self.issues.as_ref() else { return false };
+        let list: Vec<Value> = issues.store.issues().map(|l| l.iter().filter_map(|i| serde_json::to_value(i).ok()).collect()).unwrap_or_default();
+        list.iter().any(|i| {
+            let holds = i.get("claim").and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(agent) || i.get("review").and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(agent);
+            holds && (lead_for(i).as_deref() == Some(from.as_str()) || i.get("batch").and_then(|b| b.get("leadId")).and_then(Value::as_str) == Some(from.as_str()))
+        })
+    }
     fn queued(&mut self, message: &Value) { self.queued.push(message.clone()); }
 }
 
@@ -485,10 +556,27 @@ impl ChannelHost for CoreHost<'_> {
     }
     /// channels.ts postAsUser: findMentions in a channel over the mention lookup, with the
     /// composer's hints (parseHints, as manager.ts takes them) aligned to the text.
+    /// channels.ts mentionPrompt's note (ACH-346): mentionContext over the post's mentions, with the
+    /// mention lookup (agents, projects, issues) and role names, as a channel's.
+    fn mention_context(&mut self, mentions: &[Value], text: &str) -> Option<String> {
+        use podcode_core::prompts::mentions::{mention_context, role_name, ContextLookup, MentionRef};
+        let lookup = self.lookup.as_ref()?;
+        let refs: Vec<MentionRef> = mentions.iter().filter_map(MentionRef::from_json).collect();
+        let issues = self.mention_issues();
+        Some(mention_context(&refs, ContextLookup { agents: &lookup.agents, projects: &lookup.projects, issues: &issues, role_name: Some(role_name), channel: true }, text))
+    }
     fn find_mentions(&mut self, text: &str, hints: &[Value]) -> Vec<Value> {
         let Some(lookup) = &self.lookup else { return Vec::new() };
         let hints = align_hints(text, &parse_hints(&Value::Array(hints.to_vec())));
         find_mentions(text, FindOptions { agents: &lookup.agents, projects: &lookup.projects, channel: true, hints: &hints }).iter().map(|m| m.to_json()).collect()
+    }
+}
+
+impl CoreHost<'_> {
+    /// The issues a mention can name (mentionLookup's issues): the SuperStore's, when it is up.
+    fn mention_issues(&self) -> Vec<podcode_core::prompts::mentions::MentionIssue> {
+        let Some(issues) = self.issues.as_ref() else { return Vec::new() };
+        issues.store.issues().map(|list| list.iter().filter_map(|i| serde_json::to_value(i).ok()).map(|v| podcode_core::prompts::mentions::MentionIssue::from_record(&v)).collect()).unwrap_or_default()
     }
 }
 
@@ -662,6 +750,7 @@ impl Service for CommsService {
 
     fn start(&self, core: Arc<Runtime>) {
         let comms = Arc::new(Comms::default());
+        comms.set_issues(self.issues.clone());
         let _ = self.comms.set((core.clone(), comms.clone()));
         core.presentation.set_comms(comms.clone());
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
