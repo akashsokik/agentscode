@@ -30,6 +30,8 @@ mod proxy;
 mod run_check;
 // merge_issue in Rust (ACH-406): the process family's merge routes.
 mod merge_issue;
+// review_sandbox in Rust (ACH-407): the process family's sandbox routes.
+mod review_sandbox;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
@@ -351,7 +353,11 @@ async fn main() {
     if let Some(core) = &core { core.shutdown(); }
     stop_families(front.as_deref());
     flush_core().await;
-    // _lock drops here: the lock file goes with the process.
+    // The lock file goes with the process. Then it ends here (ACH-421): after a SIGTERM the parent's
+    // pipe may still be open, and tokio's stdin reader holds a blocking thread the runtime would wait
+    // on until that pipe closed.
+    drop(_lock);
+    std::process::exit(0);
 }
 
 /// Each family's own stop (R12d: close the LAN listener, write remote.json's last-seen times).

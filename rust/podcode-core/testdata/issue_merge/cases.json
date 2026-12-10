@@ -1032,11 +1032,29 @@
               "name": "test",
               "exitCode": 0,
               "log": "b"
+            },
+            {
+              "name": "test:contract",
+              "exitCode": 0,
+              "log": "c"
+            },
+            {
+              "name": "test:rust",
+              "exitCode": 0,
+              "log": "d"
+            },
+            {
+              "name": "lint:rust",
+              "exitCode": 0,
+              "log": "e"
             }
           ],
           "logs": [
             "a",
-            "b"
+            "b",
+            "c",
+            "d",
+            "e"
           ]
         }
       },
@@ -1070,7 +1088,7 @@
           "kind": "podcode"
         },
         "kind": "comment",
-        "text": "Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed."
+        "text": "Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed."
       },
       "pending": [
         {
@@ -1142,7 +1160,7 @@
         {
           "agentId": "merge_issue",
           "key": "merge:u2",
-          "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         }
       ]
@@ -1230,7 +1248,7 @@
           "kind": "podcode"
         },
         "kind": "comment",
-        "text": "Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed."
+        "text": "Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed."
       },
       "pending": [
         {
@@ -1302,7 +1320,7 @@
         {
           "agentId": "merge_issue",
           "key": "merge:u2",
-          "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 44bfacf966c1924a3da3f2017d80e04e68619897 into local main as dddddddddddddddddddddddddddddddddddddddd (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         }
       ]
@@ -1336,11 +1354,29 @@
               "name": "test",
               "exitCode": 0,
               "log": "b"
+            },
+            {
+              "name": "test:contract",
+              "exitCode": 0,
+              "log": "c"
+            },
+            {
+              "name": "test:rust",
+              "exitCode": 0,
+              "log": "d"
+            },
+            {
+              "name": "lint:rust",
+              "exitCode": 0,
+              "log": "e"
             }
           ],
           "logs": [
             "a",
-            "b"
+            "b",
+            "c",
+            "d",
+            "e"
           ]
         }
       },
@@ -1355,7 +1391,7 @@
           "kind": "podcode"
         },
         "kind": "comment",
-        "text": "Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed."
+        "text": "Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed."
       },
       "pending": [
         {
@@ -1427,7 +1463,7 @@
         {
           "agentId": "merge_issue",
           "key": "merge:u2",
-          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         }
       ]
@@ -1551,7 +1587,7 @@
         {
           "agentId": "merge_issue",
           "key": "merge:u2",
-          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0 in the pinned worktree. Not pushed.",
+          "text": "PRJ-1: Merged feat/PRJ-1-login at 14239ec17f791c11743b86114f1e8e8d020cfda2 into local main as ffffffffffffffffffffffffffffffffffffffff (merge_issue, ACH-213): typecheck 0, test 0, test:contract 0, test:rust 0, lint:rust 0 in the pinned worktree. Not pushed.",
           "at": 1800000000000
         },
         {
