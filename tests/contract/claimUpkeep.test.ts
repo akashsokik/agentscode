@@ -4,7 +4,13 @@
 // the oracle: the same steps, the same turns.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { start, type Target } from './target.ts';
+import { atLocalNoon } from './clock.ts';
+import { start as startAnyTime, type StartOptions, type Target } from './target.ts';
+
+// The default quiet hours (22:00 to 08:00) hold every prompt these cases wait for: each server starts at
+// local noon (ACH-441), so they pass at any hour.
+const AT_NOON = atLocalNoon();
+const start = (options: StartOptions = {}) => startAnyTime({ ...options, env: { ...AT_NOON, ...options.env } });
 
 const MINUTE = 60_000;
 type Turn = Awaited<ReturnType<Target['engines']['nextTurn']>>;
