@@ -37,3 +37,14 @@ test('the turn-loop glue traces still match TypeScript', { timeout: 90_000 }, as
   const { stdout } = await check('glue_oracle.mjs');
   assert.match(stdout, /18 cases, 164 steps match glue_cases\.json/);
 });
+
+// ACH-392: ClaudePolicy (claude.ts), the push check (pushGuard.ts) and the ExternalRunner's claudeStart and control.
+const checkPolicy = () => exec(process.execPath, [fileURLToPath(new URL('../rust/podcode-core/testdata/claude-policy/oracle.mjs', import.meta.url)), '--check'], {
+  timeout: 60_000,
+  maxBuffer: 2 * 1024 * 1024,
+  env: { ...process.env, NODE_OPTIONS: '--disable-warning=ExperimentalWarning' },
+});
+test('the Claude policy cases still match TypeScript', { timeout: 90_000 }, async () => {
+  const { stdout } = await checkPolicy();
+  assert.match(stdout, /20 policies, 18 tools, 43 commands, 6 starts, 109 control steps match cases\.json/);
+});

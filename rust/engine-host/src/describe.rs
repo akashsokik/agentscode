@@ -5,6 +5,9 @@
 //!
 //! JavaScript semantics kept on purpose: lengths and cuts count UTF-16 code units (`String.length`),
 //! `\s+` collapses whitespace, and JSON goes out in the input's own key order.
+//!
+//! podcode-core compiles this same file (`podcode_core::describe`, for the Claude policy's approval
+//! cards, ACH-392), so it may use only serde_json and std.
 
 #![allow(dead_code)] // toolActivity, toolDetail and approvalTitle serve the Claude adapter (R10 part B)
 
