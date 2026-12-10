@@ -47,7 +47,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 use tokio::sync::{mpsc, oneshot};
 
-const TRACE: bool = true; // TEMP (ACH-346 debugging)
+/// PODCODE_TURNS_TRACE=1: each piece of the loop's work on stderr, for following a turn.
+fn tracing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("PODCODE_TURNS_TRACE").is_some_and(|v| v == "1"))
+}
 /// How long a provider's disposal waits for its running turn to end (external.ts dispose).
 const DISPOSE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// manager.idleProcessMs (config.ts IDLE_PROCESS_MS).
@@ -67,6 +71,8 @@ pub enum Cmd {
     NewSession { agent: String, reply: Answer },
     /// POST /api/approvals/:id.
     Approval { id: String, decision: Value, reply: Answer },
+    /// POST /api/conversations/:id/stop (manager.ts stopConversation).
+    StopConversation { id: String, reply: Answer },
     /// A line an engine host wrote.
     Line { agent: String, generation: u64, process: u64, msg: Value },
     /// An engine host's process ended.
@@ -172,7 +178,8 @@ impl Service for TurnsService {
         })?;
         self.route(router, Method::POST, "/api/agents/:id/stop", "id", |agent, _, reply| Cmd::Stop { agent, reply }, ok_true)?;
         self.route(router, Method::POST, "/api/agents/:id/new-session", "id", |agent, _, reply| Cmd::NewSession { agent, reply }, ok_true)?;
-        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, reply| Cmd::Approval { id, decision, reply }, ok_true)
+        self.route(router, Method::POST, "/api/approvals/:id", "id", |id, decision, reply| Cmd::Approval { id, decision, reply }, ok_true)?;
+        self.route(router, Method::POST, "/api/conversations/:id/stop", "id", |id, _, reply| Cmd::StopConversation { id, reply }, |_, conversation| (StatusCode::OK, conversation))
     }
 
     fn start(&self, core: Arc<Runtime>) {
@@ -421,7 +428,7 @@ impl Loop {
             // Closing: nothing new starts, and an engine host ended with the app is not a turn's end.
             if self.core.shutting_down() {
                 match cmd {
-                    Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
+                    Cmd::Send { reply, .. } | Cmd::Stop { reply, .. } | Cmd::NewSession { reply, .. } | Cmd::Approval { reply, .. } | Cmd::StopConversation { reply, .. } => { let _ = reply.send(Err(TurnError::new(503, "PodCode is closing."))); }
                     Cmd::MidTurnMail { reply, .. } => { let _ = reply.send(None); }
                     _ => {}
                 }
@@ -496,7 +503,7 @@ impl Loop {
     }
 
     fn work(&mut self, store: &mut Store, work: Work) {
-        if TRACE { eprintln!("[turns] {}", trace(&work)); }
+        if tracing() { eprintln!("[turns] {}", trace(&work)); }
         match work {
             Work::Cmd(cmd) => self.command(store, cmd),
             Work::Event { agent, generation, event } => self.event(store, &agent, generation, event),
@@ -571,6 +578,13 @@ impl Loop {
             Cmd::Approval { id, decision, reply } => {
                 let result = self.glue_call(store, |glue, host, agents| glue.resolve_approval(host, agents, &id, &decision));
                 let _ = reply.send(result.map(|()| Value::Null));
+            }
+            Cmd::StopConversation { id, reply } => {
+                let result = match self.comms.clone() {
+                    Some(comms) => comms.with_mail_in(&self.core.clone(), store, |mb, cx| mb.stop_conversation(cx, &id)).map_err(|e| TurnError::new(e.status, e.message)),
+                    None => Err(TurnError::new(503, "core route not ported")),
+                };
+                let _ = reply.send(result);
             }
             Cmd::Line { agent, generation, process, msg } => {
                 let mut out = Vec::new();
