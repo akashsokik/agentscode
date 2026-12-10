@@ -34,8 +34,14 @@ pub mod lifecycle;
 // R11-7d (ACH-411): the SuperAgent's commands, and what its Autonomy and hand-offs allow.
 pub mod super_gate;
 pub mod super_commands;
+// ACH-429: ref_get and ref_search on the core's /api/comms.
+pub mod ref_reads;
+pub mod super_undo;
 // R11-5b (ACH-344): wake-ups live: the minute tick, check-backs, watches, the contract clock.
 pub mod wakeups;
+// ACH-361: a dream's model run on the agent's own engine.
+pub mod dream_model;
+pub mod dream_tools;
 // The issues' updates feed (ACH-425): issueUpdates, ledUpdates, heldNotes and the SuperAgent's feed notes.
 pub mod issue_feed;
 // R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.

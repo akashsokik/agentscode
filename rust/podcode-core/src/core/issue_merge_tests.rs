@@ -47,8 +47,29 @@ struct Stand {
     held: Mutex<Option<tokio::sync::oneshot::Sender<Value>>>,
 }
 
+/// The SuperAgent's token and turn, for take_action over /api/comms (ACH-429).
+struct SuperToken;
+impl super::super::comms::CommsTokens for SuperToken {
+    fn agent_for(&self, token: &str) -> Option<(String, bool)> { (token == "token-s9").then(|| ("s9".to_string(), false)) }
+}
+struct SuperTurn;
+impl super::super::comms::TurnHost for SuperTurn {
+    fn busy(&self, agent: &str) -> bool { agent == "s9" }
+}
+
 #[test]
 fn take_action_merges_gate_and_start_are_typescripts() {
+    replay(false);
+}
+
+/// The same trace through the SuperAgent's own take_action (ACH-429): its answer, the merge's receipt
+/// in it, and the Decisions entry it logged, all TypeScript's.
+#[test]
+fn take_action_merge_through_the_super_agents_desk_is_typescripts() {
+    replay(true);
+}
+
+fn replay(via_take_action: bool) {
     let cases = cases();
     let scratch = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(scratch.path()).unwrap();
@@ -94,6 +115,13 @@ fn take_action_merges_gate_and_start_are_typescripts() {
         })
     });
     let desk = Arc::new(IssueMerge::new(issues.clone(), wakeups.clone(), runner, Box::new(move || now)));
+    // The SuperAgent's desk on the same issues, mail and merge, its token and its turn (ACH-429).
+    let super_desk = super::super::super_commands::SuperDesk::new(issues.issues().unwrap(), comms.comms().unwrap(), Arc::new(move || now));
+    super_desk.attach(&core);
+    super_desk.register(&comms.comms().unwrap());
+    super_desk.set_merge(desk.clone());
+    comms.comms().unwrap().set_tokens(Arc::new(SuperToken));
+    comms.comms().unwrap().set_turn_host(Arc::new(SuperTurn));
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     rt.block_on(async {
         let caller = core.store.lock().await.agent("s9").cloned().unwrap();
@@ -109,13 +137,21 @@ fn take_action_merges_gate_and_start_are_typescripts() {
             let before = stand.runs.lock().unwrap().len();
             let input = &step["input"];
             let text = |k: &str| input.get(k).and_then(Value::as_str);
-            let project = super::super::issue_tools::project_ref(&*core.store.lock().await, text("project").unwrap()).ok();
-            let result = match desk.gate(&core, project.as_ref(), text("branch"), text("commit")).await {
-                Err(e) => json!({ "status": e.status, "error": e.message }),
-                Ok(tip) => match desk.start(&core, &caller, text("issue").unwrap(), project.as_ref().unwrap(), text("branch").unwrap(), &tip).await {
-                    Ok(receipt) => json!({ "receipt": receipt }),
+            let logged = issues.issues().unwrap().store.view(None).ok().and_then(|v| v.get("log").and_then(Value::as_array).map(Vec::len)).unwrap_or(0);
+            let result = if via_take_action {
+                match comms.comms().unwrap().comms_call(&core, issues.issues(), "token-s9", &json!("take_action"), input).await {
+                    Ok(answer) => json!({ "ok": answer }),
                     Err(e) => json!({ "status": e.status, "error": e.message }),
-                },
+                }
+            } else {
+                let project = super::super::issue_tools::project_ref(&*core.store.lock().await, text("project").unwrap()).ok();
+                match desk.gate(&core, project.as_ref(), text("branch"), text("commit")).await {
+                    Err(e) => json!({ "status": e.status, "error": e.message }),
+                    Ok(tip) => match desk.start(&core, &caller, text("issue").unwrap(), project.as_ref().unwrap(), text("branch").unwrap(), &tip).await {
+                        Ok(receipt) => json!({ "receipt": receipt }),
+                        Err(e) => json!({ "status": e.status, "error": e.message }),
+                    },
+                }
             };
             settle().await;
             if let Some(release) = step.get("release").filter(|r| !r.is_null()) {
@@ -125,8 +161,19 @@ fn take_action_merges_gate_and_start_are_typescripts() {
             }
             let expected = unmask(&step["result"], &root_text);
             match expected.get("ok") {
+                Some(_) if via_take_action => assert_eq!(jsjson::to_string(&result), jsjson::to_string(&expected), "{name}: take_action's answer"),
                 Some(ok) => assert_eq!(result, json!({ "receipt": ok["receipt"] }), "{name}: answer"),
                 None => assert_eq!(result, expected, "{name}: answer"),
+            }
+            if via_take_action {
+                // The Decisions entry it logged (but for its id: the core's are its own).
+                let log = issues.issues().unwrap().store.view(None).ok().and_then(|v| v.get("log").and_then(Value::as_array).cloned()).unwrap_or_default();
+                let mut decision = if log.len() > logged { log[0].clone() } else { Value::Null };
+                let mut want = unmask(&step["decision"], &root_text);
+                for entry in [&mut decision, &mut want] {
+                    if let Some(e) = entry.as_object_mut() { e.remove("id"); }
+                }
+                assert_eq!(jsjson::to_string(&decision), jsjson::to_string(&want), "{name}: the Decisions entry");
             }
             let runs: Vec<Value> = stand.runs.lock().unwrap()[before..].to_vec();
             assert_eq!(Value::Array(runs), unmask(&step["runs"], &root_text), "{name}: merges asked for");

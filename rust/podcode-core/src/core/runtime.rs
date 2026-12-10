@@ -42,6 +42,19 @@ pub trait TurnsControl: Send + Sync {
     fn commands(&self, agent: &str) -> LiveCommands;
 }
 
+/// What the turn loop asks of the dreams service (ACH-361): manager.ts dreamer.turnEnded and dream().
+pub trait DreamsControl: Send + Sync {
+    /// A turn ended: the agent's .dream.json counts it (turnsSince).
+    fn turn_ended(&self, agent: &Value);
+    /// A trigger fired ("session-end", "idle"): dream in the background if the gate allows.
+    fn maybe(&self, agent: &Value, reason: &str);
+    /// The user turned dreaming on or off (dreaming.jsonl); off stops a dream that is thinking now, which
+    /// then writes nothing.
+    fn toggled(&self, agent: &Value, on: bool);
+    /// The agent is being removed: a dream it has running stops, and it is forgotten here.
+    fn removed(&self, agent_id: &str);
+}
+
 /// The PR list's onRead: the pull requests of a list read without an error (ACH-386's githubMerges).
 pub type OnPrsRead = Arc<dyn Fn(&Value) + Send + Sync>;
 /// Machines.paired (R12): the paired machines' agents and projects, ids namespaced, as `{agents, projects}`.
@@ -67,6 +80,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
     let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
     let wakeups = Arc::new(super::wakeups::WakeupsService::new(issues.clone(), comms.clone()));
     let wakeups_turns = wakeups.clone();
+    // take_action merge's gate and start (ACH-409), which the SuperAgent's take_action calls (ACH-429).
+    let issue_merge = Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone()));
     vec![
         // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
         // it reads the project codes from the Store as it starts (try_lock), before a later service's
@@ -77,15 +92,19 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
         Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms.clone())),
         // R11-7d (ACH-411): the SuperAgent's commands over /api/comms, and the gate on its handoffs.
-        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone())),
+        Arc::new(super::super_commands::SuperCommandsService::new(issues.clone(), comms.clone()).with_merge(issue_merge.clone())),
+        // ACH-429: ref_get and ref_search over /api/comms, on the refs on disk.
+        Arc::new(super::ref_reads::RefReadsService::new(comms.clone())),
         // R9b-5 (ACH-409): run_check's entry point over /api/comms, on run_check.rs's executor.
         Arc::new(super::eyes_tools::EyesToolsService::new(comms.clone())),
         // R11-5b (ACH-344): the minute tick, check-backs and watches, on the issues and mail above.
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
-        Arc::new(super::issue_merge::IssueMergeService::new(issues.clone(), wakeups.clone(), comms.clone())),
+        issue_merge,
+        // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
+        Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
-        Arc::new(super::dreams::DreamsService::default()),
+        Arc::new(super::dreams::DreamsService::new(comms.clone())),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
@@ -125,6 +144,8 @@ pub struct Runtime {
     paired_mentions: RwLock<Option<PairedMentions>>,
     /// The turn loop's control (ACH-416); None until the turns service starts.
     turns: std::sync::OnceLock<Arc<dyn TurnsControl>>,
+    /// The dreams service's part for the turn loop (ACH-361); None until it starts.
+    dreams: std::sync::OnceLock<Arc<dyn DreamsControl>>,
     /// The front door's port (main.rs sets it once it listens): where agents' tools reach PodCode.
     public_port: std::sync::OnceLock<u16>,
     /// The push guard as the process family described it at start (ACH-381); the turn loop puts it
@@ -161,7 +182,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default() });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default(), public_port: Default::default(), push_guard: Default::default(), shutting_down: Default::default(), on_shutdown: Default::default(), github_merges: Default::default(), paired_mentions: Default::default(), turns: Default::default(), dreams: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -208,6 +229,8 @@ impl Runtime {
     /// The turn loop's control, once (the turns service).
     pub fn set_turns(&self, turns: Arc<dyn TurnsControl>) { let _ = self.turns.set(turns); }
     pub fn turns(&self) -> Option<Arc<dyn TurnsControl>> { self.turns.get().cloned() }
+    pub fn set_dreams(&self, dreams: Arc<dyn DreamsControl>) { let _ = self.dreams.set(dreams); }
+    pub fn dreams(&self) -> Option<Arc<dyn DreamsControl>> { self.dreams.get().cloned() }
 
     /// The PR list's onRead (ACH-386 registers githubMerges).
     pub fn set_github_merges(&self, on_read: OnPrsRead) { *self.github_merges.write().unwrap() = Some(on_read); }

@@ -84,17 +84,25 @@ pub struct SuperDesk {
     reserved: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The runtime, for the agent lifecycle's writes (attach).
     core: std::sync::OnceLock<std::sync::Weak<Runtime>>,
+    /// take_action merge's gate and start (ACH-409's issue_merge), once set (ACH-429).
+    merge: std::sync::OnceLock<Arc<super::issue_merge::IssueMerge>>,
 }
 
 /// The service: once the issues and mail are up, the commands are on the dispatch.
 pub struct SuperCommandsService {
     issues: Arc<IssuesService>,
     comms: Arc<CommsService>,
+    merge: Option<Arc<super::issue_merge::IssueMergeService>>,
 }
 
 impl SuperCommandsService {
     pub fn new(issues: Arc<IssuesService>, comms: Arc<CommsService>) -> SuperCommandsService {
-        SuperCommandsService { issues, comms }
+        SuperCommandsService { issues, comms, merge: None }
+    }
+    /// take_action merge goes through this service's gate and start (ACH-429).
+    pub fn with_merge(mut self, merge: Arc<super::issue_merge::IssueMergeService>) -> SuperCommandsService {
+        self.merge = Some(merge);
+        self
     }
 }
 
@@ -107,6 +115,9 @@ impl Service for SuperCommandsService {
         // The wall clock, as mail's and the issue tools' (not Comms::now: that takes the mailbox lock,
         // which a desk call inside with_mail already holds).
         let desk = SuperDesk::new(issues.clone(), comms.clone(), Arc::new(wall_ms));
+        if let Some(merge) = &self.merge {
+            desk.set_merge(merge.desk());
+        }
         desk.attach(&core);
         desk.register(&comms);
         // The user's answer to an ask comes back to the SuperAgent as a turn of theirs.
@@ -157,7 +168,12 @@ impl CommsTool for Tool {
 
 impl SuperDesk {
     pub fn new(issues: Arc<Issues>, comms: Arc<Comms>, clock: Arc<dyn Fn() -> f64 + Send + Sync>) -> Arc<SuperDesk> {
-        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new() })
+        Arc::new(SuperDesk { issues, comms, clock, reserved: std::sync::Mutex::new(std::collections::HashSet::new()), core: std::sync::OnceLock::new(), merge: std::sync::OnceLock::new() })
+    }
+
+    /// take_action merge's own part: ACH-409's gate and start (ACH-429).
+    pub fn set_merge(&self, merge: Arc<super::issue_merge::IssueMerge>) {
+        let _ = self.merge.set(merge);
     }
 
     /// The runtime the agent commands create and change agents in.
@@ -461,12 +477,43 @@ impl SuperDesk {
             }
             None => None,
         };
-        // The merge gate, the restart worker and the push-override token run outside this slice.
-        match kind {
-            "merge" => return fail(503, "take_action merge is not live in the Rust core yet: calling ACH-409's issue_merge from it is a follow-up."),
-            "restart" => return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-426's."),
-            "force_push" => return fail(503, "take_action force_push is not live in the Rust core yet: its push-override token has no issue yet."),
-            _ => {}
+        // merge's gate (ACH-409's issue_merge, ACH-429), before the step's other checks: the branch and the
+        // exact commit a reviewer the user made passed; the tip the branch is at now is what is merged.
+        let merge_tip = match (kind, self.merge.get()) {
+            ("merge", Some(merge)) => Some(merge.gate(core, project.as_ref(), input.branch.as_deref(), input.commit.as_deref()).await?),
+            ("merge", None) => return fail(503, "take_action merge is not live in the Rust core yet: the issue_merge service is not up."),
+            _ => None,
+        };
+        // A force-push the user approves is for one feature branch of one project: never main, master,
+        // the remote's default branch or a tag (ALL-D9: shared history is never rewritten), and its
+        // token works only for that branch on that project's remotes (ACH-429, pushGuard.ts's).
+        let force_push = if kind == "force_push" {
+            let given = js::trim(input.branch.as_deref().unwrap_or(""));
+            let raw = given.strip_prefix("refs/heads/").unwrap_or(given).to_string();
+            let Some(project) = project.as_ref().filter(|_| !raw.is_empty()) else {
+                return fail(400, "A force-push names its project and the branch (never main, a tag or the default branch).");
+            };
+            if raw.starts_with("refs/") || raw.starts_with("tags/") {
+                return fail(403, "Tags are shared history: they are never force-pushed.");
+            }
+            let (dir, name) = (std::path::PathBuf::from(js::string(project.get("path"))), js::string(project.get("name")));
+            if main_lines(&dir).await.contains(&raw) {
+                return fail(403, format!("{raw} is a shared main line of {name}: it is never force-pushed, at any level. Push a revert instead."));
+            }
+            if git_out(&["rev-parse", "--verify", "--quiet", &format!("refs/tags/{raw}")], &dir).await.is_some() {
+                return fail(403, format!("{raw} is a tag in {name}: tags are never force-pushed."));
+            }
+            let remotes = push_remotes(&dir).await;
+            if remotes.is_empty() {
+                return fail(400, format!("{name} has no remote to push to."));
+            }
+            Some((raw, remotes))
+        } else {
+            None
+        };
+        // The restart worker runs outside this slice.
+        if kind == "restart" {
+            return fail(503, "take_action restart is not live in the Rust core yet: arming the restart worker from it is ACH-426's.");
         }
         if NEEDS_BACKUP.contains(&kind) {
             let Some(backup) = input.backup.as_deref() else { return fail(400, "Name the backup (a ref in the project, or an existing path) before anything is removed.") };
@@ -499,12 +546,26 @@ impl SuperDesk {
             return fail(400, "Say how to undo it (undo), or why it cannot be undone (no_undo).");
         }
         let target_id = js::string(target.get("id"));
-        let receipt = if kind == "remove_user_agent" {
+        let receipt = if let (Some(tip), Some(issue), Some(project), Some(merge)) = (&merge_tip, &input.issue, &project, self.merge.get()) {
+            // Named by its issue (ACH-213): PodCode merges it itself (merge_issue), locked, at exactly that
+            // commit, checked in a pinned worktree before main moves; the result comes back as an update.
+            merge.start(&self.runtime()?, caller, issue, project, input.branch.as_deref().unwrap_or(""), tip).await?
+        } else if kind == "remove_user_agent" {
             return fail(503, "take_action remove_user_agent is not live in the Rust core yet: removing an agent through the turn loop is ACH-411's follow-up.");
         } else {
             let Some(task) = input.task.as_deref() else { return fail(400, "Give the task: what the agent should do, step by step.") };
+            // A force-push the user approved: one token, good for one push, which PodCode's push check
+            // accepts. Only from their yes to this exact push: with the switch off it acts without a
+            // token, so the push check still refuses overwriting anything already pushed.
+            let token = match (&force_push, verdict, approval) {
+                (Some((branch, remotes)), "ask", Some(_)) => Some(crate::pushguard::shared().issue(branch, remotes).map_err(|e| MailError { status: 400, message: e })?),
+                _ => None,
+            };
             let backup = input.backup.as_ref().map(|b| format!(" Backup: {b}.")).unwrap_or_default();
-            let criteria = format!("Do exactly this {} step and report_result with evidence (commands and their output).{backup} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.", kind.replacen('_', " ", 1));
+            let criteria = match token {
+                Some(token) => one_push_criteria(&token),
+                None => format!("Do exactly this {} step and report_result with evidence (commands and their output).{backup} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.", kind.replacen('_', " ", 1)),
+            };
             let delegation = json!({ "kind": "implementation", "task": task, "acceptanceCriteria": criteria, "context": input.why });
             let from = js::string(caller.get("id"));
             self.comms.with_mail(core, |mailbox, cx| mailbox.delegate(cx, &from, &target_id, delegation, "")).await?
@@ -1272,6 +1333,60 @@ async fn look_demo(core: &Runtime, id: &str) -> Result<(String, String, Option<V
     fail(404, format!("No walkthrough {id}. Publish the finished look demo with create_walkthrough (image steps), then ask with its id."))
 }
 
+/// manager.ts takeApprovedAction's acceptance criteria for an approved force-push: the one-use token
+/// the push check redeems, in the worker's environment for that one push (ACH-429).
+fn one_push_criteria(token: &str) -> String {
+    format!("Do exactly this push, once, with PODCODE_PUSH_OVERRIDE={token} in its environment (it works for one push only), and report_result with evidence (commands and their output).")
+}
+
+/// pushGuard.ts gitOut: a fixed read-only git call's output, or None when it fails (10 s at most).
+async fn git_out(args: &[&str], cwd: &std::path::Path) -> Option<String> {
+    let run = tokio::process::Command::new("git").args(args).current_dir(cwd).stdin(std::process::Stdio::null()).output();
+    match tokio::time::timeout(std::time::Duration::from_secs(10), run).await {
+        Ok(Ok(out)) if out.status.success() => Some(String::from_utf8_lossy(&out.stdout).into_owned()),
+        _ => None,
+    }
+}
+
+/// pushGuard.ts mainLines: the branches that are a project's shared main line.
+async fn main_lines(cwd: &std::path::Path) -> std::collections::HashSet<String> {
+    let mut lines: std::collections::HashSet<String> = ["main", "master", "develop", "trunk"].iter().map(|s| s.to_string()).collect();
+    if let Some(head) = git_out(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], cwd).await.map(|h| h.trim().to_string()).filter(|h| !h.is_empty()) {
+        lines.insert(head.split_once('/').map_or(head.clone(), |(_, rest)| rest.to_string()));
+    }
+    if let Some(configured) = git_out(&["config", "--get", "init.defaultBranch"], cwd).await.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) {
+        lines.insert(configured);
+    }
+    lines
+}
+
+/// pushGuard.ts pushRemotes: where a push from the project goes, each remote's push URLs as git
+/// resolves them (pushurl, insteadOf and pushInsteadOf applied), then the raw config values; once each.
+async fn push_remotes(cwd: &std::path::Path) -> Vec<String> {
+    let Some(config) = git_out(&["config", "--get-regexp", r"^remote\..*\.(url|pushurl)$"], cwd).await else { return Vec::new() };
+    let lines: Vec<&str> = config.split('\n').filter(|l| !l.is_empty()).collect();
+    let raw: Vec<String> = lines.iter().map(|l| l.split(' ').skip(1).collect::<Vec<_>>().join(" ").trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let mut names: Vec<String> = Vec::new();
+    for line in &lines {
+        let key = line.split(' ').next().unwrap_or("");
+        let name = key.strip_prefix("remote.").and_then(|k| k.strip_suffix(".pushurl").or_else(|| k.strip_suffix(".url")));
+        if let Some(name) = name.filter(|n| !n.is_empty()) {
+            if !names.iter().any(|n| n == name) { names.push(name.to_string()); }
+        }
+    }
+    let mut resolved: Vec<String> = Vec::new();
+    for name in &names {
+        if let Some(urls) = git_out(&["remote", "get-url", "--push", "--all", name], cwd).await {
+            resolved.extend(urls.split('\n').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()));
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for url in resolved.into_iter().chain(raw) {
+        if !out.contains(&url) { out.push(url); }
+    }
+    out
+}
+
 /// The caller's turn is the user's task.
 fn user_task(caller: &Value) -> bool {
     caller.get("currentTask").and_then(|t| t.get("source")).and_then(Value::as_str) == Some("user")
@@ -1350,7 +1465,6 @@ struct Action {
     undo: Option<String>,
     target: Option<String>,
     branch: Option<String>,
-    #[allow(dead_code)] // merge's: ACH-409's issue_merge takes it, once take_action calls it
     issue: Option<String>,
     commit: Option<String>,
     project: Option<String>,
@@ -1447,3 +1561,7 @@ fn project_ref(store: &Store, reference: &str) -> Result<String, MailError> {
 #[cfg(test)]
 #[path = "super_commands_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "super_force_push_tests.rs"]
+mod force_push_tests;

@@ -141,6 +141,7 @@ import { isOpenIssue, issueStatusFrom } from '../shared/issues.ts';
 import { issueKeysIn, NO_PROJECT_CODE } from '../shared/issueKeys.ts';
 import { EngineUsageBoard, usageField, type EngineUsageSummary } from './engineUsage.ts';
 import { commitsIn, issueNewsLine, REVIEW_RESERVE_MS, sameCommit, withoutDecisionHint } from './comms/staleMail.ts';
+import { sentBackNotice, sentBackStale } from './comms/staleReview.ts';
 import { sendId } from '../shared/sendId.ts';
 
 const AUTONOMIES: Autonomy[] = ['readonly', 'ask', 'edits', 'full'];
@@ -282,6 +283,11 @@ function restartReport(summary: string, link: RestartSlotLink): string {
 }
 /** The task of a follow-up turn on mail an agent got mid-turn (ACH-149). */
 export const MIDTURN_FOLLOWUP_SUMMARY = 'Mail from your last turn';
+
+/** A prompt PodCode sent of its own (a claim prompt, a wake-up, a mid-turn follow-up): its turn holds an in-flight slot. */
+function isPodcodeTask(task: AgentTask | undefined): boolean {
+  return task?.source === 'system' && (task.summary === CLAIM_PROMPT_SUMMARY || task.summary === WAKE_SUMMARY || task.summary === MIDTURN_FOLLOWUP_SUMMARY);
+}
 /** How long a claim prompt's suggested issue is kept for the agent it was suggested to. */
 const CLAIM_SUGGEST_MS = 5 * 60_000;
 /**
@@ -2223,6 +2229,9 @@ export class AgentManager {
       cancelled: (task, reason) => {
         // Closing for a restart: a prompt the next start runs is waiting, not cancelled (ACH-106).
         if (this.shuttingDown && this.queues.has(id, task?.entryId)) return;
+        // A PodCode prompt dropped before it ran gives its in-flight slot back (ACH-440); one of its own
+        // PodCode turns still running keeps the slot until that turn ends.
+        if (isPodcodeTask(task) && !this.podcodeTurns.has(id)) this.claimTurns.delete(id);
         if (task?.entryId) this.queues.cancelled(id, task.entryId);
         this.addEntry(id, { id: randomUUID(), kind: 'system', text: `Queued message cancelled: ${reason}` });
         this.channels.cancelled(id, task, reason);
@@ -2261,7 +2270,7 @@ export class AgentManager {
           commsToken,
           // Fresh team context, and any section of the instructions that changed since the session saw it.
           preparePrompt: text => {
-            const prepared = this.withHandoff(agentId, this.withHeldNotes(agentId, this.withIssueUpdates(agentId, this.withSideNotes(agentId, this.mailbox.preparePrompt(agentId, text)))));
+            const prepared = this.withHandoff(agentId, this.withHeldNotes(agentId, this.withIssueUpdates(agentId, this.withSideNotes(agentId, this.mailbox.preparePrompt(agentId, this.currentSentBack(agentId, text))))));
             const live = this.agent(agentId);
             const context = this.promptContext(live);
             const sections = contextSections(live, view(), context);
@@ -3601,7 +3610,7 @@ export class AgentManager {
    * notice waits; settleClaims sends it on a later pass (a change or the idle tick).
    */
   private noticeHeld(dev: Agent): boolean {
-    return this.shuttingDown || !this.canStartTurn(dev.id) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
+    return this.shuttingDown || !this.canStartTurn(dev.id) || this.claimTurnsInFlight() >= CLAIM_PROMPTS_IN_FLIGHT || this.podcodeTurnHeld(dev) !== null;
   }
 
   /** Agents whose next turn PodCode started to warn of a lapsing claim (ACH-150, M2); see claimTouched. */
@@ -4545,6 +4554,17 @@ export class AgentManager {
    * the user's own work (`userWork`: wake-ups set in it, ALL-D2), within the user's pause, quiet
    * hours and daily budget.
    */
+  /**
+   * PodCode's own turns in flight (claimTurns, CLAIM_PROMPTS_IN_FLIGHT), counted only for agents that
+   * still have a turn running or waiting (ACH-440): a slot whose prompt never ran (dropped with its
+   * session, by a stop) would otherwise be held for good, and with two such no agent's check-back or
+   * claim prompt started again until PodCode restarted.
+   */
+  private claimTurnsInFlight(): number {
+    for (const id of [...this.claimTurns]) if (!this.runners.get(id)?.busy) this.claimTurns.delete(id);
+    return this.claimTurns.size;
+  }
+
   private podcodeTurnHeld(agent: Agent, userWork = false): string | null {
     return podcodeHeld({
       stoppedByUser: this.mailbox.stopped(agent.id) || Boolean(agent.stoppedByUser),
@@ -4586,7 +4606,7 @@ export class AgentManager {
    */
   private promptToClaim(agentId: string): boolean {
     const agent = this.store.agents.get(agentId);
-    if (!agent || this.shuttingDown || !this.canStartTurn(agentId) || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
+    if (!agent || this.shuttingDown || !this.canStartTurn(agentId) || this.claimTurnsInFlight() >= CLAIM_PROMPTS_IN_FLIGHT || this.claimPromptHeld(agent)) return false;
     // Its engine at a usage limit (ACH-204, ACH-D185): no prompt; the first pass after the reset prompts
     // it, since nothing was recorded as offered. Unknown usage has room (rule 4).
     if (this.engineAtLimit(agent.engine, agent.machine?.id)) return false;
@@ -4637,7 +4657,7 @@ export class AgentManager {
     this.rereadAtLimit();
     let started = 0;
     for (const agent of [...this.store.agents.values()]) {
-      if (started >= max || this.claimTurns.size >= CLAIM_PROMPTS_IN_FLIGHT) return;
+      if (started >= max || this.claimTurnsInFlight() >= CLAIM_PROMPTS_IN_FLIGHT) return;
       try { if (this.promptToClaim(agent.id)) started++; } catch (err) { console.error('[issues] could not prompt an idle agent:', (err as Error).message); }
     }
   }
@@ -4737,10 +4757,24 @@ export class AgentManager {
     return `${to.name}'s engine, ${ENGINE_LABELS[to.engine]}${full.machine ? ` on ${full.machine}` : ''}, is at its ${window?.limit ?? 'usage limit'} ${until}: the work waits until then. ${room.length ? `On an engine with room: ${room.join(', ')}.` : 'No teammate is on an engine with room now.'}`;
   }
 
+  /**
+   * A sent-back prompt about to run (ACH-436): while it waited behind the developer's turn, the issue
+   * may have been resubmitted, reviewed again or merged. Then it is not sent: one
+   * line says it was out of date, and nothing else. Any other prompt goes as it is.
+   */
+  private currentSentBack(agentId: string, text: string): string {
+    const notice = sentBackNotice(text);
+    if (!notice) return text;
+    const issue = (() => { try { return this.superStore.issueByRef(notice.key); } catch { return undefined; } })();
+    const stale = issue ? sentBackStale(issue, agentId, notice.findings) : `${notice.key} is gone`;
+    return stale ? `PodCode (ACH-436): an earlier notice that ${notice.key} failed review is out of date, so it was not delivered: ${stale}. Nothing to do for it.` : text;
+  }
+
   /** A failed review sends the issue back to its developer: told the findings, if it may be prompted at all. */
   private promptSentBack(issue: SuperIssue, reviewer: string, findings: string): void {
     const dev = issue.claim ? this.store.agents.get(issue.claim.agentId) : undefined;
     if (!dev || this.shuttingDown || this.mailbox.stopped(dev.id) || dev.stoppedByUser || this.pairedTurn.has(dev.id)) return;
+    // Held for an engine switch, like any prompt it is checked again when it runs (currentSentBack, ACH-436).
     if (!this.canStartTurn(dev.id)) { this.afterSwitch(dev.id, () => this.promptSentBack(issue, reviewer, findings)); return; }
     const settings = this.store.settings;
     if (settings.superPaused || inQuietHours(settings, new Date(this.clock())) || this.watcher.dailyHeld()) return;
@@ -4826,12 +4860,13 @@ export class AgentManager {
     if (this.shuttingDown) return 0;
     const now = this.claimClock();
     const agents = [...this.store.agents.values()];
+    const inFlight = this.claimTurnsInFlight();
     const plan = planWakes(agents, now, max, {
       issue: id => { const issue = this.issueNow(id); return issue ? { key: issue.key, open: isOpenIssue(issue) } : undefined; },
       // claimTurns grows by each turn this pass starts, as it did when the loop added them one by one.
       mayStart: (id, forUser, started) => {
         const agent = this.store.agents.get(id);
-        return Boolean(agent) && this.canStartTurn(id) && this.claimTurns.size + started < CLAIM_PROMPTS_IN_FLIGHT && !this.podcodeTurnHeld(agent!, forUser);
+        return Boolean(agent) && this.canStartTurn(id) && inFlight + started < CLAIM_PROMPTS_IN_FLIGHT && !this.podcodeTurnHeld(agent!, forUser);
       },
       timeOf: clockTime,
     });
@@ -5692,7 +5727,9 @@ export class AgentManager {
     // podcode-core merges when it owns the "process" family (ACH-406); never here as well.
     const runner = processInRust() ? mergeIssueInRust : this.mergeRunner;
     void runner({ repo: project.path, branch, sha, issueKey: issue.key })
-      .then(result => `Merged ${branch} at ${sha} into local main as ${result.mergeSha} (merge_issue, ACH-213): ${result.checks.map(c => `${c.name} ${c.exitCode}`).join(', ')} in the pinned worktree. Not pushed.`,
+      .then(result => result.alreadyMerged
+        ? `Already merged: ${branch} at ${sha} is in local main (at ${result.mergeSha}), so merge_issue merged nothing again and ran no checks.`
+        : `Merged ${branch} at ${sha} into local main as ${result.mergeSha} (merge_issue, ACH-213): ${result.checks.map(c => `${c.name} ${c.exitCode}`).join(', ')} in the pinned worktree. Not pushed.`,
         (err: unknown) => err instanceof MergeOutcomeUnknown
           ? `merge_issue lost track of ${branch} at ${sha.slice(0, 7)}: ${err.message}`
           : `merge_issue did not merge ${branch} at ${sha.slice(0, 7)}: ${(err as Error).message} Main was not changed.`)

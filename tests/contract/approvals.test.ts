@@ -160,6 +160,73 @@ test('SuperAgent answers are validated, delivered as user text, and cannot be an
   }
 });
 
+test('undo by kind: an added issue, a changed and a created agent, a proposed routine, a take_action as the SuperAgent\'s task; and the refusals (ACH-424)', async () => {
+  const t = await start();
+  try {
+    const { agent, events, turn, call } = await superTurn(t);
+    const log = async (tool: string) => (await t.api.superView()).log.find((a: { tool: string }) => a.tool === tool);
+    const refused = async (id: string) => { const r = await t.http('POST', `/api/super/log/${id}/undo`); return [r.status, r.json?.error]; };
+
+    // An issue it added goes again.
+    await call('add_issue', { text: 'Undo fixture issue', why: 'Contract fixture' });
+    const added = await log('add_issue');
+    assert.equal(added.undo.kind, 'issue');
+    const afterIssue = await t.api.undoSuper(added.id);
+    assert.ok(!afterIssue.issues.some((i: { text: string }) => i.text === 'Undo fixture issue'));
+    assert.deepEqual(await refused(added.id), [409, 'That was already undone.']);
+
+    // An agent it changed is changed back; one it created is removed.
+    await call('create_agent', { name: 'Undone', engine: 'antigravity', role: 'dev', why: 'Contract fixture' });
+    const created = await log('create_agent');
+    const id = created.undo.agentId;
+    await call('update_agent', { agent_id: id, name: 'Renamed', why: 'Contract fixture' });
+    const changed = await log('update_agent');
+    assert.deepEqual(changed.undo, { kind: 'agent', agentId: id, before: changed.undo.before });
+    await t.api.undoSuper(changed.id);
+    assert.equal((await t.api.state()).agents.find((a: { id: string }) => a.id === id).name, 'Undone');
+    await t.api.undoSuper(created.id);
+    assert.ok(!(await t.api.state()).agents.some((a: { id: string }) => a.id === id));
+    assert.deepEqual(await refused(created.id), [409, 'That was already undone.']);
+
+    // A proposed routine is withdrawn; one the user confirmed is theirs.
+    await call('propose_routine', { name: 'Undo fixture routine', schedule: { kind: 'every', hours: 6 }, instruction: 'Check the fixture.', why: 'Contract fixture' });
+    const proposed = await log('propose_routine');
+    assert.equal(proposed.undo.kind, 'routine');
+    const withdrawn = await t.api.undoSuper(proposed.id);
+    assert.ok(!withdrawn.routines.some((r: { id: string }) => r.id === proposed.undo.routineId));
+    await call('propose_routine', { name: 'Kept routine', schedule: { kind: 'every', hours: 6 }, instruction: 'Check it again.', why: 'Contract fixture' });
+    const kept = (await t.api.superView()).log.find((a: { tool: string; id: string }) => a.tool === 'propose_routine' && a.id !== proposed.id);
+    await t.http('PATCH', `/api/super/routines/${kept.undo.routineId}`, { confirm: true });
+    assert.deepEqual(await refused(kept.id), [409, 'The user confirmed that routine, so it is theirs now. Change it in the Routines tab.']);
+    await t.http('DELETE', `/api/super/routines/${kept.undo.routineId}`);
+    assert.deepEqual(await refused(kept.id), [409, 'That routine was removed since.']);
+    assert.equal((await t.api.superView()).log.find((a: { id: string }) => a.id === kept.id).undoneAt, undefined, 'a refused undo marks nothing');
+
+    // A missing entry; a step logged with no_undo (no undo record).
+    assert.deepEqual(await refused('missing'), [404, 'That decision is gone from the log.']);
+    const worker = await t.api.createAgent({ name: 'Bench', engine: 'antigravity', role: 'dev', projectIds: null, autonomy: 'full' });
+    await call('take_action', { kind: 'costly', summary: 'Warm the fixture cache', why: 'Contract fixture', agent: worker.id, task: 'Warm it.', no_undo: 'A warm cache cannot be cooled.' });
+    const plain = (await t.api.superView()).log.find((a: { summary: string }) => a.summary.includes('Warm the fixture cache'));
+    assert.equal(plain.undo, undefined);
+    assert.deepEqual(await refused(plain.id), [409, 'That cannot be undone from here.']);
+
+    // A take_action goes back to the SuperAgent as the user's task: the reverse step, once.
+    await call('take_action', { kind: 'costly', summary: 'Run the fixture benchmark', why: 'Contract fixture', agent: worker.id, task: 'Run it.', undo: 'Stop the benchmark and delete its output.' });
+    const action = await log('take_action');
+    assert.equal(action.undo.kind, 'reverse');
+    await t.api.undoSuper(action.id);
+    assert.deepEqual(await refused(action.id), [409, 'That was already undone.']);
+    // Its turn ends and the queued reverse step runs next, as the user's task.
+    await turn.complete('Finished the contract fixture');
+    const reverse = await t.engines.nextTurn({ engine: 'claude', text: 'The user pressed Undo on "Run the fixture benchmark" in Decisions' });
+    assert.match(reverse.prompt, /have Bench \(or another free agent\) do this with take_action or delegate_task, and report back: Stop the benchmark and delete its output\./);
+    await finish(t, events, agent.id, reverse);
+    await events.close();
+  } finally {
+    await t.stop();
+  }
+});
+
 test('an unanswered question expires after a day, while a younger question still blocks the next ask', async () => {
   // Tool approvals have no timer. The actual timeout is ask_user's 24h expiry, read from Date.now.
   // Seed public persisted records rather than sleeping a day or changing the server's clock internals.
@@ -194,7 +261,7 @@ test('an unanswered question expires after a day, while a younger question still
   }
 });
 
-test('undo restores an edited channel, removes a created one, and persists single-use undo records', { skip: coreKind() === 'rust' ? 'core=rust: the undo route is ACH-388\'s' : false }, async () => {
+test('undo restores an edited channel, removes a created one, and persists single-use undo records', async () => {
   const t = await start();
   try {
     const { agent, events, turn, call } = await superTurn(t);
