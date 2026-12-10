@@ -469,7 +469,8 @@ export class AgentManager {
       owners: new WorkOwners(path.join(store.dataDir, 'work')),
       // Through coreReads: under core=rust the Work bridge reads the core's (ACH-365).
       agents: () => this.coreReads.agents(),
-      messages: () => this.coreReads.messages(),
+      // The whole mail, which a tab's read without it never replaces (ACH-422).
+      messages: () => this.coreReads.mail(),
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
