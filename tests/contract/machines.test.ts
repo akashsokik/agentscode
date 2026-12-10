@@ -123,7 +123,9 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   // machines, and what it asks of them. Only the agent's own token, as an agent calls its tools.
   await t.api.settings({ superPaused: true });
   const home = await t.api.addProject({ path: t.dir('project'), name: 'Here' });
-  const ada = await t.api.createAgent({ name: 'Ada', projectId: home.id, engine: 'antigravity', role: 'dev', autonomy: 'full', worktree: false });
+  // A lead: only leads and the SuperAgent delegate.
+  const ada = await t.api.createAgent({ name: 'Ada', projectId: home.id, engine: 'antigravity', role: 'lead', autonomy: 'full', worktree: false });
+  await t.api.setProjectLead(home.id, { leadId: ada.id });
   await t.api.send(ada.id, `Contract turn for ${ada.id}`);
   const turn = await t.engines.nextTurn({ text: `Contract turn for ${ada.id}` });
   const tool = async (name: string, args: Record<string, unknown> = {}) => {
@@ -136,6 +138,13 @@ async function pairAndWork(t: Target, mini: Mini): Promise<void> {
   const receipt = await tool('send_message', { to_agent_id: ns, text: 'Please check the build on the mini.', expects_reply: false });
   assert.equal(receipt.toAgentId, ns, receipt);
   await waitFor('the message on the mini', () => mini.manager.snapshot().messages.some((m: any) => m.text === 'Please check the build on the mini.' && m.toAgentId === mini.agent.id));
+  // ACH-D145 limit 6: a delegation's project code stays tracked on the sending machine; the mini never gets it.
+  const delegated = await tool('delegate_task', { to_agent_id: ns, kind: 'review', task: 'Review feat/x at abc1234.', acceptance_criteria: 'Typecheck and tests pass.', project: 'ALL' });
+  assert.equal(delegated.delegation?.kind, 'review', JSON.stringify(delegated));
+  const there = await waitFor('the delegation on the mini', () => mini.manager.snapshot().messages.find((m: any) => m.delegation?.task === 'Review feat/x at abc1234.'));
+  assert.equal(there.delegation.project, undefined, 'a project code is the sending machine\'s own');
+  assert.equal(there.delegation.issue, undefined);
+  assert.ok(((await tool('list_delegations')) as any[]).some(d => d.messageId === delegated.id), 'tracked on the sending machine');
 
   // A transcript is read there; what stays on this machine refuses the mini's objects.
   const entries = await t.http('GET', `/api/agents/${ns}/entries`);
