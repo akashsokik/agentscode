@@ -16,6 +16,7 @@ import path from 'node:path';
 import test from 'node:test';
 import WebSocket from 'ws';
 import { coreKind, freePort, start, targetKind, type Target } from './target.ts';
+import { seedHome } from './homes/homes.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const STANDS_FOR = '100.64.0.7';
@@ -345,6 +346,49 @@ test('on Rust: a device\'s writes land in this PodCode, and its refusals are the
     assert.equal((await t.http('DELETE', `/api/remote/devices/${id}`)).status, 204);
     await waitFor('the device\'s terminal to end', async () => !(await t.http('GET', '/api/terminals')).json.some((x: { id: string }) => x.id === opened.json.id));
     assert.equal((await as('GET', '/api/state')).status, 401, 'revoked');
+  } finally {
+    await t.stop();
+  }
+});
+
+// ACH-420: the SuperAgent's settings, removal, memory and mail stay on its own Mac, from either core.
+test('on Rust: a device never changes, removes, reads or messages the SuperAgent', rustOnly, async () => {
+  const t = await start({
+    seed: (data, run) => {
+      seedHome('2026-12-05')(data, run);
+      const file = path.join(data, 'state.json');
+      const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const bo = state.agents.find((a: { name: string }) => a.name === 'Bo');
+      bo.role = 'super';
+      fs.writeFileSync(file, JSON.stringify(state, null, 2));
+      fs.writeFileSync(path.join(data, 'rust.json'), `${JSON.stringify({ front: 'rust', families: { remote: 'rust' } })}\n`);
+    },
+    env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: STANDS_FOR },
+  });
+  try {
+    const bo = ((await t.http('GET', '/api/state')).json.agents as { id: string; name: string; role: string }[]).find(a => a.name === 'Bo');
+    assert.equal(bo?.role, 'super', 'Bo is this PodCode\'s SuperAgent');
+    const lan = await turnOn(t);
+    const code = (await pairingLink(t)).split('#')[1];
+    const { token } = (await device(lan, 'POST', '/api/remote/pair', { body: { code, name: 'M3 laptop' } })).json;
+    const as = (method: string, route: string, body?: unknown) => device(lan, method, route, { token, ...(body === undefined ? {} : { body }) });
+    const refused = async (method: string, route: string, body: unknown, error: string) => {
+      const answer = await as(method, route, body);
+      assert.equal(answer.status, 403, `${method} ${route}: ${answer.text}`);
+      assert.deepEqual(answer.json, { error, code: 'super-not-allowed' }, `${method} ${route}`);
+    };
+    await refused('PATCH', `/api/agents/${bo!.id}`, { model: 'x', name: 'Boss', instructions: 'y' }, 'The SuperAgent\'s name, instructions can only be changed on its own machine.');
+    await refused('DELETE', `/api/agents/${bo!.id}`, undefined, 'The SuperAgent can only be removed on its own machine.');
+    for (const [method, route] of [['GET', 'memory'], ['PATCH', 'memory/e1'], ['DELETE', 'memory/e1'], ['GET', 'dreams'], ['POST', 'dream'], ['POST', 'dreams/d1/undo'], ['POST', 'soul-proposal']]) {
+      await refused(method, `/api/agents/${bo!.id}/${route}`, method === 'GET' || method === 'DELETE' ? undefined : {}, 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
+    }
+    await refused('POST', '/api/remote/messages', { id: 'm1', fromAgentId: 'a1', fromName: 'Laptop dev', toAgentId: bo!.id, text: 'Hello', expectsReply: false }, 'The SuperAgent takes messages only from agents on its own machine.');
+    // The picker's own fields go through to the route, which checks them as locally.
+    const picked = await as('PATCH', `/api/agents/${bo!.id}`, { effort: 'high' });
+    assert.notEqual(picked.json?.code, 'super-not-allowed', picked.text);
+    // Still there, unchanged.
+    const after = ((await t.http('GET', '/api/state')).json.agents as { id: string; name: string }[]).find(a => a.id === bo!.id);
+    assert.equal(after?.name, 'Bo');
   } finally {
     await t.stop();
   }

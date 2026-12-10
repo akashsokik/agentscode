@@ -60,6 +60,7 @@ fn a_device_names_no_caller_and_its_token_goes_no_further() {
         ("x-podcode-user", "made up"),
         ("x-podcode-device", "dev_ffffffffffffffff"),
         ("x-podcode-run-key", "k"),
+        ("x-podcode-machines-local", "0"),
         ("x-forwarded-for", "10.0.0.9"),
         ("if-none-match", "W/\"1\""),
         ("if-modified-since", "Thu, 01 Jan 2026 00:00:00 GMT"),
@@ -73,7 +74,8 @@ fn a_device_names_no_caller_and_its_token_goes_no_further() {
     let headers = caller_headers(&from, 4321, "the-user-key", "dev_0011223344556677").unwrap();
     let mut names: Vec<&str> = headers.keys().map(|n| n.as_str()).collect();
     names.sort();
-    assert_eq!(names, ["accept", "content-length", "content-type", "host", "x-file-name", "x-podcode-device", "x-podcode-user"]);
+    assert_eq!(names, ["accept", "content-length", "content-type", "host", "x-file-name", "x-podcode-device", "x-podcode-machines-local", "x-podcode-user"]);
+    assert_eq!(headers.get_all("x-podcode-machines-local").iter().collect::<Vec<_>>(), ["1"], "this machine's own, never a paired one's: ours, not the device's");
     assert_eq!(headers["host"], "127.0.0.1:4321");
     assert_eq!(headers["x-podcode-user"], "the-user-key");
     assert_eq!(headers["x-podcode-device"], "dev_0011223344556677");

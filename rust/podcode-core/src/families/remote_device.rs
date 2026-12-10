@@ -20,7 +20,9 @@
 //!
 //! What reaches the core is the device's request with only [`KEPT`] of its headers: never its
 //! token, its cookies, a conditional header or any x-podcode-* header it sent. The core's caller
-//! headers are set: a loopback Host, the user's key and the device's id. A body that must be read
+//! headers are set: a loopback Host, the user's key, the device's id, and machines.rs's mark for
+//! this machine's own, so the paired-machines family never takes a device's request on to a
+//! machine paired with this one (TypeScript's app has no such chaining). A body that must be read
 //! first goes again to the front door's own port on loopback, in the core's lane as the user. Every
 //! answer is `Cache-Control: no-store` without an ETag, as TypeScript's app answers.
 //!
@@ -37,6 +39,7 @@ use hyper::body::Incoming;
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use podcode_core::remote_forward::{DEVICE_HEADER, USER_HEADER};
+use super::machines::MARKER as MACHINES_LOCAL;
 use podcode_core::remote_routes::{self, Class, FolderRules, RouteMatch, REMOTE_FOLDERS_MAX};
 use podcode_core::remote_store::RemoteDevice;
 use podcode_core::remote_view::{self, LocalAgent, MESSAGE_REFUSAL};
@@ -448,6 +451,7 @@ pub async fn call(core: &Runtime, key: &str, device: &str, method: Method, targe
         parts.headers.insert(header::HOST, HeaderValue::from_str(&format!("127.0.0.1:{port}"))?);
         parts.headers.insert(USER_HEADER, HeaderValue::from_str(key)?);
         parts.headers.insert(DEVICE_HEADER, HeaderValue::from_str(device)?);
+        parts.headers.insert(MACHINES_LOCAL, HeaderValue::from_static("1"));
         Ok(())
     })();
     if set.is_err() {
@@ -465,7 +469,9 @@ fn set_caller(headers: &mut HeaderMap, caller: &Caller<'_>) -> Result<(), header
 }
 
 /// The headers a device's request goes into the core with: [`KEPT`] of its own, then a loopback
-/// Host, the user's key and the device's id.
+/// Host, the user's key, the device's id, and this machine's own (machines.rs MARKER): a device
+/// reaches this Mac only, never a machine paired with it, as TypeScript's listener app mounts only
+/// this Mac's routes ("never a machine's, so no chaining").
 fn caller_headers(from: &HeaderMap, port: u16, key: &str, device: &str) -> Result<HeaderMap, header::InvalidHeaderValue> {
     let mut headers = HeaderMap::new();
     for (name, value) in from.iter().filter(|(name, _)| KEPT.contains(&name.as_str())) {
@@ -474,6 +480,7 @@ fn caller_headers(from: &HeaderMap, port: u16, key: &str, device: &str) -> Resul
     headers.insert(header::HOST, HeaderValue::from_str(&format!("127.0.0.1:{port}"))?);
     headers.insert(USER_HEADER, HeaderValue::from_str(key)?);
     headers.insert(DEVICE_HEADER, HeaderValue::from_str(device)?);
+    headers.insert(MACHINES_LOCAL, HeaderValue::from_static("1"));
     Ok(headers)
 }
 
@@ -491,7 +498,9 @@ async fn is_super(core: &Runtime, id: &str) -> bool {
 }
 
 fn folder_rules(caller: &Caller<'_>) -> FolderRules {
-    FolderRules { home: std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default(), data_dir: caller.core.data_dir.clone() }
+    // os.homedir(): HOME, else (Windows) USERPROFILE.
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default();
+    FolderRules { home, data_dir: caller.core.data_dir.clone() }
 }
 
 // ---- bodies, keys and queries ------------------------------------------------------------------------
