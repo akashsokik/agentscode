@@ -68,10 +68,18 @@ const STEPS: Step[] = [
   { caller: 'a1', tool: 'post_to_channel', args: () => ({ channel: 'nowhere', text: 'hello' }) },
 ];
 
+/**
+ * The run's folder as <ROOT>, by its real path first: on macOS a project's folder is stored resolved
+ * (/var is /private/var there), on Linux as given, and the golden must read the same on both.
+ */
+function rooted(text: string, root: string): string {
+  return text.replaceAll(fs.realpathSync(root), '<ROOT>').replaceAll(root, '<ROOT>');
+}
+
 /** Every file the core writes for mail: state.json, the transcripts and the channel posts, by path. */
 function files(data: string, root: string): Record<string, string> {
   const out: Record<string, string> = {};
-  const put = (rel: string) => { out[rel] = fs.readFileSync(path.join(data, rel), 'utf8').replaceAll(root, '<ROOT>'); };
+  const put = (rel: string) => { out[rel] = rooted(fs.readFileSync(path.join(data, rel), 'utf8'), root); };
   put('state.json');
   for (const dir of ['transcripts', 'channels']) {
     if (!fs.existsSync(path.join(data, dir))) continue;
@@ -135,7 +143,7 @@ async function run() {
       let answer: unknown;
       try {
         // Copied now (a later step may change the same object), the run's own folder as <ROOT>.
-        answer = { ok: JSON.parse(JSON.stringify(await manager.commsCall(token, step.tool, args)).replaceAll(root, '<ROOT>')) };
+        answer = { ok: JSON.parse(rooted(JSON.stringify(await manager.commsCall(token, step.tool, args)), root)) };
       } catch (err) {
         answer = { status: (err as { status?: number }).status ?? 500, error: (err as Error).message };
       }
