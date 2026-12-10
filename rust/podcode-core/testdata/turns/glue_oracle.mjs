@@ -338,6 +338,7 @@ const CASES = [
   },
   {
     name: 'approvals: allowed, denied with a message, a question answered, a plan accepted, an unknown one refused, one aborted',
+    agent: { autonomy: 'ask' },
     steps: [
       ['world', { busy: true }],
       ['hook', 'turnStart', user('Deploy')],
@@ -494,6 +495,37 @@ const CASES = [
       ['agent', { worktree: { branch: 'feat/x' } }],
       ['hook', 'turnStart', user('Same')],
       ['hook', 'turnEnd', ok('Stayed.')],
+    ],
+  },
+  {
+    name: 'edges of a turn: activity while idle, a finished claim tool, a summary ending in code, a long error, ok and stopped at once',
+    steps: [
+      ['hook', 'activity', 'Idle words'],
+      ['world', { busy: true }],
+      ['hook', 'turnStart', user('Edges')],
+      ['hook', 'entry', tool('t9', 'done', { name: 'claim_issue' })],
+      ['hook', 'turnEnd', ok('All set.\n\n```\nnpm test\n```')],
+      ['tick'],
+      ['hook', 'turnStart', user('Long')],
+      ['hook', 'turnEnd', { ok: false, summary: '', error: 'E'.repeat(400) }],
+      ['hook', 'turnStart', user('Both')],
+      ['hook', 'turnEnd', { ok: true, stopped: true, summary: '' }],
+      ['tick'],
+    ],
+  },
+  {
+    name: 'a user\'s wake-up is the user\'s turn for mid-turn mail, which keeps the last 20; peer work on local mail is not paired',
+    world: {
+      userWakesSent: [A],
+      messages: [{ id: 'mn', conversationId: 'c1' }],
+      urgent: Array.from({ length: 21 }, (_, n) => mail(`mw${n}`, 'Bo', `Note ${n}.`)),
+    },
+    steps: [
+      ['world', { busy: true }],
+      ['hook', 'turnStart', { summary: 'Wake-up from PodCode', source: 'system' }],
+      ['midTurnMail'],
+      ['hook', 'turnEnd', ok('Woke.')],
+      ['hook', 'turnStart', { summary: 'Local mail', source: 'agent', fromAgentId: 'x', messageId: 'mn' }],
     ],
   },
 ];

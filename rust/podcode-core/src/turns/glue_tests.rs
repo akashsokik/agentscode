@@ -459,7 +459,7 @@ fn run_case(case: &Value) {
 fn replays_typescripts_turn_glue() {
     let cases: Value = serde_json::from_str(include_str!("../../testdata/turns/glue_cases.json")).expect("glue_cases.json");
     let cases = cases.as_array().expect("cases");
-    assert_eq!(cases.len(), 16);
+    assert_eq!(cases.len(), 18);
     for case in cases {
         run_case(case);
     }

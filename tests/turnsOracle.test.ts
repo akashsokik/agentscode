@@ -35,5 +35,5 @@ test('the send-id fixtures still match TypeScript', { timeout: 90_000 }, async (
 
 test('the turn-loop glue traces still match TypeScript', { timeout: 90_000 }, async () => {
   const { stdout } = await check('glue_oracle.mjs');
-  assert.match(stdout, /16 cases, 148 steps match glue_cases\.json/);
+  assert.match(stdout, /18 cases, 164 steps match glue_cases\.json/);
 });
