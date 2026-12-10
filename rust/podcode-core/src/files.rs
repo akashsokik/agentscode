@@ -267,6 +267,22 @@ pub fn simple_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b' ')
 }
 
+/// Node's message for an fs error it words the same everywhere (`${code}: ${description},
+/// ${syscall} '${path}'`): a missing path, a file where a folder was asked, or no permission. None
+/// for any other error, whose words only Node knows (ACH-403).
+pub fn node_fs_message(e: &std::io::Error, syscall: &str, path: &Path) -> Option<String> {
+    let (code, description) = match e.kind() {
+        std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory"),
+        std::io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory"),
+        std::io::ErrorKind::PermissionDenied => ("EACCES", "permission denied"),
+        _ => return None,
+    };
+    Some(format!("{code}: {description}, {syscall} '{}'", path.display()))
+}
+
+/// The prefix of list_dirs' refusals that carry Node's own words (node_fs_message).
+pub const NODE_WORDED_FOLDER: [&str; 3] = ["Cannot open that folder: ENOENT: ", "Cannot open that folder: ENOTDIR: ", "Cannot open that folder: EACCES: "];
+
 pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, ApiError> {
     let input = input.trim();
     let raw = if input == "~" {
@@ -289,8 +305,10 @@ pub fn list_dirs(input: &str, show_hidden: bool, home: &Path) -> Result<Value, A
         "Gemfile",
         "pom.xml",
     ];
-    let entries = fs::read_dir(&dir)
-        .map_err(|e| ApiError::new(400, format!("Cannot open that folder: {e}")))?;
+    let entries = fs::read_dir(&dir).map_err(|e| {
+        let words = node_fs_message(&e, "scandir", &dir).unwrap_or_else(|| e.to_string());
+        ApiError::new(400, format!("Cannot open that folder: {words}"))
+    })?;
     let mut dirs = Vec::new();
     for item in entries {
         let e = item.map_err(|e| ApiError::new(400, format!("Cannot open that folder: {e}")))?;
