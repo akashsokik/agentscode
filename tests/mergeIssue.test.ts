@@ -209,7 +209,7 @@ test('ACH-223 L2: the merge\'s own checks run without a pending desktop build\'s
 
 // ACH-395: the gate's clocks. Each check here is a real `npm run` of a tiny script in a folder of its own.
 // Long by default: npm alone can take seconds to start on a loaded machine.
-const TIMING: MergeCheckTiming = { timeoutMs: 60_000, queueMaxMs: 60_000, lateMs: 5_000, graceMs: 30_000 };
+const TIMING: MergeCheckTiming = { timeoutMs: 60_000, queueMaxMs: 60_000, lateMs: 5_000, graceMs: 30_000, drainMs: 10_000 };
 /** The stall tests' timing: a deadline they stall past, and a timer 0.5 s late means that stall. */
 const STALLED: MergeCheckTiming = { ...TIMING, timeoutMs: 400, lateMs: 500 };
 function scripted(t: { after: (fn: () => void) => void }, body: string) {
