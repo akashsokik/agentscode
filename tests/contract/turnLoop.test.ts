@@ -244,6 +244,29 @@ test('a turn on a project sets where the agent works: the project, its folder an
   }
 });
 
+test('a channel post that names an agent starts its turn, and the reply goes into the post\'s thread', async () => {
+  const t = await start();
+  try {
+    const ada = await agentOn(t, 'Ada');
+    const channel = await t.api.createChannel({ name: 'build', memberIds: [ada.id] });
+    const root = await t.api.post(channel.id, { text: 'Ada, is the build green?', mentions: [ada.id] });
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: 'Ada, is the build green?' });
+    await turn.complete('The build is green.');
+    // channels.turnEnded: the reply is the agent's post in the thread it was asked in.
+    type Post = { id: string; text: string; threadId?: string | null };
+    let reply: Post | undefined;
+    for (let i = 0; i < 100 && !reply; i++) {
+      const posts = (await t.api.channelPosts(channel.id)) as Post[];
+      reply = posts.find(p => p.text === 'The build is green.');
+      if (!reply) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(reply, 'the reply was posted');
+    assert.equal(reply.threadId, root.id, 'in the post\'s thread');
+  } finally {
+    await t.stop();
+  }
+});
+
 test('a prompt queued behind a turn survives a restart; the cut turn is not run again', async () => {
   const t = await start();
   try {
