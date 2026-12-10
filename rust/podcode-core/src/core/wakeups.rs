@@ -53,6 +53,16 @@ const PODCODE_TURNS_IN_FLIGHT: usize = 2;
 
 pub fn set_contract_run(accepted: bool) {
     CONTRACT_RUN.store(accepted, Ordering::SeqCst);
+    // server/contract.ts contractClockStart (ACH-441): where a contract run's clock starts, ahead of
+    // the wall clock, so a test can pin the time of day quiet hours read.
+    if accepted {
+        if let Some(ms) = std::env::var("PODCODE_CONTRACT_CLOCK_MS").ok().filter(|v| !v.is_empty()) {
+            match ms.parse::<f64>() {
+                Ok(ms) if ms.is_finite() && (0.0..=MAX_ADVANCE_MS).contains(&ms) => { ADVANCED_MS.store(ms as i64, Ordering::SeqCst); }
+                _ => eprintln!("podcode-core: PODCODE_CONTRACT_CLOCK_MS must be a number of milliseconds from 0 to {}; the clock starts at the wall clock.", MAX_ADVANCE_MS as i64),
+            }
+        }
+    }
 }
 
 pub fn contract_run() -> bool {

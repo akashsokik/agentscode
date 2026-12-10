@@ -33,6 +33,7 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { GOLDEN_DIR, RECORD } from './golden.ts';
 import { ERAS, HOMES_DIR, seedHome, type Era } from './homes/homes.ts';
+import { atLocalNoon } from './clock.ts';
 import { differences, Normaliser } from './normalise.ts';
 import { coreKind, start, targetKind, type HttpResult, type StartOptions, type Target } from './target.ts';
 
@@ -309,6 +310,7 @@ async function rollback(t: Target): Promise<Target> {
   await stopKeeping(t);
   try {
     return await startUnder('ts', {
+      env: AT_NOON,
       seed: (data, run) => {
         copyRun(t.run, run, t.home, data);
         copyRun(t.run, run, path.join(t.run, 'files'), path.join(run, 'files'));
@@ -411,6 +413,9 @@ function checkRule3(expected: Files, actual: Files, where: string): void {
 
 const skip = targetKind() === 'url' ? 'a url target cannot be seeded' : false;
 
+/** The homes keep quiet hours (22:00 to 07:00): every server of this file starts at local noon (ACH-441). */
+const AT_NOON = atLocalNoon();
+
 for (const era of ERAS) {
   test(`home ${era}: boot, a round and a rollback to core=ts under core=${CORE} write what core=ts writes`, { skip }, async (tc: TestContext) => {
     if (RECORD && targetKind() !== 'ts') throw new Error('Goldens are recorded from the TS server: set PODCODE_CONTRACT_TARGET=ts with PODCODE_CONTRACT_RECORD=1.');
@@ -429,7 +434,7 @@ for (const era of ERAS) {
     const noEngines = enginesMissing();
     const check = (name: string, fn: () => void) => tc.test(name, { todo: gap(name) }, fn);
 
-    let t: Target | null = await start({ seed: seedHome(era) });
+    let t: Target | null = await start({ seed: seedHome(era), env: AT_NOON });
     try {
       for (const stage of STAGES) {
         if (stage !== 'boot' && noEngines) {
