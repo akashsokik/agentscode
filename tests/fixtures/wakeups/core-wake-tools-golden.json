@@ -1,0 +1,1527 @@
+{
+  "now": 1800000000000,
+  "tokens": {
+    "a1": "u10u11",
+    "b2": "u14u15"
+  },
+  "turns": {
+    "a1": {
+      "busy": true,
+      "userTurn": true
+    },
+    "b2": {
+      "busy": true,
+      "userTurn": false
+    }
+  },
+  "start": {
+    "state.json": "{\"version\":1,\"agents\":[{\"id\":\"a1\",\"name\":\"Ada\",\"role\":\"dev\",\"engine\":\"claude\",\"projectIds\":null,\"status\":\"working\",\"autonomy\":\"full\",\"instructions\":\"\",\"avatar\":{\"shape\":\"dome\",\"color\":\"rose\",\"eyes\":\"tall\"},\"dreaming\":true,\"home\":\"<ROOT>/.podcode/agents/a1\",\"activity\":\"Thinking\",\"currentTask\":{\"summary\":\"Task for a1\",\"source\":\"user\",\"entryId\":\"u9\"},\"queued\":0,\"turnStartedAt\":1800000000000,\"unread\":false,\"lastActiveAt\":1800000000000,\"error\":null,\"projectId\":null},{\"id\":\"b2\",\"name\":\"Bo\",\"role\":\"dev\",\"engine\":\"claude\",\"projectIds\":null,\"status\":\"working\",\"autonomy\":\"full\",\"instructions\":\"\",\"avatar\":{\"shape\":\"disc\",\"color\":\"coral\",\"eyes\":\"round\"},\"dreaming\":true,\"home\":\"<ROOT>/.podcode/agents/b2\",\"activity\":\"Thinking\",\"currentTask\":{\"summary\":\"Task for b2\",\"source\":\"podcode\",\"entryId\":\"u13\"},\"queued\":0,\"turnStartedAt\":1800000000000,\"unread\":false,\"lastActiveAt\":1800000000000,\"error\":null,\"projectId\":null}],\"projects\":[{\"id\":\"p1\",\"name\":\"App\",\"path\":\"<ROOT>\",\"code\":\"PRJ\",\"exists\":true,\"isGit\":false}],\"settings\":{\"messageLimit\":12,\"awareness\":\"all\",\"shareActivity\":true,\"autoTeamContext\":true,\"browserEval\":false,\"superWake\":true,\"superMaxWakesPerHour\":6,\"wakeCapZeroIsUnlimited\":true,\"superQuietFrom\":\"22:00\",\"superQuietTo\":\"08:00\",\"superNotify\":true,\"superDailyBudgetUsd\":10,\"superMaxCreatesPerDay\":25,\"superAutonomy\":\"full\",\"superAskFirst\":{\"deleteData\":true,\"outsideAccounts\":true,\"removeUserAgents\":true,\"forcePush\":true},\"superPaused\":true},\"messages\":[],\"conversations\":[],\"superPending\":[],\"channels\":[]}",
+    "super.json": "{\"asks\":[],\"log\":[],\"wakes\":[],\"issues\":[{\"id\":\"u2\",\"key\":\"PRJ-1\",\"text\":\"Watch the release labels.\",\"projectId\":\"p1\",\"status\":\"queued\",\"order\":0,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\"},{\"id\":\"u6\",\"key\":\"PRJ-3\",\"text\":\"Write the notes.\",\"projectId\":\"p1\",\"status\":\"queued\",\"order\":1,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\"},{\"id\":\"u4\",\"key\":\"PRJ-2\",\"text\":\"Ship the footer.\",\"projectId\":\"p1\",\"status\":\"done\",\"order\":1,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\",\"doneAt\":1800000000000}],\"goals\":[{\"id\":\"u2\",\"key\":\"PRJ-1\",\"text\":\"Watch the release labels.\",\"projectId\":\"p1\",\"status\":\"queued\",\"order\":0,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\"},{\"id\":\"u6\",\"key\":\"PRJ-3\",\"text\":\"Write the notes.\",\"projectId\":\"p1\",\"status\":\"queued\",\"order\":1,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\"},{\"id\":\"u4\",\"key\":\"PRJ-2\",\"text\":\"Ship the footer.\",\"projectId\":\"p1\",\"status\":\"done\",\"order\":1,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\",\"doneAt\":1800000000000}],\"issueKeys\":{\"PRJ\":3},\"issuesWrite\":\"u8\",\"routines\":[]}\n",
+    "issues.json": "{\"issues\":[{\"id\":\"u2\",\"key\":\"PRJ-1\",\"title\":\"Watch the release labels.\",\"text\":\"Watch the release labels.\",\"projectId\":\"p1\",\"status\":\"todo\",\"priority\":\"none\",\"labels\":[],\"relations\":[],\"order\":0,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\",\"activity\":[{\"at\":1800000000000,\"by\":{\"kind\":\"user\"},\"kind\":\"created\"}]},{\"id\":\"u6\",\"key\":\"PRJ-3\",\"title\":\"Write the notes.\",\"text\":\"Write the notes.\",\"projectId\":\"p1\",\"status\":\"todo\",\"priority\":\"none\",\"labels\":[],\"relations\":[],\"order\":1,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\",\"activity\":[{\"at\":1800000000000,\"by\":{\"kind\":\"user\"},\"kind\":\"created\"}]},{\"id\":\"u4\",\"key\":\"PRJ-2\",\"title\":\"Ship the footer.\",\"text\":\"Ship the footer.\",\"projectId\":\"p1\",\"status\":\"done\",\"priority\":\"none\",\"labels\":[],\"relations\":[],\"order\":1,\"createdAt\":1800000000000,\"updatedAt\":1800000000000,\"by\":\"user\",\"activity\":[{\"at\":1800000000000,\"by\":{\"kind\":\"user\"},\"kind\":\"created\"},{\"at\":1800000000000,\"by\":{\"kind\":\"user\"},\"kind\":\"status\",\"from\":\"todo\",\"to\":\"done\"}],\"doneAt\":1800000000000}],\"issueKeys\":{\"PRJ\":3},\"legacy\":\"3232f47d3959ea7c\",\"write\":\"u8\"}\n"
+  },
+  "steps": [
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "10m",
+        "note": "Check the exporter CI run."
+      },
+      "out": {
+        "ok": {
+          "scheduled": {
+            "id": "cb-u1",
+            "due": "2027-01-15T08:10:00.000Z",
+            "note": "Check the exporter CI run."
+          },
+          "pending": [
+            {
+              "id": "cb-u1",
+              "due": "2027-01-15T08:10:00.000Z",
+              "note": "Check the exporter CI run."
+            }
+          ],
+          "note": "PodCode wakes you around 08:10 with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "2h",
+        "note": "Look at the release again."
+      },
+      "out": {
+        "ok": {
+          "scheduled": {
+            "id": "cb-u2",
+            "due": "2027-01-15T10:00:00.000Z",
+            "note": "Look at the release again."
+          },
+          "pending": [
+            {
+              "id": "cb-u1",
+              "due": "2027-01-15T08:10:00.000Z",
+              "note": "Check the exporter CI run."
+            },
+            {
+              "id": "cb-u2",
+              "due": "2027-01-15T10:00:00.000Z",
+              "note": "Look at the release again."
+            }
+          ],
+          "note": "PodCode wakes you around 10:00 with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "30s",
+        "note": "Too soon."
+      },
+      "out": {
+        "status": 400,
+        "error": "in is from 1 minute to 24 hours: a number of minutes, or like 10m, 2h or 1h30m."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {},
+      "out": {
+        "status": 400,
+        "error": "Give in (from 1 minute to 24 hours: minutes, or like 10m, 2h or 1h30m) and a note to yourself."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": 90,
+        "note": "Ninety minutes, as a number."
+      },
+      "out": {
+        "ok": {
+          "scheduled": {
+            "id": "cb-u3",
+            "due": "2027-01-15T09:30:00.000Z",
+            "note": "Ninety minutes, as a number."
+          },
+          "pending": [
+            {
+              "id": "cb-u1",
+              "due": "2027-01-15T08:10:00.000Z",
+              "note": "Check the exporter CI run."
+            },
+            {
+              "id": "cb-u2",
+              "due": "2027-01-15T10:00:00.000Z",
+              "note": "Look at the release again."
+            },
+            {
+              "id": "cb-u3",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as a number."
+            }
+          ],
+          "note": "PodCode wakes you around 09:30 with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "1h30m",
+        "note": "Ninety minutes, as text."
+      },
+      "out": {
+        "ok": {
+          "scheduled": {
+            "id": "cb-u4",
+            "due": "2027-01-15T09:30:00.000Z",
+            "note": "Ninety minutes, as text."
+          },
+          "pending": [
+            {
+              "id": "cb-u1",
+              "due": "2027-01-15T08:10:00.000Z",
+              "note": "Check the exporter CI run."
+            },
+            {
+              "id": "cb-u2",
+              "due": "2027-01-15T10:00:00.000Z",
+              "note": "Look at the release again."
+            },
+            {
+              "id": "cb-u3",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as a number."
+            },
+            {
+              "id": "cb-u4",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as text."
+            }
+          ],
+          "note": "PodCode wakes you around 09:30 with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "25h",
+        "note": "Too late."
+      },
+      "out": {
+        "status": 400,
+        "error": "in is from 1 minute to 24 hours: a number of minutes, or like 10m, 2h or 1h30m."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "24h",
+        "note": "The fifth."
+      },
+      "out": {
+        "ok": {
+          "scheduled": {
+            "id": "cb-u5",
+            "due": "2027-01-16T08:00:00.000Z",
+            "note": "The fifth."
+          },
+          "pending": [
+            {
+              "id": "cb-u1",
+              "due": "2027-01-15T08:10:00.000Z",
+              "note": "Check the exporter CI run."
+            },
+            {
+              "id": "cb-u2",
+              "due": "2027-01-15T10:00:00.000Z",
+              "note": "Look at the release again."
+            },
+            {
+              "id": "cb-u3",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as a number."
+            },
+            {
+              "id": "cb-u4",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as text."
+            },
+            {
+              "id": "cb-u5",
+              "due": "2027-01-16T08:00:00.000Z",
+              "note": "The fifth."
+            }
+          ],
+          "note": "PodCode wakes you around 08:00 with your note, once you are idle. It is part of the user's work, so quiet hours, the pause and the daily budget do not hold it."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "5m",
+        "note": "A sixth is one too many."
+      },
+      "out": {
+        "status": 409,
+        "error": "You have 5 check-backs pending, the most there can be. cancel_checkback one first."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u1",
+              "at": 1800000000000,
+              "dueAt": 1800000600000,
+              "note": "Check the exporter CI run.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "cancel_checkback",
+      "args": {
+        "id": "cb-u1"
+      },
+      "out": {
+        "ok": {
+          "canceled": "cb-u1",
+          "pending": [
+            {
+              "id": "cb-u2",
+              "due": "2027-01-15T10:00:00.000Z",
+              "note": "Look at the release again."
+            },
+            {
+              "id": "cb-u3",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as a number."
+            },
+            {
+              "id": "cb-u4",
+              "due": "2027-01-15T09:30:00.000Z",
+              "note": "Ninety minutes, as text."
+            },
+            {
+              "id": "cb-u5",
+              "due": "2027-01-16T08:00:00.000Z",
+              "note": "The fifth."
+            }
+          ]
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "cancel_checkback",
+      "args": {
+        "id": "cb-nope"
+      },
+      "out": {
+        "status": 404,
+        "error": "No pending check-back cb-nope. Yours: cb-u2, cb-u3, cb-u4, cb-u5."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "cancel_checkback",
+      "args": {},
+      "out": {
+        "status": 400,
+        "error": "Give the id of a pending check-back (schedule_checkback returned it)."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": null,
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "15m",
+        "note": "An automatic follow-up."
+      },
+      "out": {
+        "ok": {
+          "scheduled": {
+            "id": "cb-u6",
+            "due": "2027-01-15T08:15:00.000Z",
+            "note": "An automatic follow-up."
+          },
+          "pending": [
+            {
+              "id": "cb-u6",
+              "due": "2027-01-15T08:15:00.000Z",
+              "note": "An automatic follow-up."
+            }
+          ],
+          "note": "PodCode wakes you around 08:15 with your note, once you are idle and quiet hours, the pause and the daily budget allow."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "watch_issue",
+      "args": {
+        "issue_id": "PRJ-1",
+        "on": [
+          "labels"
+        ],
+        "note": "Recheck the release."
+      },
+      "out": {
+        "ok": {
+          "watching": {
+            "issue": "PRJ-1",
+            "on": [
+              "labels"
+            ],
+            "note": "Recheck the release."
+          },
+          "watches": 1,
+          "note": "Events by others wake you once, on the minute, when you are idle (at most once every 5 minutes for this watch)."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u2",
+              "on": [
+                "labels"
+              ],
+              "at": 1800000000000,
+              "note": "Recheck the release."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "watch_issue",
+      "args": {
+        "issue_id": "PRJ-99"
+      },
+      "out": {
+        "status": 404,
+        "error": "No issue PRJ-99. Give its id or key (list_issues)."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u2",
+              "on": [
+                "labels"
+              ],
+              "at": 1800000000000,
+              "note": "Recheck the release."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "watch_issue",
+      "args": {
+        "issue_id": "PRJ-2"
+      },
+      "out": {
+        "status": 409,
+        "error": "PRJ-2 is done already; there is nothing left to watch."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u2",
+              "on": [
+                "labels"
+              ],
+              "at": 1800000000000,
+              "note": "Recheck the release."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "watch_issue",
+      "args": {
+        "issue_id": "PRJ-1",
+        "on": [
+          "nonsense"
+        ]
+      },
+      "out": {
+        "status": 400,
+        "error": "Give issue_id, and optionally on (any of status, labels, reply, blocker) and a note."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u2",
+              "on": [
+                "labels"
+              ],
+              "at": 1800000000000,
+              "note": "Recheck the release."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "watch_issue",
+      "args": {
+        "issue_id": "prj-1",
+        "on": [
+          "status",
+          "comment"
+        ]
+      },
+      "out": {
+        "status": 400,
+        "error": "Give issue_id, and optionally on (any of status, labels, reply, blocker) and a note."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": null
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u2",
+              "on": [
+                "labels"
+              ],
+              "at": 1800000000000,
+              "note": "Recheck the release."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caller": "a1",
+      "token": "u10u11",
+      "tool": "watch_issue",
+      "args": {
+        "issue_id": "PRJ-3",
+        "note": "For the user."
+      },
+      "out": {
+        "ok": {
+          "watching": {
+            "issue": "PRJ-3",
+            "on": [
+              "status",
+              "labels",
+              "reply",
+              "blocker"
+            ],
+            "note": "For the user."
+          },
+          "watches": 1,
+          "note": "Events by others wake you once, on the minute, when you are idle (at most once every 5 minutes for this watch)."
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u6",
+              "on": [
+                "status",
+                "labels",
+                "reply",
+                "blocker"
+              ],
+              "at": 1800000000000,
+              "note": "For the user.",
+              "forUser": true
+            }
+          ]
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u2",
+              "on": [
+                "labels"
+              ],
+              "at": 1800000000000,
+              "note": "Recheck the release."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "unwatch_issue",
+      "args": {
+        "issue_id": "PRJ-1"
+      },
+      "out": {
+        "ok": {
+          "unwatched": "PRJ-1",
+          "watches": 0
+        }
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u6",
+              "on": [
+                "status",
+                "labels",
+                "reply",
+                "blocker"
+              ],
+              "at": 1800000000000,
+              "note": "For the user.",
+              "forUser": true
+            }
+          ]
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "unwatch_issue",
+      "args": {
+        "issue_id": "PRJ-1"
+      },
+      "out": {
+        "status": 404,
+        "error": "You do not watch PRJ-1."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u6",
+              "on": [
+                "status",
+                "labels",
+                "reply",
+                "blocker"
+              ],
+              "at": 1800000000000,
+              "note": "For the user.",
+              "forUser": true
+            }
+          ]
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "b2",
+      "token": "u14u15",
+      "tool": "unwatch_issue",
+      "args": {},
+      "out": {
+        "status": 400,
+        "error": "Give the issue_id you watch."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u6",
+              "on": [
+                "status",
+                "labels",
+                "reply",
+                "blocker"
+              ],
+              "at": 1800000000000,
+              "note": "For the user.",
+              "forUser": true
+            }
+          ]
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": null
+        }
+      }
+    },
+    {
+      "caller": "nobody",
+      "token": "not-a-token",
+      "tool": "schedule_checkback",
+      "args": {
+        "in": "10m",
+        "note": "No token."
+      },
+      "out": {
+        "status": 401,
+        "error": "Agent credentials expired."
+      },
+      "lists": {
+        "a1": {
+          "checkbacks": [
+            {
+              "id": "cb-u2",
+              "at": 1800000000000,
+              "dueAt": 1800007200000,
+              "note": "Look at the release again.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u3",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as a number.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u4",
+              "at": 1800000000000,
+              "dueAt": 1800005400000,
+              "note": "Ninety minutes, as text.",
+              "forUser": true
+            },
+            {
+              "id": "cb-u5",
+              "at": 1800000000000,
+              "dueAt": 1800086400000,
+              "note": "The fifth.",
+              "forUser": true
+            }
+          ],
+          "watches": [
+            {
+              "issueId": "u6",
+              "on": [
+                "status",
+                "labels",
+                "reply",
+                "blocker"
+              ],
+              "at": 1800000000000,
+              "note": "For the user.",
+              "forUser": true
+            }
+          ]
+        },
+        "b2": {
+          "checkbacks": [
+            {
+              "id": "cb-u6",
+              "at": 1800000000000,
+              "dueAt": 1800000900000,
+              "note": "An automatic follow-up."
+            }
+          ],
+          "watches": null
+        }
+      }
+    }
+  ]
+}
