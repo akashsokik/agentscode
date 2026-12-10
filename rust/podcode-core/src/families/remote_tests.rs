@@ -221,6 +221,31 @@ async fn off_by_default_settings_answer_and_nothing_listens() {
     assert!(d.reached("/").is_empty(), "nothing went to TypeScript");
 }
 
+/// The family switched on (by rust.json, or by core=rust, where every family is the core's) is not
+/// remote access turned on: only remote.json's switch opens a port, as TypeScript's RemoteControl
+/// decides it. Without it, nothing listens, on any address.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_family_on_never_opens_a_port_by_itself() {
+    let d = door(Some(KEY)).await;
+    let remote = d.family.remote.get().expect("booted").clone();
+    assert!(remote.inner.lock().unwrap().lan.running.is_none(), "booted with remote access off: nothing bound");
+    // A remote.json that names an address and port but is switched off binds nothing either.
+    let port = free_port().await;
+    let dir = d.front.context.data_dir.clone();
+    std::fs::write(dir.join("remote.json"), format!("{{\n  \"enabled\": false,\n  \"address\": \"{STANDS_FOR}\",\n  \"port\": {port}\n}}\n")).unwrap();
+    let again = Remote::new(&d.front, Some(STANDS_FOR.into()), stand_in_check());
+    again.start();
+    assert!(again.inner.lock().unwrap().lan.running.is_none());
+    assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err(), "nothing listens");
+    // Switched on in remote.json: then, and only then, it listens.
+    std::fs::write(dir.join("remote.json"), format!("{{\n  \"enabled\": true,\n  \"address\": \"{STANDS_FOR}\",\n  \"port\": {port}\n}}\n")).unwrap();
+    let on = Remote::new(&d.front, Some(STANDS_FOR.into()), stand_in_check());
+    on.start();
+    assert!(on.inner.lock().unwrap().lan.running.is_some());
+    assert!(TcpStream::connect(("127.0.0.1", port)).await.is_ok());
+    on.stop();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_front_door_never_passes_the_internal_prefix() {
     let d = door(Some(KEY)).await;

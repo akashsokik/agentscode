@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, DEV_WEB_PORT, DIST_DIR, HOST, IN_DESKTOP_APP, PORT, PUBLIC_PORT, detectEngine } from './config.ts';
 import { handPushGuardToRust } from './pushGuard.ts';
-import { familyOwner, readRustSwitches, remoteInRust as remoteOwnedByRust } from './rustSwitches.ts';
+import { familyInRust, readRustSwitches } from './rustSwitches.ts';
 import { takeContract } from './contract.ts';
 import { attachParentPort, writeBridgeToken } from './browserBridge.ts';
 import { createServer } from './app.ts';
@@ -58,10 +58,11 @@ if (ownership.rust) {
 // parentPort, which adds it to its windows' requests; never to a file or the agents' env. Main
 // can ask again (after a reload, say). Without the desktop app, a one-time sign-in link instead.
 const userKey = new UserKey(contract?.key);
-// rust.json's front door and "process" family on Rust: podcode-core owns the push guard (ACH-268), asked
-// at the public port with the user's key (main gives the core the same key). Before the manager installs it.
+// rust.json's front door and "process" family on Rust, or the core on Rust (every family then,
+// ACH-381): podcode-core owns the push guard (ACH-268), asked at the public port with the user's key
+// (main gives the core the same key). Before the manager installs it.
 const switches = readRustSwitches(DATA_DIR);
-if (switches.front === 'rust' && familyOwner(switches, 'process') === 'rust') handPushGuardToRust({ url: `http://127.0.0.1:${PUBLIC_PORT}`, key: userKey.token });
+if (familyInRust(switches, 'process', PUBLIC_PORT !== PORT)) handPushGuardToRust({ url: `http://127.0.0.1:${PUBLIC_PORT}`, key: userKey.token });
 const store = new Store();
 store.load();
 const hub = new Hub();
@@ -110,9 +111,10 @@ manager.buildInfo = () => readBuildInfo(DIST_DIR);
 const remoteAccess = new RemoteAccess(store.dataDir);
 // ACH-373: with rust.json's "remote" family on Rust, podcode-core owns the LAN listener, pairing and
 // remote.json; this server only answers what it forwards, at INTERNAL_REMOTE_PREFIX, and never binds,
-// pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). Off by
+// pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). It decides
+// as family.rs enabled() does: under core=rust every family is the core's, remote access too. Off by
 // default: then nothing here changes.
-const remoteInRust = remoteOwnedByRust(switches, PUBLIC_PORT !== PORT);
+const remoteInRust = familyInRust(switches, 'remote', PUBLIC_PORT !== PORT);
 if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
@@ -127,8 +129,8 @@ const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ m
 // ACH-376: with the front door and the "remote" family on Rust and the core here, podcode-core holds
 // the machines (families/machines.rs). This server then keeps no Machines, only what the manager reads
 // of them (RustMachines) and the bridge to the desktop app's safeStorage and LAN relays.
-// Remote access's own condition (rustSwitches.ts remoteInRust: the front door, front=rust and the
-// family), and the core here: under "core": "rust" the family stands aside and this server keeps them.
+// Remote access's own condition (rustSwitches.ts familyInRust(switches, 'remote', …): the front door,
+// front=rust and the family), and the core here: under "core": "rust" the family stands aside and this server keeps them.
 const machinesInRust = remoteInRust && !coreIsRust(DATA_DIR);
 const sealer = parentPort ? parentPortSealer(parentPort) : plainSealer;
 const rustMachines = machinesInRust ? new RustMachines({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;

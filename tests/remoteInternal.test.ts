@@ -15,7 +15,7 @@ import { createInternalRemote, DEVICE_HEADER, IDENTITY_PATH, INTERNAL_REMOTE_PRE
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_HEADER, UserKey } from '../server/userAuth.ts';
-import { remoteInRust } from '../server/rustSwitches.ts';
+import { familyInRust, type Owner, type RustSwitches } from '../server/rustSwitches.ts';
 import { tempDir } from './helpers.ts';
 
 // ACH-373 (R12d): with rust.json's "remote" family on Rust, podcode-core owns the LAN listener and
@@ -80,7 +80,8 @@ test('forwarded requests need the user key and a paired device, both, or are 403
     const before = fs.readFileSync(h.remoteFile, 'utf8');
     const state = `${INTERNAL_REMOTE_PREFIX}/api/state`;
     // Neither, the key alone, the device alone, an unknown device, a malformed one: all refused.
-    for (const headers of [{}, { [USER_HEADER]: h.key }, { [DEVICE_HEADER]: h.device }, { [USER_HEADER]: h.key, [DEVICE_HEADER]: 'dev_ffffffffffffffff' }, { [USER_HEADER]: h.key, [DEVICE_HEADER]: '../remote' }, { [USER_HEADER]: 'wrong', [DEVICE_HEADER]: h.device }]) {
+    const refused: Record<string, string>[] = [{}, { [USER_HEADER]: h.key }, { [DEVICE_HEADER]: h.device }, { [USER_HEADER]: h.key, [DEVICE_HEADER]: 'dev_ffffffffffffffff' }, { [USER_HEADER]: h.key, [DEVICE_HEADER]: '../remote' }, { [USER_HEADER]: 'wrong', [DEVICE_HEADER]: h.device }];
+    for (const headers of refused) {
       const r = await call(h.port, 'GET', state, headers);
       assert.equal(r.status, 403, JSON.stringify(headers));
     }
@@ -157,11 +158,12 @@ test('with the family off (the default) there is no internal remote app: /__remo
   }
 });
 
-test('remote access is podcode-core\'s only with the family on Rust and podcode-core the front door', () => {
-  const switches = (front: 'ts' | 'rust', remote?: 'ts' | 'rust') => ({ front, families: remote ? { remote } : {}, engines: {}, core: 'ts' as const });
-  assert.equal(remoteInRust(switches('rust', 'rust'), true), true);
-  assert.equal(remoteInRust(switches('rust', 'rust'), false), false, 'no front door running: nothing in Rust would listen');
-  assert.equal(remoteInRust(switches('ts', 'rust'), true), false, 'the family alone is not enough');
-  assert.equal(remoteInRust(switches('rust', 'ts'), true), false);
-  assert.equal(remoteInRust(switches('rust'), true), false, 'off by default');
+test('remote access is podcode-core\'s as family.rs enabled() says: its front door, and core=rust or the family on Rust', () => {
+  const switches = (front: Owner, core: Owner, families: Record<string, Owner> = {}): RustSwitches => ({ front, core, families, engines: {} });
+  assert.equal(familyInRust(switches('rust', 'ts', { remote: 'rust' }), 'remote', true), true);
+  assert.equal(familyInRust(switches('rust', 'rust'), 'remote', true), true, 'core=rust: every family is podcode-core\'s (ACH-345), remote access too');
+  assert.equal(familyInRust(switches('rust', 'ts', { remote: 'rust' }), 'remote', false), false, 'no front door running: nothing in Rust would listen');
+  assert.equal(familyInRust(switches('ts', 'ts', { remote: 'rust' }), 'remote', true), false, 'the family alone is not enough');
+  assert.equal(familyInRust(switches('rust', 'ts', { remote: 'ts' }), 'remote', true), false);
+  assert.equal(familyInRust(switches('rust', 'ts'), 'remote', true), false, 'off by default');
 });

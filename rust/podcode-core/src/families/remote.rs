@@ -112,6 +112,10 @@ impl Family for RemoteFamily {
     }
 
     fn boot(&self, front: &Arc<Front>) {
+        // Once: a second call (two boot loops after a merge, say) never loads remote.json again.
+        if self.remote.get().is_some() {
+            return;
+        }
         let loopback = contract_loopback(CONTRACT_RUN.get().copied().unwrap_or(false), std::env::var("PODCODE_CONTRACT_REMOTE_LOOPBACK").ok().as_deref());
         let remote = Remote::new(front, loopback, remote_local_network::system());
         if self.remote.set(remote.clone()).is_ok() {

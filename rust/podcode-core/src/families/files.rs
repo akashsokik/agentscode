@@ -144,6 +144,55 @@ fn root(data: &Path, q: &HashMap<String, String>) -> Option<(PathBuf, Option<Str
     root.is_dir().then_some((root, base))
 }
 
+/**
+ * TS's refusals that Rust can prove exactly (ACH-379): the fixed messages of server/workspace.ts and
+ * manager.ts. An error carrying an OS message (whose text Node words differently) is never answered
+ * here; it still goes to TypeScript.
+ */
+const TS_REFUSALS: [&str; 7] = [
+    "That path is outside the workspace.",
+    "That file no longer exists.",
+    "That path is not a folder.",
+    "That path is not a file.",
+    "No agent with that id.",
+    "No project with that id.",
+    "Choose an agent or a project.",
+];
+
+fn proven_refusal(e: files::ApiError) -> Option<files::ApiError> {
+    TS_REFUSALS.contains(&e.message.as_str()).then_some(e)
+}
+
+/**
+ * Why rootOf (server/app.ts) refuses, when Rust can say for sure: no agent or project given (400), or
+ * an id that names none (404). A paired machine's id (R12), a folder (Work) or an unreadable
+ * state.json is never decided here.
+ */
+fn root_refusal(data: &Path, q: &HashMap<String, String>) -> Option<files::ApiError> {
+    if q.get("folder").is_some_and(|f| !f.is_empty()) {
+        return None;
+    }
+    let plain = |id: &str| !id.is_empty() && !id.contains('/') && !id.contains("--");
+    let state: Value =
+        serde_json::from_slice(&std::fs::read(data.join("state.json")).ok()?).ok()?;
+    if let Some(agent) = q.get("agent").filter(|s| !s.is_empty()) {
+        return (plain(agent) && by_id(&state, "agents", agent).is_none())
+            .then(|| files::ApiError::new(404, "No agent with that id."));
+    }
+    match q.get("project").filter(|s| !s.is_empty()) {
+        Some(project) => (plain(project) && by_id(&state, "projects", project).is_none())
+            .then(|| files::ApiError::new(404, "No project with that id.")),
+        None => Some(files::ApiError::new(400, "Choose an agent or a project.")),
+    }
+}
+
+/** What a read route found: an answer, a refusal with TS's exact status and words, or neither. */
+enum Outcome {
+    Answer(Value),
+    Refuse(files::ApiError),
+    Decline,
+}
+
 impl Family for Files {
     fn name(&self) -> &'static str {
         "files"
@@ -249,33 +298,59 @@ impl Family for Files {
             let route = req.uri().path().trim_end_matches('/').to_owned();
             let data = ctx.data_dir.clone();
             let head = req.method() == Method::HEAD;
-            let value = tokio::task::spawn_blocking(move || {
+            let outcome = tokio::task::spawn_blocking(move || {
+                let answer = |v: Option<Value>| v.map_or(Outcome::Decline, Outcome::Answer);
                 let rel = q.get("path").map(String::as_str).unwrap_or("");
                 if route == "/api/fs" {
-                    return files::list_dirs(
-                        rel,
-                        q.get("hidden").map(String::as_str) == Some("1"),
-                        &PathBuf::from(std::env::var_os("HOME")?),
-                    )
-                    .ok()
-                    .filter(|v| names_proven(v, "dirs"));
-                }
-                let (root, base) = root(&data, &q)?;
-                match route.as_str() {
-                    "/api/files/tree" => files::tree(&root, rel)
+                    let Some(home) = std::env::var_os("HOME") else {
+                        return Outcome::Decline;
+                    };
+                    return answer(
+                        files::list_dirs(
+                            rel,
+                            q.get("hidden").map(String::as_str) == Some("1"),
+                            &PathBuf::from(home),
+                        )
                         .ok()
-                        .filter(|v| names_proven(v, "entries")),
-                    "/api/files/read" => files::read_file(&root, rel).ok(),
-                    "/api/files/list" => files::list_files_proven(&root),
-                    "/api/git/status" => Some(git::git_status(&root, base.as_deref())),
-                    "/api/git/diff" => git::git_diff(&root, rel).ok(),
-                    _ => None,
+                        .filter(|v| names_proven(v, "dirs")),
+                    );
+                }
+                let Some((root, base)) = root(&data, &q) else {
+                    return root_refusal(&data, &q).map_or(Outcome::Decline, Outcome::Refuse);
+                };
+                // tree and read: TS's own refusals (outside, missing, wrong kind) are answered as TS words them.
+                let checked =
+                    |r: Result<Value, files::ApiError>, proven: &dyn Fn(&Value) -> bool| match r {
+                        Ok(v) if proven(&v) => Outcome::Answer(v),
+                        Ok(_) => Outcome::Decline,
+                        Err(e) => proven_refusal(e).map_or(Outcome::Decline, Outcome::Refuse),
+                    };
+                match route.as_str() {
+                    "/api/files/tree" => {
+                        checked(files::tree(&root, rel), &|v| names_proven(v, "entries"))
+                    }
+                    "/api/files/read" => checked(files::read_file(&root, rel), &|_| true),
+                    "/api/files/list" => answer(files::list_files_proven(&root)),
+                    "/api/git/status" => Outcome::Answer(git::git_status(&root, base.as_deref())),
+                    "/api/git/diff" => answer(git::git_diff(&root, rel).ok()),
+                    _ => Outcome::Decline,
                 }
             })
             .await
-            .ok()
-            .flatten();
-            let Some(value) = value else { return Err(req) };
+            .unwrap_or(Outcome::Decline);
+            let (status, value) = match outcome {
+                Outcome::Answer(v) => (StatusCode::OK, v),
+                // Under core=rust TypeScript no longer answers these routes (its hand-back is a 503), so
+                // the refusal is Rust's to give, byte for byte as TS's error handler gives it. Under
+                // core=ts, TypeScript still answers, as before.
+                Outcome::Refuse(e) if ctx.core().is_some() => {
+                    match StatusCode::from_u16(e.status) {
+                        Ok(status) => (status, serde_json::json!({ "error": e.message })),
+                        Err(_) => return Err(req),
+                    }
+                }
+                Outcome::Refuse(_) | Outcome::Decline => return Err(req),
+            };
             // Axum owns response construction after the preflight; URI casing/trailing slash and HEAD
             // have already been resolved, so a fallback handler avoids router normalization drift.
             let family = AxumFamily {
@@ -283,7 +358,7 @@ impl Family for Files {
                 owns: |_| true,
                 router: Router::new().fallback(move || {
                     let value = value.clone();
-                    async move { json_response(StatusCode::OK, &value, head) }
+                    async move { json_response(status, &value, head) }
                 }),
             };
             family.handle(req, ctx).await
@@ -543,5 +618,97 @@ mod tests {
         assert_eq!(headers["cache-control"], "no-store");
         front_task.abort();
         upstream_task.abort();
+    }
+
+    /// ACH-379: the refusals Rust answers under core=rust, each with TS's exact status and words, and
+    /// the ones it leaves to TypeScript.
+    #[test]
+    fn refusals_rust_can_prove() {
+        let dir = std::env::temp_dir().join(format!("ach379-{}", std::process::id()));
+        let project = dir.join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join("index.ts"), "x").unwrap();
+        std::fs::write(dir.join("secret.txt"), "s").unwrap();
+        std::fs::write(
+            dir.join("state.json"),
+            serde_json::json!({ "projects": [{ "id": "p1", "path": project }], "agents": [{ "id": "a1", "projectIds": ["p1"] }] }).to_string(),
+        )
+        .unwrap();
+        let q = |pairs: &[(&str, &str)]| {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect::<HashMap<_, _>>()
+        };
+        let refusal = |e: Option<files::ApiError>| e.map(|e| (e.status, e.message));
+
+        // rootOf: neither given, or an id that names nothing.
+        assert_eq!(
+            refusal(root_refusal(&dir, &q(&[]))),
+            Some((400, "Choose an agent or a project.".into()))
+        );
+        assert_eq!(
+            refusal(root_refusal(&dir, &q(&[("project", "")]))),
+            Some((400, "Choose an agent or a project.".into()))
+        );
+        assert_eq!(
+            refusal(root_refusal(&dir, &q(&[("project", "nope")]))),
+            Some((404, "No project with that id.".into()))
+        );
+        assert_eq!(
+            refusal(root_refusal(
+                &dir,
+                &q(&[("agent", "nope"), ("project", "p1")])
+            )),
+            Some((404, "No agent with that id.".into()))
+        );
+        // Never decided here: a paired machine's id, a Work folder, a known id.
+        assert_eq!(
+            refusal(root_refusal(&dir, &q(&[("project", "m1--p1")]))),
+            None
+        );
+        assert_eq!(refusal(root_refusal(&dir, &q(&[("agent", "m1/a1")]))), None);
+        assert_eq!(
+            refusal(root_refusal(
+                &dir,
+                &q(&[("project", "p1"), ("folder", "x")])
+            )),
+            None
+        );
+        assert_eq!(refusal(root_refusal(&dir, &q(&[("project", "p1")]))), None);
+
+        // workspace.ts: outside, missing, wrong kind, in TS's words; an OS-worded error is not answered.
+        let read = |rel: &str| {
+            refusal(
+                files::read_file(&project, rel)
+                    .err()
+                    .and_then(proven_refusal),
+            )
+        };
+        assert_eq!(
+            read("../secret.txt"),
+            Some((403, "That path is outside the workspace.".into()))
+        );
+        assert_eq!(
+            read("missing.ts"),
+            Some((404, "That file no longer exists.".into()))
+        );
+        assert_eq!(read("."), Some((400, "That path is not a file.".into())));
+        assert_eq!(
+            refusal(
+                files::tree(&project, "index.ts")
+                    .err()
+                    .and_then(proven_refusal)
+            ),
+            Some((400, "That path is not a folder.".into()))
+        );
+        assert_eq!(
+            refusal(proven_refusal(files::ApiError::new(
+                404,
+                "No such file or directory (os error 2)"
+            ))),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

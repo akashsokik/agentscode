@@ -22,7 +22,13 @@ const STANDS_FOR = '100.64.0.7';
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const families = (process.env.PODCODE_CONTRACT_FAMILIES ?? '').split(',').map(name => name.trim());
 const rustOnly = { skip: targetKind() === 'rust' ? false : 'the remote family is podcode-core\'s: target=rust only' };
-const childOnly = { skip: targetKind() === 'ts' || targetKind() === 'rust' ? (families.includes('remote') ? 'this run switches the remote family on for every test' : false) : 'needs a child server the harness starts' };
+const childOnly = {
+  skip: targetKind() !== 'ts' && targetKind() !== 'rust' ? 'needs a child server the harness starts'
+    : families.includes('remote') ? 'this run switches the remote family on for every test'
+    // Under core=rust every family is podcode-core's (ACH-345): there is no "off" to check.
+    : coreKind() === 'rust' ? 'under core=rust remote access is always podcode-core\'s'
+    : false,
+};
 
 /** The target with the remote family on Rust, its LAN listener on loopback standing in for STANDS_FOR. */
 function startRemote(): Promise<Target> {
@@ -101,11 +107,10 @@ test('off by default: TypeScript answers Settings > Remote access and there is n
     assert.equal(status.status, 200, status.text);
     assert.equal(status.json.enabled, false);
     assert.equal(status.json.state, 'off');
-    // No family took /__remote and TypeScript has no internal app: Express's own 404 page (under
-    // core=rust, the core's own 404 for a path nothing serves).
+    // No family took /__remote and TypeScript has no internal app: Express's own 404 page.
     const internal = await t.http('GET', '/__remote/identity');
     assert.equal(internal.status, 404);
-    if (coreKind() === 'ts') assert.match(internal.text, /Cannot GET \/__remote\/identity/);
+    assert.match(internal.text, /Cannot GET \/__remote\/identity/);
     assert.equal(fs.existsSync(path.join(t.home, 'remote.json')), false, 'nothing wrote remote.json');
   } finally {
     await t.stop();

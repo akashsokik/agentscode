@@ -24,7 +24,7 @@
 //! manager's mail sink, and the manager's synchronous reads are a mirror pushed there on change.
 
 use crate::events::EventHooks;
-use crate::family::{self, Context, Family, Reply};
+use crate::family::{Context, Family, Reply};
 use crate::proxy::{self, full, Body, BoxError, Front};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
@@ -195,9 +195,9 @@ fn reply(r: MachineReply) -> Response<Body> {
 }
 
 /// The request again, through the front door (or TypeScript before the door listens), marked.
-async fn redispatch(upstream: u16, mut parts: hyper::http::request::Parts, body: Bytes) -> Response<Body> {
+async fn redispatch(ctx: &Context, mut parts: hyper::http::request::Parts, body: Bytes) -> Response<Body> {
     parts.headers.insert(MARKER, header::HeaderValue::from_static("1"));
-    proxy::forward_buffered(family::front_port().unwrap_or(upstream), parts, body).await
+    proxy::forward_buffered(ctx.public_port().unwrap_or(ctx.upstream), parts, body).await
 }
 
 /// A body, frame by frame, up to `limit` bytes; None past it or on an error.
@@ -260,7 +260,7 @@ impl Family for MachinesFamily {
                 return Ok(socket(machines, ctx.upstream, req, kind, id).await);
             }
             if let Some(view) = view_route(req.method(), &path) {
-                return Ok(merged_view(&machines, ctx.upstream, req, view).await);
+                return Ok(merged_view(&machines, ctx, req, view).await);
             }
             let (parts, body) = req.into_parts();
             let Some(bytes) = read_limited(body, BODY_LIMIT).await else {
@@ -274,7 +274,7 @@ impl Family for MachinesFamily {
             };
             Ok(match machines.serve(&request).await {
                 Outcome::Reply(r) => reply(r),
-                Outcome::Next => redispatch(ctx.upstream, parts, bytes).await,
+                Outcome::Next => redispatch(ctx, parts, bytes).await,
             })
         })
     }
@@ -298,7 +298,8 @@ impl Family for MachinesFamily {
         let door = Arc::downgrade(front);
         let key: Key = Arc::new(move || door.upgrade()?.context.bridge_key());
         let _ = self.shared.key.set(key.clone());
-        let bridge = Bridge { key, upstream: front.upstream };
+        let at = Arc::downgrade(front);
+        let bridge = Bridge { key, door: Arc::new(move || at.upgrade()?.context.public_port()), upstream: front.upstream };
         let mut store = MachineStore::new(&front.context.data_dir, Box::new(BridgeSealer(bridge.clone())), system_clock());
         store.load();
         let (lan_tx, lan_rx) = mpsc::unbounded_channel();
@@ -386,11 +387,11 @@ impl EventHooks for Shared {
 // ---- requests -----------------------------------------------------------------------------------
 
 /// GET /api/state or /api/terminals: this machine's own answer, merged with the machines'.
-async fn merged_view(machines: &Machines, upstream: u16, req: Request<Incoming>, view: View) -> Response<Body> {
+async fn merged_view(machines: &Machines, ctx: &Context, req: Request<Incoming>, view: View) -> Response<Body> {
     let (parts, _) = req.into_parts();
     let mut get = parts.clone();
     get.method = Method::GET;
-    let response = redispatch(upstream, get, Bytes::new()).await;
+    let response = redispatch(ctx, get, Bytes::new()).await;
     if response.status() != StatusCode::OK {
         return response;
     }
@@ -472,6 +473,8 @@ async fn internal(machines: &Machines, operation: String, req: Request<Incoming>
 struct Bridge {
     /// The run key (the user's), once podcode-core has it.
     key: Key,
+    /// The front door's own port, once it listens.
+    door: Arc<dyn Fn() -> Option<u16> + Send + Sync>,
     upstream: u16,
 }
 
@@ -505,7 +508,7 @@ impl Bridge {
     /// A GET through the front door, marked: this machine's own answer, as a window would have it.
     async fn local(&self, path: &str) -> Option<Value> {
         tokio::time::timeout(BRIDGE_TIME, async {
-            let port = family::front_port().unwrap_or(self.upstream);
+            let port = (self.door)().unwrap_or(self.upstream);
             let request = Request::builder().method(Method::GET).uri(path).header(header::HOST, format!("127.0.0.1:{port}")).header("x-podcode-user", self.key()?).header(MARKER, "1").body(()).ok()?;
             let response = proxy::forward_buffered(port, request.into_parts().0, Bytes::new()).await;
             if response.status() != StatusCode::OK {

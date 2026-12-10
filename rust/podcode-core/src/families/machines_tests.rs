@@ -125,7 +125,7 @@ async fn fake_typescript(answers: Vec<(u16, Value)>) -> (u16, Arc<Mutex<Vec<Aske
 }
 
 fn bridge(port: u16) -> Bridge {
-    Bridge { key: Arc::new(|| Some("k".repeat(64))), upstream: port }
+    Bridge { key: Arc::new(|| Some("k".repeat(64))), door: Arc::new(|| None), upstream: port }
 }
 
 #[tokio::test]
@@ -141,7 +141,7 @@ async fn tokens_are_sealed_and_opened_by_typescript_and_nothing_without_an_answe
     assert_eq!(asked[0].key.as_deref(), Some("k".repeat(64).as_str()), "the run key");
     assert_eq!(asked[0].body, json!({ "data": "token" }));
     assert_eq!(asked[1].path, "/api/internal/machines/open");
-    let keyless = BridgeSealer(Bridge { key: Arc::new(|| None), upstream: port });
+    let keyless = BridgeSealer(Bridge { key: Arc::new(|| None), door: Arc::new(|| None), upstream: port });
     assert_eq!(keyless.seal("token").await, None, "no run key yet: nothing is asked");
 }
 

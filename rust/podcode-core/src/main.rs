@@ -211,12 +211,7 @@ async fn main() {
                 }
             }
         }
-        let front = Arc::new(proxy::Front { upstream, hooks, families, context });
-        // A family with work of its own starts it now (R12d's LAN listener, when switched on).
-        for family in &front.families {
-            family.boot(&front);
-        }
-        Some(front)
+        Some(Arc::new(proxy::Front { upstream, hooks, families, context }))
     } else {
         None
     };
@@ -231,12 +226,27 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
-    family::set_front_port(bound);
+    // A family with work of its own starts it now, once the front door listens and before it serves
+    // anything, with the front door's port known: R12d's LAN listener when switched on (ACH-373), and
+    // under core=rust the process family's push guard (ACH-381). One loop, here only.
+    if let Some(front) = &front {
+        front.context.set_public_port(bound);
+        for family in &front.families {
+            family.boot(front);
+        }
+    }
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
     }
     let serve = proxy::serve(listener, front.clone());
+    // Under core=rust, the Store's last changes are written before the process ends (ACH-342).
+    let core = front.as_ref().and_then(|f| f.context.core().cloned());
+    let flush_core = || async {
+        if let Some(core) = &core {
+            if let Err(err) = core.flush().await { eprintln!("podcode-core: could not save state.json on the way out: {err}"); }
+        }
+    };
     if let Some(mut ts) = typescript {
         // The server mode: no parent pipe (stdin may be closed from the start); TERM ends both, and the
         // TypeScript server ending ends this too, with its code.
@@ -246,6 +256,7 @@ async fn main() {
                 let code = status.ok().and_then(|s| s.code()).unwrap_or(1);
                 eprintln!("podcode-core: the TypeScript server exited ({code})");
                 stop_families(front.as_deref());
+                flush_core().await;
                 drop(_lock);
                 std::process::exit(if code == 0 { 1 } else { code });
             }
@@ -256,6 +267,7 @@ async fn main() {
             }
         }
         stop_families(front.as_deref());
+        flush_core().await;
         return;
     }
     tokio::select! {
@@ -264,6 +276,7 @@ async fn main() {
         _ = terminated() => {}
     }
     stop_families(front.as_deref());
+    flush_core().await;
     // _lock drops here: the lock file goes with the process.
 }
 

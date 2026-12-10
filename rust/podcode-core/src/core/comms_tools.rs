@@ -1,0 +1,568 @@
+//! The agents' tool calls, POST /api/comms, under core=rust (ACH-342): manager.ts commsCall and
+//! commsTool, in the TypeScript's order of checks, with the mail, delegation and channel tools
+//! answered here on the core's Mailbox and Channels:
+//! list_agents, read_messages, list_delegations, list_channels, read_channel, set_task_summary,
+//! send_message, reply, delegate_task, report_result and post_to_channel.
+//!
+//! Every other tool TypeScript knows goes to the slice that registers it ([`Comms::register_tool`],
+//! ACH-363's issue tools for one) and answers 503 until one does. Unknown tools are 400, as before.
+//!
+//! What stays outside this slice fails closed, before anything is sent (each a 503 naming its
+//! owner), never a send the TypeScript would have checked or recorded differently:
+//! - the SuperAgent's sends and posts (its handoff gate and log, ACH-346);
+//! - lessons with a reply or report (project notes are written by the refs slice, ACH-309);
+//! - a delegation that hands out an issue, and a delegated review's verdict (the claim upkeep,
+//!   ACH-363);
+//! - anything to a paired Mac's agent ([`CommsHooks::send_paired`], until the paired-mail client
+//!   runs in the core).
+//!
+//! Turns and tokens come from the turn loop ([`TurnHost`], [`CommsTokens`]): without it no token is
+//! known, so every call is 401.
+
+use super::comms::{add_entry, emit, Comms, CommsHooks};
+use super::issues::Issues;
+use super::runtime::Runtime;
+use podcode_core::remote_view::split_remote_id;
+use crate::state::channels::Channels;
+use crate::state::mailbox::{is_remote_id, MailError, Mailbox, Metadata};
+use crate::state::store::Store;
+use crate::state::{js, jsjson};
+use serde_json::{json, Map, Value};
+use std::sync::Arc;
+
+// ---- the tool lists (server/comms/tools.ts, server/agents/claude.ts) ------------------------------
+
+const REF_TOOLS: &[&str] = &["note_add", "decision_add", "ref_get", "ref_search"];
+const CLAIM_TOOLS: &[&str] = &["list_ready_issues", "claim_issue", "release_issue", "submit_issue", "review_issue", "post_progress", "fail_issue", "cancel_issue", "reopen_issue", "create_issues"];
+const WAKE_TOOLS: &[&str] = &["schedule_checkback", "cancel_checkback", "watch_issue", "unwatch_issue"];
+const BROWSER_TOOLS: &[&str] = &["browser_open", "browser_list", "browser_close", "browser_snapshot", "browser_screenshot", "browser_console", "browser_click", "browser_type", "browser_press", "browser_eval"];
+const SUPER_BROWSER_TOOLS: &[&str] = &["browser_open", "browser_list", "browser_close", "browser_snapshot", "browser_screenshot", "browser_console"];
+const COMMS_ONLY: &[&str] = &["list_agents", "engine_usage", "send_message", "reply", "read_messages", "set_task_summary", "remember", "forget", "delegate_task", "list_delegations", "report_result", "list_channels", "read_channel", "post_to_channel", "create_walkthrough", "openui_guide"];
+const SUPER_TOOLS: &[&str] = &["create_agent", "update_agent", "new_session", "stop_agent", "create_channel", "update_channel", "ask_user", "read_transcript", "list_issues", "add_issue", "update_issue", "complete_issue", "list_routines", "propose_routine", "take_action"];
+const EYES_TOOLS: &[&str] = &["gh_prs", "gh_pr", "gh_runs", "gh_run", "gh_issues", "app_screenshot", "run_check", "review_sandbox"];
+/// The tools a side answer may use: reads only.
+const SUPER_SIDE_COMMS: &[&str] = &["list_agents", "read_messages", "list_delegations", "list_channels", "read_channel", "ref_get", "ref_search", "read_transcript", "list_issues", "list_routines", "gh_prs", "gh_pr", "gh_runs", "gh_run", "gh_issues"];
+/// shared/issues.ts ISSUE_TOOL_ALIASES: the old goal commands (ACH-D38).
+const ISSUE_TOOL_ALIASES: &[(&str, &str)] = &[("list_goals", "list_issues"), ("add_goal", "add_issue"), ("update_goal", "update_issue"), ("complete_goal", "complete_issue")];
+
+/// The key /api/comms answers under when urgent mail waits for the caller's turn (MID_TURN_MAIL_KEY).
+pub const MID_TURN_MAIL_KEY: &str = "podcodeMidTurnMail";
+/// shared/roles.ts LEAD_USER_ONLY.
+const LEAD_USER_ONLY: &str = "Only the user picks a project's lead (ALL-D18): no agent and no tool sets it, the SuperAgent included. If a project needs one, say so to the user in one line.";
+/// manager.ts USER_TURN_STOP_NOTE.
+const USER_TURN_STOP_NOTE: &str = "Not stopped: it is working on a task the user gave it, which only the user stops. Your message reaches it in its next tool result instead.";
+const LESSON_LIMIT: usize = 1000;
+
+fn known_tool(tool: &str) -> bool {
+    COMMS_ONLY.contains(&tool) || REF_TOOLS.contains(&tool) || CLAIM_TOOLS.contains(&tool) || WAKE_TOOLS.contains(&tool) || BROWSER_TOOLS.contains(&tool) || SUPER_TOOLS.contains(&tool) || EYES_TOOLS.contains(&tool)
+}
+
+fn has_eyes(role: &str) -> bool { matches!(role, "super" | "reviewer" | "tester") }
+
+fn fail<T>(status: u16, message: impl Into<String>) -> Result<T, MailError> { Err(MailError { status, message: message.into() }) }
+
+/// What this slice leaves to another, refused before anything is sent.
+fn not_live<T>(what: &str, owner: &str) -> Result<T, MailError> {
+    fail(503, format!("{what} is not live in the Rust core yet ({owner}). Nothing was sent."))
+}
+
+/// server/comms/tools.ts canonicalTool: an old goal command as its issue command, goal_id read as
+/// issue_id (kept last, as `{ ...rest, issue_id }` puts it); anything else as it is.
+fn canonical_tool(tool: &str, args: Map<String, Value>) -> (String, Map<String, Value>) {
+    let Some((_, renamed)) = ISSUE_TOOL_ALIASES.iter().find(|(old, _)| *old == tool) else { return (tool.to_string(), args) };
+    let mut rest = args;
+    let goal = rest.shift_remove("goal_id");
+    if let Some(goal) = goal {
+        if !rest.contains_key("issue_id") { rest.insert("issue_id".into(), goal); }
+    }
+    (renamed.to_string(), rest)
+}
+
+// ---- the inputs, as zod 4 reads them (server/comms/tools.ts) ---------------------------------------
+
+type Args = Map<String, Value>;
+
+/// `z.string()` with `.trim()` when `trim`, then min and max in code points (zod 4). Ok(None) for a
+/// missing key; Err for anything else that is not such a string (null included: optional is not nullable).
+fn string(args: &Args, key: &str, trim: bool, min: usize, max: usize) -> Result<Option<String>, ()> {
+    match args.get(key) {
+        None => Ok(None),
+        Some(Value::String(s)) => {
+            let s = if trim { js::trim(s) } else { s.as_str() };
+            (min..=max).contains(&s.chars().count()).then(|| Some(s.to_string())).ok_or(())
+        }
+        Some(_) => Err(()),
+    }
+}
+
+fn required(v: Result<Option<String>, ()>) -> Result<String, ()> { v?.ok_or(()) }
+
+/// `z.boolean()`, `.default(d)` when given, else optional.
+fn boolean(args: &Args, key: &str, default: Option<bool>) -> Result<Option<bool>, ()> {
+    match args.get(key) {
+        None => Ok(default),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(_) => Err(()),
+    }
+}
+
+fn one_of(args: &Args, key: &str, options: &[&str]) -> Result<String, ()> {
+    args.get(key).and_then(Value::as_str).filter(|s| options.contains(s)).map(str::to_string).ok_or(())
+}
+
+/// `z.number().int().min(min).max(max).default(d)`.
+fn int(args: &Args, key: &str, min: f64, max: f64, default: f64) -> Result<f64, ()> {
+    match args.get(key) {
+        None => Ok(default),
+        Some(Value::Number(n)) => n.as_f64().filter(|x| x.fract() == 0.0 && *x >= min && *x <= max).ok_or(()),
+        Some(_) => Err(()),
+    }
+}
+
+struct SendInput { to: String, text: String, expects_reply: bool, approved_ask_id: Option<String>, stop: bool }
+fn send_input(args: &Args) -> Result<SendInput, ()> {
+    Ok(SendInput {
+        to: required(string(args, "to_agent_id", false, 1, usize::MAX))?,
+        text: required(string(args, "text", true, 1, 10_000))?,
+        expects_reply: boolean(args, "expects_reply", Some(true))?.unwrap_or(true),
+        approved_ask_id: string(args, "approved_ask_id", true, 1, 100)?,
+        stop: boolean(args, "stop", None)?.unwrap_or(false),
+    })
+}
+
+struct ReplyInput { message_id: String, text: String, expects_reply: bool, lesson: Option<String>, stop: bool }
+fn reply_input(args: &Args) -> Result<ReplyInput, ()> {
+    Ok(ReplyInput {
+        message_id: required(string(args, "message_id", false, 1, usize::MAX))?,
+        text: required(string(args, "text", true, 1, 10_000))?,
+        expects_reply: boolean(args, "expects_reply", Some(false))?.unwrap_or(false),
+        lesson: string(args, "lesson", true, 1, LESSON_LIMIT)?,
+        stop: boolean(args, "stop", None)?.unwrap_or(false),
+    })
+}
+
+struct DelegationInput { to: String, kind: String, task: String, acceptance: String, context: Option<String>, project: Option<String>, issue: Option<String> }
+fn delegation_input(args: &Args) -> Result<DelegationInput, ()> {
+    Ok(DelegationInput {
+        to: required(string(args, "to_agent_id", false, 1, usize::MAX))?,
+        kind: one_of(args, "kind", &["implementation", "testing", "validation", "review"])?,
+        task: required(string(args, "task", true, 1, 1000))?,
+        acceptance: required(string(args, "acceptance_criteria", true, 1, 3000))?,
+        context: string(args, "context", true, 0, 3000)?,
+        project: string(args, "project", true, 1, 200)?,
+        issue: string(args, "issue", true, 1, 40)?,
+    })
+}
+
+struct ReportInput { message_id: String, report: Value, lesson: Option<String> }
+fn report_input(args: &Args) -> Result<ReportInput, ()> {
+    let message_id = required(string(args, "message_id", false, 1, usize::MAX))?;
+    let outcome = one_of(args, "outcome", &["passed", "failed", "blocked", "done"])?;
+    let summary = required(string(args, "summary", true, 1, 2000))?;
+    let evidence = required(string(args, "evidence", true, 1, 5000))?;
+    let lesson = string(args, "lesson", true, 1, LESSON_LIMIT)?;
+    Ok(ReportInput { message_id, report: json!({ "outcome": outcome, "summary": summary, "evidence": evidence }), lesson })
+}
+
+struct PostInput { channel: String, text: String, mentions: Vec<String>, expects_reply: bool, thread: Option<String> }
+fn post_input(args: &Args) -> Result<PostInput, ()> {
+    let mentions = match args.get("mention_agent_ids") {
+        None => Vec::new(),
+        Some(Value::Array(items)) if items.len() <= 24 => items.iter().map(|i| i.as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or(())).collect::<Result<_, _>>()?,
+        Some(_) => return Err(()),
+    };
+    Ok(PostInput {
+        channel: required(string(args, "channel", true, 1, 80))?,
+        text: required(string(args, "text", true, 1, 10_000))?,
+        mentions,
+        expects_reply: boolean(args, "expects_reply", Some(true))?.unwrap_or(true),
+        thread: string(args, "thread_id", true, 1, 80)?,
+    })
+}
+
+// ---- reads of the Store --------------------------------------------------------------------------
+
+fn agent_of(store: &Store, id: &str) -> Result<Value, MailError> {
+    store.agent(id).cloned().ok_or_else(|| MailError { status: 404, message: "No agent with that id.".into() })
+}
+
+fn field(v: &Value, key: &str) -> String { js::string(jsjson::get(v, key)) }
+
+/// `v[key]` as JavaScript reads it, undefined when missing (JSON.stringify then leaves the key out).
+fn or_undefined(v: &Value, key: &str) -> Value { jsjson::get(v, key).cloned().unwrap_or_else(jsjson::undefined) }
+
+/// manager.ts urgentFrom(id, fromId): the SuperAgent, or the agent's lead (on one of its projects, or
+/// on an issue it holds), may reach it inside its turn and stop it.
+fn urgent_from(store: &Store, issues: &[Map<String, Value>], id: &str, from: &str) -> bool {
+    let Some(agent) = store.agent(id) else { return false };
+    if js::is(agent, "role", "super") || from == id { return false; }
+    if store.agents().find(|a| js::is(a, "role", "super")).is_some_and(|s| field(s, "id") == from) { return true; }
+    let Some(sender) = store.agent(from) else { return false };
+    if js::has(sender, "stoppedByUser") { return false; }
+    let project_ids: Vec<String> = match jsjson::get(agent, "projectIds") {
+        Some(Value::Array(ids)) => ids.iter().filter_map(|p| p.as_str().map(str::to_string)).collect(),
+        _ => Vec::new(),
+    };
+    if project_ids.iter().filter_map(|p| store.project(p)).any(|p| js::is(p, "leadId", from)) { return true; }
+    let lead_for = |issue: &Map<String, Value>| -> Option<String> {
+        let project = issue.get("projectId").and_then(Value::as_str).filter(|p| !p.is_empty()).and_then(|p| store.project(p))?;
+        let lead = project.get("leadId").and_then(Value::as_str).and_then(|l| store.agent(l))?;
+        (!js::has(lead, "stoppedByUser")).then(|| field(lead, "id"))
+    };
+    issues.iter().any(|i| {
+        let holds = ["claim", "review"].iter().any(|k| i.get(*k).and_then(|c| c.get("agentId")).and_then(Value::as_str) == Some(id));
+        holds && (lead_for(i).as_deref() == Some(from) || i.get("batch").and_then(|b| b.get("leadId")).and_then(Value::as_str) == Some(from))
+    })
+}
+
+/// manager.ts checkStop: who may stop another agent's turn with a message (ACH-149).
+fn check_stop(store: &Store, issues: &[Map<String, Value>], sender: &Value, target: Option<&Value>) -> Result<(), MailError> {
+    let Some(target) = target else { return fail(400, "stop works only on a message to an agent on this Mac, outside channels.") };
+    if !js::is(sender, "role", "super") && !urgent_from(store, issues, &field(target, "id"), &field(sender, "id")) {
+        let name = field(target, "name");
+        return fail(403, format!("Only the SuperAgent or {name}'s lead can stop its turn. Send the message without stop; it arrives when {name}'s turn ends."));
+    }
+    Ok(())
+}
+
+/// manager.ts refCode: a project code, id or name (or ALL) as its code; 404 for none.
+fn ref_code(store: &Store, hooks: &dyn CommsHooks, reference: &str) -> Result<String, MailError> {
+    let key = js::trim(reference);
+    let upper = key.to_uppercase();
+    if upper == "ALL" { return Ok(upper); }
+    let lower = key.to_lowercase();
+    let projects: Vec<&Value> = store.projects().collect();
+    let project = projects.iter().find(|p| js::is(p, "code", &upper))
+        .or_else(|| projects.iter().find(|p| js::is(p, "id", key)))
+        .or_else(|| projects.iter().find(|p| field(p, "name").to_lowercase() == lower));
+    if let Some(code) = project.and_then(|p| jsjson::get(p, "code")).filter(|c| js::truthy(Some(c))) { return Ok(js::string(Some(code))); }
+    let is_code = { let b = upper.as_bytes(); (2..=6).contains(&b.len()) && b[0].is_ascii_uppercase() && b[1..].iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) };
+    if is_code && hooks.ref_codes().contains(&upper) { return Ok(upper); }
+    let codes: Vec<String> = projects.iter().filter(|p| js::truthy(jsjson::get(p, "code"))).map(|p| format!("{} ({})", field(p, "code"), field(p, "name"))).collect();
+    let such = if codes.is_empty() { String::new() } else { format!(" such as {}", codes.join(", ")) };
+    fail(404, format!("No project \"{key}\". Use a project code{such}, a project name, or ALL."))
+}
+
+/// A receipt with its notes: `{ ...receipt, mailNote?, stopNote?, ... }`, or the receipt itself.
+fn noted(mut receipt: Value, notes: &[(&str, Option<String>)]) -> Value {
+    for (key, note) in notes {
+        if let Some(note) = note { js::set(&mut receipt, key, json!(note)); }
+    }
+    receipt
+}
+
+impl Comms {
+    /// manager.ts commsCall: the tool's answer, with urgent mail for the caller's running turn.
+    pub async fn comms_call(&self, core: &Runtime, issues: Option<Arc<Issues>>, token: &str, tool: &Value, args: &Value) -> Result<Value, MailError> {
+        let result = self.comms_tool(core, issues, token, tool, args).await?;
+        Ok(self.with_turn_mail(core, token, result).await)
+    }
+
+    /// manager.ts withCommsMail. A side answer's token never takes the agent's mail; Claude takes its
+    /// mail through its own hook, so only other engines get it with a tool's answer.
+    async fn with_turn_mail(&self, core: &Runtime, token: &str, result: Value) -> Value {
+        let Some((id, false)) = (!token.is_empty()).then(|| self.tokens().agent_for(token)).flatten() else { return result };
+        let claude = core.store.lock().await.agent(&id).is_some_and(|a| js::is(a, "engine", "claude"));
+        let turns = self.turns();
+        if claude || !turns.busy(&id) { return result; }
+        match turns.mid_turn_mail(&id) {
+            Some(mail) => json!({ MID_TURN_MAIL_KEY: mail, "result": result }),
+            None => result,
+        }
+    }
+
+    /// A tool another slice answers, or 503 until one registers it.
+    async fn other_tool(&self, core: &Runtime, tool: &str, caller: &Value, args: &Value) -> Result<Value, MailError> {
+        match self.tool(tool) {
+            Some(handler) => handler.call(core, caller, args).await,
+            None => fail(503, format!("{tool} is not live in the Rust core yet.")),
+        }
+    }
+
+    /// manager.ts commsTool, for every tool this slice answers; the rest go to [`Comms::other_tool`].
+    pub async fn comms_tool(&self, core: &Runtime, issues: Option<Arc<Issues>>, token: &str, raw_tool: &Value, given: &Value) -> Result<Value, MailError> {
+        let tokens = self.tokens();
+        let Some((id, side)) = (!token.is_empty()).then(|| tokens.agent_for(token)).flatten() else { return fail(401, "Agent credentials expired.") };
+        let Some(raw) = raw_tool.as_str() else { return fail(400, "Unknown comms tool.") };
+        let (tool, args) = canonical_tool(raw, given.as_object().cloned().unwrap_or_default());
+        let tool = tool.as_str();
+        if tool == "set_project_lead" { return fail(403, LEAD_USER_ONLY); }
+        if !known_tool(tool) { return fail(400, "Unknown comms tool."); }
+        let args_value = Value::Object(args.clone());
+        if side && !SUPER_SIDE_COMMS.contains(&tool) { return fail(403, "A side answer can only read. Leave this to the main session."); }
+        let caller = agent_of(&*core.store.lock().await, &id)?;
+        let is_super = js::is(&caller, "role", "super");
+        if SUPER_TOOLS.contains(&tool) && !is_super { return fail(403, "Only the SuperAgent can run that command."); }
+        if is_super && BROWSER_TOOLS.contains(&tool) && !SUPER_BROWSER_TOOLS.contains(&tool) {
+            return fail(403, "The SuperAgent only looks at pages; it never clicks, types or runs scripts in them.");
+        }
+        if tool == "read_transcript" { return self.other_tool(core, tool, &caller, &args_value).await; }
+        if EYES_TOOLS.contains(&tool) {
+            if !has_eyes(&field(&caller, "role")) { return fail(403, "Only the SuperAgent, reviewers and testers have the GitHub, CI and screenshot tools."); }
+            return self.other_tool(core, tool, &caller, &args_value).await;
+        }
+        match tool {
+            "list_agents" => return self.list_agents(core, &id).await,
+            "read_messages" => return self.with_mail(core, |m, cx| m.history(cx, &id)).await.map(Value::Array),
+            "list_delegations" => return self.with_mail(core, |m, cx| m.delegations(cx, &id)).await.map(Value::Array),
+            "list_channels" => return Ok(Value::Array(Channels::for_agent(&*core.store.lock().await, &id))),
+            "engine_usage" | "openui_guide" | "ref_get" | "ref_search" => return self.other_tool(core, tool, &caller, &args_value).await,
+            "read_channel" => {
+                let parsed = (|| -> Result<_, ()> { Ok((required(string(&args, "channel", true, 1, 80))?, int(&args, "limit", 1.0, 100.0, 30.0)?, string(&args, "thread", true, 1, 80)?)) })();
+                let Ok((channel, limit, thread)) = parsed else { return fail(400, "Provide a channel id or name, and a limit from 1 to 100.") };
+                let thread = thread.map(Value::String);
+                return Channels::read(&*core.store.lock().await, &id, &channel, limit as usize, thread.as_ref());
+            }
+            _ => {}
+        }
+        // Outside a turn an agent may only answer an open request addressed to it.
+        let turns = self.turns();
+        if !turns.busy(&id) {
+            let answer = match (tool, args.get("message_id").and_then(Value::as_str)) {
+                ("report_result" | "reply", Some(message_id)) => self.with_mail(core, |m, cx| m.open_request(cx, &id, message_id, tool == "report_result")).await,
+                _ => None,
+            };
+            if answer.is_none() { return fail(409, "Messages can only be sent during an active turn. Outside one you can only report_result or reply to an open request addressed to you."); }
+        }
+        let agent = agent_of(&*core.store.lock().await, &id)?;
+        if tool == "set_task_summary" { return self.set_task_summary(core, &id, &args).await; }
+        if ["remember", "forget", "create_walkthrough"].contains(&tool) || REF_TOOLS.contains(&tool) || BROWSER_TOOLS.contains(&tool)
+            || CLAIM_TOOLS.contains(&tool) || WAKE_TOOLS.contains(&tool) || (is_super && SUPER_TOOLS.contains(&tool)) {
+            return self.other_tool(core, tool, &agent, &args_value).await;
+        }
+        // Plan-only agents answer with findings; sending work to teammates needs the user's approval.
+        if js::is(&agent, "autonomy", "readonly") && !is_super
+            && (tool == "send_message" || tool == "delegate_task" || (tool == "reply" && args.get("expects_reply") == Some(&Value::Bool(true)))) {
+            return fail(403, "Plan-only agents can reply with findings, but need the user's approval before sending work to teammates.");
+        }
+        let issue_list = match &issues {
+            Some(i) => i.store.issues().unwrap_or_default(),
+            None => Vec::new(),
+        };
+        match tool {
+            "post_to_channel" => self.post_to_channel(core, &agent, is_super, &args).await,
+            "delegate_task" => self.delegate_task(core, &agent, is_super, &args).await,
+            "report_result" => self.report_result(core, issues, &id, &args).await,
+            "send_message" => self.send_message(core, &agent, is_super, &issue_list, &args).await,
+            _ => self.reply(core, &agent, is_super, &issue_list, &args).await,
+        }
+    }
+
+    /// manager.ts listAgents: this Mac's teammates the agent may see, then the paired Macs' agents it
+    /// sees (ACH-D145 limit 5: none when awareness is off, unless it is on every project or the
+    /// SuperAgent), with whether it may message them.
+    async fn list_agents(&self, core: &Runtime, id: &str) -> Result<Value, MailError> {
+        let hooks = self.hooks();
+        let (paired, projects) = hooks.paired();
+        self.with_mail(core, |mailbox, cx| {
+            let usage = |a: &mut Value, machine: Option<&str>| {
+                if let Some(u) = hooks.usage(&field(a, "engine"), machine) { js::set(a, "usage", u); }
+            };
+            let mut out: Vec<Value> = mailbox.teammates(cx, id)?.into_iter().map(|mut a| { usage(&mut a, None); a }).collect();
+            if paired.is_empty() { return Ok(Value::Array(out)); }
+            let source = agent_of(cx.store, id)?;
+            let share = js::truthy(cx.store.settings().get("shareActivity"));
+            let may = (js::is(&source, "role", "super") || !js::is(&source, "autonomy", "readonly")) && !mailbox.stopped(id);
+            for a in &paired {
+                if !mailbox.sees(cx, id, a)? { continue; }
+                let machine_id = split_remote_id(&field(a, "id")).map(|(m, _)| m).unwrap_or_default();
+                let start = match jsjson::get(a, "projectIds") { Some(Value::Array(ids)) => ids.first().and_then(Value::as_str).map(str::to_string), _ => None };
+                let project = start.and_then(|s| projects.iter().find(|p| field(p, "id") == s));
+                let machine = jsjson::get(a, "machine");
+                let mut view = Map::new();
+                for key in ["id", "name", "engine", "role", "status"] { view.insert(key.into(), or_undefined(a, key)); }
+                view.insert("machine".into(), machine.and_then(|m| jsjson::get(m, "name")).cloned().unwrap_or(Value::Null));
+                view.insert("project".into(), project.map(|p| json!({ "name": or_undefined(p, "name"), "path": or_undefined(p, "path") })).unwrap_or(Value::Null));
+                view.insert("allProjects".into(), if matches!(a.get("projectIds"), Some(Value::Null)) { json!(true) } else { jsjson::undefined() });
+                view.insert("branch".into(), jsjson::get(a, "worktree").and_then(|w| jsjson::get(w, "branch")).cloned().unwrap_or(Value::Null));
+                view.insert("canMessage".into(), json!(may && !js::is(a, "role", "super") && hooks.can_message(&machine_id)));
+                view.insert("currentTask".into(), if share { jsjson::get(a, "currentTask").and_then(|t| jsjson::get(t, "summary")).cloned().unwrap_or(Value::Null) } else { jsjson::undefined() });
+                view.insert("activity".into(), if share { or_undefined(a, "activity") } else { jsjson::undefined() });
+                view.insert("queued".into(), or_undefined(a, "queued"));
+                view.insert("lastActiveAt".into(), or_undefined(a, "lastActiveAt"));
+                let mut view = Value::Object(view);
+                // That machine's reading, never this Mac's under its name.
+                let reading = if !machine_id.is_empty() { machine_id.clone() } else { machine.map(|m| field(m, "id")).filter(|m| !m.is_empty()).unwrap_or_else(|| "unknown-machine".into()) };
+                usage(&mut view, Some(&reading));
+                out.push(view);
+            }
+            Ok(Value::Array(out))
+        }).await
+    }
+
+    /// set_task_summary: the running task's one-line summary, whitespace collapsed.
+    async fn set_task_summary(&self, core: &Runtime, id: &str, args: &Args) -> Result<Value, MailError> {
+        let Ok(summary) = required(string(args, "summary", true, 1, 280)) else { return fail(400, "Task summary must contain 1 to 280 characters.") };
+        let now = self.now();
+        let mut store = core.store.lock().await;
+        let agent = store.agent_mut(id).ok_or_else(|| MailError { status: 404, message: "No agent with that id.".into() })?;
+        let Some(mut task) = jsjson::get(agent, "currentTask").filter(|t| js::truthy(Some(t))).cloned() else { return fail(409, "There is no active task to describe.") };
+        js::set(&mut task, "summary", json!(js::collapse_spaces(&summary)));
+        js::set(agent, "currentTask", task.clone());
+        js::set(agent, "lastActiveAt", crate::wakeups::js_number(now));
+        let view = agent.clone();
+        store.save();
+        emit(core, json!({ "type": "agent", "agent": view }));
+        Ok(task)
+    }
+
+    /// manager.ts stopForRedirect: a stop ends the target's running turn; the message it was handling
+    /// is superseded (not failed), and the stop runs next. Nothing to do when it is not in a turn.
+    async fn redirect(&self, core: &Runtime, target: &Value, sender: &Value) {
+        let turns = self.turns();
+        let target_id = field(target, "id");
+        if !turns.busy(&target_id) { return; }
+        let name = field(sender, "name");
+        let entry_id = self.new_id();
+        let now = self.now();
+        self.with_mail(core, |mailbox, cx| {
+            mailbox.supersede(cx, &target_id, &format!("Superseded: {name} stopped this turn with a new instruction."));
+            let entry = json!({ "id": entry_id, "kind": "system", "text": format!("{name} stopped this turn; its message runs once the work queued before it is done.") });
+            if let Err(err) = add_entry(cx.store, core, &target_id, entry, now) { eprintln!("podcode-core: could not write {target_id}'s transcript: {err}"); }
+        }).await;
+        turns.stop_for_redirect(&target_id, &field(sender, "id"));
+    }
+
+    async fn post_to_channel(&self, core: &Runtime, agent: &Value, is_super: bool, args: &Args) -> Result<Value, MailError> {
+        let Ok(input) = post_input(args) else { return fail(400, "Provide a channel id or name, 1 to 10,000 characters of text, and member ids to mention.") };
+        if is_super { return not_live("The SuperAgent's channel posts", "its handoff gate, ACH-346"); }
+        if js::is(agent, "autonomy", "readonly") && !input.mentions.is_empty() {
+            return fail(403, "Plan-only agents can post findings, but need the user's approval before starting teammates. Post without mentions.");
+        }
+        let id = field(agent, "id");
+        self.with_channels(core, |channels, cx| channels.post_as_agent(cx, &id, &input.channel, &input.text, &input.mentions, input.expects_reply, input.thread.as_deref())).await
+    }
+
+    async fn delegate_task(&self, core: &Runtime, agent: &Value, is_super: bool, args: &Args) -> Result<Value, MailError> {
+        let Ok(input) = delegation_input(args) else { return fail(400, "Provide a recipient, task kind, task and acceptance criteria within the tool limits.") };
+        if is_super { return not_live("The SuperAgent's handoffs", "its handoff gate, ACH-346"); }
+        let hooks = self.hooks();
+        let id = field(agent, "id");
+        let project = match &input.project {
+            Some(p) => Some(ref_code(&*core.store.lock().await, hooks.as_ref(), p)?),
+            None => None,
+        };
+        let hint = hooks.decision_hint(&input.to, &format!("{}\n{}\n{}", input.task, input.acceptance, input.context.as_deref().unwrap_or("")), project.as_deref());
+        // The issue's assignee, claim and review are the claim upkeep's (ACH-363): refused before sending.
+        if input.issue.is_some() { return not_live("Handing out an issue with delegate_task", "the claim upkeep, ACH-363"); }
+        let mut delegation = json!({ "kind": input.kind, "task": input.task, "acceptanceCriteria": input.acceptance, "context": input.context.map(Value::String).unwrap_or_else(jsjson::undefined) });
+        if let Some(project) = project { js::set(&mut delegation, "project", json!(project)); }
+        let receipt = if is_remote_id(&input.to) {
+            self.with_mail(core, |_, cx| Mailbox::check_delegate(cx, &id)).await?;
+            hooks.send_paired(agent, &input.to, &json!({ "text": crate::state::texts::delegation_text(&delegation, ""), "expectsReply": true, "delegation": delegation }))?
+        } else {
+            self.with_mail(core, |m, cx| m.delegate(cx, &id, &input.to, delegation, &hint)).await?
+        };
+        let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
+        let engine_note = hooks.engine_note(&input.to, &id);
+        Ok(noted(receipt, &[("mailNote", mail_note), ("engineNote", engine_note)]))
+    }
+
+    async fn report_result(&self, core: &Runtime, issues: Option<Arc<Issues>>, id: &str, args: &Args) -> Result<Value, MailError> {
+        let Ok(input) = report_input(args) else { return fail(400, "Provide the request message ID, outcome, summary and evidence within the tool limits.") };
+        if let Some(lesson) = &input.lesson {
+            // Checked first, as manager.ts does: a repeat answers with the report already sent.
+            let mut with_lesson = input.report.clone();
+            js::set(&mut with_lesson, "lesson", json!(lesson));
+            let (_, previous) = self.with_mail(core, |_, cx| Mailbox::check_report(cx, id, &input.message_id, &with_lesson, Some(lesson))).await?;
+            if let Some(previous) = previous { return Ok(previous); }
+            return not_live("A lesson with report_result", "project notes, ACH-309");
+        }
+        // logReportOnIssue's part that needs the claim upkeep is refused before the report goes out.
+        let delegation = {
+            let store = core.store.lock().await;
+            store.message_index(&input.message_id).and_then(|i| jsjson::get(&store.messages()[i], "delegation").cloned())
+        };
+        let issue_id = delegation.as_ref().and_then(|d| jsjson::get(d, "issue")).map(|i| field(i, "id"));
+        if let Some(issue_id) = &issue_id {
+            let Some(live) = &issues else { return not_live("Reporting on a delegation with an issue", "the issues, ACH-343") };
+            let outcome = field(&input.report, "outcome");
+            let verdict = delegation.as_ref().is_some_and(|d| js::is(d, "kind", "review")) && (outcome == "passed" || outcome == "failed")
+                && live.store.issue(issue_id).ok().is_some_and(|now| {
+                    let review = now.get("review");
+                    now.get("status").and_then(Value::as_str) == Some("in_review")
+                        && review.and_then(|r| r.get("agentId")).and_then(Value::as_str) == Some(id)
+                        && !review.and_then(|r| r.get("verdict")).is_some_and(|v| js::truthy(Some(v)))
+                });
+            if verdict { return not_live("A delegated review's verdict", "the claim upkeep, ACH-363"); }
+        }
+        let now = self.now();
+        let sent = self.with_mail(core, |m, cx| m.report(cx, id, &input.message_id, input.report.clone())).await?;
+        if issue_id.is_some() { self.log_report(core, issues, id, &input.message_id, &input.report, &sent, now).await?; }
+        Ok(sent)
+    }
+
+    async fn send_message(&self, core: &Runtime, agent: &Value, is_super: bool, issues: &[Map<String, Value>], args: &Args) -> Result<Value, MailError> {
+        let Ok(input) = send_input(args) else { return fail(400, "Provide a recipient ID and 1 to 10,000 characters of text.") };
+        if is_super { return not_live("The SuperAgent's messages", "its handoff gate, ACH-346"); }
+        let hooks = self.hooks();
+        let turns = self.turns();
+        let id = field(agent, "id");
+        let remote = is_remote_id(&input.to);
+        let target = if remote { None } else { core.store.lock().await.agent(&input.to).cloned() };
+        if input.approved_ask_id.is_some() { return fail(403, "Only the SuperAgent uses approved_ask_id."); }
+        if input.stop { check_stop(&*core.store.lock().await, issues, agent, target.as_ref())?; }
+        // In a turn the user gave it, the stop arrives as mid-turn mail instead (ACH-149).
+        let user_turn = input.stop && target.as_ref().is_some_and(|t| turns.in_user_turn(&field(t, "id")));
+        let stop_now = input.stop && !user_turn;
+        let hint = if remote { String::new() } else { hooks.decision_hint(&input.to, &input.text, None) };
+        // The hint is extra: a message near the length limit goes without it.
+        let text = if !hint.is_empty() && js::len(&input.text) + js::len(&hint) + 2 <= 10_000 { format!("{}\n\n{hint}", input.text) } else { input.text.clone() };
+        let receipt = if remote {
+            hooks.send_paired(agent, &input.to, &json!({ "text": text, "expectsReply": input.expects_reply }))?
+        } else {
+            let mut metadata = Metadata::new();
+            if stop_now { metadata.insert("stop".into(), json!(true)); }
+            self.with_mail(core, |m, cx| m.send(cx, &id, &input.to, &text, input.expects_reply, metadata)).await?
+        };
+        if stop_now { if let Some(target) = &target { self.redirect(core, target, agent).await; } }
+        let mail_note = self.with_mail(core, |m, _| m.receipt_note(&field(&receipt, "id"))).await;
+        Ok(noted(receipt, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]))
+    }
+
+    async fn reply(&self, core: &Runtime, agent: &Value, is_super: bool, issues: &[Map<String, Value>], args: &Args) -> Result<Value, MailError> {
+        let Ok(input) = reply_input(args) else { return fail(400, format!("Provide the message ID and 1 to 10,000 characters of text, and a lesson of up to {LESSON_LIMIT} if any.")) };
+        if is_super { return not_live("The SuperAgent's replies", "its handoff gate, ACH-346"); }
+        let id = field(agent, "id");
+        let (original, asker, channel_known) = {
+            let store = core.store.lock().await;
+            let original = store.message_index(&input.message_id).map(|i| store.messages()[i].clone());
+            // A stop in a reply goes to the asker, by plain mail only: not into a channel or to another Mac.
+            let asker = original.as_ref()
+                .filter(|o| input.stop && js::is(o, "toAgentId", &id) && !js::has(o, "channelId") && !is_remote_id(&field(o, "fromAgentId")))
+                .and_then(|o| store.agent(&field(o, "fromAgentId")).cloned());
+            let channel_known = original.as_ref().is_some_and(|o| js::has(o, "channelId") && store.channel(&field(o, "channelId")).is_some());
+            if input.stop { check_stop(&store, issues, agent, asker.as_ref())?; }
+            (original, asker, channel_known)
+        };
+        let turns = self.turns();
+        let user_turn = asker.as_ref().is_some_and(|a| turns.in_user_turn(&field(a, "id")));
+        let stop_target = if user_turn { None } else { asker };
+        let to_me = original.as_ref().is_some_and(|o| js::is(o, "toAgentId", &id));
+        if input.lesson.is_some() {
+            if !to_me { return fail(403, "You can only reply to messages addressed to you."); }
+            return not_live("A lesson with reply", "project notes, ACH-309");
+        }
+        let sent = match &original {
+            // Replying to a channel mention answers in the channel, where the user follows along.
+            Some(o) if to_me && channel_known => self.with_channels(core, |c, cx| c.reply_in_channel(cx, &id, o, &input.text, input.expects_reply)).await?,
+            // An answer from a paired Mac's agent is answered there (ACH-112).
+            Some(o) if to_me && is_remote_id(&field(o, "fromAgentId")) => {
+                self.hooks().send_paired(agent, &field(o, "fromAgentId"), &json!({ "text": input.text, "expectsReply": input.expects_reply, "replyTo": o }))?
+            }
+            _ => {
+                let mut metadata = Metadata::new();
+                if stop_target.is_some() { metadata.insert("stop".into(), json!(true)); }
+                self.with_mail(core, |m, cx| m.reply(cx, &id, &input.message_id, &input.text, input.expects_reply, metadata)).await?
+            }
+        };
+        if let Some(target) = &stop_target { self.redirect(core, target, agent).await; }
+        // A channel answer is a post, not a mail receipt: only mail can be a repeat (ACH-175).
+        let mail_note = if sent.get("conversationId").is_some() { self.with_mail(core, |m, _| m.receipt_note(&field(&sent, "id"))).await } else { None };
+        Ok(noted(sent, &[("mailNote", mail_note), ("stopNote", user_turn.then(|| USER_TURN_STOP_NOTE.to_string()))]))
+    }
+}
+
+#[cfg(test)]
+#[path = "comms_tools_tests.rs"]
+mod tests;
