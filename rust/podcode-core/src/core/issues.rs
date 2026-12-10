@@ -54,6 +54,10 @@ pub trait IssueHooks: Send + Sync {
 struct NoHooks;
 impl IssueHooks for NoHooks {}
 
+/// What runs on the issues' new state after each change, under the Store lock (ACH-344: the watches'
+/// hits). Additive: each slice registers its own (on_change), so none replaces another's.
+pub type ChangeListener = Arc<dyn Fn(&mut crate::state::store::Store, &[Map<String, Value>]) + Send + Sync>;
+
 /// The project codes the SuperStore keys issues with, read from the core's Store.
 #[derive(Default)]
 struct Codes(RwLock<HashMap<String, String>>);
@@ -76,6 +80,7 @@ pub struct Issues {
     /// restart can never take a patch as its own.
     run: String,
     hooks: RwLock<Arc<dyn IssueHooks>>,
+    listeners: RwLock<Vec<ChangeListener>>,
 }
 
 const ISSUE_ACTIONS: [&str; 3] = ["retry", "release", "cancel"];
@@ -98,11 +103,15 @@ impl Issues {
             sent: Mutex::new(Sent { view: None, count: 0 }),
             run: bytes.iter().map(|b| format!("{b:02x}")).collect(),
             hooks: RwLock::new(Arc::new(NoHooks)),
+            listeners: RwLock::new(Vec::new()),
         }
     }
 
     /// Lets another slice supply the held mail, the feed, the prompts and the answers.
     pub fn set_hooks(&self, hooks: Arc<dyn IssueHooks>) { *self.hooks.write().unwrap() = hooks; }
+
+    /// Runs `listener` after each change, beside the others (ACH-344).
+    pub fn on_change(&self, listener: ChangeListener) { self.listeners.write().unwrap().push(listener); }
 
     fn hooks(&self) -> Arc<dyn IssueHooks> { self.hooks.read().unwrap().clone() }
 
@@ -172,6 +181,14 @@ impl Issues {
     /// manager.ts publishSuper: the other slices' part after a change, then the view out.
     pub(crate) async fn publish(&self, core: &Runtime) -> Result<Value, StoreError> {
         self.hooks().changed();
+        let listeners = self.listeners.read().unwrap().clone();
+        if !listeners.is_empty() {
+            let issues = self.store.issues().unwrap_or_default();
+            let mut store = core.store.lock().await;
+            for listener in listeners {
+                listener(&mut store, &issues);
+            }
+        }
         self.flush(core).await
     }
 

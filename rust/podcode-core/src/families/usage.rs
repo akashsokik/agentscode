@@ -3,6 +3,7 @@
 //! `{"windows": [...]}` or `{"error": "...", "unavailable": bool}`. TypeScript keeps the tracker (the
 //! cache, the limits turns note, one read in flight per engine) and asks this route instead of reading
 //! itself while rust.json gives "usage" to Rust; when nothing here answers, it reads in-process.
+//! Under core=rust the tracker is the core's (core/usage_tracker.rs, ACH-396), on the same reads.
 //!
 //! The route is TypeScript's own way in: the front door proves the local Host and the user key first
 //! (family.rs `Context::authorized`). Any other engine or method is not this family's and goes to

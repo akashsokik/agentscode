@@ -17,7 +17,7 @@ Demo only, no app code. The left sidebar as four peer sections, in this order: C
 | Mac mini (connected) | 4 agents; Dee is working and selected |
 | Studio (offline) | 2 agents |
 
-The machine names are friendly versions of the real ones, with ".local" dropped: Akashs-Mac-mini.local shows as "Mac mini".
+The machine names are friendly versions of the real ones, with ".local" dropped: Office-Mac-mini.local shows as "Mac mini".
 
 ## Options
 

@@ -26,6 +26,8 @@ mod family;
 #[allow(dead_code)] // R9b's tools (run_check, review_sandbox, merge_issue) and the restart worker run in it
 mod procgroup;
 mod proxy;
+// R9b-1 (ACH-310): run_check's executor, behind the process family.
+mod run_check;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
@@ -140,6 +142,12 @@ async fn terminated() {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let started = Instant::now();
+    // Before anything starts a process, as server/boot.ts: nothing this core starts (a check, git,
+    // the TypeScript server) inherits the restart and install scripts' path overrides (ACH-N8).
+    let dropped = podcode_core::core_routes::boot::scrub_process_env();
+    if !dropped.is_empty() {
+        eprintln!("[env] not passing {} on to agents and terminals.", dropped.join(", "));
+    }
     let args = match args() {
         Ok(args) => args,
         Err(why) => {
@@ -208,6 +216,8 @@ async fn main() {
         });
         // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
         usage_read::set_contract_run(key.is_some());
+        // The contract clock and tick are the core's in a contract run (ACH-344).
+        core_runtime::wakeups::set_contract_run(key.is_some());
         // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
         families::remote::set_contract_run(key.is_some());
         // And the paired machines' contract dial (families/machines.rs, ACH-376).
@@ -250,6 +260,7 @@ async fn main() {
     // under core=rust the process family's push guard (ACH-381). One loop, here only.
     if let Some(front) = &front {
         front.context.set_public_port(bound);
+        if let Some(core) = front.context.core() { core.set_public_port(bound); }
         for family in &front.families {
             family.boot(front);
         }
@@ -280,6 +291,7 @@ async fn main() {
                 std::process::exit(if code == 0 { 1 } else { code });
             }
             _ = terminated() => {
+                if let Some(core) = &core { core.shutdown(); }
                 // It stops its agents on TERM (server/index.ts); KILL after 4 s.
                 if let Some(pid) = ts.id() { signal(pid, SIGTERM); }
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
@@ -294,6 +306,7 @@ async fn main() {
         _ = parent_gone(front.clone()) => {}
         _ = terminated() => {}
     }
+    if let Some(core) = &core { core.shutdown(); }
     stop_families(front.as_deref());
     flush_core().await;
     // _lock drops here: the lock file goes with the process.

@@ -179,7 +179,11 @@ async fn door(services: Vec<Arc<dyn Service>>) -> Door { door_with(services, Vec
 
 /// The front door under core=rust with these families switched on in rust.json.
 async fn door_with(services: Vec<Arc<dyn Service>>, families: Vec<Arc<dyn crate::family::Family>>) -> Door {
-    let dir = temp("door");
+    door_at(temp("door"), services, families).await
+}
+
+/// The same, on a home already written in `dir` (state.json seeded before the core boots).
+async fn door_at(dir: PathBuf, services: Vec<Arc<dyn Service>>, families: Vec<Arc<dyn crate::family::Family>>) -> Door {
     let typescript = Arc::new(AtomicUsize::new(0));
     let upstream = fake_typescript(typescript.clone()).await;
     let core = Runtime::boot(&dir, services).unwrap();
@@ -412,4 +416,23 @@ async fn a_failed_write_stays_dirty_for_the_next_try() {
     std::fs::remove_dir_all(dir.join("state.json")).unwrap();
     assert!(core.flush().await.unwrap(), "written once the way is clear");
     assert!(dir.join("state.json").is_file());
+}
+
+/// ACH-410: GET /api/core/messages is every message the Store holds, for TypeScript's reads under
+/// core=rust (server/coreReads.ts): the snapshot has the last 500 only. The user's key only.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_whole_mail_is_one_read_and_the_snapshot_keeps_the_last_500() {
+    let dir = temp("mail");
+    let messages: Vec<Value> = (0..600).map(|i| json!({ "id": format!("m{i}"), "conversationId": "c1", "fromAgentId": "a1", "fromName": "Ada", "toAgentId": "b2", "toName": "Bo", "text": format!("text {i}"), "expectsReply": false, "ts": 1_700_000_000_000u64 + i, "status": "delivered" })).collect();
+    let state = json!({ "agents": [], "projects": [], "messages": messages, "conversations": [{ "id": "c1", "startedBy": "a1", "messageLimit": 0, "stopped": false, "createdAt": 1_700_000_000_000u64 }] });
+    std::fs::write(dir.join("state.json"), state.to_string()).unwrap();
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let door = door_at(dir, vec![issues.clone(), Arc::new(super::super::comms::CommsService::new(issues))], Vec::new()).await;
+    let (status, marker, body) = send(door.port, "GET", "/api/core/messages", &[key()]).await;
+    assert_eq!((status, marker.as_deref()), (200, Some("rust")));
+    let all: Vec<Value> = serde_json::from_str(&body).unwrap();
+    assert_eq!(all.len(), 600, "every message");
+    assert_eq!((all[0]["id"].as_str(), all[599]["id"].as_str()), (Some("m0"), Some("m599")), "oldest first, as the Store keeps them");
+    assert_eq!(send(door.port, "GET", "/api/core/messages", &[]).await.0, 401, "the user's key only");
+    std::fs::remove_dir_all(&door.dir).unwrap();
 }

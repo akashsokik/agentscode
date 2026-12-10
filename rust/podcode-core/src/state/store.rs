@@ -60,6 +60,29 @@ pub fn default_settings() -> Map<String, Value> {
     match v { Value::Object(m) => m, _ => unreachable!() }
 }
 
+/// [`Store::turn_parts`]: the agents, and what is read beside them.
+pub struct TurnParts<'a> {
+    pub agents: &'a mut IndexMap<String, Value>,
+    pub messages: &'a [Value],
+    pub settings: &'a Map<String, Value>,
+    pub data_dir: &'a Path,
+    pub dirty: &'a mut bool,
+}
+
+/// [`Store::append_entry`] in the data dir `data_dir`.
+pub fn append_entry_in(data_dir: &Path, entry: &Value) -> io::Result<()> {
+    use std::io::Write;
+    let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
+    if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
+    }
+    let dir = data_dir.join("transcripts");
+    fs::create_dir_all(&dir)?;
+    let mut line = jsjson::to_string(entry);
+    line.push('\n');
+    fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?.write_all(line.as_bytes())
+}
+
 pub struct Store {
     data_dir: PathBuf,
     agents: IndexMap<String, Value>,
@@ -220,6 +243,13 @@ impl Store {
         self.super_pending.drain(..keep);
         self.save();
     }
+    /// The SuperAgent's updates waiting to go, for its watcher (ACH-344).
+    pub fn super_pending(&self) -> &[Value] { &self.super_pending }
+    /// What the watcher keeps waiting after its work (superwatch.ts pendingChanged), saved.
+    pub fn set_super_pending(&mut self, events: Vec<Value>) {
+        self.super_pending = events;
+        self.save();
+    }
     pub fn dirty(&self) -> bool { self.dirty }
     pub fn flushes(&self) -> u64 { self.flushes }
 
@@ -243,17 +273,17 @@ impl Store {
     /// ACH-384). An id that could name another folder is refused (ACH-342). It changes nothing the Store
     /// holds, so a shared borrow will do (ACH-345 calls it so).
     pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
-        use std::io::Write;
-        let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
-        if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
-        }
-        let dir = self.data_dir.join("transcripts");
-        fs::create_dir_all(&dir)?;
-        let mut line = jsjson::to_string(entry);
-        line.push('\n');
-        fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?.write_all(line.as_bytes())
+        append_entry_in(&self.data_dir, entry)
     }
+
+    /// The agents to change in place, beside what the turn loop reads while it changes them (ACH-346):
+    /// the glue holds an agent and calls its host, which reads the messages and the settings, saves
+    /// and appends to transcripts. Apart, so neither borrow waits on the other.
+    pub fn turn_parts(&mut self) -> TurnParts<'_> {
+        TurnParts { agents: &mut self.agents, messages: &self.messages, settings: &self.settings, data_dir: &self.data_dir, dirty: &mut self.dirty }
+    }
+    pub fn data_dir(&self) -> &Path { &self.data_dir }
+
     pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }
     pub fn project(&self, id: &str) -> Option<&Value> { self.projects.get(id) }
     pub fn settings(&self) -> &Map<String, Value> { &self.settings }

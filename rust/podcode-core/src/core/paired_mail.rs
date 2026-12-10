@@ -1,9 +1,9 @@
 //! ACH-375 (R12f): mail from this Mac's agents to a paired Mac's agents under core=rust, as
 //! manager.ts sendPaired has it. The checks, the conversation and this Mac's copy (the receipt, its
-//! ids namespaced) are the core's; only the send itself goes to the machines, which stay
-//! TypeScript's until R13 ([`CommsHooks::send_paired`], over TypeScript's run-key bridge,
-//! server/corePairedMail.ts). Answers from there come back through /api/core/paired-mail/receive
-//! (ACH-342).
+//! ids namespaced) are the core's; only the send itself goes to the machines
+//! ([`CommsHooks::send_paired`]: under core=rust podcode-core's own, in process, ACH-389,
+//! families/paired_mail.rs). Answers from there come back through the machines' mail sink, into
+//! the core's paired_receive (ACH-342).
 //!
 //! The Store's lock is not held while the message is on its way: the conversation is worked out
 //! under it, then let go, and the copy is made under it again once the other machine answered.
