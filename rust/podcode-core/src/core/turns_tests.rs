@@ -31,7 +31,7 @@ async fn a_tampered_push_guard_is_put_back_before_a_turn() {
 
     let handle = turns.handle.get().cloned().unwrap();
     let (tx, rx) = oneshot::channel();
-    handle.tx.send(Cmd::Send { agent: "a1".into(), body: json!({ "text": "Fix the flaky test" }), reply: tx }).unwrap();
+    handle.tx.send(Cmd::Send { agent: "a1".into(), body: json!({ "text": "Fix the flaky test" }), origin: "local", reply: tx }).unwrap();
     assert_eq!(rx.await.unwrap(), Ok(Value::Null), "the send was taken");
     // The turn started (it fails at once: no agy here), and the guard was checked first.
     assert_eq!(std::fs::read_to_string(&env_sh).unwrap(), written, "env.sh is the guard's again");
@@ -53,7 +53,7 @@ async fn sends_are_refused_as_typescript_refuses_them() {
     let handle = turns.handle.get().cloned().unwrap();
     let ask = |agent: &str, body: Value| {
         let (tx, rx) = oneshot::channel();
-        handle.tx.send(Cmd::Send { agent: agent.into(), body, reply: tx }).unwrap();
+        handle.tx.send(Cmd::Send { agent: agent.into(), body, origin: "local", reply: tx }).unwrap();
         rx
     };
     assert_eq!(ask("nobody", json!({ "text": "hi" })).await.unwrap(), Err(TurnError::new(404, "No agent with that id.")));
@@ -175,4 +175,34 @@ fn side_answers_are_told_to_the_next_turn() {
 fn the_batch_over_prompt_is_typescripts() {
     let roles = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../shared/roles.ts")).unwrap();
     assert!(roles.contains(&format!("export const BATCH_OVER_PROMPT = '{}';", BATCH_OVER_PROMPT)));
+}
+
+/// manager.ts wakeForBatch's afterSwitch (ACH-431): a lead mid-switch when its batch ends is woken
+/// once, after the switch's mail drains, with the first batch's line; a second switch end wakes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_ending_mid_switch_wakes_its_lead_once_after_the_switch() {
+    let dir = std::env::temp_dir().join(format!("turns-batch-{}-{}", std::process::id(), uuid()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), serde_json::to_string(&json!({
+        "agents": [{ "id": "k", "name": "Kai", "engine": "antigravity", "role": "lead", "autonomy": "full", "projectIds": null, "status": "idle" }],
+    })).unwrap()).unwrap();
+    let issues = Arc::new(super::super::issues::IssuesService::default());
+    let core = Runtime::boot(&dir, vec![issues.clone()]).unwrap();
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let mut actor = Loop::new(core.clone(), None, issues, tx, Arc::new(RwLock::new(View::default())));
+    let mut store = core.store.lock().await;
+
+    actor.st.switching.insert("k".into());
+    actor.batch_over(&mut store, "k", "Batch one is over.");
+    actor.batch_over(&mut store, "k", "Batch two is over.");
+    assert!(!actor.rt.scoped.contains_key("k"), "no turn while it switches");
+    let wakes = |work: &[Work]| work.iter().filter_map(|w| match w { Work::Cmd(Cmd::BatchOver { agent, text }) => Some((agent.clone(), text.clone())), _ => None }).collect::<Vec<_>>();
+    let next = actor.st.switch_over("k");
+    assert!(matches!(next.first(), Some(Work::Mail(Mail::Drain(a))) if a == "k"), "the mail drains first");
+    assert_eq!(wakes(&next), vec![("k".to_string(), "Batch one is over.".to_string())], "one wake, the first line");
+    assert!(wakes(&actor.st.switch_over("k")).is_empty(), "a later switch end wakes nothing");
+    for work in next { actor.work(&mut store, work); }
+    assert!(actor.rt.scoped.contains_key("k"), "the lead's turn started after the switch");
+    drop(store);
+    let _ = std::fs::remove_dir_all(&dir);
 }
