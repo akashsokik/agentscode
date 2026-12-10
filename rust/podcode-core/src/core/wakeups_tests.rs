@@ -254,3 +254,57 @@ async fn the_contract_clock_and_tick_are_the_core_s_in_a_contract_run_only() {
     set_contract_run(false);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quiet_hours_hold_the_super_agent_s_own_check_back_and_off_lets_it_go_once() {
+    let root = temp("super");
+    // 08:00 UTC, inside 01:00 to 23:00; wake-ups on, and the caps off (ALL-D19).
+    std::fs::write(root.join("state.json"), json!({
+        "version": 1,
+        "settings": { "superPaused": false, "superWake": true, "superQuietFrom": "01:00", "superQuietTo": "23:00", "superMaxWakesPerHour": 0, "superDailyBudgetUsd": 0 },
+        "agents": [{ "id": "s9", "name": "SuperAgent", "role": "super", "engine": "claude", "status": "done", "projectIds": null,
+            "checkbacks": [{ "id": "cb-auto", "at": 1_799_999_000_000.0, "dueAt": 1_799_999_900_000.0, "note": "Automatic follow-up on the release." }] }],
+    }).to_string()).unwrap();
+    let issues = Arc::new(IssuesService::default());
+    let comms = Arc::new(CommsService::new(issues.clone()));
+    let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
+    let core = Runtime::boot(&root, vec![issues, comms, wakeups.clone()]).unwrap();
+    // As the contract does: wake-ups on after start (boot's settings leave them off).
+    let set = |pairs: Value| {
+        let core = core.clone();
+        async move {
+            let mut store = core.store.lock().await;
+            let mut settings = store.settings().clone();
+            for (k, v) in pairs.as_object().unwrap() { settings.insert(k.clone(), v.clone()); }
+            store.replace_settings(settings);
+        }
+    };
+    set(json!({ "superWake": true })).await;
+    let turns = Arc::new(FakeTurns::default());
+    wakeups.set_turns(turns.clone());
+    wakeups.ticker().tick(&core).await;
+    assert!(turns.updates.lock().unwrap().is_empty(), "held in quiet hours");
+    assert!(turns.started.lock().unwrap().is_empty(), "the SuperAgent's own become updates, not wake turns");
+    {
+        let store = core.store.lock().await;
+        assert_eq!(checkback_ids_of(&store, "s9"), Vec::<String>::new(), "the check-back became an update");
+        let pending: Vec<String> = store.super_pending().iter().map(|e| js::string(e.get("key"))).collect();
+        assert_eq!(pending, ["checkback:cb-auto"], "it waits with the SuperAgent's updates");
+    }
+    // Off: equal times. The next tick lets the update go, once.
+    set(json!({ "superQuietFrom": "00:00", "superQuietTo": "00:00" })).await;
+    wakeups.ticker().tick(&core).await;
+    let updates = turns.updates.lock().unwrap().clone();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].0, "s9");
+    assert!(updates[0].1.contains("Your check-back, scheduled at 07:43: Automatic follow-up on the release."), "{}", updates[0].1);
+    assert!(updates[0].2.starts_with("Update: "), "{}", updates[0].2);
+    assert!(core.store.lock().await.super_pending().is_empty(), "sent");
+    wakeups.ticker().tick(&core).await;
+    assert_eq!(turns.updates.lock().unwrap().len(), 1, "never twice");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+fn checkback_ids_of(store: &Store, id: &str) -> Vec<String> {
+    store.agent(id).and_then(|a| a.get("checkbacks")).and_then(Value::as_array).map(|c| c.iter().map(|c| js::string(c.get("id"))).collect()).unwrap_or_default()
+}
