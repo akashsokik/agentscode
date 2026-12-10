@@ -515,7 +515,7 @@ test('read scope checks canonical paths, traversal, symlink escapes and malforme
  * turn of its own with no model call, and only then the prompt. The notification's result is not the
  * prompt's: a turn ends on the result that answers its own prompt, so the agent's reply is the turn's.
  */
-function notificationFirst(sent: { content: unknown; uuid?: string }[], echo: boolean) {
+function notificationFirst(sent: { content: unknown; uuid?: string }[], echo: boolean, origin = true) {
   return ((params: { prompt: AsyncIterable<{ message: { content: unknown }; uuid?: string }> }) => {
     const input = params.prompt[Symbol.asyncIterator]();
     async function* run() {
@@ -524,7 +524,7 @@ function notificationFirst(sent: { content: unknown; uuid?: string }[], echo: bo
       const uuid = first.value?.uuid;
       sent.push({ content: first.value?.message.content, uuid });
       // The notification's own turn: no model call, nothing said, the resumed session's cost restored.
-      yield { type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 338.79, duration_ms: 1002, origin: { kind: 'task-notification' }, ...(echo ? { user_message_uuid: 'notification-1', user_message_uuids: ['notification-1'] } : {}) };
+      yield { type: 'result', subtype: 'success', is_error: false, result: '', total_cost_usd: 338.79, duration_ms: 1002, ...(origin ? { origin: { kind: 'task-notification' } } : {}), ...(echo ? { user_message_uuid: 'notification-1', user_message_uuids: ['notification-1'] } : {}) };
       yield { type: 'assistant', uuid: 'reply-1', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'Checked the migration: it is fine.' }] } };
       yield { type: 'result', subtype: 'success', is_error: false, result: 'Checked the migration: it is fine.', total_cost_usd: 339.1, ...(echo ? { user_message_uuid: uuid, user_message_uuids: ['notification-1', uuid] } : {}) };
       await new Promise(() => {}); // the process stays open between turns
@@ -536,8 +536,10 @@ function notificationFirst(sent: { content: unknown; uuid?: string }[], echo: bo
   }) as unknown as typeof query;
 }
 
-for (const echo of [true, false]) {
-  test(`a peer prompt to an idle agent is a real turn that ends on its own result, not on a queued notification's (ACH-442${echo ? '' : ', a CLI that echoes no uuids'})`, async () => {
+// ACH-450 (Ivy's ACH-442 L1): with no origin on the notification's result, only the echoed uuid tells it
+// from the prompt's, so the uuid match itself is pinned, not only the origin fallback.
+for (const [echo, origin] of [[true, true], [false, true], [true, false]] as const) {
+  test(`a peer prompt to an idle agent is a real turn that ends on its own result, not on a queued notification's (ACH-442${echo ? '' : ', a CLI that echoes no uuids'}${origin ? '' : ', a notification with no origin: the uuid alone'})`, async () => {
     const sent: { content: unknown; uuid?: string }[] = [];
     const results: TurnResult[] = [];
     const entries: EntryDraft[] = [];
@@ -551,7 +553,7 @@ for (const echo of [true, false]) {
         turnEnd: result => results.push(result), approval: async () => ({ allow: false }), closed: () => {},
       },
       commsToken: 'tok-123',
-    }, notificationFirst(sent, echo));
+    }, notificationFirst(sent, echo, origin));
 
     runner.send('Please check the migration.', { summary: 'Please check the migration.', source: 'agent' });
     await settle(10);
