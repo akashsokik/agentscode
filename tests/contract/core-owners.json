@@ -47,6 +47,8 @@
     "POST /api/internal/machines/:operation": "TypeScript on its own port (podcode-core's paired-machines bridge, ACH-376; used under core=ts only)",
     "GET /api/internal/storage/source": "family storage under core=rust (ACH-364); TypeScript on its own port under core=ts",
     "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
-    "GET /api/internal/browser/tabs": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-378)"
+    "GET /api/internal/browser/tabs": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-378)",
+    "GET /api/internal/paired-mail": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-375)",
+    "POST /api/internal/paired-mail/send": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-375)"
   }
 }

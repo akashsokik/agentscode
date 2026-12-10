@@ -291,8 +291,14 @@ impl Family for MachinesFamily {
     }
 
     fn boot(&self, front: &Arc<Front>) {
-        // Under "core": "rust" TypeScript keeps its Machines (server/index.ts): nothing here.
-        if front.context.core().is_some() {
+        // Under "core": "rust" TypeScript keeps its Machines (server/index.ts); the core's mail reaches
+        // their agents over TypeScript's run-key bridge (ACH-375).
+        if let Some(core) = front.context.core() {
+            if let Some(comms) = core.presentation.comms() {
+                let door = Arc::downgrade(front);
+                let key: crate::families::paired_mail::Key = Arc::new(move || door.upgrade()?.context.bridge_key());
+                comms.set_hooks(Arc::new(crate::families::paired_mail::PairedBridge { upstream: front.upstream, key }));
+            }
             return;
         }
         let door = Arc::downgrade(front);
