@@ -33,7 +33,7 @@
      {
       "usedPercent": 7,
       "minutes": 10080,
-      "resetsAt": 1800007200000
+      "resetsAt": 1800000300000
      }
     ]
    },
@@ -80,7 +80,7 @@
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000}"
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800000300000}],\"updatedAt\":1800000000000}"
    },
    "reads": {
     "claude": 1
@@ -92,7 +92,7 @@
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000}"
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800000300000}],\"updatedAt\":1800000000000}"
    },
    "reads": {
     "claude": 1
@@ -104,43 +104,55 @@
    "path": "/api/usage/claude/refresh",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800000300000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
    },
    "reads": {
     "claude": 2
    }
   },
   {
-   "at": 600000,
+   "at": 240000,
    "method": "GET",
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800007200000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800000300000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
    },
    "reads": {
     "claude": 2
    }
   },
   {
-   "at": 7201000,
+   "at": 400000,
    "method": "GET",
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800007201000}"
+    "body": "{\"windows\":[{\"usedPercent\":12.5,\"minutes\":300},{\"usedPercent\":7,\"minutes\":10080,\"resetsAt\":1800000300000}],\"updatedAt\":1800000000000,\"error\":\"Claude usage updates after your next Claude message.\"}"
+   },
+   "reads": {
+    "claude": 2
+   }
+  },
+  {
+   "at": 480000,
+   "method": "GET",
+   "path": "/api/usage/claude",
+   "out": {
+    "status": 200,
+    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800000480000}"
    },
    "reads": {
     "claude": 3
    }
   },
   {
-   "at": 7381000,
+   "at": 660000,
    "method": "GET",
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800007201000}"
+    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800000480000}"
    },
    "reads": {
     "claude": 3
