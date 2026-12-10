@@ -17,7 +17,10 @@ export interface CoreView {
   agents(): Agent[];
   projects(): Project[];
   issues(): SuperIssue[];
-  /** Every message, not only the snapshot's last 500 (the Work rows look through all of them). */
+  /**
+   * The mail: every message when the read asked for it (`load({ mail: true })`, which the Work rows
+   * need), else the snapshot's last 500.
+   */
   messages(): PeerMessage[];
 }
 
@@ -26,7 +29,7 @@ export interface CoreReads extends CoreView {
    * The core state now. Under core=rust a fresh read through the core, which the sync reads above then
    * give until the next load; under core=ts this server's own, at once. Throws CoreUnavailable (503).
    */
-  load(): Promise<CoreView>;
+  load(options?: { mail?: boolean }): Promise<CoreView>;
 }
 
 /** core=ts: this server's own live state. */
@@ -42,15 +45,15 @@ export function ownReads(view: CoreView): CoreReads {
 }
 
 /** What GET /api/state must carry for a read (the agents, projects and messages, and the SuperAgent's issues), with the whole mail. */
-function viewOf(state: unknown, mail: unknown): CoreView {
+function viewOf(state: unknown, mail?: unknown): CoreView {
   const s = state as { agents?: unknown; projects?: unknown; messages?: unknown; super?: { issues?: unknown } } | null;
   if (!s || !Array.isArray(s.agents) || !Array.isArray(s.projects) || !Array.isArray(s.messages) || !Array.isArray(s.super?.issues)) {
     throw new CoreUnavailable('The Rust core\'s GET /api/state did not carry the agents, projects, messages and issues.');
   }
   const agents = s.agents as Agent[];
   const projects = s.projects as Project[];
-  if (!Array.isArray(mail)) throw new CoreUnavailable('The Rust core\'s GET /api/core/messages did not carry the mail.');
-  const messages = mail as PeerMessage[];
+  if (mail !== undefined && !Array.isArray(mail)) throw new CoreUnavailable('The Rust core\'s GET /api/core/messages did not carry the mail.');
+  const messages = (mail ?? s.messages) as PeerMessage[];
   const issues = s.super!.issues as SuperIssue[];
   const snapshot = state as Snapshot;
   return { snapshot: () => snapshot, agents: () => agents, projects: () => projects, issues: () => issues, messages: () => messages };
@@ -72,11 +75,12 @@ export function rustReads(options: CoreClientOptions): CoreReads {
     projects: () => current().projects(),
     issues: () => current().issues(),
     messages: () => current().messages(),
-    async load() {
+    async load(read = {}) {
       let state: unknown;
       let mail: unknown;
       try {
-        [state, mail] = await Promise.all([callCore(options, 'GET', '/api/state'), callCore(options, 'GET', '/api/core/messages')]);
+        // The whole mail only for a read that needs it (ACH-415): the snapshot has the last 500.
+        [state, mail] = await Promise.all([callCore(options, 'GET', '/api/state'), read.mail ? callCore(options, 'GET', '/api/core/messages') : undefined]);
       } catch (err) {
         // Any refusal of a read (a 401 too) is the core not answering it: 503, never the stale copy.
         if (err instanceof CoreUnavailable) throw err;

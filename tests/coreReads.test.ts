@@ -22,9 +22,11 @@ const KEY = 'k'.repeat(64);
  */
 async function fakeCore(state: Record<string, unknown>) {
   const seen: (string | undefined)[] = [];
+  const urls: string[] = [];
   let mode: 'up' | 'down' | 'unmarked' | 'refused' | 'partial' | 'no-mail' | 'bad-mail' = 'up';
   const server = http.createServer((req, res) => {
     seen.push(req.headers['x-podcode-user'] as string | undefined);
+    urls.push(req.url ?? '');
     const send = (status: number, body: unknown, marked = true) => {
       res.writeHead(status, { 'Content-Type': 'application/json', ...(marked ? { 'x-podcode-core': 'rust' } : {}) });
       res.end(JSON.stringify(body));
@@ -43,7 +45,7 @@ async function fakeCore(state: Record<string, unknown>) {
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { base, seen, set: (m: typeof mode) => { mode = m; }, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
+  return { base, seen, urls, set: (m: typeof mode) => { mode = m; }, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
 }
 
 const agent = (id: string, name: string, role = 'dev') => ({ id, name, role, status: 'idle' }) as unknown as Agent;
@@ -80,12 +82,17 @@ test('core=rust: each change the core makes to an agent, an issue and a message 
   }
 });
 
-test('core=rust: the reads have the whole mail, not the snapshot\'s last 500 (ACH-410)', async () => {
+test('core=rust: a read for the Work rows has the whole mail, not the snapshot\'s last 500; the others do not fetch it (ACH-410, ACH-415)', async () => {
   const mail = Array.from({ length: 600 }, (_, i) => message(`m${i}`, `text ${i}`));
   const state = { agents: [agent('a1', 'Ada')], projects: [], messages: mail.slice(-500), mail, super: { issues: [] } };
   const core = await fakeCore(state);
   try {
-    const view = await rustReads({ base: core.base, key: () => KEY }).load();
+    const reads = rustReads({ base: core.base, key: () => KEY });
+    const plain = await reads.load();
+    assert.equal(plain.messages().length, 500, 'the snapshot\'s mail');
+    assert.ok(!core.urls.includes('/api/core/messages'), 'the whole mail is not fetched for a read that does not need it');
+    const view = await reads.load({ mail: true });
+    assert.deepEqual(core.urls.filter(u => u === '/api/core/messages'), ['/api/core/messages']);
     assert.equal(view.messages().length, 600, 'every message');
     assert.equal(view.messages()[0].id, 'm0', 'the oldest too');
     assert.equal(view.snapshot().messages.length, 500, 'the snapshot as a window gets it');
@@ -100,7 +107,9 @@ test('core=rust: a read the core cannot answer is a 503 (down, not the core answ
     const reads = rustReads({ base: core.base, key: () => KEY });
     for (const mode of ['down', 'unmarked', 'refused', 'partial', 'no-mail', 'bad-mail'] as const) {
       core.set(mode);
-      await assert.rejects(reads.load(), (err: unknown) => err instanceof CoreUnavailable && err.status === 503, mode);
+      // The mail's own failures only touch a read that asks for it.
+      const read = mode === 'no-mail' || mode === 'bad-mail' ? reads.load({ mail: true }) : reads.load();
+      await assert.rejects(read, (err: unknown) => err instanceof CoreUnavailable && err.status === 503, mode);
     }
     await core.close();
     await assert.rejects(reads.load(), (err: unknown) => err instanceof CoreUnavailable, 'no core at all');
