@@ -213,13 +213,13 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     let core = Some("rust".to_string());
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[key()]).await, (200, core.clone(), r#"{"user":true,"id":"a1"}"#.into()), "a registered core route");
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory/", &[key()]).await.0, 200, "one trailing slash, as Express allows");
-    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()), "case-sensitive like server/app.ts, and never TypeScript's");
+    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "case-sensitive like server/app.ts: its own 404, from the core, never TypeScript's");
     let (status, marker, body) = send(door.port, "GET", "/api/agents/a1/memory", &[]).await;
     assert_eq!((status, marker), (401, core.clone()), "no key: TypeScript's 401, from the core");
     assert!(body.contains("not signed in"), "{body}");
     assert_eq!(send(door.port, "GET", "/api/state", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()));
-    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await.0, 503, "never TypeScript's stale Store, whatever the case");
-    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await.0, 503, "an unknown /api path fails closed");
+    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "never TypeScript's stale Store, whatever the case");
+    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "an unknown /api path: server/app.ts's 404, answered by the core");
     assert_eq!(send(door.port, "GET", "/api/state", &[key(), ("Host", "evil.example".into())]).await.0, 403, "only localhost");
     assert_eq!(send(door.port, "POST", "/api/state", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "a foreign origin");
     let (status, marker, body) = send(door.port, "GET", "/api/health", &[]).await;

@@ -217,9 +217,31 @@ impl CoreRouter {
         }
         match self.find(req.method(), &path) {
             Some((handler, params)) => handler(CoreRequest { req, params, user, upstream: ctx.upstream }).await,
-            None => not_ported(),
+            // A route TypeScript has but no slice ported yet; any other /api path is TypeScript's
+            // own answer (server/app.ts: `app.use('/api', ...)` 404), as another casing of a real
+            // route is: Express matches routes case-sensitively.
+            None if is_typescript_route(req.method(), &path) => not_ported(),
+            None => json_error(StatusCode::NOT_FOUND, "Not found."),
         }
     }
+}
+
+/// Every route the TypeScript server mounts (tests/contract/routes.json, which
+/// tests/contractRoutes.test.ts keeps in step with server/app.ts), as patterns by method.
+static TYPESCRIPT_ROUTES: std::sync::LazyLock<Vec<(Method, Vec<Segment>)>> = std::sync::LazyLock::new(|| {
+    let oracle: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/contract/routes.json"))).expect("routes.json");
+    oracle["routes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["method"].as_str()?.parse().ok()?, segments(r["path"].as_str()?))))
+        .collect()
+});
+
+/// Whether TypeScript has a route for this request (HEAD is a GET, as in Express).
+pub fn is_typescript_route(method: &Method, path: &str) -> bool {
+    let method = if method == Method::HEAD { &Method::GET } else { method };
+    TYPESCRIPT_ROUTES.iter().any(|(m, pattern)| m == method && matches(pattern, path).is_some())
 }
 
 /// 503 `{"error":"core route not ported"}`: a core route no wiring slice has registered.
@@ -297,5 +319,18 @@ mod tests {
         assert!(router.register(Method::GET, "/api/machines", handler.clone()).is_err());
         assert!(router.register(Method::GET, "/login", handler).is_err());
         assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state"]);
+    }
+
+    #[test]
+    fn only_a_typescript_route_is_not_ported_anything_else_is_not_found() {
+        assert!(is_typescript_route(&Method::GET, "/api/state"));
+        assert!(is_typescript_route(&Method::HEAD, "/api/state"), "HEAD is a GET");
+        assert!(is_typescript_route(&Method::PATCH, "/api/agents/a1"));
+        assert!(is_typescript_route(&Method::GET, "/api/health"));
+        assert!(!is_typescript_route(&Method::GET, "/api/nope"));
+        assert!(!is_typescript_route(&Method::GET, "/API/health"), "routes match case-sensitively");
+        assert!(!is_typescript_route(&Method::POST, "/API/comms"));
+        assert!(!is_typescript_route(&Method::DELETE, "/api/state"), "another method of a real path");
+        assert!(TYPESCRIPT_ROUTES.len() > 100, "routes.json read");
     }
 }
