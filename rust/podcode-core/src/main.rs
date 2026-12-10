@@ -222,6 +222,14 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
+    // A family with work of its own starts it now, with the front door's port known (ACH-381: under
+    // core=rust the process family describes the push guard itself, before anything is served).
+    if let Some(front) = &front {
+        front.context.set_public_port(bound);
+        for family in &front.families {
+            family.boot(front);
+        }
+    }
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
