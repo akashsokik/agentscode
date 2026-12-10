@@ -88,6 +88,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         wakeups.clone(),
         // R9b-5 (ACH-409): take_action merge's gate and startMerge, for ACH-411's take_action to call.
         issue_merge,
+        // R11-5d (ACH-424): the Decisions log's undo route, on the issues, mail and the watcher above.
+        Arc::new(super::super_undo::SuperUndoService::new(issues.clone(), comms.clone(), wakeups.clone())),
         // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
