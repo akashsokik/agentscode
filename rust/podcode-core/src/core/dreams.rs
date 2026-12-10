@@ -43,8 +43,8 @@ const UPLOAD_LIMIT: usize = 4 * 1024 * 1024;
 /// express.json's limit in server/app.ts.
 const JSON_LIMIT: usize = 2 * 1024 * 1024;
 
-/// Date.now and randomUUID.
-struct SystemClock;
+/// Date.now and randomUUID (the comms service resolves channel images with it too, ACH-342).
+pub(crate) struct SystemClock;
 
 impl dreams::Runtime for SystemClock {
     fn now(&self) -> i64 {
@@ -75,6 +75,9 @@ impl Model for NoModel {
 enum Effect {
     /// soulChanged: the agent's instructions are its new soul.
     Soul { agent_id: String, soul: String },
+    /// manager.addEntry: a system line in the agent's transcript, written by the core Store
+    /// (Store::append_entry, ACH-342) with the time it was noted, and the entry event.
+    Note { agent_id: String, draft: Value, at: i64 },
 }
 
 /// What the dreamer asks of the core: the homes, the profile, events. Dreams themselves are ACH-361.
@@ -125,16 +128,13 @@ impl Host for DreamHost {
         self.broadcast_value(event);
     }
 
-    /// manager.addEntry: a system line in the agent's transcript, and the entry event.
+    /// manager.addEntry: a system line in the agent's transcript, and the entry event. The core Store
+    /// writes transcripts (one writer per file, PLAN.md §4.5), so it goes as an [`Effect`]: every
+    /// route whose call may note applies them (undo and the soul proposal today; a dream run, ACH-361).
     fn note(&self, id: &str, text: &str) {
         let clock = SystemClock;
-        let entry = json!({ "id": dreams::Runtime::uuid(&clock), "kind": "system", "text": text, "agentId": id, "ts": dreams::Runtime::now(&clock) });
-        let file = self.data_dir.join("transcripts").join(format!("{id}.jsonl"));
-        if let Err(err) = append_line(&file, &entry) {
-            eprintln!("[dreams] cannot write {}: {err}", file.display());
-            return;
-        }
-        self.broadcast_value(json!({ "type": "entry", "entry": entry }));
+        let draft = json!({ "id": dreams::Runtime::uuid(&clock), "kind": "system", "text": text });
+        self.effects.lock().unwrap().push(Effect::Note { agent_id: id.to_string(), draft, at: dreams::Runtime::now(&clock) });
     }
 
     fn memory_changed(&self, agent: &Agent, entries: Vec<Entry>) {
@@ -169,14 +169,6 @@ fn read_transcript(file: &std::path::Path) -> Vec<Value> {
     order.into_iter().filter_map(|id| by_id.remove(&id)).collect()
 }
 
-fn append_line(file: &std::path::Path, value: &Value) -> std::io::Result<()> {
-    use std::io::Write;
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file)?;
-    f.write_all(format!("{value}\n").as_bytes())
-}
 
 /// work.ts readGit for what an agent produced, from the blocking pool: read-only, filters off.
 struct ProducedGit(tokio::runtime::Handle);
@@ -289,6 +281,12 @@ impl Inner {
                     store.save();
                     drop(store);
                     self.host.broadcast_value(json!({ "type": "agent", "agent": agent }));
+                }
+                Effect::Note { agent_id, draft, at } => {
+                    let mut store = core.store.lock().await;
+                    if let Err(err) = super::comms::add_entry(&mut store, &core, &agent_id, draft, at as f64) {
+                        eprintln!("[dreams] cannot write {agent_id}'s transcript: {err}");
+                    }
                 }
             }
         }

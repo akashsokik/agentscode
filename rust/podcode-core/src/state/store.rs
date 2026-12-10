@@ -4,7 +4,8 @@
 //! the SuperAgent's pending events and channels; each channel's posts are an append-only JSONL file.
 //! Records stay JSON values in their own key order, so fields this build does not know survive a
 //! load and a save, and what is written is byte-identical to the TypeScript Store's (jsjson.rs).
-//! Transcripts are R4's (families/transcripts.rs) and are not here.
+//! Transcripts are read by R4 (transcripts.rs); under core=rust the core appends to them here
+//! ([`Store::append_entry`], ACH-342), as the TypeScript Store's appendEntry.
 //!
 //! # The command API
 //!
@@ -221,8 +222,27 @@ impl Store {
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 
     pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
-    /// An agent to change in place; the caller saves (ACH-347: a soul proposal accepted sets its instructions).
+    /// An agent to change in place (manager.ts writes its fields directly); the caller saves
+    /// (ACH-342; ACH-347: a soul proposal accepted sets its instructions).
     pub fn agent_mut(&mut self, id: &str) -> Option<&mut Value> { self.agents.get_mut(id) }
+
+    /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
+    /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
+    /// event, as manager.ts addEntry does (core::comms::add_entry and core::lifecycle::add_entry do
+    /// both). An id that could name another folder is refused (ACH-342). It changes nothing the Store
+    /// holds, so a shared borrow will do (ACH-345 calls it so).
+    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
+        use std::io::Write;
+        let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
+        if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
+        }
+        let dir = self.data_dir.join("transcripts");
+        fs::create_dir_all(&dir)?;
+        let mut line = jsjson::to_string(entry);
+        line.push('\n');
+        fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?.write_all(line.as_bytes())
+    }
     pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }
     pub fn project(&self, id: &str) -> Option<&Value> { self.projects.get(id) }
     pub fn settings(&self) -> &Map<String, Value> { &self.settings }
@@ -408,15 +428,6 @@ impl Store {
     pub fn remove_agent(&mut self, id: &str) -> Option<Value> { self.agents.shift_remove(id) }
     /// The settings, whole (PATCH /api/settings validated them).
     pub fn replace_settings(&mut self, settings: Map<String, Value>) { self.settings = settings; }
-    /// store.ts appendEntry: one line on the agent's transcript (entries are upserts by id).
-    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
-        use std::io::Write as _;
-        let agent = entry.get("agentId").and_then(Value::as_str).filter(|a| !a.is_empty() && !a.contains(['/', '\\', '.'])).ok_or_else(|| io::Error::other("an entry needs its agent"))?;
-        let dir = self.data_dir.join("transcripts");
-        fs::create_dir_all(&dir)?;
-        let mut file = fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?;
-        file.write_all(format!("{}\n", super::jsjson::to_string(entry)).as_bytes())
-    }
 }
 
 #[cfg(test)]
