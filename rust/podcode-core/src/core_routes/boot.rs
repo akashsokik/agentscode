@@ -13,6 +13,20 @@ pub const SCRIPT_OVERRIDES: &[&str] = &[
     "VERSION",
     "NO_OPEN",
 ];
+/// Every environment name to drop, in envHygiene.ts's SCRIPT_OVERRIDE_NAMES order: each override under both prefixes.
+pub fn script_override_names() -> impl Iterator<Item = String> {
+    SCRIPT_OVERRIDES.iter().flat_map(|suffix| ["PODCODE", "AGENTSCODE"].map(|prefix| format!("{prefix}_{suffix}")))
+}
+/// scrubScriptOverrides for this process, as boot.ts runs it first: main.rs calls it before anything
+/// starts, so no check, git run or server the core starts inherits the restart and install scripts'
+/// path overrides (ACH-N8, ACH-310). The names removed.
+pub fn scrub_process_env() -> Vec<String> {
+    let removed: Vec<String> = script_override_names().filter(|name| std::env::var_os(name).is_some()).collect();
+    for name in &removed {
+        std::env::remove_var(name);
+    }
+    removed
+}
 pub fn scrub_script_overrides(env: &mut serde_json::Map<String, Value>) -> Vec<String> {
     let mut removed = Vec::new();
     for suffix in SCRIPT_OVERRIDES {

@@ -488,3 +488,26 @@ fn claude_host_requests_and_replies_match_typescript() {
     }
     assert_eq!(claude(&[], &json!({})), cases()["claudeHostFallback"]);
 }
+
+/// ACH-310 B1: scrub_process_env takes the overrides out of this process's own environment, so nothing
+/// it starts inherits them, and leaves the rest. Run in a child copy of this test binary: changing the
+/// environment of the test process itself would race the other tests.
+#[test]
+fn scrubbing_removes_the_overrides_from_this_process() {
+    if std::env::var_os("PODCODE_SCRUB_CHILD").is_some() {
+        let removed = boot::scrub_process_env();
+        println!("removed={removed:?} prev={:?} build={:?} keep={:?}", std::env::var_os("PODCODE_PREV"), std::env::var_os("AGENTSCODE_NEW_BUILD"), std::env::var_os("KEEP_ME"));
+        return;
+    }
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["scrubbing_removes_the_overrides_from_this_process", "--nocapture", "--test-threads=1"])
+        .env("PODCODE_SCRUB_CHILD", "1")
+        .env("PODCODE_PREV", "/the/real/previous.app")
+        .env("AGENTSCODE_NEW_BUILD", "/the/real/build")
+        .env("KEEP_ME", "kept")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}");
+    assert!(stdout.contains(r#"removed=["PODCODE_PREV", "AGENTSCODE_NEW_BUILD"] prev=None build=None keep=Some("kept")"#), "{stdout}");
+}

@@ -263,7 +263,7 @@ fn js_slice(s: &str, units: usize) -> String {
     out
 }
 
-/// What a paired machine is called on screen (ACH-D135): "Akashs-Mac-mini.local" shows as "Akashs
+/// What a paired machine is called on screen (ACH-D135): "Office-Mac-mini.local" shows as "Office
 /// Mac mini" (".local" dropped, hyphens to spaces), keeping a " (address)" suffix. Display only.
 pub fn friendly_machine_name(name: &str) -> String {
     // JavaScript's `.` (no line terminators) and `\s`, spelled out for the Rust regex.
