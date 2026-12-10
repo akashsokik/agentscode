@@ -36,6 +36,7 @@ export const GOLDEN_REPO: string[][] = [
   ['checkout', '-q', 'main'],
   ['branch', 'feat/PRJ-2-footer'],
   ['branch', 'fix/PRJ-2-footer-again'],
+  ['branch', 'feat/PRJ-6-sessions'],
 ];
 const GIT_FIXED = { GIT_AUTHOR_NAME: 'Golden', GIT_AUTHOR_EMAIL: 'golden@example.invalid', GIT_COMMITTER_NAME: 'Golden', GIT_COMMITTER_EMAIL: 'golden@example.invalid', GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' };
 
@@ -103,6 +104,17 @@ const STEPS: Step[] = [
   { caller: 'a1', tool: 'delegate_task', args: () => ({ to_agent_id: 'r5', kind: 'review', task: 'Review the footer at its branch.', acceptance_criteria: 'Green.', issue: 'PRJ-2' }) },
   { caller: 'r5', tool: 'report_result', args: out => ({ message_id: messageId(out, out.length - 1), outcome: 'passed', summary: 'Footer looks right.', evidence: 'npm test: 0 fail' }) },
   /* 50 */ { caller: 'r6', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
+  // A review a lead names is kept for that reviewer (ACH-175): not by a developer's message, nor for a
+  // reviewer who may not review it.
+  { caller: 'b2', tool: 'claim_issue', args: () => ({ issue_id: 'PRJ-6' }) },
+  { caller: 'b2', tool: 'submit_issue', args: () => ({ issue_id: 'PRJ-6', branch: 'feat/PRJ-6-sessions' }) },
+  { caller: 'c3', tool: 'send_message', args: () => ({ to_agent_id: 'r7', text: 'Ren, please review PRJ-6.' }) },
+  { caller: 'r5', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
+  { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'r7', text: 'Ren, please review PRJ-6.' }) },
+  { caller: 'r5', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
+  { caller: 'r7', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
+  { caller: 'a1', tool: 'send_message', args: () => ({ to_agent_id: 'r6', text: 'Rae, review PRJ-6 instead.' }) },
+  { caller: 'r5', tool: 'list_ready_issues', args: () => ({ limit: 50 }) },
 ];
 
 /** The run's folder as <ROOT>, by its real path first (macOS stores /var as /private/var). */
@@ -138,6 +150,7 @@ async function run() {
       agent('p4', 'Pat', 'dev', ['p1'], ['bean', 'teal', 'round'], { autonomy: 'readonly' }),
       agent('r5', 'Rex', 'reviewer', null, ['pick', 'amber', 'tall']),
       agent('r6', 'Rae', 'reviewer', null, ['tile', 'green', 'wide'], { createdBy: 'super' }),
+      agent('r7', 'Ren', 'reviewer', null, ['dome', 'teal', 'wide']),
       agent('s9', 'SuperAgent', 'super', null, ['cloud', 'indigo', 'round']),
     ],
     projects: [{ id: 'p1', name: 'App', path: app, code: 'PRJ', leadId: 'a1' }, { id: 'p2', name: 'Other', path: other, code: 'OTH' }],
@@ -178,7 +191,7 @@ async function run() {
     manager.updateIssue(prj1, { relations: [{ type: 'blocks', issueId: prj4 }] });
     manager.updateIssue(prj5, { status: 'done' });
     // Each agent in a turn the user gave it, so each has a token; then no turn starts.
-    for (const who of ['a1', 'b2', 'c3', 'p4', 'r5', 'r6', 's9']) await manager.send(who, `Task for ${who}`);
+    for (const who of ['a1', 'b2', 'c3', 'p4', 'r5', 'r6', 'r7', 's9']) await manager.send(who, `Task for ${who}`);
     await settle();
     // Each turn's folder branch is read from git in the background (manager.ts whereabouts): let every
     // read land before the trace starts, so none lands in the middle of it.
