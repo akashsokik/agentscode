@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { start, targetKind, type Target } from './target.ts';
+import { coreKind, start, targetKind, type Target } from './target.ts';
 
 /** git in a fixture repository, with fixed dates and an identity of its own (the run has none). */
 function git(cwd: string, ...args: string[]): string {
@@ -23,10 +23,17 @@ function commit(cwd: string, file: string, message: string): void {
   git(cwd, 'commit', '-qm', message);
 }
 
-/** The same request to the TypeScript server behind the front door (target=rust), with the key. */
+/**
+ * The same request to the TypeScript server behind the front door (target=rust), with the key. Under
+ * core=rust TypeScript no longer answers GET /api/work: its Work bridge's `view` runs the same
+ * function over the core's projects (ACH-403).
+ */
 async function fromTypeScript(t: Target, route: string): Promise<{ text: string; etag: string | null }> {
   const upstream = (await t.http('GET', '/__core/health')).json.upstream as number;
-  const response = await fetch(`http://127.0.0.1:${upstream}${route}`, { headers: { 'x-podcode-user': t.key } });
+  const query = new URL(route, 'http://x').searchParams;
+  const response = coreKind() === 'rust'
+    ? await fetch(`http://127.0.0.1:${upstream}/api/internal/work/view`, { method: 'POST', headers: { 'x-podcode-user': t.key, 'content-type': 'application/json' }, body: JSON.stringify({ project: query.get('project'), fresh: query.get('fresh') === '1' }) })
+    : await fetch(`http://127.0.0.1:${upstream}${route}`, { headers: { 'x-podcode-user': t.key } });
   assert.equal(response.status, 200, route);
   return { text: await response.text(), etag: response.headers.get('etag') };
 }

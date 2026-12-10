@@ -12,6 +12,9 @@ export function mountCoreWork(app: Express, manager: AgentManager, auth: UserAut
     const projects = manager.coreIsRust ? await coreProjects(manager, project) : project ? [manager.project(project)] : manager.snapshot().projects;
     res.setHeader('Cache-Control', 'no-store');
     if (req.params.operation === 'context') res.json(manager.work.coreContext(projects, fresh));
+    // The view as GET /api/work answers it, built here: what the core sends for a project its own slice
+    // declines (an owner or merge write TypeScript makes, ACH-403). TypeScript stays the Work files' writer.
+    else if (req.params.operation === 'view') res.json(await manager.work.view(projects, fresh));
     else if (req.params.operation === 'result' && typeof version === 'string' && Array.isArray(rows)) {
       res.json({ accepted: manager.work.coreResult(projects, fresh, version, rows, Array.isArray(merges) ? merges : undefined) });
     } else throw new HttpError(400, 'Unknown core Work operation.');
