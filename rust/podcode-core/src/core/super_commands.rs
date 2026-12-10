@@ -21,7 +21,7 @@ use std::sync::Arc;
 const ASK_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The commands this slice answers (manager.ts SUPER_TOOLS, as they are ported).
-pub const SUPER_COMMANDS: [&str; 8] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue"];
+pub const SUPER_COMMANDS: [&str; 10] = ["ask_user", "list_routines", "propose_routine", "take_action", "list_issues", "add_issue", "update_issue", "complete_issue", "create_channel", "update_channel"];
 /// shared/issues.ts ISSUE_TEXT_MAX and ISSUE_TITLE_MAX.
 const ISSUE_TEXT_MAX: usize = 4000;
 const ISSUE_TITLE_MAX: usize = 120;
@@ -148,6 +148,8 @@ impl SuperDesk {
             "list_issues" => self.list_issues(core, args).await,
             "add_issue" => self.add_issue(core, caller, args).await,
             "update_issue" | "complete_issue" => self.update_issue(core, caller, tool, args).await,
+            "create_channel" => self.create_channel(core, caller, args).await,
+            "update_channel" => self.update_channel(core, args).await,
             _ => fail(503, format!("{tool} is not live in the Rust core yet.")),
         }
     }
@@ -753,6 +755,97 @@ impl SuperDesk {
         Ok(json!({ "updated": issue }))
     }
 
+    // ---- channels ----------------------------------------------------------------------------
+
+    /// Paused, the SuperAgent starts nothing on its own (ALL-D9): only the user's work goes.
+    async fn paused_gate(&self, core: &Runtime, caller: &Value) -> Result<(), MailError> {
+        let paused = js::truthy(core.store.lock().await.settings().get("superPaused"));
+        if paused && !user_task(caller) && !self.in_user_work_mail(core, caller).await {
+            return fail(409, "The user paused you. Start nothing on your own until they resume.");
+        }
+        Ok(())
+    }
+
+    /// manager.ts superCommand create_channel.
+    async fn create_channel(&self, core: &Runtime, caller: &Value, args: &Args) -> Result<Value, MailError> {
+        self.paused_gate(core, caller).await?;
+        let parsed = (|| -> Result<_, ()> { Ok((need(text(args, "name", 1, 60))?, text(args, "topic", 0, 500)?, agent_refs(args, "member_ids")?, need(text(args, "why", 1, 500))?)) })();
+        let Ok((name, topic, members, why)) = parsed else { return fail(400, "Give a channel name, an optional topic, member agent ids, and a why.") };
+        let member_ids = {
+            let store = core.store.lock().await;
+            members.iter().map(|m| teammate_or_self(&store, m).map(|a| js::string(a.get("id")))).collect::<Result<Vec<_>, _>>()?
+        };
+        let mut input = Map::new();
+        input.insert("name".into(), json!(name));
+        if let Some(topic) = topic { input.insert("topic".into(), json!(topic)); }
+        input.insert("memberIds".into(), json!(member_ids));
+        let input = Value::Object(input);
+        let channel = self.comms.with_channels(core, |channels, cx| channels.create(cx, &input)).await?;
+        let names = self.names(core, &member_ids).await;
+        let mut action = Map::new();
+        action.insert("tool".into(), json!("create_channel"));
+        action.insert("why".into(), json!(why));
+        action.insert("undo".into(), json!({ "kind": "removeChannel", "channelId": channel.get("id").cloned().unwrap_or(Value::Null) }));
+        action.insert("summary".into(), json!(format!("Created #{} with {names}", js::string(channel.get("name")))));
+        self.record(core, action).await?;
+        Ok(json!({ "created": channel }))
+    }
+
+    /// manager.ts superCommand update_channel.
+    async fn update_channel(&self, core: &Runtime, args: &Args) -> Result<Value, MailError> {
+        let parsed = (|| -> Result<_, ()> {
+            Ok((need(text(args, "channel", 1, 100))?, text(args, "name", 1, 60)?, text(args, "topic", 0, 500)?, agent_refs(args, "add_member_ids")?, agent_refs(args, "remove_member_ids")?, need(text(args, "why", 1, 500))?))
+        })();
+        let Ok((reference, name, topic, add, remove, why)) = parsed else { return fail(400, "Give the channel, what to change (name, topic, members to add or remove), and a why.") };
+        let (channel, add, remove) = {
+            let store = core.store.lock().await;
+            let key = js::trim(&reference).trim_start_matches('#').to_lowercase();
+            let Some(channel) = store.channels().find(|c| js::is(c, "id", js::trim(&reference)) || js::string(c.get("name")) == key).cloned() else {
+                return fail(404, format!("No channel called {reference}."));
+            };
+            let ids = |refs: &[String]| refs.iter().map(|m| teammate_or_self(&store, m).map(|a| js::string(a.get("id")))).collect::<Result<Vec<_>, _>>();
+            (channel, ids(&add)?, ids(&remove)?)
+        };
+        let before_members: Vec<String> = channel.get("memberIds").and_then(Value::as_array).map(|m| m.iter().map(|x| js::string(Some(x))).collect()).unwrap_or_default();
+        let mut members: Vec<String> = Vec::new();
+        for m in before_members.iter().chain(add.iter()) {
+            if !members.contains(m) && !remove.contains(m) { members.push(m.clone()); }
+        }
+        let mut removed: Vec<String> = Vec::new();
+        for m in &remove { if !removed.contains(m) { removed.push(m.clone()); } }
+        let mut before = Map::new();
+        before.insert("name".into(), channel.get("name").cloned().unwrap_or(Value::Null));
+        before.insert("topic".into(), channel.get("topic").cloned().unwrap_or(Value::Null));
+        before.insert("memberIds".into(), json!(before_members));
+        let mut input = Map::new();
+        if let Some(name) = &name { input.insert("name".into(), json!(name)); }
+        if let Some(topic) = &topic { input.insert("topic".into(), json!(topic)); }
+        input.insert("memberIds".into(), json!(members));
+        let input = Value::Object(input);
+        let id = js::string(channel.get("id"));
+        let updated = self.comms.with_channels(core, |channels, cx| channels.update(cx, &id, &input)).await?;
+        let mut changes: Vec<String> = Vec::new();
+        if name.is_some() { changes.push(format!("renamed to #{}", js::string(updated.get("name")))); }
+        if topic.is_some() { changes.push("new topic".into()); }
+        if !add.is_empty() { changes.push(format!("added {}", self.names(core, &add).await)); }
+        if !removed.is_empty() { changes.push(format!("removed {}", self.names(core, &removed).await)); }
+        let changes = if changes.is_empty() { "nothing".to_string() } else { changes.join(", ") };
+        let mut action = Map::new();
+        action.insert("tool".into(), json!("update_channel"));
+        action.insert("why".into(), json!(why));
+        action.insert("undo".into(), json!({ "kind": "channel", "channelId": id, "before": before }));
+        action.insert("summary".into(), json!(format!("Changed #{}: {changes}", js::string(channel.get("name")))));
+        self.record(core, action).await?;
+        Ok(json!({ "updated": updated }))
+    }
+
+    /// manager.ts names: the agents' names, joined.
+    async fn names(&self, core: &Runtime, ids: &[String]) -> String {
+        let store = core.store.lock().await;
+        let names: Vec<String> = ids.iter().map(|id| store.agent(id).map(|a| js::string(a.get("name"))).unwrap_or_else(|| "a removed agent".into())).collect();
+        if names.is_empty() { "no members".into() } else { names.join(", ") }
+    }
+
     // ---- routines ----------------------------------------------------------------------------
 
     /// manager.ts superCommand propose_routine: it waits for the user to confirm it.
@@ -927,6 +1020,24 @@ fn teammate(store: &Store, reference: &str) -> Result<Value, MailError> {
         return fail(400, "The SuperAgent cannot run that command on itself.");
     }
     Ok(agent)
+}
+
+/// manager.ts teammateOrSelf: an agent by id or name (any case), the SuperAgent included.
+fn teammate_or_self(store: &Store, reference: &str) -> Result<Value, MailError> {
+    let key = js::trim(reference);
+    store.agent(key).or_else(|| store.agents().find(|a| js::string(a.get("name")).to_lowercase() == key.to_lowercase())).cloned().ok_or_else(|| MailError { status: 404, message: format!("No agent called {key}.") })
+}
+
+/// Up to 30 agent ids or names (z.array(agentRef).max(30).default([])).
+fn agent_refs(args: &Args, key: &str) -> Result<Vec<String>, ()> {
+    match args.get(key) {
+        None => Ok(Vec::new()),
+        Some(Value::Array(items)) if items.len() <= 30 => items.iter().map(|v| match v {
+            Value::String(s) if (1..=100).contains(&js::len(js::trim(s))) => Ok(js::trim(s).to_string()),
+            _ => Err(()),
+        }).collect(),
+        Some(_) => Err(()),
+    }
 }
 
 /// manager.ts projectRef: a project by id or name (any case); its id.
