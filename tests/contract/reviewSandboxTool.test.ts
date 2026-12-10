@@ -1,15 +1,19 @@
-// ACH-426: review_sandbox end to end, on either core. A developer submits a fixture commit, a reviewer
-// takes the review and runs review_sandbox through its own comms token; the sandbox merges the commit
-// onto main in a scratch worktree and runs the tree's own checks (typecheck, suite, bundle guard: tiny
-// fixture scripts here, a stand-in vite included, so nothing is fetched). Its line goes on the issue,
-// and once the reviewer is free the result comes to it as a turn of its own, after a system line.
-// Only disposable homes, fixture repositories and stub engines (ALL-D20).
+// ACH-426: review_sandbox and take_action merge end to end, on either core. A developer submits a
+// fixture commit, a reviewer takes the review and runs review_sandbox through its own comms token; the
+// sandbox merges the commit onto main in a scratch worktree and runs the tree's own checks (typecheck,
+// suite, bundle guard: tiny fixture scripts here, a stand-in vite included, so nothing is fetched). Its
+// line goes on the issue, and once the reviewer is free the result comes to it as a turn of its own,
+// after a system line. Once the reviewer passes the commit, the SuperAgent's take_action merge, named by
+// the issue, has PodCode merge it itself (merge_issue: a pinned worktree, the fixture's typecheck and
+// test, then main moves); the result goes on the issue. Only disposable homes, fixture repositories and
+// stub engines (ALL-D20).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { QUIET_HOURS_OFF } from '../../shared/superAgent.ts';
 import { start, type Target } from './target.ts';
 
 type Actor = { id: string; name: string; token: string; turn: Awaited<ReturnType<Target['engines']['nextTurn']>> };
@@ -31,7 +35,10 @@ function fixture(root: string) {
   git('config', 'user.email', 'contract@example.invalid');
   git('config', 'commit.gpgsign', 'false');
   write('.gitignore', 'node_modules/\nout/\n');
-  write('package.json', `${JSON.stringify({ name: 'sandbox-fixture', private: true, scripts: { 'typecheck:now': 'node -e ""', 'test:now': 'node --test tests/' } }, null, 2)}\n`);
+  // typecheck:now and test:now are the sandbox's (through heavy.mjs); typecheck and test, merge_issue's.
+  write('package.json', `${JSON.stringify({ name: 'sandbox-fixture', private: true, scripts: { 'typecheck:now': 'node -e ""', 'test:now': 'node --test tests/', typecheck: 'node -e ""', test: 'node --test tests/' } }, null, 2)}\n`);
+  // merge_issue links the repository's node_modules into its pinned worktree when the lock files match.
+  write('package-lock.json', `${JSON.stringify({ name: 'sandbox-fixture', lockfileVersion: 3, requires: true, packages: {} }, null, 2)}\n`);
   write('scripts/heavy.mjs', fs.readFileSync(fileURLToPath(new URL('../../scripts/heavy.mjs', import.meta.url)), 'utf8'));
   write('scripts/bundle-guard.mjs', 'process.exit(0);\n');
   write('tests/fixture.test.mjs', "import test from 'node:test';\ntest('the fixture works', () => {});\n");
@@ -76,6 +83,8 @@ async function until<T>(what: string, probe: () => Promise<T | undefined>, ms: n
 test('review_sandbox runs the submitted commit for the reviewer holding the review; the line goes on the issue and the result comes as its turn', { timeout: 300_000 }, async () => {
   const t = await start();
   try {
+    // A fresh home has quiet hours from 22:00, which hold PodCode's own turns (the result's) on either core.
+    await t.api.settings({ ...QUIET_HOURS_OFF });
     const p = await t.api.addProject({ path: t.dir('project'), name: 'Sandbox' });
     const git = fixture(p.path);
     const ada = await actor(t, p.id, 'Ada', 'dev');
@@ -120,6 +129,56 @@ test('review_sandbox runs the submitted commit for the reviewer holding the revi
     await result.complete('Read it.');
     const logs = /Logs: (\S+)$/.exec(line)![1];
     fs.rmSync(logs, { recursive: true, force: true });
+  } finally {
+    await t.stop();
+  }
+});
+
+test('take_action merge named by its issue merges the commit a reviewer the user made passed; the result goes on the issue and main moves', { timeout: 300_000 }, async () => {
+  const t = await start();
+  try {
+    await t.api.settings({ superAutonomy: 'full', superPaused: true }); // no claim prompts competing with these turns
+    const p = await t.api.addProject({ path: t.dir('project'), name: 'Merge' });
+    const git = fixture(p.path);
+    const ada = await actor(t, p.id, 'Ada', 'dev');
+    const rex = await actor(t, p.id, 'Rex', 'reviewer');
+    const sup = await t.api.createSuper();
+    const prompt = `Contract turn for ${sup.id}`;
+    await t.api.send(sup.id, prompt);
+    const chief: Actor = { ...sup, token: (await t.engines.nextTurn({ text: prompt })).token } as Actor;
+    const view = await t.api.addIssue({ projectId: p.id, text: 'Merge the fixture' });
+    const issue = view.issues.find((i: { text: string }) => i.text === 'Merge the fixture');
+    await comms(t, ada, 'claim_issue', { issue_id: issue.key });
+    const branch = `feat/${issue.key}-merge`;
+    git('checkout', '-q', '-b', branch);
+    fs.writeFileSync(path.join(p.path, 'feature.txt'), 'feature\n');
+    git('add', 'feature.txt');
+    git('commit', '-qm', `${issue.key}: the feature`);
+    const sha = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'main');
+    const before = git('rev-parse', 'main');
+    await comms(t, ada, 'submit_issue', { issue_id: issue.key, branch, sha });
+
+    const step = { kind: 'merge', summary: `Merge ${branch}`, why: 'Passed review.', agent: ada.id, project: p.id, branch, commit: sha, issue: issue.key, undo: `git reset --hard ${before} on main (not pushed)` };
+    // Before a pass: the gate refuses, and nothing runs.
+    assert.match((await comms(t, chief, 'take_action', step, 409)).error, /No reviewer you made has passed/);
+    await comms(t, rex, 'claim_issue', { issue_id: issue.key });
+    await comms(t, rex, 'review_issue', { issue_id: issue.key, verdict: 'passed', findings: `${branch} at ${sha}: typecheck 0, tests pass.` });
+
+    const done = await comms(t, chief, 'take_action', step);
+    assert.equal(done.verdict, 'act');
+    assert.deepEqual(done.receipt.merging, { issue: issue.key, branch, sha });
+    const line = await until('the merge line on the issue', async () => {
+      const now = (await t.api.superView()).issues.find((i: { id: string }) => i.id === issue.id);
+      const text = now?.activity.map((e: { text?: string }) => e.text ?? '').find((x: string) => /^(Merged|merge_issue did not merge) /.test(x));
+      return typeof text === 'string' ? text : undefined;
+    }, 240_000);
+    const merged = new RegExp(`^Merged ${branch.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} at ${sha} into local main as ([0-9a-f]{40}) \\(merge_issue, ACH-213\\): typecheck 0, test 0 in the pinned worktree\\. Not pushed\\.$`).exec(line);
+    assert.ok(merged, line);
+    // Main is the verified merge: the old main and the passed commit, nothing else.
+    assert.equal(git('rev-parse', 'main'), merged[1]);
+    assert.equal(git('rev-list', '--parents', '-n', '1', 'main'), `${merged[1]} ${before} ${sha}`);
+    assert.equal(git('log', '-1', '--format=%s', 'main'), `Merge ${branch} (${issue.key}): reviewed ${sha}`);
   } finally {
     await t.stop();
   }
