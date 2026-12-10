@@ -88,7 +88,7 @@ pub fn timestamp_ms(value: &Value) -> Option<i64> {
 
 /// `Date.parse` for the ISO 8601 forms the engines send: a date alone (UTC), or a date and time with
 /// `Z` or an offset, or without one (then local time, as JavaScript reads it). None for anything else.
-fn date_parse(text: &str) -> Option<i64> {
+pub(crate) fn date_parse(text: &str) -> Option<i64> {
     use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, TimeZone};
     if let Ok(date) = NaiveDate::parse_from_str(text, "%Y-%m-%d") {
         return Some(date.and_hms_opt(0, 0, 0)?.and_utc().timestamp_millis());

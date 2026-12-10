@@ -113,7 +113,7 @@ async fn door_with_turns(data: &Path) -> (u16, Arc<Runtime>) {
     let issues = Arc::new(IssuesService::default());
     let comms = Arc::new(CommsService::new(issues.clone()));
     let wakeups = Arc::new(WakeupsService::with_env(issues.clone(), comms.clone(), Env { now: Arc::new(|| 1_800_000_000_000.0), zone: Some(chrono_tz::UTC), uuid: Arc::new(|| "u1".into()) }));
-    let turns = Arc::new(super::super::turns::TurnsService::with_wakeups(comms.clone(), wakeups.clone()));
+    let turns = Arc::new(super::super::turns::TurnsService::with_wakeups(comms.clone(), issues.clone(), wakeups.clone()));
     let core = Runtime::boot(data, vec![issues, comms, wakeups, turns]).unwrap();
     let context = crate::family::Context::new(data.to_path_buf(), 1, Some(KEY.into()));
     context.set_core(core.clone());

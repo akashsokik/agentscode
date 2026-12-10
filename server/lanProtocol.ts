@@ -8,7 +8,7 @@ import type { LocalNetworkStatus } from '../shared/remote.ts';
  * Network check runs in main, measuring the app the user can allow. Outside the desktop app
  * (npm run dev, tests) the server connects directly, as before.
  *
- * Messages travel over the utility process's parentPort; main answers only its own server.
+ * Messages travel through podcode-core's desktop channel (ACH-397); main answers only its own server.
  */
 
 export const LAN_MESSAGE = 'podcode:lan';

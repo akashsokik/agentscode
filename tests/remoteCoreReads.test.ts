@@ -15,6 +15,7 @@ import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_HEADER, UserKey } from '../server/userAuth.ts';
 import { tempDir } from './helpers.ts';
+import { fakeMain, tabState } from './remoteBrowserHelpers.ts';
 
 // ACH-410: the remote listener under "core": "rust" reads the core (server/coreReads.ts), never this
 // server's Store, which is the copy read at boot there: the SuperAgent checks on PATCH and DELETE and
@@ -37,18 +38,19 @@ const CORE_STATE = {
 
 async function fakeCore() {
   let up = true;
+  let delay = 0;
   const server = http.createServer((req, res) => {
-    const send = (status: number, body: unknown) => {
+    const send = (status: number, body: unknown) => setTimeout(() => {
       res.writeHead(status, { 'Content-Type': 'application/json', 'x-podcode-core': 'rust' });
       res.end(JSON.stringify(body));
-    };
+    }, delay);
     if (!up) return send(503, { error: 'core route not ported' });
     if (req.url === '/api/state') return send(200, CORE_STATE);
     if (req.url === '/api/core/messages') return send(200, []);
     send(404, { error: 'Not found.' });
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, set: (on: boolean) => { up = on; }, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
+  return { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, set: (on: boolean) => { up = on; }, slow: (ms: number) => { delay = ms; }, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
 }
 
 async function boot() {
@@ -65,6 +67,9 @@ async function boot() {
   // Under core=rust: the reads go to the core (index.ts useCoreReads).
   Object.defineProperty(manager, 'coreIsRust', { get: () => true });
   manager.useCoreReads(rustReads({ base: core.base, key: () => userKey.token }));
+  // Main's browser, with a tab of Ada's and one of the SuperAgent's (both the core's agents; the boot copy has neither).
+  const main = fakeMain(manager.browser);
+  main.tabs([tabState('t1', 'a1'), tabState('ts', 's1')]);
   const terminals = new Terminals(id => manager.project(id));
   const access = new RemoteAccess(data);
   access.load();
@@ -85,14 +90,16 @@ async function boot() {
     return { status: res.status, json, text };
   };
   /** The device's feed: every frame it gets, and how it closed. */
-  const socket = () => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}${INTERNAL_REMOTE_PREFIX}/ws`, [REMOTE_PROTOCOL], { headers: { Host: `127.0.0.1:${port}`, ...as } });
+  const socket = (route = '/ws') => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}${INTERNAL_REMOTE_PREFIX}${route}`, [REMOTE_PROTOCOL], { headers: { Host: `127.0.0.1:${port}`, ...as } });
     const frames: any[] = [];
     let closed: number | null = null;
-    ws.on('message', data => frames.push(JSON.parse(String(data))));
+    let refused: number | null = null;
+    ws.on('message', (data, binary) => { if (!binary) frames.push(JSON.parse(String(data))); });
     ws.on('close', code => { closed = code; });
+    ws.on('unexpected-response', (_req, res) => { refused = res.statusCode ?? 0; });
     ws.on('error', () => undefined);
-    return { ws, frames, closed: () => closed, opened: new Promise(resolve => ws.once('open', resolve)) };
+    return { ws, frames, closed: () => closed, refused: () => refused, opened: new Promise(resolve => ws.once('open', resolve)) };
   };
   const close = async () => {
     await internalRemote.close();
@@ -100,7 +107,7 @@ async function boot() {
     await new Promise(resolve => server.close(resolve));
     await core.close();
   };
-  return { manager, hub, core, port, key: userKey.token, device, socket, close };
+  return { manager, hub, core, main, port, key: userKey.token, device, socket, close };
 }
 
 async function until(what: string, check: () => boolean, ms = 5000): Promise<void> {
@@ -160,27 +167,74 @@ test('core=rust: a device\'s state and its socket\'s greeting are the core\'s sn
   }
 });
 
-test('core=rust: the SuperAgent\'s own events never reach a device, and before any read every agent counts as the SuperAgent', async () => {
+test('core=rust: the SuperAgent\'s own events never reach a device; a socket the core cannot greet gets none at all', async () => {
   const h = await boot();
   try {
-    // Before anything was read from the core, a memory event of any agent stays here (fail closed).
-    const early = h.socket();
-    await early.opened;
+    // Without the core: no greeting, so it never joins the hub; it is closed and gets nothing.
     h.core.set(false);
+    const early = h.socket();
+    await until('the socket closed', () => early.closed() !== null);
     h.hub.broadcast({ type: 'memory', agentId: 'a1', entries: [] } as never);
-    await new Promise(resolve => setTimeout(resolve, 100));
-    assert.ok(!early.frames.some(f => f.type === 'memory'), 'not before a read');
-    early.ws.close();
-    // Once read: the SuperAgent's stay, Ada's go out.
+    assert.deepEqual(early.frames, [], 'no event, not even Ada\'s, before a read');
+    // Once read: the SuperAgent's stay, Ada's go out (the sentinel after them says when all arrived).
     h.core.set(true);
     const feed = h.socket();
     await until('the greeting', () => feed.frames.some(f => f.type === 'snapshot'));
     h.hub.broadcast({ type: 'memory', agentId: 's1', entries: [] } as never);
     h.hub.broadcast({ type: 'memory', agentId: 'a1', entries: [] } as never);
-    await until('Ada\'s memory event', () => feed.frames.some(f => f.type === 'memory'));
+    h.hub.broadcast({ type: 'refs' } as never);
+    await until('the sentinel', () => feed.frames.some(f => f.type === 'refs'));
     const memory = feed.frames.filter(f => f.type === 'memory');
     assert.deepEqual(memory.map(f => f.agentId), ['a1'], 'the SuperAgent\'s stays on this Mac');
     feed.ws.close();
+  } finally {
+    await h.close();
+  }
+});
+
+test('core=rust: the greeting comes first; the socket joins the hub only once it is greeted (ACH-415)', async () => {
+  const h = await boot();
+  try {
+    h.core.slow(300);
+    const feed = h.socket();
+    await feed.opened;
+    // While the core is read, an event goes out: this socket is not in the hub yet.
+    h.hub.broadcast({ type: 'refs' } as never);
+    await until('the greeting', () => feed.frames.some(f => f.type === 'snapshot'));
+    assert.equal(feed.frames[0].type, 'snapshot', 'the snapshot first');
+    assert.ok(!feed.frames.some(f => f.type === 'refs'), 'no event from before the greeting');
+    feed.ws.close();
+  } finally {
+    await h.close();
+  }
+});
+
+test('core=rust: whose tab it is comes from the core: the tab lists and a stream\'s admit (ACH-415, B4)', async () => {
+  const h = await boot();
+  try {
+    // The greeting's tab list: Ada's tab, not the SuperAgent's (the boot copy has neither agent).
+    const feed = h.socket();
+    await until('the tab list', () => feed.frames.some(f => f.type === 'browserTabs'));
+    const first = feed.frames.find(f => f.type === 'browserTabs');
+    assert.deepEqual(first.tabs.map((t: { id: string }) => t.id), ['t1']);
+    // A tab change: read from the core again before it goes out.
+    h.main.tabs([tabState('t1', 'a1'), tabState('t2', 'a1'), tabState('ts', 's1')]);
+    await until('the new tab list', () => feed.frames.filter(f => f.type === 'browserTabs').length >= 2);
+    assert.deepEqual(feed.frames.filter(f => f.type === 'browserTabs').at(-1).tabs.map((t: { id: string }) => t.id), ['t1', 't2']);
+    feed.ws.close();
+    // A stream: Ada's tab opens, the SuperAgent's does not.
+    const ada = h.socket('/ws/browser/t1');
+    await ada.opened;
+    assert.equal(ada.refused(), null);
+    ada.ws.close();
+    const superTab = h.socket('/ws/browser/ts');
+    await until('the refusal', () => superTab.refused() !== null || superTab.closed() !== null);
+    assert.equal(superTab.refused(), 403);
+    // Without the core, no stream at all (never the boot copy).
+    h.core.set(false);
+    const down = h.socket('/ws/browser/t1');
+    await until('the refusal', () => down.refused() !== null || down.closed() !== null);
+    assert.equal(down.refused(), 503);
   } finally {
     await h.close();
   }

@@ -28,6 +28,8 @@ mod procgroup;
 mod proxy;
 // R9b-1 (ACH-310): run_check's executor, behind the process family.
 mod run_check;
+// merge_issue in Rust (ACH-406): the process family's merge routes.
+mod merge_issue;
 // The notes and decisions (R6 reads, ACH-309 writer) live in the library.
 use podcode_core::refs;
 mod pushguard;
@@ -40,6 +42,8 @@ mod transcripts;
 mod wakeups;
 // R11b's follow-up (ACH-352): the SuperAgent's update batching, library-first until R11 (ACH-276).
 mod superwatch;
+// R13a (ACH-397): the desktop app's channel over stdin and stdout.
+mod desktop;
 mod prs;
 mod state;
 mod usage;
@@ -62,6 +66,8 @@ struct Args {
     desktop_runtime: Option<PathBuf>,
     /// No arguments and PORT set: the server mode.
     serve: bool,
+    /// Started by the desktop app over its channel (ACH-397): stdin and stdout are the protocol.
+    desktop_channel: bool,
 }
 
 fn args() -> Result<Args, String> {
@@ -72,11 +78,12 @@ fn args() -> Result<Args, String> {
 fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, String> {
     if argv.is_empty() {
         if let Some(port) = port_env.and_then(|p| p.parse().ok()) {
-            return Ok(Args { port, upstream: None, data_dir: None, desktop_runtime: None, serve: true });
+            return Ok(Args { port, upstream: None, data_dir: None, desktop_runtime: None, serve: true, desktop_channel: false });
         }
     }
     let mut it = argv.into_iter();
     let (mut port, mut upstream, mut data_dir, mut desktop_runtime) = (None, None, None, None);
+    let mut desktop_channel = false;
     let num = |name: &str, v: Option<String>| -> Result<u16, String> {
         let v = v.ok_or(format!("{name} needs a value"))?;
         v.parse().map_err(|_| format!("not a port: {v}"))
@@ -87,6 +94,7 @@ fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, Strin
             "--upstream" => upstream = Some(num("--upstream", it.next())?),
             "--data-dir" => data_dir = Some(PathBuf::from(it.next().ok_or("--data-dir needs a value")?)),
             "--desktop-runtime" => desktop_runtime = Some(PathBuf::from(it.next().filter(|v| !v.is_empty()).ok_or("--desktop-runtime needs a value")?)),
+            "--desktop-channel" => desktop_channel = true,
             "--version" => {
                 println!("podcode-core {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -94,7 +102,7 @@ fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, Strin
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>] [--desktop-runtime <exe>]], or PORT=<n> podcode-core")?, upstream, data_dir, desktop_runtime, serve: false })
+    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>] [--desktop-runtime <exe>] [--desktop-channel]], or PORT=<n> podcode-core")?, upstream, data_dir, desktop_runtime, serve: false, desktop_channel })
 }
 
 /// Resolves when the parent is gone: stdin reaches its end (or fails). Until then each line from the
@@ -241,6 +249,27 @@ async fn main() {
     } else {
         None
     };
+    // The desktop app's channel (ACH-397): the key is made here and main must have it before anything
+    // binds or answers; there is no unauthenticated fallback.
+    let desktop = match (&front, args.desktop_channel) {
+        (Some(front), true) => {
+            let context = front.clone();
+            let door = front.clone();
+            // The renderer error goes on to the TypeScript server, whose /api/health reports it.
+            let on_error = move |error: serde_json::Value| {
+                let door = door.clone();
+                tokio::spawn(async move { desktop::tell_typescript(&door, "/api/internal/renderer-error", serde_json::json!({ "error": error })).await });
+            };
+            match desktop::Desktop::connect(move |key| context.context.set_user_key(Some(key)), on_error).await {
+                Ok(desktop) => Some(desktop),
+                Err(err) => {
+                    eprintln!("podcode-core: the desktop app did not take the user's key ({err}); not starting");
+                    std::process::exit(1);
+                }
+            }
+        }
+        _ => None,
+    };
     let listener = match server_listener {
         Some(listener) => listener,
         None => match tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], args.port))).await {
@@ -262,10 +291,12 @@ async fn main() {
             family.boot(front);
         }
     }
-    match &front {
-        Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
-        None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
-    }
+    let listening = match &front {
+        Some(front) => format!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
+        None => format!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
+    };
+    // Over the desktop channel stdout is the protocol alone: the line goes to stderr.
+    if desktop.is_some() { eprintln!("{listening}") } else { println!("{listening}") }
     let serve = proxy::serve(listener, front.clone());
     // Under core=rust, the Store's last changes are written before the process ends (ACH-342).
     let core = front.as_ref().and_then(|f| f.context.core().cloned());
@@ -298,9 +329,16 @@ async fn main() {
         flush_core().await;
         return;
     }
+    // The parent gone: the desktop channel's end, or (started otherwise) stdin's end.
+    let parent = async {
+        match &desktop {
+            Some(desktop) => { desktop.closed().await; }
+            None => parent_gone(front.clone()).await,
+        }
+    };
     tokio::select! {
         _ = serve => {}
-        _ = parent_gone(front.clone()) => {}
+        _ = parent => {}
         _ = terminated() => {}
     }
     if let Some(core) = &core { core.shutdown(); }

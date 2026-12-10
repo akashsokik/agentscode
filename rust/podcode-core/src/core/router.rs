@@ -38,6 +38,10 @@ pub const TYPESCRIPT: &[(&str, &str)] = &[
     ("/api/front/check", "R9b (ACH-310): the front-door check"),
     ("/api/update/local", "R9b (ACH-310): the restart slot"),
     ("/api/auth/", "the user's key, browser sessions and socket tickets"),
+    // The Work family's bridge (ACH-353): TypeScript answers it on the front door as under core=ts,
+    // checking the run key and a local Host itself (ACH-403). The other /api/internal/ routes stay
+    // the core's: the storage family answers its own there.
+    ("/api/internal/work/", "the Work bridge: TypeScript checks the run key (ACH-353, ACH-403)"),
 ];
 
 /// Who answers a request under core=rust.
