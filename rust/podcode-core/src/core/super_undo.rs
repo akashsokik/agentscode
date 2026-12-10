@@ -15,7 +15,8 @@ use crate::proxy::{full, Body};
 use crate::state::js;
 use hyper::{Method, Response, StatusCode};
 use serde_json::{json, Map, Value};
-use std::sync::{Arc, OnceLock};
+use std::collections::HashSet;
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 type Parts = (Arc<Runtime>, Arc<Issues>, Arc<Comms>);
 
@@ -87,8 +88,33 @@ fn wall_ms() -> f64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0)
 }
 
+/// The undos under way, by record (ACH-438). TypeScript's undo paths are synchronous, so its
+/// single-use check holds by itself; several here await before the record is marked undone. A record
+/// is claimed before its first await and let go only once it is marked (or refused), so of two
+/// undos at once one is taken and the other refused, whatever the runtime's scheduling.
+static UNDOING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// A record claimed in [`UNDOING`]; dropped, the claim ends.
+struct Claim(String);
+
+impl Claim {
+    /// None while another undo of the same record is under way.
+    fn take(action_id: &str) -> Option<Claim> {
+        UNDOING.lock().unwrap().insert(action_id.to_string()).then(|| Claim(action_id.to_string()))
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        UNDOING.lock().unwrap().remove(&self.0);
+    }
+}
+
 /// manager.ts undoSuper: take back one of the SuperAgent's decisions, and tell it so it learns.
 pub(crate) async fn undo(core: &Arc<Runtime>, issues: &Issues, comms: &Comms, wakeups: &WakeupsService, action_id: &str) -> Result<Value, Refusal> {
+    // Claimed first, then read: an undo that finished marked the record before it let go, so the one
+    // after it sees undoneAt, and one still under way holds the claim (ACH-438).
+    let Some(_claim) = Claim::take(action_id) else { return refuse(409, "That was already undone.") };
     let action = issues.store.action(action_id)?;
     if js::truthy(action.get("undoneAt")) { return refuse(409, "That was already undone."); }
     let Some(undo) = action.get("undo").filter(|u| js::truthy(Some(u))) else { return refuse(409, "That cannot be undone from here.") };
@@ -159,3 +185,7 @@ pub(crate) async fn undo(core: &Arc<Runtime>, issues: &Issues, comms: &Comms, wa
     wakeups.note(core, "user", &format!("undo:{action_id}"), &format!("The user undid your decision \"{summary}\". Take it as a preference.")).await;
     Ok(issues.publish(core).await?)
 }
+
+#[cfg(test)]
+#[path = "super_undo_tests.rs"]
+mod tests;
