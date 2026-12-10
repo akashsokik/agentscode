@@ -22,12 +22,25 @@ fn derive_code_matches_typescript() {
     }
 }
 
+/// What Node's path.resolve gives for a `/`-rooted path: itself, or on Windows the same folders on the
+/// current drive (path.win32.resolve('/Users/me') is `D:\Users\me` when the current folder is on D:).
+fn resolved(posix: &str) -> PathBuf {
+    if cfg!(windows) {
+        let mut out: PathBuf = std::env::current_dir().unwrap().components().take_while(|c| matches!(c, std::path::Component::Prefix(_))).collect();
+        out.push(std::path::Component::RootDir.as_os_str());
+        out.extend(posix.split('/').filter(|part| !part.is_empty()));
+        out
+    } else {
+        PathBuf::from(posix)
+    }
+}
+
 #[test]
 fn folders_resolve_as_path_resolve_does() {
     let home = Path::new("/Users/me");
-    assert_eq!(normalize_dir("  ~  ", home), PathBuf::from("/Users/me"));
-    assert_eq!(normalize_dir("~/a/./b/../c/", home), PathBuf::from("/Users/me/a/c"));
-    assert_eq!(normalize_dir("/a/../../b", home), PathBuf::from("/b"));
+    assert_eq!(normalize_dir("  ~  ", home), resolved("/Users/me"));
+    assert_eq!(normalize_dir("~/a/./b/../c/", home), resolved("/Users/me/a/c"));
+    assert_eq!(normalize_dir("/a/../../b", home), resolved("/b"));
     assert_eq!(normalize_dir("~other/x", home), std::env::current_dir().unwrap().join("~other/x"));
 }
 

@@ -65,6 +65,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         // R11-7 (ACH-346): the turn loop: sends, stops, new sessions and approvals, through
         // podcode-engines; it sets mail's TurnHost and CommsTokens.
         Arc::new(super::turns::TurnsService::with_wakeups(comms, wakeups_turns)),
+        // ACH-396: the engine usage tracker, GET /api/usage/:engine and its refresh.
+        Arc::new(super::usage_tracker::UsageService::default()),
     ]
 }
 
