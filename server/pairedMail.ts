@@ -27,7 +27,10 @@ export interface PairedMail {
 }
 
 /** Connect the manager with the paired machines, where the server starts and in tests alike. */
-export function linkMachines(manager: AgentManager, machines: Machines, core?: CoreMail): void {
+/** What linkMachines uses of the machines: Machines here, or podcode-core's (server/rustMachines.ts, ACH-376). */
+export type PairedMachines = Pick<Machines, 'paired' | 'canMessage' | 'sendMail' | 'entries' | 'setMail'>;
+
+export function linkMachines(manager: AgentManager, machines: PairedMachines, core?: CoreMail): void {
   // A paired Mac's agents can be mentioned in a message here (ACH-98).
   manager.pairedMentions = () => machines.paired();
   manager.pairedMail = {

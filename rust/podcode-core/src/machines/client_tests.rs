@@ -121,14 +121,14 @@ async fn failures_keep_nodes_codes() {
 struct NoLocal;
 
 impl LocalView for NoLocal {
-    fn snapshot(&self) -> BoxFuture<'_, Value> {
-        Box::pin(async { json!({ "agents": [], "projects": [], "approvals": [], "messages": [], "conversations": [] }) })
+    fn snapshot(&self) -> BoxFuture<'_, Option<Value>> {
+        Box::pin(async { Some(json!({ "agents": [], "projects": [], "approvals": [], "messages": [], "conversations": [] })) })
     }
-    fn terminals(&self) -> BoxFuture<'_, Vec<Value>> {
-        Box::pin(async { vec![] })
+    fn terminals(&self) -> BoxFuture<'_, Option<Vec<Value>>> {
+        Box::pin(async { Some(vec![]) })
     }
-    fn busy(&self, _ids: Vec<String>) -> BoxFuture<'_, Map<String, Value>> {
-        Box::pin(async { Map::new() })
+    fn busy(&self, _ids: Vec<String>) -> BoxFuture<'_, Option<Map<String, Value>>> {
+        Box::pin(async { Some(Map::new()) })
     }
 }
 
@@ -327,4 +327,60 @@ async fn relays_hold_early_input_and_map_close_codes() {
     m.remove(MACHINE).await.unwrap();
     assert_eq!(close_of(page.next().await), (4404, "The machine was removed.".into()));
     relay.await.unwrap();
+}
+
+/// This machine's own view cannot be read (the server holding it not answering yet).
+struct Unreadable;
+
+impl LocalView for Unreadable {
+    fn snapshot(&self) -> BoxFuture<'_, Option<Value>> {
+        Box::pin(async { None })
+    }
+    fn terminals(&self) -> BoxFuture<'_, Option<Vec<Value>>> {
+        Box::pin(async { None })
+    }
+    fn busy(&self, _ids: Vec<String>) -> BoxFuture<'_, Option<Map<String, Value>>> {
+        Box::pin(async { None })
+    }
+}
+
+#[tokio::test]
+async fn no_snapshot_goes_out_without_this_machines_own_part() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let dir = tempfile::tempdir().unwrap();
+    let events = Arc::new(Mutex::new(vec![]));
+    let hub_events = events.clone();
+    let record = json!({ "version": 1, "machines": [{ "id": MACHINE, "name": "Mac mini", "host": "100.64.0.7", "port": 4330, "deviceId": "dev_0123456789abcdef", "addedAt": 1000, "seal": "none", "token": TOKEN }] });
+    std::fs::write(dir.path().join("machines.json"), record.to_string()).unwrap();
+    let mut store = MachineStore::new(dir.path(), Box::new(PlainSealer), Box::new(|| 0.0));
+    store.load();
+    let timings = Timings { feed_silence_ms: 2000, ..Timings::default() };
+    let m = Machines::new(Deps {
+        store,
+        hub: Arc::new(move |e| hub_events.lock().unwrap().push(e)),
+        local: Arc::new(Unreadable),
+        local_network: None,
+        route: dial(port),
+        caller: Arc::new(Hello),
+        feeds: Arc::new(WsFeeds::new(timings.clone())),
+        timings,
+        device_name: Arc::new(|| "Laptop".into()),
+        now: Arc::new(|| 5000.0),
+        ids: Box::new(|n| vec![1; n]),
+        nonces: Box::new(|n| vec![2; n]),
+    });
+    tokio::spawn(async move {
+        let mut ws = machine_socket(listener, "/ws", None).await.unwrap();
+        ws.send(Message::text(json!({ "type": "snapshot", "data": { "agents": [{ "id": "a1" }] } }).to_string())).await.unwrap();
+        ws.send(Message::text(json!({ "type": "terminals", "terminals": [{ "id": "t1" }] }).to_string())).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    });
+    m.start();
+    until("connected", || m.get(MACHINE).unwrap().state() == "connected").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let kinds: Vec<String> = events.lock().unwrap().iter().map(|e| e["type"].as_str().unwrap().to_string()).collect();
+    assert!(!kinds.iter().any(|k| k == "snapshot" || k == "terminals"), "{kinds:?}");
+    assert!(kinds.iter().any(|k| k == "machines"), "the machines' own events still go out: {kinds:?}");
+    m.close();
 }
