@@ -131,6 +131,10 @@ pub trait Family: Send + Sync {
     /// Under `"core": "rust"` the core removed a project (DELETE /api/projects/:id, ACH-345): what
     /// the family keeps for it ends (the terminals family's shells).
     fn project_removed(&self, _id: &str) {}
+    /// Under `"core": "rust"`, once the core is up: the family takes what it needs from the core
+    /// runtime and gives it what it keeps (the terminals' list in the snapshot, their changes on the
+    /// hub), in place of TypeScript (ACH-364).
+    fn attach_core(&self, _core: &Arc<crate::core_runtime::Runtime>) {}
 }
 
 /// Every family this build has. A slice adds its own here.
@@ -160,6 +164,8 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::process::ProcessFamily::default()),
         // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
         remote,
+        // R11-16 (ACH-378): screenshots and the browser tabs under core=rust (TypeScript's otherwise).
+        Arc::new(crate::families::browser::Browser),
     ]
 }
 

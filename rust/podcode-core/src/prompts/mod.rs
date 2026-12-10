@@ -8,6 +8,8 @@
 //! Proof: tests/promptPrepOracle.test.ts records what TypeScript gives, through the real
 //! deliverSend and the pure functions, and `tests.rs` replays it byte for byte.
 
+// R11-7a (ACH-391): runner.ts's instructions and context sections, and the seen-sections step.
+pub mod instructions;
 pub mod mentions;
 pub mod send;
 pub mod skills;

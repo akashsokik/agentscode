@@ -205,6 +205,10 @@
    "path": "/api/health"
   },
   {
+   "method": "GET",
+   "path": "/api/internal/browser/tabs"
+  },
+  {
    "method": "POST",
    "path": "/api/internal/machines/:operation"
   },

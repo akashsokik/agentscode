@@ -7016,6 +7016,66 @@
   "result": null
  },
  {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs/",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs//",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs?q=1&bad=%zz",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/API/INTERNAL/BROWSER/TABS",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/Tabs",
+  "result": null
+ },
+ {
+  "method": "get",
+  "url": "/api/internal/browser/tabs",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "HEAD",
+  "url": "/api/internal/browser/tabs",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
   "method": "POST",
   "url": "/api/internal/work/p-1",
   "result": {

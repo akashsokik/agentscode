@@ -10,8 +10,8 @@
     "POST /api/agents/:id/dream": "ACH-361 (dreams)",
     "GET /api/archive/agents": "ACH-347 (the archive)",
     "POST /api/super/log/:actionId/undo": "ACH-363 (the SuperAgent's log)",
-    "GET /api/agents/:id/browser-shots/:file": "unassigned (the browser bridge)",
-    "GET /api/browser/tabs": "unassigned (the browser bridge)",
+    "GET /api/agents/:id/browser-shots/:file": "family browser under core=rust (ACH-378)",
+    "GET /api/browser/tabs": "family browser under core=rust (ACH-378): main's tabs from TypeScript's run-key bridge until R13",
     "GET /api/files/list": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
     "GET /api/files/read": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
     "GET /api/files/tree": "family files (R3; refusals it leaves to TypeScript: a follow-up)",
@@ -28,11 +28,11 @@
     "GET /api/notes/:id/issues": "unassigned (server/issueLinks.ts, not ported)",
     "GET /api/issues/:issueId/decisions": "unassigned (server/issueLinks.ts, not ported)",
     "GET /api/storage": "family storage",
-    "POST /api/storage/backups/empty": "family storage",
-    "POST /api/storage/cleanup": "family storage",
-    "GET /api/storage/cleanup/candidates": "family storage",
+    "POST /api/storage/backups/empty": "unassigned (server/storageCleanup.ts, not ported; TypeScript refuses it under core=rust)",
+    "POST /api/storage/cleanup": "unassigned (server/storageCleanup.ts, not ported; TypeScript refuses it under core=rust)",
+    "GET /api/storage/cleanup/candidates": "unassigned (server/storageCleanup.ts, not ported; TypeScript refuses it under core=rust)",
     "POST /api/storage/refresh": "family storage",
-    "POST /api/storage/reveal": "family storage",
+    "POST /api/storage/reveal": "family storage (under core=rust, ACH-364)",
     "GET /api/terminals": "family terminals (R7)",
     "POST /api/terminals": "family terminals (R7)",
     "DELETE /api/terminals/:id": "family terminals (R7)",
@@ -45,7 +45,8 @@
     "GET /api/work/diff": "family work",
     "POST /api/internal/refs/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
     "POST /api/internal/machines/:operation": "TypeScript on its own port (podcode-core's paired-machines bridge, ACH-376; used under core=ts only)",
-    "GET /api/internal/storage/source": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
-    "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)"
+    "GET /api/internal/storage/source": "family storage under core=rust (ACH-364); TypeScript on its own port under core=ts",
+    "POST /api/internal/work/:operation": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE)",
+    "GET /api/internal/browser/tabs": "TypeScript on its own port (core bridge, ACH-355 ALSO_HERE; ACH-378)"
   }
 }

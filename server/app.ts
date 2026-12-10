@@ -34,6 +34,7 @@ import { trackRequests } from './stallLog.ts';
 import { sendId } from '../shared/sendId.ts';
 import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
 import { mountCoreRefs } from './coreRefs.ts';
+import { mountCoreBrowser } from './coreBrowser.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -183,6 +184,7 @@ export function createApp(
   // Under "core": "rust" the Rust core answers every /api route outside this server's lane (ACH-355).
   if (manager.coreIsRust) app.use(coreRoutesElsewhere);
   mountCoreRefs(app, manager, auth);
+  mountCoreBrowser(app, manager, auth);
   mountCoreWork(app, manager, auth);
   mountRustMachines(app, auth, rustMachines);
   // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.
