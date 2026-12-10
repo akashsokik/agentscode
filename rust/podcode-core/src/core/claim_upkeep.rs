@@ -108,10 +108,11 @@ impl Loop {
 
     /// manager.ts claimTouched: its only claim always counts; with several, one its turns touched or
     /// whose key its branch carries. A turn PodCode started to warn of a lapse keeps only what it then works on.
-    fn claim_touched(&self, store: &Store, desk: &IssueTools, id: &str, issue_id: &str) -> bool {
+    /// `held` is the agent's held issues, read before: SuperStore's renew_claims calls this under its
+    /// own lock, so it must not read the issues again.
+    fn claim_touched(&self, store: &Store, desk: &IssueTools, id: &str, issue_id: &str, held: &[Issue]) -> bool {
         if desk.touched(id, issue_id) { return true; }
         if self.st.upkeep.lapse_warn_turns.contains(id) { return false; }
-        let held = desk.held(id);
         let issue = held.iter().find(|g| is(g, "id") == issue_id);
         let agent = store.agent(id);
         let branch = agent.and_then(|a| a.get("workingIn")).and_then(|w| w.get("branch")).and_then(Value::as_str)
@@ -123,8 +124,8 @@ impl Loop {
     }
 
     /// manager.ts claimWorkingOnIssue.
-    fn working_on(&self, store: &Store, desk: &IssueTools, id: &str, issue_id: &str) -> bool {
-        self.claim_working(store, id) && self.claim_touched(store, desk, id, issue_id)
+    fn working_on(&self, store: &Store, desk: &IssueTools, id: &str, issue_id: &str, held: &[Issue]) -> bool {
+        self.claim_working(store, id) && self.claim_touched(store, desk, id, issue_id, held)
     }
 
     // ---- the glue's claim hooks ---------------------------------------------------------------------
@@ -147,10 +148,10 @@ impl Loop {
         let now = Self::claim_clock();
         if !force && now - desk.renewed_at(id) < CLAIM_RENEW_EVERY_MS { return; }
         let held = desk.held(id);
-        if !self.claim_working(store, id) && !held.iter().any(|g| self.working_on(store, &desk, id, is(g, "id"))) { return; }
+        if !self.claim_working(store, id) && !held.iter().any(|g| self.working_on(store, &desk, id, is(g, "id"), &held)) { return; }
         desk.set_renewed_at(id, now);
-        let touched = |issue_id: &str| self.claim_touched(store, &desk, id, issue_id);
-        let working = |issue: &Issue| self.working_on(store, &desk, id, is(issue, "id"));
+        let touched = |issue_id: &str| self.claim_touched(store, &desk, id, issue_id, &held);
+        let working = |issue: &Issue| self.working_on(store, &desk, id, is(issue, "id"), &held);
         match desk.issues().store.renew_claims(id, now, &touched, &working) {
             Ok(true) => self.st.upkeep.publish = true,
             Ok(false) => {}
@@ -375,7 +376,7 @@ impl Loop {
                 let key = format!("{}:{kind}:{}", is(issue, "id"), podcode_core::js::js_string(lease.get("leaseUntil").unwrap_or(&Value::Null)));
                 if self.st.upkeep.lapse_warned.contains(&key) { continue; }
                 let agent = s(lease, "agentId").to_string();
-                if self.working_on(store, &desk, &agent, is(issue, "id")) { continue; }
+                if self.working_on(store, &desk, &agent, is(issue, "id"), &desk.held(&agent)) { continue; }
                 let Some(dev) = store.agent(&agent).cloned() else { self.st.upkeep.lapse_warned.insert(key); continue };
                 let claim_key = format!("{}:{kind}:{agent}:{}", is(issue, "id"), podcode_core::js::js_string(lease.get("claimedAt").unwrap_or(&Value::Null)));
                 let progress = self.claim_progress(issue, &agent);

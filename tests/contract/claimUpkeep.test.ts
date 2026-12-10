@@ -1,0 +1,120 @@
+// ACH-388: the claim upkeep over HTTP, against any PODCODE_CONTRACT_TARGET and core: an idle agent is
+// asked once to claim ready work (manager.ts promptToClaim), not while paused, stopped or busy; a
+// claim about to lapse is warned of once per lease (warnLapsing). The TypeScript core's answers are
+// the oracle: the same steps, the same turns.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { start, type Target } from './target.ts';
+
+const MINUTE = 60_000;
+type Turn = Awaited<ReturnType<Target['engines']['nextTurn']>>;
+
+async function project(t: Target, name: string) {
+  return t.api.addProject({ path: t.dir(name), name });
+}
+
+async function developer(t: Target, projectId: string, name = 'Dev') {
+  return t.api.createAgent({ name, engine: 'antigravity', role: 'dev', projectId, autonomy: 'full' });
+}
+
+async function addIssue(t: Target, projectId: string, title: string) {
+  const view = await t.api.addIssue({ projectId, text: title });
+  const issue = view.issues.find((i: { text: string }) => i.text === title);
+  assert.ok(issue, `${title} was added`);
+  return issue as { id: string; key: string };
+}
+
+/** The claim prompt for an issue, if the engine got one by now. */
+const claimPrompts = (t: Target, key: string) => t.engines.turns.filter(turn => turn.prompt.includes(`PodCode (ACH-131): you are idle, and ${key}`));
+
+async function settle(t: Target) {
+  await t.idle();
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await t.idle();
+}
+
+test('an idle developer is asked once to claim the ready issue in its project', async () => {
+  const t = await start();
+  try {
+    const p = await project(t, 'web');
+    await developer(t, p.id);
+    const issue = await addIssue(t, p.id, 'Fix the flaky fixture');
+    const turn = await t.engines.nextTurn({ engine: 'agy', text: `you are idle, and ${issue.key}` });
+    assert.match(turn.prompt, /is ready for you\. claim_issue/);
+    await turn.complete('Not now.');
+    await settle(t);
+    // The same ready issues again: no second prompt, so a prompt it let pass starts no loop.
+    await t.api.addIssue({ projectId: null, text: 'Elsewhere, not in its project' });
+    await settle(t);
+    assert.equal(claimPrompts(t, issue.key).length, 1, 'asked once');
+  } finally { await t.stop(); }
+});
+
+test('no claim prompt while PodCode is paused or the agent was stopped; a busy agent is asked after its turn', async () => {
+  const t = await start();
+  try {
+    const p = await project(t, 'api');
+    await t.api.settings({ superPaused: true });
+    await developer(t, p.id, 'Paused');
+    const held = await addIssue(t, p.id, 'Held while paused');
+    await settle(t);
+    assert.equal(claimPrompts(t, held.key).length, 0, 'nothing while paused');
+    await t.api.settings({ superPaused: false });
+
+    const stopped = await developer(t, p.id, 'Stopped');
+    await t.api.stop(stopped.id);
+    const second = await addIssue(t, p.id, 'Held for a stopped agent');
+    // The paused developer is asked now (it may claim); the stopped one never is.
+    const asked = await t.engines.nextTurn({ engine: 'agy', text: 'you are idle, and' });
+    await asked.complete('Later.');
+    await settle(t);
+    // Both cores write the system line "<key> is ready; PodCode asked <name> to take it." with a prompt.
+    const lines = (await t.api.entries(stopped.id)).map((e: { text?: string }) => e.text ?? '').join('\n');
+    assert.doesNotMatch(lines, /PodCode asked Stopped/, 'never the stopped agent');
+    assert.ok(second.key);
+
+    // A busy agent: its own turn runs; the prompt waits for it to end.
+    const busy = await t.api.createAgent({ name: 'Busy', engine: 'antigravity', role: 'dev', projectId: (await project(t, 'busy')).id, autonomy: 'full' });
+    await t.api.send(busy.id, 'Long work');
+    const work = await t.engines.nextTurn({ engine: 'agy', text: 'Long work' });
+    const busyProject = (await t.api.state()).agents.find((a: { id: string }) => a.id === busy.id).projectIds[0];
+    const queued = await addIssue(t, busyProject, 'Waits for the busy one');
+    await settle(t);
+    assert.equal(claimPrompts(t, queued.key).length, 0, 'not mid-turn');
+    await work.complete('Done.');
+    await settle(t);
+    // Asked at the turn end (manager.ts's own pass, which the Rust core makes) or at the latest on the
+    // minute tick (ACH-344): on the TS core the turn end's pass still finds its runner busy.
+    await t.http('POST', '/__contract/tick');
+    const after = await t.engines.nextTurn({ engine: 'agy', text: `you are idle, and ${queued.key}` });
+    await after.complete('Ok.');
+  } finally { await t.stop(); }
+});
+
+test('a claim about to lapse is warned of once per lease, as a turn', async () => {
+  const t = await start();
+  try {
+    const p = await project(t, 'lapse');
+    const dev = await developer(t, p.id, 'Holder');
+    const issue = await addIssue(t, p.id, 'Hold this one');
+    const prompted: Turn = await t.engines.nextTurn({ engine: 'agy', text: `you are idle, and ${issue.key}` });
+    assert.ok(prompted.token);
+    const claimed = await t.http('POST', '/api/comms', { tool: 'claim_issue', args: { issue_id: issue.key } }, { 'x-podcode-user': '', Authorization: `Bearer ${prompted.token}` });
+    assert.equal(claimed.status, 200, claimed.text);
+    await prompted.complete('Claimed.');
+    await settle(t);
+    // 26 minutes on, the 30-minute lease ends within the warning's 5: the holder is told, once.
+    await t.advanceClock(26 * MINUTE);
+    await t.http('POST', '/__contract/tick');
+    const warned = await t.engines.nextTurn({ engine: 'agy', text: `your claim on ${issue.key}` });
+    assert.match(warned.prompt, /lapses in about \d+ minutes?: none of your recent turns worked on it/);
+    await warned.complete('Still on it.');
+    await settle(t);
+    await t.advanceClock(MINUTE);
+    await t.http('POST', '/__contract/tick');
+    await settle(t);
+    const warnings = t.engines.turns.filter(turn => turn.prompt.includes(`PodCode (ACH-150): your claim on ${issue.key}`));
+    assert.equal(warnings.length, 1, 'once per lease');
+    assert.ok((await t.api.state()).agents.some((a: { id: string }) => a.id === dev.id));
+  } finally { await t.stop(); }
+});
