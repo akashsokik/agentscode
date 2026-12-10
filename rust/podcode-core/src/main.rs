@@ -197,6 +197,8 @@ async fn main() {
         usage_read::set_contract_run(key.is_some());
         // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
         families::remote::set_contract_run(key.is_some());
+        // And the paired machines' contract dial (families/machines.rs, ACH-376).
+        families::machines::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
         let context = family::Context::new(dir.clone(), upstream, key);
