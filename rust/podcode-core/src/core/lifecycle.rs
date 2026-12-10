@@ -405,6 +405,231 @@ pub async fn create_agent(core: &Arc<Runtime>, req: &Value) -> Result<Value, Api
     Ok(agent)
 }
 
+/// Whether an agent works on a project (shared/agentProjects.ts worksOn): every project with none chosen.
+fn works_on(agent: &Value, project_id: &str) -> bool {
+    match agent.get("projectIds") {
+        Some(Value::Null) => true,
+        Some(Value::Array(ids)) => ids.iter().any(|p| p == project_id),
+        _ => agent.get("projectId").and_then(Value::as_str) == Some(project_id),
+    }
+}
+
+/// manager.ts reconcileLeads: a project whose lead left it (or was removed) has no lead now. The
+/// SuperAgent's note and the hand-over of the lead's updates are the SuperAgent slice's.
+fn reconcile_leads(core: &Runtime, store: &mut crate::state::store::Store) {
+    let ids: Vec<String> = store.projects().filter_map(|p| p["id"].as_str().map(String::from)).collect();
+    let mut changed = false;
+    for id in ids {
+        let Some(lead_id) = store.project(&id).and_then(|p| p["leadId"].as_str()).filter(|l| !l.is_empty()).map(String::from) else { continue };
+        if store.agent(&lead_id).is_some_and(|lead| works_on(lead, &id)) { continue; }
+        let Some(project) = store.project_mut(&id) else { continue };
+        if let Some(map) = project.as_object_mut() { map.shift_remove("leadId"); }
+        let project = project.clone();
+        changed = true;
+        if let Some(e) = event(json!({ "type": "project", "project": project })) { core.hub.broadcast(&e, None, Audience::All); }
+    }
+    if changed { persist(store); }
+}
+
+/// manager.ts checkProjectChange: the SuperAgent keeps every project; an OrcaCode without
+/// --add-dir keeps one; a worktree keeps its start folder; a start-folder change waits for the turn.
+fn check_project_change(store: &crate::state::store::Store, agent: &Value, raw: &Value, engine: &str, engines: &Value) -> Result<Option<Vec<String>>, ApiError> {
+    if agent["role"] == "super" {
+        return Err(bad("The SuperAgent works across every project."));
+    }
+    let next = check_project_ids(store, Some(raw), None)?;
+    if engine == "orcacode" && next.as_ref().is_none_or(|n| n.len() > 1) && engines["orcacode"]["addDir"] != true {
+        return Err(bad(rules::ORCACODE_NO_ADD_DIR));
+    }
+    let from = start_project_id(agent).map(String::from);
+    let to = next.as_ref().map(|n| n[0].clone());
+    let name = agent["name"].as_str().unwrap_or_default();
+    if to != from && !agent["worktree"].is_null() && agent.get("worktree").is_some() {
+        let project = from.as_deref().and_then(|f| store.project(f)).and_then(|p| p["name"].as_str()).unwrap_or("its project");
+        return Err(err(409, format!("{name}'s worktree is a branch of {project}, so {project} stays its start folder. Keep it first, or remove the agent's worktree first.")));
+    }
+    if to != from && matches!(agent["status"].as_str(), Some("working") | Some("waiting")) {
+        return Err(err(409, format!("{name} is in the middle of a turn. Changing where it starts begins a fresh session there, so wait until it finishes, or stop it.")));
+    }
+    Ok(next)
+}
+
+/// manager.ts update (PATCH /api/agents/:id). An engine switch is the turn loop's (ACH-346): until it
+/// runs in the core, a patch that changes the engine answers 503 before anything changes. Nothing
+/// runs an engine in the core yet, so there is no runner to tell of a new autonomy, model or effort.
+pub async fn update_agent(core: &Arc<Runtime>, id: &str, patch: &Value) -> Result<Value, ApiError> {
+    let engines = core.presentation.engines().await.clone();
+    let models = core.presentation.models();
+    let mut store = core.store.lock().await;
+    let Some(agent) = store.agent(id).cloned() else { return Err(err(404, "No agent with that id.")) };
+    let given = |key: &str| patch.get(key);
+    let name = match given("name") { None => None, Some(n) => Some(agent_name(&store, Some(n), Some(id))?) };
+    if let Some(a) = given("autonomy") {
+        if !a.as_str().is_some_and(|a| rules::AUTONOMIES.contains(&a)) { return Err(bad("Unknown autonomy level.")); }
+    }
+    let role = given("role");
+    let is_super = agent["role"] == "super";
+    if let Some(r) = role {
+        let known = r.as_str().is_some_and(|r| rules::ROLES.iter().any(|p| p.id == r));
+        if !known && !(is_super && r == "super") { return Err(bad("Unknown agent role.")); }
+        if is_super && r != "super" { return Err(bad("The SuperAgent keeps its role. Remove it to stop using it.")); }
+    }
+    if is_super && given("autonomy").is_some_and(|a| a != "readonly") {
+        return Err(bad("The SuperAgent never edits, so it stays read-only."));
+    }
+    if given("dreaming").is_some_and(|d| !d.is_boolean()) {
+        return Err(bad("Dreaming is on or off: true or false."));
+    }
+    let avatar = match given("avatar") {
+        None => None,
+        Some(v) => Some(rules::clean_look(Some(v)).ok_or_else(|| bad("Unknown avatar: pick a shape, colour and eyes from the list."))?),
+    };
+    if avatar.is_some() && is_super { return Err(bad("The SuperAgent keeps its own look.")); }
+    if avatar.is_some_and(|l| rules::is_super_pair(l.shape, l.color)) { return Err(bad("That look is the SuperAgent's. Pick another shape or colour.")); }
+    let current_engine = agent["engine"].as_str().unwrap_or_default().to_owned();
+    if let Some(engine) = given("engine") {
+        if !engine.as_str().is_some_and(|e| rules::ENGINES.contains(&e)) { return Err(bad("Pick Claude Code, Codex, OrcaCode or Antigravity.")); }
+        if engine != current_engine.as_str() { return Err(err(503, "core route not ported")); }
+    }
+    let model = given("model").map(|m| clip(trim(&js_string(m)), rules::MODEL_MAX));
+    let effort = match given("effort") { None => None, Some(e) => Some(rules::valid_effort(Some(e)).map_err(bad)?) };
+    let tier = given("serviceTier").map(|t| slice_units(trim(&js_string(t)), 40));
+    let next_model = model.clone().unwrap_or_else(|| agent["model"].as_str().unwrap_or_default().to_owned());
+    let catalog = &models[current_engine.as_str()];
+    let offered = (catalog["discovered"] == true).then(|| rules::service_tiers(&next_model, catalog));
+    let offers = |t: &str| offered.as_ref().is_some_and(|o| o.iter().any(|x| x["id"].as_str() == Some(t)));
+    if let (Some(t), Some(_)) = (tier.as_deref().filter(|t| !t.is_empty()), &offered) {
+        if !offers(t) { return Err(bad(format!("{} has no \"{t}\" service tier.", if next_model.is_empty() { "This model" } else { next_model.as_str() }))); }
+    }
+    let next_tier = tier.clone().unwrap_or_else(|| agent["serviceTier"].as_str().unwrap_or_default().to_owned());
+    let kept_tier = if next_tier.is_empty() || offered.is_none() || offers(&next_tier) { next_tier } else { String::new() };
+    let project_ids = match given("projectIds") { None => None, Some(raw) => Some(check_project_change(&store, &agent, raw, &current_engine, &engines)?) };
+    // Every check passed: the changes, in TypeScript's order.
+    let instructions = match given("instructions") {
+        None => None,
+        Some(text) => {
+            let home_agent = podcode_core::dreams::Agent { id: id.into(), name: agent["name"].as_str().unwrap_or_default().into(), instructions: agent["instructions"].as_str().unwrap_or_default().into() };
+            Some(homes(core).write_soul(&home_agent, &js_string(text)).map_err(|e| err(e.status, e.message))?)
+        }
+    };
+    let started = {
+        let a = store.agent_mut(id).expect("checked above");
+        if role.is_some_and(|r| Some(r) != a.get("role")) { if let Some(m) = a.as_object_mut() { m.shift_remove("roleSetBy"); } }
+        if let Some(name) = name { a["name"] = json!(name); }
+        if let Some(text) = instructions { a["instructions"] = json!(text); }
+        if let Some(r) = role { a["role"] = r.clone(); }
+        if let Some(look) = avatar { a["avatar"] = look.to_json(); }
+        if let Some(d) = given("dreaming") { a["dreaming"] = d.clone(); }
+        if let Some(au) = given("autonomy") { a["autonomy"] = au.clone(); }
+        if let Some(m) = model.filter(|m| Some(m.as_str()) != a["model"].as_str()) {
+            a["model"] = json!(m);
+            // dropContextWindow: the window belongs to the model.
+            if let Some(ctx) = a.get_mut("context").and_then(Value::as_object_mut) { ctx.shift_remove("window"); }
+        }
+        if let Some(e) = effort.filter(|e| Some(e.as_str()) != a["effort"].as_str()) { a["effort"] = json!(e); }
+        if kept_tier != a["serviceTier"].as_str().unwrap_or_default() {
+            if kept_tier.is_empty() { if let Some(m) = a.as_object_mut() { m.shift_remove("serviceTier"); } } else { a["serviceTier"] = json!(kept_tier); }
+        }
+        let from = start_project_id(a).map(String::from);
+        if let Some(next) = &project_ids {
+            a["projectIds"] = json!(next);
+            let to = start_project_id(a).map(String::from);
+            if to != from {
+                // setProjects: a new start folder begins a fresh session there.
+                a["sessionId"] = Value::Null;
+                if let Some(m) = a.as_object_mut() { for key in ["sessionCwd", "context", "threadUsage"] { m.shift_remove(key); } }
+                Some(to)
+            } else { None }
+        } else { None }
+    };
+    if let Some(to) = started {
+        let where_ = match &to {
+            None => "its own folder, across all projects".to_owned(),
+            Some(p) => store.project(p).and_then(|p| p["name"].as_str()).unwrap_or("its new start folder").to_owned(),
+        };
+        let mut entry = Map::new();
+        entry.insert("id".into(), json!(new_id()));
+        entry.insert("kind".into(), json!("system"));
+        entry.insert("text".into(), json!(format!("Its projects changed, so it now starts in {where_}. The next message begins a fresh session there; earlier context is cleared.")));
+        entry.insert("sessionStart".into(), json!(true));
+        add_entry(core, &store, id, entry);
+    }
+    if project_ids.is_some() { reconcile_leads(core, &mut store); }
+    let agent = store.agent(id).cloned().expect("checked above");
+    persist(&mut store);
+    emit_agent(core, &agent);
+    Ok(agent)
+}
+
+/// git for the archive (dreams::archive::Git).
+struct SystemGit;
+impl podcode_core::dreams::archive::Git for SystemGit {
+    fn run(&self, args: &[String], cwd: &Path) -> podcode_core::dreams::Result<String> {
+        let out = std::process::Command::new("git").args(args).current_dir(cwd).stdin(std::process::Stdio::null()).output()?;
+        if !out.status.success() {
+            return Err(podcode_core::dreams::Error::new(500, String::from_utf8_lossy(&out.stderr).trim().to_owned()));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+}
+
+/// manager.ts remove (DELETE /api/agents/:id): its worktree as asked, its home and transcript to
+/// the archive (never deleted), the projects it led without a lead, then `agentRemoved`. Its queue,
+/// mail, approvals, dreams and claims are the other slices' and do not run in the core yet.
+pub async fn remove_agent(core: &Arc<Runtime>, id: &str, cleanup: &str) -> Result<(), ApiError> {
+    if !["keep", "remove", "discard"].contains(&cleanup) {
+        return Err(bad("Unknown worktree option."));
+    }
+    let agent = core.store.lock().await.agent(id).cloned().ok_or_else(|| err(404, "No agent with that id."))?;
+    // If removing the worktree fails (uncommitted changes without "discard"), the agent stays.
+    if cleanup != "keep" {
+        if let Ok(worktree) = serde_json::from_value::<WorktreeRecord>(agent["worktree"].clone()) {
+            let worktree = worktree.into_worktree();
+            let force = cleanup == "discard";
+            tokio::task::spawn_blocking(move || podcode_core::turns::worktrees::remove_worktree(&worktree, force))
+                .await
+                .map_err(|e| err(500, e.to_string()))?
+                .map_err(|e| err(e.status, e.message))?;
+        }
+    }
+    let homes = homes(core);
+    let home = homes.path(id).map_err(|e| err(e.status, e.message))?;
+    let transcript = core.data_dir.join("transcripts").join(format!("{id}.jsonl"));
+    let extras = [podcode_core::dreams::archive::Extra { from: core.data_dir.join("attachments").join(id), name: "attachments".into() }];
+    let meta = json!({ "id": id, "name": agent["name"], "role": agent["role"], "engine": agent["engine"], "projectId": start_project_id(&agent) });
+    let archived = podcode_core::dreams::archive::archive(&podcode_core::dreams::archive::Input {
+        home: &home,
+        archive_root: &homes.archive_root(),
+        agent: meta,
+        transcript: Some(&transcript),
+        extras: &extras,
+        now: now_ms(),
+        git: &SystemGit,
+        moves: &podcode_core::dreams::archive::Filesystem,
+    })
+    .map_err(|e| err(e.status, e.message))?;
+    // The transcript stays where it is when the archive could not take a copy, or could not be listed.
+    let kept = archived.as_ref().is_some_and(|a| !a["transcriptError"].is_null() || !a["metaError"].is_null());
+    let mut store = core.store.lock().await;
+    store.remove_agent(id);
+    reconcile_leads(core, &mut store);
+    // Only once the archive holds a copy.
+    if !kept { let _ = std::fs::remove_file(&transcript); }
+    persist(&mut store);
+    if let Some(e) = event(json!({ "type": "agentRemoved", "id": id })) { core.hub.broadcast(&e, None, Audience::All); }
+    Ok(())
+}
+
+/// An agent's worktree as state.json holds it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WorktreeRecord { path: String, cwd: String, branch: String, base: String, base_commit: String, repo_root: String, git_dir: String }
+impl WorktreeRecord {
+    fn into_worktree(self) -> podcode_core::turns::worktrees::Worktree {
+        podcode_core::turns::worktrees::Worktree { path: self.path, cwd: self.cwd, branch: self.branch, base: self.base, base_commit: self.base_commit, repo_root: self.repo_root, git_dir: self.git_dir }
+    }
+}
+
 #[cfg(test)]
 #[path = "lifecycle_tests.rs"]
 mod tests;

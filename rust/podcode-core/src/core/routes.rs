@@ -60,7 +60,7 @@ pub struct RoutesService { core: Arc<OnceLock<Weak<Runtime>>> }
 impl Service for RoutesService {
     fn name(&self) -> &'static str { "core routes" }
     fn routes(&self, router: &mut CoreRouter) -> Result<(),String> {
-        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents")] {
+        for (method,path) in [(Method::GET,"/api/state"),(Method::PATCH,"/api/settings"),(Method::POST,"/api/models/refresh"),(Method::GET,"/api/agents/:id/commands"),(Method::POST,"/api/projects"),(Method::PATCH,"/api/projects/:id"),(Method::DELETE,"/api/projects/:id"),(Method::POST,"/api/agents"),(Method::PATCH,"/api/agents/:id"),(Method::DELETE,"/api/agents/:id")] {
             let cell = self.core.clone();
             let handler: Handler = Arc::new(move |request| {
                 let core = cell.get().and_then(Weak::upgrade);
@@ -201,11 +201,18 @@ pub async fn read_json(req: Request<Incoming>) -> Result<Option<Value>,Response<
 }
 async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
     let method=request.req.method().to_string(); let path=request.req.uri().path().to_string();
-    // DELETE /api/projects/:id is not in the controllers' table: 204, as server/app.ts answers.
-    if request.req.method()==Method::DELETE && path.starts_with("/api/projects/") {
+    // DELETE /api/projects/:id and /api/agents/:id are not in the controllers' table: 204.
+    if request.req.method()==Method::DELETE && (path.starts_with("/api/projects/") || path.starts_with("/api/agents/")) {
         let id=request.params.get("id").cloned().unwrap_or_default();
-        return match super::lifecycle::remove_project(&core,&id).await {
-            Ok(())=>full(StatusCode::NO_CONTENT,"text/plain; charset=utf-8",String::new()),
+        let cleanup=request.req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("worktree=")).map(String::from).unwrap_or_default();
+        let removed = if path.starts_with("/api/agents/") {
+            super::lifecycle::remove_agent(&core,&id,if cleanup.is_empty() { "keep" } else { cleanup.as_str() }).await
+        } else {
+            super::lifecycle::remove_project(&core,&id).await
+        };
+        return match removed {
+            // res.status(204).end(): no body, no content type.
+            Ok(())=>Response::builder().status(StatusCode::NO_CONTENT).body(http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync()).unwrap_or_else(|_| super::router::not_ported()),
             Err(e)=>error(e),
         };
     }
@@ -224,6 +231,7 @@ impl Host for RouteHost {
             ("view","snapshot")=>Ok(self.0.snapshot().await),
             ("manager","updateSettings")=>self.0.update_settings(arg(0)).await,
             ("manager","refreshModels")=>Ok(self.0.refresh_models().await),
+            ("manager","update")=>super::lifecycle::update_agent(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
             ("manager","create")=>super::lifecycle::create_agent(&self.0,&arg(0)).await,
             ("manager","addProject")=>super::lifecycle::add_project(&self.0,&arg(0)).await,
             ("manager","renameProject")=>super::lifecycle::rename_project(&self.0,arg(0).as_str().unwrap_or(""),&arg(1)).await,
