@@ -29,6 +29,49 @@ fn json_response(status: StatusCode, value: &Value, head: bool) -> axum::respons
         .unwrap()
 }
 
+/// What a GET asked to be told only if changed, as Express's fresh() reads it.
+#[derive(Clone, Default)]
+struct Conditional {
+    none_match: Option<String>,
+    modified_since: bool,
+    no_cache: bool,
+}
+
+impl Conditional {
+    fn of(headers: &hyper::HeaderMap) -> Conditional {
+        let text = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+        Conditional {
+            none_match: text("if-none-match"),
+            modified_since: headers.contains_key("if-modified-since"),
+            no_cache: text("cache-control").is_some_and(|c| c.split(',').any(|t| t.trim() == "no-cache")),
+        }
+    }
+
+    /// fresh(): a matching If-None-Match (or `*`), no `no-cache`, and no If-Modified-Since (these JSON
+    /// answers have no Last-Modified, so one always reads as stale).
+    fn fresh(&self, etag: Option<&str>) -> bool {
+        let Some(none_match) = &self.none_match else { return false };
+        if self.no_cache || self.modified_since {
+            return false;
+        }
+        if none_match.trim() == "*" {
+            return true;
+        }
+        let Some(etag) = etag else { return false };
+        let weak = |t: &str| t.trim().trim_start_matches("W/").to_string();
+        none_match.split(',').any(|t| weak(t) == weak(etag))
+    }
+}
+
+/// Express's 304: the ETag kept, no body, and no Content-Type or Content-Length.
+fn not_modified(fresh: &axum::response::Response) -> axum::response::Response {
+    let mut response = axum::response::Response::builder().status(StatusCode::NOT_MODIFIED);
+    if let Some(etag) = fresh.headers().get("etag") {
+        response = response.header("etag", etag);
+    }
+    response.body(Body::empty()).unwrap()
+}
+
 fn static_path(path: &str) -> bool {
     // API errors, sign-in, sockets and the contract/private routes always stay with their owner.
     let lower = path.to_ascii_lowercase();
@@ -218,19 +261,26 @@ impl Family for Files {
             if !auth::local_host(req.headers().get("host").and_then(|h| h.to_str().ok())) {
                 return Err(req);
             }
-            if [
-                "range",
-                "if-range",
-                "if-none-match",
-                "if-match",
-                "if-modified-since",
-                "if-unmodified-since",
-            ]
-            .iter()
-            .any(|h| req.headers().contains_key(*h))
+            // Under core=rust TypeScript no longer answers the API routes (a hand-back is a 503), so their
+            // conditional requests are answered here as Express's res.json answers them (fresh(): a 304
+            // for a matching If-None-Match; Range and the If-Match family change nothing there). Under
+            // core=ts, and for the static files, TypeScript still answers them (ACH-403).
+            let rust_api = ctx.core().is_some() && !static_path(req.uri().path());
+            if !rust_api
+                && [
+                    "range",
+                    "if-range",
+                    "if-none-match",
+                    "if-match",
+                    "if-modified-since",
+                    "if-unmodified-since",
+                ]
+                .iter()
+                .any(|h| req.headers().contains_key(*h))
             {
                 return Err(req);
             }
+            let conditional = Conditional::of(req.headers());
             if static_path(req.uri().path()) {
                 let Some(assets) = ctx.assets.clone() else {
                     return Err(req);
@@ -284,11 +334,11 @@ impl Family for Files {
                 if !json || !size.is_some_and(|s| s <= 2 * 1024 * 1024) {
                     return Err(req);
                 }
-                let upstream = ctx.upstream;
+                let (upstream, core_rust) = (ctx.upstream, ctx.core().is_some());
                 let family = AxumFamily {
                     name: "files",
                     owns: |_| true,
-                    router: Router::new().fallback(move |req: Request<Body>| mkdir(req, upstream)),
+                    router: Router::new().fallback(move |req: Request<Body>| mkdir(req, upstream, core_rust)),
                 };
                 return family.handle(req, ctx).await;
             }
@@ -305,15 +355,12 @@ impl Family for Files {
                     let Some(home) = std::env::var_os("HOME") else {
                         return Outcome::Decline;
                     };
-                    return answer(
-                        files::list_dirs(
-                            rel,
-                            q.get("hidden").map(String::as_str) == Some("1"),
-                            &PathBuf::from(home),
-                        )
-                        .ok()
-                        .filter(|v| names_proven(v, "dirs")),
-                    );
+                    // A folder that cannot be opened: TS's 400 with Node's words, when Rust knows them.
+                    return match files::list_dirs(rel, q.get("hidden").map(String::as_str) == Some("1"), &PathBuf::from(home)) {
+                        Ok(v) if names_proven(&v, "dirs") => Outcome::Answer(v),
+                        Err(e) if e.status == 400 && files::NODE_WORDED_FOLDER.iter().any(|p| e.message.starts_with(p)) => Outcome::Refuse(e),
+                        _ => Outcome::Decline,
+                    };
                 }
                 let Some((root, base)) = root(&data, &q) else {
                     return root_refusal(&data, &q).map_or(Outcome::Decline, Outcome::Refuse);
@@ -332,7 +379,12 @@ impl Family for Files {
                     "/api/files/read" => checked(files::read_file(&root, rel), &|_| true),
                     "/api/files/list" => answer(files::list_files_proven(&root)),
                     "/api/git/status" => Outcome::Answer(git::git_status(&root, base.as_deref())),
-                    "/api/git/diff" => answer(git::git_diff(&root, rel).ok()),
+                    // gitDiff's own refusals; a root it cannot resolve fails with the OS's words there.
+                    "/api/git/diff" => match git::git_diff(&root, rel) {
+                        Ok(v) => Outcome::Answer(v),
+                        Err(e) if matches!((e.status, e.message.as_str()), (400, "Choose a file.") | (403, "That path is outside the workspace.")) => Outcome::Refuse(e),
+                        Err(_) => Outcome::Decline,
+                    },
                     _ => Outcome::Decline,
                 }
             })
@@ -357,8 +409,14 @@ impl Family for Files {
                 name: "files",
                 owns: |_| true,
                 router: Router::new().fallback(move || {
-                    let value = value.clone();
-                    async move { json_response(status, &value, head) }
+                    let (value, conditional) = (value.clone(), conditional.clone());
+                    async move {
+                        let response = json_response(status, &value, head);
+                        if status == StatusCode::OK && conditional.fresh(response.headers().get("etag").and_then(|v| v.to_str().ok())) {
+                            return not_modified(&response);
+                        }
+                        response
+                    }
                 }),
             };
             family.handle(req, ctx).await
@@ -368,12 +426,28 @@ impl Family for Files {
 
 /// After buffering, Incoming cannot be rebuilt. Invalid bodies and filesystem errors still get the
 /// TS response by forwarding the original request parts and bytes, rather than approximating errors.
-async fn mkdir(req: Request<Body>, upstream: u16) -> axum::response::Response {
+async fn mkdir(req: Request<Body>, upstream: u16, core_rust: bool) -> axum::response::Response {
     let (parts, body) = req.into_parts();
     let bytes = match axum::body::to_bytes(body, 2 * 1024 * 1024).await {
         Ok(bytes) => bytes,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
+    // `if (!req.body?.path)`: a JSON object or array with no truthy path is TS's 400, which under
+    // core=rust is this family's to give (TypeScript no longer answers the route). A body that does
+    // not parse, or an OS error, keeps TS's own words, so those still go to it (ACH-403).
+    if core_rust {
+        let falsy = |v: Option<&Value>| match v {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => true,
+            Some(Value::String(s)) => s.is_empty(),
+            Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x == 0.0 || x.is_nan()),
+            Some(_) => false,
+        };
+        match serde_json::from_slice::<Value>(&bytes) {
+            Ok(Value::Object(body)) if falsy(body.get("path")) => return json_response(StatusCode::BAD_REQUEST, &serde_json::json!({ "error": "Folder path is empty." }), false),
+            Ok(Value::Array(_)) => return json_response(StatusCode::BAD_REQUEST, &serde_json::json!({ "error": "Folder path is empty." }), false),
+            _ => {}
+        }
+    }
     let input = serde_json::from_slice::<Value>(&bytes)
         .ok()
         .and_then(|v| v.get("path").and_then(Value::as_str).map(str::to_owned))
@@ -710,5 +784,43 @@ mod tests {
             None
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod conditional_tests {
+    use super::*;
+
+    fn asked(pairs: &[(&str, &str)]) -> Conditional {
+        let mut headers = hyper::HeaderMap::new();
+        for (k, v) in pairs { headers.insert(hyper::header::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.parse().unwrap()); }
+        Conditional::of(&headers)
+    }
+
+    /// Express's fresh() for res.json, which sets an ETag and no Last-Modified (ACH-403).
+    #[test]
+    fn a_get_is_fresh_as_express_reads_it() {
+        let tag = Some("W/\"6-abc\"");
+        assert!(!asked(&[]).fresh(tag), "nothing asked");
+        assert!(asked(&[("if-none-match", "W/\"6-abc\"")]).fresh(tag));
+        assert!(asked(&[("if-none-match", "\"6-abc\"")]).fresh(tag), "a weak comparison");
+        assert!(asked(&[("if-none-match", "\"x\", W/\"6-abc\"")]).fresh(tag), "any of a list");
+        assert!(asked(&[("if-none-match", "*")]).fresh(tag));
+        assert!(!asked(&[("if-none-match", "W/\"7-abd\"")]).fresh(tag));
+        assert!(!asked(&[("if-none-match", "W/\"6-abc\""), ("cache-control", "max-age=0, no-cache")]).fresh(tag), "no-cache");
+        assert!(!asked(&[("if-none-match", "W/\"6-abc\""), ("if-modified-since", "Thu, 01 Jan 2026 00:00:00 GMT")]).fresh(tag), "no Last-Modified: stale");
+        assert!(!asked(&[("if-modified-since", "Thu, 01 Jan 2026 00:00:00 GMT")]).fresh(tag));
+        assert!(!asked(&[("if-none-match", "W/\"6-abc\"")]).fresh(None), "no ETag to match");
+    }
+
+    /// Node's words for the fs errors it words the same everywhere; the others are not Rust's to say.
+    #[test]
+    fn node_words_a_missing_folder_a_file_and_no_permission() {
+        let at = Path::new("/x/y");
+        let say = |kind| files::node_fs_message(&std::io::Error::from(kind), "scandir", at);
+        assert_eq!(say(std::io::ErrorKind::NotFound).as_deref(), Some("ENOENT: no such file or directory, scandir '/x/y'"));
+        assert_eq!(say(std::io::ErrorKind::NotADirectory).as_deref(), Some("ENOTDIR: not a directory, scandir '/x/y'"));
+        assert_eq!(say(std::io::ErrorKind::PermissionDenied).as_deref(), Some("EACCES: permission denied, scandir '/x/y'"));
+        assert_eq!(say(std::io::ErrorKind::Interrupted), None);
     }
 }

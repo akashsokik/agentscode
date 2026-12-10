@@ -101,11 +101,12 @@ fn parse_state(state: &Value) -> Option<(Vec<Project>, Vec<Agent>)> {
 
 /// The keyed local bridge is bounded in size and time. Any failure leaves the GET untouched.
 async fn bridge(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body: Value) -> Option<Value> {
-    serde_json::from_slice(&bridge_bytes(ctx, headers, operation, body, Duration::from_secs(5), BODY_LIMIT).await?).ok()
+    serde_json::from_slice(&bridge_bytes(ctx, headers, operation, body, Duration::from_secs(5), BODY_LIMIT).await?.1).ok()
 }
 
-/// The bridge's answer as it came: a 200's body, within `limit` bytes and `timeout`.
-async fn bridge_bytes(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body: Value, timeout: Duration, limit: usize) -> Option<Vec<u8>> {
+/// The bridge's answer as it came: a 200's ETag (Express's, of its body) and body, within `limit`
+/// bytes and `timeout`.
+async fn bridge_bytes(ctx: &Context, headers: &hyper::HeaderMap, operation: &str, body: Value, timeout: Duration, limit: usize) -> Option<(Option<header::HeaderValue>, Vec<u8>)> {
     tokio::time::timeout(timeout, async {
         let bytes = serde_json::to_vec(&body).ok()?;
         if bytes.len() > BODY_LIMIT { return None; }
@@ -115,6 +116,7 @@ async fn bridge_bytes(ctx: &Context, headers: &hyper::HeaderMap, operation: &str
             .header(header::CONTENT_TYPE, "application/json").body(()).ok()?;
         let response = proxy::forward_buffered(ctx.upstream, request.into_parts().0, Bytes::from(bytes)).await;
         if response.status() != StatusCode::OK { return None; }
+        let etag = response.headers().get(header::ETAG).cloned();
         let mut body = response.into_body();
         let mut bytes = Vec::new();
         while let Some(frame) = body.frame().await {
@@ -123,7 +125,7 @@ async fn bridge_bytes(ctx: &Context, headers: &hyper::HeaderMap, operation: &str
                 bytes.extend_from_slice(data);
             }
         }
-        Some(bytes)
+        Some((etag, bytes))
     }).await.ok().flatten()
 }
 
@@ -177,11 +179,30 @@ impl Family for WorkFamily {
             }
             let request = json!({ "project": ask.project, "fresh": ask.fresh });
             match bridge_bytes(ctx, req.headers(), "view", request, VIEW_TIMEOUT, VIEW_LIMIT).await {
-                Some(body) => Ok(json_response(body)),
+                Some((etag, body)) => Ok(typescript_response(req.headers(), etag, body)),
                 None => Err(req),
             }
         })
     }
+}
+
+/// TypeScript's view as GET /api/work sends it: its ETag (Express's, of the same body), and a 304 when
+/// the client already holds that one, as Express's fresh check answers.
+fn typescript_response(asked: &hyper::HeaderMap, etag: Option<header::HeaderValue>, body: Vec<u8>) -> Response<Body> {
+    let Some(etag) = etag else { return json_response(body) };
+    let held = asked.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let tag = etag.to_str().unwrap_or("");
+    let weak = |t: &str| t.trim().trim_start_matches("W/").to_string();
+    if !tag.is_empty() && held.split(',').any(|t| t.trim() == "*" || weak(t) == weak(tag)) {
+        return Response::builder()
+            .status(StatusCode::NOT_MODIFIED)
+            .header(header::ETAG, etag)
+            .body(http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
+            .expect("a valid response");
+    }
+    let mut response = json_response(body);
+    response.headers_mut().insert(header::ETAG, etag);
+    response
 }
 
 /// A 200 with JSON, as Express's res.json sends it.
