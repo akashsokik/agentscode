@@ -197,6 +197,8 @@ async fn main() {
         usage_read::set_contract_run(key.is_some());
         // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
         families::remote::set_contract_run(key.is_some());
+        // And the paired machines' contract dial (families/machines.rs, ACH-376).
+        families::machines::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
         let context = family::Context::new(dir.clone(), upstream, key);
@@ -229,6 +231,7 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
+    family::set_front_port(bound);
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),

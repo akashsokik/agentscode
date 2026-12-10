@@ -118,9 +118,24 @@ pub trait Family: Send + Sync {
     fn stop(&self) {}
 }
 
+/// The front door's own port on 127.0.0.1, once it listens (main.rs): for a family that asks the
+/// front door itself, so the other families and TypeScript answer as they would a window (R12e2).
+static FRONT_PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+
+pub fn set_front_port(port: u16) {
+    let _ = FRONT_PORT.set(port);
+}
+
+pub fn front_port() -> Option<u16> {
+    FRONT_PORT.get().copied()
+}
+
 /// Every family this build has. A slice adds its own here.
 pub fn all() -> Vec<Arc<dyn Family>> {
     vec![
+        // R12e2 (ACH-376): the paired machines. First: a request naming a machine's object is that
+        // machine's before any family that would read it as this machine's (terminals, files, work).
+        Arc::new(crate::families::machines::MachinesFamily::new()),
         // R4 (ACH-263): GET /api/agents/:id/entries.
         Arc::new(crate::families::transcripts::Transcripts::default()),
         // R7 (ACH-266): the terminal routes, /ws/terminal/:id, and the terminals frames on /ws.

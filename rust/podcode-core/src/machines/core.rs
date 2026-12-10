@@ -465,6 +465,11 @@ impl Machines {
         }
     }
 
+    /// No machine is paired here (cheap: the front door asks it per request).
+    pub fn is_empty(&self) -> bool {
+        self.conns.lock().unwrap().is_empty()
+    }
+
     pub fn get(&self, id: &str) -> Option<Conn> {
         self.conns.lock().unwrap().get(id).cloned()
     }

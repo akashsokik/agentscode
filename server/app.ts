@@ -815,20 +815,22 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
     const terminalId = /^\/ws\/terminal\/([\w-]{1,64})$/.exec(pathname)?.[1];
     // Only a paired machine's tab: this Mac's own tabs are native views (electron/browser.ts).
     const browserTabId = /^\/ws\/browser\/([\w-]{1,80})$/.exec(pathname)?.[1];
-    const remoteTab = browserTabId && isRemoteId(browserTabId) && options.machines ? browserTabId : null;
+    // With podcode-core holding the machines (ACH-376) this server only checks the handshake; podcode-core relays the socket.
+    const remoteTab = browserTabId && isRemoteId(browserTabId) && (options.machines || options.rustMachines) ? browserTabId : null;
     // The app's sockets carry its whole state and terminals' keystrokes: the user's key too.
     if ((pathname !== '/ws' && !terminalId && !remoteTab) || !isLocalHost(req.headers.host) || !(req.headers.origin === `http://${req.headers.host}` || isLocalOrigin(req.headers.origin)) || !(auth.allows(req.headers) || (auth instanceof UserKey && auth.redeemSocketTicket(String(req.headers['sec-websocket-protocol'] ?? '').replace(/^podcode-ticket\./, ''), pathname, req.headers.origin)))) {
       socket.destroy();
       return;
     }
     if (remoteTab) {
-      browserWss.handleUpgrade(req, socket, head, ws => { void options.machines!.attachBrowser(remoteTab, ws); });
+      browserWss.handleUpgrade(req, socket, head, ws => { if (options.machines) void options.machines.attachBrowser(remoteTab, ws); });
       return;
     }
     if (terminalId) {
       // A machine's terminal (ACH-88) is relayed to that machine; this Mac's are attached here.
       terminalWss.handleUpgrade(req, socket, head, ws => {
         if (options.machines && isRemoteId(terminalId)) void options.machines.attachTerminal(terminalId, ws);
+        else if (options.rustMachines && isRemoteId(terminalId)) return; // podcode-core relays it (ACH-376)
         else terminals.attach(terminalId, ws);
       });
       return;
