@@ -145,8 +145,10 @@ test('GET /api/work: Rust answers a project its slice proves with TypeScript\'s 
     assert.equal(answers.all.json.projects.length, 2);
 
     if (t.kind !== 'rust') return;
-    // The front door: Rust answered the simple project itself, and handed the rest to TypeScript.
-    assert.deepEqual(Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, a.served])), { simple: true, rich: false, all: false });
+    // The front door: Rust answered the simple project itself and handed the rich one to TypeScript,
+    // which recorded its merges. By the all-projects request nothing was left to write, so Rust
+    // answered that too (ACH-354: Rust serves projects with merges once TypeScript has recorded them).
+    assert.deepEqual(Object.fromEntries(Object.entries(answers).map(([name, a]) => [name, a.served])), { simple: true, rich: false, all: true });
     // Byte for byte what TypeScript sends for the same request, on the same data.
     for (const [name, route] of Object.entries(routes)) {
       const ts = await fromTypeScript(t, route);
