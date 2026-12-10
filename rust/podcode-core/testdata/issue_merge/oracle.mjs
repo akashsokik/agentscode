@@ -140,7 +140,8 @@ try {
     return answer.ok ? Promise.resolve(answer.ok) : Promise.reject(new Error(answer.error));
   };
   const merge = (extra) => ({ kind: 'merge', summary: 'Merge', why: 'Passed.', agent: 'Bo', project: 'App', undo: 'git reset --hard backup/main', ...extra });
-  const RESULT = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: [{ name: 'typecheck', exitCode: 0, log: 'a' }, { name: 'test', exitCode: 0, log: 'b' }], logs: ['a', 'b'] };
+  // Every check the gate ran is in the line, the Rust workspace's too (ACH-423).
+  const RESULT = { mergeSha: 'd'.repeat(40), treeSha: 'e'.repeat(40), checks: ['typecheck', 'test', 'test:contract', 'test:rust', 'lint:rust'].map((name, i) => ({ name, exitCode: 0, log: 'abcde'[i] })), logs: [...'abcde'] };
   const steps = [
     { name: 'no branch', input: merge({ commit: out.shas.login, issue: prj1.key }) },
     { name: 'no commit', input: merge({ branch: 'feat/PRJ-1-login', issue: prj1.key }) },

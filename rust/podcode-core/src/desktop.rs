@@ -18,6 +18,20 @@ use std::sync::{Mutex, OnceLock};
 
 /// The channel, once connected: what the relays ask main through.
 static CLIENT: OnceLock<Client> = OnceLock::new();
+/// The relay's own key (ACH-421), made with the user's key and given to main, which passes it to the
+/// server it starts over that server's stdin. Main adds the user's key to every request its windows
+/// make, so that key alone would let a page ask main to seal or open secrets; no window holds this one.
+static RELAY_KEY: OnceLock<String> = OnceLock::new();
+/// The header the server sends the relay key in (server/desktopChannel.ts RELAY_HEADER).
+pub const RELAY_HEADER: &str = "x-podcode-relay";
+
+/// Whether `given` is the relay key (POST /__core/desktop's second check, after the user's key).
+pub fn relay_allowed(given: Option<&[u8]>) -> bool {
+    match (RELAY_KEY.get(), given) {
+        (Some(key), Some(given)) => crate::family::same(given, key.as_bytes()),
+        _ => false,
+    }
+}
 /// The current page's renderer error as main last said it (null: none).
 static RENDERER_ERROR: Mutex<Option<Value>> = Mutex::new(None);
 
@@ -45,9 +59,10 @@ impl Desktop {
     /// Ok once main acknowledged it; an Err means no key reached main and nothing may be served.
     pub async fn connect(set_key: impl Fn(String) + Send + 'static, on_renderer_error: impl Fn(Value) + Send + Sync + 'static) -> Result<Desktop, Error> {
         let (client, mut incoming, connection) = Client::connect(tokio::io::BufReader::new(tokio::io::stdin()), tokio::io::stdout());
-        let key = new_key();
-        client.publish_user_key(&key).await?;
+        let (key, relay) = (new_key(), new_key());
+        client.publish_keys(&key, &relay).await?;
         set_key(key.clone());
+        let _ = RELAY_KEY.set(relay);
         let _ = CLIENT.set(client.clone());
         let answer = client.clone();
         tokio::spawn(async move {
@@ -80,7 +95,7 @@ async fn handle(client: &Client, key: &str, frame: Frame, on_renderer_error: &(i
     }
 }
 
-/// POST /__core/desktop (the front door, the user's key): the TypeScript server's LAN and sealing
+/// POST /__core/desktop (the front door, the user's key and the relay key): the TypeScript server's LAN and sealing
 /// messages, as it sent them over parentPort (server/desktopChannel.ts coreRelayPort). A request
 /// (with its id) goes to main and its reply comes back with the id; an event goes on as one. Any
 /// other message, or no channel, is refused: the asker's own timeout answers, as before.

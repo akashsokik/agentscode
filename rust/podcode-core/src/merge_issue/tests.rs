@@ -278,3 +278,50 @@ async fn a_check_that_finished_while_the_core_was_stalled_passed() {
     assert_eq!(result["exitCode"], 0, "{log}");
     assert!(log.contains("late (PodCode was stalled), so the check had 5 s more"), "{log}");
 }
+
+/// ACH-423 with real cargo, on the scratch repository mergeIssue.test.ts builds too (cargo-fixture.mjs):
+/// main renamed what the branch's new test calls, so only the merged tree fails to compile. test:rust
+/// refuses the merge in TypeScript's words, and main, the worktrees and the lock stay as they were.
+/// Skipped where node, npm or cargo cannot run.
+#[cfg(unix)]
+#[tokio::test(flavor = "current_thread")]
+async fn a_rust_compile_error_only_the_merged_tree_has_blocks_the_merge() {
+    for tool in ["node", "npm", "cargo"] {
+        if std::process::Command::new(tool).arg("--version").output().is_err() {
+            eprintln!("skipped: no {tool} here");
+            return;
+        }
+    }
+    let dir = tempfile::Builder::new().prefix("ach423-").tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let repo = base.join("repo");
+    for sub in [&repo, &base.join("tmp"), &base.join("logs")] {
+        std::fs::create_dir(sub).unwrap();
+    }
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/merge_issue/cargo-fixture.mjs");
+    let out = std::process::Command::new("node").arg(script).arg(&repo).arg("stale").output().unwrap();
+    assert!(out.status.success(), "cargo-fixture.mjs: {}", String::from_utf8_lossy(&out.stderr));
+    let fixture: Value = serde_json::from_slice(&out.stdout).unwrap();
+    // This process's environment, minus cargo's own for this test run; the fixture's checks queue
+    // only among themselves and build into its own rust/target.
+    let mut env: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !k.starts_with("CARGO_") || k == "CARGO_HOME").collect();
+    env.push(("PODCODE_HEAVY_DIR".into(), repo.join(".git/fixture-heavy").to_string_lossy().into_owned()));
+    let options = Options {
+        repo: repo.clone(),
+        branch: fixture["branch"].as_str().unwrap().into(),
+        sha: fixture["sha"].as_str().unwrap().into(),
+        issue_key: Some("ACH-423".into()),
+        temp_root: Some(base.join("tmp")),
+        lock_dir: None,
+    };
+    let checker = check::Npm { base_env: env.clone(), timing: check::TIMING, log_dir: base.join("logs") };
+    let error = merge_issue(&options, &Git { base_env: env }, &checker).await.unwrap_err();
+    let (message, log) = error.split_once(" Log: ").unwrap_or((&error, ""));
+    assert_eq!(message, "test:rust failed in the pinned merge worktree: it exited with code 101 and named no failing test.");
+    let output = std::fs::read_to_string(log).unwrap();
+    assert!(output.contains("error[E0425]: cannot find function `greet`"), "{output}");
+    let git = |args: &[&str]| String::from_utf8(std::process::Command::new("git").args(args).current_dir(&repo).output().unwrap().stdout).unwrap();
+    assert_eq!(git(&["rev-parse", "refs/heads/main"]).trim(), fixture["base"].as_str().unwrap(), "main stays");
+    assert_eq!(git(&["worktree", "list", "--porcelain"]).trim().lines().count(), 3, "the pinned worktree is gone");
+    assert!(!repo.join(".git").join(LOCK_FILE).exists(), "the lock is released");
+}

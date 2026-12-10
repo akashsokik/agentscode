@@ -42,6 +42,9 @@ enum Route {
     /// merge_issue's executor (ACH-406): start a merge, and how one stands.
     MergeStart,
     MergeStatus,
+    /// review_sandbox's executor (ACH-407): start a sandbox run, and how one stands.
+    SandboxStart,
+    SandboxStatus,
 }
 
 /// As Express routes them here: case-sensitive (server/app.ts sets it), one trailing slash allowed.
@@ -57,6 +60,8 @@ fn route(method: &Method, path: &str) -> Option<Route> {
         "/__core/process/restart-slot/start" => Some(Route::RestartStart),
         "/__core/process/merge/start" => Some(Route::MergeStart),
         "/__core/process/merge/status" => Some(Route::MergeStatus),
+        "/__core/process/sandbox/start" => Some(Route::SandboxStart),
+        "/__core/process/sandbox/status" => Some(Route::SandboxStatus),
         _ => None,
     }
 }
@@ -120,13 +125,45 @@ fn merge_named(body: &Value, branch: bool) -> Option<crate::merge_issue::Options
     })
 }
 
+/// Whether `repo` is a project's folder (ACH-419): merge_issue's and review_sandbox's callers name only a
+/// project's path (manager.ts startMerge and reviewSandboxTool, issue_merge.rs), so a route naming any
+/// other folder is refused before git runs in it. The projects are the core's when it runs here, else TypeScript's in state.json, read
+/// as they stand. The same path, or the same folder once links are resolved.
+async fn known_repo(ctx: &Context, repo: &std::path::Path) -> bool {
+    let paths: Vec<Value> = match ctx.core() {
+        Some(core) => core.store.lock().await.projects().filter_map(|p| p.get("path").cloned()).collect(),
+        None => std::fs::read_to_string(ctx.data_dir.join("state.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|state| state.get("projects").and_then(Value::as_array).cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|p| p.get("path").cloned())
+            .collect(),
+    };
+    let real = std::fs::canonicalize(repo).ok();
+    paths.iter().filter_map(Value::as_str).map(std::path::Path::new).any(|path| path == repo || (real.is_some() && std::fs::canonicalize(path).ok() == real))
+}
+
+/// The refusal for a folder that is no project's (ACH-419): `what` is the tool and what it does there.
+fn not_a_project(what: &str, repo: &std::path::Path) -> Response<Body> {
+    json_response(StatusCode::FORBIDDEN, &json!({ "error": format!("{what} a PodCode project's repository, and {} is not one.", repo.display()) }))
+}
+
+const MERGES: &str = "merge_issue merges only";
+const SANDBOXES: &str = "review_sandbox runs only in";
+
 /// POST /__core/process/merge/start (ACH-406), keyed: starts mergeIssue for `{repo, branch, sha,
 /// issueKey}` in the background, once per issue and SHA (merge_issue/jobs.rs), and says how it stands.
-/// Its refusals are mergeIssue's, in the status; 400 only for a body that names no merge.
-fn merge_start(body: &Value) -> Response<Body> {
+/// Its refusals are mergeIssue's, in the status; 400 for a body that names no merge, 403 for a
+/// repository that is no project's (ACH-419).
+async fn merge_start(ctx: &Context, body: &Value) -> Response<Body> {
     let Some(options) = merge_named(body, true) else {
         return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository, the branch and the reviewed SHA." }));
     };
+    if !known_repo(ctx, &options.repo).await {
+        return not_a_project(MERGES, &options.repo);
+    }
     let key = crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha);
     let env: Vec<(String, String)> = std::env::vars().collect();
     json_response(StatusCode::OK, &crate::merge_issue::jobs::start(key, move || async move {
@@ -137,12 +174,47 @@ fn merge_start(body: &Value) -> Response<Body> {
 }
 
 /// POST /__core/process/merge/status (ACH-406), keyed: `{repo, sha, issueKey}`: running, merged with
-/// mergeIssue's result, failed with its refusal, or unknown.
-fn merge_status(body: &Value) -> Response<Body> {
+/// mergeIssue's result, failed with its refusal, or unknown; 403 for a repository that is no project's.
+async fn merge_status(ctx: &Context, body: &Value) -> Response<Body> {
     let Some(options) = merge_named(body, false) else {
         return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the repository and the reviewed SHA." }));
     };
+    if !known_repo(ctx, &options.repo).await {
+        return not_a_project(MERGES, &options.repo);
+    }
     json_response(StatusCode::OK, &crate::merge_issue::jobs::status(&crate::merge_issue::jobs::key(options.issue_key.as_deref(), &options.repo.to_string_lossy(), &options.sha)))
+}
+
+/// The run id TypeScript made for a sandbox run: 1 to 100 letters, digits and dashes.
+fn run_id(body: &Value) -> Option<String> {
+    body.get("runId").and_then(Value::as_str).filter(|id| (1..=100).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).map(String::from)
+}
+
+/// POST /__core/process/sandbox/start (ACH-407), keyed: starts reviewSandbox for `{runId, repo, sha}`
+/// in the background, once per run id, with the default checks onto local main (as the manager asks
+/// it), and says how it stands. The body names nothing to run: no commands, base or mutations. Its
+/// refusals are reviewSandbox's, in the status; 400 for a body that names no run, 403 for a repository
+/// that is no project's (ACH-419).
+async fn sandbox_start(ctx: &Context, body: &Value) -> Response<Body> {
+    let text = |k: &str| body.get(k).and_then(Value::as_str);
+    let (Some(id), Some(repo), Some(sha)) = (run_id(body), text("repo").filter(|r| std::path::Path::new(r).is_absolute()), text("sha")) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the run id, the repository and the submitted SHA." }));
+    };
+    if !known_repo(ctx, std::path::Path::new(repo)).await {
+        return not_a_project(SANDBOXES, std::path::Path::new(repo));
+    }
+    let options = crate::review_sandbox::Options { repo: repo.into(), sha: sha.to_string(), ..Default::default() };
+    let env: Vec<(String, String)> = std::env::vars().collect();
+    json_response(StatusCode::OK, &crate::review_sandbox::RUNS.start(id, move || async move { crate::review_sandbox::review_sandbox(&options, &env).await }))
+}
+
+/// POST /__core/process/sandbox/status (ACH-407), keyed: `{runId}`: running, done with reviewSandbox's
+/// result, failed with its refusal, or unknown.
+fn sandbox_status(body: &Value) -> Response<Body> {
+    let Some(id) = run_id(body) else {
+        return json_response(StatusCode::BAD_REQUEST, &json!({ "error": "Give the run id." }));
+    };
+    json_response(StatusCode::OK, &crate::review_sandbox::RUNS.status(&id))
 }
 
 fn json_response(status: StatusCode, body: &Value) -> Response<Body> {
@@ -256,7 +328,7 @@ impl ProcessFamily {
             Route::Redeem => self.redeem(body),
             Route::Override => self.issue(body),
             // Asynchronous: handled before this (`handle`).
-            Route::RunCheck | Route::RestartStart | Route::MergeStart | Route::MergeStatus => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
+            Route::RunCheck | Route::RestartStart | Route::MergeStart | Route::MergeStatus | Route::SandboxStart | Route::SandboxStatus => json_response(StatusCode::NOT_FOUND, &json!({ "error": "Not found." })),
         }
     }
 
@@ -336,10 +408,16 @@ impl Family for ProcessFamily {
                 return Ok(restart_start(&body));
             }
             if which == Route::MergeStart {
-                return Ok(merge_start(&body));
+                return Ok(merge_start(ctx, &body).await);
             }
             if which == Route::MergeStatus {
-                return Ok(merge_status(&body));
+                return Ok(merge_status(ctx, &body).await);
+            }
+            if which == Route::SandboxStart {
+                return Ok(sandbox_start(ctx, &body).await);
+            }
+            if which == Route::SandboxStatus {
+                return Ok(sandbox_status(&body));
             }
             Ok(self.answer(which, keyed, &body, ctx))
         })
@@ -604,31 +682,33 @@ mod tests {
     #[tokio::test(flavor = "current_thread")]
     async fn merge_start_and_status_are_keyed_and_run_merge_issue_once() {
         let family = ProcessFamily::default();
-        let ctx = Context::new(std::env::temp_dir(), 1, Some("k".repeat(64)));
+        let data = tempfile::tempdir().unwrap();
+        let ctx = Context::new(data.path().to_path_buf(), 1, Some("k".repeat(64)));
         for path in ["/__core/process/merge/start", "/__core/process/merge/status"] {
             let keyless = request(path, &[("Host", "127.0.0.1:4320")]).await;
             let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
             assert_eq!(refused.status(), StatusCode::FORBIDDEN, "{path}: only with the user's key");
         }
         let body = |r: Response<Body>| async move { serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap() };
-        assert_eq!(merge_start(&json!({ "repo": "relative", "branch": "b", "sha": "a" })).status(), StatusCode::BAD_REQUEST);
-        assert_eq!(merge_start(&json!({ "repo": "/r", "sha": "a" })).status(), StatusCode::BAD_REQUEST, "no branch");
-        assert_eq!(merge_start(&json!({ "repo": "/r", "branch": "b", "sha": "a", "issueKey": 7 })).status(), StatusCode::BAD_REQUEST);
-        assert_eq!(merge_status(&json!({ "sha": "a" })).status(), StatusCode::BAD_REQUEST);
-        // A repository off main: mergeIssue refuses it, and nothing else happens.
+        assert_eq!(merge_start(&ctx, &json!({ "repo": "relative", "branch": "b", "sha": "a" })).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(merge_start(&ctx, &json!({ "repo": "/r", "sha": "a" })).await.status(), StatusCode::BAD_REQUEST, "no branch");
+        assert_eq!(merge_start(&ctx, &json!({ "repo": "/r", "branch": "b", "sha": "a", "issueKey": 7 })).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(merge_status(&ctx, &json!({ "sha": "a" })).await.status(), StatusCode::BAD_REQUEST);
+        // A project's repository off main: mergeIssue refuses it, and nothing else happens.
         let dir = tempfile::tempdir().unwrap();
         let repo = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::write(data.path().join("state.json"), json!({ "projects": [{ "id": "p1", "name": "r", "path": repo }] }).to_string()).unwrap();
         let git = |args: &[&str]| assert!(std::process::Command::new("git").args(["-c", "init.defaultBranch=main"]).args(args).current_dir(&repo).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap().status.success(), "{args:?}");
         git(&["init", "-q"]);
         git(&["-c", "user.name=F", "-c", "user.email=f@example.invalid", "commit", "-q", "--allow-empty", "-m", "first"]);
         git(&["checkout", "-q", "-b", "feature"]);
         let named = json!({ "repo": repo, "branch": "feature", "sha": "a".repeat(40), "issueKey": "ACH-406" });
-        assert_eq!(body(merge_status(&named)).await, json!({ "state": "unknown" }));
-        let started = body(merge_start(&named)).await;
+        assert_eq!(body(merge_status(&ctx, &named).await).await, json!({ "state": "unknown" }));
+        let started = body(merge_start(&ctx, &named).await).await;
         assert_eq!(started["state"], "running");
         let mut now = json!(null);
         for _ in 0..400 {
-            now = body(merge_status(&named)).await;
+            now = body(merge_status(&ctx, &named).await).await;
             if now["state"] != "running" {
                 break;
             }
@@ -636,6 +716,108 @@ mod tests {
         }
         assert_eq!(now, json!({ "id": started["id"], "state": "failed", "error": "The shared checkout must be on main." }));
         assert!(!repo.join(".git").join(crate::merge_issue::LOCK_FILE).exists(), "the lock is released");
+    }
+
+    /// ACH-419: the merge routes name only a project's folder, TypeScript's (state.json) under core=ts,
+    /// the core's own under core=rust; any other folder is refused before git runs in it.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn merges_name_only_a_projects_repository() {
+        let body = |r: Response<Body>| async move { (r.status(), serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap()) };
+        let scratch = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(scratch.path()).unwrap();
+        let (data, project, other) = (root.join("data"), root.join("project"), root.join("other"));
+        for dir in [&data, &project, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::os::unix::fs::symlink(&project, root.join("link")).unwrap();
+        let state = |paths: &[&std::path::Path]| std::fs::write(data.join("state.json"), json!({ "projects": paths.iter().enumerate().map(|(i, p)| json!({ "id": format!("p{i}"), "name": "x", "path": p })).collect::<Vec<_>>() }).to_string()).unwrap();
+        let named = |repo: &std::path::Path| json!({ "repo": repo, "branch": "feature", "sha": "b".repeat(40), "issueKey": "ACH-419" });
+        let refusal = |repo: &std::path::Path| json!({ "error": format!("merge_issue merges only a PodCode project's repository, and {} is not one.", repo.display()) });
+
+        // core=ts: TypeScript's projects, as state.json has them now.
+        let ctx = Context::new(data.clone(), 1, Some("k".repeat(64)));
+        assert_eq!(body(merge_start(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)));
+        assert_eq!(body(merge_status(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)), "no state.json: no project at all");
+        state(&[&project]);
+        assert_eq!(body(merge_start(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)));
+        assert!(!other.join(".git").exists() && std::fs::read_dir(&other).unwrap().next().is_none(), "nothing ran in it");
+        assert_eq!(body(merge_status(&ctx, &named(&project)).await).await, (StatusCode::OK, json!({ "state": "unknown" })));
+        assert_eq!(body(merge_status(&ctx, &named(&root.join("link"))).await).await.0, StatusCode::OK, "a link to the project's folder is that folder");
+        assert_eq!(body(merge_status(&ctx, &named(&root.join("project/sub/.."))).await).await.0, StatusCode::FORBIDDEN, "no such folder: not the project, however it reads");
+        std::fs::write(data.join("state.json"), "not json").unwrap();
+        assert_eq!(body(merge_status(&ctx, &named(&project)).await).await.0, StatusCode::FORBIDDEN, "an unreadable state.json names no project");
+
+        // core=rust: the core's projects, whatever state.json says since.
+        state(&[&project]);
+        let ctx = Context::new(data.clone(), 1, Some("k".repeat(64)));
+        ctx.set_core(crate::core_runtime::Runtime::boot(&data, Vec::new()).unwrap());
+        state(&[&other]);
+        assert_eq!(body(merge_status(&ctx, &named(&project)).await).await, (StatusCode::OK, json!({ "state": "unknown" })));
+        assert_eq!(body(merge_status(&ctx, &named(&other)).await).await, (StatusCode::FORBIDDEN, refusal(&other)));
+    }
+
+    /// ACH-407: the sandbox routes are keyed; a body that names no run is a 400; a run started here runs
+    /// reviewSandbox in the background under its run id, once, and its refusal or result comes back in
+    /// the status. The body names nothing to run but the repository and the SHA.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "current_thread")]
+    async fn sandbox_start_and_status_are_keyed_and_run_review_sandbox_once_per_run_id() {
+        let family = ProcessFamily::default();
+        let data = tempfile::tempdir().unwrap();
+        let ctx = Context::new(data.path().to_path_buf(), 1, Some("k".repeat(64)));
+        for path in ["/__core/process/sandbox/start", "/__core/process/sandbox/status"] {
+            let keyless = request(path, &[("Host", "127.0.0.1:4320")]).await;
+            let Ok(refused) = family.handle(keyless, &ctx).await else { panic!("answered here") };
+            assert_eq!(refused.status(), StatusCode::FORBIDDEN, "{path}: only with the user's key");
+        }
+        let body = |r: Response<Body>| async move { serde_json::from_slice::<Value>(&r.into_body().collect().await.unwrap().to_bytes()).unwrap() };
+        assert_eq!(sandbox_start(&ctx, &json!({ "runId": "r1", "repo": "relative", "sha": "a" })).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(sandbox_start(&ctx, &json!({ "repo": "/r", "sha": "a" })).await.status(), StatusCode::BAD_REQUEST, "no run id");
+        assert_eq!(sandbox_start(&ctx, &json!({ "runId": "r 1", "repo": "/r", "sha": "a" })).await.status(), StatusCode::BAD_REQUEST, "not an id");
+        assert_eq!(sandbox_start(&ctx, &json!({ "runId": "x".repeat(101), "repo": "/r", "sha": "a" })).await.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(sandbox_start(&ctx, &json!({ "runId": "r1", "repo": "/r" })).await.status(), StatusCode::BAD_REQUEST, "no SHA");
+        assert_eq!(sandbox_status(&json!({})).status(), StatusCode::BAD_REQUEST);
+        let settled = |id: &'static str| async move {
+            for _ in 0..1000 {
+                let now = body(sandbox_status(&json!({ "runId": id }))).await;
+                if now["state"] != "running" {
+                    return now;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            panic!("{id} never finished")
+        };
+        // Only a project's folder (ACH-419): refused before a run starts, and none is known by its id.
+        let projects = |paths: &[&str]| std::fs::write(data.path().join("state.json"), json!({ "projects": paths.iter().map(|p| json!({ "id": p, "name": "x", "path": p })).collect::<Vec<_>>() }).to_string()).unwrap();
+        let unknown = sandbox_start(&ctx, &json!({ "runId": "ach419-not-a-project", "repo": "/nowhere", "sha": "a".repeat(40) })).await;
+        assert_eq!(body(unknown).await, json!({ "error": "review_sandbox runs only in a PodCode project's repository, and /nowhere is not one." }));
+        assert_eq!(body(sandbox_status(&json!({ "runId": "ach419-not-a-project" }))).await, json!({ "state": "unknown" }));
+        projects(&["/nowhere"]);
+        // Refused before any git: the refusal word for word.
+        let id = "ach407-route-refused";
+        assert_eq!(body(sandbox_status(&json!({ "runId": id }))).await, json!({ "state": "unknown" }));
+        let started = body(sandbox_start(&ctx, &json!({ "runId": id, "repo": "/nowhere", "sha": "--output=x" })).await).await;
+        assert_eq!(started["state"], "running");
+        assert_eq!(settled(id).await, json!({ "id": started["id"], "state": "failed", "error": "The submitted SHA must be 7 to 40 hex characters." }));
+        // A run: its result under its id; asked to start again, the same run, nothing run twice.
+        let dir = tempfile::tempdir().unwrap();
+        let repo = std::fs::canonicalize(dir.path()).unwrap();
+        let git = |args: &[&str]| assert!(std::process::Command::new("git").args(["-c", "init.defaultBranch=main", "-c", "user.name=F", "-c", "user.email=f@example.invalid", "-c", "commit.gpgsign=false"]).args(args).current_dir(&repo).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap().status.success(), "{args:?}");
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "first"]);
+        projects(&["/nowhere", &repo.to_string_lossy()]);
+        let id = "ach407-route-run";
+        let named = json!({ "runId": id, "repo": repo, "sha": "a".repeat(40) });
+        let started = body(sandbox_start(&ctx, &named).await).await;
+        let done = settled(id).await;
+        assert_eq!(done["id"], started["id"]);
+        assert_eq!(done["state"], "done");
+        assert_eq!(done["result"]["error"], format!("{} is not a commit in {}.", "a".repeat(40), repo.display()));
+        assert_eq!(body(sandbox_start(&ctx, &named).await).await, done, "done: its result, nothing run again");
+        let logs = done["result"]["logs"].as_str().unwrap();
+        assert!(logs.contains("review-sandbox-"), "{logs}");
+        let _ = std::fs::remove_dir_all(std::path::Path::new(logs).parent().unwrap());
     }
 
     #[test]

@@ -55,6 +55,8 @@ let core: CoreSidecar | null = null;
 let upstreamPort: number | null = null;
 /** The user's key, once podcode-core published it: the server gets it too, again after a restart (ACH-397). */
 let userKey: string | null = null;
+/** The core's relay key (ACH-421): for the server only, over its stdin; never in a window's requests. */
+let relayKey: string | null = null;
 
 /** The browser bridge's token for this run (ACH-397): to the server over its stdin, never a file. */
 const bridgeToken = randomBytes(32).toString('hex');
@@ -100,7 +102,8 @@ let channel: CoreChannel | null = null;
 /** What the core asks of main, and tells it: the key, LAN relays, sealing (as parentPort carried them). */
 const coreHandlers = {
   request(payload: Payload & { id: string }, reply: (answer: Payload & { id?: string }) => void): void {
-    if (payload.type === USER_TOKEN_MESSAGE && typeof payload.token === 'string' && /^[a-f0-9]{64}$/.test(payload.token)) {
+    if (payload.type === USER_TOKEN_MESSAGE && typeof payload.token === 'string' && /^[a-f0-9]{64}$/.test(payload.token) && typeof payload.relayKey === 'string' && /^[a-f0-9]{64}$/.test(payload.relayKey)) {
+      relayKey = payload.relayKey;
       useUserKey(payload.token);
       reply({ type: USER_TOKEN_MESSAGE, ok: true });
       return;
@@ -228,10 +231,10 @@ function useUserKey(token: string): void {
   });
 }
 
-/** The server's stdin line (ACH-397): the user's key the core made, and the browser bridge's token. */
+/** The server's stdin line (ACH-397): the user's key the core made, the browser bridge's token, and the core's relay key (ACH-421). */
 function tellServer(): void {
-  if (!server || !userKey) return;
-  try { server.stdin?.write(`${JSON.stringify({ userKey, bridgeToken })}\n`); } catch { /* the server has exited */ }
+  if (!server || !userKey || !relayKey) return;
+  try { server.stdin?.write(`${JSON.stringify({ userKey, bridgeToken, relayKey })}\n`); } catch { /* the server has exited */ }
 }
 
 function startServer(): void {

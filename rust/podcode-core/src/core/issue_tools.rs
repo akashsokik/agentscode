@@ -216,17 +216,15 @@ impl IssueTools {
         self.state.lock().unwrap().touches.entry(agent_id.to_string()).or_default().insert(issue_id.to_string());
     }
 
-    /// manager.ts publishSuper after a change: the other slices' part and the view out, then
-    /// settleClaims' part that changes the issues (H3, ACH-147): an issue in review with no review
-    /// under way, whose review a named reviewer was handed and has not reported, takes that reviewer's
-    /// review, so it is never offered to someone else too. settleClaims' notices are the claim upkeep's
-    /// (ACH-388).
+    /// manager.ts publishSuper after a change: settleClaims' part that changes the issues first (H3,
+    /// ACH-147: an issue in review with no review under way, whose review a named reviewer was handed
+    /// and has not reported, takes that reviewer's review, so it is never offered to someone else too),
+    /// then the other slices' part (the updates feed sees the change and the review together, ACH-425)
+    /// and the view out, once. settleClaims' notices are the claim upkeep's (ACH-388).
     pub(crate) async fn publish(&self, core: &Runtime) {
-        let _ = self.issues.publish(core).await;
         let now = self.now();
-        let taken = {
+        {
             let store = core.store.lock().await;
-            let mut taken = false;
             for issue in self.issues.store.issues().unwrap_or_default() {
                 if issue_field(&issue, "status") != Some("in_review") || js::truthy(issue.get("review")) {
                     continue;
@@ -235,15 +233,10 @@ impl IssueTools {
                 if store.agent(&reviewer).is_none() {
                     continue;
                 }
-                if let Ok(Some(_)) = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now) {
-                    taken = true;
-                }
+                let _ = self.issues.store.take_delegated_claim(issue_field(&issue, "id").unwrap_or(""), &reviewer, true, &Actor::Podcode, now);
             }
-            taken
-        };
-        if taken {
-            let _ = self.issues.publish(core).await;
         }
+        let _ = self.issues.publish(core).await;
     }
 
     fn issue_now(&self, id: &str) -> Option<Issue> {
