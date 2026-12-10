@@ -395,19 +395,6 @@ pub fn emit(core: &Runtime, value: Value) {
     }
 }
 
-/// manager.ts addEntry: a transcript entry (`agentId` and, unless given, `ts` set as
-/// `{ ...draft, agentId, ts: draft.ts ?? Date.now() }` sets them), written to the agent's
-/// transcript and sent as the `entry` event. Called under the Store lock, as every core write is.
-pub fn add_entry(store: &mut Store, core: &Runtime, agent_id: &str, draft: Value, now: f64) -> std::io::Result<Value> {
-    let mut entry = draft;
-    js::set(&mut entry, "agentId", json!(agent_id));
-    let ts = jsjson::get(&entry, "ts").filter(|t| !t.is_null()).cloned().unwrap_or_else(|| crate::wakeups::js_number(now));
-    js::set(&mut entry, "ts", ts);
-    store.append_entry(&entry)?;
-    emit(core, json!({ "type": "entry", "entry": entry }));
-    Ok(entry)
-}
-
 impl CoreHost<'_> {
     fn emit(&self, value: Value) { emit(self.core, value) }
 
@@ -420,9 +407,8 @@ impl CoreHost<'_> {
         let parties: Vec<String> = if js::has(message, "channelId") { vec![to.clone()] } else { vec![js::string(jsjson::get(message, "fromAgentId")), to.clone()] };
         for id in parties {
             if store.agent(&id).is_none() { continue; }
-            let entry = json!({ "id": format!("peer:{}", js::string(jsjson::get(message, "id"))), "kind": "peer", "text": message.get("text").cloned().unwrap_or(Value::Null), "peer": message, "ts": message.get("ts").cloned().unwrap_or(Value::Null), "agentId": id });
-            if let Err(err) = store.append_entry(&entry) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
-            self.emit(json!({ "type": "entry", "entry": entry }));
+            let draft = json!({ "id": format!("peer:{}", js::string(jsjson::get(message, "id"))), "kind": "peer", "text": message.get("text").cloned().unwrap_or(Value::Null), "peer": message, "ts": message.get("ts").cloned().unwrap_or(Value::Null) });
+            if let Err(err) = super::entries::add_entry(self.core, store, &id, draft, super::entries::now()) { eprintln!("podcode-core: could not write {id}'s transcript: {err}"); }
             let queued = self.turns.queued_user_tasks(&id) + store.messages().iter().filter(|m| js::is(m, "toAgentId", &id) && js::is(m, "status", "queued")).count();
             let unread = id == to && js::is(message, "status", "queued");
             if let Some(agent) = store.agent_mut(&id) {

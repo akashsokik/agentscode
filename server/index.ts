@@ -26,6 +26,7 @@ import { Store } from './store.ts';
 import { Terminals } from './terminals.ts';
 import { coreIsRust, coreOwnership, enterCoreRustMode, guardCoreWrites } from './coreMode.ts';
 import { coreMail } from './coreClient.ts';
+import { rustReads as rustCoreReads } from './coreReads.ts';
 import { UsageTracker } from './usage.ts';
 import { EngineUsageBoard } from './engineUsage.ts';
 import { ALL_ENGINES } from '../shared/types.ts';
@@ -98,7 +99,8 @@ const terminals = new Terminals(id => manager.project(id));
 // With rust.json giving "usage" to Rust behind podcode-core's front door, the reads happen there and
 // this tracker keeps the state; when Rust does not answer, this process reads (ACH-304). `switches`
 // is rust.json as read above, for the push guard (ACH-268).
-const rustReads = PUBLIC_PORT !== PORT && switches.front === 'rust' && switches.families.usage === 'rust' ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
+// familyInRust: under "core": "rust" every family is Rust's, usage included (ACH-387).
+const rustReads = familyInRust(switches, 'usage', PUBLIC_PORT !== PORT) ? { base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token } : undefined;
 const usage = new UsageTracker(() => manager.engineInfo(), undefined, { ...(contract ? { contract: true, ...contract.usage } : {}), ...(rustReads ? { rust: rustReads } : {}) });
 // A turn that runs into its plan's limit (agy's quota line, ACH-169) shows it in the footer at once.
 manager.engineLimitNoted = (engine, window) => usage.noteLimit(engine, window);
@@ -122,6 +124,8 @@ if (!remoteInRust) remoteAccess.load();
 const lan = parentPort ? parentPortLan(parentPort) : null;
 // Under "core": "rust" paired mail goes to the Rust core behind the front door (ACH-355, server/coreClient.ts).
 const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
+// ...and the core state this server reads (agents, projects, issues, mail) is read through the core too (ACH-365).
+if (coreIsRust(DATA_DIR)) manager.useCoreReads(rustCoreReads({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }));
 const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the
