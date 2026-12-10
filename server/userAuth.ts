@@ -8,7 +8,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 export const USER_HEADER = 'x-podcode-user';
 /** Legacy cookie name, only used to clear it on login. Never accepted as authentication. */
 export const USER_COOKIE = 'podcode_user';
-/** What main and the server say to each other about it, over parentPort. */
+/** What main and podcode-core say to each other about it, over the desktop channel (ACH-397). */
 export const USER_TOKEN_MESSAGE = 'podcode:user-token';
 
 export interface UserAuth {

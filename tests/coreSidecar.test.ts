@@ -105,10 +105,11 @@ test('the real podcode-core: /healthz, its listening line, stop(), and no orphan
 
 test('wiring: main starts it beside the server and stops it on quit; it ships as an extra resource; release builds it', () => {
   const main = read('electron/main.ts');
-  // ACH-258: the sidecar is the front door now, started before the server when rust.json turns it on (tests/frontDoor.test.ts).
-  assert.match(main, /await prepareFront\(\);\n      startServer\(\);/);
-  assert.match(main, /app\.on\('will-quit', \(\) => \{ quitting = true; const running = core; core = null; void running\?\.stop\(\); frontRelay\?\.close\(\); frontRelay = null; \}\);/);
-  assert.match(main, /watchFrontDoor\(core, \{/, 'a core that dies is started again, else relayed (ACH-258 L2)');
+  // ACH-397: the sidecar is always the front door, started before the server (tests/frontDoor.test.ts).
+  assert.match(main, /await startCore\(\);/);
+  assert.match(main, /app\.on\('will-quit', \(\) => \{ quitting = true; const running = core; core = null; void running\?\.stop\(\); \}\);/);
+  assert.match(main, /watchFrontDoor\(core, \{/, 'a core that dies is started again, else the app says so and quits (ACH-397)');
+  assert.doesNotMatch(main, /onRelay|startRelay|frontRelay/, 'no relay to a server that holds no key');
   const pkg = JSON.parse(read('package.json')) as { scripts: Record<string, string>; build: { extraResources: { from: string; to: string; filter: string[] }[] } };
   assert.match(pkg.scripts['build:core'], /^cargo build --release --locked --manifest-path rust\/Cargo\.toml$/);
   assert.match(pkg.scripts['build:desktop'], /^npm run -s build:core && /, 'every desktop build (dist:mac, dist:win, dist:linux, release) builds it');

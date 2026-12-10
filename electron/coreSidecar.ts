@@ -40,6 +40,9 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
+/** Attaches main's side of the desktop channel to a core it just spawned (electron/core-protocol.ts). */
+export type CoreChannelHook = (from: NodeJS.ReadableStream & import('node:stream').Readable, to: import('node:stream').Writable) => void;
+
 export interface CoreSidecar {
   readonly pid: number;
   readonly port: number;
@@ -67,17 +70,22 @@ export function coreEnv(env: NodeJS.ProcessEnv = process.env, assets?: CoreAsset
 }
 
 /** Starts podcode-core on `port` and waits until it listens (or fails: it exited, or the timeout). */
-export async function startCoreSidecar(binary: string, port: number, options: { timeoutMs?: number; log?: (line: string) => void; args?: string[]; assets?: CoreAssetRoots } = {}): Promise<CoreSidecar> {
+export async function startCoreSidecar(binary: string, port: number, options: { timeoutMs?: number; log?: (line: string) => void; args?: string[]; assets?: CoreAssetRoots; channel?: CoreChannelHook } = {}): Promise<CoreSidecar> {
   const started = performance.now();
-  const child: ChildProcess = spawn(binary, ['--port', String(port), ...(options.args ?? [])], { env: coreEnv(process.env, options.assets), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const args = ['--port', String(port), ...(options.args ?? []), ...(options.channel ? ['--desktop-channel'] : [])];
+  const child: ChildProcess = spawn(binary, args, { env: coreEnv(process.env, options.assets), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const exited = new Promise<number | null>(resolve => child.once('exit', code => resolve(code)));
   const log = options.log ?? (() => {});
   child.stderr?.on('data', chunk => log(String(chunk).trim()));
-  // Its stdin stays open, and never written: closing it is the signal to exit.
+  // Its stdin stays open: closing it is the signal to exit. Over the desktop channel (ACH-397) stdin
+  // and stdout are the protocol, attached now, before the core publishes its key; it binds after.
   child.stdin?.on('error', () => {});
+  if (options.channel) options.channel(child.stdout!, child.stdin!);
+  // The listening line: on stdout, or on stderr when stdout is the channel's.
+  const said = options.channel ? child.stderr : child.stdout;
   const listening = new Promise<void>((resolve, reject) => {
     let out = '';
-    child.stdout?.on('data', chunk => {
+    said?.on('data', chunk => {
       out += String(chunk);
       if (out.includes(`listening on 127.0.0.1:${port}`)) resolve();
     });
@@ -127,6 +135,8 @@ export interface FrontDoorOptions {
   desktopRuntime?: string;
   timeoutMs?: number;
   log?: (line: string) => void;
+  /** The desktop app (ACH-397): talk over the desktop channel, which this attaches at spawn. */
+  channel?: CoreChannelHook;
 }
 
 /**
@@ -141,7 +151,7 @@ export function startFrontDoor(options: FrontDoorOptions): Promise<CoreSidecar> 
     ...(options.dataDir ? ['--data-dir', options.dataDir] : []),
     ...(options.desktopRuntime ? ['--desktop-runtime', options.desktopRuntime] : []),
   ];
-  return startCoreSidecar(options.binary, options.publicPort, { args, timeoutMs: options.timeoutMs, log: options.log, assets: options.assets });
+  return startCoreSidecar(options.binary, options.publicPort, { args, timeoutMs: options.timeoutMs, log: options.log, assets: options.assets, ...(options.channel ? { channel: options.channel } : {}) });
 }
 
 /**
@@ -176,6 +186,11 @@ export interface FrontDoorWatch {
   onCore(core: CoreSidecar | null): void;
   /** The relay, once it took the port. */
   onRelay?(relay: net.Server): void;
+  /**
+   * The desktop app (ACH-397): when podcode-core cannot be started again, this instead of the relay,
+   * since the TypeScript server holds no key of its own there and could not answer the app.
+   */
+  onGiveUp?(): void;
   log(line: string): void;
   /** Starts tried after an exit before the relay takes over (default 3), and the wait between them. */
   attempts?: number;
@@ -207,6 +222,11 @@ export function watchFrontDoor(first: CoreSidecar, watch: FrontDoorWatch): void 
       }
     }
     if (watch.quitting()) return;
+    if (watch.onGiveUp) {
+      watch.log('gave up on podcode-core');
+      watch.onGiveUp();
+      return;
+    }
     try {
       const relay = await startRelay(watch.publicPort, watch.upstreamPort);
       watch.onRelay?.(relay);
