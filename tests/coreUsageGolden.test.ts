@@ -56,7 +56,7 @@ const STEPS: Step[] = [
   refresh(120_000, 'claude'), // a failed read keeps the windows, with its error
   get(240_000, 'claude'), // fresh since the last try
   get(400_000, 'claude'), // a window has reset since, so 5 minutes count; the last try was 4m40s ago: kept
-  /* 5 */ get(480_000, 'claude'), // and 6 minutes ago: read again
+  /* 5 */ get(450_000, 'claude'), // and 5m30s ago: read again
   get(660_000, 'claude'),
   refresh(7_500_000, 'codex'), // signed out
   { at: 7_510_000, noteLimit: 'codex', window: { usedPercent: 100, minutes: 10_080 } },

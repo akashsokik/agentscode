@@ -135,12 +135,12 @@
    }
   },
   {
-   "at": 480000,
+   "at": 450000,
    "method": "GET",
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800000480000}"
+    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800000450000}"
    },
    "reads": {
     "claude": 3
@@ -152,7 +152,7 @@
    "path": "/api/usage/claude",
    "out": {
     "status": 200,
-    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800000480000}"
+    "body": "{\"windows\":[{\"usedPercent\":20,\"minutes\":300},{\"usedPercent\":5,\"minutes\":10080,\"model\":\"Opus\"}],\"updatedAt\":1800000450000}"
    },
    "reads": {
     "claude": 3
