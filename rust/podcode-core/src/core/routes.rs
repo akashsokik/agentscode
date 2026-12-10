@@ -203,7 +203,7 @@ async fn dispatch(core: Arc<Runtime>, request: CoreRequest) -> Response<Body> {
     // core holds the Store, so it says what TypeScript would (ACH-345).
     if request.req.method()==Method::GET && path.ends_with("/entries") {
         let id=request.params.get("id").cloned().unwrap_or_default();
-        let from=request.req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("from=")).map(|v| percent_decode(v)).filter(|v| !v.is_empty());
+        let from=request.req.uri().query().unwrap_or("").split('&').find_map(|kv| kv.strip_prefix("from=")).map(percent_decode).filter(|v| !v.is_empty());
         return entries(&core,&id,from).await;
     }
     // PATCH /api/projects/:id/lead is not in the controllers' table: the user's pick (ACH-138).
