@@ -60,6 +60,23 @@ pub async fn handle(front: Arc<Front>, mut req: Request<Incoming>) -> Result<Res
     if req.uri().path() == "/__core/health" {
         return Ok(health(&front));
     }
+    // The TypeScript server's LAN and sealing messages to the desktop app (ACH-397): a local Host and
+    // the user's key, as only the server main started could ask over parentPort.
+    if req.uri().path() == "/__core/desktop" {
+        if req.method() != hyper::Method::POST || !front.context.authorized(&req) {
+            return Ok(full(StatusCode::FORBIDDEN, "application/json", r#"{"error":"The desktop relay needs the user's key."}"#));
+        }
+        let body = match http_body_util::Limited::new(req.into_body(), 64 * 1024).collect().await {
+            Ok(body) => body.to_bytes(),
+            Err(_) => return Ok(full(StatusCode::PAYLOAD_TOO_LARGE, "application/json", r#"{"error":"Too large."}"#)),
+        };
+        let Ok(message) = serde_json::from_slice::<serde_json::Value>(&body) else {
+            return Ok(full(StatusCode::BAD_REQUEST, "application/json", r#"{"error":"Send the message as JSON."}"#));
+        };
+        let (status, answer) = crate::desktop::relay(message).await;
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+        return Ok(if status == StatusCode::NO_CONTENT { full(status, "text/plain", "") } else { full(status, "application/json; charset=utf-8", answer.to_string()) });
+    }
     // Under "core": "rust" (ACH-339), the core answers /ws and every core route itself, and a core
     // route never goes to TypeScript (core_runtime/router.rs); the rest continues below as before.
     if let Some(core) = front.context.core() {

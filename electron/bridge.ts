@@ -12,16 +12,14 @@
  * message: packFrame) and notes for the viewers as {type:'browser:notice', tabId, text}. A server
  * that connects anew has no viewers, so main hands back every tab a paired Mac had taken over.
  *
- * Two transports carry the same JSON:
- * - the utility process main started: its postMessage and process.parentPort;
- * - a server main did not start (`npm run dev`): a WebSocket to /browser-bridge, authenticated by
- *   the token the server writes to DATA_DIR/browser-bridge.token.
+ * One transport carries the JSON: a WebSocket to /browser-bridge, authenticated by a token. For the
+ * server main started, main's own token, which it gave the server over its stdin (ACH-397); for a
+ * server main did not start (`npm run dev`), the one that server writes to DATA_DIR/browser-bridge.token.
  */
 import { resolveDataDir } from '../server/dataDir.ts';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { UtilityProcess } from 'electron';
 import WebSocket from 'ws';
 import type { BrowserEvent, BrowserTabState } from '../shared/browser.ts';
 import { BrowserError, type BrowserHost } from './browser.ts';
@@ -54,13 +52,15 @@ export class BrowserBridge {
   private socket: WebSocket | null = null;
   private retry: NodeJS.Timeout | undefined;
   private wantSocket = false;
+  /** The token main gave its own server (ACH-397); null: read the one the server wrote. */
+  private token: string | null = null;
 
   private host: BrowserHost;
   private port: number;
   private appShot: ((args: Record<string, unknown>) => Promise<unknown>) | null = null;
   /** Sends to the server on the transport in use, for what main says unasked. */
   private push: ((message: Outbound) => void) | null = null;
-  /** Sends a frame on the transport in use: as is over parentPort, packed as one binary message on a socket. */
+  /** Sends a frame on the transport in use: packed as one binary message on the socket. */
   private pushFrame: ((tabId: string, bytes: Buffer) => void) | null = null;
 
   /** How app_screenshot captures the app's windows; set by main once it can. */
@@ -126,19 +126,15 @@ export class BrowserBridge {
     );
   }
 
-  /** The server is main's own utility process: talk over its message port. */
-  useUtility(server: UtilityProcess): void {
-    this.stopSocket();
-    const reply = (message: Outbound) => server.postMessage(message);
-    this.push = reply;
-    this.pushFrame = (tabId, bytes) => server.postMessage({ type: 'browser:frame', tabId, data: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
-    this.host.releaseRemote();
-    server.on('message', message => this.handle(message, reply));
-    this.hello(reply);
-  }
-
-  /** The server is someone else's (say `npm run dev`): connect to it, and keep reconnecting. */
-  useSocket(): void {
+  /**
+   * Connect to the server's /browser-bridge and keep reconnecting: with `token`, the one main gave its
+   * own server; without, a server someone else started (`npm run dev`), by the token it wrote.
+   */
+  useSocket(token?: string): void {
+    if (token !== undefined && token !== this.token) {
+      this.token = token;
+      this.stopSocket();
+    }
     this.wantSocket = true;
     if (this.socket || this.retry) return;
     this.connect();
@@ -157,7 +153,7 @@ export class BrowserBridge {
     if (!this.wantSocket) return;
     let token: string;
     try {
-      token = fs.readFileSync(tokenFile(), 'utf8').trim();
+      token = this.token ?? fs.readFileSync(tokenFile(), 'utf8').trim();
     } catch {
       this.retry = setTimeout(() => this.connect(), RECONNECT_MS);
       return;

@@ -3,7 +3,7 @@ import type { Sealer } from './machineStore.ts';
 
 /**
  * Sealing machine tokens with Electron safeStorage (ACH-88). safeStorage lives in the desktop app's
- * main process, so the server asks main over the utility process's parentPort and main answers
+ * main process, so the server asks main through podcode-core's desktop channel (ACH-397) and main answers
  * (electron/main.ts). On macOS the key is held in the Keychain under the app's signature: the
  * sealed token in machines.json is useless to anything else, PodCode's own agents included
  * (ALL-N14). Without an answer within SEAL_TIMEOUT_MS, the token is kept unsealed.
