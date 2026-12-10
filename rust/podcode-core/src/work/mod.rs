@@ -220,7 +220,7 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     let record_of = |name: &str| by_record.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
     let merged = merges::merged_list(&records, &mapped, &evidence, remote.is_some(), &local, facts_in.agents)?;
 
-    let in_progress = if let Some(live) = live {
+    let (in_progress, folders) = if let Some(live) = live {
         worktrees::rows(project, &repo, &worktrees, facts_in, live, &|name| record_of(name).is_some()).await?
     } else {
         let real_root = real_or_self(Path::new(&root));
@@ -230,7 +230,7 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
                 return decline("an open worktree needs live TS context");
             }
         }
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
 
 
@@ -241,7 +241,12 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     for line in heads.out.split('\n').filter(|l| !l.is_empty()) {
         let mut parts = line.split('\x1f');
         let (name, tip) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        if name.is_empty() || tip.is_empty() || name == db || name.starts_with("backup/") || worktrees.iter().any(|w| w.branch.as_deref() == Some(name)) {
+        if name.is_empty() || tip.is_empty() || name == db || name.starts_with("backup/") {
+            continue;
+        }
+        // Checked out somewhere: offered only when that folder is on the cleanup list (removed with it).
+        let at = worktrees.iter().find(|w| w.branch.as_deref() == Some(name)).map(|w| w.path.clone());
+        if at.as_ref().is_some_and(|at| !folders.iter().any(|f| f["path"].as_str() == Some(at))) {
             continue;
         }
         if never_used(&run(&["reflog", "show", "--format=%gs", &format!("refs/heads/{name}")], &cwd).await?) {
@@ -260,6 +265,9 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
             if let merges::Evidence::Backup(backup) = proof {
                 b.insert("backup".into(), json!(backup));
             }
+        }
+        if let Some(at) = &at {
+            b.insert("inFolder".into(), json!(at));
         }
         if let Some(first) = record.and_then(|r| r.names.first()).filter(|n| !n.is_empty()) {
             b.insert("agentName".into(), json!(first));
@@ -369,7 +377,7 @@ pub async fn project_view_live(project: &Project, facts_in: &Facts<'_>, live: Op
     row.insert("graphEdges".into(), Value::Array(layout.edges.iter().map(graph::Edge::to_json).collect()));
     row.insert("graphLanes".into(), json!(layout.lanes));
     row.insert("laneOwners".into(), Value::Object(lane_owners));
-    row.insert("cleanup".into(), json!({ "folders": [], "branches": branches }));
+    row.insert("cleanup".into(), json!({ "folders": folders, "branches": branches }));
     Ok(Built { row: Value::Object(row), merges: Some((root, verified_hashes)) })
 }
 

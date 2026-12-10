@@ -8,6 +8,9 @@ pub struct Live {
     pub agents: Vec<LiveAgent>,
     pub messages: Vec<Message>,
     pub agents_dir: String,
+    /// PodCode's data folder: cleanup lists only folders under it, or an agent's recorded worktree.
+    #[serde(default)]
+    pub data_dir: Option<String>,
     pub now: u64,
 }
 #[derive(Deserialize)]
@@ -156,10 +159,75 @@ pub fn stale(row: &Value, now: u64) -> bool {
     row["behind"].as_u64().unwrap_or(0) >= 40 || (state != "approved" && row["last"]["at"].as_u64().is_some_and(|at| now.saturating_sub(at) > 86_400_000))
 }
 
-pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree], facts: &Facts<'_>, live: &Live, has_record: &(dyn Fn(&str) -> bool + Sync)) -> Result<Vec<Value>, Declined> {
+/// countChanges: changed tracked files, untracked entries (and which are symlinks), ignored build
+/// output, and other ignored files by name (at most 20), from `git status --porcelain --ignored`.
+pub fn folder_changes(status: &str, folder: &Path) -> Value {
+    let (mut changed, mut untracked, mut links, mut built) = (0u64, 0u64, 0u64, 0u64);
+    let mut ignored: Vec<String> = Vec::new();
+    for line in status.split('\n').filter(|s| !js_trim(s).is_empty()) {
+        let rel = line.get(3..).unwrap_or("");
+        let rel = rel.strip_suffix('/').unwrap_or(rel);
+        if line.starts_with("!!") {
+            if BUILD_OUTPUT.contains(&rel.split('/').next().unwrap_or("")) { built += 1 } else { ignored.push(rel.to_string()) }
+        } else if line.starts_with("??") {
+            untracked += 1;
+            if std::fs::symlink_metadata(folder.join(rel)).is_ok_and(|m| m.file_type().is_symlink()) {
+                links += 1;
+            }
+        } else {
+            changed += 1;
+        }
+    }
+    ignored.truncate(20);
+    json!({ "changed": changed, "untracked": untracked, "links": links, "built": built, "ignored": ignored })
+}
+
+/// hasLosses: edits, untracked files beyond symlinks, or ignored files that are not build output.
+pub fn has_losses(c: &Value) -> bool {
+    c["changed"].as_u64().unwrap_or(0) > 0 || c["untracked"].as_u64().unwrap_or(0) > c["links"].as_u64().unwrap_or(0) || c["ignored"].as_array().is_some_and(|i| !i.is_empty())
+}
+
+const BUILD_OUTPUT: [&str; 11] = ["dist", "out", "build", "release", "coverage", "node_modules", ".vite", ".turbo", ".next", ".cache", ".DS_Store"];
+
+/// canCleanWorktree: never a worktree with submodules (a .gitmodules, a gitlink, or a modules folder).
+async fn can_clean(root: &Path) -> Result<bool, Declined> {
+    if root.join(".gitmodules").exists() {
+        return Ok(false);
+    }
+    let index = run(&["ls-files", "--stage", "-z"], root).await?;
+    if !index.ok || index.out.split('\0').any(|e| e.starts_with("160000 ")) {
+        return Ok(false);
+    }
+    for flag in ["--git-dir", "--git-common-dir"] {
+        let dir = run(&["rev-parse", "--path-format=absolute", flag], root).await?;
+        let dir = js_trim(&dir.out).to_string();
+        if dir.is_empty() || Path::new(&dir).join("modules").exists() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// A cleanup folder, `{ path, branch, agentId?, agentName?, reason, changes, dirty }`.
+fn folder(wt: &text::Worktree, agent: Option<&LiveAgent>, reason: &str, changes: Value, dirty: bool) -> Value {
+    let mut f = Map::new();
+    f.insert("path".into(), json!(wt.path));
+    f.insert("branch".into(), json!(wt.branch));
+    if let Some(a) = agent {
+        f.insert("agentId".into(), json!(a.id));
+        f.insert("agentName".into(), json!(a.name));
+    }
+    f.insert("reason".into(), json!(reason));
+    f.insert("changes".into(), changes);
+    f.insert("dirty".into(), json!(dirty));
+    Value::Object(f)
+}
+
+/// The open checkouts as in-progress rows, and the leftovers as cleanup folders, in worktree order.
+pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree], facts: &Facts<'_>, live: &Live, has_record: &(dyn Fn(&str) -> bool + Sync)) -> Result<(Vec<Value>, Vec<Value>), Declined> {
     let cwd = Path::new(&repo.root);
     let root = real_or_self(cwd);
-    let mut rows = Vec::new();
+    let (mut rows, mut folders) = (Vec::new(), Vec::new());
     if live.agents.iter().any(|a| !a.name.is_ascii()) {
         return decline("non-ASCII agent name: JS case folding");
     }
@@ -167,36 +235,56 @@ pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree
     if owned.is_some_and(|p| !p.is_object() && !p.is_null()) {
         return decline("invalid owner project");
     }
+    let Some(data_dir) = live.data_dir.as_deref() else { return decline("no data folder in the TS context") };
+    let data_dir = real_or_self(Path::new(data_dir));
+    // Where agents are working: recorded worktrees and where their tools last ran.
+    let busy: Vec<PathBuf> = live.agents.iter().flat_map(|a| a.worktree.iter().map(|w| real_or_self(Path::new(&w.path))).chain(a.working_in.iter().map(|w| real_or_self(Path::new(&w.root))))).collect();
+    let all_trees: Vec<PathBuf> = trees.iter().map(|w| real_or_self(Path::new(&w.path))).collect();
     for wt in trees {
-        let main = real_or_self(Path::new(&wt.path)) == root;
+        let real = real_or_self(Path::new(&wt.path));
+        let main = real == root;
         if main && wt.branch.as_deref().is_none_or(|b| b.is_empty() || b == repo.default_branch) {
             continue;
         }
-        // Cleanup folders, detached checkouts, and missing/prunable worktrees remain TS's slice.
-        if wt.prunable || !Path::new(&wt.path).exists() || wt.branch.as_deref().is_none_or(str::is_empty) {
-            return decline("worktree requires cleanup/detached handling");
-        }
-        let branch = wt.branch.as_deref().unwrap();
+        let branch = wt.branch.as_deref().filter(|b| !b.is_empty());
         let agent = owner(Path::new(&wt.path), live);
-        let known = owned.and_then(|p| p.get("branches")).and_then(|b| b.get(branch));
-        if let Some(a) = agent {
-            if ownable(branch) && !known.is_some_and(|v| v["agentId"] == a.id && v["name"] == a.name) {
+        let known = branch.and_then(|b| owned.and_then(|p| p.get("branches")).and_then(|bs| bs.get(b)));
+        if let (Some(a), Some(b)) = (agent, branch) {
+            if !wt.prunable && ownable(b) && !known.is_some_and(|v| v["agentId"] == a.id && v["name"] == a.name) {
                 return decline("noteBranch would write owners.json");
             }
         }
+        if wt.prunable || !Path::new(&wt.path).exists() {
+            if !main && !wt.locked && inside(&real, &data_dir) {
+                folders.push(folder(wt, agent, "missing", json!({ "changed": 0, "untracked": 0, "links": 0, "built": 0, "ignored": [] }), false));
+            }
+            continue;
+        }
         let status = run(&["status", "--porcelain", "--untracked-files=normal", "--ignored"], Path::new(&wt.path)).await?;
+        let changes_full = folder_changes(&status.out, Path::new(&wt.path));
+        let dirty = has_losses(&changes_full);
+        let is_new = match branch {
+            Some(b) => never_used(&run(&["reflog", "show", "--format=%gs", &format!("refs/heads/{b}")], cwd).await?),
+            None => false,
+        };
+        let record = branch.is_some_and(|b| b != repo.default_branch && !b.starts_with("backup/") && !is_new && has_record(b));
+        let git_merged = match wt.head.as_deref().filter(|h| !h.is_empty()) {
+            Some(head) => run(&["merge-base", "--is-ancestor", head, &repo.default_branch], cwd).await?.ok && !(branch.is_some() && is_new),
+            None => false,
+        };
+        let is_live = busy.iter().any(|p| inside(p, &real)) || all_trees.iter().any(|p| *p != real && inside(p, &real));
+        let ours = inside(&real, &data_dir) || live.agents.iter().any(|a| a.worktree.as_ref().is_some_and(|w| real_or_self(Path::new(&w.path)) == real));
+        let leftover = if branch.is_some() { record || git_merged } else { git_merged && !dirty };
+        if !main && !wt.locked && !is_live && ours && leftover && status.ok && can_clean(Path::new(&wt.path)).await? {
+            folders.push(folder(wt, agent, if branch.is_some() { "merged" } else { "detached" }, changes_full, dirty));
+            continue;
+        }
+        let Some(branch) = branch else { continue };
+        if record || git_merged {
+            continue;
+        }
         if !status.ok {
             return decline("status failed");
-        }
-        let is_new = never_used(&run(&["reflog", "show", "--format=%gs", &format!("refs/heads/{branch}")], cwd).await?);
-        // A branch a verified merge holds is a leftover: a cleanup folder, or no row (stage 2).
-        if branch != repo.default_branch && !branch.starts_with("backup/") && !is_new && has_record(branch) {
-            return decline("a worktree whose branch a merge record holds needs cleanup handling");
-        }
-        if let Some(head) = wt.head.as_deref().filter(|s| !s.is_empty()) {
-            if run(&["merge-base", "--is-ancestor", head, &repo.default_branch], cwd).await?.ok && !is_new {
-                return decline("merged worktree needs cleanup handling");
-            }
         }
         let (changed, untracked) = changes(&status.out, Path::new(&wt.path));
         let counts = run(
@@ -277,7 +365,7 @@ pub(super) async fn rows(project: &Project, repo: &Repo, trees: &[text::Worktree
         row_obj.insert("refs".into(), json!(refs));
         rows.push(row);
     }
-    Ok(rows)
+    Ok((rows, folders))
 }
 
 /// noteCommits only adds unknown hashes; detecting an addition forwards the whole request to TS.
