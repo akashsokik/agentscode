@@ -16,16 +16,24 @@ import { harness } from './helpers.ts';
 
 const KEY = 'k'.repeat(64);
 
-/** A stand-in Rust core: GET /api/state from `state`, marked as the core's, or what `mode` says. */
+/**
+ * A stand-in Rust core: GET /api/state from `state`, and GET /api/core/messages from its `mail` (else
+ * its messages), marked as the core's, or what `mode` says.
+ */
 async function fakeCore(state: Record<string, unknown>) {
   const seen: (string | undefined)[] = [];
-  let mode: 'up' | 'down' | 'unmarked' | 'refused' | 'partial' = 'up';
+  let mode: 'up' | 'down' | 'unmarked' | 'refused' | 'partial' | 'no-mail' | 'bad-mail' = 'up';
   const server = http.createServer((req, res) => {
     seen.push(req.headers['x-podcode-user'] as string | undefined);
     const send = (status: number, body: unknown, marked = true) => {
       res.writeHead(status, { 'Content-Type': 'application/json', ...(marked ? { 'x-podcode-core': 'rust' } : {}) });
       res.end(JSON.stringify(body));
     };
+    if (req.url === '/api/core/messages') {
+      if (mode === 'no-mail') return send(503, { error: 'core route not ported' });
+      if (mode === 'bad-mail') return send(200, { messages: [] });
+      return send(200, state.mail ?? state.messages);
+    }
     if (req.url !== '/api/state') return send(404, { error: 'Not found.' });
     if (mode === 'down') return send(503, { error: 'core route not ported' });
     if (mode === 'unmarked') return send(200, state, false);
@@ -72,11 +80,25 @@ test('core=rust: each change the core makes to an agent, an issue and a message 
   }
 });
 
+test('core=rust: the reads have the whole mail, not the snapshot\'s last 500 (ACH-410)', async () => {
+  const mail = Array.from({ length: 600 }, (_, i) => message(`m${i}`, `text ${i}`));
+  const state = { agents: [agent('a1', 'Ada')], projects: [], messages: mail.slice(-500), mail, super: { issues: [] } };
+  const core = await fakeCore(state);
+  try {
+    const view = await rustReads({ base: core.base, key: () => KEY }).load();
+    assert.equal(view.messages().length, 600, 'every message');
+    assert.equal(view.messages()[0].id, 'm0', 'the oldest too');
+    assert.equal(view.snapshot().messages.length, 500, 'the snapshot as a window gets it');
+  } finally {
+    await core.close();
+  }
+});
+
 test('core=rust: a read the core cannot answer is a 503 (down, not the core answering, refused, or without the state)', async () => {
   const core = await fakeCore({ agents: [], projects: [], messages: [], super: { issues: [] } });
   try {
     const reads = rustReads({ base: core.base, key: () => KEY });
-    for (const mode of ['down', 'unmarked', 'refused', 'partial'] as const) {
+    for (const mode of ['down', 'unmarked', 'refused', 'partial', 'no-mail', 'bad-mail'] as const) {
       core.set(mode);
       await assert.rejects(reads.load(), (err: unknown) => err instanceof CoreUnavailable && err.status === 503, mode);
     }
@@ -94,7 +116,8 @@ test('core=ts: the reads are this server\'s own live state, as before', async ()
   const view = await h.manager.coreReads.load();
   assert.deepEqual(view.agents().map(a => a.id), [ada.id]);
   assert.equal(h.manager.coreReads.messages(), (h.manager as unknown as { store: { messages: PeerMessage[] } }).store.messages);
-  const own = ownReads({ agents: () => [], projects: () => [], issues: () => [], messages: () => [] });
+  assert.deepEqual(view.snapshot().agents.map(a => a.id), [ada.id], 'the snapshot is the live one');
+  const own = ownReads({ snapshot: () => ({}) as never, agents: () => [], projects: () => [], issues: () => [], messages: () => [] });
   assert.deepEqual((await own.load()).agents(), []);
 });
 

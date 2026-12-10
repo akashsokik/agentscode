@@ -1,5 +1,5 @@
 import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
-import { mountCoreWork } from './coreWork.ts';
+import { coreProjects, mountCoreWork } from './coreWork.ts';
 import { mountRustMachines, type RustMachinesBridge } from './rustMachines.ts';
 import type { RendererError } from '../shared/rendererErrors.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
@@ -527,7 +527,8 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
   // The Work view (server/work.ts): read only, except cleanup, which removes exactly what the user ticked.
   app.get('/api/work', async (req, res) => {
     const id = query(req, 'project');
-    const projects = id ? [manager.project(id)] : manager.snapshot().projects;
+    // Under core=rust the core's projects, read now (ACH-410): never this server's boot copy.
+    const projects = manager.coreIsRust ? await coreProjects(manager, id) : id ? [manager.project(id)] : manager.snapshot().projects;
     res.json(await manager.work.view(projects, query(req, 'fresh') === '1'));
   });
   app.post('/api/work/cleanup', async (req, res) => {
