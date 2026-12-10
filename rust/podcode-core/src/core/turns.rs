@@ -515,6 +515,10 @@ enum ClaimOp {
     Renew(String, bool),
     Free(String, String),
     Prompt(String),
+    /// manager.ts turnEnded's `claimTouches.delete(id)`, after its renewClaims (ACH-434).
+    ClearTouches(String),
+    /// manager.ts turnEnded's `lapseWarnTurns.delete(id)`, after its renewClaims (ACH-434).
+    EndWarnTurn(String),
 }
 
 /// Where the agent works (manager.ts noteWhereabouts, seedWhereabouts, moveTo): its `workingIn`.
@@ -865,6 +869,8 @@ impl Loop {
                 ClaimOp::TouchByBranch(id, paths) => self.touch_claims_by_branch(&id, &paths),
                 ClaimOp::Renew(id, force) => self.renew_claims(store, &id, force),
                 ClaimOp::Free(id, why) => self.free_claims_of(store, &id, &why),
+                ClaimOp::ClearTouches(id) => { if let Some(desk) = self.comms.as_ref().and_then(|c| c.issue_desk()) { desk.clear_touches(&id); } }
+                ClaimOp::EndWarnTurn(id) => { self.st.upkeep.lapse_warn_turns.remove(&id); }
                 // manager.ts turnEnded: setImmediate(() => promptToClaim(id)). An Antigravity runner is still
                 // closing its agy process then (antigravity.ts ends the turn, then waits for the child's exit
                 // before ready), so promptToClaim finds it busy and the prompt waits for the next pass (the
@@ -1759,8 +1765,12 @@ impl GlueHost for GHost<'_> {
     fn claims_prompt_to_claim(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::Prompt(id.into()))); }
     fn claim_turns_delete(&mut self, id: &str) { self.st.claim_turns.remove(id); }
     fn claim_suggested_delete(&mut self, issue: &str) { self.st.upkeep.claim_suggested.remove(issue); }
-    fn claim_touches_delete(&mut self, id: &str) { if let Some(desk) = self.comms.and_then(|c| c.issue_desk()) { desk.clear_touches(id); } }
-    fn lapse_warn_turns_delete(&mut self, id: &str) { self.st.upkeep.lapse_warn_turns.remove(id); }
+    // TypeScript's turnEnded renews the agent's claims (renewClaims), then forgets the turn's touches and
+    // that PodCode started it to warn of a lapse. The renewal is queued work here, so these are too, in
+    // that order: cleared first, a warning turn that did nothing renewed its holder's only claim, so an
+    // idle holder never lapsed (ACH-159; found with ACH-434's tests).
+    fn claim_touches_delete(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::ClearTouches(id.into()))); }
+    fn lapse_warn_turns_delete(&mut self, id: &str) { self.push(Work::Claims(ClaimOp::EndWarnTurn(id.into()))); }
     fn claim_prompted_for_delete(&mut self, id: &str) { self.st.upkeep.claim_prompted_for.remove(id); }
     fn turn_activity_set(&mut self, id: &str, at: i64) { self.st.turn_activity_at.insert(id.into(), at); }
     fn user_wakes_sent_delete(&mut self, id: &str) { self.st.user_wakes_sent.remove(id); }
