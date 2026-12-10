@@ -86,22 +86,35 @@ async fn main() {
                     let _ = session.send(claude::Cmd::Turn(turn));
                     continue;
                 }
-                if running.contains_key(&runner) {
-                    out.hook("turnEnd", &runner, json!({ "result": { "ok": false, "summary": "", "error": "A turn is already running for this agent (the manager queues sends)." } }));
-                    continue;
-                }
+                // The manager sends a turn only after the last one's turnEnd, which a turn writes before
+                // its own cleanup is over (the engine's process reaped, its files removed): the next
+                // turn waits for that, a while, rather than being refused (ACH-346). One still going
+                // after the wait really is a second turn at once, and is refused.
+                let previous = running.remove(&runner).map(|r| r.task).filter(|t| !t.is_finished());
+                let after = |run: std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>| {
+                    let (out, runner) = (out.clone(), runner.clone());
+                    async move {
+                        if let Some(previous) = previous {
+                            if tokio::time::timeout(std::time::Duration::from_secs(10), previous).await.is_err() {
+                                out.hook("turnEnd", &runner, json!({ "result": { "ok": false, "summary": "", "error": "A turn is already running for this agent (the manager queues sends)." } }));
+                                return;
+                            }
+                        }
+                        run.await
+                    }
+                };
                 match turn.engine.as_str() {
                     "codex" => {
                         let (interrupt, rx) = mpsc::channel(1);
-                        let task = tokio::spawn(codex::run_turn(runner.clone(), *turn, out.clone(), rx));
+                        let task = tokio::spawn(after(Box::pin(codex::run_turn(runner.clone(), *turn, out.clone(), rx))));
                         running.insert(runner, Running { control: Control::Codex(interrupt), task });
                     }
                     "orcacode" | "antigravity" => {
                         let (tx, rx) = mpsc::unbounded_channel();
                         let task = if turn.engine == "orcacode" {
-                            tokio::spawn(orcacode::run_turn(runner.clone(), *turn, out.clone(), rx))
+                            tokio::spawn(after(Box::pin(orcacode::run_turn(runner.clone(), *turn, out.clone(), rx))))
                         } else {
-                            tokio::spawn(agy::run_turn(runner.clone(), *turn, out.clone(), rx))
+                            tokio::spawn(after(Box::pin(agy::run_turn(runner.clone(), *turn, out.clone(), rx))))
                         };
                         running.insert(runner, Running { control: Control::Turn(tx), task });
                     }
