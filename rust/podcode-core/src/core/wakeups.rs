@@ -91,7 +91,7 @@ fn time_in(zone: Option<Tz>, at: f64) -> String {
     local_in(zone, at).map(|t| format!("{:02}:{:02}", t.hour, t.minute)).unwrap_or_else(|| "NaN:NaN".into())
 }
 
-fn minute_of_day(zone: Option<Tz>, at: f64) -> u32 {
+pub(crate) fn minute_of_day(zone: Option<Tz>, at: f64) -> u32 {
     local_in(zone, at).map(|t| t.minute_of_day()).unwrap_or(0)
 }
 
@@ -109,6 +109,20 @@ impl Default for Env {
     fn default() -> Self {
         Env { now: Arc::new(now_ms), zone: None, uuid: Arc::new(super::comms::uuid) }
     }
+}
+
+/// The SuperAgent's watcher hears a note (manager.ts watcher.note) outside a tick: it waits in the
+/// Store's superPending for the next tick's flush (ACH-388: an issue left with nobody on it).
+pub(crate) fn note_for_super(store: &mut Store, agent_id: &str, key: &str, text: &str) {
+    let pending = store.super_pending().to_vec();
+    let env = Env::default();
+    let mut watcher = SuperWatcher::new(Watch { store, issues: None, turns: Arc::new(NoTurns), env: &env, delivered: None });
+    watcher.restore(pending);
+    let mut event = Map::new();
+    event.insert("agentId".into(), json!(agent_id));
+    event.insert("key".into(), json!(key));
+    event.insert("text".into(), json!(text));
+    watcher.note(event);
 }
 
 // ---- the turn loop's part -----------------------------------------------------------------
@@ -129,6 +143,10 @@ pub trait WakeTurns: Send + Sync {
     fn start_wake(&self, turn: WakeTurn);
     /// Starts the SuperAgent's update turn (manager.ts wakeSuper): `entry` as its system line.
     fn start_update(&self, super_id: &str, prompt: String, entry: String);
+    /// manager.ts warnLapsing, from the tick (ACH-388); nothing before the turn loop runs.
+    fn warn_lapsing(&self) {}
+    /// manager.ts promptIdleToClaim(max), from the tick (ACH-388).
+    fn prompt_idle_to_claim(&self, _max: usize) {}
 }
 
 /// Before the turn loop is live: nothing starts, and due wake-ups wait for it.
@@ -387,8 +405,8 @@ impl TickHost for Host<'_> {
     fn refresh_issue_links(&mut self) {}
     /// Ran before the tick took the Store (Ticker::tick).
     fn expire_claims(&mut self) {}
-    /// ACH-388's (claim upkeep).
-    fn warn_lapsing(&mut self) {}
+    /// The claim upkeep's (ACH-388), in the turn loop.
+    fn warn_lapsing(&mut self) { self.turns.warn_lapsing(); }
 
     fn deliver_wakes(&mut self, max: usize) -> usize {
         let now = (self.env.now)();
@@ -412,8 +430,8 @@ impl TickHost for Host<'_> {
         started
     }
 
-    /// ACH-388's (claim prompts).
-    fn prompt_idle_to_claim(&mut self, _max: usize) {}
+    /// The claim prompts (ACH-388), in the turn loop.
+    fn prompt_idle_to_claim(&mut self, max: usize) { self.turns.prompt_idle_to_claim(max); }
 
     fn super_id(&mut self) -> Option<String> {
         self.store.agents().find(|a| js::is(a, "role", "super")).map(|a| js::string(a.get("id")))
