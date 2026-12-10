@@ -43,3 +43,5 @@ pub mod machines;
 pub mod agent_rules;
 // ACH-364: where each note and decision id is cited (refMentions.ts counts and citations).
 pub mod ref_mentions;
+// R12f (ACH-375): the browser streams' state machine, for R13 to wire in.
+pub mod browser_streams;

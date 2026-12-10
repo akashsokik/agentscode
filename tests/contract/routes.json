@@ -213,6 +213,14 @@
    "path": "/api/internal/machines/:operation"
   },
   {
+   "method": "GET",
+   "path": "/api/internal/paired-mail"
+  },
+  {
+   "method": "POST",
+   "path": "/api/internal/paired-mail/send"
+  },
+  {
    "method": "POST",
    "path": "/api/internal/refs/:operation"
   },

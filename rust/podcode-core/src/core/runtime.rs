@@ -59,6 +59,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::refs::RefsService::default()),
         // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
         Arc::new(super::routes::RoutesService::default()),
+        // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
+        Arc::new(super::issue_links::IssueLinksService::new(issues)),
     ]
 }
 

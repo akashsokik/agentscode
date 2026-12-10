@@ -120,6 +120,11 @@ export interface FrontDoorOptions {
   upstreamPort: number;
   /** The data dir whose rust.json it reads and whose rust-core.lock it holds; default as the server resolves it. */
   dataDir?: string;
+  /**
+   * The desktop app's runtime, Electron's executable: what the server gets as PODCODE_NODE. The core's
+   * storage cleanup protects the running app from it, as storageAppProtection does (ACH-385).
+   */
+  desktopRuntime?: string;
   timeoutMs?: number;
   log?: (line: string) => void;
 }
@@ -131,7 +136,11 @@ export interface FrontDoorOptions {
  * suite's target=rust (tests/contract/target.ts) start it the same way.
  */
 export function startFrontDoor(options: FrontDoorOptions): Promise<CoreSidecar> {
-  const args = ['--upstream', String(options.upstreamPort), ...(options.dataDir ? ['--data-dir', options.dataDir] : [])];
+  const args = [
+    '--upstream', String(options.upstreamPort),
+    ...(options.dataDir ? ['--data-dir', options.dataDir] : []),
+    ...(options.desktopRuntime ? ['--desktop-runtime', options.desktopRuntime] : []),
+  ];
   return startCoreSidecar(options.binary, options.publicPort, { args, timeoutMs: options.timeoutMs, log: options.log, assets: options.assets });
 }
 
