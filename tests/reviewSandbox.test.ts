@@ -186,3 +186,17 @@ test('test counts from either reporter, and the default checks are the merged tr
   assert.deepEqual(DEFAULT_CHECKS[1].command, ['node', 'scripts/heavy.mjs', 'suite', '--', 'npm', 'run', '-s', 'test:now', '--']);
   assert.match(DEFAULT_CHECKS[2].command.join(' '), /^node scripts\/heavy\.mjs build -- sh -c node scripts\/bundle-guard\.mjs pre && npx vite build --outDir out\/sandbox-dist .*&& node scripts\/bundle-guard\.mjs post out\/sandbox-dist$/);
 });
+
+test('a repository named by a link is read in the folder it resolves to, so a link pointed elsewhere mid-run moves nothing (ACH-433)', { skip: process.platform === 'win32' ? 'links need privileges on Windows' : false }, async () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sandbox-link-')));
+  try {
+    const project = path.join(root, 'project');
+    fs.mkdirSync(project);
+    const link = path.join(root, 'link');
+    fs.symlinkSync(project, link);
+    const result = await reviewSandbox({ repo: link, sha: 'd'.repeat(40), tmpRoot: root });
+    assert.equal(result.error, `${'d'.repeat(40)} is not a commit in ${project}.`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

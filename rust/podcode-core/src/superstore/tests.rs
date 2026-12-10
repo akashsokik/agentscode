@@ -322,3 +322,62 @@ fn a_hand_edit_is_seen_after_the_cache_is_warm() {
     assert!(store.issues().unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// ACH-436: a fail of an earlier submission's commit, run after the developer resubmitted, is refused
+/// with staleReview.ts's words; findings that name the latest commit, or no submitted one, apply.
+#[test]
+fn a_fail_of_an_earlier_submission_is_stale() {
+    let sha = |c: &str| format!("{c}1").repeat(20);
+    let submit = |s: &str| serde_json::json!({ "kind": "status", "to": "in_review", "by": { "kind": "agent", "id": "a" }, "text": format!("Submitted feat/XY-1 at {s}.") });
+    let issue = |submits: &[&str]| serde_json::json!({ "key": "XY-1", "activity": submits.iter().map(|s| submit(s)).collect::<Vec<_>>() }).as_object().unwrap().clone();
+    let (a, b) = (sha("a"), sha("b"));
+    assert_eq!(super::issues::stale_fail(&issue(&[&a]), &format!("at {a}")), None, "one submission: nothing earlier");
+    assert_eq!(super::issues::stale_fail(&issue(&[&a, &b]), "no commit named"), None);
+    assert_eq!(super::issues::stale_fail(&issue(&[&a, &b]), &format!("at {b}: still wrong, as at {}", &a[..7])), None, "the latest named");
+    assert_eq!(
+        super::issues::stale_fail(&issue(&[&a, &b]), &format!("FAIL: at {}: a test is missing.", &a[..7])),
+        Some(format!("XY-1 was resubmitted at {b} after the commit this review names ({}). Review the new submission; this fail was not applied.", &a[..7]))
+    );
+}
+
+/// ACH-439 (Rhea's ACH-436 follow-up): review_issue itself refuses a stale fail, so a review handed
+/// out for an earlier submission that runs late never sends the newer one back. Submit A, fail it,
+/// submit B: a fail naming only A is refused and the issue stays in review; a fail naming B applies.
+#[test]
+fn review_issue_refuses_a_fail_of_an_earlier_submission() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut now = SystemEnv.now_ms() + 600_000.0;
+    let env = Arc::new(FakeEnv { now: Mutex::new(now), ids: AtomicU64::new(0) });
+    let store = SuperStore::new(dir.path(), Arc::new(|_: &str| Some("XY".to_string())), env);
+    let input = NewIssue { text: Value::from("Make it work"), project_id: Some("p1".into()), by_user: true, ..NewIssue::default() };
+    let key = js::string(store.add_issue(&input, now).unwrap().get("key")).unwrap().to_string();
+    let (a, b) = ("a1".repeat(20), "b2".repeat(20));
+    let named = |_: &str| String::new();
+    let developer = ClaimCheck { in_scope: &|_| true, name_of: &named, role: Some("dev"), reviews: false };
+    let reviewer = ClaimCheck { in_scope: &|_| true, name_of: &named, role: Some("reviewer"), reviews: true };
+    let mut tick = || { now += 1_000.0; now };
+    store.claim_issue(&key, "dev", &developer, tick()).unwrap();
+    let submit = |sha: &str, at: f64| store.submit_issue(&key, "dev", Some(&format!("Submitted feat/{key}-work at {sha}.")), at).unwrap();
+    let now_of = |store: &SuperStore| store.issues().unwrap().into_iter().find(|g| js::string(g.get("key")) == Some(key.as_str())).unwrap();
+    let status = |store: &SuperStore| js::string(now_of(store).get("status")).map(str::to_string);
+
+    // A is submitted and failed: that fail applies.
+    submit(&a, tick());
+    store.claim_issue(&key, "rev", &reviewer, tick()).unwrap();
+    store.review_issue(&key, "rev", false, &format!("FAIL at {}: a test is missing.", &a[..7]), tick()).unwrap();
+    assert_eq!(status(&store).as_deref(), Some("in_progress"), "the first fail goes back to the developer");
+
+    // B is submitted; a fail that names only A (a review that ran late) is refused.
+    submit(&b, tick());
+    store.claim_issue(&key, "rev", &reviewer, tick()).unwrap();
+    let stale = store.review_issue(&key, "rev", false, &format!("FAIL at {a}: still no test."), tick()).unwrap_err();
+    assert_eq!(stale.status, 409);
+    assert_eq!(stale.message, format!("{key} was resubmitted at {b} after the commit this review names ({a}). Review the new submission; this fail was not applied."));
+    let held = now_of(&store);
+    assert_eq!(js::string(held.get("status")), Some("in_review"), "the newer submission stays in review");
+    assert_eq!(js::string(held.get("review").and_then(|r| r.get("agentId"))), Some("rev"), "its review is still held");
+
+    // A fail that names B applies.
+    store.review_issue(&key, "rev", false, &format!("FAIL at {}: the test is flaky.", &b[..7]), tick()).unwrap();
+    assert_eq!(status(&store).as_deref(), Some("in_progress"));
+}

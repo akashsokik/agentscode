@@ -204,6 +204,10 @@ impl IssueMerge {
         let task_key = key.clone();
         tokio::spawn(async move {
             let line = match work.await {
+                // Main had it already (ACH-433): an outcome, not a refusal.
+                Ok(result) if result.get("alreadyMerged") == Some(&Value::Bool(true)) => {
+                    format!("Already merged: {branch_s} at {sha_s} is in local main (at {}), so merge_issue merged nothing again and ran no checks.", text_of(&result, "mergeSha"))
+                }
                 Ok(result) => {
                     let checks: Vec<String> = result.get("checks").and_then(Value::as_array).map(|c| c.iter().map(|c| format!("{} {}", text_of(c, "name"), js::string(c.get("exitCode")))).collect()).unwrap_or_default();
                     format!("Merged {branch_s} at {sha_s} into local main as {} (merge_issue, ACH-213): {} in the pinned worktree. Not pushed.", text_of(&result, "mergeSha"), checks.join(", "))

@@ -2,7 +2,6 @@
   "about": "ACH-345: under \"core\": \"rust\", who answers each /api route of routes.json that no core service registers (rust/podcode-core/src/core). A Rust family answers its own (every family is on under core=rust); a route an unfinished slice owns answers 503 \"core route not ported\" until that slice lands. Checked by rust/podcode-core/src/core/routes_tests.rs; scripts/contract-core-report.mjs names the owner of each 503 it meets.",
   "owners": {
     "GET /api/archive/agents": "ACH-347 (the archive)",
-    "POST /api/super/log/:actionId/undo": "ACH-388 (the SuperAgent's log: undo)",
     "GET /api/agents/:id/browser-shots/:file": "family browser under core=rust (ACH-378)",
     "GET /api/browser/tabs": "family browser under core=rust (ACH-378): main's tabs from TypeScript's run-key bridge until R13",
     "GET /api/files/list": "family files (R3; refusals it leaves to TypeScript: a follow-up)",

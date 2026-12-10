@@ -324,8 +324,11 @@ impl Result_ {
 }
 
 /// `path.resolve(p)` for the repository: absolute as given, else from the current folder.
+/// The folder itself, links resolved once (ACH-433, as merge_issue's): every git call reads the same
+/// repository, and a link pointed elsewhere mid-run moves nothing. A folder that is not there stays as named.
 fn resolve(repo: &Path) -> PathBuf {
-    if repo.is_absolute() { repo.to_path_buf() } else { std::env::current_dir().map(|d| d.join(repo)).unwrap_or_else(|_| repo.to_path_buf()) }
+    let named = if repo.is_absolute() { repo.to_path_buf() } else { std::env::current_dir().map(|d| d.join(repo)).unwrap_or_else(|_| repo.to_path_buf()) };
+    std::fs::canonicalize(&named).unwrap_or(named)
 }
 
 /// `reviewSandbox(options)`: the SandboxResult, or the refusal TypeScript throws (a SHA or base that is
