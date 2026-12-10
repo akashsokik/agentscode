@@ -82,6 +82,15 @@ fn http_read(req: &Request<Incoming>) -> Option<Read> {
     refs::id(&id)?;
     Some(Read::Detail(id))
 }
+/// GET /api/refs/:id with no query (not the search): the detail route, whatever the id.
+fn is_detail_path(req: &Request<Incoming>) -> bool {
+    req.uri().query().is_none() && req.uri().path().strip_prefix("/api/refs/").is_some_and(|rest| !rest.is_empty() && rest != "search" && !rest.contains('/'))
+}
+
+fn refused(status: StatusCode, error: &str) -> Response<Body> {
+    proxy::full(status, "application/json; charset=utf-8", json!({ "error": error }).to_string())
+}
+
 fn string_arg(args: &Value, key: &str, min: usize, max: usize) -> Option<String> {
     let s = refs::trim(args.get(key)?.as_str()?);
     (min..=max)
@@ -139,12 +148,60 @@ async fn bridge(
     let request = request.body(()).ok()?;
     Some(proxy::forward_buffered(ctx.upstream, request.into_parts().0, Bytes::from(bytes)).await)
 }
+/// coreRefs.ts coreRefsContext from the core itself (ACH-364): the projects, and unless a tool reads
+/// (which needs only projects), how many places cite each id and the places that cite the one read.
+async fn core_context(core: &crate::core_runtime::Runtime, read: &Read, citations: bool) -> Value {
+    use podcode_core::ref_mentions::{citations as cites, counts, Sources};
+    let (projects, messages, posts, names) = {
+        let store = core.store.lock().await;
+        let projects: Vec<Value> = store
+            .projects()
+            .map(|p| {
+                let mut row = serde_json::Map::new();
+                row.insert("id".into(), p["id"].clone());
+                if let Some(code) = p.get("code").filter(|c| !c.is_null()) { row.insert("code".into(), code.clone()); }
+                row.insert("name".into(), p["name"].clone());
+                Value::Object(row)
+            })
+            .collect();
+        let posts: Vec<(String, Option<String>, Vec<Value>)> = store
+            .posts_by_channel()
+            .map(|(id, list)| (id.clone(), store.channel(id).and_then(|c| c["name"].as_str()).map(String::from), list.clone()))
+            .collect();
+        let names: HashMap<String, String> = store.agents().filter_map(|a| Some((a["id"].as_str()?.to_owned(), a["name"].as_str()?.to_owned()))).collect();
+        (projects, store.messages().to_vec(), posts, names)
+    };
+    if !citations {
+        return json!({ "projects": projects, "counts": {}, "citations": [] });
+    }
+    let transcripts = core.data_dir.join("transcripts");
+    let id = read.id().and_then(refs::id).map(|(id, _, _)| id);
+    tokio::task::spawn_blocking(move || {
+        let posts: Vec<(String, Option<String>, &[Value])> = posts.iter().map(|(i, n, l)| (i.clone(), n.clone(), l.as_slice())).collect();
+        let src = Sources { messages: &messages, posts, agent_names: names, transcripts: &transcripts };
+        let mut counts = counts(&src);
+        let mut detail: Vec<Value> = Vec::new();
+        if let Some(id) = id {
+            // counts[ref.id] = detail.count, a 0 included, as coreRefsContext sets it.
+            let (rows, count) = cites(&src, &id, 50);
+            counts.insert(id, json!(count));
+            detail = rows;
+        }
+        json!({ "projects": projects, "counts": counts, "citations": detail })
+    })
+    .await
+    .unwrap_or_else(|_| json!({ "projects": [], "counts": {}, "citations": [] }))
+}
+
 async fn metadata(
     ctx: &Context,
     headers: &hyper::HeaderMap,
     read: &Read,
     caller: Option<(&str, &str)>,
 ) -> Option<Value> {
+    if let Some(core) = ctx.core() {
+        return Some(core_context(core, read, caller.is_none()).await);
+    }
     let mut body = json!({"id":read.id()});
     if let Some((token, tool)) = caller {
         body["token"] = json!(token);
@@ -240,12 +297,28 @@ impl Family for Refs {
         Box::pin(async move {
             if req.method() == Method::GET {
                 let Some(read) = http_read(&req) else {
+                    // Under core=rust the refusals TypeScript rendered are the family's (ACH-364).
+                    if ctx.core().is_some() && is_detail_path(&req) {
+                        return Ok(refused(StatusCode::BAD_REQUEST, "Give an id such as ACH-D7."));
+                    }
                     return Err(req);
                 };
                 let Some(meta) = metadata(ctx, req.headers(), &read, None).await else {
                     return Err(req);
                 };
+                let asked = read.clone();
                 let Some(result) = calculate(ctx, read, meta).await else {
+                    if ctx.core().is_some() {
+                        match &asked {
+                            Read::Detail(id) => if let Some((id, _, _)) = refs::id(id) {
+                                return Ok(refused(StatusCode::NOT_FOUND, &format!("There is no note or decision {id}.")));
+                            },
+                            Read::Search(_, Some(code)) if !refs::is_code(code) => {
+                                return Ok(refused(StatusCode::BAD_REQUEST, &format!("Not a project code: {}.", Value::String(code.clone()))));
+                            }
+                            _ => {}
+                        }
+                    }
                     return Err(req);
                 };
                 return Ok(proxy::full(

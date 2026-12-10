@@ -11,6 +11,12 @@ pub mod remote_view;
 pub mod core_routes;
 pub mod remote_store;
 pub mod remote_routes;
+// R12d (ACH-373): the remote listener's edge, library-first behind the "remote" family.
+pub mod remote_edge;
+pub mod remote_forward;
+// R12d (ACH-373): Settings > Remote access and its Local Network check, for the "remote" family.
+pub mod remote_control;
+pub mod remote_local_network;
 // R11b (ACH-271): the SuperAgent's store, library-first behind core=ts until R11 (ACH-276).
 pub mod superstore;
 // ACH-356: one rule for text others wrote, for the superwatch (main) and dreams (ACH-274).
@@ -28,3 +34,5 @@ pub mod prompts;
 pub mod machines;
 // ACH-345: what a new or changed agent must be (looks, projects, engines, effort, roles).
 pub mod agent_rules;
+// ACH-364: where each note and decision id is cited (refMentions.ts counts and citations).
+pub mod ref_mentions;

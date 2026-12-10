@@ -124,6 +124,11 @@ export interface StartOptions {
   assets?: { dist: string; public: string; demos: string };
   /** Called with the data folder (and the run folder) before the server starts: files to seed. */
   seed?: (home: string, run: string) => void;
+  /**
+   * More contract-only settings for a child server (ts and rust targets), such as the remote
+   * family's PODCODE_CONTRACT_REMOTE_LOOPBACK (ACH-373); names must start with PODCODE_CONTRACT_.
+   */
+  env?: Record<string, string>;
 }
 
 export interface Target {
@@ -575,7 +580,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
 // ---- ts and rust: a child server -----------------------------------------------------------------
 
 /** This process's environment without anything that would change the child server's paths or mode. */
-export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets']): NodeJS.ProcessEnv {
+export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets'], extra: StartOptions['env'] = {}): NodeJS.ProcessEnv {
+  for (const name of Object.keys(extra)) if (!name.startsWith('PODCODE_CONTRACT_')) throw new Error(`StartOptions.env takes contract settings only (PODCODE_CONTRACT_*), not ${name}.`);
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PODCODE|AGENTSCODE)_/.test(name)));
   for (const name of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete env[name];
   return {
@@ -590,6 +596,7 @@ export function childEnv(run: Run, port: number, key: string, assets?: StartOpti
     PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
     PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
     ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
+    ...extra,
   };
 }
 
@@ -673,7 +680,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command(kind);
-      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets), detached: true, stdio: ['ignore', out, out] });
+      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets, options.env), detached: true, stdio: ['ignore', out, out] });
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });
