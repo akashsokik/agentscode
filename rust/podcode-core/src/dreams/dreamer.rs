@@ -44,6 +44,12 @@ pub trait Host: Send + Sync {
     fn dreamed(&self, _agent: &Agent, _record: &Value) {}
 }
 type Running = Arc<Mutex<HashMap<String, watch::Sender<bool>>>>;
+/// A dream now whose lock is held: dropping it releases the lock.
+pub struct Begun {
+    snapshot: Snapshot,
+    guard: Guard,
+    rx: watch::Receiver<bool>,
+}
 struct Guard {
     running: Running,
     id: String,
@@ -186,6 +192,12 @@ impl<H: Host> Dreamer<H> {
         self.run(a, reason, guard, rx).await
     }
     pub async fn dream_now(&self, id: &str) -> Result<Option<Value>> {
+        let begun = self.begin_now(id)?;
+        self.run_begun(begun).await
+    }
+    /// manager.ts dreamNow's synchronous part: 404, the gate's 409, or the lock taken, so a second
+    /// dream now is refused at once (ACH-361). Run it with [`Dreamer::run_begun`].
+    pub fn begin_now(&self, id: &str) -> Result<Begun> {
         let a = self
             .host
             .agent(id)
@@ -196,7 +208,11 @@ impl<H: Host> Dreamer<H> {
         let (guard, rx) = self
             .lock(&a.agent)?
             .ok_or_else(|| Error::new(409, format!("{} is already dreaming.", a.agent.name)))?;
-        self.run(a, "manual", guard, rx).await
+        Ok(Begun { snapshot: a, guard, rx })
+    }
+    /// The dream [`Dreamer::begin_now`] took the lock for.
+    pub async fn run_begun(&self, begun: Begun) -> Result<Option<Value>> {
+        self.run(begun.snapshot, "manual", begun.guard, begun.rx).await
     }
     async fn run(
         &self,
