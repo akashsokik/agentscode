@@ -909,7 +909,7 @@ fn teammate(store: &Store, reference: &str) -> Result<Value, MailError> {
 }
 
 /// manager.ts projectRef: a project by id or name, else 404 with how to add one at the autonomy level.
-fn project_ref(store: &Store, reference: &str) -> Result<Value, MailError> {
+pub(super) fn project_ref(store: &Store, reference: &str) -> Result<Value, MailError> {
     let trimmed = js::trim(reference);
     let key = trimmed.to_lowercase();
     if let Some(found) = store.projects().find(|p| field(p, "id") == trimmed || field(p, "name").to_lowercase() == key) {
