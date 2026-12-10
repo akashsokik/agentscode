@@ -116,6 +116,7 @@ fn quiet_now() -> Value {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lease_about_to_lapse_is_warned_of_once() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let issue = rig.add("Hold this one", None);
     let key = is(&issue, "key").to_string();
@@ -130,6 +131,7 @@ async fn a_lease_about_to_lapse_is_warned_of_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lease_further_off_is_not_warned_of_yet() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let key = is(&rig.add("Plenty of time", None), "key").to_string();
     rig.claim(&key, "a1", now() - 20.0 * MINUTE);
@@ -139,6 +141,7 @@ async fn a_lease_further_off_is_not_warned_of_yet() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn quiet_hours_hold_podcodes_claim_turns() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(quiet_now()).await;
     let added = rig.add("Hold this one", None);
     let key = is(&added, "key").to_string();
@@ -151,6 +154,7 @@ async fn quiet_hours_hold_podcodes_claim_turns() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lapsed_claim_is_told_to_its_holder() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let key = is(&rig.add("Let go", None), "key").to_string();
     rig.claim(&key, "a1", now() - 31.0 * MINUTE);
@@ -164,6 +168,7 @@ async fn a_lapsed_claim_is_told_to_its_holder() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_superagents_assignment_is_told_to_the_agent() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let issue = rig.add("Take this", None);
     let key = is(&issue, "key").to_string();
@@ -175,6 +180,7 @@ async fn the_superagents_assignment_is_told_to_the_agent() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_split_parent_is_released_and_its_holder_told() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let parent = rig.add("Too big", None);
     let key = is(&parent, "key").to_string();
@@ -188,6 +194,7 @@ async fn a_split_parent_is_released_and_its_holder_told() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_claim_that_outlived_a_restart_is_asked_about_once() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let first = rig(json!({})).await;
     let key = is(&first.add("Before the restart", None), "key").to_string();
     first.claim(&key, "a1", now());
@@ -203,6 +210,7 @@ async fn a_claim_that_outlived_a_restart_is_asked_about_once() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_review_goes_back_to_its_developer() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let added = rig.add("Reviewed", None);
     let key = is(&added, "key").to_string();
@@ -217,6 +225,7 @@ async fn a_failed_review_goes_back_to_its_developer() {
 /// (ACH-159). The core queued its renewal behind that forgetting, so such a turn renewed the claim.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_warning_turn_that_does_nothing_leaves_the_lease_running_out() {
+    let _clock = crate::core_runtime::wakeups::TEST_CLOCK.lock().await;
     let rig = rig(json!({})).await;
     let added = rig.add("Hold this one", None);
     let key = is(&added, "key").to_string();
