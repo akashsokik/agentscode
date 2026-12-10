@@ -24,3 +24,5 @@ pub mod turns;
 pub mod localtime;
 // R11c2 (ACH-335): a user message prepared for its turn (mentions, skills, images).
 pub mod prompts;
+// ACH-345: what a new or changed agent must be (looks, projects, engines, effort, roles).
+pub mod agent_rules;
