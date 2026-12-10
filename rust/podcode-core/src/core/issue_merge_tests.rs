@@ -12,7 +12,9 @@ fn cases() -> Value {
 }
 
 fn unmask(value: &Value, root: &str) -> Value {
-    serde_json::from_str(&value.to_string().replace("$ROOT", root)).unwrap()
+    // The path goes into JSON text, so as a JSON string's inside (Windows' `\` escaped).
+    let escaped = serde_json::to_string(root).unwrap();
+    serde_json::from_str(&value.to_string().replace("$ROOT", &escaped[1..escaped.len() - 1])).unwrap()
 }
 
 fn git(cwd: &Path, env: &[(String, String)], args: &[String]) {
