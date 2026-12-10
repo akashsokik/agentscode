@@ -20,13 +20,19 @@ impl Runtime for Fixed {
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../../testdata/dreams/services.json")).unwrap()
 }
+/// The root as it appears inside a JSON string: a Windows path's backslashes are escaped there.
+fn json_path(root: &Path) -> String {
+    let quoted = serde_json::to_string(root.to_str().unwrap()).unwrap();
+    quoted[1..quoted.len() - 1].to_string()
+}
+/// Paths under the scratch root as the Unix oracle wrote them: `<ROOT>`, and on Windows `/` for each
+/// separator (an escaped backslash in the JSON text) (ACH-372). On Unix only the root is replaced.
 fn normalized(value: Value, root: &Path) -> Value {
-    serde_json::from_str(
-        &serde_json::to_string(&value)
-            .unwrap()
-            .replace(root.to_str().unwrap(), "<ROOT>"),
-    )
-    .unwrap()
+    let mut text = serde_json::to_string(&value).unwrap().replace(&json_path(root), "<ROOT>");
+    if cfg!(windows) {
+        text = text.replace("\\\\", "/");
+    }
+    serde_json::from_str(&text).unwrap()
 }
 #[test]
 fn ts_digest_parser_soul_and_session_oracle() {
@@ -97,14 +103,10 @@ fn files(dir: &Path) -> Value {
             if e.file_type().unwrap().is_dir() {
                 walk(root, &e.path(), out);
             } else {
-                out.insert(
-                    e.path()
-                        .strip_prefix(root)
-                        .unwrap()
-                        .to_string_lossy()
-                        .into(),
-                    read(&e.path()).into(),
-                );
+                // Keys as the Unix oracle wrote them: `/`-separated on Windows too (ACH-372).
+                let key = e.path().strip_prefix(root).unwrap().to_string_lossy().into_owned();
+                let key = if cfg!(windows) { key.replace('\\', "/") } else { key };
+                out.insert(key, read(&e.path()).into());
             }
         }
     }
@@ -315,7 +317,7 @@ fn ts_record_stats_and_git_produced_oracle() {
         let agent: Value = serde_json::from_str(
             &case["agent"]
                 .to_string()
-                .replace("<ROOT>", root.path().to_str().unwrap()),
+                .replace("<ROOT>", &json_path(root.path())),
         )
         .unwrap();
         let cache = produced::ProducedCache::default();

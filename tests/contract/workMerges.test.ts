@@ -264,3 +264,64 @@ test('an issue closes on a merge the core verified: TypeScript\'s onMerges runs 
     await t.stop();
   }
 });
+
+// Agents with their own MCP tokens, as tests/contract/comms.test.ts makes them (copied, not imported):
+// the token comes only from a real stub turn.
+type Actor = { id: string; name: string; token: string };
+
+async function actor(t: Target, projectId: string, name: string, role = 'dev'): Promise<Actor> {
+  const agent = await t.api.createAgent({ name, projectId, engine: 'antigravity', role, autonomy: 'full', worktree: false });
+  const prompt = `Contract turn for ${agent.id}`;
+  await t.api.send(agent.id, prompt);
+  const turn = await t.engines.nextTurn({ text: prompt });
+  assert.ok(turn.token, 'the stub received the agent MCP token');
+  return { ...agent, token: turn.token };
+}
+
+async function comms(t: Target, who: Actor, tool: string, args: Record<string, unknown>) {
+  const response = await t.http('POST', '/api/comms', { tool, args }, { 'x-podcode-user': '', Authorization: `Bearer ${who.token}` });
+  assert.equal(response.status, 200, `${tool}: ${response.text.slice(0, 500)}`);
+  return response.json;
+}
+
+test('a later message that fills in a known merge record goes to TypeScript, which fills it in (ACH-371)', async () => {
+  const kind = targetKind();
+  const t = await start({
+    seed: (home, run) => {
+      const repo = path.join(run, 'filled');
+      fs.mkdirSync(repo);
+      const { step, commitAt, merge } = steps(repo, 1_700_300_000);
+      step('init', '-q');
+      commitAt('a.txt', 'first');
+      merge('feat/fill', 'fill.txt');
+      if (kind === 'rust') fs.writeFileSync(path.join(home, 'rust.json'), JSON.stringify({ front: 'rust', families: { work: 'rust' } }));
+    },
+  });
+  try {
+    await t.api.settings({ superPaused: true }); // no autonomous claim prompts competing with these turns
+    const project = await t.api.addProject({ path: path.join(t.run, 'filled'), name: 'Filled' });
+    await t.idle();
+    const route = `/api/work?project=${project.id}&fresh=1`;
+    const recorded = () => (Object.values(JSON.parse(fs.readFileSync(path.join(t.home, 'work', 'merges.json'), 'utf8'))) as any[][]).flat().find(r => r.branch === 'feat/fill');
+    // TypeScript records the merge; with nothing more to learn about it, Rust answers.
+    assert.equal((await servedByRust(t, route)).status, 200);
+    assert.deepEqual([recorded().conversationId, recorded().refs], [undefined, []]);
+    // A lead hands feat/fill's work to a developer: a conversation for the branch, which the record
+    // lacks (the cargo test covers a reviewer's pass and refs the same way).
+    const lead = await actor(t, project.id, 'Lead', 'lead');
+    const dev = await actor(t, project.id, 'Dev');
+    await comms(t, lead, 'delegate_task', { to_agent_id: dev.id, kind: 'implementation', task: 'Finish feat/fill', acceptance_criteria: 'Done.' });
+    await t.idle();
+    const next = await t.http('GET', route);
+    assert.equal(next.status, 200);
+    if (t.kind === 'rust') assert.notEqual(next.headers.get('etag'), null, 'TypeScript answered: the record had something to fill in');
+    const filled = recorded();
+    assert.equal(typeof filled.conversationId, 'string', 'TypeScript filled in the conversation');
+    if (t.kind !== 'rust') return;
+    const again = await t.http('GET', route);
+    assert.equal(again.headers.get('etag'), null, 'nothing left to fill: Rust answers again');
+    assert.equal(timeless(again.text), timeless((await fromTypeScript(t, route)).text));
+  } finally {
+    await t.stop();
+  }
+});

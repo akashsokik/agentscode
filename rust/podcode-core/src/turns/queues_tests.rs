@@ -88,7 +88,9 @@ fn prompt_queues_match_typescript_byte_for_byte() {
                     failures.push(format!("{label}: {what} {} where TypeScript had {}", js::stringify(&mine), js::stringify(want)));
                 }
             }
-            let want: BTreeMap<String, (String, String)> = step["files"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), (v["text"].as_str().unwrap().to_string(), v["mode"].as_str().unwrap().to_string()))).collect();
+            // The oracle ran on Unix: "600". Windows has no Unix modes and files() reports "" there (ACH-372).
+            let mode = |v: &Value| if cfg!(unix) { v["mode"].as_str().unwrap().to_string() } else { String::new() };
+            let want: BTreeMap<String, (String, String)> = step["files"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), (v["text"].as_str().unwrap().to_string(), mode(v)))).collect();
             let have = files(&dir);
             if have != want {
                 failures.push(format!("{label}: files {have:?} where TypeScript left {want:?}"));
