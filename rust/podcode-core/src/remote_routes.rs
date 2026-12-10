@@ -99,7 +99,11 @@ pub const REMOTE_OWN_ROUTES: &[&str] = &[
 
 /// LOCAL_ONLY_ROUTES: every other route of the app, with why it stays on this Mac (TypeScript's texts).
 pub const LOCAL_ONLY_ROUTES: &[(&str, &str)] = &[
+    ("GET /api/internal/browser/tabs", "podcode-core reads main's browser tabs under core=rust; the local run key only (ACH-378)"),
+    ("GET /api/internal/paired-mail", "podcode-core reads the paired machines for mail under core=rust; the local run key only (ACH-375)"),
+    ("POST /api/internal/paired-mail/send", "podcode-core sends mail to a paired Mac's agent under core=rust; the local run key only (ACH-375)"),
     ("POST /api/internal/work/:operation", "Rust Work live inputs and cache require the local run key (ACH-353)"),
+    ("POST /api/internal/machines/:operation", "podcode-core's bridge to the desktop app's safeStorage and LAN relays, and paired mail, require the local run key (ACH-376)"),
     ("POST /api/internal/refs/:operation", "Rust refs metadata and tool results require the local run key; paired devices never call this bridge (ACH-265)"),
     ("POST /api/front/check", "podcode-core asks it, on this Mac, whether a request passes the guards (ACH-266); a paired device never needs it"),
     ("GET /api/remote", "remote access settings"),
@@ -730,7 +734,7 @@ fn weight(c: char) -> Option<u32> {
 
 /// a.localeCompare(b, undefined, { sensitivity: 'base' }) for printable ASCII names (case and nothing
 /// else ignored); other characters after them, by code point.
-fn collate(a: &str, b: &str) -> Ordering {
+pub fn collate(a: &str, b: &str) -> Ordering {
     a.chars().filter_map(weight).cmp(b.chars().filter_map(weight))
 }
 

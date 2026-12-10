@@ -7016,6 +7016,182 @@
   "result": null
  },
  {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs/",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs//",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/tabs?q=1&bad=%zz",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/API/INTERNAL/BROWSER/TABS",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/browser/Tabs",
+  "result": null
+ },
+ {
+  "method": "get",
+  "url": "/api/internal/browser/tabs",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "HEAD",
+  "url": "/api/internal/browser/tabs",
+  "result": {
+   "key": "GET /api/internal/browser/tabs",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail/",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail//",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/paired-mail?q=1&bad=%zz",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "GET",
+  "url": "/API/INTERNAL/PAIRED-MAIL",
+  "result": null
+ },
+ {
+  "method": "GET",
+  "url": "/api/internal/Paired-mail",
+  "result": null
+ },
+ {
+  "method": "get",
+  "url": "/api/internal/paired-mail",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "HEAD",
+  "url": "/api/internal/paired-mail",
+  "result": {
+   "key": "GET /api/internal/paired-mail",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send/",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send//",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/send?q=1&bad=%zz",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/API/INTERNAL/PAIRED-MAIL/SEND",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/paired-mail/Send",
+  "result": null
+ },
+ {
+  "method": "post",
+  "url": "/api/internal/paired-mail/send",
+  "result": {
+   "key": "POST /api/internal/paired-mail/send",
+   "class": "local-only",
+   "params": {}
+  }
+ },
+ {
+  "method": "PUT",
+  "url": "/api/internal/paired-mail/send",
+  "result": null
+ },
+ {
   "method": "POST",
   "url": "/api/internal/work/p-1",
   "result": {
@@ -7153,6 +7329,146 @@
  {
   "method": "POST",
   "url": "/api/internal/work/",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1/",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1//",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/p-1?q=1&bad=%zz",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/API/INTERNAL/MACHINES/P-1",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/P-1",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "P-1"
+   }
+  }
+ },
+ {
+  "method": "post",
+  "url": "/api/internal/machines/p-1",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "p-1"
+   }
+  }
+ },
+ {
+  "method": "PUT",
+  "url": "/api/internal/machines/p-1",
+  "result": null
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/a%2Fb",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "a/b"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/%E2%82%AC",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "€"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/UPPER",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "UPPER"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/bad%zz",
+  "result": {
+   "error": 400
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/%",
+  "result": {
+   "error": 400
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/%C0%80",
+  "result": {
+   "error": 400
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/x.y",
+  "result": {
+   "key": "POST /api/internal/machines/:operation",
+   "class": "local-only",
+   "params": {
+    "operation": "x.y"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "url": "/api/internal/machines/",
   "result": null
  },
  {

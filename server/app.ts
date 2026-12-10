@@ -1,8 +1,9 @@
 import { registerStorageCleanupRoutes } from './storageCleanupRoutes.ts';
 import { mountCoreWork } from './coreWork.ts';
+import { mountRustMachines, type RustMachinesBridge } from './rustMachines.ts';
 import type { RendererError } from '../shared/rendererErrors.ts';
 import { registerStorageRoutes } from './storageRoutes.ts';
-import { ensurePushGuard, redeemOverride } from './pushGuard.ts';
+import { checkPushGuard, redeemPushOverride } from './pushGuard.ts';
 import { isOpenRoute, safeNext, USER_COOKIE, UserKey, type UserAuth } from './userAuth.ts';
 import { coreRoutesElsewhere } from './coreMode.ts';
 import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
@@ -26,12 +27,15 @@ import { UsageTracker } from './usage.ts';
 import { gitDiff, gitStatus, listTree, readFile } from './workspace.ts';
 import { readBuildId } from './buildStamp.ts';
 import { registerRemoteAdminRoutes, type RemoteControl } from './remoteControl.ts';
+import { INTERNAL_REMOTE_PREFIX, type InternalRemote } from './remoteServer.ts';
 import { isRemoteId } from '../shared/machines.ts';
 import type { LocalView, Machines } from './machines.ts';
 import { trackRequests } from './stallLog.ts';
 import { sendId } from '../shared/sendId.ts';
 import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
 import { mountCoreRefs } from './coreRefs.ts';
+import { mountCoreBrowser } from './coreBrowser.ts';
+import { mountCorePairedMail } from './corePairedMail.ts';
 
 // ---- local-only guard ------------------------------------------------------
 // This server starts coding agents with access to your files, so it only answers
@@ -163,6 +167,10 @@ export function createApp(
   // The desktop window's current page's last uncaught renderer error (ACH-201), for /api/health.
   rendererError: () => RendererError | null = () => null,
   assets?: AssetRoots,
+  // ACH-373: the remote app behind podcode-core's LAN listener, when the "remote" family is Rust's.
+  internalRemote?: InternalRemote,
+  // ACH-376: the paired machines' bridge, when podcode-core holds them (the "remote" family on Rust, core in TypeScript).
+  rustMachines?: RustMachinesBridge,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -170,12 +178,17 @@ export function createApp(
   // below lower-cases the path too, so no casing reaches a route without it.
   app.set('case sensitive routing', true);
   app.use(localOnly);
+  // Before every other route: it checks the user key and the device itself (userOnly covers /api only).
+  if (internalRemote) app.use(INTERNAL_REMOTE_PREFIX, internalRemote.app);
   app.use(userOnly(auth));
   app.use(express.json({ limit: '2mb' }));
   // Under "core": "rust" the Rust core answers every /api route outside this server's lane (ACH-355).
   if (manager.coreIsRust) app.use(coreRoutesElsewhere);
   mountCoreRefs(app, manager, auth);
+  mountCoreBrowser(app, manager, auth);
+  mountCorePairedMail(app, manager, auth);
   mountCoreWork(app, manager, auth);
+  mountRustMachines(app, auth, rustMachines);
   // Each request is named in the stall log while it runs (ACH-230); an MCP call by its tool and agent.
   app.use(trackRequests(undefined, req => {
     if (req.method !== 'POST' || req.path !== '/api/comms') return null;
@@ -323,11 +336,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
 
   // The pre-push asks whether a force-push token is good (one the user approved, once), and the
   // git shim asks PodCode to put back a guard file that was changed (server/pushGuard.ts, ALL-D9).
-  app.post('/api/push-guard/redeem', (req, res) => {
-    const result = redeemOverride(req.body?.token, req.body?.refs, req.body?.remote);
+  // With rust.json's "process" family on Rust, the core holds the tokens and files (ACH-268), and the front
+  // door hands it the hooks' calls itself; these pass on any that reach here (a core without the key yet).
+  app.post('/api/push-guard/redeem', async (req, res) => {
+    const result = await redeemPushOverride(req.body?.token, req.body?.refs, req.body?.remote);
     res.status(result.ok ? 200 : 403).json(result);
   });
-  app.post('/api/push-guard/check', (_req, res) => { res.json({ restored: ensurePushGuard() }); });
+  app.post('/api/push-guard/check', async (_req, res) => { res.json({ restored: await checkPushGuard() }); });
   // Agent processes reach this through the comms MCP server; the bearer token identifies them.
   app.post('/api/comms', async (req, res) => {
     const auth = req.headers.authorization ?? '';
@@ -734,13 +749,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks; internalRemote?: InternalRemote; rustMachines?: RustMachinesBridge } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote, options.rustMachines);
   // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
   if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame
@@ -773,6 +788,12 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
   const bridgeWss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
   server.on('upgrade', (req, socket, head) => {
     const { pathname } = new URL(req.url ?? '/', 'http://localhost');
+    // A paired device's socket forwarded by podcode-core (ACH-373): the internal remote app checks it.
+    if (options.internalRemote && pathname.startsWith(`${INTERNAL_REMOTE_PREFIX}/`)) {
+      req.url = (req.url ?? '/').slice(INTERNAL_REMOTE_PREFIX.length);
+      options.internalRemote.upgrade(req, socket, head);
+      return;
+    }
     if (pathname === '/browser-bridge') {
       // Main sends no Origin; a web page always does, so one with an Origin is never the bridge.
       if (!options.bridgeToken || !isLocalHost(req.headers.host) || req.headers.origin !== undefined || !bridgeTokenMatches(options.bridgeToken, req.headers[BRIDGE_HEADER])) {
@@ -798,20 +819,27 @@ export function createServer(manager: AgentManager, hub: Hub, options: { assetRo
     const terminalId = /^\/ws\/terminal\/([\w-]{1,64})$/.exec(pathname)?.[1];
     // Only a paired machine's tab: this Mac's own tabs are native views (electron/browser.ts).
     const browserTabId = /^\/ws\/browser\/([\w-]{1,80})$/.exec(pathname)?.[1];
-    const remoteTab = browserTabId && isRemoteId(browserTabId) && options.machines ? browserTabId : null;
+    // With podcode-core holding the machines (ACH-376) this server only checks the handshake; podcode-core relays the socket.
+    const remoteTab = browserTabId && isRemoteId(browserTabId) && (options.machines || options.rustMachines) ? browserTabId : null;
     // The app's sockets carry its whole state and terminals' keystrokes: the user's key too.
     if ((pathname !== '/ws' && !terminalId && !remoteTab) || !isLocalHost(req.headers.host) || !(req.headers.origin === `http://${req.headers.host}` || isLocalOrigin(req.headers.origin)) || !(auth.allows(req.headers) || (auth instanceof UserKey && auth.redeemSocketTicket(String(req.headers['sec-websocket-protocol'] ?? '').replace(/^podcode-ticket\./, ''), pathname, req.headers.origin)))) {
       socket.destroy();
       return;
     }
     if (remoteTab) {
-      browserWss.handleUpgrade(req, socket, head, ws => { void options.machines!.attachBrowser(remoteTab, ws); });
+      browserWss.handleUpgrade(req, socket, head, ws => {
+        if (options.machines) void options.machines.attachBrowser(remoteTab, ws);
+        // podcode-core relays the page's socket after this handshake and drops this side (ACH-376).
+        else ws.close(4404, 'That machine is not reachable.');
+      });
       return;
     }
     if (terminalId) {
       // A machine's terminal (ACH-88) is relayed to that machine; this Mac's are attached here.
       terminalWss.handleUpgrade(req, socket, head, ws => {
         if (options.machines && isRemoteId(terminalId)) void options.machines.attachTerminal(terminalId, ws);
+        // podcode-core relays the page's socket after this handshake and drops this side (ACH-376).
+        else if (options.rustMachines && isRemoteId(terminalId)) ws.close(4404, 'That terminal is not reachable.');
         else terminals.attach(terminalId, ws);
       });
       return;

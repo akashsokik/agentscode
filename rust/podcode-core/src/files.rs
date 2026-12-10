@@ -250,13 +250,14 @@ pub fn list_files_proven(root: &Path) -> Option<Value> {
 /// For other names the family forwards to TS's locale-aware collation. A byte sort must not
 /// silently replace Intl.Collator (whose locale/version belongs to the running Node server).
 pub fn simple_name(name: &str) -> bool {
-    let locale = std::env::var("LC_ALL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("LANG").ok())
-        .unwrap_or_default();
+    let var = |k: &str| std::env::var(k).ok().filter(|s| !s.is_empty());
+    let locale = var("LC_ALL").or_else(|| var("LANG")).unwrap_or_default();
+    // With no locale set at all, Node's ICU collates as en-US on macOS and Linux (ACH-379), so an
+    // unset locale sorts as English; LC_COLLATE or LC_MESSAGES set alone could steer ICU, so not then.
+    let unset = locale.is_empty() && var("LC_COLLATE").is_none() && var("LC_MESSAGES").is_none();
     let locale = locale.split('.').next().unwrap_or("");
-    (locale == "C"
+    (unset
+        || locale == "C"
         || locale == "POSIX"
         || locale == "en"
         || locale.starts_with("en_")

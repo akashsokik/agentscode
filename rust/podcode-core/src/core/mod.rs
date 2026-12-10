@@ -6,15 +6,32 @@
 //! - runtime.rs: boots the Store, registers and starts the services, answers the core's lanes.
 //! - router.rs: which process answers each request, and the core routes (503 until ported).
 //! - hub.rs: the /ws event hub.
+//! - dreams.rs: memory, the profile, dreams, walkthroughs and attachments (ACH-347).
 //!
 //! Under `"core": "ts"` (the default) none of this runs, and the front door is as before.
 //! Declared in main.rs as `core_runtime` (a module named `core` would shadow the language's).
 #![allow(dead_code)] // the wiring slices use what is not yet used here
 
+pub mod dreams;
+pub mod entries;
 pub mod hub;
 pub mod issues;
 pub mod router;
 pub mod runtime;
+pub mod comms;
+pub mod comms_tools;
+pub mod paired_mail;
+pub mod issue_tools;
+// R11g (ACH-309): the notes and decisions writer.
+pub mod refs;
+pub mod refs_tools;
+// R11-6 (ACH-345): the remaining core routes, the snapshot and the greeting; model discovery.
+pub mod models;
+pub mod routes;
+pub mod lifecycle;
+// R11-15 (ACH-377): citations of notes and decisions, and the issue links routes.
+pub mod ref_mentions;
+pub mod issue_links;
 
 pub use runtime::{services, Runtime};
 
@@ -22,7 +39,11 @@ pub use runtime::{services, Runtime};
 /// when this process is the core (`"core": "rust"`), which tells TypeScript not to write
 /// state.json, super.json or issues.json (PLAN.md §4.5 rule 1).
 pub fn lock_owns(switches: &crate::switches::Switches) -> Vec<String> {
-    let mut owns = switches.rust_families();
-    if switches.core == "rust" { owns.push("core".into()); }
+    if switches.core != "rust" { return switches.rust_families(); }
+    // Under core=rust every family is Rust's (family::enabled), in name order, and the core.
+    let mut owns: Vec<String> = crate::family::all().iter().map(|f| f.name().to_string()).collect();
+    owns.sort();
+    owns.dedup();
+    owns.push("core".into());
     owns
 }

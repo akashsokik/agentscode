@@ -124,6 +124,11 @@ export interface StartOptions {
   assets?: { dist: string; public: string; demos: string };
   /** Called with the data folder (and the run folder) before the server starts: files to seed. */
   seed?: (home: string, run: string) => void;
+  /**
+   * More contract-only settings for a child server (ts and rust targets), such as the remote
+   * family's PODCODE_CONTRACT_REMOTE_LOOPBACK (ACH-373); names must start with PODCODE_CONTRACT_.
+   */
+  env?: Record<string, string>;
 }
 
 export interface Target {
@@ -537,6 +542,11 @@ async function startInproc(options: StartOptions): Promise<Target> {
     s.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
     await new Promise<void>((resolve, reject) => { s.once('error', reject); s.listen(0, '127.0.0.1', () => resolve()); });
     base = `http://127.0.0.1:${(s.address() as net.AddressInfo).port}`;
+    // The push guard's pre-push asks its server about an approved push's token. The manager wrote it
+    // for the configured port (config.ts PUBLIC_PORT: 4320 in a test process, where the user's own
+    // PodCode may be listening), before this server had a port; point it at this one (ACH-294).
+    const { installPushGuard } = await import('../../server/pushGuard.ts');
+    installPushGuard(path.join(run.data, 'git-hooks'), { url: base });
   };
   const halt = async () => {
     // The shells it started end with it, as a child server's do with its process group.
@@ -570,7 +580,8 @@ async function startInproc(options: StartOptions): Promise<Target> {
 // ---- ts and rust: a child server -----------------------------------------------------------------
 
 /** This process's environment without anything that would change the child server's paths or mode. */
-export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets']): NodeJS.ProcessEnv {
+export function childEnv(run: Run, port: number, key: string, assets?: StartOptions['assets'], extra: StartOptions['env'] = {}): NodeJS.ProcessEnv {
+  for (const name of Object.keys(extra)) if (!name.startsWith('PODCODE_CONTRACT_')) throw new Error(`StartOptions.env takes contract settings only (PODCODE_CONTRACT_*), not ${name}.`);
   const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(PODCODE|AGENTSCODE)_/.test(name)));
   for (const name of ['NODE_TEST_CONTEXT', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR']) delete env[name];
   return {
@@ -585,6 +596,7 @@ export function childEnv(run: Run, port: number, key: string, assets?: StartOpti
     PODCODE_CONTRACT_SECURITY: path.join(run.bin, 'security'),
     PODCODE_CONTRACT_CLAUDE_USAGE_URL: run.engines.claudeUsageUrl,
     ...(assets ? { PODCODE_ASSET_ROOTS: JSON.stringify(assets) } : {}),
+    ...extra,
   };
 }
 
@@ -607,6 +619,23 @@ async function rustCoreAnswers(base: string): Promise<boolean> {
     const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(2_000) });
     await response.arrayBuffer();
     return response.headers.get(CORE_MARKER) === 'rust';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Core=rust: the Rust core answers /api/health on its own, so the TypeScript server behind it may not
+ * be listening yet. Whatever stays in its lane (socket tickets, the remote listener) waits for its
+ * answer. The probe asks for a socket ticket without the key: only TypeScript serves /api/auth (the
+ * core router's TYPESCRIPT lane), it refuses with 401 and changes nothing, and until it listens the
+ * front door says 502 (ACH-347).
+ */
+async function typescriptAnswers(base: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${base}/api/auth/socket-ticket`, { method: 'POST', signal: AbortSignal.timeout(2_000) });
+    await response.arrayBuffer();
+    return response.status !== 502;
   } catch {
     return false;
   }
@@ -651,7 +680,7 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
       const out = fs.openSync(log, 'a');
       fs.writeSync(out, `--- start ${attempt} on port ${port}\n`);
       const { file, args } = command(kind);
-      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets), detached: true, stdio: ['ignore', out, out] });
+      const started = spawn(file, args, { cwd: ROOT, env: childEnv(run, port, key, options.assets, options.env), detached: true, stdio: ['ignore', out, out] });
       fs.closeSync(out);
       let exited: number | null = null;
       started.once('exit', code => { exited = code ?? -1; });
@@ -662,6 +691,11 @@ async function startChild(kind: 'ts' | 'rust', options: StartOptions): Promise<T
         if (core === 'rust' && !(await rustCoreAnswers(url))) {
           kill(started);
           throw new Error(`core not active: PODCODE_CONTRACT_CORE=rust, but /api/health at ${url} has no ${CORE_MARKER}: rust header, so the Rust core is not serving (ACH-339). Build a podcode-core that takes up "core": "rust" in rust.json.`);
+        }
+        while (core === 'rust' && exited === null && Date.now() < until && !(await typescriptAnswers(url))) await new Promise(resolve => setTimeout(resolve, 100));
+        if (core === 'rust' && (exited !== null || Date.now() >= until)) {
+          kill(started);
+          throw new Error(`The TypeScript server behind the Rust core did not answer within ${START_BUDGET_MS / 1000} s. Its output:\n${fs.readFileSync(log, 'utf8').slice(-3000)}`);
         }
         child = started;
         base = url;

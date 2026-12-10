@@ -123,9 +123,12 @@ try {
   const asks = [['ada', A], ['ada', B], ['ada', C], ['missing', A], ['big', A, 400], ['big', B, 400], ['big', A, 10_000], ['spaced', A], ['spaced', C], ['ada', 'two ✓ é']];
   tails = { transcripts: Object.fromEntries(['ada', 'big', 'spaced'].map(a => [a, fs.readFileSync(file(a), 'utf8')])), asks: [] };
   for (const [agent, id, bytes] of asks) tails.asks.push({ agent, id, bytes: bytes ?? null, found: await store.entryNearEnd(agent, id, bytes) });
-  let dirError = null;
-  try { await store.entryNearEnd('dir', A); } catch (error) { dirError = error.code; }
-  tails.directory = dirError;
+  // A folder where the transcript should be never holds the entry. Whether reading it throws depends on
+  // the filesystem, not on TypeScript: APFS and ext4 give a folder a size, so the read fails with EISDIR;
+  // overlayfs (Docker) and tmpfs say 0 bytes, so nothing is read and the answer is false (ACH-369).
+  let dirFound;
+  try { dirFound = await store.entryNearEnd('dir', A); } catch { dirFound = false; }
+  tails.directory = { found: dirFound };
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

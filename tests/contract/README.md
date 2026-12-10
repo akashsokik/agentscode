@@ -146,6 +146,17 @@ In that mode podcode-core is the server:
 - **A taken port** prints `Port N is busy (…; EADDRINUSE)` and exits 1. The harness then retries on another port.
 - **TERM stops both;** the TS server gets 4 s before KILL. If the TS server ends, the core ends with its code.
 
+### The remote family (R12d, ACH-373)
+
+`tests/contract/remote.test.ts` seeds rust.json with `families.remote` on Rust and starts the server
+with `start({ seed, env: { PODCODE_CONTRACT_REMOTE_LOOPBACK: '100.64.0.7' } })`. `StartOptions.env`
+passes `PODCODE_CONTRACT_*` settings, and only those, to a child server. With that setting, in a
+contract run only (an accepted contract key), podcode-core's LAN listener takes the given Tailscale or
+LAN address as the machine's only one and binds 127.0.0.1 in its place. A test turns remote access on
+with `PATCH /api/remote { enabled: true, port: await freePort() }` and reaches the listener at
+`127.0.0.1:<port>` with `Host: 100.64.0.7:<port>`, as a device would. Outside a contract run the
+setting is ignored and loopback is never bound; no test binds a real address (ALL-D20).
+
 ### Core=rust (R11, ACH-340)
 
 `PODCODE_CONTRACT_CORE=rust`, with `PODCODE_CONTRACT_TARGET=rust`, switches the core to Rust for a run (ACH-276):

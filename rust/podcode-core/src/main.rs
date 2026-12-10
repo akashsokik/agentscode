@@ -2,7 +2,8 @@
 //!
 //!   podcode-core --port <n>                                    the sidecar: GET /healthz only (ACH-253)
 //!   podcode-core --port <n> --upstream <m> [--data-dir <dir>]  the front door (ACH-258): every request
-//!                                                              and upgrade to 127.0.0.1:<m>
+//!                [--desktop-runtime <exe>]                     and upgrade to 127.0.0.1:<m>; Electron
+//!                                                              names its own executable (ACH-385)
 //!
 //!   podcode-core                                               the server (PORT set, no arguments): the
 //!                                                              front door on PORT, with the TypeScript
@@ -22,8 +23,14 @@
 mod events;
 mod families;
 mod family;
+#[allow(dead_code)] // R9b's tools (run_check, review_sandbox, merge_issue) and the restart worker run in it
+mod procgroup;
 mod proxy;
-mod refs;
+// The notes and decisions (R6 reads, ACH-309 writer) live in the library.
+use podcode_core::refs;
+mod pushguard;
+#[allow(dead_code)] // written once the restart worker moves to Rust (R9b); its format is pinned now
+mod restart_state;
 mod switches;
 mod storage;
 mod terminals;
@@ -48,18 +55,26 @@ struct Args {
     port: u16,
     upstream: Option<u16>,
     data_dir: Option<PathBuf>,
+    /// The desktop app's runtime, Electron's executable: the storage cleanup protects the running app
+    /// from it, as the TypeScript server does from PODCODE_NODE (family.rs Context, ACH-385).
+    desktop_runtime: Option<PathBuf>,
     /// No arguments and PORT set: the server mode.
     serve: bool,
 }
 
 fn args() -> Result<Args, String> {
-    if std::env::args().len() == 1 {
-        if let Some(port) = std::env::var("PORT").ok().and_then(|p| p.parse().ok()) {
-            return Ok(Args { port, upstream: None, data_dir: None, serve: true });
+    parse_args(std::env::args().skip(1).collect(), std::env::var("PORT").ok())
+}
+
+/// `argv` without the program, and PORT.
+fn parse_args(argv: Vec<String>, port_env: Option<String>) -> Result<Args, String> {
+    if argv.is_empty() {
+        if let Some(port) = port_env.and_then(|p| p.parse().ok()) {
+            return Ok(Args { port, upstream: None, data_dir: None, desktop_runtime: None, serve: true });
         }
     }
-    let mut it = std::env::args().skip(1);
-    let (mut port, mut upstream, mut data_dir) = (None, None, None);
+    let mut it = argv.into_iter();
+    let (mut port, mut upstream, mut data_dir, mut desktop_runtime) = (None, None, None, None);
     let num = |name: &str, v: Option<String>| -> Result<u16, String> {
         let v = v.ok_or(format!("{name} needs a value"))?;
         v.parse().map_err(|_| format!("not a port: {v}"))
@@ -69,6 +84,7 @@ fn args() -> Result<Args, String> {
             "--port" => port = Some(num("--port", it.next())?),
             "--upstream" => upstream = Some(num("--upstream", it.next())?),
             "--data-dir" => data_dir = Some(PathBuf::from(it.next().ok_or("--data-dir needs a value")?)),
+            "--desktop-runtime" => desktop_runtime = Some(PathBuf::from(it.next().filter(|v| !v.is_empty()).ok_or("--desktop-runtime needs a value")?)),
             "--version" => {
                 println!("podcode-core {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
@@ -76,7 +92,7 @@ fn args() -> Result<Args, String> {
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>]], or PORT=<n> podcode-core")?, upstream, data_dir, serve: false })
+    Ok(Args { port: port.ok_or("usage: podcode-core --port <n> [--upstream <m> [--data-dir <dir>] [--desktop-runtime <exe>]], or PORT=<n> podcode-core")?, upstream, data_dir, desktop_runtime, serve: false })
 }
 
 /// Resolves when the parent is gone: stdin reaches its end (or fails). Until then each line from the
@@ -189,12 +205,22 @@ async fn main() {
         });
         // The usage readers take a contract run's stand-ins only in a run accepted here (ACH-304).
         usage_read::set_contract_run(key.is_some());
+        // The remote family's loopback LAN bind exists only in such a run (families/remote.rs).
+        families::remote::set_contract_run(key.is_some());
+        // And the paired machines' contract dial (families/machines.rs, ACH-376).
+        families::machines::set_contract_run(key.is_some());
         let families = family::enabled(&switches);
         let hooks = family::hooks(&families);
         let context = family::Context::new(dir.clone(), upstream, key);
+        if let Some(runtime) = args.desktop_runtime.clone() {
+            context.set_desktop_runtime(runtime);
+        }
         if core_on {
             match core_runtime::Runtime::boot(&dir, core_runtime::services()) {
-                Ok(core) => context.set_core(core),
+                Ok(core) => {
+                    for family in &families { family.attach_core(&core); }
+                    context.set_core(core)
+                }
                 Err(why) => {
                     eprintln!("podcode-core: the core did not start: {why}");
                     std::process::exit(1);
@@ -216,11 +242,27 @@ async fn main() {
         },
     };
     let bound = listener.local_addr().map(|a| a.port()).unwrap_or(args.port);
+    // A family with work of its own starts it now, once the front door listens and before it serves
+    // anything, with the front door's port known: R12d's LAN listener when switched on (ACH-373), and
+    // under core=rust the process family's push guard (ACH-381). One loop, here only.
+    if let Some(front) = &front {
+        front.context.set_public_port(bound);
+        for family in &front.families {
+            family.boot(front);
+        }
+    }
     match &front {
         Some(front) => println!("podcode-core listening on 127.0.0.1:{bound} (front door to 127.0.0.1:{}; {} µs)", front.upstream, started.elapsed().as_micros()),
         None => println!("podcode-core listening on 127.0.0.1:{bound} ({} µs)", started.elapsed().as_micros()),
     }
     let serve = proxy::serve(listener, front.clone());
+    // Under core=rust, the Store's last changes are written before the process ends (ACH-342).
+    let core = front.as_ref().and_then(|f| f.context.core().cloned());
+    let flush_core = || async {
+        if let Some(core) = &core {
+            if let Err(err) = core.flush().await { eprintln!("podcode-core: could not save state.json on the way out: {err}"); }
+        }
+    };
     if let Some(mut ts) = typescript {
         // The server mode: no parent pipe (stdin may be closed from the start); TERM ends both, and the
         // TypeScript server ending ends this too, with its code.
@@ -229,6 +271,8 @@ async fn main() {
             status = ts.wait() => {
                 let code = status.ok().and_then(|s| s.code()).unwrap_or(1);
                 eprintln!("podcode-core: the TypeScript server exited ({code})");
+                stop_families(front.as_deref());
+                flush_core().await;
                 drop(_lock);
                 std::process::exit(if code == 0 { 1 } else { code });
             }
@@ -238,14 +282,25 @@ async fn main() {
                 if tokio::time::timeout(std::time::Duration::from_secs(4), ts.wait()).await.is_err() { let _ = ts.kill().await; }
             }
         }
+        stop_families(front.as_deref());
+        flush_core().await;
         return;
     }
     tokio::select! {
         _ = serve => {}
-        _ = parent_gone(front) => {}
+        _ = parent_gone(front.clone()) => {}
         _ = terminated() => {}
     }
+    stop_families(front.as_deref());
+    flush_core().await;
     // _lock drops here: the lock file goes with the process.
+}
+
+/// Each family's own stop (R12d: close the LAN listener, write remote.json's last-seen times).
+fn stop_families(front: Option<&proxy::Front>) {
+    for family in front.map(|f| f.families.as_slice()).unwrap_or_default() {
+        family.stop();
+    }
 }
 
 const SIGTERM: i32 = 15;
@@ -263,7 +318,21 @@ fn signal(_pid: u32, _sig: i32) {}
 
 #[cfg(test)]
 mod tests {
-    use super::contract_key;
+    use super::{contract_key, parse_args};
+
+    #[test]
+    fn electron_names_its_runtime_to_the_front_door() {
+        let argv = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let args = parse_args(argv(&["--port", "4320", "--upstream", "5000", "--data-dir", "/d", "--desktop-runtime", "/E/Electron"]), None).unwrap();
+        assert_eq!((args.port, args.upstream, args.data_dir.as_deref(), args.desktop_runtime.as_deref(), args.serve), (4320, Some(5000), Some(std::path::Path::new("/d")), Some(std::path::Path::new("/E/Electron")), false));
+        // Without it (a contract run, a plain front door): none, and the cleanup stands in with this binary.
+        assert_eq!(parse_args(argv(&["--port", "1", "--upstream", "2"]), None).unwrap().desktop_runtime, None);
+        assert!(parse_args(argv(&["--port", "1", "--desktop-runtime"]), None).is_err());
+        assert!(parse_args(argv(&["--port", "1", "--desktop-runtime", ""]), None).is_err());
+        // The server mode: no arguments, PORT set.
+        let serve = parse_args(Vec::new(), Some("4321".into())).unwrap();
+        assert_eq!((serve.port, serve.serve, serve.desktop_runtime), (4321, true, None));
+    }
 
     #[test]
     fn the_contract_key_counts_only_in_the_server_mode() {

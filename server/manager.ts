@@ -91,7 +91,7 @@ import {
   MID_TURN_MAIL_KEY,
 } from './comms/tools.ts';
 import { coreIsRust } from './coreMode.ts';
-import type { CoreReads } from './coreReads.ts';
+import { ownReads, type CoreReads } from './coreReads.ts';
 import { applyWatchHits, planWakes, WAKE_SUMMARY, watchHits } from './wakeups.ts';
 import { newCheckbackId, wakeTool } from './wakeTool.ts';
 import { podcodeHeld } from './wakeGate.ts';
@@ -126,7 +126,7 @@ import { WorkOwners } from './workOwners.ts';
 import { listArchive, type ArchivedAgent } from './agentArchive.ts';
 import { mentionsBranch } from '../shared/work.ts';
 import { forbiddenGit, gatedVerbs } from '../shared/gitGuard.ts';
-import { ensurePushGuard, installPushGuard, issueOverride, mainLines, pushRemotes } from './pushGuard.ts';
+import { ensurePushGuard, installPushGuard, issuePushOverride, mainLines, pushRemotes } from './pushGuard.ts';
 import { readGit } from './work.ts';
 import { reviewSandbox, type SandboxOptions, type SandboxResult } from './reviewSandbox.ts';
 import { mergeIssue, type MergeIssueOptions, type MergeIssueResult } from './mergeIssue.ts';
@@ -466,8 +466,9 @@ export class AgentManager {
     try { installPushGuard(path.join(store.dataDir, 'git-hooks'), { url: `http://127.0.0.1:${PUBLIC_PORT}` }); } catch (err) { console.error('[push-guard] could not install:', (err as Error).message); }
     this.work = new WorkService(new MergeRecords(path.join(store.dataDir, 'work')), {
       owners: new WorkOwners(path.join(store.dataDir, 'work')),
-      agents: () => [...this.store.agents.values()],
-      messages: () => this.store.messages,
+      // Through coreReads: under core=rust the Work bridge reads the core's (ACH-365).
+      agents: () => this.coreReads.agents(),
+      messages: () => this.coreReads.messages(),
       agentsDir: path.join(store.dataDir, 'agents'),
       dataDir: store.dataDir,
       knownRef: id => this.refs.get(id) !== null,
@@ -591,13 +592,19 @@ export class AgentManager {
 
   /**
    * The core state the TypeScript lane reads (server/coreReads.ts): this server's live state, or under
-   * "core": "rust" the copy read at boot, stale once the core writes, until ACH-350 reads it through the core.
+   * "core": "rust" what the core answers (useCoreReads, ACH-365); never the copy read at boot.
    */
-  readonly coreReads: CoreReads = {
+  coreReads: CoreReads = ownReads({
     agents: () => [...this.store.agents.values()],
     projects: () => [...this.store.projects.values()],
     issues: () => this.superStore.issues(),
-  };
+    messages: () => this.store.messages,
+  });
+
+  /** Under "core": "rust": read the core state through the core (index.ts, ACH-365). */
+  useCoreReads(reads: CoreReads): void {
+    this.coreReads = reads;
+  }
 
   init(): void {
     // Under "core": "rust" the Rust core restores, recovers and runs the agents (ACH-355): this server
@@ -2692,7 +2699,7 @@ export class AgentManager {
       // A force-push the user approved: one token, good for one push, which PodCode's push check accepts.
       // Only from your yes to this exact push: with the switch off it acts without a token, so the
       // push check still refuses overwriting anything already pushed (a new branch needs none).
-      const override = kind === 'force_push' && verdict === 'ask' && approval && forcePush ? issueOverride(forcePush) : null;
+      const override = kind === 'force_push' && verdict === 'ask' && approval && forcePush ? await issuePushOverride(forcePush) : null;
       const criteria = override
         ? `Do exactly this push, once, with PODCODE_PUSH_OVERRIDE=${override} in its environment (it works for one push only), and report_result with evidence (commands and their output).`
         : `Do exactly this ${kind.replace('_', ' ')} step and report_result with evidence (commands and their output).${input.backup ? ` Backup: ${input.backup}.` : ''} Ordinary pushes that overwrite or delete pushed history are refused by PodCode's push check.`;
@@ -6236,7 +6243,8 @@ function localDay(d: Date): string {
 const MESSAGE_STATUSES: ReadonlySet<string> = new Set(['queued', 'delivering', 'delivered', 'failed', 'cancelled']);
 
 /** A paired Mac's error as an agent's tool sees it: its refusal as it gave it, unreachable or removed as a conflict (not this Mac's fault). */
-function pairedError(err: unknown): HttpError {
+/** A paired machine's refusal as the comms tools give it (server/corePairedMail.ts gives it the same way, ACH-375). */
+export function pairedError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   const status = Number((err as { status?: unknown }).status);
   return new HttpError(status >= 400 && status < 500 ? status : 409, (err as Error).message || 'The other machine could not take that.');

@@ -34,11 +34,17 @@ pub struct Context {
     user_key: RwLock<Option<String>>,
     /// The core runtime, set only under `"core": "rust"` (ACH-339); the front door asks it first.
     core: std::sync::OnceLock<Arc<crate::core_runtime::Runtime>>,
+    /// The front door's own port once it listens (main.rs): the one TypeScript calls PUBLIC_PORT.
+    public_port: std::sync::OnceLock<u16>,
+    /// The desktop app's runtime, Electron's executable (`--desktop-runtime`, main.rs): what the
+    /// TypeScript server runs as PODCODE_NODE. The storage cleanup protects the running app from it, as
+    /// storageAppProtection does (ACH-385). Unset outside the desktop app: this binary stands in.
+    desktop_runtime: std::sync::OnceLock<PathBuf>,
 }
 
 impl Context {
     pub fn new(data_dir: PathBuf, upstream: u16, user_key: Option<String>) -> Self {
-        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new() }
+        Context { data_dir, upstream, assets: podcode_core::statics::AssetRoots::from_env(), user_key: RwLock::new(user_key.filter(|k| !k.is_empty())), core: std::sync::OnceLock::new(), public_port: std::sync::OnceLock::new(), desktop_runtime: std::sync::OnceLock::new() }
     }
     /// Makes this front door the core's (ACH-339, `"core": "rust"` only); once.
     pub fn set_core(&self, core: Arc<crate::core_runtime::Runtime>) {
@@ -46,6 +52,22 @@ impl Context {
     }
     pub fn core(&self) -> Option<&Arc<crate::core_runtime::Runtime>> {
         self.core.get()
+    }
+    /// Records the port the front door listens on (main.rs, once it does); once.
+    pub fn set_public_port(&self, port: u16) {
+        let _ = self.public_port.set(port);
+    }
+    /// The front door's port, once it listens: where the hooks and tools reach PodCode.
+    pub fn public_port(&self) -> Option<u16> {
+        self.public_port.get().copied().filter(|p| *p != 0)
+    }
+    /// Records the desktop app's runtime (main.rs, from `--desktop-runtime`); once.
+    pub fn set_desktop_runtime(&self, runtime: PathBuf) {
+        let _ = self.desktop_runtime.set(runtime);
+    }
+    /// The desktop app's runtime, when Electron started this core.
+    pub fn desktop_runtime(&self) -> Option<&std::path::Path> {
+        self.desktop_runtime.get().map(PathBuf::as_path)
     }
     pub fn set_user_key(&self, key: Option<String>) {
         *self.user_key.write().unwrap() = key.filter(|k| !k.is_empty());
@@ -111,11 +133,30 @@ pub trait Family: Send + Sync {
     fn event_hooks(&self) -> Option<Arc<dyn crate::events::EventHooks>> {
         None
     }
+    /// Called once the front door listens, before it serves anything (main.rs), for a family with
+    /// work of its own to start: R12d's LAN listener (ACH-373); under core=rust, the process family
+    /// describes the push guard itself (ACH-381). The context has the front door's port by then.
+    /// Default: nothing.
+    fn boot(&self, _front: &Arc<crate::proxy::Front>) {}
+    /// Called once when podcode-core stops, on every way out. Default: nothing.
+    fn stop(&self) {}
+    /// Under `"core": "rust"` the core removed a project (DELETE /api/projects/:id, ACH-345): what
+    /// the family keeps for it ends (the terminals family's shells).
+    fn project_removed(&self, _id: &str) {}
+    /// Under `"core": "rust"`, once the core is up: the family takes what it needs from the core
+    /// runtime and gives it what it keeps (the terminals' list in the snapshot, their changes on the
+    /// hub), in place of TypeScript (ACH-364).
+    fn attach_core(&self, _core: &Arc<crate::core_runtime::Runtime>) {}
 }
 
 /// Every family this build has. A slice adds its own here.
 pub fn all() -> Vec<Arc<dyn Family>> {
+    // R12d's listener and R12e2's machines share remote access's one Local Network check (ACH-376).
+    let remote = Arc::new(crate::families::remote::RemoteFamily::new());
     vec![
+        // R12e2 (ACH-376): the paired machines. First: a request naming a machine's object is that
+        // machine's before any family that would read it as this machine's (terminals, files, work).
+        Arc::new(crate::families::machines::MachinesFamily::with_remote(remote.clone())),
         // R4 (ACH-263): GET /api/agents/:id/entries.
         Arc::new(crate::families::transcripts::Transcripts::default()),
         // R7 (ACH-266): the terminal routes, /ws/terminal/:id, and the terminals frames on /ws.
@@ -131,6 +172,12 @@ pub fn all() -> Vec<Arc<dyn Family>> {
         Arc::new(crate::families::usage::family()),
         // R5a (ACH-264): GET /api/work, for the projects src/work proves; the rest goes to TypeScript.
         Arc::new(crate::families::work::WorkFamily::default()),
+        // R9a (ACH-268): the force-push guard's files and tokens.
+        Arc::new(crate::families::process::ProcessFamily::default()),
+        // R12d (ACH-373): remote access's LAN listener and Settings > Remote access.
+        remote,
+        // R11-16 (ACH-378): screenshots and the browser tabs under core=rust (TypeScript's otherwise).
+        Arc::new(crate::families::browser::Browser),
     ]
 }
 
@@ -144,8 +191,13 @@ pub fn hooks(families: &[Arc<dyn Family>]) -> Arc<dyn crate::events::EventHooks>
     }
 }
 
-/// The families rust.json switches to Rust, in `all()` order.
+/// The families rust.json switches to Rust, in `all()` order. Under `"core": "rust"` every family:
+/// TypeScript no longer owns their data then (ACH-355), so each one's own switch no longer decides
+/// (ACH-345).
 pub fn enabled(switches: &crate::switches::Switches) -> Vec<Arc<dyn Family>> {
+    if switches.core == "rust" {
+        return all();
+    }
     let on = switches.rust_families();
     all().into_iter().filter(|f| on.iter().any(|name| name == f.name())).collect()
 }

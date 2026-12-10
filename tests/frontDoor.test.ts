@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
-import { DEFAULT_SWITCHES, familyOwner, readRustSwitches, RUST_SWITCHES_FILE } from '../server/rustSwitches.ts';
+import { DEFAULT_SWITCHES, familyInRust, familyOwner, readRustSwitches, RUST_SWITCHES_FILE } from '../server/rustSwitches.ts';
 import { CORE_BINARY, freePort, startFrontDoor, type CoreSidecar } from '../electron/coreSidecar.ts';
 import { tempDir } from './helpers.ts';
 
@@ -35,6 +35,29 @@ test('rust.json: missing means everything on TypeScript; the plan\'s example par
   assert.match(bad.warning ?? '', /is not valid/);
 });
 
+test('a family is podcode-core\'s as family.rs enabled() says: its front door, and core=rust or the family switched on (ACH-381)', () => {
+  const switches = (front: 'ts' | 'rust', core: 'ts' | 'rust', families: Record<string, 'ts' | 'rust'> = {}) => ({ front, core, families, engines: {} });
+  assert.equal(familyInRust(switches('rust', 'ts', { process: 'rust' }), 'process', true), true);
+  assert.equal(familyInRust(switches('rust', 'rust'), 'process', true), true, 'core=rust: every family is the core\'s, listed or not');
+  assert.equal(familyInRust(switches('rust', 'rust', { process: 'ts' }), 'process', true), true, 'even one listed as TypeScript\'s');
+  assert.equal(familyInRust(switches('rust', 'ts'), 'process', true), false, 'off by default');
+  assert.equal(familyInRust(switches('rust', 'ts', { process: 'ts' }), 'process', true), false);
+  assert.equal(familyInRust(switches('ts', 'rust', { process: 'rust' }), 'process', true), false, 'no front door on Rust');
+  assert.equal(familyInRust(switches('rust', 'rust', { process: 'rust' }), 'process', false), false, 'not behind it: nothing in Rust serves it');
+});
+
+test('the usage reads are Rust\'s by familyInRust: core=rust with the usage switch off counts (ACH-387)', () => {
+  const switches = (core: 'ts' | 'rust', families: Record<string, 'ts' | 'rust'> = {}) => ({ front: 'rust' as const, core, families, engines: {} });
+  assert.equal(familyInRust(switches('rust'), 'usage', true), true, 'core=rust, usage not listed');
+  assert.equal(familyInRust(switches('rust', { usage: 'ts' }), 'usage', true), true, 'core=rust, usage switched off');
+  assert.equal(familyInRust(switches('ts', { usage: 'rust' }), 'usage', true), true, 'core=ts: the switch decides, as before');
+  assert.equal(familyInRust(switches('ts'), 'usage', true), false, 'core=ts, usage not switched');
+  assert.match(read('server/index.ts'), /const rustReads = familyInRust\(switches, 'usage', PUBLIC_PORT !== PORT\) \?/);
+  // Every TypeScript read of a family switch goes through familyInRust; podcode-mcp's own switch
+  // (comms/tools.ts rustMcpEnabled) picks an agent's tool binary, not a family behind the front door.
+  for (const file of ['server/index.ts', 'server/app.ts', 'server/manager.ts', 'server/usage.ts']) assert.doesNotMatch(read(file), /switches\.families\b|familyOwner\(/, file);
+});
+
 test('every URL a client is handed uses PUBLIC_PORT, and the allowed origins include it', () => {
   assert.match(read('server/config.ts'), /export const PUBLIC_PORT = Number\(frontDoorPort \|\| PORT\);/);
   assert.match(read('server/comms/tools.ts'), /PODCODE_TOOLS_URL: `http:\/\/127\.0\.0\.1:\$\{PUBLIC_PORT\}\/api\/comms`/);
@@ -61,6 +84,9 @@ test('Electron: the front door when rust.json says so and the binary is there, e
   const main = read('electron/main.ts');
   assert.match(main, /if \(switches\.front !== 'rust'\) return;/);
   assert.match(main, /startFrontDoor\(\{ binary, publicPort: PORT, upstreamPort: upstream, dataDir,/);
+  // Its own executable, as the server's PODCODE_NODE: the core's storage cleanup protects the running app from it (ACH-385).
+  assert.match(main, /startFrontDoor\(\{[^\n]*desktopRuntime: process\.execPath,/);
+  assert.match(main, /PODCODE_NODE: process\.execPath,/);
   assert.match(main, /\.\.\.\(upstreamPort \? \{ PORT: String\(upstreamPort\), PODCODE_PUBLIC_PORT: String\(PORT\) \} : \{\}\),/);
   assert.match(main, /await prepareFront\(\);\n      startServer\(\);/);
   // The user's key goes to the front door over stdin as soon as the server sends it, and again after a restart (ACH-N198).
@@ -110,7 +136,8 @@ test('the real TypeScript server behind podcode-core: guards, tickets, /ws and h
     assert.equal(ts.info.publicPort, pub);
     assert.equal(ts.info.toolsUrl, `http://127.0.0.1:${pub}/api/comms`, 'agents\' MCP tool calls pass the front door');
     if (ts.info.guardUrls.length) assert.deepEqual(ts.info.guardUrls, [`http://127.0.0.1:${pub}`], 'push-guard hooks too');
-    front = await startFrontDoor({ binary: BINARY, publicPort: pub, upstreamPort: upstream, dataDir: home });
+    // As Electron starts it, naming its runtime (ACH-385): the real binary takes the argument.
+    front = await startFrontDoor({ binary: BINARY, publicPort: pub, upstreamPort: upstream, dataDir: home, desktopRuntime: process.execPath });
     assert.ok(fs.existsSync(path.join(home, 'rust-core.lock')), 'it holds the data dir\'s lock');
     const base = `http://127.0.0.1:${pub}`;
     const health = await (await fetch(`${base}/api/health`)).json() as { ok: boolean };

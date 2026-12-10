@@ -200,26 +200,64 @@ impl CoreRouter {
     /// Answers a core request: TypeScript's guards in its order, then the handler, or 503 when no
     /// slice has ported the route yet.
     pub async fn dispatch(&self, req: Request<Incoming>, ctx: &crate::family::Context) -> Response<Body> {
-        let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
-        if !crate::family::is_local_host(&host) {
-            return json_error(StatusCode::FORBIDDEN, "PodCode only answers on localhost.");
-        }
-        let origin = req.headers().get(hyper::header::ORIGIN).and_then(|o| o.to_str().ok());
-        if req.method() != Method::GET && req.method() != Method::HEAD && !local_origin(origin, &host, ctx.upstream) {
-            return json_error(StatusCode::FORBIDDEN, "Cross-origin request refused.");
+        let user = ctx.authorized(&req);
+        self.dispatch_as(req, ctx, user).await
+    }
+
+    /// dispatch, with whether the caller is the user already decided (the desktop key, or a browser
+    /// session TypeScript vouched for: runtime.rs `user`).
+    pub async fn dispatch_as(&self, req: Request<Incoming>, ctx: &crate::family::Context, user: bool) -> Response<Body> {
+        if let Some(refused) = refuse(&req, ctx, user) {
+            return refused;
         }
         let path = req.uri().path().to_string();
-        let user = ctx.authorized(&req);
-        if !user && !is_open_route(req.method(), &path) {
-            let mut response = json_error(StatusCode::UNAUTHORIZED, "This window is not signed in to PodCode's server. Quit PodCode and open it again.");
-            response.headers_mut().insert(hyper::header::WWW_AUTHENTICATE, hyper::header::HeaderValue::from_static("PodCode-User"));
-            return response;
-        }
         match self.find(req.method(), &path) {
             Some((handler, params)) => handler(CoreRequest { req, params, user, upstream: ctx.upstream }).await,
-            None => not_ported(),
+            // A route TypeScript has but no slice ported yet; any other /api path is TypeScript's
+            // own answer (server/app.ts: `app.use('/api', ...)` 404), as another casing of a real
+            // route is: Express matches routes case-sensitively.
+            None if is_typescript_route(req.method(), &path) => not_ported(),
+            None => json_error(StatusCode::NOT_FOUND, "Not found."),
         }
     }
+}
+
+/// Every route the TypeScript server mounts (tests/contract/routes.json, which
+/// tests/contractRoutes.test.ts keeps in step with server/app.ts), as patterns by method.
+static TYPESCRIPT_ROUTES: std::sync::LazyLock<Vec<(Method, Vec<Segment>)>> = std::sync::LazyLock::new(|| {
+    let oracle: serde_json::Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/contract/routes.json"))).expect("routes.json");
+    oracle["routes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| Some((r["method"].as_str()?.parse().ok()?, segments(r["path"].as_str()?))))
+        .collect()
+});
+
+/// Whether TypeScript has a route for this request (HEAD is a GET, as in Express).
+pub fn is_typescript_route(method: &Method, path: &str) -> bool {
+    let method = if method == Method::HEAD { &Method::GET } else { method };
+    TYPESCRIPT_ROUTES.iter().any(|(m, pattern)| m == method && matches(pattern, path).is_some())
+}
+
+/// TypeScript's guards in its order (server/app.ts): a localhost Host, a local Origin for anything but
+/// GET and HEAD, then the user (or an open route). Some refusal, or None to go on. Every request in
+/// the core's lane passes here first, a family's included (ACH-364).
+pub fn refuse(req: &Request<Incoming>, ctx: &crate::family::Context, user: bool) -> Option<Response<Body>> {
+    let host = req.headers().get(hyper::header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    if !crate::family::is_local_host(host) {
+        return Some(json_error(StatusCode::FORBIDDEN, "PodCode only answers on localhost."));
+    }
+    let origin = req.headers().get(hyper::header::ORIGIN).and_then(|o| o.to_str().ok());
+    if req.method() != Method::GET && req.method() != Method::HEAD && !local_origin(origin, host, ctx.upstream) {
+        return Some(json_error(StatusCode::FORBIDDEN, "Cross-origin request refused."));
+    }
+    if !user && !is_open_route(req.method(), req.uri().path()) {
+        let mut response = json_error(StatusCode::UNAUTHORIZED, "This window is not signed in to PodCode's server. Quit PodCode and open it again.");
+        response.headers_mut().insert(hyper::header::WWW_AUTHENTICATE, hyper::header::HeaderValue::from_static("PodCode-User"));
+        return Some(response);
+    }
+    None
 }
 
 /// 503 `{"error":"core route not ported"}`: a core route no wiring slice has registered.
@@ -297,5 +335,18 @@ mod tests {
         assert!(router.register(Method::GET, "/api/machines", handler.clone()).is_err());
         assert!(router.register(Method::GET, "/login", handler).is_err());
         assert_eq!(router.routes(), vec!["GET /api/state", "POST /api/state"]);
+    }
+
+    #[test]
+    fn only_a_typescript_route_is_not_ported_anything_else_is_not_found() {
+        assert!(is_typescript_route(&Method::GET, "/api/state"));
+        assert!(is_typescript_route(&Method::HEAD, "/api/state"), "HEAD is a GET");
+        assert!(is_typescript_route(&Method::PATCH, "/api/agents/a1"));
+        assert!(is_typescript_route(&Method::GET, "/api/health"));
+        assert!(!is_typescript_route(&Method::GET, "/api/nope"));
+        assert!(!is_typescript_route(&Method::GET, "/API/health"), "routes match case-sensitively");
+        assert!(!is_typescript_route(&Method::POST, "/API/comms"));
+        assert!(!is_typescript_route(&Method::DELETE, "/api/state"), "another method of a real path");
+        assert!(TYPESCRIPT_ROUTES.len() > 100, "routes.json read");
     }
 }

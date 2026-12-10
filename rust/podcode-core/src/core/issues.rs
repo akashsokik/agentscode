@@ -84,11 +84,16 @@ fn now_ms() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX
 
 impl Issues {
     pub fn new(core: &Runtime) -> Issues {
+        Self::with_env(core, Arc::new(SystemEnv))
+    }
+
+    /// With the store's clock and ids set (`SystemEnv` for real): tests replay TypeScript's traces with them.
+    pub fn with_env(core: &Runtime, env: Arc<dyn podcode_core::superstore::Env>) -> Issues {
         let codes = Arc::new(Codes::default());
         let mut bytes = [0u8; 4];
         let _ = getrandom::fill(&mut bytes);
         Issues {
-            store: SuperStore::new(core.data_dir.clone(), codes.clone(), Arc::new(SystemEnv)),
+            store: SuperStore::new(core.data_dir.clone(), codes.clone(), env),
             codes,
             sent: Mutex::new(Sent { view: None, count: 0 }),
             run: bytes.iter().map(|b| format!("{b:02x}")).collect(),
@@ -109,8 +114,12 @@ impl Issues {
     }
 
     /// Refreshes the project codes from the Store, so a key is made with the project's current code.
-    async fn refresh_codes(&self, core: &Runtime) {
-        let store = core.store.lock().await;
+    pub(crate) async fn refresh_codes(&self, core: &Runtime) {
+        self.set_codes(&*core.store.lock().await);
+    }
+
+    /// The project codes as `store` has them (manager.ts's SuperStore reads each project's code live).
+    fn set_codes(&self, store: &crate::state::store::Store) {
         let codes: HashMap<String, String> = store.projects().filter_map(|p| Some((p.get("id")?.as_str()?.to_string(), p.get("code")?.as_str()?.to_string()))).collect();
         *self.codes.0.write().unwrap() = codes;
     }
@@ -161,7 +170,7 @@ impl Issues {
     }
 
     /// manager.ts publishSuper: the other slices' part after a change, then the view out.
-    async fn publish(&self, core: &Runtime) -> Result<Value, StoreError> {
+    pub(crate) async fn publish(&self, core: &Runtime) -> Result<Value, StoreError> {
         self.hooks().changed();
         self.flush(core).await
     }
@@ -419,6 +428,20 @@ impl Service for IssuesService {
 
     fn start(&self, core: Arc<Runtime>) {
         let issues = Arc::new(Issues::new(&core));
+        // The codes before anything reads an issue: one stored without a key is keyed by its
+        // project's code when the SuperStore first loads, and keeps that key (ACH-380). The core
+        // has served nothing yet, so the Store is free.
+        match core.store.try_lock() {
+            Ok(store) => issues.set_codes(&store),
+            Err(_) => eprintln!("[issues] the Store was busy at start: project codes are read at the first change"),
+        }
+        // The snapshot's `super`: flushSuper, then the view sent (ACH-345). An unreadable store
+        // shows the empty view rather than failing the window's first frame.
+        let for_snapshot = issues.clone();
+        core.set_super_view(Arc::new(move |core: Arc<Runtime>| {
+            let issues = for_snapshot.clone();
+            Box::pin(async move { issues.flush(&core).await.unwrap_or_else(|_| json!({"agentId":null,"asks":[],"log":[],"issues":[],"routines":[]})) })
+        }));
         let _ = self.issues.set((core, issues));
     }
 }

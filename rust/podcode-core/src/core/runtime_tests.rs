@@ -41,7 +41,12 @@ fn the_lock_names_the_core_only_under_core_rust() {
     switches.families.insert("files".into(), "rust".into());
     assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files"]);
     switches.core = "rust".into();
-    assert_eq!(crate::core_runtime::lock_owns(&switches), vec!["files", "core"]);
+    let owns = crate::core_runtime::lock_owns(&switches);
+    assert_eq!(owns.last().map(String::as_str), Some("core"));
+    let mut families: Vec<String> = crate::family::all().iter().map(|f| f.name().to_string()).collect();
+    families.sort();
+    families.dedup();
+    assert_eq!(owns[..owns.len() - 1], families[..], "under core=rust every family is Rust's (ACH-345)");
 }
 
 #[cfg(unix)]
@@ -73,17 +78,47 @@ fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/core-homes/saved.json")).expect("the core-homes golden (tests/coreHomesGolden.test.ts writes it)")).unwrap();
     let eras = golden.as_object().unwrap();
     assert!(eras.len() >= 4, "every era");
+    // shared/avatar.ts LEGACY_SHAPES, written out here so the check does not lean on the port.
+    let legacy = [("circle", "disc"), ("squircle", "tile"), ("triangle", "dome"), ("pebble", "bean"), ("capsule", "arch"), ("blob", "cloud"), ("diamond", "almond")];
     for (era, want) in eras {
+        let want = want.as_str().unwrap();
         let dir = temp("home");
         copy_dir(&homes.join(era), &dir);
         let before = std::fs::read_to_string(dir.join("state.json")).unwrap();
-        let core = Runtime::boot(&dir, vec![]).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: booting writes nothing");
-        let mut store = core.store.try_lock().unwrap();
-        assert_eq!(store.snapshot(), want.as_str().unwrap(), "{era}: what TypeScript writes back");
+        // The Store alone, as tests/coreHomesGolden.test.ts records TypeScript's: opening writes nothing.
+        let mut store = crate::state::store::Store::open(&dir).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: opening writes nothing");
+        assert_eq!(store.snapshot(), want, "{era}: what TypeScript writes back");
         store.flush().unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want.as_str().unwrap(), "{era}: saved back");
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want, "{era}: saved back");
         drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Booting also runs manager.ts's looks and project codes (ACH-380): first-set shape names
+        // move, a project without a valid code of its own gets one, and nothing else changes. A home
+        // that needs neither is not written at all.
+        let dir = temp("home");
+        copy_dir(&homes.join(era), &dir);
+        let moved = legacy.iter().fold(want.to_string(), |s, (old, new)| s.replace(&format!("\"shape\":\"{old}\""), &format!("\"shape\":\"{new}\"")));
+        let _core = Runtime::boot(&dir, vec![]).unwrap();
+        let written = std::fs::read_to_string(dir.join("state.json")).unwrap();
+        let without_codes = |text: &str| -> (Value, Vec<String>) {
+            let mut state: Value = serde_json::from_str(text).unwrap();
+            let codes = state["projects"].as_array_mut().unwrap().iter_mut().map(|p| p.as_object_mut().unwrap().remove("code").and_then(|c| c.as_str().map(String::from)).unwrap_or_default()).collect();
+            (state, codes)
+        };
+        let valid = |c: &str| podcode_core::refs::is_code(c) && c != "ALL";
+        let own = |codes: &[String]| codes.iter().all(|c| valid(c)) && codes.iter().collect::<std::collections::HashSet<_>>().len() == codes.len();
+        let (expected, had) = without_codes(&moved);
+        if written == before {
+            assert!(moved == want && own(&had), "{era}: not written, yet a look or a code needed changing");
+        } else {
+            let (have, codes) = without_codes(&written);
+            assert_eq!(have, expected, "{era}: booting moves only looks and project codes");
+            assert!(own(&codes), "{era}: every project has a code of its own: {codes:?}");
+            for (old, new) in had.iter().zip(&codes) {
+                if valid(old) { assert_eq!(old, new, "{era}: a valid code is kept"); }
+            }
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
     // The newest era is already in today's form: loaded and saved back, it is the file itself.
@@ -190,6 +225,12 @@ async fn a_ws_client_gets_hub_events_and_never_typescripts_frames() {
     assert_eq!(response.headers().get("x-podcode-core").map(|v| v.to_str().unwrap()), Some("rust"), "the core serves /ws");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "TypeScript saw the handshake (its guard decides)");
     waiting_for("the client to join the hub", || door.core.hub.clients() == 1).await;
+    // The greeting first, as server/app.ts sends it on connect (ACH-345).
+    for kind in ["snapshot", "terminals", "build"] {
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a greeting frame in time").unwrap().unwrap();
+        let frame: Value = serde_json::from_str(frame.into_text().unwrap().as_str()).unwrap();
+        assert_eq!(frame["type"], kind);
+    }
     let event = ServerEvent::parse(json!({ "type": "agentRemoved", "id": "a1" })).unwrap();
     door.core.hub.broadcast(&event, None, Audience::All);
     let frame = tokio::time::timeout(std::time::Duration::from_secs(10), client.next()).await.expect("a frame in time").unwrap().unwrap();
@@ -213,23 +254,48 @@ async fn core_routes_answer_here_behind_typescripts_guards_and_never_reach_it() 
     let core = Some("rust".to_string());
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[key()]).await, (200, core.clone(), r#"{"user":true,"id":"a1"}"#.into()), "a registered core route");
     assert_eq!(send(door.port, "GET", "/api/agents/a1/memory/", &[key()]).await.0, 200, "one trailing slash, as Express allows");
-    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()), "case-sensitive like server/app.ts, and never TypeScript's");
+    assert_eq!(send(door.port, "GET", "/API/Agents/a1/Memory", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "case-sensitive like server/app.ts: its own 404, from the core, never TypeScript's");
     let (status, marker, body) = send(door.port, "GET", "/api/agents/a1/memory", &[]).await;
     assert_eq!((status, marker), (401, core.clone()), "no key: TypeScript's 401, from the core");
     assert!(body.contains("not signed in"), "{body}");
     assert_eq!(send(door.port, "GET", "/api/state", &[key()]).await, (503, core.clone(), r#"{"error":"core route not ported"}"#.into()));
-    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await.0, 503, "never TypeScript's stale Store, whatever the case");
-    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await.0, 503, "an unknown /api path fails closed");
+    assert_eq!(send(door.port, "GET", "/API/State", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "never TypeScript's stale Store, whatever the case");
+    assert_eq!(send(door.port, "GET", "/api/no-such-thing", &[key()]).await, (404, core.clone(), r#"{"error":"Not found."}"#.into()), "an unknown /api path: server/app.ts's 404, answered by the core");
     assert_eq!(send(door.port, "GET", "/api/state", &[key(), ("Host", "evil.example".into())]).await.0, 403, "only localhost");
     assert_eq!(send(door.port, "POST", "/api/state", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "a foreign origin");
     let (status, marker, body) = send(door.port, "GET", "/api/health", &[]).await;
     assert_eq!((status, marker), (200, core.clone()), "/api/health is open and the core's from the start");
     let health: Value = serde_json::from_str(&body).unwrap();
-    assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": false, "rendererError": null }));
+    assert_eq!(health, json!({ "ok": true, "busyAgents": 0, "askingUser": 0, "queued": 0, "held": 0, "window": true, "rendererError": null }), "the key was used: a window is signed in (UserKey.windowSignedIn)");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 0, "no core request reached TypeScript");
     assert_eq!(send(door.port, "GET", "/api/machines", &[key()]).await, (200, None, "ts /api/machines".into()), "R12 stays TypeScript's, unmarked");
     assert_eq!(send(door.port, "GET", "/login", &[]).await, (200, None, "ts /login".into()), "the web app stays TypeScript's");
     assert_eq!(door.typescript.load(Ordering::SeqCst), 2);
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+/// A browser's sign-in session is TypeScript's: the core asks /api/front/check, whose guards pass
+/// only a caller UserKey.allows, and takes the session as the user's; the window counts as signed in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_browser_session_typescript_vouches_for_is_the_users() {
+    struct Memory;
+    impl Service for Memory {
+        fn name(&self) -> &'static str { "test" }
+        fn routes(&self, router: &mut CoreRouter) -> Result<(), String> {
+            let handler: Handler = Arc::new(|r: CoreRequest| Box::pin(async move { crate::proxy::full(hyper::StatusCode::OK, "application/json", format!(r#"{{"user":{}}}"#, r.user)) }));
+            router.register(Method::GET, "/api/agents/:id/memory", handler)
+        }
+    }
+    let door = door(vec![Arc::new(Memory)]).await;
+    let health = |body: String| serde_json::from_str::<Value>(&body).unwrap()["window"].clone();
+    assert_eq!(health(send(door.port, "GET", "/api/health", &[]).await.2), json!(false), "no window yet");
+    // The test's TypeScript answers every request 200: it vouches for this session.
+    let (status, _, body) = send(door.port, "GET", "/api/agents/a1/memory", &[("x-podcode-user", "a-browser-session".into())]).await;
+    assert_eq!((status, body.as_str()), (200, r#"{"user":true}"#), "a session TypeScript vouches for");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1, "the core asked TypeScript once, and served the route itself");
+    assert_eq!(health(send(door.port, "GET", "/api/health", &[]).await.2), json!(true), "a window is signed in");
+    assert_eq!(send(door.port, "GET", "/api/agents/a1/memory", &[]).await.0, 401, "no header: no question to TypeScript, and the key's refusal");
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
     std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
@@ -282,4 +348,68 @@ fn a_service_that_registers_a_route_it_cannot_own_stops_the_boot() {
     let err = Runtime::boot(&dir, vec![Arc::new(Greedy)]).err().unwrap();
     assert!(err.contains("greedy") && err.contains("not a core route"), "{err}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// ACH-364: under core=rust the terminals, storage and refs families answer from the core, never by
+/// asking TypeScript (its door counter stays at 0). The browser-session check and the /ws/terminal
+/// handshake stay TypeScript's (the auth lane until R13); neither is on these paths.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_families_answer_from_the_core_without_asking_typescript() {
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![
+        Arc::new(crate::families::terminals::TerminalsFamily::new()),
+        Arc::new(crate::families::storage::Storage::default()),
+        Arc::new(crate::families::refs::Refs),
+    ];
+    let door = door_with(vec![], families).await;
+    let with_key = [key()];
+    let status = |r: (u16, Option<String>, String)| (r.0, r.2);
+    assert_eq!(status(send(door.port, "GET", "/api/terminals", &with_key).await), (200, "[]".into()));
+    assert_eq!(status(send(door.port, "GET", "/api/terminals/busy?ids=a,b", &with_key).await), (200, "{}".into()));
+    assert_eq!(status(send(door.port, "POST", "/api/terminals", &with_key).await), (404, r#"{"error":"No project with that id."}"#.into()), "the project from the core's Store");
+    assert_eq!(send(door.port, "DELETE", "/api/terminals/t1", &with_key).await.0, 404);
+    let scan = send(door.port, "GET", "/api/storage", &with_key).await.0;
+    if cfg!(unix) { assert_eq!(scan, 200, "a scan of the core's data dir"); }
+    assert_eq!(send(door.port, "GET", "/api/internal/storage/source", &with_key).await.0, 200);
+    assert_eq!(send(door.port, "GET", "/api/internal/storage/source", &[("x-podcode-user", "a-browser-session".to_string())]).await.0, 401, "the desktop key only");
+    assert_eq!(status(send(door.port, "POST", "/api/storage/reveal", &with_key).await), (400, r#"{"error":"Choose a PodCode folder."}"#.into()));
+    assert_eq!(send(door.port, "GET", "/api/refs", &with_key).await.0, 200);
+    assert_eq!(status(send(door.port, "GET", "/api/refs/not-an-id", &with_key).await), (400, r#"{"error":"Give an id such as ACH-D7."}"#.into()));
+    assert_eq!(status(send(door.port, "GET", "/api/refs/ACH-D9", &with_key).await), (404, r#"{"error":"There is no note or decision ACH-D9."}"#.into()));
+    assert_eq!(send(door.port, "POST", "/api/terminals", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "TypeScript's guards come before a family's answer");
+    // The browser-session check above (a header that is not the key) is the one question to
+    // TypeScript, the auth lane's; nothing else on these paths asks it.
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
+    std::fs::remove_dir_all(&door.dir).unwrap();
+}
+
+// ---- the Store's write lifecycle (ACH-342) ----------------------------------------------------------
+
+#[tokio::test]
+async fn a_burst_of_saves_is_one_write_and_a_clean_store_writes_nothing() {
+    let dir = temp("flush");
+    let core = Runtime::boot(&dir, vec![]).unwrap();
+    assert!(!core.flush().await.unwrap(), "nothing changed: nothing written");
+    {
+        let mut store = core.store.lock().await;
+        for _ in 0..10 { store.save(); }
+    }
+    tokio::time::sleep(FLUSH_EVERY * 3).await;
+    let store = core.store.lock().await;
+    assert_eq!(store.flushes(), 1, "ten saves, one write");
+    assert!(!store.dirty());
+    assert!(dir.join("state.json").exists());
+}
+
+#[tokio::test]
+async fn a_failed_write_stays_dirty_for_the_next_try() {
+    let dir = temp("flush-fail");
+    let core = Runtime::boot(&dir, vec![]).unwrap();
+    // state.json as a folder: the write's rename fails.
+    std::fs::create_dir_all(dir.join("state.json")).unwrap();
+    core.store.lock().await.save();
+    assert!(core.flush().await.is_err());
+    assert!(core.store.lock().await.dirty(), "kept for the next try");
+    std::fs::remove_dir_all(dir.join("state.json")).unwrap();
+    assert!(core.flush().await.unwrap(), "written once the way is clear");
+    assert!(dir.join("state.json").is_file());
 }

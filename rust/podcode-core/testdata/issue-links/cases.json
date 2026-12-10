@@ -1,0 +1,304 @@
+{
+ "bundle": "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",
+ "home": {
+  "agents": [
+   {
+    "id": "a1",
+    "name": "Ada"
+   },
+   {
+    "id": "a2",
+    "name": "Bo"
+   }
+  ],
+  "projects": [
+   {
+    "id": "p1",
+    "name": "App",
+    "code": "ACH",
+    "repo": true
+   },
+   {
+    "id": "p2",
+    "name": "Plain",
+    "code": "PLN",
+    "repo": false
+   }
+  ],
+  "issues": [
+   {
+    "id": "i5",
+    "key": "ACH-5",
+    "title": "Fix the login",
+    "projectId": "p1",
+    "status": "todo",
+    "branch": null,
+    "activity": [],
+    "createdAt": 1796000000000
+   },
+   {
+    "id": "i6",
+    "key": "ACH-6",
+    "title": "Write the docs",
+    "projectId": "p1",
+    "status": "in_progress",
+    "branch": "fix-it",
+    "delegationId": "m-del",
+    "activity": [],
+    "createdAt": 1796000000000
+   },
+   {
+    "id": "i7",
+    "key": "ALL-7",
+    "title": "No project",
+    "projectId": null,
+    "status": "todo",
+    "activity": [],
+    "createdAt": 1796000000000
+   },
+   {
+    "id": "i8",
+    "key": "PLN-8",
+    "title": "Plain folder",
+    "projectId": "p2",
+    "status": "todo",
+    "activity": [],
+    "createdAt": 1796000000000
+   },
+   {
+    "id": "i9",
+    "key": "OLD-9",
+    "title": "From before the rename",
+    "projectId": "p1",
+    "status": "todo",
+    "branch": null,
+    "activity": [],
+    "createdAt": 1796000000000
+   }
+  ],
+  "messages": [
+   {
+    "id": "m1",
+    "conversationId": "c1",
+    "fromAgentId": "a1",
+    "fromName": "Ada",
+    "toAgentId": "a2",
+    "toName": "Bo",
+    "text": "For ACH-5 we keep ACH-D1 in mind.",
+    "ts": 1796000000010
+   },
+   {
+    "id": "m-del",
+    "conversationId": "c2",
+    "fromAgentId": "a1",
+    "fromName": "Ada",
+    "toAgentId": "a2",
+    "toName": "Bo",
+    "text": "Please take this.",
+    "ts": 1796000000020,
+    "delegation": {
+     "task": "Write the docs, per ACH-D2",
+     "acceptanceCriteria": "Cover every route.",
+     "context": null
+    }
+   },
+   {
+    "id": "m-rep",
+    "conversationId": "c2",
+    "replyTo": "m-del",
+    "fromAgentId": "a2",
+    "fromName": "Bo",
+    "toAgentId": "a1",
+    "toName": "Ada",
+    "text": "Done.",
+    "ts": 1796000000030,
+    "report": {
+     "summary": "Docs written, following ACH-D3.",
+     "evidence": "docs/routes.md"
+    }
+   },
+   {
+    "id": "m-ch",
+    "conversationId": "c3",
+    "channelId": "ch1",
+    "fromAgentId": "a1",
+    "fromName": "Ada",
+    "toAgentId": "a2",
+    "toName": "Bo",
+    "text": "In a channel: ACH-D1 for ACH-5.",
+    "ts": 1796000000040
+   },
+   {
+    "id": "m-dup",
+    "conversationId": "c1",
+    "fromAgentId": "a1",
+    "fromName": "Ada",
+    "toAgentId": "a2",
+    "toName": "Bo",
+    "text": "For  ACH-5 we keep ACH-D1 in mind. ",
+    "ts": 1796000000050
+   }
+  ],
+  "channels": [
+   {
+    "id": "ch1",
+    "name": "release"
+   }
+  ],
+  "posts": {
+   "ch1": [
+    {
+     "id": "po1",
+     "channelId": "ch1",
+     "from": "user",
+     "fromName": "You",
+     "kind": "post",
+     "text": "ACH-D1 holds for ACH-5, and ACH-N1 too.",
+     "ts": 1796000000060
+    },
+    {
+     "id": "po2",
+     "channelId": "ch1",
+     "from": "system",
+     "fromName": "PodCode",
+     "kind": "post",
+     "text": "ACH-D1 for ACH-5",
+     "ts": 1796000000061
+    },
+    {
+     "id": "po3",
+     "channelId": "ch1",
+     "from": "agent",
+     "agentId": "a2",
+     "fromName": "Bo",
+     "kind": "reply",
+     "text": "ACH-6 follows ACH-D3, not `ACH-D5` or https://x.example/ACH-D6.",
+     "ts": 1796000000062
+    },
+    {
+     "id": "po4",
+     "channelId": "ch1",
+     "from": "agent",
+     "agentId": "a2",
+     "fromName": "Bo",
+     "kind": "join",
+     "text": "ACH-D1 ACH-5",
+     "ts": 1796000000063
+    }
+   ],
+   "gone": [
+    {
+     "id": "po5",
+     "channelId": "gone",
+     "from": "agent",
+     "agentId": "a1",
+     "fromName": "Ada",
+     "kind": "post",
+     "text": "Old channel: ACH-D4 for ACH-5.",
+     "ts": 1796000000064
+    }
+   ]
+  },
+  "transcripts": {
+   "a1": "{\"id\":\"e1\",\"agentId\":\"a1\",\"ts\":1796000000100,\"kind\":\"user\",\"text\":\"Ada, ACH-6 needs ACH-D2 and ACH-D9.\"}\n{\"id\":\"e2\",\"agentId\":\"a1\",\"ts\":1796000000101,\"kind\":\"user\",\"text\":\"From a channel: ACH-D1 ACH-5\",\"channel\":{\"id\":\"ch1\",\"postId\":\"po1\"}}\n{\"id\":\"e3\",\"agentId\":\"a1\",\"ts\":1796000000102,\"kind\":\"agent\",\"text\":\"Working on ACH-5 under ACH-D1.\"}\n{\"id\":\"e4\",\"agentId\":\"a1\",\"ts\":1796000000103,\"kind\":\"tool\",\"text\":\"ref_get ACH-D1 for ACH-5\"}\n{\"id\":\"e5\",\"agentId\":\"a1\",\"ts\":1796000000104,\"kind\":\"peer\",\"text\":\"\",\"peer\":{\"id\":\"m1\",\"conversationId\":\"c1\",\"fromAgentId\":\"a1\",\"fromName\":\"Ada\",\"toAgentId\":\"a2\",\"toName\":\"Bo\",\"text\":\"For ACH-5 we keep ACH-D1 in mind.\",\"ts\":1796000000010}}\n{\"id\":\"e6\",\"agentId\":\"a1\",\"ts\":1796000000105,\"kind\":\"peer\",\"text\":\"\",\"peer\":{\"id\":\"m-old\",\"conversationId\":\"c9\",\"fromAgentId\":\"a2\",\"fromName\":\"Bo\",\"toAgentId\":\"a1\",\"toName\":\"Ada\",\"text\":\"Back then: ACH-D4 decided ACH-5.\",\"ts\":1796000000005}}\n{\"id\":\"e7\",\"agentId\":\"a1\",\"ts\":1796000000106,\"kind\":\"agent\",\"text\":\"First ACH-D2 for ACH-5.\"}\n{\"id\":\"e7\",\"text\":\"Rewritten: nothing cited now.\"}\n{\"id\":\"e3\",\"meta\":{\"tokens\":5}}\n{\"id\":\"e8\",\"agentId\":\"a1\",\"ts\":1796000000107,\"kind\":\"agent\",\"text\":\"Working on ACH-5 under ACH-D1.\"}\n{\"id\":\"e10\",\"agentId\":\"a1\",\"ts\":1796000000108,\"kind\":\"agent\",\"text\":\"ACH-5: ACH-D3, and again ACH-D3.\"}\n{\"id\":\"e9\",\"agentId\":\"a1\",\"ts\":1,\"kind\":\"agent\",\"text\":\"ACH-D1 ACH-5",
+   "gone": "{\"id\":\"g1\",\"agentId\":\"gone\",\"ts\":1796000000200,\"kind\":\"agent\",\"text\":\"Long ago, ACH-5 under ACH-D3 and ACH-D10.\"}\n"
+  },
+  "kinds": {
+   "ACH-D1": "D",
+   "ACH-D2": "D",
+   "ACH-D3": "D",
+   "ACH-D4": "D",
+   "ACH-D7": "D",
+   "ACH-D10": "D",
+   "ACH-D11": "D",
+   "ACH-D12": "D",
+   "ACH-N1": "N"
+  }
+ },
+ "results": [
+  {
+   "op": "decisions",
+   "id": "i5",
+   "status": 200,
+   "body": "{\"issueId\":\"i5\",\"key\":\"ACH-5\",\"decisions\":[{\"id\":\"ACH-D1\",\"citations\":[{\"key\":\"chat:a1.jsonl:e3\",\"ts\":1796000000102,\"source\":\"chat\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"a1\"}},{\"key\":\"post:ch1:po1\",\"ts\":1796000000060,\"source\":\"channel\",\"who\":\"You\",\"where\":\"in #release\",\"open\":{\"kind\":\"channel\",\"channelId\":\"ch1\"}},{\"key\":\"message:m1\",\"ts\":1796000000010,\"source\":\"message\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"to Bo\",\"open\":{\"kind\":\"comms\",\"conversationId\":\"c1\"}},{\"key\":\"commit:p1:fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"ts\":1790000001000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"branch\":\"feat/ACH-5-login\",\"subject\":\"ACH-5: apply ACH-D1\"}]},{\"id\":\"ACH-D10\",\"citations\":[{\"key\":\"chat:gone.jsonl:g1\",\"ts\":1796000000200,\"source\":\"chat\",\"agentId\":\"gone\",\"who\":\"A removed agent\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"gone\"}}]},{\"id\":\"ACH-D2\",\"citations\":[{\"key\":\"commit:p1:ad0598c58429480e7e4a0f7c0eda7ac4d4ea3109\",\"ts\":1790000002000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"ad0598c58429480e7e4a0f7c0eda7ac4d4ea3109\",\"branch\":\"feat/ACH-5-login\",\"subject\":\"Tidy, per ACH-D2\"},{\"key\":\"commit:p1:fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"ts\":1790000001000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"branch\":\"feat/ACH-5-login\",\"subject\":\"ACH-5: apply ACH-D1\"}]},{\"id\":\"ACH-D3\",\"citations\":[{\"key\":\"chat:gone.jsonl:g1\",\"ts\":1796000000200,\"source\":\"chat\",\"agentId\":\"gone\",\"who\":\"A removed agent\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"gone\"}},{\"key\":\"chat:a1.jsonl:e10\",\"ts\":1796000000108,\"source\":\"chat\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"a1\"}},{\"key\":\"commit:p1:3424116f7d86e0b0beb721d30772e28776c1a649\",\"ts\":1790000003000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"3424116f7d86e0b0beb721d30772e28776c1a649\",\"branch\":\"fix-it\",\"subject\":\"Docs for ACH-6 under ACH-D3\"}]},{\"id\":\"ACH-D4\",\"citations\":[{\"key\":\"post:gone:po5\",\"ts\":1796000000064,\"source\":\"channel\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"in #deleted-channel\",\"open\":{\"kind\":\"channel\",\"channelId\":\"gone\"}},{\"key\":\"message:m-old\",\"ts\":1796000000005,\"source\":\"message\",\"agentId\":\"a2\",\"who\":\"Bo\",\"where\":\"to Ada\",\"open\":{\"kind\":\"comms\",\"conversationId\":\"c9\"}},{\"key\":\"commit:p1:3424116f7d86e0b0beb721d30772e28776c1a649\",\"ts\":1790000003000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"3424116f7d86e0b0beb721d30772e28776c1a649\",\"branch\":\"fix-it\",\"subject\":\"Docs for ACH-6 under ACH-D3\"}]},{\"id\":\"ACH-D7\",\"citations\":[{\"key\":\"commit:p1:fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"ts\":1790000001000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"branch\":\"feat/ACH-5-login\",\"subject\":\"ACH-5: apply ACH-D1\"}]}]}"
+  },
+  {
+   "op": "decisions",
+   "id": "ACH-6",
+   "status": 200,
+   "body": "{\"issueId\":\"i6\",\"key\":\"ACH-6\",\"decisions\":[{\"id\":\"ACH-D2\",\"citations\":[{\"key\":\"chat:a1.jsonl:e1\",\"ts\":1796000000100,\"source\":\"chat\",\"who\":\"You\",\"where\":\"to Ada\",\"open\":{\"kind\":\"agent\",\"agentId\":\"a1\"}},{\"key\":\"message:m-del\",\"ts\":1796000000020,\"source\":\"message\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"to Bo, handoff\",\"open\":{\"kind\":\"comms\",\"conversationId\":\"c2\"}}]},{\"id\":\"ACH-D3\",\"citations\":[{\"key\":\"post:ch1:po3\",\"ts\":1796000000062,\"source\":\"channel\",\"agentId\":\"a2\",\"who\":\"Bo\",\"where\":\"in #release\",\"open\":{\"kind\":\"channel\",\"channelId\":\"ch1\"}},{\"key\":\"message:m-rep\",\"ts\":1796000000030,\"source\":\"message\",\"agentId\":\"a2\",\"who\":\"Bo\",\"where\":\"to Ada, report\",\"open\":{\"kind\":\"comms\",\"conversationId\":\"c2\"}},{\"key\":\"commit:p1:3424116f7d86e0b0beb721d30772e28776c1a649\",\"ts\":1790000003000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"3424116f7d86e0b0beb721d30772e28776c1a649\",\"branch\":\"fix-it\",\"subject\":\"Docs for ACH-6 under ACH-D3\"}]},{\"id\":\"ACH-D4\",\"citations\":[{\"key\":\"commit:p1:3424116f7d86e0b0beb721d30772e28776c1a649\",\"ts\":1790000003000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"3424116f7d86e0b0beb721d30772e28776c1a649\",\"branch\":\"fix-it\",\"subject\":\"Docs for ACH-6 under ACH-D3\"}]}]}"
+  },
+  {
+   "op": "decisions",
+   "id": "ALL-7",
+   "status": 200,
+   "body": "{\"issueId\":\"i7\",\"key\":\"ALL-7\",\"decisions\":[]}"
+  },
+  {
+   "op": "decisions",
+   "id": "PLN-8",
+   "status": 200,
+   "body": "{\"issueId\":\"i8\",\"key\":\"PLN-8\",\"decisions\":[]}"
+  },
+  {
+   "op": "decisions",
+   "id": "nope",
+   "status": 404,
+   "body": "{\"error\":\"No issue with that id or key.\"}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "ACH-D1",
+   "status": 200,
+   "body": "{\"id\":\"ACH-D1\",\"issues\":[{\"issueId\":\"i5\",\"key\":\"ACH-5\",\"title\":\"Fix the login\",\"citations\":[{\"key\":\"chat:a1.jsonl:e3\",\"ts\":1796000000102,\"source\":\"chat\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"a1\"}},{\"key\":\"post:ch1:po1\",\"ts\":1796000000060,\"source\":\"channel\",\"who\":\"You\",\"where\":\"in #release\",\"open\":{\"kind\":\"channel\",\"channelId\":\"ch1\"}},{\"key\":\"message:m1\",\"ts\":1796000000010,\"source\":\"message\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"to Bo\",\"open\":{\"kind\":\"comms\",\"conversationId\":\"c1\"}},{\"key\":\"commit:p1:fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"ts\":1790000001000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"branch\":\"feat/ACH-5-login\",\"subject\":\"ACH-5: apply ACH-D1\"}]}]}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "ach-d3",
+   "status": 200,
+   "body": "{\"id\":\"ACH-D3\",\"issues\":[{\"issueId\":\"i5\",\"key\":\"ACH-5\",\"title\":\"Fix the login\",\"citations\":[{\"key\":\"chat:gone.jsonl:g1\",\"ts\":1796000000200,\"source\":\"chat\",\"agentId\":\"gone\",\"who\":\"A removed agent\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"gone\"}},{\"key\":\"chat:a1.jsonl:e10\",\"ts\":1796000000108,\"source\":\"chat\",\"agentId\":\"a1\",\"who\":\"Ada\",\"where\":\"in your chat\",\"open\":{\"kind\":\"agent\",\"agentId\":\"a1\"}},{\"key\":\"commit:p1:3424116f7d86e0b0beb721d30772e28776c1a649\",\"ts\":1790000003000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"3424116f7d86e0b0beb721d30772e28776c1a649\",\"branch\":\"fix-it\",\"subject\":\"Docs for ACH-6 under ACH-D3\"}]},{\"issueId\":\"i6\",\"key\":\"ACH-6\",\"title\":\"Write the docs\",\"citations\":[{\"key\":\"post:ch1:po3\",\"ts\":1796000000062,\"source\":\"channel\",\"agentId\":\"a2\",\"who\":\"Bo\",\"where\":\"in #release\",\"open\":{\"kind\":\"channel\",\"channelId\":\"ch1\"}},{\"key\":\"message:m-rep\",\"ts\":1796000000030,\"source\":\"message\",\"agentId\":\"a2\",\"who\":\"Bo\",\"where\":\"to Ada, report\",\"open\":{\"kind\":\"comms\",\"conversationId\":\"c2\"}},{\"key\":\"commit:p1:3424116f7d86e0b0beb721d30772e28776c1a649\",\"ts\":1790000003000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"3424116f7d86e0b0beb721d30772e28776c1a649\",\"branch\":\"fix-it\",\"subject\":\"Docs for ACH-6 under ACH-D3\"}]}]}"
+  },
+  {
+   "op": "issuesFor",
+   "id": " ACH-D7 ",
+   "status": 200,
+   "body": "{\"id\":\"ACH-D7\",\"issues\":[{\"issueId\":\"i5\",\"key\":\"ACH-5\",\"title\":\"Fix the login\",\"citations\":[{\"key\":\"commit:p1:fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"ts\":1790000001000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"fba6655edf23c85f267f44fc4f5c580ab9323bb4\",\"branch\":\"feat/ACH-5-login\",\"subject\":\"ACH-5: apply ACH-D1\"}]}]}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "ACH-D9",
+   "status": 404,
+   "body": "{\"error\":\"There is no decision ACH-D9.\"}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "ACH-N1",
+   "status": 400,
+   "body": "{\"error\":\"Give a decision id such as ACH-D7.\"}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "x",
+   "status": 400,
+   "body": "{\"error\":\"Give a decision id such as ACH-D7.\"}"
+  },
+  {
+   "op": "decisions",
+   "id": "i9",
+   "status": 200,
+   "body": "{\"issueId\":\"i9\",\"key\":\"OLD-9\",\"decisions\":[{\"id\":\"ACH-D12\",\"citations\":[{\"key\":\"commit:p1:f73ba734d5311e853f72b0aba03b4abf630877b4\",\"ts\":1790000004000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"f73ba734d5311e853f72b0aba03b4abf630877b4\",\"branch\":\"OLD-9-move\",\"subject\":\"Move the store, per ACH-D12\"}]}]}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "ACH-D11",
+   "status": 200,
+   "body": "{\"id\":\"ACH-D11\",\"issues\":[]}"
+  },
+  {
+   "op": "issuesFor",
+   "id": "ACH-D12",
+   "status": 200,
+   "body": "{\"id\":\"ACH-D12\",\"issues\":[{\"issueId\":\"i9\",\"key\":\"OLD-9\",\"title\":\"From before the rename\",\"citations\":[{\"key\":\"commit:p1:f73ba734d5311e853f72b0aba03b4abf630877b4\",\"ts\":1790000004000,\"source\":\"commit\",\"who\":\"Ada Lovelace\",\"projectId\":\"p1\",\"hash\":\"f73ba734d5311e853f72b0aba03b4abf630877b4\",\"branch\":\"OLD-9-move\",\"subject\":\"Move the store, per ACH-D12\"}]}]}"
+  }
+ ]
+}

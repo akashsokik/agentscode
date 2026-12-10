@@ -40,7 +40,17 @@ test('NOTICE has the generated Rust section, and RUST-LICENSES.txt its texts', (
   const end = notice.indexOf('End of the Rust crates.');
   assert.ok(begin !== -1 && end > begin, 'run node scripts/rust-notices.mjs');
   assert.ok(notice.slice(begin, end).split('\n').filter(l => /^ {2}- \S+ \S+, /.test(l)).length > 50, 'the crates are listed');
-  assert.match(read('RUST-LICENSES.txt'), /^License texts of the Rust crates in podcode-core and podcode-engines/);
+  // The committed copy may lag behind the generator until release:prepare (ACH-338).
+  assert.match(read('RUST-LICENSES.txt'), /^License texts of the Rust crates in podcode-core/);
+});
+
+test('the notices name every binary PodCode ships (ACH-366)', () => {
+  const generator = read('scripts/rust-notices.mjs');
+  assert.match(generator, /const BINARIES = 'podcode-core, podcode-engines and podcode-mcp';/);
+  assert.match(generator, /`Compiled into \$\{BINARIES\}\. /);
+  assert.match(generator, /`License texts of the Rust crates in \$\{BINARIES\} \(ACH-327\)\.`/);
+  // The binaries the package takes from the Rust build (package.json's extra resources).
+  for (const binary of ['podcode-core', 'podcode-engines', 'podcode-mcp']) assert.ok(read('package.json').includes(`"${binary}"`), `${binary} ships`);
 });
 
 test('the package takes the notices from out/, and verify-package checks the packaged copies', () => {

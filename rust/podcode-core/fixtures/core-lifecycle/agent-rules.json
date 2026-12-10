@@ -1,0 +1,1994 @@
+{
+  "fromId": [
+    {
+      "id": "",
+      "look": {
+        "shape": "tile",
+        "color": "indigo",
+        "eyes": "round"
+      }
+    },
+    {
+      "id": "a",
+      "look": {
+        "shape": "almond",
+        "color": "violet",
+        "eyes": "wide"
+      }
+    },
+    {
+      "id": "6f1c2b0e-1d2c-4f7a-9a0b-1c2d3e4f5a6b",
+      "look": {
+        "shape": "tile",
+        "color": "sky",
+        "eyes": "round"
+      }
+    },
+    {
+      "id": "agent-ada",
+      "look": {
+        "shape": "bean",
+        "color": "olive",
+        "eyes": "wide"
+      }
+    },
+    {
+      "id": "Ünïcode 😀",
+      "look": {
+        "shape": "arch",
+        "color": "rose",
+        "eyes": "tall"
+      }
+    }
+  ],
+  "clean": [
+    {
+      "value": null,
+      "look": null
+    },
+    {
+      "value": "x",
+      "look": null
+    },
+    {
+      "value": {},
+      "look": null
+    },
+    {
+      "value": {
+        "shape": "disc",
+        "color": "teal",
+        "eyes": "round"
+      },
+      "look": {
+        "shape": "disc",
+        "color": "teal",
+        "eyes": "round"
+      }
+    },
+    {
+      "value": {
+        "shape": "circle",
+        "color": "rose",
+        "eyes": "tall",
+        "extra": 1
+      },
+      "look": {
+        "shape": "disc",
+        "color": "rose",
+        "eyes": "tall"
+      }
+    },
+    {
+      "value": {
+        "shape": "disc",
+        "color": "nope",
+        "eyes": "round"
+      },
+      "look": null
+    },
+    {
+      "value": {
+        "shape": "block",
+        "color": "teal",
+        "eyes": "wide"
+      },
+      "look": {
+        "shape": "block",
+        "color": "teal",
+        "eyes": "wide"
+      }
+    },
+    {
+      "value": {
+        "shape": "bucket",
+        "color": "violet",
+        "eyes": "round"
+      },
+      "look": {
+        "shape": "bucket",
+        "color": "violet",
+        "eyes": "round"
+      }
+    }
+  ],
+  "superPair": [
+    {
+      "shape": "disc",
+      "color": "violet",
+      "is": false
+    },
+    {
+      "shape": "disc",
+      "color": "teal",
+      "is": false
+    },
+    {
+      "shape": "block",
+      "color": "violet",
+      "is": true
+    },
+    {
+      "shape": "block",
+      "color": "teal",
+      "is": true
+    },
+    {
+      "shape": "bucket",
+      "color": "violet",
+      "is": true
+    },
+    {
+      "shape": "bucket",
+      "color": "teal",
+      "is": false
+    }
+  ],
+  "agentLooks": [
+    {
+      "agent": {
+        "id": "a1",
+        "role": "super",
+        "avatar": {
+          "shape": "disc",
+          "color": "teal",
+          "eyes": "round"
+        }
+      },
+      "look": {
+        "shape": "block",
+        "color": "violet",
+        "eyes": "round"
+      }
+    },
+    {
+      "agent": {
+        "id": "a2",
+        "avatar": {
+          "shape": "bucket",
+          "color": "violet",
+          "eyes": "round"
+        }
+      },
+      "look": {
+        "shape": "bucket",
+        "color": "indigo",
+        "eyes": "round"
+      }
+    },
+    {
+      "agent": {
+        "id": "a3",
+        "avatar": {
+          "shape": "block",
+          "color": "rose",
+          "eyes": "wide"
+        }
+      },
+      "look": {
+        "shape": "bucket",
+        "color": "rose",
+        "eyes": "wide"
+      }
+    },
+    {
+      "agent": {
+        "id": "a4"
+      },
+      "look": {
+        "shape": "pentagon",
+        "color": "orange",
+        "eyes": "tall"
+      }
+    },
+    {
+      "agent": {
+        "id": "a5",
+        "avatar": {
+          "shape": "pebble",
+          "color": "sky",
+          "eyes": "tall"
+        }
+      },
+      "look": {
+        "shape": "bean",
+        "color": "sky",
+        "eyes": "tall"
+      }
+    }
+  ],
+  "takenSets": [
+    [],
+    [
+      {
+        "shape": "disc",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "orange",
+        "eyes": "round"
+      }
+    ],
+    [
+      {
+        "shape": "disc",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "disc",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "pentagon",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "pick",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "tile",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "dome",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "bean",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "arch",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "almond",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "slice",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "bucket",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "kite",
+        "color": "pink",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "teal",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "orange",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "indigo",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "violet",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "rose",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "amber",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "green",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "sky",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "coral",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "slate",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "olive",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "plum",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "red",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "yellow",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "mint",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "cyan",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "magenta",
+        "eyes": "round"
+      },
+      {
+        "shape": "cloud",
+        "color": "pink",
+        "eyes": "round"
+      }
+    ]
+  ],
+  "randoms": [
+    [
+      0
+    ],
+    [
+      0.5,
+      0.25,
+      0.99
+    ],
+    [
+      0.999999,
+      0.1,
+      0.7
+    ]
+  ],
+  "fresh": [
+    {
+      "taken": 0,
+      "random": 0,
+      "look": {
+        "shape": "disc",
+        "color": "teal",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 0,
+      "random": 1,
+      "look": {
+        "shape": "bean",
+        "color": "pink",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 0,
+      "random": 2,
+      "look": {
+        "shape": "cloud",
+        "color": "pink",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 1,
+      "random": 0,
+      "look": {
+        "shape": "pentagon",
+        "color": "indigo",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 1,
+      "random": 1,
+      "look": {
+        "shape": "arch",
+        "color": "slate",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 1,
+      "random": 2,
+      "look": {
+        "shape": "cloud",
+        "color": "pink",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 2,
+      "random": 0,
+      "look": {
+        "shape": "disc",
+        "color": "teal",
+        "eyes": "round"
+      }
+    },
+    {
+      "taken": 2,
+      "random": 1,
+      "look": {
+        "shape": "arch",
+        "color": "rose",
+        "eyes": "wide"
+      }
+    },
+    {
+      "taken": 2,
+      "random": 2,
+      "look": {
+        "shape": "cloud",
+        "color": "orange",
+        "eyes": "wide"
+      }
+    }
+  ],
+  "projectIds": [
+    {
+      "raw": "<undefined>",
+      "legacy": "<undefined>",
+      "ids": "<undefined>"
+    },
+    {
+      "raw": null,
+      "legacy": "x",
+      "ids": null
+    },
+    {
+      "raw": "<undefined>",
+      "legacy": "p1",
+      "ids": [
+        "p1"
+      ]
+    },
+    {
+      "raw": "<undefined>",
+      "legacy": "",
+      "ids": "<undefined>"
+    },
+    {
+      "raw": [],
+      "legacy": "<undefined>",
+      "ids": "<undefined>"
+    },
+    {
+      "raw": [
+        "a",
+        "",
+        "a",
+        "b",
+        3
+      ],
+      "legacy": "<undefined>",
+      "ids": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "raw": "p2",
+      "legacy": "ignored",
+      "ids": [
+        "p2"
+      ]
+    },
+    {
+      "raw": 7,
+      "legacy": "<undefined>",
+      "ids": "<undefined>"
+    },
+    {
+      "raw": "<undefined>",
+      "legacy": null,
+      "ids": null
+    }
+  ],
+  "engines": [
+    {
+      "engine": "claude",
+      "info": null,
+      "beyond": false,
+      "problem": "Claude Code is not installed on this machine."
+    },
+    {
+      "engine": "codex",
+      "info": {
+        "available": false,
+        "path": null,
+        "version": null
+      },
+      "beyond": false,
+      "problem": "Codex is not installed on this machine."
+    },
+    {
+      "engine": "claude",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "1.0.0"
+      },
+      "beyond": true,
+      "problem": null
+    },
+    {
+      "engine": "antigravity",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "1.5.20"
+      },
+      "beyond": false,
+      "problem": "Antigravity 1.5.21 or newer is needed (found 1.5.20). Run `agy update`, then restart PodCode."
+    },
+    {
+      "engine": "antigravity",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "1.5.21"
+      },
+      "beyond": false,
+      "problem": null
+    },
+    {
+      "engine": "antigravity",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "weird"
+      },
+      "beyond": false,
+      "problem": null
+    },
+    {
+      "engine": "orcacode",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "0.9.9"
+      },
+      "beyond": false,
+      "problem": "OrcaCode 0.10.0 or newer is needed (found 0.9.9). Run `orcacode update`, then restart PodCode."
+    },
+    {
+      "engine": "orcacode",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "0.10.0"
+      },
+      "beyond": true,
+      "problem": "This OrcaCode cannot work in more than one project: its file tools only reach the folder it runs in. Give the agent one project, or once an OrcaCode with --add-dir is out, run `orcacode update` and restart PodCode."
+    },
+    {
+      "engine": "orcacode",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": "0.10.0",
+        "addDir": true
+      },
+      "beyond": true,
+      "problem": null
+    },
+    {
+      "engine": "orcacode",
+      "info": {
+        "available": true,
+        "path": "/x",
+        "version": ""
+      },
+      "beyond": false,
+      "problem": null
+    }
+  ],
+  "versions": [
+    {
+      "a": "1.2.3",
+      "b": "1.2.4",
+      "below": true
+    },
+    {
+      "a": "1.10.0",
+      "b": "1.9.0",
+      "below": false
+    },
+    {
+      "a": "1.2",
+      "b": "1.2.0",
+      "below": false
+    },
+    {
+      "a": "v1.2.3",
+      "b": "1.2.4",
+      "below": false
+    },
+    {
+      "a": "1.2.3-beta",
+      "b": "1.2.4",
+      "below": true
+    },
+    {
+      "a": "1.2.3",
+      "b": "1.2.3",
+      "below": false
+    },
+    {
+      "a": "2.0.0x",
+      "b": "2.0.1",
+      "below": true
+    }
+  ],
+  "catalog": {
+    "defaultLabel": "Fast",
+    "defaultEffort": null,
+    "efforts": [],
+    "discovered": true,
+    "models": [
+      {
+        "value": "m1",
+        "label": "Fast",
+        "serviceTiers": [
+          {
+            "id": "flex",
+            "label": "Flex"
+          }
+        ]
+      },
+      {
+        "value": "m2",
+        "label": "Big"
+      }
+    ]
+  },
+  "tiers": [
+    {
+      "model": "",
+      "tiers": [
+        {
+          "id": "flex",
+          "label": "Flex"
+        }
+      ]
+    },
+    {
+      "model": "m1",
+      "tiers": [
+        {
+          "id": "flex",
+          "label": "Flex"
+        }
+      ]
+    },
+    {
+      "model": "m2",
+      "tiers": []
+    },
+    {
+      "model": "nope",
+      "tiers": []
+    }
+  ],
+  "teams": [
+    [
+      {
+        "id": "a1",
+        "role": "super",
+        "avatar": {
+          "shape": "disc",
+          "color": "teal",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "a2",
+        "avatar": {
+          "shape": "bucket",
+          "color": "violet",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "a3",
+        "avatar": {
+          "shape": "block",
+          "color": "rose",
+          "eyes": "wide"
+        }
+      },
+      {
+        "id": "a4"
+      },
+      {
+        "id": "a5",
+        "avatar": {
+          "shape": "pebble",
+          "color": "sky",
+          "eyes": "tall"
+        }
+      }
+    ],
+    [
+      {
+        "id": "b1",
+        "avatar": {
+          "shape": "circle",
+          "color": "teal",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "b2",
+        "avatar": {
+          "shape": "squircle",
+          "color": "orange",
+          "eyes": "tall",
+          "extra": true
+        }
+      },
+      {
+        "id": "b3",
+        "avatar": {
+          "shape": "triangle",
+          "color": "nope",
+          "eyes": "wide"
+        }
+      },
+      {
+        "id": "b4",
+        "avatar": null
+      },
+      {
+        "id": "b5",
+        "role": "super"
+      },
+      {
+        "id": "b6"
+      },
+      {
+        "id": "b7",
+        "avatar": "disc"
+      },
+      {
+        "id": "b8",
+        "avatar": {
+          "shape": "tile",
+          "color": "rose",
+          "eyes": "round",
+          "extra": 1
+        }
+      },
+      {
+        "id": "b9",
+        "avatar": {
+          "shape": "pebble",
+          "color": "green",
+          "eyes": "round"
+        }
+      },
+      {
+        "id": "b10",
+        "role": "super",
+        "avatar": {
+          "shape": "blob",
+          "color": "violet",
+          "eyes": "round"
+        }
+      }
+    ]
+  ],
+  "looks": [
+    {
+      "team": 0,
+      "isLook": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "migrated": [
+        [
+          "a5",
+          {
+            "shape": "bean",
+            "color": "sky",
+            "eyes": "tall"
+          }
+        ]
+      ],
+      "assigned": [
+        {
+          "random": 0,
+          "looks": [
+            [
+              "a4",
+              {
+                "shape": "disc",
+                "color": "teal",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 1,
+          "looks": [
+            [
+              "a4",
+              {
+                "shape": "arch",
+                "color": "teal",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 2,
+          "looks": [
+            [
+              "a4",
+              {
+                "shape": "cloud",
+                "color": "pink",
+                "eyes": "round"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "team": 1,
+      "isLook": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false
+      ],
+      "migrated": [
+        [
+          "b1",
+          {
+            "shape": "disc",
+            "color": "teal",
+            "eyes": "round"
+          }
+        ],
+        [
+          "b2",
+          {
+            "shape": "tile",
+            "color": "orange",
+            "eyes": "tall"
+          }
+        ],
+        [
+          "b9",
+          {
+            "shape": "bean",
+            "color": "green",
+            "eyes": "round"
+          }
+        ],
+        [
+          "b10",
+          {
+            "shape": "cloud",
+            "color": "violet",
+            "eyes": "round"
+          }
+        ]
+      ],
+      "assigned": [
+        {
+          "random": 0,
+          "looks": [
+            [
+              "b3",
+              {
+                "shape": "pentagon",
+                "color": "indigo",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b4",
+              {
+                "shape": "pick",
+                "color": "violet",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b6",
+              {
+                "shape": "dome",
+                "color": "amber",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b7",
+              {
+                "shape": "arch",
+                "color": "sky",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 1,
+          "looks": [
+            [
+              "b3",
+              {
+                "shape": "almond",
+                "color": "olive",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b4",
+              {
+                "shape": "cloud",
+                "color": "magenta",
+                "eyes": "tall"
+              }
+            ],
+            [
+              "b6",
+              {
+                "shape": "pick",
+                "color": "yellow",
+                "eyes": "wide"
+              }
+            ],
+            [
+              "b7",
+              {
+                "shape": "arch",
+                "color": "pink",
+                "eyes": "round"
+              }
+            ]
+          ]
+        },
+        {
+          "random": 2,
+          "looks": [
+            [
+              "b3",
+              {
+                "shape": "cloud",
+                "color": "pink",
+                "eyes": "round"
+              }
+            ],
+            [
+              "b4",
+              {
+                "shape": "slice",
+                "color": "plum",
+                "eyes": "wide"
+              }
+            ],
+            [
+              "b6",
+              {
+                "shape": "pentagon",
+                "color": "yellow",
+                "eyes": "wide"
+              }
+            ],
+            [
+              "b7",
+              {
+                "shape": "kite",
+                "color": "magenta",
+                "eyes": "round"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

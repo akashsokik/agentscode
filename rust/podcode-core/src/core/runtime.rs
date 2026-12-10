@@ -39,11 +39,32 @@ pub trait Service: Send + Sync {
 
 /// Every service this build has, in start order. A wiring slice appends its own (ACH-N220).
 pub fn services() -> Vec<Arc<dyn Service>> {
+    let issues = Arc::new(super::issues::IssuesService::default());
+    let comms = Arc::new(super::comms::CommsService::new(issues.clone()));
     vec![
-        // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view.
-        Arc::new(super::issues::IssuesService::default()),
+        // R11-5a (ACH-343): the issues backlog, routines and asks, and the SuperAgent's view. First:
+        // it reads the project codes from the Store as it starts (try_lock), before a later service's
+        // start spawns a task that takes the Store (ACH-380).
+        issues.clone(),
+        // R11-4 (ACH-342): mail, delegation and channels on the core's Store.
+        comms.clone(),
+        // R11-5c (ACH-363): the issue tools over /api/comms, on the issues and mail above.
+        Arc::new(super::issue_tools::IssueToolsService::new(issues.clone(), comms)),
+        // R11-8 (ACH-347): memory, the profile, dreams, walkthroughs and attachments.
+        Arc::new(super::dreams::DreamsService::default()),
+        // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
+        Arc::new(super::refs::RefsService::default()),
+        // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
+        Arc::new(super::routes::RoutesService::default()),
+        // R11-15 (ACH-377): the decisions an issue cites, and the issues that cite a decision.
+        Arc::new(super::issue_links::IssueLinksService::new(issues)),
     ]
 }
+
+/// How often a dirty Store is written: TypeScript's Store writes 150 ms after a save (ACH-342).
+pub const FLUSH_EVERY: std::time::Duration = std::time::Duration::from_millis(150);
+/// After a failed write, the next try waits this long, so a full disk is not hammered every tick.
+pub const FLUSH_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub struct Runtime {
     pub data_dir: PathBuf,
@@ -52,12 +73,19 @@ pub struct Runtime {
     pub hub: Arc<CoreHub>,
     pub router: CoreRouter,
     health: RwLock<Option<HealthCounts>>,
+    /// What the snapshot shows beyond the Store: engines, models, the other slices' views (ACH-345).
+    pub presentation: super::routes::Presentation,
+    /// A window has used the user's key (or a browser session) this run: /api/health's `window`
+    /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
+    window: std::sync::atomic::AtomicBool,
 }
 
 impl Runtime {
     /// The core on `data_dir`, with `services` registered and started. The caller holds the lock.
     pub fn boot(data_dir: &Path, services: Vec<Arc<dyn Service>>) -> Result<Arc<Runtime>, String> {
-        let store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        let mut store = Store::open(data_dir).map_err(|e| format!("cannot open the Store in {}: {e}", data_dir.display()))?;
+        // manager.ts init's looks and project codes, before anything reads the Store (ACH-380).
+        super::lifecycle::at_boot(&mut store, data_dir);
         let mut router = CoreRouter::default();
         // GET /api/health is the core's own from the start: scripts and the contract harness read it
         // to know the server (and the core) is up.
@@ -76,10 +104,48 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None) });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
+        Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
         Ok(core)
+    }
+
+    /// Writes state.json now if a command changed the Store since the last write (`Store::save`
+    /// marks it dirty); true when it wrote. A failed write leaves it dirty for the next try (ACH-342).
+    pub async fn flush(&self) -> std::io::Result<bool> {
+        let mut store = self.store.lock().await;
+        if !store.dirty() { return Ok(false); }
+        match store.flush() {
+            Ok(()) => Ok(true),
+            Err(err) => {
+                store.save();
+                Err(err)
+            }
+        }
+    }
+
+    /// The Store's write lifecycle (ACH-342): a dirty Store is written on the next FLUSH_EVERY tick,
+    /// so a burst of saves is one write, as TypeScript's 150 ms save; main.rs flushes once more on
+    /// the way out. Ends with the runtime. Without a tokio runtime (a plain unit test) nothing runs.
+    fn start_flushing(core: &Arc<Runtime>) {
+        let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
+        let weak = Arc::downgrade(core);
+        handle.spawn(async move {
+            // The first tick one period on, not at once: the services read the Store as they start
+            // (try_lock) and must find it free (ACH-380).
+            let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + FLUSH_EVERY, FLUSH_EVERY);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let Some(core) = weak.upgrade() else { return };
+                if let Err(err) = core.flush().await {
+                    eprintln!("podcode-core: could not save {}: {err}; trying again in {} s", core.data_dir.join("state.json").display(), FLUSH_RETRY.as_secs());
+                    drop(core);
+                    tokio::time::sleep(FLUSH_RETRY).await;
+                }
+            }
+        });
     }
 
     /// Supplies /api/health's counts beyond the agents' statuses (the turn loop, the window).
@@ -89,6 +155,7 @@ impl Runtime {
     async fn health(&self) -> Response<Body> {
         let agents: Vec<Value> = self.store.lock().await.agents().cloned().collect();
         let (asking, queued, held, window, renderer) = self.health.read().unwrap().as_ref().map(|f| f()).unwrap_or((0, 0, 0, false, Value::Null));
+        let window = window || self.window.load(std::sync::atomic::Ordering::Relaxed);
         let body = podcode_core::core_routes::boot::health(&agents, asking, queued, held, window, renderer);
         full(StatusCode::OK, "application/json; charset=utf-8", body.to_string())
     }
@@ -99,7 +166,7 @@ impl Runtime {
     #[allow(clippy::result_large_err)]
     pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
         let mut response = match super::router::lane(&req) {
-            Lane::Hub => self.socket(req, ctx.upstream).await,
+            Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
@@ -113,23 +180,52 @@ impl Runtime {
     /// owns, goes to the core router. Never to TypeScript.
     async fn core_route(&self, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Response<Body> {
         let mut req = req;
+        let user = self.user(&req, ctx).await;
         let family = if super::router::is_core_only(req.uri().path()) { None } else { families.iter().find(|f| f.owns(&req)) };
         if let Some(family) = family {
-            if ctx.authorized(&req) || (family.checks_caller(&req) && ctx.caller_gate(&req)) {
+            let allowed = user || (family.checks_caller(&req) && ctx.caller_gate(&req));
+            if allowed {
+                // TypeScript's guards come before any route, a family's too (ACH-364).
+                if let Some(refused) = super::router::refuse(&req, ctx, allowed) {
+                    return refused;
+                }
                 match family.handle(req, ctx).await {
                     Ok(response) => return response,
                     Err(declined) => req = declined,
                 }
             }
         }
-        self.router.dispatch(req, ctx).await
+        // A project the core removed: what the families keep for it ends (its terminals' shells).
+        let removed_project = (req.method() == hyper::Method::DELETE)
+            .then(|| req.uri().path().strip_prefix("/api/projects/").map(|id| id.trim_end_matches('/').to_string()))
+            .flatten()
+            .filter(|id| !id.is_empty() && !id.contains('/'));
+        let response = self.router.dispatch_as(req, ctx, user).await;
+        if let Some(id) = removed_project.filter(|_| response.status() == StatusCode::NO_CONTENT) {
+            for family in families { family.project_removed(&id); }
+        }
+        response
+    }
+
+    /// Whether the request is the user's: the desktop key, or a browser's sign-in session. Sessions
+    /// are TypeScript's (the auth lane until R13), so the core asks it: /api/front/check passes
+    /// TypeScript's own guards only for a caller UserKey.allows (ACH-266). Either way the window
+    /// counts as signed in, as UserKey.allows records it.
+    async fn user(&self, req: &Request<Incoming>, ctx: &Context) -> bool {
+        let user = ctx.authorized(req) || match req.headers().get("x-podcode-user").and_then(|v| v.to_str().ok()).filter(|t| !t.is_empty() && t.len() <= 256) {
+            // Only on this machine's loopback, where the guards would let it on (caller_gate).
+            Some(token) if ctx.caller_gate(req) => session_ok(ctx.upstream, token).await,
+            _ => false,
+        };
+        if user { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
+        user
     }
 
     /// The event stream. TypeScript's guard sees the handshake first and decides (the user's key, a
     /// socket ticket it issued, the origin), as for /ws/terminal (R7); on its 101 the page's socket
     /// is served by the core hub and TypeScript's side is dropped, so its stale snapshot never reaches
     /// the page.
-    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16) -> Response<Body> {
+    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16, dist: Option<PathBuf>) -> Response<Body> {
         let client_side = hyper::upgrade::on(&mut req);
         let mut sender = match proxy::connect::<Incoming>(upstream).await {
             Ok(sender) => sender,
@@ -142,13 +238,17 @@ impl Runtime {
         if response.status() != StatusCode::SWITCHING_PROTOCOLS {
             return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
         }
+        // TypeScript's guard let the window in: it is signed in (UserKey.allows, redeemSocketTicket).
+        self.window.store(true, std::sync::atomic::Ordering::Relaxed);
         let upstream_side = hyper::upgrade::on(&mut response);
-        let hub = self.hub.clone();
+        let core = self.clone();
         tokio::spawn(async move {
             let (client, upstream) = tokio::join!(client_side, upstream_side);
             drop(upstream);
             if let Ok(client) = client {
-                hub.serve(TokioIo::new(client), None).await;
+                // The first frames, as server/app.ts sends them on connect (ACH-345).
+                let (id, rx) = core.join_events(dist).await;
+                core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
             }
         });
         // TypeScript's 101 (its accept value fits the page's key), without an extension: the core
@@ -157,6 +257,19 @@ impl Runtime {
         parts.headers.remove(SEC_WEBSOCKET_EXTENSIONS);
         Response::from_parts(parts, http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
     }
+}
+
+/// Whether TypeScript takes `token` as the user's (a browser session): its guards answer
+/// /api/front/check with 200 only for a caller UserKey.allows.
+async fn session_ok(upstream: u16, token: &str) -> bool {
+    let Ok(mut sender) = proxy::connect::<http_body_util::Full<bytes::Bytes>>(upstream).await else { return false };
+    let Ok(request) = Request::post("/api/front/check")
+        .header(hyper::header::HOST, format!("127.0.0.1:{upstream}"))
+        .header(hyper::header::CONTENT_TYPE, "application/json")
+        .header("x-podcode-user", token)
+        .body(http_body_util::Full::new(bytes::Bytes::from_static(b"{}")))
+    else { return false };
+    matches!(sender.send_request(request).await, Ok(response) if response.status() == StatusCode::OK)
 }
 
 #[cfg(test)]

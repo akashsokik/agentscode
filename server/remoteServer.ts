@@ -30,6 +30,7 @@ import type { ServerEvent } from '../shared/types.ts';
 import type { Terminals } from './terminals.ts';
 import { UsageTracker } from './usage.ts';
 import { sendId } from '../shared/sendId.ts';
+import type { UserAuth } from './userAuth.ts';
 
 /**
  * The remote listener (ACH-85, docs/ACH-85-threat-model.md, docs/ACH-85-remote-api.md): a second
@@ -257,7 +258,67 @@ class DeviceConnections {
   }
 }
 
+/** The device header podcode-core puts on what it forwards from the LAN listener (ACH-373). */
+export const DEVICE_HEADER = 'x-podcode-device';
+/** Where the internal remote app is mounted on the local server when podcode-core owns the listener. */
+export const INTERNAL_REMOTE_PREFIX = '/__remote';
+const REVOKED_PATH = /^\/revoked\/(dev_[0-9a-f]{16})$/;
+/** podcode-core asks once who answers its devices' hello and pairing (ACH-373): GET, with the user key. */
+export const IDENTITY_PATH = '/identity';
+
+/** os.hostname(), process.platform and serverBuild(): who answers a paired device, as hello says it. */
+export function remoteIdentity(distDir: string | undefined): { machine: string; platform: NodeJS.Platform; server: RemoteServerBuild } {
+  return { machine: os.hostname(), platform: process.platform, server: serverBuild(distDir) };
+}
+
+/**
+ * A device as remote.json has it, read fresh and read only (ACH-373): with the "remote" family on,
+ * podcode-core is remote.json's one writer, so this server never loads it into a RemoteAccess (whose
+ * load moves a bad file aside) and never verifies a token (which records when the device was seen).
+ */
+export function deviceFromFile(dataDir: string, id: unknown): RemoteDevice | null {
+  if (typeof id !== 'string' || !/^dev_[0-9a-f]{16}$/.test(id)) return null;
+  try {
+    const data = JSON.parse(fs.readFileSync(path.join(dataDir, 'remote.json'), 'utf8')) as { devices?: unknown };
+    const found = (Array.isArray(data.devices) ? data.devices : []).find((d: { id?: unknown }) => d && d.id === id) as Record<string, unknown> | undefined;
+    if (!found) return null;
+    return {
+      id,
+      name: typeof found.name === 'string' ? found.name : '',
+      createdAt: Number(found.createdAt) || 0,
+      lastSeenAt: typeof found.lastSeenAt === 'number' ? found.lastSeenAt : null,
+      lastAddress: typeof found.lastAddress === 'string' ? found.lastAddress.slice(0, 64) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The remote app behind podcode-core's LAN listener (ACH-373): mounted at INTERNAL_REMOTE_PREFIX on the local server. */
+export interface InternalRemote {
+  readonly app: express.Express;
+  /** A socket podcode-core forwards, its path without the prefix. */
+  upgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): void;
+  close(): Promise<void>;
+}
+
+/**
+ * The remote app alone, for podcode-core's LAN listener (ACH-373, R12d). podcode-core checks Host,
+ * Origin and the device token, answers pairing, hello and prove, and forwards only remote routes,
+ * as the device. Here every request and socket must carry the user key and the device's id in
+ * DEVICE_HEADER, the device must be in remote.json, or it is 403: nothing is ever served as a
+ * device without both (fail closed). `POST /revoked/:id` (the user key alone) ends a device's
+ * connections, terminals, tabs and mail state when podcode-core revokes it.
+ */
+export function createInternalRemote(deps: RemoteServerDeps, internal: { auth: UserAuth; dataDir: string }): InternalRemote {
+  return listener(deps, { address: '127.0.0.1', port: 0 }, internal) as InternalRemote;
+}
+
 export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBinding): RemoteServer {
+  return listener(deps, binding, null) as RemoteServer;
+}
+
+function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { auth: UserAuth; dataDir: string } | null): RemoteServer | InternalRemote {
   const { manager, hub, terminals, access } = deps;
   const expectedHost = hostFor(binding.address, binding.port).toLowerCase();
   const ownOrigin = `http://${expectedHost}`;
@@ -276,7 +337,33 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   app.disable('x-powered-by');
   app.disable('etag');
   app.set('case sensitive routing', true);
-  app.use((req: Request, res: Response, next: NextFunction) => {
+  if (internal) {
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!internal.auth.allows(req.headers)) {
+        res.status(403).json({ error: 'Only PodCode\u2019s own front door may forward a paired device\u2019s request.' });
+        return;
+      }
+      const revoked = req.method === 'POST' ? REVOKED_PATH.exec(req.path)?.[1] : undefined;
+      if (revoked) {
+        revokeDevice(revoked);
+        res.status(204).end();
+        return;
+      }
+      if (req.method === 'GET' && req.path === IDENTITY_PATH) {
+        res.json(remoteIdentity(deps.distDir));
+        return;
+      }
+      const device = deviceFromFile(internal.dataDir, req.headers[DEVICE_HEADER]);
+      if (!device) {
+        res.status(403).json({ error: 'No paired device named on this forwarded request.' });
+        return;
+      }
+      res.locals.device = device;
+      connections.trackSocket(device.id, req.socket);
+      next();
+    });
+  } else app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!hostOk(req.headers.host)) {
       res.status(403).json({ error: 'This PodCode answers only on its own address.' });
@@ -302,7 +389,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   });
 
   // The pairing exchange: rate-limited per peer address (the socket's, never a forwarded header) and in total.
-  app.post(PAIR_PATH, (req: Request, res: Response, next: NextFunction) => {
+  if (!internal) app.post(PAIR_PATH, (req: Request, res: Response, next: NextFunction) => {
     const wait = access.pairAttempt(peerOf(req.socket) ?? 'unknown');
     if (wait === null) return next();
     res.status(429).setHeader('Retry-After', String(wait)).json({ error: `Too many pairing attempts. Try again in ${wait} s.` });
@@ -320,13 +407,13 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
 
   app.use(express.json({ limit: '2mb' }));
   // A paired client checks its token and learns which Mac it reached.
-  app.get(HELLO_PATH, (_req: Request, res: Response) => {
+  if (!internal) app.get(HELLO_PATH, (_req: Request, res: Response) => {
     const hello: RemoteHello = { device: deviceOf(res), machine: os.hostname(), capabilities: [...REMOTE_CAPABILITIES], instanceId: access.instanceId(), platform: process.platform, apiVersion: REMOTE_API_VERSION, server: serverBuild(deps.distDir) };
     res.json(hello);
   });
   // Proof that this PodCode holds another device's secret, answered as this listener's own address,
   // so a client can tell a machine that moved address from one that merely claims its instance id.
-  app.post(PROVE_PATH, (req: Request, res: Response) => {
+  if (!internal) app.post(PROVE_PATH, (req: Request, res: Response) => {
     const proof = access.prove(req.body?.deviceId, expectedHost, req.body?.nonce);
     if (!proof) {
       res.status(404).json({ error: 'No such device here.' });
@@ -336,7 +423,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   });
   // An agent's settings: every field a local PATCH takes, checked by the shared route as locally
   // (ACH-93, ACH-D129); on the SuperAgent only what the composer's picker changes.
-  app.patch('/api/agents/:id', (req: Request, res: Response, next: NextFunction) => {
+  app.patch('/api/agents/:id', async (req: Request, res: Response, next: NextFunction) => {
     const body: unknown = req.body;
     const fields = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : null;
     if (!fields) {
@@ -348,7 +435,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       res.status(403).json({ error: `Not accepted from a paired machine: ${refused.slice(0, 5).join(', ')}.`, code: 'field-not-allowed' });
       return;
     }
-    const isSuper = manager.coreReads.agents().some(agent => agent.id === req.params.id && agent.role === 'super');
+    const isSuper = (await manager.coreReads.load()).agents().some(agent => agent.id === req.params.id && agent.role === 'super');
     const beyond = fields.filter(field => !(REMOTE_SUPER_FIELDS as readonly string[]).includes(field));
     if (isSuper && beyond.length) {
       res.status(403).json({ error: `The SuperAgent's ${beyond.slice(0, 5).join(', ')} can only be changed on its own machine.`, code: 'super-not-allowed' });
@@ -420,7 +507,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const raw = req.query.worktree;
     const cleanup = raw === undefined || raw === '' ? 'keep' : raw;
     if (cleanup !== 'keep' && cleanup !== 'remove' && cleanup !== 'discard') throw new HttpError(400, 'Unknown worktree option.');
-    if (manager.coreReads.agents().some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
+    if ((await manager.coreReads.load()).agents().some(agent => agent.id === id && agent.role === 'super')) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent can only be removed on its own machine.');
     await manager.remove(id, cleanup);
     res.status(204).end();
   });
@@ -447,10 +534,20 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     res.json(listing);
   });
   // The SuperAgent's memory, dreams and soul stay on this Mac: 403 for each of these routes, as its removal is.
-  const isSuper = (id: unknown) => typeof id === 'string' && manager.coreReads.agents().some(agent => agent.id === id && agent.role === 'super');
+  const superIn = (agents: { id: string; role: string }[], id: unknown) => typeof id === 'string' && agents.some(agent => agent.id === id && agent.role === 'super');
+  // For each event, as last read (an event can't wait for a read): when nothing could be read yet,
+  // every agent counts as the SuperAgent, so its local events never leak (ACH-365).
+  const isSuper = (id: unknown) => {
+    try { return superIn(manager.coreReads.agents(), id); } catch { return true; }
+  };
+  // core=ts checks at once, as before; core=rust reads the core first (a 503 when it can't answer).
   const notTheSuper = (req: Request, res: Response, next: NextFunction) => {
-    if (isSuper(req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
-    next();
+    const check = (agents: { id: string; role: string }[]) => {
+      if (superIn(agents, req.params.id)) return refuse(res, 403, 'super-not-allowed', 'The SuperAgent\u2019s memory, dreams and soul are kept on its own machine.');
+      next();
+    };
+    if (!manager.coreIsRust) return check(manager.coreReads.agents());
+    manager.coreReads.load().then(view => check(view.agents()), next);
   };
   for (const [method, route] of SUPER_LOCAL_ROUTES) app[method](route, notTheSuper);
   // An agent's dreams without what they learned about the user (ACH-100, ACH-D130; user.md stays here).
@@ -489,7 +586,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
         return refuse(res, 429, 'too-many-conversations', capped.message);
       }
     }
-    const framed = frameRemoteMessage(input, manager.coreReads.agents(), device.name);
+    const framed = frameRemoteMessage(input, (await manager.coreReads.load()).agents(), device.name);
     if (!framed.ok) return refuse(res, framed.status, framed.code, framed.message);
     const message = framed.message;
     const sent = deps.core ? await deps.core.peerMessage(device.id, message) : manager.peerMessage(device.id, message);
@@ -535,7 +632,7 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   const stopFrames = manager.browser.onFrame((tabId, bytes) => streams.frame(tabId, bytes));
   const stopNotices = manager.browser.onNotice((tabId, text) => streams.notice(tabId, text));
 
-  server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
+  const onUpgrade = (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     socket.on('error', () => socket.destroy());
     const refuse = (status: number, body?: object) => {
       const text = body ? JSON.stringify(body) : '';
@@ -548,13 +645,21 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
     const browserTabId = /^\/ws\/browser\/([\w-]{1,64})$/.exec(pathname)?.[1];
     // The event feed, terminals and agents' browser tabs only; never /browser-bridge or anything else.
     if (pathname !== '/ws' && !terminalId && !browserTabId) return refuse(404);
-    if (!hostOk(req.headers.host) || !originOk(req.headers.origin)) return refuse(403);
-    const offered = offeredProtocols(req.headers['sec-websocket-protocol']);
-    const inProtocol = offered.find(p => p.startsWith(REMOTE_TOKEN_PROTOCOL_PREFIX))?.slice(REMOTE_TOKEN_PROTOCOL_PREFIX.length) ?? null;
-    // The server must answer with a protocol the client offered, and never echoes the token one.
-    if (inProtocol !== null && !offered.includes(REMOTE_PROTOCOL)) return refuse(400);
-    const device = access.verify(bearerToken(req.headers.authorization) ?? inProtocol, peerOf(socket));
-    if (!device) return refuse(401);
+    let device: RemoteDevice | null;
+    if (internal) {
+      // Forwarded by podcode-core, which checked Host, Origin and the token: the user key and the device, or nothing.
+      if (!internal.auth.allows(req.headers)) return refuse(403);
+      device = deviceFromFile(internal.dataDir, req.headers[DEVICE_HEADER]);
+      if (!device) return refuse(403);
+    } else {
+      if (!hostOk(req.headers.host) || !originOk(req.headers.origin)) return refuse(403);
+      const offered = offeredProtocols(req.headers['sec-websocket-protocol']);
+      const inProtocol = offered.find(p => p.startsWith(REMOTE_TOKEN_PROTOCOL_PREFIX))?.slice(REMOTE_TOKEN_PROTOCOL_PREFIX.length) ?? null;
+      // The server must answer with a protocol the client offered, and never echoes the token one.
+      if (inProtocol !== null && !offered.includes(REMOTE_PROTOCOL)) return refuse(400);
+      device = access.verify(bearerToken(req.headers.authorization) ?? inProtocol, peerOf(socket));
+      if (!device) return refuse(401);
+    }
     if (browserTabId) {
       // Only an agent's tab, not the SuperAgent's, within the per-device limits: before the socket opens.
       const refusal = streams.admit(browserTabId, device.id);
@@ -580,16 +685,19 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       hub.send(ws, { type: 'terminals', terminals: terminals.list() });
       hub.send(ws, browserTabs());
     });
-  });
+  };
+  server.on('upgrade', onUpgrade);
 
   // A revoked device's tabs go back to their agents first, so closing its sockets starts no 60 s wait.
-  const stopRevokes = access.onRevoke(id => {
+  function revokeDevice(id: string): void {
     streams.deviceRevoked(id);
     // What its agents had not collected yet will never be (ACH-112).
     manager.peerDeviceRevoked(id);
     started.delete(id);
     connections.closeDevice(id, terminals);
-  });
+  }
+  // Behind podcode-core, it revokes (remote.json is its own) and says so on POST /revoked/:id.
+  const stopRevokes = internal ? () => undefined : access.onRevoke(revokeDevice);
   // Agents' browser tabs (ACH-96): the whole list after any change, to paired devices only.
   const browserTabs = (opened?: string): ServerEvent => {
     const agents = manager.snapshot().agents;
@@ -606,6 +714,26 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
   ping.unref();
 
   let closed: Promise<void> | null = null;
+  const closeAll = () => {
+    closed ??= new Promise<void>(resolve => {
+      clearInterval(ping);
+      stopRevokes();
+      stopTabs();
+      stopFrames();
+      stopNotices();
+      streams.closeAll();
+      for (const id of connections.devices()) connections.closeDevice(id, terminals);
+      for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.terminate();
+      feed.close();
+      terminalWss.close();
+      browserWss.close();
+      if (!server.listening) return resolve();
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+    return closed;
+  };
+  if (internal) return { app, upgrade: onUpgrade, close: closeAll };
   return {
     http: server,
     binding,
@@ -621,24 +749,6 @@ export function createRemoteServer(deps: RemoteServerDeps, binding: RemoteBindin
       streams.deviceRevoked(id);
       connections.closeDevice(id, terminals);
     },
-    close: () => {
-      closed ??= new Promise<void>(resolve => {
-        clearInterval(ping);
-        stopRevokes();
-        stopTabs();
-        stopFrames();
-        stopNotices();
-        streams.closeAll();
-        for (const id of connections.devices()) connections.closeDevice(id, terminals);
-        for (const ws of [...feed.clients, ...terminalWss.clients, ...browserWss.clients]) ws.terminate();
-        feed.close();
-        terminalWss.close();
-        browserWss.close();
-        if (!server.listening) return resolve();
-        server.close(() => resolve());
-        server.closeAllConnections();
-      });
-      return closed;
-    },
+    close: closeAll,
   };
 }

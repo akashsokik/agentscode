@@ -4,7 +4,8 @@
 //! the SuperAgent's pending events and channels; each channel's posts are an append-only JSONL file.
 //! Records stay JSON values in their own key order, so fields this build does not know survive a
 //! load and a save, and what is written is byte-identical to the TypeScript Store's (jsjson.rs).
-//! Transcripts are R4's (families/transcripts.rs) and are not here.
+//! Transcripts are read by R4 (transcripts.rs); under core=rust the core appends to them here
+//! ([`Store::append_entry`], ACH-342), as the TypeScript Store's appendEntry.
 //!
 //! # The command API
 //!
@@ -208,6 +209,17 @@ impl Store {
     /// writes a dirty Store with flush(); Mailbox and Channels flush themselves where the TypeScript
     /// flushes (a stop, a recover, a shutdown).
     pub fn save(&mut self) { self.dirty = true; }
+
+    /// The SuperAgent's updates waiting to go (superPending), as superwatch.ts `note` keeps them: the
+    /// same key replaces its older event, the last 100 kept. Saved; waking the SuperAgent is the turn loop's.
+    pub fn note_super(&mut self, event: Value) {
+        let key = event.get("key").cloned();
+        self.super_pending.retain(|e| e.get("key") != key.as_ref());
+        self.super_pending.push(event);
+        let keep = self.super_pending.len().saturating_sub(100);
+        self.super_pending.drain(..keep);
+        self.save();
+    }
     pub fn dirty(&self) -> bool { self.dirty }
     pub fn flushes(&self) -> u64 { self.flushes }
 
@@ -221,6 +233,27 @@ impl Store {
     pub fn has_agent(&self, id: &str) -> bool { self.agents.contains_key(id) }
 
     pub fn agent(&self, id: &str) -> Option<&Value> { self.agents.get(id) }
+    /// An agent to change in place (manager.ts writes its fields directly); the caller saves
+    /// (ACH-342; ACH-347: a soul proposal accepted sets its instructions).
+    pub fn agent_mut(&mut self, id: &str) -> Option<&mut Value> { self.agents.get_mut(id) }
+
+    /// `appendEntry(entry)`: one line, as JSON.stringify writes it, at the end of the agent's
+    /// transcripts/<agentId>.jsonl (append-only, PLAN.md §4.5). The caller broadcasts the `entry`
+    /// event, as manager.ts addEntry does (core::entries::add_entry does both,
+    /// ACH-384). An id that could name another folder is refused (ACH-342). It changes nothing the Store
+    /// holds, so a shared borrow will do (ACH-345 calls it so).
+    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
+        use std::io::Write;
+        let agent = entry.get("agentId").and_then(Value::as_str).unwrap_or("");
+        if agent.is_empty() || agent == "." || agent == ".." || agent.contains(['/', '\\', '\0']) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an agent id: {agent:?}")));
+        }
+        let dir = self.data_dir.join("transcripts");
+        fs::create_dir_all(&dir)?;
+        let mut line = jsjson::to_string(entry);
+        line.push('\n');
+        fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?.write_all(line.as_bytes())
+    }
     pub fn agents(&self) -> impl Iterator<Item = &Value> { self.agents.values() }
     pub fn project(&self, id: &str) -> Option<&Value> { self.projects.get(id) }
     pub fn settings(&self) -> &Map<String, Value> { &self.settings }
@@ -386,6 +419,26 @@ pub fn with_thread_roots(posts: &[Value], limit: usize) -> Vec<Value> {
         if let Some(root) = thread_root(&by_id, &id, channel) { ids.insert(root); }
     }
     posts.iter().filter(|p| id_of(p).map(|id| ids.contains(&id)).unwrap_or(false)).cloned().collect()
+}
+
+// ACH-345: the core routes' writes (projects, settings), additive (ACH-N236).
+impl Store {
+    /// A project to change in place (refreshProjects' exists and isGit, a rename).
+    pub fn project_mut(&mut self, id: &str) -> Option<&mut Value> { self.projects.get_mut(id) }
+    /// Adds a project, or replaces one with the same id where it stands.
+    pub fn set_project(&mut self, project: Value) {
+        if let Some(id) = project.get("id").and_then(Value::as_str).map(String::from) { self.projects.insert(id, project); }
+    }
+    /// Removes a project, keeping the others' order.
+    pub fn remove_project(&mut self, id: &str) -> Option<Value> { self.projects.shift_remove(id) }
+    /// Adds an agent, or replaces one with the same id where it stands.
+    pub fn set_agent(&mut self, agent: Value) {
+        if let Some(id) = agent.get("id").and_then(Value::as_str).map(String::from) { self.agents.insert(id, agent); }
+    }
+    /// Removes an agent, keeping the others' order.
+    pub fn remove_agent(&mut self, id: &str) -> Option<Value> { self.agents.shift_remove(id) }
+    /// The settings, whole (PATCH /api/settings validated them).
+    pub fn replace_settings(&mut self, settings: Map<String, Value>) { self.settings = settings; }
 }
 
 #[cfg(test)]
