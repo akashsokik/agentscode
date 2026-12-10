@@ -78,17 +78,47 @@ fn every_recorded_home_loads_and_saves_back_byte_for_byte() {
     let golden: Value = serde_json::from_str(&std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/core-homes/saved.json")).expect("the core-homes golden (tests/coreHomesGolden.test.ts writes it)")).unwrap();
     let eras = golden.as_object().unwrap();
     assert!(eras.len() >= 4, "every era");
+    // shared/avatar.ts LEGACY_SHAPES, written out here so the check does not lean on the port.
+    let legacy = [("circle", "disc"), ("squircle", "tile"), ("triangle", "dome"), ("pebble", "bean"), ("capsule", "arch"), ("blob", "cloud"), ("diamond", "almond")];
     for (era, want) in eras {
+        let want = want.as_str().unwrap();
         let dir = temp("home");
         copy_dir(&homes.join(era), &dir);
         let before = std::fs::read_to_string(dir.join("state.json")).unwrap();
-        let core = Runtime::boot(&dir, vec![]).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: booting writes nothing");
-        let mut store = core.store.try_lock().unwrap();
-        assert_eq!(store.snapshot(), want.as_str().unwrap(), "{era}: what TypeScript writes back");
+        // The Store alone, as tests/coreHomesGolden.test.ts records TypeScript's: opening writes nothing.
+        let mut store = crate::state::store::Store::open(&dir).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), before, "{era}: opening writes nothing");
+        assert_eq!(store.snapshot(), want, "{era}: what TypeScript writes back");
         store.flush().unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want.as_str().unwrap(), "{era}: saved back");
+        assert_eq!(std::fs::read_to_string(dir.join("state.json")).unwrap(), want, "{era}: saved back");
         drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Booting also runs manager.ts's looks and project codes (ACH-380): first-set shape names
+        // move, a project without a valid code of its own gets one, and nothing else changes. A home
+        // that needs neither is not written at all.
+        let dir = temp("home");
+        copy_dir(&homes.join(era), &dir);
+        let moved = legacy.iter().fold(want.to_string(), |s, (old, new)| s.replace(&format!("\"shape\":\"{old}\""), &format!("\"shape\":\"{new}\"")));
+        let _core = Runtime::boot(&dir, vec![]).unwrap();
+        let written = std::fs::read_to_string(dir.join("state.json")).unwrap();
+        let without_codes = |text: &str| -> (Value, Vec<String>) {
+            let mut state: Value = serde_json::from_str(text).unwrap();
+            let codes = state["projects"].as_array_mut().unwrap().iter_mut().map(|p| p.as_object_mut().unwrap().remove("code").and_then(|c| c.as_str().map(String::from)).unwrap_or_default()).collect();
+            (state, codes)
+        };
+        let valid = |c: &str| podcode_core::refs::is_code(c) && c != "ALL";
+        let own = |codes: &[String]| codes.iter().all(|c| valid(c)) && codes.iter().collect::<std::collections::HashSet<_>>().len() == codes.len();
+        let (expected, had) = without_codes(&moved);
+        if written == before {
+            assert!(moved == want && own(&had), "{era}: not written, yet a look or a code needed changing");
+        } else {
+            let (have, codes) = without_codes(&written);
+            assert_eq!(have, expected, "{era}: booting moves only looks and project codes");
+            assert!(own(&codes), "{era}: every project has a code of its own: {codes:?}");
+            for (old, new) in had.iter().zip(&codes) {
+                if valid(old) { assert_eq!(old, new, "{era}: a valid code is kept"); }
+            }
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
     // The newest era is already in today's form: loaded and saved back, it is the file itself.
@@ -318,6 +348,38 @@ fn a_service_that_registers_a_route_it_cannot_own_stops_the_boot() {
     let err = Runtime::boot(&dir, vec![Arc::new(Greedy)]).err().unwrap();
     assert!(err.contains("greedy") && err.contains("not a core route"), "{err}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// ACH-364: under core=rust the terminals, storage and refs families answer from the core, never by
+/// asking TypeScript (its door counter stays at 0). The browser-session check and the /ws/terminal
+/// handshake stay TypeScript's (the auth lane until R13); neither is on these paths.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_families_answer_from_the_core_without_asking_typescript() {
+    let families: Vec<Arc<dyn crate::family::Family>> = vec![
+        Arc::new(crate::families::terminals::TerminalsFamily::new()),
+        Arc::new(crate::families::storage::Storage::default()),
+        Arc::new(crate::families::refs::Refs),
+    ];
+    let door = door_with(vec![], families).await;
+    let with_key = [key()];
+    let status = |r: (u16, Option<String>, String)| (r.0, r.2);
+    assert_eq!(status(send(door.port, "GET", "/api/terminals", &with_key).await), (200, "[]".into()));
+    assert_eq!(status(send(door.port, "GET", "/api/terminals/busy?ids=a,b", &with_key).await), (200, "{}".into()));
+    assert_eq!(status(send(door.port, "POST", "/api/terminals", &with_key).await), (404, r#"{"error":"No project with that id."}"#.into()), "the project from the core's Store");
+    assert_eq!(send(door.port, "DELETE", "/api/terminals/t1", &with_key).await.0, 404);
+    let scan = send(door.port, "GET", "/api/storage", &with_key).await.0;
+    if cfg!(unix) { assert_eq!(scan, 200, "a scan of the core's data dir"); }
+    assert_eq!(send(door.port, "GET", "/api/internal/storage/source", &with_key).await.0, 200);
+    assert_eq!(send(door.port, "GET", "/api/internal/storage/source", &[("x-podcode-user", "a-browser-session".to_string())]).await.0, 401, "the desktop key only");
+    assert_eq!(status(send(door.port, "POST", "/api/storage/reveal", &with_key).await), (400, r#"{"error":"Choose a PodCode folder."}"#.into()));
+    assert_eq!(send(door.port, "GET", "/api/refs", &with_key).await.0, 200);
+    assert_eq!(status(send(door.port, "GET", "/api/refs/not-an-id", &with_key).await), (400, r#"{"error":"Give an id such as ACH-D7."}"#.into()));
+    assert_eq!(status(send(door.port, "GET", "/api/refs/ACH-D9", &with_key).await), (404, r#"{"error":"There is no note or decision ACH-D9."}"#.into()));
+    assert_eq!(send(door.port, "POST", "/api/terminals", &[key(), ("Origin", "http://evil.example".into())]).await.0, 403, "TypeScript's guards come before a family's answer");
+    // The browser-session check above (a header that is not the key) is the one question to
+    // TypeScript, the auth lane's; nothing else on these paths asks it.
+    assert_eq!(door.typescript.load(Ordering::SeqCst), 1);
+    std::fs::remove_dir_all(&door.dir).unwrap();
 }
 
 // ---- the Store's write lifecycle (ACH-342) ----------------------------------------------------------

@@ -57,6 +57,31 @@ impl Look {
     pub fn to_json(self) -> Value { json!({ "shape": self.shape, "color": self.color, "eyes": self.eyes }) }
 }
 
+/// shared/avatar.ts AVATAR_FILL: each colour's fill.
+pub fn avatar_fill(color: &str) -> &'static str {
+    match color {
+        "teal" => "#02b5a2",
+        "orange" => "#ff852f",
+        "indigo" => "#686efe",
+        "violet" => "#a163ff",
+        "rose" => "#ff398f",
+        "amber" => "#f6b001",
+        "green" => "#02bb5c",
+        "sky" => "#0ba0ff",
+        "coral" => "#ff5d43",
+        "slate" => "#7c85a5",
+        "olive" => "#a4b703",
+        "plum" => "#db2bcd",
+        "red" => "#df045a",
+        "yellow" => "#fed806",
+        "mint" => "#0bef90",
+        "cyan" => "#07dddf",
+        "magenta" => "#c18dfe",
+        "pink" => "#ffa0da",
+        _ => "",
+    }
+}
+
 pub const SUPER_LOOK: Look = Look { shape: "block", color: "violet", eyes: "round" };
 
 /// FNV-1a over the id's UTF-16 units.
@@ -146,6 +171,50 @@ pub fn fresh_look(taken: &[Look], random: &mut dyn FnMut() -> f64) -> Look {
         base.color = AVATAR_COLORS.iter().copied().find(|c| *c != SUPER_LOOK.color).unwrap_or("teal");
     }
     Look { eyes: AVATAR_EYES[pick(AVATAR_EYES.len())], ..base }
+}
+
+/// isLook: an object whose shape, colour and eyes are all this set's (other fields may be there).
+pub fn is_look(value: &Value) -> bool {
+    value.is_object()
+        && known(&AVATAR_SHAPES, value.get("shape")).is_some()
+        && known(&AVATAR_COLORS, value.get("color")).is_some()
+        && known(&AVATAR_EYES, value.get("eyes")).is_some()
+}
+
+fn id_of(agent: &Value) -> String { agent.get("id").and_then(Value::as_str).unwrap_or_default().to_owned() }
+
+/// migrateLooks: each agent whose stored look reads differently once cleaned (a shape name from the
+/// first set), with that look under the new name, colour and eyes kept, in the agents' order. An
+/// agent with no `avatar` field, or one that does not clean, is left alone (ACH-380).
+pub fn migrate_looks(agents: &[&Value]) -> Vec<(String, Look)> {
+    agents
+        .iter()
+        .filter_map(|agent| {
+            let avatar = agent.get("avatar")?;
+            if is_look(avatar) {
+                return None;
+            }
+            Some((id_of(agent), clean_look(Some(avatar))?))
+        })
+        .collect()
+}
+
+/// assignLooks: a free look, once, for each agent made before avatars (no look that cleans; the
+/// SuperAgent aside), each counted as taken for the next. The looks agents have count as taken.
+/// `random` returns [0, 1), as Math.random (ACH-380).
+pub fn assign_looks(agents: &[&Value], random: &mut dyn FnMut() -> f64) -> Vec<(String, Look)> {
+    let is_super = |agent: &Value| agent.get("role").and_then(Value::as_str) == Some("super");
+    let mut taken: Vec<Look> = agents.iter().filter(|a| !is_super(a)).filter_map(|a| clean_look(a.get("avatar"))).collect();
+    let mut out = Vec::new();
+    for agent in agents {
+        if is_super(agent) || clean_look(agent.get("avatar")).is_some() {
+            continue;
+        }
+        let look = fresh_look(&taken, random);
+        taken.push(look);
+        out.push((id_of(agent), look));
+    }
+    out
 }
 
 /// normalizeProjectIds: Some(None) for all projects, Some(Some(ids)) for a list (no blanks, no

@@ -110,7 +110,11 @@ impl Issues {
 
     /// Refreshes the project codes from the Store, so a key is made with the project's current code.
     async fn refresh_codes(&self, core: &Runtime) {
-        let store = core.store.lock().await;
+        self.set_codes(&*core.store.lock().await);
+    }
+
+    /// The project codes as `store` has them (manager.ts's SuperStore reads each project's code live).
+    fn set_codes(&self, store: &crate::state::store::Store) {
         let codes: HashMap<String, String> = store.projects().filter_map(|p| Some((p.get("id")?.as_str()?.to_string(), p.get("code")?.as_str()?.to_string()))).collect();
         *self.codes.0.write().unwrap() = codes;
     }
@@ -419,6 +423,13 @@ impl Service for IssuesService {
 
     fn start(&self, core: Arc<Runtime>) {
         let issues = Arc::new(Issues::new(&core));
+        // The codes before anything reads an issue: one stored without a key is keyed by its
+        // project's code when the SuperStore first loads, and keeps that key (ACH-380). The core
+        // has served nothing yet, so the Store is free.
+        match core.store.try_lock() {
+            Ok(store) => issues.set_codes(&store),
+            Err(_) => eprintln!("[issues] the Store was busy at start: project codes are read at the first change"),
+        }
         // The snapshot's `super`: flushSuper, then the view sent (ACH-345). An unreadable store
         // shows the empty view rather than failing the window's first frame.
         let for_snapshot = issues.clone();
