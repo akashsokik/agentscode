@@ -49,6 +49,8 @@ pub fn services() -> Vec<Arc<dyn Service>> {
         Arc::new(super::dreams::DreamsService::default()),
         // R11g (ACH-309): the notes and decisions; records the projects' folders and seeds at start.
         Arc::new(super::refs::RefsService::default()),
+        // R11-6 (ACH-345): /api/state and the greeting, settings, models, commands, the lifecycle.
+        Arc::new(super::routes::RoutesService::default()),
     ]
 }
 
@@ -64,6 +66,11 @@ pub struct Runtime {
     pub hub: Arc<CoreHub>,
     pub router: CoreRouter,
     health: RwLock<Option<HealthCounts>>,
+    /// What the snapshot shows beyond the Store: engines, models, the other slices' views (ACH-345).
+    pub presentation: super::routes::Presentation,
+    /// A window has used the user's key (or a browser session) this run: /api/health's `window`
+    /// (UserKey.windowSignedIn; scripts/restart-desktop.sh waits for it).
+    window: std::sync::atomic::AtomicBool,
 }
 
 impl Runtime {
@@ -88,7 +95,7 @@ impl Runtime {
         for service in &services {
             service.routes(&mut router).map_err(|e| format!("{}: {e}", service.name()))?;
         }
-        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None) });
+        let core = Arc::new(Runtime { data_dir: data_dir.to_path_buf(), store: tokio::sync::Mutex::new(store), hub: Arc::new(CoreHub::default()), router, health: RwLock::new(None), presentation: Default::default(), window: Default::default() });
         let _ = core_cell.set(Arc::downgrade(&core));
         Self::start_flushing(&core);
         for service in &services { service.start(core.clone()); }
@@ -137,6 +144,7 @@ impl Runtime {
     async fn health(&self) -> Response<Body> {
         let agents: Vec<Value> = self.store.lock().await.agents().cloned().collect();
         let (asking, queued, held, window, renderer) = self.health.read().unwrap().as_ref().map(|f| f()).unwrap_or((0, 0, 0, false, Value::Null));
+        let window = window || self.window.load(std::sync::atomic::Ordering::Relaxed);
         let body = podcode_core::core_routes::boot::health(&agents, asking, queued, held, window, renderer);
         full(StatusCode::OK, "application/json; charset=utf-8", body.to_string())
     }
@@ -147,7 +155,7 @@ impl Runtime {
     #[allow(clippy::result_large_err)]
     pub async fn handle(self: &Arc<Self>, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Result<Response<Body>, Request<Incoming>> {
         let mut response = match super::router::lane(&req) {
-            Lane::Hub => self.socket(req, ctx.upstream).await,
+            Lane::Hub => self.socket(req, ctx.upstream, ctx.assets.as_ref().map(|a| a.dist.clone())).await,
             Lane::Core => self.core_route(req, ctx, families).await,
             Lane::Typescript => return Err(req),
         };
@@ -161,23 +169,47 @@ impl Runtime {
     /// owns, goes to the core router. Never to TypeScript.
     async fn core_route(&self, req: Request<Incoming>, ctx: &Context, families: &[Arc<dyn Family>]) -> Response<Body> {
         let mut req = req;
+        let user = self.user(&req, ctx).await;
         let family = if super::router::is_core_only(req.uri().path()) { None } else { families.iter().find(|f| f.owns(&req)) };
         if let Some(family) = family {
-            if ctx.authorized(&req) || (family.checks_caller(&req) && ctx.caller_gate(&req)) {
+            if user || (family.checks_caller(&req) && ctx.caller_gate(&req)) {
                 match family.handle(req, ctx).await {
                     Ok(response) => return response,
                     Err(declined) => req = declined,
                 }
             }
         }
-        self.router.dispatch(req, ctx).await
+        // A project the core removed: what the families keep for it ends (its terminals' shells).
+        let removed_project = (req.method() == hyper::Method::DELETE)
+            .then(|| req.uri().path().strip_prefix("/api/projects/").map(|id| id.trim_end_matches('/').to_string()))
+            .flatten()
+            .filter(|id| !id.is_empty() && !id.contains('/'));
+        let response = self.router.dispatch_as(req, ctx, user).await;
+        if let Some(id) = removed_project.filter(|_| response.status() == StatusCode::NO_CONTENT) {
+            for family in families { family.project_removed(&id); }
+        }
+        response
+    }
+
+    /// Whether the request is the user's: the desktop key, or a browser's sign-in session. Sessions
+    /// are TypeScript's (the auth lane until R13), so the core asks it: /api/front/check passes
+    /// TypeScript's own guards only for a caller UserKey.allows (ACH-266). Either way the window
+    /// counts as signed in, as UserKey.allows records it.
+    async fn user(&self, req: &Request<Incoming>, ctx: &Context) -> bool {
+        let user = ctx.authorized(req) || match req.headers().get("x-podcode-user").and_then(|v| v.to_str().ok()).filter(|t| !t.is_empty() && t.len() <= 256) {
+            // Only on this machine's loopback, where the guards would let it on (caller_gate).
+            Some(token) if ctx.caller_gate(req) => session_ok(ctx.upstream, token).await,
+            _ => false,
+        };
+        if user { self.window.store(true, std::sync::atomic::Ordering::Relaxed); }
+        user
     }
 
     /// The event stream. TypeScript's guard sees the handshake first and decides (the user's key, a
     /// socket ticket it issued, the origin), as for /ws/terminal (R7); on its 101 the page's socket
     /// is served by the core hub and TypeScript's side is dropped, so its stale snapshot never reaches
     /// the page.
-    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16) -> Response<Body> {
+    async fn socket(self: &Arc<Self>, mut req: Request<Incoming>, upstream: u16, dist: Option<PathBuf>) -> Response<Body> {
         let client_side = hyper::upgrade::on(&mut req);
         let mut sender = match proxy::connect::<Incoming>(upstream).await {
             Ok(sender) => sender,
@@ -190,13 +222,17 @@ impl Runtime {
         if response.status() != StatusCode::SWITCHING_PROTOCOLS {
             return response.map(|b| b.map_err(BoxError::from).boxed_unsync());
         }
+        // TypeScript's guard let the window in: it is signed in (UserKey.allows, redeemSocketTicket).
+        self.window.store(true, std::sync::atomic::Ordering::Relaxed);
         let upstream_side = hyper::upgrade::on(&mut response);
-        let hub = self.hub.clone();
+        let core = self.clone();
         tokio::spawn(async move {
             let (client, upstream) = tokio::join!(client_side, upstream_side);
             drop(upstream);
             if let Ok(client) = client {
-                hub.serve(TokioIo::new(client), None).await;
+                // The first frames, as server/app.ts sends them on connect (ACH-345).
+                let (id, rx) = core.join_events(dist).await;
+                core.hub.clone().serve_joined(TokioIo::new(client), id, rx).await;
             }
         });
         // TypeScript's 101 (its accept value fits the page's key), without an extension: the core
@@ -205,6 +241,19 @@ impl Runtime {
         parts.headers.remove(SEC_WEBSOCKET_EXTENSIONS);
         Response::from_parts(parts, http_body_util::Empty::new().map_err(|never| match never {}).boxed_unsync())
     }
+}
+
+/// Whether TypeScript takes `token` as the user's (a browser session): its guards answer
+/// /api/front/check with 200 only for a caller UserKey.allows.
+async fn session_ok(upstream: u16, token: &str) -> bool {
+    let Ok(mut sender) = proxy::connect::<http_body_util::Full<bytes::Bytes>>(upstream).await else { return false };
+    let Ok(request) = Request::post("/api/front/check")
+        .header(hyper::header::HOST, format!("127.0.0.1:{upstream}"))
+        .header(hyper::header::CONTENT_TYPE, "application/json")
+        .header("x-podcode-user", token)
+        .body(http_body_util::Full::new(bytes::Bytes::from_static(b"{}")))
+    else { return false };
+    matches!(sender.send_request(request).await, Ok(response) if response.status() == StatusCode::OK)
 }
 
 #[cfg(test)]

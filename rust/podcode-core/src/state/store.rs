@@ -409,6 +409,35 @@ pub fn with_thread_roots(posts: &[Value], limit: usize) -> Vec<Value> {
     posts.iter().filter(|p| id_of(p).map(|id| ids.contains(&id)).unwrap_or(false)).cloned().collect()
 }
 
+// ACH-345: the core routes' writes (projects, settings), additive (ACH-N236).
+impl Store {
+    /// A project to change in place (refreshProjects' exists and isGit, a rename).
+    pub fn project_mut(&mut self, id: &str) -> Option<&mut Value> { self.projects.get_mut(id) }
+    /// Adds a project, or replaces one with the same id where it stands.
+    pub fn set_project(&mut self, project: Value) {
+        if let Some(id) = project.get("id").and_then(Value::as_str).map(String::from) { self.projects.insert(id, project); }
+    }
+    /// Removes a project, keeping the others' order.
+    pub fn remove_project(&mut self, id: &str) -> Option<Value> { self.projects.shift_remove(id) }
+    /// Adds an agent, or replaces one with the same id where it stands.
+    pub fn set_agent(&mut self, agent: Value) {
+        if let Some(id) = agent.get("id").and_then(Value::as_str).map(String::from) { self.agents.insert(id, agent); }
+    }
+    /// Removes an agent, keeping the others' order.
+    pub fn remove_agent(&mut self, id: &str) -> Option<Value> { self.agents.shift_remove(id) }
+    /// The settings, whole (PATCH /api/settings validated them).
+    pub fn replace_settings(&mut self, settings: Map<String, Value>) { self.settings = settings; }
+    /// store.ts appendEntry: one line on the agent's transcript (entries are upserts by id).
+    pub fn append_entry(&self, entry: &Value) -> io::Result<()> {
+        use std::io::Write as _;
+        let agent = entry.get("agentId").and_then(Value::as_str).filter(|a| !a.is_empty() && !a.contains(['/', '\\', '.'])).ok_or_else(|| io::Error::other("an entry needs its agent"))?;
+        let dir = self.data_dir.join("transcripts");
+        fs::create_dir_all(&dir)?;
+        let mut file = fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{agent}.jsonl")))?;
+        file.write_all(format!("{}\n", super::jsjson::to_string(entry)).as_bytes())
+    }
+}
+
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;

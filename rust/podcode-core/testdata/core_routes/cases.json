@@ -1,4 +1,367 @@
 {
+  "claudeHost": [
+    {
+      "answer": {
+        "ok": true,
+        "models": [
+          {
+            "value": "sonnet",
+            "displayName": "Sonnet",
+            "description": "host model"
+          }
+        ]
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "catalog": {
+          "defaultLabel": "account default",
+          "defaultEffort": null,
+          "models": [
+            {
+              "value": "sonnet",
+              "label": "Sonnet",
+              "description": "host model",
+              "efforts": []
+            }
+          ],
+          "efforts": [],
+          "discovered": true
+        }
+      }
+    },
+    {
+      "answer": {
+        "ok": true,
+        "models": []
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "catalog": {
+          "defaultLabel": "account default",
+          "defaultEffort": null,
+          "models": [],
+          "efforts": [],
+          "discovered": true
+        }
+      }
+    },
+    {
+      "answer": {
+        "ok": false,
+        "error": "Host refused."
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "Host refused."
+      }
+    },
+    {
+      "answer": {
+        "ok": true,
+        "models": {}
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "Claude Code listed no models."
+      }
+    },
+    {
+      "answer": {
+        "models": []
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "Claude Code listed no models."
+      }
+    },
+    {
+      "answer": {
+        "ok": false,
+        "error": 17
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "17"
+      }
+    },
+    {
+      "answer": {
+        "ok": false,
+        "error": {
+          "message": "opaque"
+        }
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "[object Object]"
+      }
+    },
+    {
+      "answer": {
+        "ok": false,
+        "error": [
+          "one",
+          null,
+          "two"
+        ]
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "one,,two"
+      }
+    },
+    {
+      "answer": {
+        "ok": false,
+        "error": null
+      },
+      "env": {
+        "HOME": "/fixture",
+        "KEEP": "yes"
+      },
+      "requests": [
+        {
+          "bin": "/bin/podcode-engines",
+          "query": {
+            "engine": "claude",
+            "bin": "/bin/claude",
+            "cwd": "/fixture",
+            "env": {
+              "HOME": "/fixture",
+              "KEEP": "yes"
+            },
+            "kind": "models",
+            "claude": {
+              "settingSources": [],
+              "strictMcpConfig": true,
+              "permissionMode": "default"
+            }
+          }
+        }
+      ],
+      "deadlines": [
+        45000
+      ],
+      "expected": {
+        "error": "Claude Code listed no models."
+      }
+    }
+  ],
+  "claudeHostFallback": {
+    "defaultLabel": "account default",
+    "defaultEffort": null,
+    "models": [],
+    "efforts": [],
+    "discovered": true
+  },
   "health": [
     {
       "input": {

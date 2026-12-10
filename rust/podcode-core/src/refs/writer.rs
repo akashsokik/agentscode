@@ -450,6 +450,18 @@ impl RefFiles {
         (raw.is_object() || raw.is_array()).then_some(raw)
     }
 
+    /// The user's own codes from `<root>/codes.json`, by lower-case folder or project name (preferredCodes).
+    pub fn preferred_codes(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        let Ok(Value::Object(raw)) = serde_json::from_str::<Value>(&read_text(&self.root.join("codes.json"))) else { return out };
+        for (name, code) in raw {
+            if let Some(code) = code.as_str().map(str::to_uppercase).filter(|c| is_code(c)) {
+                out.insert(name.to_lowercase(), Value::String(code));
+            }
+        }
+        out
+    }
+
     /// recordProject: the project a code's folder was made for, in `project.json`.
     pub fn record_project(&self, code: &str, name: &str, path: &str) -> Result<()> {
         let dir = self.dir(code)?;
@@ -752,6 +764,46 @@ impl RefsWriter {
         }
         Some(self.files.seed())
     }
+}
+
+/// deriveCode: a permanent code for a project. The user's choice in codes.json (by folder or name),
+/// the code of a folder made for the same path before, or one derived from its name; never ALL and
+/// never one taken. Err when every candidate is taken.
+pub fn derive_code(name: &str, path: &str, taken: &std::collections::HashSet<String>, files: Option<&RefFiles>) -> std::result::Result<String, String> {
+    let free = |code: &str| is_code(code) && code != ALL_CODE && !taken.contains(code);
+    let preferred = files.map(RefFiles::preferred_codes).unwrap_or_default();
+    let pick = |key: &str| preferred.get(key).and_then(Value::as_str).map(str::to_owned);
+    let folder = Path::new(path).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if let Some(known) = pick(&folder).or_else(|| pick(&name.to_lowercase())).filter(|k| free(k)) {
+        return Ok(known);
+    }
+    let folders = files.map(RefFiles::codes).unwrap_or_default();
+    let info_path = |code: &str| files.and_then(|f| f.project_info(code)).and_then(|i| i.get("path").and_then(Value::as_str).map(str::to_owned));
+    if let Some(mine) = folders.iter().find(|c| free(c) && info_path(c).as_deref() == Some(path)) {
+        return Ok(mine.clone());
+    }
+    let blocked = |code: &str| !free(code) || (folders.iter().any(|c| c == code) && info_path(code).as_deref() != Some(path));
+    // name.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase().split(/[^A-Z0-9]+/), words starting with a letter.
+    let mut spaced = String::new();
+    let mut prev: Option<char> = None;
+    for c in name.chars() {
+        if prev.is_some_and(|p| p.is_ascii_lowercase()) && c.is_ascii_uppercase() { spaced.push(' '); }
+        spaced.push(c);
+        prev = Some(c);
+    }
+    let upper = spaced.to_uppercase();
+    let words: Vec<&str> = upper.split(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit())).filter(|w| w.starts_with(|c: char| c.is_ascii_uppercase())).collect();
+    let letters: String = words.concat();
+    let pad = |s: String| format!("{s:X<3}");
+    let mut candidates: Vec<String> = Vec::new();
+    if words.len() >= 3 { candidates.push(words[..3].iter().map(|w| &w[..1]).collect()); }
+    if words.len() == 2 { candidates.push(pad(format!("{}{}", &words[0][..1], &words[1][..words[1].len().min(2)]))); }
+    if letters.len() >= 3 { candidates.push(letters[..3].to_owned()); }
+    let base: String = if letters.is_empty() { "PRJ".into() } else { candidates.first().cloned().unwrap_or_else(|| pad(letters.clone()))[..3].to_owned() };
+    candidates.push(base.clone());
+    for i in 2..letters.len() { candidates.push(format!("{}{}", &base[..2], &letters[i..i + 1])); }
+    if let Some(code) = candidates.into_iter().find(|c| !blocked(c)) { return Ok(code); }
+    (2..1000).map(|n| format!("{base}{n}")).find(|c| !blocked(c)).ok_or_else(|| "No free project code.".into())
 }
 
 /// A lesson's title, from its text: the first sentence, cut at 100 (prepareLesson).

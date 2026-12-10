@@ -841,7 +841,7 @@ pub fn route(r: &Request) -> Result<Option<Plan>, ApiError> {
     ));
     Ok(None)
 }
-fn js_string(v: &Value) -> String {
+pub(super) fn js_string(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Array(v) => v
