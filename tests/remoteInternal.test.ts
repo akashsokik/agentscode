@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { createServer } from '../server/app.ts';
 import { Hub } from '../server/hub.ts';
 import { AgentManager } from '../server/manager.ts';
 import { RemoteAccess } from '../server/remoteAccess.ts';
-import { createInternalRemote, DEVICE_HEADER, INTERNAL_REMOTE_PREFIX } from '../server/remoteServer.ts';
+import { createInternalRemote, DEVICE_HEADER, IDENTITY_PATH, INTERNAL_REMOTE_PREFIX, serverBuild } from '../server/remoteServer.ts';
 import { Store } from '../server/store.ts';
 import { Terminals } from '../server/terminals.ts';
 import { USER_HEADER, UserKey } from '../server/userAuth.ts';
@@ -123,6 +124,21 @@ test('podcode-core says when it revoked a device: with the user key only', async
   try {
     assert.equal((await call(h.port, 'POST', `${INTERNAL_REMOTE_PREFIX}/revoked/${h.device}`)).status, 403);
     assert.equal((await call(h.port, 'POST', `${INTERNAL_REMOTE_PREFIX}/revoked/${h.device}`, { [USER_HEADER]: h.key })).status, 204);
+  } finally {
+    await h.close();
+  }
+});
+
+test('podcode-core learns who answers its devices (hello, pairing) with the user key only', async () => {
+  const h = await boot(true);
+  try {
+    assert.equal((await call(h.port, 'GET', `${INTERNAL_REMOTE_PREFIX}${IDENTITY_PATH}`)).status, 403);
+    assert.equal((await call(h.port, 'GET', `${INTERNAL_REMOTE_PREFIX}${IDENTITY_PATH}`, { [USER_HEADER]: 'wrong' })).status, 403);
+    const r = await call(h.port, 'GET', `${INTERNAL_REMOTE_PREFIX}${IDENTITY_PATH}`, { [USER_HEADER]: h.key });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body, { machine: os.hostname(), platform: process.platform, server: serverBuild(undefined) });
+    // Not a device route: a device header changes nothing, and POST is no identity.
+    assert.equal((await call(h.port, 'POST', `${INTERNAL_REMOTE_PREFIX}${IDENTITY_PATH}`, { [USER_HEADER]: h.key })).status, 403);
   } finally {
     await h.close();
   }

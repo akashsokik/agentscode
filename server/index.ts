@@ -107,17 +107,18 @@ manager.buildInfo = () => readBuildInfo(DIST_DIR);
 // Remote access (ACH-85): a second listener on a private-network address for paired devices, off
 // by default and turned on in Settings. It never prints a pairing code or token.
 const remoteAccess = new RemoteAccess(store.dataDir);
-remoteAccess.load();
+// ACH-373: with rust.json's "remote" family on Rust, podcode-core owns the LAN listener, pairing and
+// remote.json; this server only answers what it forwards, at INTERNAL_REMOTE_PREFIX, and never binds,
+// pairs, revokes or writes remote.json itself (not even a damaged one set aside at load). Off by
+// default: then nothing here changes.
+const remoteInRust = familyOwner(switches, 'remote') === 'rust';
+if (!remoteInRust) remoteAccess.load();
 // In the desktop app, LAN connections to paired machines and the Local Network check run in its main
 // process (ACH-89, electron/lanRelay.ts): macOS grants Local Network to PodCode, not to the PodCode
 // Helper this server runs in. Without the app, both stay in this process.
 const lan = parentPort ? parentPortLan(parentPort) : null;
 // Under "core": "rust" paired mail goes to the Rust core behind the front door (ACH-355, server/coreClient.ts).
 const core = coreIsRust(DATA_DIR) ? coreMail({ base: `http://127.0.0.1:${PUBLIC_PORT}`, key: () => userKey.token }) : undefined;
-// ACH-373: with rust.json's "remote" family on Rust, podcode-core owns the LAN listener, pairing and
-// remote.json; this server only answers what it forwards, at INTERNAL_REMOTE_PREFIX, and never binds,
-// pairs, revokes or writes remote.json itself. Off by default: then nothing here changes.
-const remoteInRust = familyOwner(switches, 'remote') === 'rust';
 const internalRemote = remoteInRust ? createInternalRemote({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, { auth: userKey, dataDir: store.dataDir }) : undefined;
 const remote = new RemoteControl(remoteAccess, binding => createRemoteServer({ manager, hub, terminals, access: remoteAccess, distDir: DIST_DIR, usage, ...(core ? { core } : {}) }, binding), undefined, lan ? { check: (fresh = false) => lan.probe(fresh) } : undefined);
 // Paired machines (ACH-88): other Macs whose agents appear here. Their tokens are sealed with the

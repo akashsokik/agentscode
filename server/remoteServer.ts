@@ -263,6 +263,13 @@ export const DEVICE_HEADER = 'x-podcode-device';
 /** Where the internal remote app is mounted on the local server when podcode-core owns the listener. */
 export const INTERNAL_REMOTE_PREFIX = '/__remote';
 const REVOKED_PATH = /^\/revoked\/(dev_[0-9a-f]{16})$/;
+/** podcode-core asks once who answers its devices' hello and pairing (ACH-373): GET, with the user key. */
+export const IDENTITY_PATH = '/identity';
+
+/** os.hostname(), process.platform and serverBuild(): who answers a paired device, as hello says it. */
+export function remoteIdentity(distDir: string | undefined): { machine: string; platform: NodeJS.Platform; server: RemoteServerBuild } {
+  return { machine: os.hostname(), platform: process.platform, server: serverBuild(distDir) };
+}
 
 /**
  * A device as remote.json has it, read fresh and read only (ACH-373): with the "remote" family on,
@@ -341,6 +348,10 @@ function listener(deps: RemoteServerDeps, binding: RemoteBinding, internal: { au
       if (revoked) {
         revokeDevice(revoked);
         res.status(204).end();
+        return;
+      }
+      if (req.method === 'GET' && req.path === IDENTITY_PATH) {
+        res.json(remoteIdentity(deps.distDir));
         return;
       }
       const device = deviceFromFile(internal.dataDir, req.headers[DEVICE_HEADER]);
