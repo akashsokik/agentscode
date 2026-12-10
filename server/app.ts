@@ -35,6 +35,7 @@ import { sendId } from '../shared/sendId.ts';
 import { mountContractRoutes, type ContractHooks, type AssetRoots } from './contract.ts';
 import { mountCoreRefs } from './coreRefs.ts';
 import { mountCoreBrowser } from './coreBrowser.ts';
+import { mountRendererError } from './desktopChannel.ts';
 import { mountCorePairedMail } from './corePairedMail.ts';
 
 // ---- local-only guard ------------------------------------------------------
@@ -171,6 +172,8 @@ export function createApp(
   internalRemote?: InternalRemote,
   // ACH-376: the paired machines' bridge, when podcode-core holds them (the "remote" family on Rust, core in TypeScript).
   rustMachines?: RustMachinesBridge,
+  // ACH-397: the renderer error podcode-core passes on from the desktop app (no parentPort).
+  onRendererError?: (error: RendererError | null) => void,
 ): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -186,6 +189,7 @@ export function createApp(
   if (manager.coreIsRust) app.use(coreRoutesElsewhere);
   mountCoreRefs(app, manager, auth);
   mountCoreBrowser(app, manager, auth);
+  if (onRendererError) mountRendererError(app, auth, onRendererError);
   mountCorePairedMail(app, manager, auth);
   mountCoreWork(app, manager, auth);
   mountRustMachines(app, auth, rustMachines);
@@ -749,13 +753,13 @@ export function apiRoutes(manager: AgentManager, terminals: Terminals, usage: Us
  * snapshot on connect and live events after, and one socket per terminal. The caller decides
  * where to listen. Closing the server ends its terminals.
  */
-export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; contract?: ContractHooks; internalRemote?: InternalRemote; rustMachines?: RustMachinesBridge } = {}): http.Server {
+export function createServer(manager: AgentManager, hub: Hub, options: { assetRoots?: AssetRoots; distDir?: string; terminals?: Terminals; usage?: UsageTracker; bridgeToken?: string; auth?: UserAuth; remote?: RemoteControl; machines?: Machines; rendererError?: () => RendererError | null; onRendererError?: (error: RendererError | null) => void; contract?: ContractHooks; internalRemote?: InternalRemote; rustMachines?: RustMachinesBridge } = {}): http.Server {
   const terminals = options.terminals ?? new Terminals(id => manager.project(id));
   const view = options.machines?.merged() ?? ownView(manager, terminals);
   // Devices paired with this Mac get its own terminals; its windows get the machines' too (ACH-88).
   terminals.onChange(list => hub.broadcast({ type: 'terminals', terminals: list }, { type: 'terminals', terminals: view.terminals() }));
   const auth = options.auth ?? new UserKey();
-  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote, options.rustMachines);
+  const app = createApp(manager, terminals, options.usage, auth, options.remote, options.machines, options.rendererError, options.assetRoots, options.internalRemote, options.rustMachines, options.onRendererError);
   // Contract mode's own routes (server/contract.ts, ACH-256): only for a contract run, never in apiRoutes.
   if (options.contract) mountContractRoutes(app, auth, options.contract);
   // The app may embed its own views, but another localhost port must not frame

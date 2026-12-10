@@ -114,3 +114,59 @@ test('a frame outside the protocol closes main\'s side, and its pending calls fa
   await assert.rejects(asked, /desktop channel closed/);
   assert.match((await channel.closed()).message, /outside the protocol/);
 });
+
+test('the server\'s LAN and sealing messages reach main through the core with the user\'s key, and the renderer error reaches the server', { skip, timeout: 30_000 }, async () => {
+  // A stand-in TypeScript server that records what the core tells it.
+  const told: { path: string; key: unknown; body: string }[] = [];
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', c => { body += c; });
+    req.on('end', () => { told.push({ path: req.url ?? '', key: req.headers['x-podcode-user'], body }); res.writeHead(204); res.end(); });
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const publicPort = await freePort();
+  const core = start(publicPort, (server.address() as net.AddressInfo).port, tempDir('core-protocol-relay'));
+  const events: Payload[] = [];
+  let key = '';
+  const channel = new CoreChannel(core.child.stdout!, core.child.stdin!, {
+    request(payload, reply) {
+      if (payload.type === 'podcode:user-token') { key = String(payload.token); reply({ type: 'podcode:user-token', ok: true }); return; }
+      // Main's sealing, as answerSecret answers: the id put back here, moved out again by the channel.
+      if (payload.type === 'podcode:secret') reply({ type: 'podcode:secret', id: payload.id, ok: true, data: `sealed:${String(payload.data)}` });
+    },
+    event(payload) { events.push(payload); },
+  });
+  try {
+    const until = Date.now() + 10_000;
+    while (!(await bound(publicPort))) {
+      assert.ok(Date.now() < until, `the core listens: ${core.stderr()}`);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const relay = (body: unknown, withKey = true) => fetch(`http://127.0.0.1:${publicPort}/__core/desktop`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(withKey ? { 'x-podcode-user': key } : {}) }, body: JSON.stringify(body) });
+    // Sealing: a request with its id, answered by main, the id back on the reply.
+    const sealed = await relay({ type: 'podcode:secret', id: 'srv-1', op: 'seal', data: 'token-1' });
+    assert.equal(sealed.status, 200);
+    assert.deepEqual(await sealed.json(), { type: 'podcode:secret', id: 'srv-1', ok: true, data: 'sealed:token-1' });
+    // A LAN event (the paired machines): no id, no answer; main gets it.
+    const machines = await relay({ type: 'podcode:lan', op: 'machines', machines: [] });
+    assert.equal(machines.status, 204);
+    const until2 = Date.now() + 5000;
+    while (!events.length) { assert.ok(Date.now() < until2, 'main got the LAN event'); await new Promise(resolve => setTimeout(resolve, 20)); }
+    assert.deepEqual(events[0], { type: 'podcode:lan', op: 'machines', machines: [] });
+    // Only the server main started can ask: the user's key, and only LAN and sealing messages.
+    assert.equal((await relay({ type: 'podcode:secret', id: 'x', op: 'seal', data: 'y' }, false)).status, 403);
+    assert.equal((await relay({ type: 'podcode:user-token', id: 'x' })).status, 400);
+    // The renderer error: main to the core, the core to the server with the key.
+    channel.notify({ type: 'podcode:renderer-error', error: { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' } } as Payload);
+    const until3 = Date.now() + 5000;
+    while (!told.some(t => t.path === '/api/internal/renderer-error')) { assert.ok(Date.now() < until3, 'the server was told'); await new Promise(resolve => setTimeout(resolve, 20)); }
+    const errorTold = told.find(t => t.path === '/api/internal/renderer-error')!;
+    assert.equal(errorTold.key, key, 'with the user\'s key');
+    assert.deepEqual(JSON.parse(errorTold.body), { error: { kind: 'uncaught', message: 'boom', at: '2026-12-10T00:00:00Z' } });
+    core.child.stdin!.end();
+    assert.equal(await core.exited, 0);
+  } finally {
+    core.child.kill();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});

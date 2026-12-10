@@ -242,7 +242,13 @@ async fn main() {
     let desktop = match (&front, args.desktop_channel) {
         (Some(front), true) => {
             let context = front.clone();
-            match desktop::Desktop::connect(move |key| context.context.set_user_key(Some(key))).await {
+            let door = front.clone();
+            // The renderer error goes on to the TypeScript server, whose /api/health reports it.
+            let on_error = move |error: serde_json::Value| {
+                let door = door.clone();
+                tokio::spawn(async move { desktop::tell_typescript(&door, "/api/internal/renderer-error", serde_json::json!({ "error": error })).await });
+            };
+            match desktop::Desktop::connect(move |key| context.context.set_user_key(Some(key)), on_error).await {
                 Ok(desktop) => Some(desktop),
                 Err(err) => {
                     eprintln!("podcode-core: the desktop app did not take the user's key ({err}); not starting");
