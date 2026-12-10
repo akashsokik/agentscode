@@ -130,13 +130,25 @@ fn without_feed(text: &str) -> String {
     jsjson::to_string(&state)
 }
 
-#[tokio::test]
-async fn the_issue_tools_replay_the_typescript_managers_trace_byte_for_byte() {
+fn golden() -> Value {
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/issues/core-issue-tools-golden.json");
-    let golden: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the issue tools golden (tests/coreIssueToolsGolden.test.ts writes it)")).unwrap();
-    let (_dir, root, core) = seeded(&golden);
+    serde_json::from_str(&std::fs::read_to_string(file).expect("the issue tools golden (tests/coreIssueToolsGolden.test.ts writes it)")).unwrap()
+}
+
+/// The trace's home with the issue tools registered on its /api/comms, its clock the trace's and its ids
+/// counted on from `ids` (the trace's start from 0, as its patched randomUUID did).
+struct Desk {
+    _dir: tempfile::TempDir,
+    root: String,
+    core: Arc<Runtime>,
+    issues: Arc<Issues>,
+    comms: Arc<Comms>,
+}
+
+fn desk(golden: &Value, ids: usize) -> Desk {
+    let (dir, root, core) = seeded(golden);
     let now = golden["now"].as_f64().unwrap();
-    let ids = Arc::new(AtomicUsize::new(0));
+    let ids = Arc::new(AtomicUsize::new(ids));
     let issues = Arc::new(Issues::with_env(&core, Arc::new(Ids { n: ids.clone(), now })));
     let mail_ids = ids.clone();
     let comms = Arc::new(Comms::with_clock(Box::new(move || now), Box::new(move || format!("u{}", mail_ids.fetch_add(1, Ordering::SeqCst) + 1))));
@@ -145,16 +157,24 @@ async fn the_issue_tools_replay_the_typescript_managers_trace_byte_for_byte() {
     let turns = golden["turns"].as_object().unwrap().iter().map(|(id, t)| (id.clone(), (t["busy"] == true, t["userTurn"] == true))).collect();
     comms.set_turn_host(Arc::new(Turns(turns)));
     IssueTools::with_clock(issues.clone(), comms.clone(), Box::new(move || now)).register();
+    Desk { _dir: dir, root, core, issues, comms }
+}
+
+#[tokio::test]
+async fn the_issue_tools_replay_the_typescript_managers_trace_byte_for_byte() {
+    let golden = golden();
+    let Desk { root, core, issues, comms, .. } = &desk(&golden, 0);
+    let (root, core) = (root.as_str(), core.clone());
     for (i, step) in golden["steps"].as_array().unwrap().iter().enumerate() {
         let out = match comms.comms_call(&core, Some(issues.clone()), step["token"].as_str().unwrap(), &step["tool"], &step["args"]).await {
-            Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&unix_paths(&jsjson::to_string(&v), &root)).unwrap() }),
+            Ok(v) => json!({ "ok": serde_json::from_str::<Value>(&unix_paths(&jsjson::to_string(&v), root)).unwrap() }),
             Err(e) => json!({ "status": e.status, "error": e.message }),
         };
         let label = format!("step {i}: {} {}", step["caller"], step["tool"]);
         assert_eq!(jsjson::to_string(&out), jsjson::to_string(&step["out"]), "{label}: the answer");
         core.flush().await.unwrap();
         let want = step["files"].as_object().unwrap();
-        let have = written(&root);
+        let have = written(root);
         for (name, text) in want {
             let (a, b) = (have.get(name).and_then(Value::as_str).unwrap_or(""), text.as_str().unwrap_or(""));
             let (a, b) = if name == "state.json" { (without_feed(a), without_feed(b)) } else { (a.to_string(), b.to_string()) };
@@ -170,5 +190,40 @@ async fn the_issue_tools_replay_the_typescript_managers_trace_byte_for_byte() {
         let mut have_names: Vec<_> = have.keys().collect();
         have_names.sort();
         assert_eq!(have_names, names, "{label}: the same files");
+    }
+}
+
+/// issueClaims.test.ts's race through the core: Bo and Cy claim each of twelve new issues at the same
+/// moment, on threads of their own. Exactly one wins each, the other is told who holds it, and the issue
+/// carries one claim, the winner's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_agents_racing_for_one_issue_exactly_one_wins_it() {
+    let golden = golden();
+    // Ids past the seeded issues' (u2 to u12, made before the trace's counter started).
+    let d = desk(&golden, 1000);
+    let token = |who: &str| golden["tokens"][who].as_str().unwrap().to_string();
+    let call = |who: &str, tool: &str, args: Value| {
+        let (core, issues, comms, token, tool) = (d.core.clone(), d.issues.clone(), d.comms.clone(), token(who), json!(tool));
+        tokio::spawn(async move { comms.comms_call(&core, Some(issues), &token, &tool, &args).await })
+    };
+    let batch: Vec<Value> = (0..12).map(|n| json!({ "ref": format!("r{n}"), "text": format!("Race issue {n}") })).collect();
+    let made = call("a1", "create_issues", json!({ "project": "PRJ", "issues": batch })).await.unwrap().expect("Ada files the race's issues");
+    let keys: Vec<String> = made["created"].as_array().unwrap().iter().map(|c| c["key"].as_str().unwrap().to_string()).collect();
+    assert_eq!(keys.len(), 12);
+    for key in &keys {
+        let (bo, cy) = (call("b2", "claim_issue", json!({ "issue_id": key })), call("c3", "claim_issue", json!({ "issue_id": key })));
+        let (bo, cy) = (bo.await.unwrap(), cy.await.unwrap());
+        let won: Vec<&Value> = [&bo, &cy].into_iter().filter_map(|r| r.as_ref().ok()).collect();
+        assert_eq!(won.len(), 1, "{key}: one winner ({bo:?} / {cy:?})");
+        let lost = [&bo, &cy].into_iter().find_map(|r| r.as_ref().err()).unwrap();
+        assert_eq!(lost.status, 409, "{key}: {}", lost.message);
+        assert!(lost.message.starts_with(&format!("{key} is claimed by Bo")) || lost.message.starts_with(&format!("{key} is claimed by Cy")), "{key}: the loser is told who holds it: {}", lost.message);
+        let winner = won[0]["claimed"]["claim"]["agentId"].as_str().unwrap().to_string();
+        let issue = d.issues.store.issues().unwrap().into_iter().find(|i| issue_field(i, "key") == Some(key.as_str())).unwrap();
+        assert_eq!(issue_field(&issue, "status"), Some("in_progress"), "{key}");
+        assert_eq!(issue_field(&issue, "agentId"), Some(winner.as_str()), "{key}: its agent is the winner");
+        assert_eq!(issue["claim"]["agentId"], json!(winner), "{key}: its claim is the winner's");
+        let claims = issue["activity"].as_array().map_or(0, |a| a.iter().filter(|e| e["kind"] == "claim").count());
+        assert_eq!(claims, 1, "{key}: one claim in its activity");
     }
 }
